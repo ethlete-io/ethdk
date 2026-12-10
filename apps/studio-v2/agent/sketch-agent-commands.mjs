@@ -1241,8 +1241,8 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const sortStep = await sortStepOf(designRoot, product, sketch, json);
   if (sortStep) console.log(sortStep);
-  const directions = notes.length > 0 && way === 'directions';
-  if (notes.length && !readJson(join(sketchDir, 'sketch.json')).mode) {
+  const directions = way === 'directions';
+  if ((notes.length || directions) && !readJson(join(sketchDir, 'sketch.json')).mode) {
     const chosen = chooseSubSketchMode({
       designRoot,
       product,
@@ -1256,10 +1256,11 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const chosenJson = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
   const keys = directionKeysOf(sketchDir, chosenJson);
   console.log(
-    !notes.length
+    !notes.length && !directions
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
       : directions
-        ? `Next: draw ${keys.join(', ')} in ${sketchDir} as clearly different ways to apply the user's notes ${asked} ` +
+        ? `Next: draw ${keys.join(', ')} in ${sketchDir} as clearly different ways to ` +
+          `${asked ? `apply the user's notes ${asked}` : `change ${part}`} ` +
           `(each starts as the merged ${part}); run ${describeCommandOf(product, sketch)} for each. ` +
           `${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, chosenJson, product, sketch)} ` +
           'The user picks one in Studio.'

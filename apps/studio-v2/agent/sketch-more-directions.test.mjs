@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -70,6 +70,18 @@ test('edit --way directions draws three directions even for a base-case part no 
   const output = succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'directions');
 
   assert.equal(readJson(sketchFile).mode, 'three-directions');
+  assert.match(output, /Next: draw a, b, c /u);
+});
+
+test('edit --way directions draws three directions without an open part note', (t) => {
+  const { project, designRoot, sketchFile } = colorsProject(t);
+  for (const name of readdirSync(join(designRoot, product, 'comments')))
+    rmSync(join(designRoot, product, 'comments', name));
+
+  const output = succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'directions');
+
+  assert.equal(readJson(sketchFile).mode, 'three-directions');
+  assert.ok(existsSync(join(sketchFile, '..', 'c', DIRECTION_ENTRY)));
   assert.match(output, /Next: draw a, b, c /u);
 });
 
