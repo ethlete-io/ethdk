@@ -1,12 +1,31 @@
 import { reflectComponentType, Type } from '@angular/core';
 import { OwnPartBox } from './crop-box.mjs';
 
-/** The boxes, relative to `frame`, of the outermost elements under `root` that render one of `types`. */
-export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTMLElement }, types: Type<unknown>[]) => {
-  const selector = types
-    .map((type) => reflectComponentType(type)?.selector ?? '')
+export const ownPartSelectorOf = (types: Type<unknown>[], icons: string[]) =>
+  [
+    ...types.map((type) => reflectComponentType(type)?.selector ?? ''),
+    ...icons.map((name) => `[etIcon="${CSS.escape(name)}"]`),
+  ]
     .filter(Boolean)
     .join(',');
+
+export const iconNamesOf = (module: Record<string, unknown>) => [
+  ...new Set(
+    Object.values(module)
+      .flatMap((value) => (Array.isArray(value) ? value : [value]))
+      .filter(
+        (value): value is { name: string; data: string } =>
+          !!value && typeof value === 'object' && typeof value.name === 'string' && typeof value.data === 'string',
+      )
+      .map(({ name }) => name),
+  ),
+];
+
+/**
+ * The boxes, relative to `frame`, of the outermost elements under `root` that match `selector`; an icon counts as
+ * the nearest ancestor with text, so a crop shows what it labels.
+ */
+export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTMLElement }, selector: string) => {
   const boxes: OwnPartBox[] = [];
 
   if (!selector) return boxes;
@@ -23,7 +42,7 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
       continue;
     }
 
-    const box = boxOf(element);
+    const box = boxOf(element.matches('[etIcon]') ? labelOf(element, root) : element);
 
     if (box.width && box.height)
       boxes.push({
@@ -38,6 +57,13 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
   }
 
   return boxes;
+};
+
+const labelOf = (icon: Element, root: HTMLElement) => {
+  for (let node = icon.parentElement; node && node !== root; node = node.parentElement)
+    if (node.textContent?.trim()) return node;
+
+  return icon;
 };
 
 const boxOf = (element: Element) => {

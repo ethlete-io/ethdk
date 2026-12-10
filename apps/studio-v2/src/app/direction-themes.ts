@@ -7,6 +7,7 @@ import { PartTheme } from './part-cases.types';
 import { themeCss as productThemeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
+import { iconNamesOf } from './own-part';
 import { StateTarget, withStateSwitch } from './state-target';
 import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet, themesOf } from './theme-exports.mjs';
 
@@ -104,6 +105,7 @@ export const loadDirection = (
       stateOwners: stateTarget ? componentTypesOf(own) : [],
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,
+      ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
       injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,
     };
   });

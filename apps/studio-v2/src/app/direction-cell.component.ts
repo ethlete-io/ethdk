@@ -54,7 +54,7 @@ import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { cropBoxOf, OwnPartBox } from './crop-box.mjs';
 import { layoutHintOf } from './layout-hint.mjs';
-import { dimPathOf, frameScaleOf, ownPartBoxesOf } from './own-part';
+import { dimPathOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
@@ -658,9 +658,10 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
-      const types = this.host()?.parent || this.crop() ? this.loaded()?.switchTypes : null;
+      const loaded = this.host()?.parent || this.crop() ? this.loaded() : null;
+      const selector = loaded?.switchTypes ? ownPartSelectorOf(loaded.switchTypes, loaded.ownIcons) : '';
 
-      if (!scope || !frame || !types?.length)
+      if (!scope || !frame || !selector)
         return untracked(() => {
           this.ownPart.set([]);
           this.ownPartMeasured.set(false);
@@ -670,7 +671,7 @@ export class DirectionCellComponent {
       this.scopeMutations();
 
       const request = requestAnimationFrame(() => {
-        this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, types));
+        this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, selector));
         this.ownPartMeasured.set(true);
       });
 
