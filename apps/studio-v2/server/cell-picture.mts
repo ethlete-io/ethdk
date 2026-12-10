@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,8 +13,25 @@ import { DIRECTION_ENTRY } from './sketch-store.mts';
 type RunningStudio = { url: string; pid: number };
 
 const MAX_VIEWPORT_HEIGHT = 16000;
+const PICTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const hashOf = (designRoot: string) => createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
+
+const preparePictureFolder = (designRoot: string) => {
+  const root = join(tmpdir(), 'studio-v2-pictures');
+  const folder = join(root, hashOf(designRoot));
+  mkdirSync(folder, { recursive: true });
+  const now = new Date();
+  utimesSync(folder, now, now);
+
+  const cutoff = now.getTime() - PICTURE_MAX_AGE_MS;
+  for (const name of readdirSync(root)) {
+    const path = join(root, name);
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat?.isDirectory() && stat.mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
+  }
+  return folder;
+};
 
 const studioFileOf = (designRoot: string) => join(tmpdir(), 'studio-v2-servers', `${hashOf(designRoot)}.json`);
 
@@ -172,8 +189,7 @@ export const cellPicturesOf = async (
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     await page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`);
-    const folder = join(tmpdir(), 'studio-v2-pictures', hashOf(designRoot));
-    mkdirSync(folder, { recursive: true });
+    const folder = preparePictureFolder(designRoot);
 
     for (const { direction, width } of cells) {
       const deadline = Date.now() + wait;
@@ -230,6 +246,8 @@ export const cellPicturesOf = async (
       }
       const file = join(folder, `${product}-${sketch}-${direction}${width ? `-${width.name}` : ''}.png`);
       await shown.screenshot({ path: file, timeout: 15000 });
+      const written = new Date();
+      utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
     }
   } catch (error) {

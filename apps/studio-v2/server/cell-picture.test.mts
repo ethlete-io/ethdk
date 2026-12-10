@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { test } from 'node:test';
+import { dirname, join } from 'node:path';
+import { after, before, test } from 'node:test';
 import { cellPicturesOf, forgetStudioUrl, recordStudioUrl, studioUrlOf } from './cell-picture.mts';
+
+const scratch = mkdtempSync(join(tmpdir(), 'cell-pictures-test-'));
+const tempKey = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
+const originalTemp = process.env[tempKey];
+
+before(() => {
+  process.env[tempKey] = scratch;
+});
+
+after(() => {
+  if (originalTemp === undefined) delete process.env[tempKey];
+  else process.env[tempKey] = originalTemp;
+  rmSync(scratch, { recursive: true, force: true });
+});
 
 test('a Studio that vite binds to ::1 only answers at its recorded URL', async (t) => {
   const server = createServer((_, reply) => reply.end());
@@ -66,6 +80,34 @@ const servedCells = async (t: { after: (fn: () => void) => void }, html: string)
   recordStudioUrl(designRoot, server.address());
   return designRoot;
 };
+
+test('the next cell picture removes eight-day-old folders and keeps fresh folders', async (t) => {
+  const designRoot = await servedCells(t, CROPPED_CELL);
+  const pictureRoot = join(scratch, 'studio-v2-pictures');
+  const staleFolder = join(pictureRoot, 'eight-days-old');
+  const freshFolder = join(pictureRoot, 'fresh');
+  mkdirSync(staleFolder, { recursive: true });
+  mkdirSync(freshFolder);
+  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+  utimesSync(staleFolder, eightDaysAgo, eightDaysAgo);
+
+  const { missing, pictures } = await cellPicturesOf(designRoot, 'blog', 'components-callout', ['a']);
+
+  assert.equal(missing, null);
+  assert.equal(pictures.length, 1);
+  assert.equal(existsSync(staleFolder), false, 'the eight-day-old folder should be removed');
+  assert.equal(existsSync(freshFolder), true, 'the fresh folder should remain');
+
+  const firstPicture = pictures[0]?.file ?? '';
+  const pictureFolder = dirname(firstPicture);
+  utimesSync(pictureFolder, eightDaysAgo, eightDaysAgo);
+  const reused = await cellPicturesOf(designRoot, 'blog', 'components-notice', ['a']);
+
+  assert.equal(reused.missing, null);
+  assert.equal(dirname(reused.pictures[0]?.file ?? ''), pictureFolder);
+  assert.equal(existsSync(firstPicture), true, 'the reused folder should keep its existing picture');
+  assert.ok(statSync(pictureFolder).mtimeMs > eightDaysAgo.getTime(), 'the reused folder should be refreshed');
+});
 
 const LOADING_CELL = (direction: string, rendersAfter: number | null) => `
   <et-direction-cell data-direction="${direction}" style="display:block">
