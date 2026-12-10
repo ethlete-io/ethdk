@@ -57,7 +57,7 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
-import { cropBoxOf, OwnPartBox } from './crop-box.mjs';
+import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
 import { layoutHintOf } from './layout-hint.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
@@ -80,7 +80,7 @@ const scrollerOf = (element: HTMLElement) => {
 };
 
 /** The px from `cell`'s content start to the end of `scroller`'s content box, whatever is scrolled. */
-/** Below this much width left beside a cell, a `fitToStage` cell keeps its size and the stage scrolls. */
+/** Below this much width left beside a cell, a cell not fitted to its row keeps its size and the stage scrolls. */
 const MIN_STAGE_FIT = 320;
 
 const widthLeftIn = ({
@@ -460,15 +460,6 @@ export class DirectionCellComponent {
   protected renderError = signal<string | null>(null);
   protected layout = signal<LayoutFact[]>([]);
   protected outlined = signal<LayoutKind | null>(null);
-  private layoutOf = (kind: LayoutKind) => this.layout().filter((fact) => fact.kind === kind);
-  protected outlinedFacts = computed(() =>
-    this.layout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
-  );
-  protected layoutGroups = computed(() =>
-    LAYOUT_TITLES.map(([kind, title]) => ({ kind, facts: this.layoutOf(kind), title }))
-      .filter(({ facts }) => facts.length > 0)
-      .map(({ kind, facts, title }) => ({ kind, hint: layoutHintOf(title, facts) })),
-  );
   protected ownPart = signal<OwnPartBox[]>([]);
   private ownPartMeasured = signal(false);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
@@ -498,6 +489,16 @@ export class DirectionCellComponent {
 
     return source ? cropBoxOf([source]) : null;
   });
+  private shownLayout = computed(() => insideCropOf(this.layout(), this.cropBox()));
+  private layoutOf = (kind: LayoutKind) => this.shownLayout().filter((fact) => fact.kind === kind);
+  protected outlinedFacts = computed(() =>
+    this.shownLayout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
+  );
+  protected layoutGroups = computed(() =>
+    LAYOUT_TITLES.map(([kind, title]) => ({ kind, facts: this.layoutOf(kind), title }))
+      .filter(({ facts }) => facts.length > 0)
+      .map(({ kind, facts, title }) => ({ kind, hint: layoutHintOf(title, facts) })),
+  );
   protected scaledView = computed(() => {
     const box = this.cropBox();
     const frame = this.measuredFrameSize();
@@ -507,7 +508,7 @@ export class DirectionCellComponent {
     if (!width || height === undefined) return null;
 
     const stage = this.stageWidth() ?? width;
-    const scale = this.fitToStage() && !this.fitToRow() && stage < MIN_STAGE_FIT ? 1 : Math.min(1, stage / width);
+    const scale = !this.fitToRow() && stage < MIN_STAGE_FIT ? 1 : Math.min(1, stage / width);
     if (!box && (!this.fits() || scale === 1)) return null;
 
     return { scale, outerWidth: width * scale, outerHeight: height * scale };

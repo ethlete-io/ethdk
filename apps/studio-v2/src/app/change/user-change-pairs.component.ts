@@ -107,9 +107,9 @@ const NO_PICKS: SwitchValues = {};
             }
           </div>
         } @else {
-          <div [attr.data-user-pair]="pair.part" class="flex flex-col items-start gap-space-2">
+          <div [attr.data-user-pair]="pair.part" class="flex max-w-[100cqw] flex-col items-start gap-space-2">
             <h3 class="m-0 text-ui-sm text-et-surface-text">{{ pair.part }}</h3>
-            <div class="flex items-start gap-space-4">
+            <div class="flex max-w-full flex-wrap items-start gap-space-4">
               <div class="flex items-start gap-space-2" data-pair-before>
                 @if (pair.before; as before) {
                   @for (width of widthsOf(pair); track $index) {
