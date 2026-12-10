@@ -19,6 +19,8 @@ const FONT_FILE = /\.(woff2?|ttf|otf)$/iu;
 const sizeLabelOf = (bytes: number) =>
   bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1024 / 1024).toFixed(1) + ' MB';
 
+const breakableNameOf = (path: string) => path.replace(/([/\-._])/gu, '$1\u200B');
+
 const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + file.name : file.name);
 
 @Component({
@@ -40,35 +42,94 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
       <p class="m-0 text-ui-sm text-et-surface-text-muted" data-asset-empty>Der assets-Ordner ist leer.</p>
     }
     <div class="grid max-w-240 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-space-4">
-      @for (asset of assets(); track asset.path) {
+      @for (family of fontFamilies(); track family.family) {
+        <article
+          [attr.data-asset-family]="family.family"
+          class="col-span-full flex flex-col gap-space-3 rounded-md border border-et-surface-border p-space-3"
+          data-asset-font-family
+        >
+          <div class="flex items-baseline justify-between gap-space-2">
+            <span
+              [style.font-family]="'&quot;' + family.family + '&quot;'"
+              class="text-ui-lg text-et-surface-text"
+              data-asset-font-sample
+            >
+              {{ family.family }} · Franz jagt im Taxi quer durch Bayern
+            </span>
+            <span class="shrink-0 text-ui-xs text-et-surface-text-muted">
+              {{ family.files.length }} {{ family.files.length === 1 ? 'Schnitt' : 'Schnitte' }}
+            </span>
+          </div>
+          <ul class="m-0 flex list-none flex-col gap-space-2 p-0">
+            @for (asset of family.files; track asset.path) {
+              <li
+                [attr.data-asset-path]="asset.path"
+                class="grid grid-cols-[8rem_minmax(0,1fr)_auto] items-baseline gap-space-3 border-t border-et-surface-border pt-space-2"
+                data-asset
+              >
+                <span
+                  [style.font-family]="'&quot;' + family.family + '&quot;'"
+                  [style.font-weight]="asset.font?.weight"
+                  [style.font-style]="asset.font?.style"
+                  class="text-ui-md text-et-surface-text"
+                >
+                  {{ asset.font?.weight }} {{ asset.font?.style === 'italic' ? 'kursiv' : 'normal' }}
+                </span>
+                <span class="flex min-w-0 flex-col gap-space-1">
+                  <span [title]="asset.path" class="font-code text-ui-xs text-et-surface-text" data-asset-name>
+                    {{ BREAKABLE_NAME_OF(asset.path) }}
+                    <span class="text-et-surface-text-muted"> · {{ SIZE_OF(asset.size) }}</span>
+                  </span>
+                  <span class="text-ui-xs text-et-surface-text-muted" data-asset-users>
+                    {{ asset.users.length ? 'Kommt vor in: ' + asset.users.join(', ') : 'Nirgends verwendet' }}
+                  </span>
+                </span>
+                <button
+                  [disabled]="busy()"
+                  [attr.aria-label]="asset.path + ' ersetzen'"
+                  (click)="fontReplaceInput.click()"
+                  et-button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  color="surface"
+                  data-asset-replace
+                >
+                  Ersetzen
+                </button>
+                <input #fontReplaceInput (change)="upload(fontReplaceInput, asset.path)" class="hidden" type="file" />
+              </li>
+            }
+          </ul>
+        </article>
+      }
+      @for (asset of otherAssets(); track asset.path) {
         <article
           [attr.data-asset-path]="asset.path"
           class="flex flex-col gap-space-2 rounded-md border border-et-surface-border p-space-3"
           data-asset
         >
-          <div class="flex h-32 items-center justify-center overflow-hidden rounded-sm bg-et-surface-background">
-            @switch (asset.kind) {
-              @case ('font') {
-                <span
-                  [style.font-family]="asset.font ? '&quot;' + asset.font.family + '&quot;' : null"
-                  [style.font-weight]="asset.font?.weight"
-                  [style.font-style]="asset.font?.style"
-                  class="px-space-3 text-center text-ui-lg text-et-surface-text"
-                  data-asset-font-sample
-                >
-                  Franz jagt im Taxi quer durch Bayern
-                </span>
-              }
-              @case ('other') {
-                <span class="font-code text-ui-sm text-et-surface-text-muted">{{ extensionOf(asset.path) }}</span>
-              }
-              @default {
+          @if (asset.kind === 'other') {
+            <div class="flex h-32 items-center justify-center rounded-sm bg-et-surface-background">
+              <span class="font-code text-ui-sm text-et-surface-text-muted">{{ extensionOf(asset.path) }}</span>
+            </div>
+          } @else {
+            <div
+              class="grid h-32 grid-cols-2 overflow-hidden rounded-sm border border-et-surface-border"
+              data-asset-preview
+            >
+              <div class="flex min-w-0 items-center justify-center bg-et-surface-background p-space-2">
                 <img [src]="asset.url" [alt]="asset.path" class="max-h-full max-w-full object-contain" loading="lazy" />
-              }
-            }
-          </div>
+              </div>
+              <div class="flex min-w-0 items-center justify-center bg-et-surface-text p-space-2">
+                <img [src]="asset.url" class="max-h-full max-w-full object-contain" alt="" loading="lazy" />
+              </div>
+            </div>
+          }
           <div class="flex items-baseline justify-between gap-space-2">
-            <span class="font-code text-ui-xs break-all text-et-surface-text" data-asset-name>{{ asset.path }}</span>
+            <span [title]="asset.path" class="min-w-0 font-code text-ui-xs text-et-surface-text" data-asset-name>
+              {{ BREAKABLE_NAME_OF(asset.path) }}
+            </span>
             <span class="shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums">{{ SIZE_OF(asset.size) }}</span>
           </div>
           <p class="m-0 text-ui-xs text-et-surface-text-muted" data-asset-users>
@@ -115,7 +176,20 @@ export class AssetBoardComponent {
   protected busy = signal(false);
   protected error = signal('');
 
+  protected fontFamilies = computed(() => {
+    const families = new Map<string, ProductAsset[]>();
+    for (const asset of this.assets())
+      if (asset.font) families.set(asset.font.family, [...(families.get(asset.font.family) ?? []), asset]);
+
+    return [...families].map(([family, files]) => ({
+      family,
+      files: [...files].sort((a, b) => (a.font?.weight ?? 0) - (b.font?.weight ?? 0) || a.path.localeCompare(b.path)),
+    }));
+  });
+  protected otherAssets = computed(() => this.assets().filter((asset) => !asset.font));
+
   protected readonly SIZE_OF = sizeLabelOf;
+  protected readonly BREAKABLE_NAME_OF = breakableNameOf;
 
   protected extensionOf(path: string) {
     return path.includes('.') ? path.slice(path.lastIndexOf('.')) : path;
