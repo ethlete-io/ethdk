@@ -70,9 +70,13 @@ const seed = (project, product, presets, workedOut, ready) => {
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
   );
+  writeFileSync(join(project, 'package.json'), JSON.stringify({ name: 'flow-05-project', private: true }));
   const sdk = join(project, 'node_modules', '@ethlete', 'components');
   mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
-  writeFileSync(join(sdk, 'package.json'), '{}');
+  writeFileSync(
+    join(sdk, 'package.json'),
+    JSON.stringify({ name: '@ethlete/components', exports: { '.': './fesm2022/ethlete-components.mjs' } }),
+  );
   writeFileSync(join(sdk, 'fesm2022', 'ethlete-components.mjs'), '');
   return designRoot;
 };

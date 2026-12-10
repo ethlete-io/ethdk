@@ -5,7 +5,7 @@ import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
 import { PartTheme } from './part-cases.types';
 import {
-  provideIconOverrides,
+  productComponents,
   themeCss as productThemeCss,
   ɵProvideColorThemes,
   ɵProvideSurfaceThemes,
@@ -101,13 +101,16 @@ export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso)
 export type IconOverrides = { name: string; svg: string }[];
 
 /** The product's own `assets/icons` artwork replaces the SDK icons of that name inside the cell. */
-const withIconOverrides = (icons: IconOverrides, parent: Injector) =>
-  icons.length
+const withIconOverrides = (icons: IconOverrides, parent: Injector) => {
+  const { provideIconOverrides } = productComponents as Partial<typeof productComponents>;
+
+  return icons.length && provideIconOverrides
     ? Injector.create({
         providers: [provideIconOverrides(...icons.map(({ name, svg }) => ({ name, data: svg })))],
         parent,
       })
     : parent;
+};
 
 export const loadDirection = (
   params: {
