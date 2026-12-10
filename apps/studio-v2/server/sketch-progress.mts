@@ -107,6 +107,9 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
       return entry.isDirectory() ? changedSince(path, since) : statSync(path).mtimeMs > since;
     });
 
+  const writtenBefore = (file: string, readyAt: string | undefined) =>
+    !!readyAt && existsSync(file) && statSync(file).mtimeMs <= Date.parse(readyAt);
+
   const isUntouchedCopy = (product: string, area: string, id: string, direction: string) => {
     const sketchDir = join(options.designRoot, product, area, id);
     const sketchFile = join(sketchDir, 'sketch.json');
@@ -250,7 +253,8 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
         listed &&
         !isOwn(file) &&
         !isUntouchedCopy(product, area, id, inner) &&
-        !(progress.isReady && hostsSubSketch(product, id, inner))
+        !(progress.isReady && hostsSubSketch(product, id, inner)) &&
+        !(progress.isReady && writtenBefore(file, progress.readyAt))
       ) {
         push(progress, `zeichnet ${inner}`, inner);
         if (progress.isReady) progress.drawsAfterReady = true;

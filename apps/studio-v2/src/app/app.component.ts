@@ -1048,8 +1048,8 @@ export class AppComponent {
     { equal: sameJson },
   );
 
-  protected openedPartUser = linkedSignal<PartSummary | null, string | null>({
-    source: () => this.selectedPart(),
+  protected openedPartUser = linkedSignal<string | null, string | null>({
+    source: () => this.shownKey(),
     computation: () => null,
   });
 

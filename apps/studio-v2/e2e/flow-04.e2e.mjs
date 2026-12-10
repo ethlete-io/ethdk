@@ -73,12 +73,14 @@ export default class RatingBoard {}
 `,
     );
     const sdk = join(project, 'node_modules', '@ethlete', 'components');
+    const entry = './fesm2022/ethlete-components.mjs';
+    writeFileSync(join(project, 'package.json'), '{}');
     mkdirSync(join(sdk, 'fesm2022'), { recursive: true });
-    writeFileSync(join(sdk, 'package.json'), '{}');
     writeFileSync(
-      join(sdk, 'fesm2022', 'ethlete-components.mjs'),
-      'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n',
+      join(sdk, 'package.json'),
+      JSON.stringify({ exports: { '.': entry, './package.json': './package.json' } }),
     );
+    writeFileSync(join(sdk, entry), 'export const button = { selector: "et-button, button[et-button]" };\n');
   }
   runNode('./flow-04-seed.mjs', [project]);
 };
@@ -119,22 +121,19 @@ const playUsersFirst = async (page, base) => {
   const sketches = join(designRoot, product, 'sketches');
   const existing = sketchesNow();
   await openPart(page, base);
-  const previews = page.locator('et-direction-cell');
+  const userList = page.locator('[data-part-users]');
+  const preview = userList.locator('[data-part-user]');
   const box = page.locator('[data-part-note]');
-  await expect(previews.locator('[data-sk-head-name]')).toHaveText(users);
+  await expect(userList).toBeVisible();
+  await expect(preview).toHaveCount(0);
   for (const [index, host] of ['article', 'section'].entries()) {
-    await expect(previews.nth(index).locator(`[data-direction-root] ${host} ${badge}`)).toBeVisible();
+    await userList.getByRole('button', { name: users[index], exact: true }).click();
+    await expect(preview).toHaveCount(1);
+    await expect(preview.locator(`[data-direction-root] ${host} ${badge}`)).toBeVisible();
   }
-  await expect(page.locator(`[data-sk-sketch="${product}:${part}"]`)).toHaveCount(0);
-  assert.equal(
-    await box.evaluate((element) =>
-      [...document.querySelectorAll('et-direction-cell')].every((cell) =>
-        Boolean(cell.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING),
-      ),
-    ),
-    true,
-    'both merged user previews come before the note',
-  );
+  if (process.env['STUDIO_V2_FLOW04_SHOT']) await userList.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
+  await expect(box.locator('[data-open-change]')).toHaveCount(0);
+  assert.deepEqual(sketchesNow(), existing);
 
   const noteId = await saveNote(page);
   const work = agent('wait', '--once', '--product', product);
@@ -195,7 +194,7 @@ const playSharedChange = (kept) => async (page, base, restart) => {
   const label = `${kept.length} user(s)`;
 
   await openPart(page, base);
-  await expect(page.locator('et-direction-cell [data-sk-head-name]')).toHaveText(kept);
+  await expect(page.locator('[data-part-user-open]')).toHaveText(kept);
   await saveNote(page);
   const edited = agent('edit', '--product', product, '--part', part);
   assert.ok(edited.includes(`apply the user's notes ${JSON.stringify(note)} to direction a`), `${label}: ${edited}`);
@@ -509,16 +508,20 @@ const playReadyPairs = (kept) => async (page, base) => {
     `${label}: the part's own cases stand before its users`,
   );
   await expect(pairs.locator('[data-part-crop]'), `${label}: every user cell is a crop`).toHaveCount(kept.length * 2);
-  const crops = await pairs.locator('et-direction-cell').evaluateAll((cells) =>
-    cells.map((cell) => ({
-      crop: cell.querySelector('[data-part-crop]')?.getBoundingClientRect().height ?? 0,
-      page: cell.querySelector('[data-sk-frame]')?.getBoundingClientRect().height ?? 0,
-    })),
-  );
-  assert.ok(
-    crops.every(({ crop, page }) => crop > 0 && crop < page),
-    `${label}: a user cell shows the part, not the whole user ${JSON.stringify(crops)}`,
-  );
+  await expect
+    .poll(
+      async () => {
+        const crops = await pairs.locator('et-direction-cell').evaluateAll((cells) =>
+          cells.map((cell) => ({
+            crop: cell.querySelector('[data-part-crop]')?.getBoundingClientRect().height ?? 0,
+            page: cell.querySelector('[data-sk-frame]')?.getBoundingClientRect().height ?? 0,
+          })),
+        );
+        return crops.every(({ crop, page }) => crop > 0 && crop < page);
+      },
+      { message: `${label}: a user cell shows the part, not the whole user` },
+    )
+    .toBe(true);
   const sizesIn = (cell) =>
     cell
       .locator(`[data-direction-root] ${badge}`)
@@ -564,10 +567,12 @@ const playMergeRefresh = (kept) => async (page, base) => {
     await view.goto(base);
     await view.locator(`nav button[aria-label^="${opened} · "]`).click();
     for (const user of opened === part ? kept : [opened]) {
+      if (opened === part)
+        await view.locator('[data-part-users]').getByRole('button', { name: user, exact: true }).click();
       await expect
         .poll(() => sizesOf(view, user), { message: `${label}: ${user} in ${opened} opens with the merged badge` })
         .toEqual([null]);
-      views.push({ opened, user, view });
+      if (opened !== part || user === kept.at(-1)) views.push({ opened, user, view });
     }
     await view.evaluate(() => Object.assign(window, { ɵnotReloaded: true }));
   }
@@ -582,6 +587,7 @@ const playMergeRefresh = (kept) => async (page, base) => {
     .toBe(false);
 
   for (const { opened, user, view } of [...views, ...kept.map((user) => ({ opened: part, user, view: page }))]) {
+    if (view === page) await page.locator('[data-part-users]').getByRole('button', { name: user, exact: true }).click();
     await expect
       .poll(() => sizesOf(view, user), { message: `${label}: ${user} in the open ${opened} view shows the merge` })
       .toEqual(['md']);

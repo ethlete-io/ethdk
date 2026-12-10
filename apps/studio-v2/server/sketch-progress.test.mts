@@ -266,6 +266,35 @@ test('an addressed note on a sketch that is not ready keeps the line off the don
   }
 });
 
+test('a direction write the watcher reports only after ready, but made before it, is no drawing', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const entry = join(sketchDir, 'b', 'direction.component.ts');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+  const sketch = (status: string, readyAt?: string) =>
+    JSON.stringify({ status, readyAt, target: 'foundations/colors', variantInfo: { a: {}, b: {} } });
+
+  try {
+    mkdirSync(join(sketchDir, 'b'), { recursive: true });
+    writeFileSync(sketchFile, sketch('in progress'));
+    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    writeFileSync(entry, 'export default class B {}');
+    utimesSync(entry, new Date('2026-12-09T09:59:59.000Z'), new Date('2026-12-09T09:59:59.000Z'));
+    writeFileSync(sketchFile, sketch('ready', '2026-12-09T10:00:00.000Z'));
+    await progress.changed(sketchFile);
+    await progress.changed(entry);
+
+    assert.deepEqual(
+      readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress,
+      [DONE_STEP],
+    );
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
 test('the import of a sub-sketch into the ready parent is no drawing, also after a restart', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
