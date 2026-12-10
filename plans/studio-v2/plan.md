@@ -266,7 +266,7 @@ Doc defaults (Tom may change them):
 Flow 09 = `plans/studio/b1259/flows/09-verwerfen.html` "Keine Richtung passt". Example: tomflix catalog bar waits for
 its sub-sketch "Suchkapsel". Steps as a state Studio must reach:
 
-1. A sub-sketch shows 3 directions in the real parent; Tom's note "alle zu laut" starts round 2.
+1. A sub-sketch shows 3 directions in the real parent; Tom's note "alle zu laut" and his "Neue Runde" click start round 2.
 2. Round 2 is quieter; Tom sees he wants no capsule at all.
 3. "Verwerfen" asks for the reason; Tom's last note is already filled in.
 4. The parent shows the reason and is drawn without the capsule; the agent proposes how to go on.
