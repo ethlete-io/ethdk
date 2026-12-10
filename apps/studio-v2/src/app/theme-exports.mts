@@ -26,6 +26,15 @@ export const mergedThemesOf = <C, S>(parts: ThemeExports<C, S>[]): Required<Them
     : null;
 };
 
-/** The themes a cell provides: the direction's own, else those of the product's theme parts. */
-export const cellThemesOf = <C, S>(direction: ThemeExports<C, S>, productThemeParts: ThemeExports<C, S>[]) =>
-  themesOf(direction) ?? mergedThemesOf(productThemeParts);
+/** `themes` with `surface` as its only surface when it has none, so a cell never shows through to Studio's own surface. */
+export const withSurfaceFallback = <C, S>(themes: ThemeSet<C, S> | null, surface: S): Required<ThemeSet<C, S>> =>
+  themes?.surfaceThemes?.length
+    ? { colorThemes: themes.colorThemes ?? [], surfaceThemes: themes.surfaceThemes }
+    : { colorThemes: themes?.colorThemes ?? [], surfaceThemes: [surface] };
+
+/** The themes a cell provides: the direction's own, else those of the product's theme parts, else `surface` alone. */
+export const cellThemesOf = <C, S>(
+  direction: ThemeExports<C, S>,
+  productThemeParts: ThemeExports<C, S>[],
+  surface: S,
+) => withSurfaceFallback(themesOf(direction) ?? mergedThemesOf(productThemeParts), surface);

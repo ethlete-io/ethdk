@@ -50,7 +50,7 @@ import {
   directionThemeStyles,
   loadDirection,
   LoadedDirection,
-  loadPartThemes,
+  loadCellThemes,
   partThemeClasses,
   timeOf,
 } from './direction-themes';
@@ -519,7 +519,7 @@ export class DirectionCellComponent {
   private themeClasses = computed(() => partThemeClasses(this.fixedTheme()));
   private drawingThemes = resource({
     params: () => (this.drawing() ? this.productThemes() : undefined),
-    loader: ({ params }) => loadPartThemes(params),
+    loader: ({ params }) => loadCellThemes(params),
   });
   protected component = resource({
     params: () => {

@@ -14,7 +14,15 @@ import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf } from './own-part';
 import { StateTarget, withStateSwitch } from './state-target';
-import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet, themesOf } from './theme-exports.mjs';
+import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
+import {
+  cellThemesOf,
+  mergedThemesOf,
+  ThemeExports,
+  ThemeSet,
+  themesOf,
+  withSurfaceFallback,
+} from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
@@ -40,13 +48,22 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export const directionThemeStyles = (themes: DirectionThemes, entry?: string | null) => {
   const themeCss = entry && !resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE) ? workspaceThemeCss : productThemeCss;
 
-  return `@scope {\n${themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope')}\n}`;
+  const css = [themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] })];
+
+  // The placeholder tokens name the workspace SDK's surface variables, which an older product SDK does not define.
+  if (themeCss !== workspaceThemeCss && themes.surfaceThemes?.includes(NEUTRAL_LIGHT_SURFACE))
+    css.push(workspaceThemeCss({ surfaceThemes: [NEUTRAL_LIGHT_SURFACE], colorThemes: [] }));
+
+  return `@scope {\n${css.join('\n').replaceAll(':root', ':scope')}\n}`;
 };
 
 const importThemeParts = (entries: string[]) =>
   Promise.all(entries.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>));
 
 export const loadPartThemes = (entries: string[]) => importThemeParts(entries).then(mergedThemesOf);
+
+export const loadCellThemes = (entries: string[]) =>
+  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, NEUTRAL_LIGHT_SURFACE));
 
 export const partThemeClasses = (theme: PartTheme | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {
@@ -106,7 +123,7 @@ export const loadDirection = (
     importThemeParts(params.productThemes),
   ]).then(([module, themeParts]) => {
     const own = (host && module.ɵhostedChild) || module;
-    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts);
+    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, NEUTRAL_LIGHT_SURFACE);
     const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
     if (switchTypes) bindSwitchValues(switchTypes);

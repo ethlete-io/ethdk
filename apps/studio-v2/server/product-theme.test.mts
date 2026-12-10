@@ -37,9 +37,11 @@ test('a merged part with separate SDK-typed colorThemes and surfaceThemes export
 
     const logo = join(designRoot, 'bridge-logo-d.ts');
     cpSync(fixtureOf('bridge-logo-d'), logo);
-    const themes = cellThemesOf(await themeExportsOf(logo), [
-      await themeExportsOf(join(part, 'direction.component.ts')),
-    ]) as {
+    const themes = cellThemesOf(
+      await themeExportsOf(logo),
+      [await themeExportsOf(join(part, 'direction.component.ts'))],
+      { name: 'fallback' },
+    ) as {
       colorThemes: { name: string }[];
       surfaceThemes: { name: string }[];
     } | null;
@@ -166,5 +168,16 @@ test('productScaleVarsOf returns the spacing and radius values the merged founda
     '--et-radius-sm': '1rem',
     '--et-radius-full': '999px',
     '--et-font-family': "'Inter', sans-serif",
+  });
+});
+
+// Tom 10.12.: a product without merged themes draws its cells on the light neutral surface, not Studio's dark one.
+test('a cell of a product without themes gets the fallback surface alone', () => {
+  const fallback = { name: 'neutral-light' };
+
+  assert.deepEqual(cellThemesOf({}, [{}], fallback), { colorThemes: [], surfaceThemes: [fallback] });
+  assert.deepEqual(cellThemesOf({ colorThemes: [{ name: 'accent' }] }, [], fallback), {
+    colorThemes: [{ name: 'accent' }],
+    surfaceThemes: [fallback],
   });
 });

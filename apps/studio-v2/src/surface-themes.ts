@@ -49,3 +49,23 @@ export const DARK_ELEVATED_2_SURFACE: SurfaceTheme = {
 };
 
 export const SURFACE_THEMES = [DARK_SURFACE, DARK_ELEVATED_SURFACE, DARK_ELEVATED_2_SURFACE];
+
+export const NEUTRAL_LIGHT_SURFACE: SurfaceTheme = {
+  name: 'studio-neutral-light',
+  type: 'light',
+  elevation: 0,
+  isDefault: true,
+  tint: '82 82 82',
+  controlText: {
+    default: '82 82 82',
+    hover: '23 23 23',
+    focus: '23 23 23',
+    active: '23 23 23',
+    disabled: '163 163 163',
+  },
+  background: '255 255 255',
+  color: '23 23 23',
+  colorMuted: '82 82 82',
+  colorSubtle: '115 115 115',
+  border: '229 229 229',
+};
