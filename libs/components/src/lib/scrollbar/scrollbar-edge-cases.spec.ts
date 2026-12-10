@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { directiveAt } from '../testing/driver-core';
-import { fakeElementScroll, fakeLayout, fakeResizeObserver } from '../testing/fake-layout';
+import { fakeAnimationFrames, fakeElementScroll, fakeLayout, fakeResizeObserver } from '../testing/fake-layout';
 import { ScrollbarDirective, ScrollbarOrientation } from './headless';
 import { SCROLLBAR_IMPORTS } from './scrollbar.imports';
 import { dragScrollbarThumb, fakeScrollbarTarget } from './testing/scrollbar-driver';
@@ -21,6 +21,7 @@ const TRACK_SIZE = 200;
 
 const setup = (layout: { viewportSize: number; contentSize: number }) => {
   const resizeObserver = fakeResizeObserver();
+  const frames = fakeAnimationFrames();
   const scroll = fakeElementScroll();
   const fixture = TestBed.createComponent(ScrollbarEdgeHostComponent);
   fixture.detectChanges();
@@ -31,10 +32,12 @@ const setup = (layout: { viewportSize: number; contentSize: number }) => {
   fakeScrollbarTarget(list, 'vertical', layout);
   fakeLayout([{ match: 'et-scrollbar', clientHeight: TRACK_SIZE }]);
   resizeObserver.fire();
+  frames.flush();
   fixture.detectChanges();
 
   return {
     fixture,
+    frames,
     list,
     scroll,
     resizeObserver,
@@ -71,10 +74,11 @@ describe('ScrollbarDirective edge cases', () => {
   });
 
   it('appears once a resize makes the content overflow, and disappears once it fits again', () => {
-    const { fixture, list, resizeObserver, scrollbar, track } = setup({ viewportSize: 300, contentSize: 120 });
+    const { fixture, list, frames, resizeObserver, scrollbar, track } = setup({ viewportSize: 300, contentSize: 120 });
 
     fakeScrollbarTarget(list, 'vertical', { viewportSize: 100, contentSize: 400 });
     resizeObserver.fire();
+    frames.flush();
     fixture.detectChanges();
 
     expect(scrollbar.canScroll()).toBe(true);
@@ -83,6 +87,7 @@ describe('ScrollbarDirective edge cases', () => {
 
     fakeScrollbarTarget(list, 'vertical', { viewportSize: 500, contentSize: 400 });
     resizeObserver.fire();
+    frames.flush();
     fixture.detectChanges();
 
     expect(scrollbar.canScroll()).toBe(false);
@@ -90,11 +95,12 @@ describe('ScrollbarDirective edge cases', () => {
   });
 
   it('keeps the thumb inside the track when the content shrinks under a scrolled target', () => {
-    const { fixture, list, resizeObserver, scrollbar } = setup({ viewportSize: 100, contentSize: 1000 });
+    const { fixture, list, frames, resizeObserver, scrollbar } = setup({ viewportSize: 100, contentSize: 1000 });
 
     list.scrollTop = 900;
     fakeScrollbarTarget(list, 'vertical', { viewportSize: 100, contentSize: 200 });
     resizeObserver.fire();
+    frames.flush();
     fixture.detectChanges();
 
     const { thumbSize, thumbOffset, progress } = scrollbar.geometry();

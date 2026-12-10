@@ -7,7 +7,7 @@ import { provideBreadcrumbManager } from './breadcrumb-manager';
 import { BreadcrumbComponent } from './breadcrumb.component';
 import { BreadcrumbOverflowComponent } from './breadcrumb-overflow.component';
 import { BREADCRUMB_COLLAPSE_IMPORTS, BREADCRUMB_IMPORTS } from './breadcrumb.imports';
-import { fakeLayout, fakeResizeObserver } from '../testing/fake-layout';
+import { fakeAnimationFrames, fakeLayout, fakeResizeObserver } from '../testing/fake-layout';
 import { BreadcrumbDirective, BreadcrumbSegmentDirective } from './headless';
 import { BreadcrumbSeoDirective } from './seo/breadcrumb-seo.directive';
 
@@ -396,6 +396,7 @@ describe('breadcrumb re-expansion', () => {
 
   it('expands again, and paints, once a measurement proves the full trail fits', () => {
     const resizeObserver = fakeResizeObserver();
+    const frames = fakeAnimationFrames();
 
     let availableWidth = 200;
     const fullTrailWidth = 260;
@@ -413,6 +414,7 @@ describe('breadcrumb re-expansion', () => {
 
     availableWidth = 400;
     resizeObserver.fire();
+    frames.flush();
     fixture.detectChanges();
     TestBed.tick();
     fixture.detectChanges();
@@ -425,6 +427,7 @@ describe('breadcrumb re-expansion', () => {
 describe('breadcrumb measurement passes', () => {
   it('re-expands in a single measurement pass', () => {
     const resizeObserver = fakeResizeObserver();
+    const frames = fakeAnimationFrames();
 
     let availableWidth = 200;
 
@@ -444,6 +447,7 @@ describe('breadcrumb measurement passes', () => {
 
     availableWidth = 400;
     resizeObserver.fire();
+    frames.flush();
     fixture.detectChanges();
     TestBed.tick();
 

@@ -186,6 +186,23 @@ export const fakeResizeObserver = (): FakeResizeObserver => {
 };
 
 /**
+ * Fake `requestAnimationFrame` for the rest of the current test; `flush()` runs the callbacks of the next frame.
+ * Scroll-state measurements wait for a frame, so a test that fires a resize flushes before it asserts.
+ */
+export const fakeAnimationFrames = () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
+  return {
+    flush: () => {
+      vi.advanceTimersToNextFrame();
+    },
+  };
+};
+
+/**
  * An `IntersectionObserver` whose callbacks a test can fire, for the rest of the current test - the global
  * mock in `test-helpers` installs the API but never reports. A fired entry defaults to fully intersecting,
  * so a test only spells out what it is actually asserting on; `targets()` is what the component asked to

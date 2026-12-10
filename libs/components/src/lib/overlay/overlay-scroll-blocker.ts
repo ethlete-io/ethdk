@@ -42,9 +42,7 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const savedOffsets = new Map<Document, { top: number; left: number; path: string | null }>();
 
-    const canScrollVertically = (target: Document, mainDocumentCanScroll: boolean) => {
-      if (target === document) return mainDocumentCanScroll;
-
+    const canScrollVertically = (target: Document) => {
       const root = target.documentElement;
 
       return root.scrollHeight > root.clientHeight;
@@ -90,14 +88,13 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
 
     const reconcile = () => {
       const blocked = blockedDocuments();
-      const mainDocumentCanScroll = documentScrollState().canScrollVertically;
 
       for (const target of [...savedOffsets.keys()]) {
         if (!blocked.has(target)) unlock(target);
       }
 
       for (const target of blocked) {
-        if (!savedOffsets.has(target) && canScrollVertically(target, mainDocumentCanScroll)) {
+        if (!savedOffsets.has(target) && canScrollVertically(target)) {
           lock(target);
         }
       }
