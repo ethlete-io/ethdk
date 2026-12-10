@@ -2,10 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { onDirectionChange } from '../direction-changes';
 import { ChangeCaseDrawings } from './change-case-list.mjs';
-
-type SingleDestination = { kind: 'sub-part'; part: string } | { kind: 'switch'; switch: string; value: unknown };
-type DrawingDestination =
-  SingleDestination | { kind: 'combination'; of: SingleDestination[] } | { kind: 'base' } | { kind: 'own' };
+import { DrawingDestination, drawingMergeSummaryOf, SingleDestination } from './drawing-merge-summary.mjs';
 type DrawingSortRow = { drawing: ChangeCaseDrawings['drawings'][number]; destination: DrawingDestination | null };
 type DrawingSortReply = {
   product: string;
@@ -21,14 +18,11 @@ type DrawingSortReply = {
   template: `
     @if (rows(); as all) {
       @if (merging() && summary(); as total) {
-        <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-headline>
-          {{ total.headline }}
-        </p>
-        @if (!total.unsorted.length) {
-          <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-verdict>
-            Jede der {{ total.drawings }} alten Zeichnungen hat ihr Ziel: ein Schalterwert oder ein Zustand im
-            Unterteil.
-          </p>
+        @if (total.headline) {
+          <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-headline>{{ total.headline }}</p>
+        }
+        @if (total.verdict) {
+          <p class="m-0 text-ui-sm text-et-surface-text" data-drawing-merge-verdict>{{ total.verdict }}</p>
         }
       }
       @if (all.length) {
@@ -83,23 +77,8 @@ export class DrawingSortListComponent {
 
   protected summary = computed(() => {
     const rows = this.current()?.rows;
-    if (!rows?.some(({ destination }) => destination?.kind !== 'own')) return null;
-    const singles = rows.flatMap(({ destination }) =>
-      !destination || destination.kind === 'base' || destination.kind === 'own'
-        ? []
-        : destination.kind === 'combination'
-          ? destination.of
-          : [destination],
-    );
 
-    const switches = new Set(singles.flatMap((single) => (single.kind === 'switch' ? [single.switch] : []))).size;
-    const today = `Heute ${rows.length} ${rows.length === 1 ? 'Zeichnung' : 'Zeichnungen'}`;
-
-    return {
-      drawings: rows.length,
-      headline: `${today} · Neu 1 Zeichnung${switches ? `, ${switches} Schalter` : ''}`,
-      unsorted: rows.filter(({ destination }) => !destination),
-    };
+    return rows ? drawingMergeSummaryOf(rows) : null;
   });
 
   /** The drawings of the change once the reply is in (none when it failed), undefined while it loads. */
