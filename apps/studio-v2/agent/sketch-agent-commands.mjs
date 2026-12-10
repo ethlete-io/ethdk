@@ -1430,7 +1430,7 @@ async function rebuildPart({ designRoot, product, part, note, publish }) {
           'The user sees them before round 1; no verdict blocks a step.',
       );
     }
-    console.log('Next: keep wait running in the background.');
+    console.log(`Next: ${rebuildStepOf(designRoot, product, part, id).detail}`);
     return;
   }
 

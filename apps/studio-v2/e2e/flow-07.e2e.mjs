@@ -206,6 +206,7 @@ const publishPartRebuild = async (page, base, { part, caseId, after, map }) => {
     join(root, 'map.json'),
   );
   assert.match(publishOutput, /Published revision 1/u, publishOutput);
+  assert.match(publishOutput, /Next: .*rebuild-round --product sdk --part \S+ --note \S+/u, publishOutput);
 
   return { dir, note };
 };
