@@ -722,7 +722,10 @@ const checkThemeColour = async (page) => {
   );
   const probe = page.locator('et-direction-cell[data-direction="a"] .tone-probe');
   await probe.waitFor();
-  const colour = await probe.evaluate((p) => getComputedStyle(p).color);
+  const colourOf = () => probe.evaluate((p) => getComputedStyle(p).color).catch(() => '');
+  let colour = await colourOf();
+  for (const started = Date.now(); !colour && Date.now() - started < 10000; colour = await colourOf())
+    await page.waitForTimeout(100);
   expect(colour === 'rgb(255, 101, 121)', `--et-tone-fill resolves to the product accent: ${colour}`);
   await probe.locator('xpath=following-sibling::div//i').waitFor();
   const leaks = await page.evaluate(() => {
