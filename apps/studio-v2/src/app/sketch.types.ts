@@ -70,13 +70,7 @@ export type SketchSummary = {
   scope: SketchScope | null;
   /** The input or theme on the rows and on the columns of a scoped work-out grid; null before Tom picks. */
   axes: AxisPick | null;
-  parent: {
-    sketch: string;
-    direction: string;
-    target: string | null;
-    ofOpenSketch: boolean;
-    drawnInline: boolean;
-  } | null;
+  parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: 'work-out' | 'three-directions' | null;
   wayOpen: boolean;
   change: {

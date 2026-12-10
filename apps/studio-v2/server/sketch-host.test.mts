@@ -51,7 +51,7 @@ test('a child of a merged parent keeps the merged part as host when an edit sket
   }
 });
 
-test('a child its open parent still draws inline is marked drawn inline until the parent imports it', () => {
+test('a child its open parent still draws inline renders in that parent before and after the import', () => {
   const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-inline-')));
   const designRoot = designRootOf(project);
   const parent = sketchDirOf(designRoot, product, 'pages-kontakt');
@@ -82,10 +82,8 @@ test('a child its open parent still draws inline is marked drawn inline until th
   const imported = childOf();
   rmSync(project, { recursive: true, force: true });
 
-  assert.equal(inline?.parent?.drawnInline, true);
-  assert.equal(inline?.directions[0]?.host, undefined);
-  assert.equal(imported?.parent?.drawnInline, false);
-  assert.ok(imported?.directions[0]?.host);
+  assert.equal(inline?.directions[0]?.host?.entry, join(parent, 'c', 'direction.component.ts'));
+  assert.deepEqual(inline?.directions[0]?.host, imported?.directions[0]?.host);
 });
 
 test('each direction of a change to a shared part names every merged user as its host', () => {

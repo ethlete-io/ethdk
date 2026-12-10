@@ -131,13 +131,7 @@ export type SketchSummary = {
   rebuildUsers?: { part: string; before: DirectionSummary; after: DirectionSummary }[];
   adapted: { changed: string[]; before: string } | null;
   axes: NonNullable<SketchJson['axes']> | null;
-  parent: {
-    sketch: string;
-    direction: string;
-    target: string | null;
-    ofOpenSketch: boolean;
-    drawnInline: boolean;
-  } | null;
+  parent: { sketch: string; direction: string; target: string | null; ofOpenSketch: boolean } | null;
   mode: SubSketchMode | null;
   wayOpen: boolean;
   change: {
@@ -270,7 +264,6 @@ const parentOf = (designRoot: string, product: string, child: SketchJson, link: 
     ...link,
     target: parent ? (parent.target ?? null) : (mergedPartOfSketch(designRoot, product, link.sketch)?.part ?? null),
     ofOpenSketch: !!parent && isChildOfOpenSketch(child, parent),
-    drawnInline: parentHostOf(designRoot, product, child)?.importsChild === false,
   };
 };
 
@@ -284,11 +277,8 @@ const showsAPage = (designRoot: string, product: string, json: SketchJson) =>
   !!json.target?.startsWith('pages/') ||
   !!(json.parent && parentOf(designRoot, product, json, json.parent).target?.startsWith('pages/'));
 
-const hostEntryOf = (designRoot: string, product: string, json: SketchJson) => {
-  const host = parentHostOf(designRoot, product, json);
-
-  return host?.importsChild ? host.entry : null;
-};
+const hostEntryOf = (designRoot: string, product: string, json: SketchJson) =>
+  parentHostOf(designRoot, product, json)?.entry ?? null;
 
 /** The merged parts that import the changed part, each with the entry that renders a direction inside it. */
 const changeUsersOf = (
