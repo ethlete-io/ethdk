@@ -2701,6 +2701,24 @@ function readyStepOf(sketchDir, json, product, sketch) {
  * @param {string} product
  * @param {string} sketch
  */
+/** @param {string} designRoot */
+function productsOf(designRoot) {
+  const configFile = join(designRoot, 'config.json');
+  const configured = existsSync(configFile)
+    ? Object.keys(JSON.parse(readFileSync(configFile, 'utf8')).products ?? {})
+    : [];
+  return [...new Set([...subdirectories(designRoot), ...configured])];
+}
+
+/** @param {string} designRoot */
+function onlyProductOf(designRoot) {
+  const products = productsOf(designRoot);
+  if (products.length === 1) return products[0];
+  throw new Error(
+    `lookup needs --product: ${designRoot} has ${products.length ? `the products ${products.join(', ')}` : 'no product'}.`,
+  );
+}
+
 function finishTextOf(product, sketch) {
   return `Finish with ${readyCommandOf(product, sketch)} (Studio waits on it).`;
 }
@@ -2906,10 +2924,7 @@ async function main(argv) {
   }
   if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
     const configFile = join(options.designRoot, 'config.json');
-    const configured = existsSync(configFile)
-      ? Object.keys(JSON.parse(readFileSync(configFile, 'utf8')).products ?? {})
-      : [];
-    const products = [...new Set([...subdirectories(options.designRoot), ...configured])];
+    const products = productsOf(options.designRoot);
     if (!products.includes(flags.product)) {
       if (command !== 'create')
         throw new Error(
@@ -2927,7 +2942,8 @@ async function main(argv) {
       break;
     case 'lookup': {
       if (!positionals.length) throw new Error('lookup needs at least one part name.');
-      const { designRoot, product = '' } = options;
+      const { designRoot } = options;
+      const product = options.product || onlyProductOf(designRoot);
       if (buildsOnSdk(designRoot, product) && !hasSdkComponents(designRoot))
         console.log('The project has no @ethlete/components installed.');
       /** @type {[string, ReturnType<typeof lookupPart>][]} */

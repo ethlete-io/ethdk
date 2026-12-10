@@ -744,6 +744,9 @@ test('wait wakes for a new round request without repeating the preexisting note'
     run(project, 'lookup', '--product', product, 'header').stdout,
     /^header: merged elements\/header \(from direction d, r2\).*\nUsed by: none$/mu,
   );
+  const withoutProduct = run(project, 'lookup', 'header');
+  assert.equal(withoutProduct.status, 1);
+  assert.match(withoutProduct.stderr, /lookup needs --product: .* has the products farn, praxis, tomflix\./u);
 });
 
 test('a merge while no wait runs is printed by the next wait, and only once', async (t) => {
