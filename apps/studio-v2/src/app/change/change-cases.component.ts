@@ -60,7 +60,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                 #slot
                 [attr.data-change-slot]="item.key"
                 [style.min-height.rem]="mounted().has(item.key) ? null : 16"
-                class="flex max-w-[100cqw] flex-wrap items-start gap-space-2"
+                class="flex items-start gap-space-2"
               >
                 @if (mounted().has(item.key)) {
                   <et-direction-cell
@@ -68,6 +68,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [sketchKey]="sketchKey() + ':vorher'"
                     [fixedValues]="item.values"
                     [frameWidth]="item.width"
+                    [rowShare]="2"
                     label="vorher"
                     fitToRow
                   />
@@ -78,6 +79,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [frameWidth]="item.width"
                     [notes]="notes()"
                     [notable]="first"
+                    [rowShare]="2"
                     (note)="note.emit($event)"
                     label="nachher"
                     fitToRow

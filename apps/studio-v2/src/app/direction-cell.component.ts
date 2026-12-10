@@ -363,6 +363,8 @@ export class DirectionCellComponent {
   /** Draws the direction in a container this wide, for its `@container` rules; null fits the frame to the drawing. */
   public frameWidth = input<number | null>(null);
   public fitToRow = input(false, { transform: booleanAttribute });
+  /** With `fitToRow`: how many cells split the row width, each scaled to its equal share. */
+  public rowShare = input(1);
   /** Scales the drawing down to the width left from the cell's own start to the stage end. */
   public fitToStage = input(false, { transform: booleanAttribute });
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
@@ -561,13 +563,23 @@ export class DirectionCellComponent {
       const scroller = scrollerOf(host);
       const row = host.parentElement;
       const fitToRow = this.fitToRow();
+      const rowShare = this.rowShare();
       const fits = this.fits();
       if ((!this.crop() && !fits) || !scroller || !row) return;
 
       const frame = fits ? this.frame()?.nativeElement : undefined;
       // eslint-disable-next-line ethlete/no-native-observers -- a single observer measures both the stage and the unscaled frame
       const observer = new ResizeObserver((entries) => {
-        this.stageWidth.set(Math.max(0, widthLeftIn({ scroller, cell: host, start: fitToRow ? row : host })));
+        const left = widthLeftIn({ scroller, cell: host, start: fitToRow ? row : host });
+        const share = fitToRow ? Math.max(1, rowShare) : 1;
+        const hostStyle = getComputedStyle(host);
+        const between =
+          share > 1
+            ? (parseFloat(getComputedStyle(row).columnGap) || 0) +
+              parseFloat(hostStyle.paddingLeft) +
+              parseFloat(hostStyle.paddingRight)
+            : 0;
+        this.stageWidth.set(Math.max(0, (left - between * (share - 1)) / share));
         const frameSize = entries.find(({ target }) => target === frame)?.borderBoxSize[0];
         if (frameSize) this.measuredFrameSize.set(frameSize);
       });
