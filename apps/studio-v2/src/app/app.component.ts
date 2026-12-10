@@ -21,6 +21,7 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { FoundationBoardComponent, hasFoundationBoard } from './foundation-board.component';
+import { IconBoardComponent, isIconFoundation } from './icon-board.component';
 import { FoundationExampleComponent, foundationExampleKindsOf } from './foundation-example.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
@@ -632,7 +633,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
           } @else if (selectedPart(); as part) {
             <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">{{ part.part }}</h2>
             <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-merged>
-              Gemergt aus Richtung {{ part.variant }}
+              @if (part.inherited) {
+                Geerbt vom SDK
+              } @else {
+                Gemergt aus Richtung {{ part.variant }}
+              }
             </p>
             @for (entry of part.discarded; track $index) {
               <p class="m-0 mb-space-4 max-w-120 text-ui-xs text-et-surface-text-muted" data-discarded>
@@ -649,6 +654,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             }
             @if (foundationBoardPart(); as board) {
               <et-foundation-board [part]="board" />
+            }
+            @if (iconBoardPart(); as board) {
+              <et-icon-board [part]="board" />
             }
             @if (partGridDirection(); as direction) {
               <et-axis-grid
@@ -791,6 +799,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
   encapsulation: ViewEncapsulation.None,
   imports: [
     FoundationBoardComponent,
+    IconBoardComponent,
     FoundationExampleComponent,
     BUTTON_IMPORTS,
     CaseKeeperComponent,
@@ -1054,6 +1063,12 @@ export class AppComponent {
     return part && hasFoundationBoard(part) ? part : null;
   });
 
+  protected iconBoardPart = computed(() => {
+    const part = this.selectedPart();
+
+    return part && isIconFoundation(part) ? part : null;
+  });
+
   protected foundationExamplePart = computed(() => {
     const part = this.selectedPart();
 
@@ -1087,7 +1102,7 @@ export class AppComponent {
           return {
             key: change ? keyOf(change) : partKeyOf(entry.part),
             label: entry.part.part,
-            tag: 'gemergt',
+            tag: entry.part.inherited ? 'geerbt' : 'gemergt',
             status: TREE_STATUS[change?.status ?? ''],
             selected: entry.part === this.selectedPart() || (!!change && change === this.selectedSketch()),
             depth: entry.depth,
