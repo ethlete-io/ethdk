@@ -98,12 +98,13 @@ const playGrid = async (page, base, designRoot) => {
       const cell = grid.locator(`[data-grid-row="${key}"] et-direction-cell[data-width="${name}"]`);
       const frame = cell.locator('[data-sk-frame]');
       await frame.locator('main').waitFor();
-      const box = await frame.boundingBox();
-      assert.equal(Math.round(box?.width ?? 0), width, `${key} at ${name}: the frame is ${width} px wide`);
+      const drawnWidth = await frame.evaluate((element) => element.offsetWidth);
+      assert.equal(drawnWidth, width, `${key} at ${name}: the frame is ${width} px wide`);
       const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
       assert.ok(Math.abs(line - height) <= 1, `${key} at ${name}: the screen end sits at ${height}, got ${line}`);
-      assert.ok((box?.height ?? 0) > height, `${key} at ${name}: the page keeps rendering below the screen end`);
-      const drawn = await frame.locator('main').evaluate((element) => element.getBoundingClientRect().height);
+      const frameHeight = await frame.evaluate((element) => element.offsetHeight);
+      assert.ok(frameHeight > height, `${key} at ${name}: the page keeps rendering below the screen end`);
+      const drawn = await frame.locator('main').evaluate((element) => element.offsetHeight);
       assert.equal(drawn, width >= 800 ? 1300 : 1200, `${key} at ${name}: the @container rule sees the cell width`);
     }
 
@@ -193,7 +194,11 @@ const playReview = async (page, base, designRoot) => {
     const frame = review.locator(`[data-grid-row="b"] et-direction-cell[data-width="${name}"] [data-sk-frame]`);
     await frame.locator('main').waitFor();
     const box = await frame.boundingBox();
-    assert.equal(Math.round(box?.width ?? 0), width, `${name}: the frame is ${width} px wide`);
+    assert.equal(
+      await frame.evaluate((element) => element.offsetWidth),
+      width,
+      `${name}: the frame is ${width} px wide`,
+    );
     const line = await frame.locator('[data-screen-end]').evaluate((element) => element.offsetTop);
     assert.ok(Math.abs(line - height) <= 1, `${name}: the screen end sits at ${height}, got ${line}`);
     const drawn = await frame.locator('main').evaluate((element) => element.getBoundingClientRect().height);

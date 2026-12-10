@@ -233,7 +233,7 @@ const checkFanCells = async (fan) => {
   const frames = fan.locator('[data-sk-frame]');
   await frames.nth(1).locator('[data-direction-root]').waitFor();
   await expect
-    .poll(() => frames.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width))))
+    .poll(() => frames.evaluateAll((cells) => cells.map((cell) => cell.offsetWidth)))
     .toEqual([presets.phone.width, presets.desktop.width]);
   assert.deepEqual(
     await fan.locator('et-direction-cell').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-width'))),
