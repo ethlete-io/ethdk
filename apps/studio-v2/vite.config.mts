@@ -2,7 +2,7 @@ import { angular } from '@oxc-angular/vite';
 import tailwindcss from '@tailwindcss/postcss';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type Root } from 'postcss';
@@ -10,6 +10,7 @@ import { type Plugin, defineConfig } from 'vite';
 import { drawingSortRoute } from './server/drawing-sort-route.mts';
 import { mergedPartUsersRoute } from './server/merged-part-users-route.mts';
 import { partCasesRoute } from './server/part-cases-route.mts';
+import { productSdkRoots } from './server/product-sdk-roots.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
@@ -21,12 +22,7 @@ import { resolvesProductSdk, type SdkScope } from './src/app/sdk-scope.mts';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
 const projectRoot = resolve(process.env['STUDIO_V2_PROJECT'] ?? workspaceRoot);
-const projectModules = resolve(projectRoot, 'node_modules');
-// Vite resolves ids to real paths, so a copy whose `node_modules` is a symlink serves its SDK from the link target.
-const productSdkRoots = [
-  `${projectRoot}/`,
-  `${existsSync(projectModules) ? realpathSync(projectModules) : projectModules}/`,
-];
+const productSdkRootPaths = productSdkRoots(projectRoot);
 const packageOf = (id: string) => id.split('/').slice(0, 2).join('/');
 const projectOwnsSdk = (name: string) =>
   projectRoot !== resolve(workspaceRoot) && existsSync(resolve(projectRoot, 'node_modules', name, 'package.json'));
@@ -85,7 +81,7 @@ const scopeToCells = (container: Root | AtRule) => {
  */
 const PRODUCT_SDK_SALT = "Object.defineProperty(this.prototype, 'ɵetProductSdk', { value: true });";
 function isolateProductSdk(code: string, id: string) {
-  if (projectRoot === resolve(workspaceRoot) || !productSdkRoots.some((path) => id.startsWith(path))) return null;
+  if (projectRoot === resolve(workspaceRoot) || !productSdkRootPaths.some((path) => id.startsWith(path))) return null;
 
   let changed = false;
   const scoped = code.replace(/"@layer (?:[^"\\\n]|\\.)*"/gu, (literal) => {
@@ -171,7 +167,7 @@ export default defineConfig({
       plugins: [
         {
           // Vite keys the prebundle cache on this name: bump it when isolateProductSdk changes.
-          name: 'studio-v2-product-sdk-scope@4',
+          name: 'studio-v2-product-sdk-scope@5',
           transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: isolateProductSdk },
         },
       ],
