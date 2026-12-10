@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { currentStepsOf } from '../src/app/progress/current-steps.mts';
+import { partHashOf } from './sketch-actions.mts';
 import { DONE_STEP, sketchProgress } from './sketch-progress.mts';
 import { readDesign } from './sketch-store.mts';
 
@@ -432,5 +433,62 @@ test('a ready sketch that a merge sets checking shows the comparison, not its ol
     assert.deepEqual(progressIn(restarted), ['Studio vergleicht']);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('a new round comes first, a copy waits until it is drawn, and a direction written before its round is not named', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-leistungen');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const entryOf = (key: string) => join(sketchDir, key, 'direction.component.ts');
+  const write = (key: string, body: string) => {
+    mkdirSync(join(sketchDir, key), { recursive: true });
+    writeFileSync(entryOf(key), body);
+  };
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    mkdirSync(sketchDir, { recursive: true });
+    writeFileSync(sketchFile, JSON.stringify({ status: 'in progress', variantInfo: { a: {}, b: {}, c: {} } }));
+    progress.know('saitenatelier', 'pages-leistungen', sketchFile);
+
+    write('d', 'export default class A {}');
+    await progress.changed(entryOf('d'));
+    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, []);
+    write('e', 'export default class A {}');
+    write('f', 'export default class A {}');
+    const copied = { round: 'r2', from: 'a' };
+    writeFileSync(
+      sketchFile,
+      JSON.stringify({
+        status: 'in progress',
+        rounds: [
+          { key: 'r1', title: 'Runde 1', note: '' },
+          { key: 'r2', title: 'Runde 2', note: '' },
+        ],
+        variantInfo: {
+          a: {},
+          b: {},
+          c: {},
+          d: { ...copied, copyHash: partHashOf(join(sketchDir, 'd')) },
+          e: { ...copied, copyHash: partHashOf(join(sketchDir, 'e')) },
+          f: { ...copied, copyHash: partHashOf(join(sketchDir, 'f')) },
+        },
+      }),
+    );
+    await progress.changed(sketchFile);
+    await progress.changed(entryOf('e'));
+    await progress.changed(entryOf('f'));
+    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, ['startet Runde 2']);
+
+    write('e', 'export default class E {}');
+    await progress.changed(entryOf('e'));
+
+    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, [
+      'startet Runde 2',
+      'zeichnet e',
+    ]);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
   }
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { currentStepsOf } from '../src/app/progress/current-steps.mts';
-import { readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
+import { partHashOf, readJson, type NoteFile, type SketchJson } from './sketch-actions.mts';
 
 type StampedSketchJson = SketchJson & { readyAt?: string };
 
@@ -106,6 +106,15 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       return entry.isDirectory() ? changedSince(path, since) : statSync(path).mtimeMs > since;
     });
+
+  const isUntouchedCopy = (product: string, area: string, id: string, direction: string) => {
+    const sketchDir = join(options.designRoot, product, area, id);
+    const sketchFile = join(sketchDir, 'sketch.json');
+    if (!existsSync(sketchFile)) return false;
+    const copyHash = readJson<SketchJson>(sketchFile).variantInfo?.[direction]?.copyHash;
+
+    return copyHash !== undefined && partHashOf(join(sketchDir, direction)) === copyHash;
+  };
 
   const isOwn = (file: string) => {
     const expected = ownWrites.get(file);
@@ -235,7 +244,14 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       if (!DIRECTION_KEY.test(inner) || rest.length === 0) return;
 
-      if (!isOwn(file) && !(progress.isReady && hostsSubSketch(product, id, inner))) {
+      const listed = progress.rounds === 0 || progress.directions.has(inner);
+
+      if (
+        listed &&
+        !isOwn(file) &&
+        !isUntouchedCopy(product, area, id, inner) &&
+        !(progress.isReady && hostsSubSketch(product, id, inner))
+      ) {
         push(progress, `zeichnet ${inner}`, inner);
         if (progress.isReady) progress.drawsAfterReady = true;
       }
