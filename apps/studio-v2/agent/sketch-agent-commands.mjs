@@ -697,16 +697,23 @@ async function createSketch({ designRoot, project, product, layer, name, directi
         'Then the user chooses in Studio "So ausarbeiten" (work out a) or "Erst 3 Richtungen" (b, c and d start as copies of the cut-down a, and a stays as the parent version to compare against).',
     );
     const piece = pieceOfDirection(sketchDir, 'a');
+    const host = look.isMerged
+      ? `In the merged ${look.target} (${join(designRoot, product, look.target, DIRECTION_ENTRY)}, not a sketch direction)`
+      : "In the parent's picked direction";
     console.log(
       piece
-        ? `In the parent's picked direction replace the inline markup of this part with the piece: add ` +
+        ? `${host} replace the inline markup of this part with the piece: add ` +
             `\`import { ${piece.name} } from '@design/${layer}/${name}';\`, put ${piece.name} in its imports and ` +
             `<${piece.selector} /> where the markup was. The host then renders the child; a already exports ` +
             `${piece.name} with that tag, and every direction keeps both. Without that import the cell shows the child alone.`
-        : `In the parent's picked direction replace the inline markup of this part with @design/${layer}/${name}: ` +
+        : `${host} replace the inline markup of this part with @design/${layer}/${name}: ` +
             `${PIECE_IMPORT_TEXT} The host then renders the child; every direction of the child keeps the piece's ` +
             'class name and tag. Without that import the cell shows the child alone.',
     );
+    if (look.isMerged)
+      console.log(
+        `That file is the merged part: the change counts once saved, so run no ready for ${parent}, its sketch is gone.`,
+      );
     if (pageSwitches)
       console.log(
         `The page's drawings sorted to ${target} give a its switches ${JSON.stringify(pageSwitches)}: ` +
@@ -2171,7 +2178,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
   } else if (open.length && !request) {
     work.set(`start ${label} ${open.map(({ id }) => id).join(' ')}`, {
       detail:
-        `Notes on ${label} collected: the user starts the round with "Neue Runde" in Studio. Start no round and ` +
+        `Notes on ${label} collected: the user starts the round with "Neue Runde" in Studio. Run round yourself ` +
+        'only when the user agrees to one in chat, with --note and their words; otherwise start no round and ' +
         'change no direction until wait reports the round request.',
     });
   }

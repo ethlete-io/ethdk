@@ -853,6 +853,7 @@ test('wait wakes for a note in a new comments directory and starts no round befo
     stdout,
     new RegExp(`Notes on tomflix/${sketch} collected: the user starts the round with "Neue Runde"`, 'u'),
   );
+  assert.match(stdout, /Run round yourself only when the user agrees to one in chat/u);
   const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
   assert.ok(
     stdout.split('\n').some((line) => line.startsWith(expected)),
@@ -1521,6 +1522,36 @@ test('a pick on a pages sketch without --blocks hands out one line to name the l
 
   succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /Name the loose blocks/u);
+});
+
+test('a sub-sketch of a merged page names the merged file to change and no ready on the gone sketch', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const page = 'pages/kontakt';
+  writeFileMaking(
+    join(designRoot, product, page, DIRECTION_ENTRY),
+    "import { Component } from '@angular/core';\n\n@Component({ selector: 'et-kontakt', template: `<header>Kopf</header>` })\nexport default class Kontakt {}\n",
+  );
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = JSON.parse(readFileSync(mergedFile, 'utf8'));
+  writeFileSync(mergedFile, JSON.stringify({ ...merged, [page]: { variant: 'c' } }));
+
+  const output = succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'elements',
+    '--name',
+    'hero',
+    '--parent',
+    'pages-kontakt',
+  );
+  assert.doesNotMatch(output, /parent's picked direction/u);
+  assert.ok(output.includes(join(product, page, DIRECTION_ENTRY)), output);
+  assert.match(output, /merged pages\/kontakt/u);
+  assert.match(output, /no ready for pages-kontakt/u);
+  assert.doesNotMatch(output, /ready --product tomflix --sketch pages-kontakt/u);
 });
 
 test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode once', (t) => {
