@@ -210,7 +210,10 @@ const playSharedChange = (kept) => async (page, base, restart) => {
   await openPart(page, restarted);
   await page.locator('[data-open-change]').click();
   await expect(choice(), `${label}: the choice shows once a is drawn`).toBeVisible();
-  await expect(page.locator('[data-change-way]').getByRole('button', { name: 'So ausarbeiten' })).toBeVisible();
+  await expect(
+    page.locator('[data-change-way]').getByRole('button', { name: 'So ausarbeiten' }),
+    `${label}: a worked-out change offers no second work-out`,
+  ).toHaveCount(0);
 
   await choice().click();
   await expect
@@ -323,7 +326,7 @@ const playPick = (kept) => async (page, base) => {
   await expect(page.locator('[data-unchosen] summary')).toHaveText('a, c nicht gewählt');
 
   const work = agent('wait', '--once', '--product', product);
-  const line = work.split('\n').find((entry) => entry.startsWith(`Change ${product}/${sketch} mode work-out`));
+  const line = work.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
   assert.ok(line, `${label}: wait hands out the work-out ${work}`);
   assert.ok(line.includes(`work out only direction b in ${join(dir, 'b')}`), `${label}: ${line}`);
   assert.ok(!line.includes(join(dir, 'a')) && !line.includes(join(dir, 'c')), `${label}: ${line}`);
@@ -352,7 +355,7 @@ const playPick = (kept) => async (page, base) => {
     `${label}: round 2 marks d picked`,
   ).toHaveText('gewählt');
   const again = agent('wait', '--once', '--product', product);
-  const againLine = again.split('\n').find((entry) => entry.startsWith(`Change ${product}/${sketch} mode work-out`));
+  const againLine = again.split('\n').find((entry) => entry.includes(`Change ${product}/${sketch} mode work-out`));
   assert.ok(againLine?.includes(`work out only direction d in ${join(dir, 'd')}`), `${label}: ${again}`);
 };
 
