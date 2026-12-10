@@ -25,6 +25,31 @@ export const BRAND_THEME: ColorTheme = {
   },
 };
 
+export const NEUTRAL_INK_THEME: ColorTheme = {
+  name: 'studio-neutral-ink',
+  isDefault: true,
+  primary: {
+    color: {
+      default: '23 23 23',
+      hover: '64 64 64',
+      focus: '64 64 64',
+      active: '0 0 0',
+      disabled: '163 163 163',
+    },
+    onColor: {
+      default: '255 255 255',
+      disabled: '245 245 245',
+    },
+    inkColor: {
+      default: '23 23 23',
+      hover: '23 23 23',
+      focus: '23 23 23',
+      active: '23 23 23',
+      disabled: '115 115 115',
+    },
+  },
+};
+
 export const DANGER_THEME: ColorTheme = {
   name: 'danger',
   type: 'error',

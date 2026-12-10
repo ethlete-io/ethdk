@@ -15,6 +15,7 @@ import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf } from './own-part';
 import { StateTarget, withStateSwitch } from './state-target';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
+import { NEUTRAL_INK_THEME } from '../themes';
 import {
   cellThemesOf,
   mergedThemesOf,
@@ -25,6 +26,8 @@ import {
 } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
+
+const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME };
 
 export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme> & {
   default: T;
@@ -63,7 +66,7 @@ const importThemeParts = (entries: string[]) =>
 export const loadPartThemes = (entries: string[]) => importThemeParts(entries).then(mergedThemesOf);
 
 export const loadCellThemes = (entries: string[]) =>
-  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, NEUTRAL_LIGHT_SURFACE));
+  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, CELL_FALLBACK));
 
 export const partThemeClasses = (theme: PartTheme | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {
@@ -123,7 +126,7 @@ export const loadDirection = (
     importThemeParts(params.productThemes),
   ]).then(([module, themeParts]) => {
     const own = (host && module.ɵhostedChild) || module;
-    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, NEUTRAL_LIGHT_SURFACE);
+    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
     const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
     if (switchTypes) bindSwitchValues(switchTypes);

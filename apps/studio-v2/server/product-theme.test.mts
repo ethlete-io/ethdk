@@ -40,7 +40,7 @@ test('a merged part with separate SDK-typed colorThemes and surfaceThemes export
     const themes = cellThemesOf(
       await themeExportsOf(logo),
       [await themeExportsOf(join(part, 'direction.component.ts'))],
-      { name: 'fallback' },
+      { surface: { name: 'fallback' }, color: { name: 'fallback-color' } },
     ) as {
       colorThemes: { name: string }[];
       surfaceThemes: { name: string }[];
@@ -172,12 +172,17 @@ test('productScaleVarsOf returns the spacing and radius values the merged founda
 });
 
 // Tom 10.12.: a product without merged themes draws its cells on the light neutral surface, not Studio's dark one.
-test('a cell of a product without themes gets the fallback surface alone', () => {
-  const fallback = { name: 'neutral-light' };
+test('a cell of a product without themes gets the fallback surface and colour', () => {
+  const surface = { name: 'neutral-light' };
+  const color = { name: 'neutral-ink' };
 
-  assert.deepEqual(cellThemesOf({}, [{}], fallback), { colorThemes: [], surfaceThemes: [fallback] });
-  assert.deepEqual(cellThemesOf({ colorThemes: [{ name: 'accent' }] }, [], fallback), {
+  assert.deepEqual(cellThemesOf({}, [{}], { surface, color }), { colorThemes: [color], surfaceThemes: [surface] });
+  assert.deepEqual(cellThemesOf({ colorThemes: [{ name: 'accent' }] }, [], { surface, color }), {
     colorThemes: [{ name: 'accent' }],
-    surfaceThemes: [fallback],
+    surfaceThemes: [surface],
+  });
+  assert.deepEqual(cellThemesOf({ surfaceThemes: [{ name: 'own' }] }, [], { surface, color }), {
+    colorThemes: [],
+    surfaceThemes: [{ name: 'own' }],
   });
 });

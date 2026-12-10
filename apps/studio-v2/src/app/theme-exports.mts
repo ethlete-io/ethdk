@@ -26,15 +26,26 @@ export const mergedThemesOf = <C, S>(parts: ThemeExports<C, S>[]): Required<Them
     : null;
 };
 
-/** `themes` with `surface` as its only surface when it has none, so a cell never shows through to Studio's own surface. */
-export const withSurfaceFallback = <C, S>(themes: ThemeSet<C, S> | null, surface: S): Required<ThemeSet<C, S>> =>
-  themes?.surfaceThemes?.length
-    ? { colorThemes: themes.colorThemes ?? [], surfaceThemes: themes.surfaceThemes }
-    : { colorThemes: themes?.colorThemes ?? [], surfaceThemes: [surface] };
+export type CellThemeFallback<C, S> = { surface: S; color: C };
 
-/** The themes a cell provides: the direction's own, else those of the product's theme parts, else `surface` alone. */
+/**
+ * `themes` with the fallback surface as its only surface when it has none, so a cell never shows through to Studio's
+ * own surface; the fallback colour joins it when `themes` has no colour, so Studio's dark-tuned accent stays out too.
+ */
+export const withSurfaceFallback = <C, S>(
+  themes: ThemeSet<C, S> | null,
+  { surface, color }: CellThemeFallback<C, S>,
+): Required<ThemeSet<C, S>> => {
+  const colorThemes = themes?.colorThemes ?? [];
+
+  return themes?.surfaceThemes?.length
+    ? { colorThemes, surfaceThemes: themes.surfaceThemes }
+    : { colorThemes: colorThemes.length ? colorThemes : [color], surfaceThemes: [surface] };
+};
+
+/** The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback. */
 export const cellThemesOf = <C, S>(
   direction: ThemeExports<C, S>,
   productThemeParts: ThemeExports<C, S>[],
-  surface: S,
-) => withSurfaceFallback(themesOf(direction) ?? mergedThemesOf(productThemeParts), surface);
+  fallback: CellThemeFallback<C, S>,
+) => withSurfaceFallback(themesOf(direction) ?? mergedThemesOf(productThemeParts), fallback);
