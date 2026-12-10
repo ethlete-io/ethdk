@@ -37,7 +37,7 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
   const emptyDimensions = createElementDimensions(null);
   const dimensions = linkedSignal({
     source: () => (isRendered() ? observedEl().currentElement : null),
-    computation: () => emptyDimensions,
+    computation: (element) => (element ? createElementDimensions(element) : emptyDimensions),
     equal: (a, b) => equal(a.client, b.client) && equal(a.scroll, b.scroll) && equal(a.offset, b.offset),
   });
 

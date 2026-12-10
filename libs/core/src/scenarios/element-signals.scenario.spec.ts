@@ -332,6 +332,35 @@ describe('element signal scenarios', () => {
     fixture.destroy();
   });
 
+  it('reports a lane that overflows on mount as scrollable before the first frame', () => {
+    scenario();
+    const descriptors = (['scrollWidth', 'clientWidth'] as const).map(
+      (property) => [property, Object.getOwnPropertyDescriptor(Element.prototype, property)] as const,
+    );
+
+    Object.defineProperties(Element.prototype, {
+      scrollWidth: { configurable: true, get: () => 300 },
+      clientWidth: { configurable: true, get: () => 100 },
+    });
+    onTestFinished(() => {
+      for (const [property, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(Element.prototype, property, descriptor);
+      }
+    });
+
+    const fixture = TestBed.createComponent(OverflowLanesComponent);
+
+    TestBed.tick();
+
+    expect(fixture.componentInstance.scrollStates.map((state) => state().canScrollHorizontally)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    fixture.destroy();
+  });
+
   it('reads each lane’s overflow once per frame across separate mutation deliveries', async () => {
     const s = scenario();
     const fixture = TestBed.createComponent(OverflowLanesComponent);
