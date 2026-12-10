@@ -59,7 +59,7 @@ function copyProject(t) {
 
 const markReady = ({ designRoot, product, sketch }) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), status: 'ready' }));
+  writeFileMaking(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), status: 'ready' }));
 };
 
 test('theme token guidance groups the colors emitted by the merged theme', async (t) => {
@@ -1045,7 +1045,7 @@ test('three directions on a ready edit sketch put it back in progress and wait h
   const editSketch = 'foundations-colors';
   succeeds(project, 'edit', '--product', product, '--part', part);
   const sketchFile = join(sketchDirOf(designRoot, product, editSketch), 'sketch.json');
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
 
   const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
   assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'three-directions' }), { ok: true });
@@ -1074,7 +1074,7 @@ test('a round on a worked-out change needs ready: addressed names it and the lin
   const sketchFile = join(sketchDirOf(designRoot, product, editSketch), 'sketch.json');
   const identity = { designRoot, product, sketch: editSketch, write: writeFileMaking };
   assert.deepEqual(chooseSubSketchMode({ ...identity, mode: 'work-out' }), { ok: true });
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
 
   const note = addNote(designRoot, { direction: 'a' }, 'Chips enger', { product, sketch: editSketch });
   assert.deepEqual(startRound(identity), { ok: true });
@@ -1111,7 +1111,7 @@ test('a worked-out change merges the direction of its newest round', (t) => {
   addNote(designRoot, { direction: 'a' }, 'Chips enger', { product, sketch: editSketch });
   assert.deepEqual(startRound(identity), { ok: true });
   succeeds(project, 'addressed', '--product', product, '--sketch', editSketch, '--round', 'r2');
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
 
   assert.equal(summaryOf().merges, 'b');
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
@@ -1786,7 +1786,7 @@ test('a fix the agent chose keeps both ways open once a is drawn, never before',
   assert.equal(summary()?.wayOpen, false);
   assert.equal(choose('three-directions').ok, false);
 
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
   assert.equal(summary()?.wayOpen, true);
   assert.deepEqual(choose('three-directions'), { ok: true });
 
@@ -1805,7 +1805,7 @@ test('keeping the fix the agent drew closes the way and leaves a ready', (t) => 
   succeeds(project, 'edit', '--product', product, '--part', part);
   const sketch = 'components-produktkachel';
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready' }));
 
   assert.deepEqual(chooseSubSketchMode({ designRoot, product, sketch, mode: 'work-out', write: writeFileMaking }), {
     ok: true,
@@ -1896,7 +1896,7 @@ test('the work-out and three-directions lines of an edit without a note name no 
   assert.ok(workOut?.includes('mode work-out: work out direction a in '), workOut);
   assert.ok(!workOut.includes('notes'), workOut);
 
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), mode: 'three-directions' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), mode: 'three-directions' }));
   const three = succeeds(project, 'open', '--product', product)
     .split('\n')
     .find((line) => line.includes('mode three-directions'));

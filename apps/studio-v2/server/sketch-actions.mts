@@ -111,7 +111,17 @@ export const sketchDirOf = (designRoot: string, product: string, sketch: string)
 
 export const notesDirOf = (designRoot: string, product: string) => join(designRoot, product, 'comments');
 
-export const readJson = <T,>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
+export const readJson = <T,>(file: string): T => {
+  const text = readFileSync(file, 'utf8');
+
+  try {
+    return JSON.parse(text) as T;
+  } catch (error) {
+    throw new SyntaxError(`${file}: ${error instanceof Error ? error.message : String(error)} (${text.length} chars)`, {
+      cause: error,
+    });
+  }
+};
 
 const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
