@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
+import { userWidthsOf } from './user-widths.mjs';
 import { createActionGate } from './action-gate.mjs';
 import { AxisGridComponent } from './axis-grid.component';
 import { AxisPick } from './axis-rows.mjs';
@@ -1630,11 +1631,4 @@ export class AppComponent {
       )
       .subscribe();
   }
-}
-
-function userWidthsOf(sketch: SketchSummary, part: string) {
-  const fallback = sketch.productWidths[0] ?? null;
-  const widths = sketch.containers.filter((container) => container.user === part).map(({ width }) => width ?? fallback);
-
-  return widths.length ? [...new Set(widths)] : [fallback];
 }
