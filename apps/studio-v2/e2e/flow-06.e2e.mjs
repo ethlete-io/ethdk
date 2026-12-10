@@ -185,15 +185,20 @@ const playGrid = async (page, base, project, designRoot) => {
     `${hiddenPage} desktop 1440 x 900`,
   ]);
   for (const width of [390, 1440]) {
-    const frame = grid.locator(
-      `[data-grid-row="a"] et-direction-cell[data-width$=" ${width === 390 ? 'phone' : 'desktop'}"] [data-sk-frame]`,
+    const cell = grid.locator(
+      `[data-grid-row="a"] et-direction-cell[data-width$=" ${width === 390 ? 'phone' : 'desktop'}"]`,
     );
-    await frame.locator('h1').waitFor();
-    const box = await frame.boundingBox();
+    await expect(
+      cell.locator('[data-sk-frame] article'),
+      `a page that hides the part shows the part itself at ${width} px`,
+    ).toBeVisible();
+    await expect(cell).toHaveAttribute('data-part-hidden', '');
+    await expect(cell).toContainText(`Auf ${hiddenPage} gerade ausgeblendet`);
+    await expect(cell.locator('[data-sk-frame] h1'), 'no page around the hidden part').toHaveCount(0);
     assert.equal(
-      Math.round(box?.width ?? 0),
+      await cell.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth),
       width,
-      `a page user of unknown container width draws the page at ${width} px`,
+      `a page user of unknown container width draws at ${width} px`,
     );
   }
   await expect(grid.locator('[data-grid-row]'), 'one row per direction').toHaveCount(3);

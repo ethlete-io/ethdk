@@ -382,6 +382,8 @@ export class DirectionCellComponent {
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
   public slotWidth = output<number>();
+  /** A cropped cell rendered its host but found no own part in it, e.g. behind an `@if` that is off. */
+  public partHidden = output<void>();
   public note = output<DirectionNote>();
   /** The cell's switches and current values, while `sharedValues` is set. */
   public switchesShown = output<{ switches: DirectionSwitches; values: SwitchValues }>();
@@ -412,6 +414,7 @@ export class DirectionCellComponent {
     ),
   );
   protected ownPart = signal<OwnPartBox[]>([]);
+  private ownPartMeasured = signal(false);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
   protected readonly CROP_MARGIN = CROP_MARGIN;
   protected readonly CUT_EDGE_WIDTH = CUT_EDGE_WIDTH;
@@ -562,6 +565,11 @@ export class DirectionCellComponent {
       if (width) untracked(() => this.slotWidth.emit(Math.round(width)));
     });
 
+    effect(() => {
+      if (this.cropPending() && this.ownPartMeasured() && this.component.hasValue())
+        untracked(() => this.partHidden.emit());
+    });
+
     effect((onCleanup) => {
       const host = this.elementRef.nativeElement;
       const scroller = scrollerOf(host);
@@ -629,12 +637,19 @@ export class DirectionCellComponent {
       const frame = this.frame()?.nativeElement;
       const types = this.host()?.parent || this.crop() ? this.loaded()?.switchTypes : null;
 
-      if (!scope || !frame || !types?.length) return untracked(() => this.ownPart.set([]));
+      if (!scope || !frame || !types?.length)
+        return untracked(() => {
+          this.ownPart.set([]);
+          this.ownPartMeasured.set(false);
+        });
 
       this.scopeResizes();
       this.scopeMutations();
 
-      const request = requestAnimationFrame(() => this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, types)));
+      const request = requestAnimationFrame(() => {
+        this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, types));
+        this.ownPartMeasured.set(true);
+      });
 
       onCleanup(() => cancelAnimationFrame(request));
     });

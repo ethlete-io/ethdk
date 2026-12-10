@@ -75,6 +75,17 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
           @if (row.key === freeDirection()) {
             <et-free-width-cell [direction]="bare(direction)" [sketchKey]="sketchKey()" />
           }
+        } @else if (column.host && isHidden(row.key, column.key)) {
+          <et-direction-cell
+            [direction]="bare(direction)"
+            [sketchKey]="sketchKey()"
+            [label]="'Auf ' + column.host + ' gerade ausgeblendet'"
+            [picked]="picked() === row.key"
+            [frameWidth]="column.width"
+            [attr.data-width]="column.key"
+            data-part-hidden
+            fitToStage
+          />
         } @else if (column.host) {
           <et-direction-cell
             [direction]="inHost(direction, column.host)"
@@ -85,6 +96,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             [frameHeight]="column.height ?? null"
             [attr.data-width]="column.key"
             (slotWidth)="recordSlot({ row: row.key, column: column.key, width: $event })"
+            (partHidden)="recordHidden({ row: row.key, column })"
             headless
             crop
           />
@@ -149,6 +161,8 @@ export class DirectionGridComponent {
 
   private slots = signal<Record<string, Record<string, number>>>({});
 
+  private hidden = signal<ReadonlySet<string>>(new Set());
+
   protected aloneWidthsOf(row: string) {
     const users = this.columns().filter(({ key }) => key !== ALONE_COLUMN.key && key !== FREE_COLUMN.key);
     const measured = this.slots()[row] ?? {};
@@ -158,6 +172,15 @@ export class DirectionGridComponent {
     if (widths.some((width) => width === undefined || width === null)) return [];
 
     return [...new Set(widths as number[])].sort((a, b) => a - b);
+  }
+
+  protected isHidden(row: string, column: string) {
+    return this.hidden().has(`${row}:${column}`);
+  }
+
+  protected recordHidden({ row, column }: { row: string; column: GridColumn }) {
+    this.hidden.update((hidden) => new Set([...hidden, `${row}:${column.key}`]));
+    if (column.width !== null) this.recordSlot({ row, column: column.key, width: column.width });
   }
 
   protected recordSlot({ row, column, width }: { row: string; column: string; width: number }) {
