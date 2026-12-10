@@ -773,11 +773,18 @@ export class DirectionCellComponent {
       const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
       const sketchKey = this.sketchKey();
       const frameWidth = this.frameWidth();
+      const values = this.fixedValues();
 
       if (!this.measuredLayout()) return;
 
       untracked(() => {
-        const layoutReport = layoutReportOf({ sketchKey, direction: this.direction().key, frameWidth, elements });
+        const layoutReport = layoutReportOf({
+          sketchKey,
+          direction: this.direction().key,
+          frameWidth,
+          elements,
+          values,
+        });
 
         if (!layoutReport) return;
 

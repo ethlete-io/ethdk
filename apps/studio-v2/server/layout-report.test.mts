@@ -14,9 +14,30 @@ test('a sketch cell reports its layout under product and sketch', () => {
   });
 });
 
-test('a before/after comparison cell reports nothing', () => {
+test('the merged state of a change reports nothing', () => {
   assert.equal(layoutReportOf(input('saitenatelier/components-site-header:vorher')), null);
-  assert.equal(layoutReportOf(input('saitenatelier/components-site-header:nachher')), null);
+});
+
+// ready reads clipping of a change sketch only from the cells Studio draws it in (B1452).
+test('a change case reports its layout under the change sketch, one cell per width and case', () => {
+  const nachher = (values: Record<string, string> | null) => ({
+    ...input('saitenatelier/components-site-header:nachher'),
+    elements: [{ kind: 'cut', label: 'nav' }],
+    values,
+  });
+  const plain = layoutReportOf(nachher(null));
+  const wide = layoutReportOf(nachher({ size: 'wide' }));
+
+  assert.deepEqual(plain, {
+    product: 'saitenatelier',
+    sketch: 'components-site-header',
+    direction: 'a',
+    cell: 'w320',
+    elements: [{ kind: 'cut', label: 'nav' }],
+  });
+  assert.equal(wide?.sketch, 'components-site-header');
+  assert.match(wide?.cell ?? '', /^w320-[\w]+$/u);
+  assert.notEqual(wide?.cell, layoutReportOf(nachher({ size: 'narrow' }))?.cell);
 });
 
 test('a user change pair cell reports nothing', () => {
