@@ -112,6 +112,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
 /** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean }} WorkEntry */
+/** @typedef {{ sketch: string; json: SketchJson }} PlannedSketch */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
 /** @typedef {{ designRoot: string; product: string; part?: string; way?: string }} EditOptions */
@@ -176,14 +177,41 @@ const OWN_WORK_COMMANDS = new Set([
  * Marks the work keys `told` of the design root as told to the agent, so no later `wait` wakes for them.
  * @param {WorkOptions} options
  * @param {Iterable<string>} told
+ * @param {string[]} [planned] keys a write the command is about to make adds; they count as current already
  */
-async function recordToldWork(options, told) {
-  const current = new Set((await openWork({ ...options, product: undefined })).keys());
-  recordReportedWork(
-    options.designRoot,
-    [...told].filter((key) => !key.startsWith(UNREADY)),
-    current,
-  );
+async function recordToldWork(options, told, planned = []) {
+  const keys = [...told, ...planned].filter((key) => !key.startsWith(UNREADY));
+  const current = new Set([...(await openWork({ ...options, product: undefined })).keys(), ...planned]);
+  recordReportedWork(options.designRoot, keys, current);
+}
+
+/**
+ * Marks the work keys `planned` adds to its own sketch and its parent as told, before the command writes its
+ * sketch.json: a `wait` running in parallel must never see them untold.
+ * @param {{ designRoot: string; product: string }} options
+ * @param {PlannedSketch} planned
+ */
+async function recordPlannedWork({ designRoot, product }, planned) {
+  const work = new Map();
+  const parent = planned.json.parent?.sketch;
+  for (const sketch of [planned.sketch, ...(parent ? [parent] : [])])
+    await addSketchWork(work, { designRoot, product, sketch, planned });
+  await recordToldWork({ designRoot, product }, [], [...work.keys()]);
+}
+
+/**
+ * Makes the writes of a sketch action, the sketch.json last and only after its work keys were marked told.
+ * @param {{ designRoot: string; product: string }} options
+ * @param {string} sketch
+ * @param {[string, string | Buffer][]} writes
+ */
+async function writePlanned(options, sketch, writes) {
+  const file = join(sketchDirOf(options.designRoot, options.product, sketch), 'sketch.json');
+  for (const [path, content] of writes) if (path !== file) writeFileMaking(path, content);
+  const json = writes.filter(([path]) => path === file).at(-1)?.[1];
+  if (json === undefined) return;
+  await recordPlannedWork(options, { sketch, json: JSON.parse(String(json)) });
+  writeFileMaking(file, json);
 }
 
 const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
@@ -572,7 +600,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       );
     }
 
-    writeJson(join(sketchDir, 'sketch.json'), {
+    const json = {
       target,
       status: 'in progress',
       createdAt: new Date().toISOString(),
@@ -580,7 +608,9 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       ...(look ? { parent: { sketch: look.folder, direction: look.direction } } : {}),
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
       variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
-    });
+    };
+    await recordPlannedWork({ designRoot, product }, { sketch, json });
+    writeJson(join(sketchDir, 'sketch.json'), json);
   } catch (error) {
     rmSync(sketchDir, { recursive: true, force: true });
     throw error;
@@ -1304,6 +1334,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
     variantInfo: { a: { round: 'r1', note: '' } },
     change: { part, notes: notes.map(({ id }) => id), ...(containers.length ? { containers } : {}) },
   };
+  await recordPlannedWork({ designRoot, product }, { sketch, json });
   writeJson(join(sketchDir, 'sketch.json'), json);
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
@@ -1320,15 +1351,18 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (sortStep) console.log(sortStep);
   const directions = way === 'directions';
   if ((notes.length || directions) && !readJson(join(sketchDir, 'sketch.json')).mode) {
+    /** @type {[string, string | Buffer][]} */
+    const writes = [];
     const chosen = chooseSubSketchMode({
       designRoot,
       product,
       sketch,
       mode: directions ? 'three-directions' : 'work-out',
-      write: writeFileMaking,
+      write: (file, content) => writes.push([file, content]),
       byAgent: true,
     });
     if (!chosen.ok) throw new Error(chosen.reason);
+    await writePlanned({ designRoot, product }, sketch, writes);
   }
   const chosenJson = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
   const keys = directionKeysOf(sketchDir, chosenJson);
@@ -1811,17 +1845,20 @@ const oldLayoutTextOf = (label, reason) =>
 
 /**
  * @param {Map<string, WorkEntry>} work
- * @param {{ designRoot: string, product: string, sketch: string, verbose?: boolean }} options
+ * @param {{ designRoot: string, product: string, sketch: string, verbose?: boolean, planned?: PlannedSketch }} options
  */
-async function addSketchWork(work, { designRoot, product: name, sketch, verbose }) {
+async function addSketchWork(work, { designRoot, product: name, sketch, verbose, planned }) {
   const dir = sketchDirOf(designRoot, name, sketch);
   const file = join(dir, 'sketch.json');
-  if (!existsSync(file)) return;
-  const oldReason = oldLayoutReasonOf(dir);
-  if (oldReason) return addOldLayoutWork(work, { designRoot, product: name, sketch, reason: oldReason });
-  if (!isLayoutV2Sketch(dir)) return;
+  const isPlanned = planned?.sketch === sketch;
+  if (!isPlanned) {
+    if (!existsSync(file)) return;
+    const oldReason = oldLayoutReasonOf(dir);
+    if (oldReason) return addOldLayoutWork(work, { designRoot, product: name, sketch, reason: oldReason });
+    if (!isLayoutV2Sketch(dir)) return;
+  }
 
-  const json = /** @type {SketchJson} */ (readJson(file));
+  const json = isPlanned ? planned.json : /** @type {SketchJson} */ (readJson(file));
   const label = `${name}/${sketch}`;
   const known = new Set(work.keys());
   const containerText = changeContainerTextOf(json.change?.containers);
@@ -1938,7 +1975,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
         readyStepOf(dir, json, name, sketch),
     });
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
-    const openChildren = openChildrenOf(designRoot, name, sketch);
+    const openChildren = openChildrenOf(designRoot, name, sketch, planned);
     const picked = json.direction?.variant ?? 'a';
     const ownPart = json.target?.split('@')[0];
     const imports =
@@ -2264,25 +2301,27 @@ async function waitForWork(options) {
       }
       checking = true;
       workAndMerges()
-        .then(
-          (work) => {
-            const told = toldWorkOf(options.designRoot);
-            const fresh = [...work].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
-            if (!fresh.some(([, entry]) => !entry.own)) return;
-            recordReportedMerges(
-              options.designRoot,
-              fresh.map(([id]) => id),
-              allMergeIdsOf(options),
-            );
-            return recordToldWork(
-              options,
-              fresh.map(([id]) => id),
-            ).then(() => finish(new Map(fresh)));
-          },
-          (error) => {
-            if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish(undefined, error);
-          },
-        )
+        .then(async (work) => {
+          const told = toldWorkOf(options.designRoot);
+          const untold = [...work].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
+          if (!untold.some(([, entry]) => !entry.own)) return;
+          const still = await workAndMerges();
+          const fresh = untold.filter(([id]) => still.has(id));
+          if (!fresh.some(([, entry]) => !entry.own)) return;
+          recordReportedMerges(
+            options.designRoot,
+            fresh.map(([id]) => id),
+            allMergeIdsOf(options),
+          );
+          await recordToldWork(
+            options,
+            fresh.map(([id]) => id),
+          );
+          finish(new Map(fresh));
+        })
+        .catch((error) => {
+          if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish(undefined, error);
+        })
         .finally(() => {
           checking = false;
           if (!checkAgain) return;

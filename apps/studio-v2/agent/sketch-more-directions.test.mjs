@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,4 +118,18 @@ test('round without --directions keeps a worked-out change in one direction', (t
 
   assert.match(output, /Round r2: b from a\n/u);
   assert.equal(readJson(sketchFile).mode, 'work-out');
+});
+
+test("wait does not wake for the agent's own edit of a part with a note", async (t) => {
+  const { project } = colorsProject(t);
+  succeeds(project, 'open');
+  const wait = spawn(process.execPath, [script, 'wait', '--project', project, '--product', product, '--timeout', '5']);
+  t.after(() => wait.kill());
+  let stderr = '';
+  wait.stderr.setEncoding('utf8').on('data', (data) => (stderr += data));
+  while (!stderr.includes('Waiting for new round requests or notes.')) await once(wait.stderr, 'data');
+  succeeds(project, 'edit', '--product', product, '--part', part);
+
+  const [status] = await once(wait, 'close');
+  assert.equal(status, 2, stderr);
 });

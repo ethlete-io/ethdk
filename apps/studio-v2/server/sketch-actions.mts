@@ -813,12 +813,20 @@ export const parentHostOf = (designRoot: string, product: string, json: SketchJs
     : null;
 };
 
-/** The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. */
-export const openChildrenOf = (designRoot: string, product: string, sketch: string) => {
+/**
+ * The targets of the sub-sketches of `sketch` that are not merged yet; a merge removes the sketch folder. `planned` stands
+ * in for the sketch.json of a sketch whose folder exists but whose sketch.json is not written yet.
+ */
+export const openChildrenOf = (
+  designRoot: string,
+  product: string,
+  sketch: string,
+  planned?: { sketch: string; json: SketchJson },
+) => {
   const parent = sketchJsonOf(designRoot, product, sketch)?.json;
 
   return subdirectories(join(designRoot, product, 'sketches')).flatMap((id) => {
-    const json = sketchJsonOf(designRoot, product, id)?.json;
+    const json = id === planned?.sketch ? planned.json : sketchJsonOf(designRoot, product, id)?.json;
 
     return parent && json?.parent?.sketch === sketch && isChildOfOpenSketch(json, parent)
       ? [json.target?.split('@')[0] ?? id]

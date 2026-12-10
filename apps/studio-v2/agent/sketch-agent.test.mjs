@@ -905,6 +905,25 @@ test("wait does not wake for the agent's own round", async (t) => {
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
 });
 
+test("wait does not wake for the agent's own create --parent, and wakes for the user's note after it", async (t) => {
+  const { project, designRoot } = copyProject(t);
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
+    ok: true,
+  });
+  succeeds(project, 'open');
+  const own = backgroundWait(t, project);
+  await own.watching;
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  const ownWait = await own.closed;
+  assert.equal(ownWait.status, 2, ownWait.stdout);
+
+  const user = backgroundWait(t, project);
+  await user.watching;
+  addNote(designRoot, { direction: 'b' }, 'Mehr Platz');
+  const userWait = await user.closed;
+  assert.equal(userWait.status, 0, userWait.stderr || userWait.stdout);
+});
+
 test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   const { project, designRoot } = copyProject(t);
   addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
