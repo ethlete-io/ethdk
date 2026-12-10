@@ -101,7 +101,7 @@ import {
 import { layoutOf, switchFailuresOf } from '../server/sketch-clipped.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../server/sketch-checking.mts';
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
-import { templateCheckOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
+import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
@@ -3039,6 +3039,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
     switchFailuresOf: (/** @type {string} */ direction) =>
       switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
     typeErrorsOf,
+    startTypeErrorsOf,
     templateCheckOf,
     themeVars,
     write: writeText,

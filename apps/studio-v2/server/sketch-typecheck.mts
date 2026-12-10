@@ -1,5 +1,5 @@
 import { type AngularCompilerOptions, NgtscProgram, OptimizeFor } from '@angular/compiler-cli';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -275,19 +275,29 @@ export const templateCheckOf = (files: string[]) => {
 };
 
 /** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
-export const typeErrorsOf = (files: string[]): Map<string, string> =>
-  new Map([...groupedByProduct(files)].flatMap(([productDir, group]) => [...productTypeErrorsOf(group, productDir)]));
+export const typeErrorsOf = (files: string[]): Map<string, string> => startTypeErrorsOf(files)();
 
-const productTypeErrorsOf = (files: string[], productDir: string | null): Map<string, string> => {
-  const errors = new Map<string, string>();
+/**
+ * Starts the tsgo type check of `files` in the background and returns a function that waits for it and returns the
+ * same map as `typeErrorsOf`. Work done between the two calls runs while tsgo checks.
+ */
+export const startTypeErrorsOf = (files: string[]): (() => Map<string, string>) => {
+  const pending = [...groupedByProduct(files)].map(([productDir, group]) => startProductTypeCheck(group, productDir));
 
-  if (!files.length) return errors;
+  return () => new Map(pending.flatMap((collect) => [...collect()]));
+};
+
+const SLEEP = new Int32Array(new SharedArrayBuffer(4));
+
+const startProductTypeCheck = (files: string[], productDir: string | null): (() => Map<string, string>) => {
+  if (!files.length) return () => new Map();
 
   const dir = mkdtempSync(join(tmpdir(), 'studio-v2-typecheck-'));
-  const fileByRealPath = new Map(files.map((file) => [realPathOf(file), file]));
+  const config = join(dir, 'tsconfig.json');
+  const out = join(dir, 'out.txt');
+  const done = join(dir, 'exit.txt');
 
   try {
-    const config = join(dir, 'tsconfig.json');
     writeFileSync(
       config,
       JSON.stringify({
@@ -305,34 +315,63 @@ const productTypeErrorsOf = (files: string[], productDir: string | null): Map<st
         references: [],
       }),
     );
-
-    const result = spawnSync(tsgo, ['-p', config, '--pretty', 'false'], { cwd: dir, encoding: 'utf8' });
-
-    if (result.error) throw result.error;
-
-    for (const file of files) {
-      const missing = [...readFileSync(file, 'utf8').matchAll(ASSET_SPECIFIER)]
-        .map((match) => match[1] ?? '')
-        .find((specifier) => !assetFileOf(specifier, file));
-
-      if (missing && !errors.has(file)) errors.set(file, `: ${missing} gibt es im assets-Ordner des Produkts nicht`);
-    }
-
-    for (const line of result.stdout.split('\n')) {
-      const match = DIAGNOSTIC.exec(line.trim());
-      const file = match?.[1] && fileByRealPath.get(realPathOf(resolve(dir, match[1])));
-
-      if (match && file && !errors.has(file)) {
-        errors.set(file, `in Zeile ${match[2]}: ${match[5]}`);
-      }
-    }
-
-    if (CONFIG_ERROR.test(result.stdout)) {
-      throw new Error(`tsgo failed: ${result.stderr || result.stdout}`);
-    }
-  } finally {
+    spawn(
+      'sh',
+      [
+        '-c',
+        '"$0" -p "$1" --pretty false > "$2" 2>&1; echo $? > "$3.tmp" && mv "$3.tmp" "$3"',
+        tsgo,
+        config,
+        out,
+        done,
+      ],
+      {
+        cwd: dir,
+        stdio: 'ignore',
+      },
+    ).unref();
+  } catch (error) {
     rmSync(dir, { recursive: true, force: true });
+    throw error;
   }
+
+  return () => {
+    try {
+      while (!existsSync(done)) Atomics.wait(SLEEP, 0, 0, 5);
+
+      const stdout = readFileSync(out, 'utf8');
+
+      if (Number(readFileSync(done, 'utf8')) > 2) throw new Error(`tsgo failed: ${stdout}`);
+
+      return typeErrorsFrom(files, dir, stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+};
+
+const typeErrorsFrom = (files: string[], dir: string, stdout: string) => {
+  const errors = new Map<string, string>();
+  const fileByRealPath = new Map(files.map((file) => [realPathOf(file), file]));
+
+  for (const file of files) {
+    const missing = [...readFileSync(file, 'utf8').matchAll(ASSET_SPECIFIER)]
+      .map((match) => match[1] ?? '')
+      .find((specifier) => !assetFileOf(specifier, file));
+
+    if (missing && !errors.has(file)) errors.set(file, `: ${missing} gibt es im assets-Ordner des Produkts nicht`);
+  }
+
+  for (const line of stdout.split('\n')) {
+    const match = DIAGNOSTIC.exec(line.trim());
+    const file = match?.[1] && fileByRealPath.get(realPathOf(resolve(dir, match[1])));
+
+    if (match && file && !errors.has(file)) {
+      errors.set(file, `in Zeile ${match[2]}: ${match[5]}`);
+    }
+  }
+
+  if (CONFIG_ERROR.test(stdout)) throw new Error(`tsgo failed: ${stdout}`);
 
   return errors;
 };
