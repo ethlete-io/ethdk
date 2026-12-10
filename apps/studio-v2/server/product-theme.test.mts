@@ -120,7 +120,10 @@ test('the SDK checkout is a second root: its v2 sketches are product sdk, its v1
       ],
     ],
   );
-  assert.deepEqual(design.parts, []);
+  assert.deepEqual(
+    design.parts.map(({ product, part, inherited }) => [product, part, inherited]),
+    [['tomflix', 'foundations/icons', true]],
+  );
   assert.deepEqual(readDesign(projectRoot).sketches, []);
 });
 
