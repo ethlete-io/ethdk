@@ -371,6 +371,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     [notes]="directionNotes(sketch, after.key)"
                     [drawings]="drawingSort()?.drawings()"
                     [widths]="containerWidthsOf(sketch)"
+                    [productWidth]="sketch.productWidths[0] ?? null"
                     (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                     (settle)="comparedKey.set($event)"
                   />
@@ -403,6 +404,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                   [sketchKey]="sketch.product + '/' + sketch.id"
                   [drawings]="sketch.change ? drawingSort()?.drawings() : null"
                   [widths]="containerWidthsOf(sketch)"
+                  [productWidth]="sketch.productWidths[0] ?? null"
                 />
               </section>
             }
@@ -1303,7 +1305,7 @@ export class AppComponent {
 
       return {
         part,
-        widths: sketch.containers.filter((container) => container.user === part).map(({ width }) => width),
+        widths: userWidthsOf(sketch, part),
         before: user ? partDirectionOf(user) : null,
         after: { ...after, host, description: null, cost: null },
       };
@@ -1343,4 +1345,11 @@ export class AppComponent {
       )
       .subscribe();
   }
+}
+
+function userWidthsOf(sketch: SketchSummary, part: string) {
+  const fallback = sketch.productWidths[0] ?? null;
+  const widths = sketch.containers.filter((container) => container.user === part).map(({ width }) => width ?? fallback);
+
+  return widths.length ? [...new Set(widths)] : [fallback];
 }

@@ -601,6 +601,12 @@ const playSecondCompared = async (page, merge) => {
     async () => (await unchanged.getByRole('button', { name: 'Notiz zur Richtung' }).count()) === 1,
     'unchanged sketch: the drawing takes a note',
   );
+  const unchangedWidth = await unchanged.locator('[data-sk-frame]').evaluate((frame) => frame.style.width);
+  expect(unchangedWidth !== '', `unchanged sketch: the drawing has a width (${unchangedWidth || 'none'})`);
+  expect(
+    (await unchanged.locator('[data-direction-clipped]').count()) === 0,
+    'unchanged sketch: nothing of the drawing is cut',
+  );
   writeFileSync(
     join(dir, 'a', 'direction.component.ts'),
     cardSource(product, { piece: 'watchlist-button', after: true, selector: `et-variant-${product}-${sketch}-a` }),

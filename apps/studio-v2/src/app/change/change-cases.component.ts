@@ -99,8 +99,9 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
         [direction]="cellAfter()"
         [sketchKey]="sketchKey() + ':nachher'"
         [notes]="notes()"
-        [frameWidth]="widths()[0] ?? null"
+        [frameWidth]="widths()[0] ?? productWidth()"
         (note)="note.emit($event)"
+        fitToRow
         data-change-unchanged
         notable
         label="nachher"
@@ -123,6 +124,8 @@ export class ChangeCasesComponent {
   public drawings = input<ChangeCaseDrawings | null | undefined>(null);
   /** The container widths the part's users draw it in; each switch combination is compared once per width. */
   public widths = input<readonly number[]>([]);
+  /** The width the replacement drawing falls back to when `widths` is empty. */
+  public productWidth = input<number | null>(null);
   public settle = output<string | null>();
   public note = output<DirectionNote>();
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
