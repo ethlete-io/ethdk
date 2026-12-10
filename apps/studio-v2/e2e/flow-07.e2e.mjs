@@ -528,6 +528,11 @@ export default class LabelBoard {}
       await expect(after.locator(`[data-direction-root] et-${product}-label`)).toHaveText(text);
       await expect(after).toContainText('nachher');
       await expect(after).not.toContainText('Teil');
+      await expect
+        .poll(async () => Math.abs((await topOf(before)) - (await topOf(after))), {
+          message: `${part} ${width}: before and after side by side`,
+        })
+        .toBe(0);
       for (const cell of [before, after]) {
         const root = cell.locator('[data-direction-root] > :not(style)');
         expect(await root.evaluate((el) => el.offsetWidth), `${part} ${width}: drawn at the product width`).toBe(width);

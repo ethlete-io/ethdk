@@ -69,7 +69,7 @@ const NO_PICKS: SwitchValues = {};
               }
             }
             @for (width of widthsOf(pair); track $index) {
-              <div class="flex max-w-[100cqw] flex-wrap items-start gap-space-4" data-pair-row>
+              <div class="flex items-start gap-space-4" data-pair-row>
                 @if (pair.before; as before) {
                   <et-direction-cell
                     [direction]="before"
@@ -78,6 +78,7 @@ const NO_PICKS: SwitchValues = {};
                     [label]="labelOf('vorher', width)"
                     [sharedValues]="picksOf(pair.part)"
                     [attr.data-pair-width]="width"
+                    [rowShare]="2"
                     (switchesShown)="show(pair.part, { before: $event })"
                     fitToRow
                     data-pair-before
@@ -90,6 +91,7 @@ const NO_PICKS: SwitchValues = {};
                   [label]="labelOf('nachher', width)"
                   [sharedValues]="picksOf(pair.part)"
                   [attr.data-pair-width]="width"
+                  [rowShare]="pair.before ? 2 : 1"
                   (switchesShown)="show(pair.part, { after: $event })"
                   fitToRow
                   data-pair-after
