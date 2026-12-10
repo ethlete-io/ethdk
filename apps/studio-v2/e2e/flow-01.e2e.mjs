@@ -1010,6 +1010,10 @@ export default class BadgeComponent {
     userHeads.every((head) => !head.includes('pages/start')),
     `an opened user crop does not repeat the pressed user button: ${JSON.stringify(userHeads)}`,
   );
+  expect(
+    (await users.locator('[data-own-part-dim]').count()) === 0,
+    'an opened user crop shows its part on the product surface, not under a grey dim',
+  );
   await users.locator('[data-own-part]').first().waitFor();
   const crops = await users.evaluateAll((cells) =>
     cells.map((cell) => {

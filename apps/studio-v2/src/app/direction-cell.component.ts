@@ -1,3 +1,6 @@
+import { DOCUMENT } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { fromEvent, tap } from 'rxjs';
 import {
   ApplicationRef,
   booleanAttribute,
@@ -60,6 +63,7 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export type DirectionNote = { text: string; point: NotePoint | null };
 
 const CROP_MARGIN = 24;
+const CROP_RING = 4;
 const CUT_EDGE_WIDTH = 3;
 
 const scrollerOf = (element: HTMLElement) => {
@@ -205,12 +209,14 @@ const sameEntries = (a: string[], b: string[]) =>
     >
       <div
         [style.padding.px]="cropBox() ? CROP_MARGIN : null"
+        [style.background-color]="cropBox() ? ownPart()[0]?.backdrop : null"
         [style.scale]="scaledView()?.scale"
         [class.origin-top-left]="scaledView()"
         class="w-max"
       >
         <div
           [class.overflow-clip]="cropBox()"
+          [style.overflow-clip-margin.px]="cropBox() ? CROP_RING : null"
           [style.width.px]="cropBox()?.width"
           [style.height.px]="cropBox()?.height"
           [attr.data-part-crop]="cropBox() ? '' : null"
@@ -273,9 +279,11 @@ const sameEntries = (a: string[], b: string[]) =>
               }
             }
             @if (ownPart().length) {
-              <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
-                <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
-              </svg>
+              @if (!crop()) {
+                <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
+                  <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
+                </svg>
+              }
               @for (box of ownPart(); track $index) {
                 <span
                   [style.left.px]="box.x"
@@ -422,11 +430,12 @@ export class DirectionCellComponent {
   protected ownPart = signal<OwnPartBox[]>([]);
   private ownPartMeasured = signal(false);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
-  protected readonly CROP_MARGIN = CROP_MARGIN;
   protected readonly CUT_EDGE_WIDTH = CUT_EDGE_WIDTH;
   private stageWidth = signal<number | null>(null);
   private measuredFrameSize = signal<ResizeObserverSize | null>(null);
   protected fits = computed(() => this.fitToRow() || this.fitToStage());
+  protected readonly CROP_MARGIN = CROP_MARGIN;
+  protected readonly CROP_RING = CROP_RING;
   protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
   protected scaledView = computed(() => {
     const box = this.cropBox();
@@ -536,6 +545,15 @@ export class DirectionCellComponent {
 
   constructor() {
     forceRenderedStyles(inject(RendererFactory2));
+
+    const document = inject(DOCUMENT);
+
+    fromEvent(document.fonts, 'loadingdone')
+      .pipe(
+        tap(() => this.scopeResizes.update((count) => count + 1)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
 
     onDirectionChange((folder) => {
       if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`)))

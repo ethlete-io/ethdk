@@ -31,6 +31,7 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
         y: (box.top - frameBox.top) / scale,
         width: box.width / scale,
         height: box.height / scale,
+        backdrop: backdropOf(element, root),
       });
 
     node = nextOutsideOf(walker);
@@ -48,6 +49,16 @@ const boxOf = (element: Element) => {
   range.selectNodeContents(element);
 
   return range.getBoundingClientRect();
+};
+
+const backdropOf = (element: Element, root: HTMLElement) => {
+  for (let node: Element | null = element; node && node !== root.parentElement; node = node.parentElement) {
+    const color = getComputedStyle(node).backgroundColor;
+
+    if (color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/u.test(color)) return color;
+  }
+
+  return null;
 };
 
 const nextOutsideOf = (walker: TreeWalker) => {

@@ -712,11 +712,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             }
             @if (partUserList(); as users) {
               @if (users.length) {
-                <section class="mb-space-4 flex max-w-2xl flex-col gap-space-3" data-part-users>
+                <section class="mb-space-4 flex flex-col gap-space-3" data-part-users>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">
                     Kommt vor in {{ users.length }} {{ users.length === 1 ? 'Teil' : 'Teilen' }}:
                   </p>
-                  <div class="flex flex-wrap gap-space-2">
+                  <div class="flex max-w-2xl flex-wrap gap-space-2">
                     @for (user of users; track user.key) {
                       <button
                         [attr.aria-pressed]="openedPartUser() === user.key"
