@@ -484,10 +484,7 @@ test('a new round comes first, a copy waits until it is drawn, and a direction w
     write('e', 'export default class E {}');
     await progress.changed(entryOf('e'));
 
-    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, [
-      'startet Runde 2',
-      'zeichnet e',
-    ]);
+    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, ['startet Runde 2', 'zeichnet e']);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }
