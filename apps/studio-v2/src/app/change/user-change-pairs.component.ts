@@ -3,7 +3,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { DirectionSwitches, SwitchValues } from '../direction-switches';
 import { DirectionSummary } from '../sketch.types';
-import { shownUserPairsOf } from './user-change-fold.mts';
+import { shownUserPairsOf } from './user-change-fold.mjs';
 
 export type UserChangePair = {
   part: string;
