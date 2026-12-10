@@ -1,11 +1,26 @@
 import { withoutComments } from './css-source.mts';
 
 const placeholders = [
-  { role: 'Background', token: '--studio-placeholder-background', neutral: '--et-surface-background' },
-  { role: 'Text', token: '--studio-placeholder-text', neutral: '--et-surface-text' },
-  { role: 'Muted text', token: '--studio-placeholder-text-muted', neutral: '--et-surface-text-muted' },
-  { role: 'Subtle text', token: '--studio-placeholder-text-subtle', neutral: '--et-surface-text-subtle' },
-  { role: 'Border', token: '--studio-placeholder-border', neutral: '--et-surface-border' },
+  {
+    role: 'Background',
+    token: '--studio-placeholder-background',
+    neutral: '--et-surface-background',
+    label: 'Hintergrund',
+  },
+  { role: 'Text', token: '--studio-placeholder-text', neutral: '--et-surface-text', label: 'Text' },
+  {
+    role: 'Muted text',
+    token: '--studio-placeholder-text-muted',
+    neutral: '--et-surface-text-muted',
+    label: 'gedämpfter Text',
+  },
+  {
+    role: 'Subtle text',
+    token: '--studio-placeholder-text-subtle',
+    neutral: '--et-surface-text-subtle',
+    label: 'dezenter Text',
+  },
+  { role: 'Border', token: '--studio-placeholder-border', neutral: '--et-surface-border', label: 'Rahmen' },
 ] as const;
 
 const referenceTo = (token: string) => `var\\(\\s*${token}\\s*(?=[,)])`;

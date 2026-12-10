@@ -2289,8 +2289,8 @@ async function placeholderEditsOf({ designRoot, product }) {
       const placeholders = colourPlaceholdersOf(cssOf(readFileSync(file, 'utf8')).join('\n'));
       if (!placeholders.length) continue;
 
-      const swaps = placeholders.map(({ token, role }) => `${token} → ${role}`).join(', ');
-      const text = `Replace the SDK neutral surface placeholders with the product's colour roles (${swaps}).`;
+      const swaps = placeholders.map(({ token, label }) => `${token} → ${label}`).join(', ');
+      const text = `Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (${swaps}).`;
       const sketch = openEditSketchOf(designRoot, name, part);
       if (sketch) {
         const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, name, sketch), 'sketch.json')));

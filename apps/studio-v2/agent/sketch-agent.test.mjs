@@ -498,8 +498,8 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   writeFileSync(mergedFile, JSON.stringify({ ...merged, [theme]: { variant: 'a' } }));
 
   const waited = succeeds(project, 'wait', '--once', '--product', product);
-  assert.match(waited, /tomflix\/foundations\/logo.*--studio-placeholder-background.*Background/u);
-  assert.match(waited, /tomflix\/elements\/badge.*--studio-placeholder-background.*Background/u);
+  assert.match(waited, /tomflix\/foundations\/logo.*--studio-placeholder-background.*Hintergrund/u);
+  assert.match(waited, /tomflix\/elements\/badge.*--studio-placeholder-background.*Hintergrund/u);
   assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
   assert.ok(readFileSync(join(edit, 'a', DIRECTION_ENTRY), 'utf8').includes(style));
   assert.equal(readFileSync(badgeEdit, 'utf8'), existingEdit);
@@ -509,6 +509,8 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
       .map(({ note }) => note.part)
       .sort();
   assert.deepEqual(notedParts(), [badge, logo]);
+  // Tom reads notes in Studio, so a generated note is German like the user's own.
+  assert.ok(notesOf(designRoot, product).some(({ note }) => note.text.startsWith('Ersetze die neutralen Platzhalter')));
   run(project, 'wait', '--once', '--product', product);
   assert.deepEqual(notedParts(), [badge, logo]);
 });
