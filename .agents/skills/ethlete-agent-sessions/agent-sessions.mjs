@@ -14,6 +14,7 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { handoffRoleOf, windowNameArgs, windowNameOf } from './window-name.mjs';
 
 const root = (() => {
   try {
@@ -163,6 +164,19 @@ const agentCommandOf = (session) =>
     .stdout.trim()
     .replace(/^"(.*)"$/, '$1');
 const roleOf = (session) => tmux('show-options', '-v', '-t', `=${session}:`, ROLE_OPTION).stdout.trim() || null;
+const nameWindow = (target, name) => windowNameArgs(target, name).forEach((args) => tmux(...args));
+const nameRunWindow = (target) => {
+  const prompt = words
+    .slice(withoutPrompt(words).length)
+    .filter((word) => word !== '--')
+    .join(' ');
+  nameWindow(target, windowNameOf({ role, prompt, session: sender }));
+};
+const nameRestartWindow = (session, prompt) => {
+  const target = `=${session}:`;
+  const current = tmux('display-message', '-p', '-t', target, '#{window_name}').stdout.trim();
+  nameWindow(target, windowNameOf({ role, prompt, current, savedRole: roleOf(session), session: sender }));
+};
 const arePaired = (a, b) => (roleOf(a) === 'builder') !== (roleOf(b) === 'builder');
 const checkoutOfSession = (session) => {
   const path = tmux('display-message', '-p', '-t', `=${session}:`, '#{pane_current_path}').stdout.trim();
@@ -203,6 +217,7 @@ const createRunSession = (session, shellCommand, baseCommand) => {
   }
   tmux('set-option', '-t', `=${session}:`, COMMAND_OPTION, baseCommand);
   if (role) tmux('set-option', '-t', `=${session}:`, ROLE_OPTION, role);
+  nameRunWindow(`=${session}:`);
   sleep(RUN_EXIT_CHECK_MS);
   if (!sessionExists(session)) {
     process.stderr.write(`No agent stayed up: ${session} ended right after the start of ${baseCommand}\n`);
@@ -357,8 +372,6 @@ const commandWithoutPrompt = (command) => {
   const kept = withoutPrompt(words).length;
   return kept === words.length ? command : command.slice(0, tokens[program + kept].index).trimEnd();
 };
-const HANDOFF_ROLE = /^\/handoff\s+resume\s+(builder|doc-agent)-/;
-const handoffRoleOf = (prompt) => prompt.match(HANDOFF_ROLE)?.[1] ?? null;
 const restartRoleOf = (session, prompt) => {
   if (role === 'none') return null;
   const found = role ?? handoffRoleOf(prompt) ?? roleOf(session);
@@ -1075,6 +1088,7 @@ if (command === 'stop-own') {
       ),
     );
     if (role) tmux('set-option', '-t', own, ROLE_OPTION, role);
+    nameRunWindow(own);
   }
   const [program, ...programArgs] = [
     ...(inAgentScope() ? [] : agentScopeWords(ownSession() ?? sender)),
@@ -1319,6 +1333,7 @@ if (command === 'stop-own') {
       tmux('respawn-pane', '-k', '-t', pane, '-c', root, ...withoutSshEnv(shell, '-lic', launch));
       tmux('set-option', '-p', '-t', pane, 'remain-on-exit', 'off');
       tmux('set-option', '-t', pane, COMMAND_OPTION, base);
+      nameRestartWindow(session, words.join(' '));
       restartLog(`${session} started a new process: ${base}`);
       waitForFirstTurn(session);
     } else {
@@ -1330,6 +1345,7 @@ if (command === 'stop-own') {
       type('Enter');
       sleep(RESTART_CLEAR_MS);
       if (typeResume(session, restartPrompt(words))) {
+        nameRestartWindow(session, words.join(' '));
         restartLog(`${session} typed ${sender.startsWith('codex') ? '/new' : '/clear'}, resume typed`);
         waitForFirstTurn(session);
       } else {
