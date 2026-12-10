@@ -1170,6 +1170,112 @@ const checkUnrenderableCell = async (page) => {
   expect((await cell.getByRole('button').count()) === 0, 'an unrenderable cell offers no actions');
 };
 
+const openFixtureChange = async (page, { part, source, update }) => {
+  const product = 'tomflix';
+  const sketch = part.replace('/', '-');
+  const partDir = join(design, product, part);
+  const mergedFile = join(design, product, 'merged.json');
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(join(partDir, 'direction.component.ts'), source);
+  writeFileSync(mergedFile, JSON.stringify({ ...readJson(mergedFile), [part]: { variant: 'a', decidedBy: 'user' } }));
+  const edit = agent('edit', '--product', product, '--part', part);
+  if (edit.status !== 0) throw new Error(edit.stderr);
+
+  const dir = sketchDir({ product, sketch });
+  const after = join(dir, 'a', 'direction.component.ts');
+  writeFileSync(after, update(readFileSync(after, 'utf8')));
+  const sketchFile = join(dir, 'sketch.json');
+  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready', mode: 'work-out' }));
+  await page.goto(`${base}/#${product}/${sketch}`);
+
+  return page.locator('[data-change-ready] [data-change-cases]');
+};
+
+const checkInteractionChange = async (page) => {
+  const source = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-fixture-site-header',
+  template: '<header><a href="#workshop">Werkstatt</a><a href="#concerts">Konzerte</a></header>',
+  styles: \`
+    header { display: flex; padding: 1.5rem; gap: 1rem; }
+    a { border-radius: .4rem; padding: .5rem 1rem; color: #17243b; background: #edf2fb; }
+    a:hover { background: #cddbf1; }
+    /* change */
+  \`,
+})
+export default class SiteHeader {}
+`;
+  const view = await openFixtureChange(page, {
+    part: 'components/site-header',
+    source,
+    update: (copy) =>
+      copy.replace(
+        '/* change */',
+        'a:first-child:active { background: #17243b; color: white; }\n' +
+          'a:first-child:focus-visible { outline: 3px solid #ba493f; outline-offset: 3px; }',
+      ),
+  });
+  const count = await view.locator('[data-change-count]').innerText();
+  const states = await view
+    .locator('[data-change-state]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-state')));
+  expect(
+    count === 'Geändert: 2 Fälle' && states.join() === 'focus-visible,active',
+    `site-header: only focus-visible and active changed (${count}, ${states.join()})`,
+  );
+
+  for (const [state, property, expected] of [
+    ['focus-visible', 'outline-style', ['none', 'solid']],
+    ['active', 'background-color', ['rgb(205, 219, 241)', 'rgb(23, 36, 59)']],
+  ]) {
+    const row = view.locator(`[data-change-state="${state}"]`);
+    const links = row.locator(`header a[data-et-force="${state}"]`);
+    await row.scrollIntoViewIfNeeded();
+    await links.nth(1).waitFor();
+    const styles = await links.evaluateAll(
+      (elements, name) =>
+        elements.map((element) => [element.textContent, getComputedStyle(element).getPropertyValue(name)]),
+      property,
+    );
+    expect(
+      JSON.stringify(styles) === JSON.stringify(expected.map((value) => ['Werkstatt', value])),
+      `site-header: ${state} shows the measured vorher/nachher styles on Werkstatt (${JSON.stringify(styles)})`,
+    );
+  }
+  if (shots) await view.screenshot({ path: `${shots}-site-header.png` });
+};
+
+const checkMutedColorChange = async (page) => {
+  const view = await openFixtureChange(page, {
+    part: 'foundations/colors',
+    source: readFileSync(
+      join(workspace, 'apps/studio-v2/server/__fixtures__/colors-typed-exports/direction.component.ts.txt'),
+      'utf8',
+    ).replaceAll(' [style.color]="rgb(s.colorMuted)"', ''),
+    update: (copy) => copy.replaceAll("colorMuted: '105 109 120'", "colorMuted: '126 63 48'"),
+  });
+  const cases = view.locator('[data-change-case]');
+  const text = cases.locator('et-foundation-example-card p.text-et-surface-text-muted');
+  await text.nth(1).waitFor();
+  const count = await view.locator('[data-change-count]').innerText();
+  expect(
+    count === 'Geändert: 1 Fall' && (await cases.getAttribute('data-change-case')) === 'Grundfall',
+    `foundations/colors: only the base case changed (${count})`,
+  );
+  const colors = await text.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).color));
+  expect(
+    colors.join() === 'rgb(105, 109, 120),rgb(126, 63, 48)',
+    `foundations/colors: muted text shows the before and after palette values (${colors.join(' · ')})`,
+  );
+  if (shots) {
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: viewport.width, height: 1800 });
+    await view.screenshot({ path: `${shots}-muted-color.png` });
+    await page.setViewportSize(viewport);
+  }
+};
+
 cpSync(fixture, scratch, { recursive: true });
 cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
   recursive: true,
@@ -1257,6 +1363,8 @@ try {
       ),
     `merged parts have their own rows: ${merged.map(({ product, label }) => `${product}/${label}`).join(' | ')}`,
   );
+  await checkInteractionChange(page);
+  await checkMutedColorChange(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

@@ -15,6 +15,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { signalElementIntersection } from '@ethlete/core';
+import { STATE_INPUT } from '../axis-rows.mjs';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { switchCombinationsOf } from '../direction-switches';
@@ -22,9 +23,13 @@ import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf } from './change-case-list.mjs';
-import { injectCaseFingerprints } from './case-fingerprint';
+import { injectCompareCaseRenders } from './case-fingerprint';
+import { CaseInteraction } from './case-interaction';
+import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
 
-type ChangeCase = ChangeCaseEntry & { changed: boolean };
+type ChangeCase = ChangeCaseEntry & { changed: boolean; interaction: CaseInteraction | null };
+
+const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', active: 'Gedrückt' };
 
 /**
  * Renders every case of a change before and after, and shows only the cases whose render differs. The cases are the
@@ -49,11 +54,15 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
         </div>
       }
       @for (group of changed(); track group.key) {
-        <div [attr.data-change-case]="group.key" class="flex flex-col gap-space-2">
+        <div
+          [attr.data-change-case]="group.key"
+          [attr.data-change-state]="group.state"
+          class="flex flex-col gap-space-2"
+        >
           <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ group.key }}</p>
           @for (item of group.items; track item.key; let first = $first) {
             <div [attr.data-change-width]="item.width" class="flex flex-col gap-space-1">
-              @if (item.width !== null) {
+              @if (item.width !== null || item.interaction) {
                 <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ item.label }}</p>
               }
               <div
@@ -68,6 +77,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [foundationPart]="foundationPart()"
                     [sketchKey]="sketchKey() + ':vorher'"
                     [fixedValues]="item.values"
+                    [etPreviewCaseInteraction]="item.interaction"
                     [frameWidth]="item.width"
                     [rowShare]="2"
                     label="vorher"
@@ -78,6 +88,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                     [foundationPart]="foundationPart()"
                     [sketchKey]="sketchKey() + ':nachher'"
                     [fixedValues]="item.values"
+                    [etPreviewCaseInteraction]="item.interaction"
                     [frameWidth]="item.width"
                     [notes]="notes()"
                     [notable]="first"
@@ -119,12 +130,12 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
     <div #probe class="pointer-events-none invisible absolute top-0 -left-[100000px] w-max" aria-hidden="true"></div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionCellComponent],
+  imports: [DirectionCellComponent, PreviewCaseInteractionDirective],
   host: { class: 'relative flex flex-col gap-space-3', 'data-change-cases': '' },
 })
 export class ChangeCasesComponent {
   private parentInjector = inject(Injector);
-  private fingerprintsOf = injectCaseFingerprints();
+  private compareRenders = injectCompareCaseRenders();
 
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
@@ -162,7 +173,12 @@ export class ChangeCasesComponent {
 
     for (const item of this.cases() ?? []) groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
 
-    return [...groups].map(([key, items]) => ({ key, items, changed: items.some((item) => item.changed) }));
+    return [...groups].map(([key, items]) => ({
+      key,
+      items,
+      changed: items.some((item) => item.changed),
+      state: items[0]?.interaction?.state ?? null,
+    }));
   });
   protected changed = computed(() => this.groups().filter((group) => group.changed));
   protected equal = computed(() =>
@@ -180,16 +196,23 @@ export class ChangeCasesComponent {
         ? {
             before,
             beforeChangedAt: timeOf(this.before().changedAt),
+            beforeThemes: this.before().themes,
             after,
             changedAt: this.changedAt(),
-            productThemes: this.after().themes,
+            afterThemes: this.after().themes,
           }
         : undefined;
     },
     loader: ({ params }) =>
       Promise.all([
-        loadDirection({ ...params, entry: params.before, changedAt: params.beforeChangedAt }, this.parentInjector),
-        loadDirection({ ...params, entry: params.after }, this.parentInjector),
+        loadDirection(
+          { entry: params.before, changedAt: params.beforeChangedAt, productThemes: params.beforeThemes },
+          this.parentInjector,
+        ),
+        loadDirection(
+          { entry: params.after, changedAt: params.changedAt, productThemes: params.afterThemes },
+          this.parentInjector,
+        ),
       ]),
   });
 
@@ -265,14 +288,36 @@ export class ChangeCasesComponent {
     drawings: ChangeCaseDrawings | null;
     widths: readonly number[];
   }): ChangeCase[] {
-    const items = changeCaseListOf(switchCombinationsOf(after.switches ?? {}), drawings, widths);
-    const prints = this.fingerprintsOf(
-      items.flatMap(({ values, width }) => [
+    const switches = Object.fromEntries(
+      Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
+    );
+    const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
+    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths);
+    const compared = this.compareRenders(
+      items.map(({ values, width }) => [
         { probe, loaded: before, values, width, scale: this.before().scale },
         { probe, loaded: after, values, width, scale: this.after().scale },
       ]),
     );
 
-    return items.map((item, index) => ({ ...item, changed: prints[2 * index] !== prints[2 * index + 1] }));
+    return compared.flatMap(({ changed, interactions }, index) => {
+      const item = items[index];
+      if (!item) return [];
+
+      return [
+        { ...item, changed: changed || paletteChanged, interaction: null },
+        ...interactions.map((interaction) => ({
+          ...item,
+          key: `${item.key}/${interaction.state}/${interaction.path.join('.')}`,
+          group:
+            item.group === 'Grundfall'
+              ? STATE_LABELS[interaction.state]
+              : `${item.group} · ${STATE_LABELS[interaction.state]}`,
+          label: [item.width === null ? null : item.label, interaction.label].filter(Boolean).join(' · '),
+          changed: true,
+          interaction,
+        })),
+      ];
+    });
   }
 }
