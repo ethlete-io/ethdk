@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import type { PageDrawing, PageDrawingsSource } from './page-drawings.mts';
+import { writeFileMaking } from './sketch-actions.mts';
 
 export type SubPartDestination = { kind: 'sub-part'; part: string };
 export type SwitchDestination = { kind: 'switch'; switch: string; value: unknown };
@@ -72,7 +73,7 @@ export const sortDrawing = (
   const rest = Object.fromEntries(Object.entries(readDrawingSort(sketchDir)).filter(([key]) => key !== id));
   const sort = destination ? { ...rest, [id]: destination } : rest;
   mkdirSync(sketchDir, { recursive: true });
-  writeFileSync(drawingSortFileOf(sketchDir), `${JSON.stringify(sort, null, 2)}\n`);
+  writeFileMaking(drawingSortFileOf(sketchDir), `${JSON.stringify(sort, null, 2)}\n`);
   return sort;
 };
 

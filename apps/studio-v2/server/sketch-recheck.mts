@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
+import { readJson, sketchDirOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
 
 export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string; adaptedAt?: string };
 
@@ -51,7 +51,7 @@ export const takeSketchCases = (
       return { kind: 'ignored', reason: 'Ein Fall rendert nicht.' };
 
     const text = jsonText(fingerprints);
-    if (!existsSync(casesFile) || readFileSync(casesFile, 'utf8') !== text) writeFileSync(casesFile, text);
+    if (!existsSync(casesFile) || readFileSync(casesFile, 'utf8') !== text) writeFileMaking(casesFile, text);
 
     return { kind: 'saved' };
   }
@@ -72,7 +72,7 @@ export const takeSketchCases = (
 
   if (known) return { kind: 'rechecked', recheck: json.recheck as Recheck };
 
-  writeFileSync(file, jsonText({ ...json, status: settled ? 'ready' : 'checking', recheck }));
+  writeFileMaking(file, jsonText({ ...json, status: settled ? 'ready' : 'checking', recheck }));
 
   return { kind: 'rechecked', recheck };
 };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { Worker } from 'node:worker_threads';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
 import { markUsersChecking } from './sketch-checking.mts';
 import { SKETCH_CASES, takeSketchCases } from './sketch-recheck.mts';
@@ -109,4 +110,40 @@ test('an adapted sketch keeps its recheck until the user has seen the adaptation
   takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
 
   assert.equal(sketchJsonOf(designRoot, 'pages-watchlist').status, 'checking');
+});
+
+test('a reader polling sketch.json during a recheck never sees a half-written file', async (t) => {
+  const designRoot = checkingWatchlist(t);
+  const file = join(sketchDirOf(designRoot, 'pages-watchlist'), 'sketch.json');
+  writeFileSync(
+    file,
+    JSON.stringify({ ...sketchJsonOf(designRoot, 'pages-watchlist'), padding: 'x'.repeat(8_000_000) }),
+  );
+  const reader = new Worker(
+    `const { readFileSync } = require('node:fs');
+     const { parentPort, workerData } = require('node:worker_threads');
+     let stop = false; let broken = 0;
+     parentPort.on('message', () => { stop = true; });
+     const poll = () => {
+       for (let i = 0; i < 20; i++) {
+         try { JSON.parse(readFileSync(workerData, 'utf8')); } catch { broken++; }
+       }
+       if (stop) parentPort.postMessage(broken); else setImmediate(poll);
+     };
+     poll();`,
+    { eval: true, workerData: file },
+  );
+
+  for (let round = 0; round < 30; round++)
+    takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', {
+      ...BASE,
+      [round % 2 ? 'b-narrow' : 'b-wide']: 'chip amber',
+    });
+
+  const broken = await new Promise<number>((resolve) => {
+    reader.once('message', resolve);
+    reader.postMessage('stop');
+  });
+  await reader.terminate();
+  assert.equal(broken, 0);
 });

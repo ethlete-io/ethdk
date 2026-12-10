@@ -11,6 +11,7 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
   type SketchJson,
+  writeFileMaking,
 } from './sketch-actions.mts';
 import { sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
 
@@ -174,7 +175,7 @@ export const markUsersChecking = (
   designRoot: string,
   product: string,
   mergedPart: string,
-  write: (file: string, content: string) => void = writeFileSync,
+  write: (file: string, content: string) => void = writeFileMaking,
   pending?: PendingMerge | null,
   except?: string,
 ) => {
@@ -246,7 +247,7 @@ export const markAdaptationSeen = (
   designRoot: string,
   product: string,
   sketch: string,
-  write: (file: string, content: string) => void = writeFileSync,
+  write: (file: string, content: string) => void = writeFileMaking,
 ): ActionResult => {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const file = join(sketchDir, 'sketch.json');
