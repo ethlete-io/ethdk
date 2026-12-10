@@ -22,6 +22,7 @@ import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { FoundationBoardComponent, hasFoundationBoard } from './foundation-board.component';
 import { IconBoardComponent, isIconFoundation } from './icon-board.component';
+import { AssetBoardComponent } from './asset-board.component';
 import { FoundationExampleComponent, foundationExampleKindsOf } from './foundation-example.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
@@ -160,6 +161,8 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
 type ActionReply = { ok: boolean; reason?: string; hints?: string[] };
 
 const EMPTY_PRODUCT_KEY = 'empty:';
+
+const ASSETS_KEY = 'assets:';
 
 type StudioDesign = Omit<DesignSummary, 'sketches'> & { sketches: StudioSketch[] };
 
@@ -771,6 +774,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 </section>
               }
             }
+          } @else if (assetsProduct(); as product) {
+            <h2 class="m-0 mb-space-4 font-ui-strong text-ui-lg text-et-surface-text">assets</h2>
+            <et-asset-board [product]="product" />
           } @else if (emptyProduct(); as product) {
             <section class="flex max-w-2xl flex-col gap-space-2" data-empty-product>
               <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">{{ product }} hat noch nichts</h2>
@@ -801,6 +807,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
   imports: [
     FoundationBoardComponent,
     IconBoardComponent,
+    AssetBoardComponent,
     FoundationExampleComponent,
     BUTTON_IMPORTS,
     CaseKeeperComponent,
@@ -861,7 +868,13 @@ export class AppComponent {
 
   private shownKey = computed(() => {
     const key = this.selectedKey();
-    if (key === null || key.startsWith(EMPTY_PRODUCT_KEY) || !this.design.hasValue() || this.partCatalogue.isLoading())
+    if (
+      key === null ||
+      key.startsWith(EMPTY_PRODUCT_KEY) ||
+      key.startsWith(ASSETS_KEY) ||
+      !this.design.hasValue() ||
+      this.partCatalogue.isLoading()
+    )
       return key;
 
     const sketches = this.sketches();
@@ -915,8 +928,14 @@ export class AppComponent {
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.shownKey()) ?? null);
 
+  protected assetsProduct = computed(() => {
+    const key = this.selectedKey();
+
+    return key?.startsWith(ASSETS_KEY) ? key.slice(ASSETS_KEY.length) : null;
+  });
+
   protected emptyProduct = computed(() => {
-    if (this.selectedSketch() || this.selectedPart()) return null;
+    if (this.selectedSketch() || this.selectedPart() || this.assetsProduct()) return null;
     const key = this.selectedKey();
 
     const product = key?.startsWith(EMPTY_PRODUCT_KEY) ? key.slice(EMPTY_PRODUCT_KEY.length) : this.products()[0];
@@ -1077,7 +1096,7 @@ export class AppComponent {
   });
 
   protected product = computed(
-    () => (this.selectedSketch() ?? this.selectedPart())?.product ?? this.emptyProduct() ?? '',
+    () => (this.selectedSketch() ?? this.selectedPart())?.product ?? this.assetsProduct() ?? this.emptyProduct() ?? '',
   );
 
   protected tree = computed<SketchTreeGroup[]>(() =>
@@ -1088,27 +1107,30 @@ export class AppComponent {
 
       return {
         label: product,
-        items: nestedOf(sketches, parts).map((entry) => {
-          if ('sketch' in entry)
+        items: [
+          ...nestedOf(sketches, parts).map((entry) => {
+            if ('sketch' in entry)
+              return {
+                key: keyOf(entry.sketch),
+                label: treeLabelOf(entry.sketch, this.sketches()),
+                status: TREE_STATUS[entry.sketch.status ?? ''],
+                selected: entry.sketch === this.selectedSketch(),
+                depth: entry.depth,
+              };
+
+            const change = changes.get(entry.part.part);
+
             return {
-              key: keyOf(entry.sketch),
-              label: treeLabelOf(entry.sketch, this.sketches()),
-              status: TREE_STATUS[entry.sketch.status ?? ''],
-              selected: entry.sketch === this.selectedSketch(),
+              key: change ? keyOf(change) : partKeyOf(entry.part),
+              label: entry.part.part,
+              tag: entry.part.inherited ? 'geerbt' : 'gemergt',
+              status: TREE_STATUS[change?.status ?? ''],
+              selected: entry.part === this.selectedPart() || (!!change && change === this.selectedSketch()),
               depth: entry.depth,
             };
-
-          const change = changes.get(entry.part.part);
-
-          return {
-            key: change ? keyOf(change) : partKeyOf(entry.part),
-            label: entry.part.part,
-            tag: entry.part.inherited ? 'geerbt' : 'gemergt',
-            status: TREE_STATUS[change?.status ?? ''],
-            selected: entry.part === this.selectedPart() || (!!change && change === this.selectedSketch()),
-            depth: entry.depth,
-          };
-        }),
+          }),
+          { key: ASSETS_KEY + product, label: 'assets', selected: this.assetsProduct() === product, depth: 0 },
+        ],
       };
     }),
   );

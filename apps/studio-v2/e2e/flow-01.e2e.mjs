@@ -1131,6 +1131,23 @@ const checkIconBoard = async (page) => {
   expect((await icons.count()) > 0, `a product's foundations/icons shows the icon board: ${await icons.count()} icons`);
 };
 
+const checkAssetBoard = async (page) => {
+  await page.locator('nav button[data-product="tomflix"][aria-label="assets"]').click();
+  await page.locator('[data-asset-board] [data-asset-empty]').waitFor();
+  await page.locator('[data-asset-add-input]').setInputFiles({
+    name: 'poster.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'),
+  });
+  const tile = page.locator('[data-asset][data-asset-path="poster.svg"]');
+  await tile.waitFor();
+  expect(
+    existsSync(join(design, 'tomflix', 'assets', 'poster.svg')) &&
+      (await tile.locator('[data-asset-users]').textContent())?.includes('Nirgends verwendet'),
+    "an added file lands in the product's assets folder and its tile names no user",
+  );
+};
+
 const checkUnrenderableCell = async (page) => {
   const cell = page.locator('et-direction-cell[data-direction="d"]');
 
@@ -1200,6 +1217,7 @@ try {
   await checkTree(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
   await checkIconBoard(page);
+  await checkAssetBoard(page);
   await checkAgentCreate(page);
   await checkThemeColour(page);
   await checkPageUserWidths(page);

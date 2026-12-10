@@ -13,6 +13,7 @@ import { partCasesRoute } from './server/part-cases-route.mts';
 import { productSdkRoots } from './server/product-sdk-roots.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
 import { stateTargets } from './server/click-targets.mts';
+import { productAssetsRoute } from './server/product-assets-route.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkCheckoutsRoute } from './server/sdk-checkouts-route.mts';
@@ -144,6 +145,7 @@ export default defineConfig({
     mergedPartUsersRoute(projectRoot),
     drawingSortRoute(projectRoot),
     partCasesRoute({ project: projectRoot, sdk: sdkRoot }),
+    productAssetsRoute({ project: projectRoot, sdk: sdkRoot }),
     ownComponentIds(),
     stateTargets(),
   ],
