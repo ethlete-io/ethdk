@@ -257,6 +257,7 @@ export const markReady = (options: {
       productHasTheme,
       productHasSpacing,
       piece,
+      part: ownPart,
       subSketch,
       verbose: options.verbose,
     }),

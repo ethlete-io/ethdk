@@ -287,7 +287,7 @@ test('create publishes three empty directions readable by Studio and compilable 
       from: null,
       revision: 0,
       themes: [],
-      scale: {},
+      scale: { '--et-font-family-heading': 'Georgia, serif' },
     })),
   );
 

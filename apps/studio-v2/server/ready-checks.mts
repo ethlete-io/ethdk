@@ -31,6 +31,7 @@ export type PassFacts = {
   productHasTheme: boolean;
   productHasSpacing: boolean;
   piece: string | null;
+  part?: string;
   subSketch: { isPage: boolean; known: ReadonlySet<string> } | null;
   verbose?: boolean;
 };
@@ -50,6 +51,8 @@ const LAYOUT_HINTS = {
 } as const;
 
 const CLIPPED_LABEL_LIMIT = 3;
+
+const FONT_TOKENS = ['--et-font-family', '--et-font-family-heading'];
 
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
@@ -195,6 +198,21 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           message: `Richtung ${key}: ${name} ist importiert, aber die Vorlage nutzt es nicht - nimm den Import heraus.`,
           severity: 'hint' as const,
         })),
+  },
+  {
+    id: 'font-tokens',
+    run: ({ key, css }, { part }) => {
+      if (part !== 'foundations/typography') return [];
+
+      const missing = FONT_TOKENS.filter((name) => !css.some((rule) => new RegExp(`${name}\\s*:`, 'u').test(rule)));
+
+      return missing.length
+        ? [
+            `Richtung ${key}: ${missing.join(' und ')} fehlt auf :host - setze dort die Schriften des Produkts ` +
+              '(Fließtext und Überschriften) und nutze sie per var(); Studio gibt sie an jede Zelle weiter.',
+          ]
+        : [];
+    },
   },
   {
     id: 'own-spacing-var',

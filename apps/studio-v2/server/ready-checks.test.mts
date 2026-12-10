@@ -132,7 +132,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -254,6 +254,22 @@ test('own-spacing-var hints a plain-length base used twice, only when the produc
     hintsOf(directionOf('a', { css: [':host { --s: 0.6rem; }', '.a { gap: calc(var(--s) * 3); }'] })),
     [],
   );
+});
+
+test('font-tokens blocks a typography direction without both product fonts on :host', () => {
+  const typography = { ...PASS, part: 'foundations/typography' };
+  const bare = [":host { font-family: 'Inter', sans-serif; }", ".h1 { font-family: 'Fraunces', serif; }"];
+  const declared = [
+    ":host { --et-font-family: 'Inter', sans-serif; --et-font-family-heading: 'Fraunces', serif; }",
+    '.h1 { font-family: var(--et-font-family-heading); }',
+  ];
+
+  assert.deepEqual(hintsOf(directionOf('a', { css: bare }), typography), [
+    'Richtung a: --et-font-family und --et-font-family-heading fehlt auf :host - setze dort die Schriften des Produkts ' +
+      '(Fließtext und Überschriften) und nutze sie per var(); Studio gibt sie an jede Zelle weiter.',
+  ]);
+  assert.deepEqual(hintsOf(directionOf('a', { css: declared }), typography), []);
+  assert.deepEqual(hintsOf(directionOf('a', { css: bare })), []);
 });
 
 test('drawn-button hints a cta span and leaves an et-button alone', () => {
