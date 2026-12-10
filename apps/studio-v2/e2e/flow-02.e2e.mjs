@@ -110,9 +110,11 @@ const waitInBackground = (product) => {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const run = { stdout: '', exited: false, armed: false };
-  waiting.stdout.on('data', (chunk) => {
-    run.stdout += chunk;
-    run.armed ||= run.stdout.includes('Waiting for new');
+  let stderr = '';
+  waiting.stdout.on('data', (chunk) => (run.stdout += chunk));
+  waiting.stderr.on('data', (chunk) => {
+    stderr += chunk;
+    run.armed ||= stderr.includes('Waiting for new');
   });
   waiting.on('exit', () => (run.exited = true));
   return { run, stop: () => waiting.kill() };
@@ -332,16 +334,19 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   if (shots && index === 0) await page.screenshot({ path: `${shots}-parent-work-out.png` });
 
   const work = agent('wait', '--once', '--product', product);
-  const leaf = `  elements/${children[0]} `;
-  const offered = work.stdout.split('\n').filter((line) => line.startsWith(leaf));
-  const importLine = offered[0]?.slice(`${leaf}SwitchPiece: `.length);
+  const leaf = `elements/${children[0]}`;
   expect(
-    work.status === 0 && work.stdout.includes(`Parent ${product}/${parentSketch} mode work-out`) && !!importLine,
-    `${product}: wait hands out the parent with the import lines of the merged leaves ${work.stdout.trim()}`,
+    work.status === 0 &&
+      work.stdout.includes(`Parent ${product}/${parentSketch} mode work-out`) &&
+      work.stdout.includes(`lookup --product ${product} ${leaf} `),
+    `${product}: wait hands out the parent and a lookup of each merged leaf ${work.stdout.trim()}`,
   );
+  const looked = agent('lookup', '--product', product, leaf).stdout;
+  const offered = looked.split('\n').filter((line) => line.startsWith(`${leaf}: merged`));
+  const importLine = /import \{ \w+ \} from '[^']+'; imports: \[\w+\]; <[\w-]+ /u.exec(offered[0] ?? '')?.[0];
   expect(
-    offered.length === 1 && offered[0]?.startsWith(`${leaf}SwitchPiece: import { SwitchPiece }`),
-    `${product}: the parent is offered the leaf's piece, never its board ${offered.join(' | ')}`,
+    offered.length === 1 && importLine?.startsWith('import { SwitchPiece }') === true,
+    `${product}: lookup offers the leaf's piece, never its board ${looked.trim()}`,
   );
 
   writeFileSync(join(dir, 'a', 'direction.component.ts'), workedParentDirection(product, importLine ?? ''));
