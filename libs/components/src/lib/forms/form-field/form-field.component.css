@@ -89,6 +89,7 @@
     flex-direction: column;
     gap: var(--et-form-field-gap, calc(var(--et-spacing, 0.4rem) * 1));
     color: var(--et-surface-text, currentColor);
+    isolation: isolate;
 
     .et-form-field-shell {
       display: flex;

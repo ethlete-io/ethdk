@@ -455,6 +455,31 @@ test.describe('form-field / busy', () => {
   });
 });
 
+test.describe('form-field / stacking', () => {
+  test('a z-index: 1 sibling earlier in the page paints over the clear button and the arrow', async ({ page }) => {
+    const root = await openStory(page, 'components-forms-select--preselected');
+    const field = root.locator('et-form-field').first();
+
+    await expect(field.locator('.et-input-clear')).toBeVisible();
+
+    const hits = await field.evaluate((host) => {
+      const cover = document.createElement('div');
+      cover.style.cssText = 'position: fixed; inset: 0; z-index: 1;';
+      host.parentElement?.insertBefore(cover, host);
+
+      return ['.et-input-clear', '.et-select-arrow'].map((selector) => {
+        const box = host.querySelector(selector)?.getBoundingClientRect();
+
+        if (!box) return false;
+
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === cover;
+      });
+    });
+
+    expect(hits).toEqual([true, true]);
+  });
+});
+
 test.describe('form-field / touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch-only: tap');
 
