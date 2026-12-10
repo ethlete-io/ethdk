@@ -549,12 +549,6 @@ const playThreeDirections = async (page) => {
     work.stdout.includes(`Change ${product}/${sketch} mode three-directions: draw a, b, c`),
     `three directions: wait hands out the mode ${work.stdout.trim()}`,
   );
-  const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
-  const drawing = 'zeichnet a | zeichnet b | zeichnet c';
-  await settle(async () => (await stepsOf()) === drawing);
-  const progress = await stepsOf();
-  expect(progress === drawing, `three directions: the change header says ${drawing} (${progress})`);
-  if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
 
   describe('a');
   for (const key of ['b', 'c']) {
@@ -564,6 +558,15 @@ const playThreeDirections = async (page) => {
     );
     describe(key);
   }
+  const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
+  const drawing = 'zeichnet a | zeichnet b | zeichnet c';
+  await settle(async () => (await stepsOf()) === drawing);
+  const progress = await stepsOf();
+  expect(
+    progress === drawing,
+    `three directions: the change header names each drawn direction: ${drawing} (${progress})`,
+  );
+  if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
   const cellOf = (key) =>
     page.locator(`[data-round] et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
   const merge = page.getByRole('button', { name: 'Mergen' });
