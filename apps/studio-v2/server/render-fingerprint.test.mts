@@ -37,7 +37,5 @@ test('a rest color change does not also count as a state change when hover still
 });
 
 test('a state can remove generated content', () => {
-  assert.deepEqual(interactionDifferenceOf({ plain: '', looks: [['"•"']] }, { plain: '', looks: [[]] }), [
-    [0, 0, ''],
-  ]);
+  assert.deepEqual(interactionDifferenceOf({ plain: '', looks: [['"•"']] }, { plain: '', looks: [[]] }), [[0, 0, '']]);
 });
