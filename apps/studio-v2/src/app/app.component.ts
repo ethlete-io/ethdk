@@ -669,6 +669,10 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 mit der Typografie (foundations/typography); die Skizze erscheint dann hier links.
               </p>
             </section>
+          } @else if (design.error()) {
+            <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert" data-design-error>
+              Studio kann die Entwürfe nicht laden. Läuft der Studio-Server noch?
+            </p>
           }
         </div>
       </div>
@@ -740,8 +744,32 @@ export class AppComponent {
     ]),
   ]);
 
-  public selectedSketch = computed(() => {
+  private shownKey = computed(() => {
     const key = this.selectedKey();
+    if (key === null || key.startsWith(EMPTY_PRODUCT_KEY) || !this.design.hasValue() || this.partCatalogue.isLoading())
+      return key;
+
+    const sketches = this.sketches();
+    const parts = this.parts();
+    if (sketches.some((sketch) => keyOf(sketch) === key) || parts.some((part) => partKeyOf(part) === key)) return key;
+
+    const [product = ''] = key.split(/[/:]/);
+    const id = key.slice(product.length + 1);
+    const merged = parts.find((part) => part.product === product && part.part.replace('/', '-') === id);
+    const next =
+      merged ??
+      sketches.find((sketch) => sketch.product === product) ??
+      parts.find((part) => part.product === product) ??
+      sketches[0] ??
+      parts[0];
+
+    if (!next) return key;
+
+    return 'id' in next ? keyOf(next) : partKeyOf(next);
+  });
+
+  public selectedSketch = computed(() => {
+    const key = this.shownKey();
     const sketches = this.sketches();
 
     if (key === null) return sketches[0] ?? null;
@@ -770,7 +798,7 @@ export class AppComponent {
     return after && this.changeBefore(sketch) ? this.userChangePairs(sketch, after) : [];
   });
 
-  protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.selectedKey()) ?? null);
+  protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.shownKey()) ?? null);
 
   protected emptyProduct = computed(() => {
     if (this.selectedSketch() || this.selectedPart()) return null;

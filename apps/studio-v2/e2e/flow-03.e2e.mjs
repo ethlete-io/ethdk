@@ -568,6 +568,13 @@ const openChangeOf = async (page, part) => {
   await page.locator('[data-open-change]').click();
 };
 
+const playGoneSketch = async (page) => {
+  await page.evaluate(() => (location.hash = '#tomflix%2Fcomponents-gone'));
+  await page.waitForTimeout(1500);
+  const shown = (await page.locator('et-shell-main .w-max.min-w-full').innerText()).trim();
+  expect(shown.length > 0, `gone sketch: the main area shows the next entry, not nothing (${shown.slice(0, 60)})`);
+};
+
 const playSecondCompared = async (page, merge) => {
   const product = 'tomflix';
   const part = 'components/film-card';
@@ -1092,6 +1099,7 @@ try {
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
   await page.evaluate(() => (window.__studioMarker = 1));
 
+  await playGoneSketch(page);
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
   await playThreeDirections(page);
   await playSubSketchOfMergedPage(page);
