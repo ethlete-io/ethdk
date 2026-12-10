@@ -174,6 +174,10 @@ test('drop-restyles removes the unused [et-button].fine rules and their states',
   const { product, run } = seedCopies(t);
   const open = run('open', '--product', 'app-a');
   assert.match(open.stdout, /drop-restyles --product app-a/u);
+  assert.match(
+    run('wait', '--once', '--product', 'app-a').stdout,
+    /^Unused control restyles in app-a, .*\(a hint, nothing blocks on it\): \d+ parts?\. Next: /mu,
+  );
 
   const created = run('drop-restyles', '--product', 'app-a');
   assert.equal(created.status, 0, created.stderr);

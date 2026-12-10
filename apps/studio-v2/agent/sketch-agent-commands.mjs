@@ -834,13 +834,13 @@ function copyLinesOf(designRoot, product, verbose) {
     ...[...copiesByElement].map(
       ([element, copies]) =>
         `Merged parts of ${product} that still copy ${element} instead of using it (a hint, nothing blocks on it): ` +
-        `${verbose ? copies.join(', ') : copies.length}. ` +
+        `${verbose ? copies.join(', ') : countOf(copies.length, 'part')}. ` +
         `Next: node ${scriptPath} use-element --product ${product} --element ${element}.`,
     ),
     ...(unused.length
       ? [
           `Unused control restyles in ${product}, no template of the part uses the class (a hint, nothing blocks on it): ` +
-            `${verbose ? unused.map(({ part, selector }) => `${part} (${selector})`).join(', ') : unused.length}. ` +
+            `${verbose ? unused.map(({ part, selector }) => `${part} (${selector})`).join(', ') : countOf(unused.length, 'part')}. ` +
             `Next: node ${scriptPath} drop-restyles --product ${product}.`,
         ]
       : []),
