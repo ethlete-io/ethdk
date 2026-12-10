@@ -656,7 +656,9 @@ export class DirectionCellComponent {
 
       if (!loaded) return;
 
-      untracked(() => this.switchFailures.set(loaded.switches ? this.switchFailuresOf(loaded, loaded.switches) : []));
+      const switches = this.fixedValues() || this.crop() ? null : loaded.switches;
+
+      untracked(() => this.switchFailures.set(switches ? this.switchFailuresOf(loaded, switches) : []));
     });
 
     effect(() => {
