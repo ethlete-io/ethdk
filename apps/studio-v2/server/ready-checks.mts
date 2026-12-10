@@ -31,6 +31,7 @@ export type PassFacts = {
   productHasSpacing: boolean;
   piece: string | null;
   subSketch: { isPage: boolean; known: ReadonlySet<string> } | null;
+  verbose?: boolean;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -46,6 +47,8 @@ const LAYOUT_HINTS = {
   ellipsis: 'mit … gekürzt',
   spill: 'Text läuft über die eigene Box',
 } as const;
+
+const CLIPPED_LABEL_LIMIT = 3;
 
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
@@ -86,8 +89,12 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'layout',
-    run: ({ key, layout }) => {
+    run: ({ key, layout }, { verbose = true }) => {
       const cut = labelsOf(layout, 'cut');
+      const omitted = verbose ? 0 : Math.max(0, cut.length - CLIPPED_LABEL_LIMIT);
+      const cutSummary = omitted
+        ? `${cut.slice(0, CLIPPED_LABEL_LIMIT).join(', ')} +${omitted} more (--verbose)`
+        : cut.join(', ');
       const hints = (['ellipsis', 'spill'] as const).flatMap((kind) => {
         const labels = labelsOf(layout, kind);
 
@@ -97,7 +104,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       });
 
       return [
-        ...(cut.length ? [`Richtung ${key}: im Studio abgeschnitten: ${cut.join(', ')} - gib dem Inhalt Platz.`] : []),
+        ...(cut.length ? [`Richtung ${key}: im Studio abgeschnitten: ${cutSummary} - gib dem Inhalt Platz.`] : []),
         ...hints,
       ];
     },

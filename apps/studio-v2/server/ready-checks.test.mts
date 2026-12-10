@@ -65,6 +65,26 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
   ]);
 });
 
+test('the mod-list clipping refusal shows three labels unless ready is verbose', () => {
+  const labels = ['img', 'span', 'span', 'a "Preise"', 'a "Modding"', 'a "Kontakt"', 'span "Modding"'];
+  const directions = [directionOf('a', { layout: labels.map((label) => ({ kind: 'cut', label })) })];
+  const pass = {
+    mergedParts: [],
+    productHasSpacing: true,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+    verbose: false,
+  };
+  const [compact] = runReadyChecks(directions, pass);
+  const verbose = { ...pass, verbose: true };
+  const [full] = runReadyChecks(directions, verbose);
+
+  assert.equal(compact?.severity, 'block');
+  assert.match(compact.message, /^Richtung a: im Studio abgeschnitten: img, span, span \+4 more \(--verbose\) - /u);
+  assert.equal(full?.message, `Richtung a: im Studio abgeschnitten: ${labels.join(', ')} - gib dem Inhalt Platz.`);
+});
+
 test('a required input of the rendered piece that no switch sets blocks ready, naming the piece, input and fix', () => {
   const source = [
     "@Component({ selector: 'et-poster-card', template: '' })",

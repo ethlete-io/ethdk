@@ -404,15 +404,16 @@ test('wait --once names missing foundations and merged click targets without sta
   assert.equal(none.status, 2, none.stderr);
   assert.match(
     none.stdout,
-    /Still missing in tomflix \(a hint, nothing blocks on it\): foundations\/spacing, foundations\/radius, foundations\/logo\. Next: .*create --product tomflix --layer foundations --name spacing/u,
+    /Still missing in tomflix \(a hint, nothing blocks on it\): 3\. Next: .*create --product tomflix --layer foundations --name spacing\.$/mu,
   );
-  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): components\/nav-link\. /u);
+  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): 1\. Next: /u);
+  assert.doesNotMatch(none.stdout, /components\/nav-link/u);
   assert.doesNotMatch(none.stdout, /stated-link/u);
   assert.match(succeeds(project, 'open', '--product', product), /Still missing in tomflix/u);
 
   succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
   assert.match(
-    run(project, 'wait', '--once', '--product', product).stdout,
+    run(project, 'wait', '--once', '--verbose', '--product', product).stdout,
     /Still missing in tomflix .*: foundations\/radius, foundations\/logo\./u,
   );
 });
@@ -424,6 +425,44 @@ test('create of the first page names what the product still lacks', (t) => {
   assert.match(first, /Still missing in tomflix/u);
   const second = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'about');
   assert.doesNotMatch(second, /Still missing in tomflix/u);
+});
+
+test('the mod-list work and the radius hint share one interaction paragraph in wait', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'components/mod-list';
+  const radius = 'foundations/radius';
+  for (const [name, template] of [
+    [part, '<ul><li>Singlecoil-Mods</li><li>Humbucker-Mods</li></ul>'],
+    [radius, '<a href="/">Radius</a>'],
+  ]) {
+    writeFileMaking(
+      join(designRoot, product, name, DIRECTION_ENTRY),
+      `import { Component } from '@angular/core';
+@Component({ selector: 'et-${name.split('/')[1]}', template: '${template}' })
+export default class DirectionComponent {}`,
+    );
+  }
+  writeFileSync(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify({ [part]: { variant: 'a' }, [radius]: { variant: 'a' } }),
+  );
+  writePartNote({
+    designRoot,
+    product,
+    part,
+    text: 'Bitte die Abstände der Modifikationen prüfen.',
+    write: writeFileMaking,
+  });
+  succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'fix');
+
+  for (const flags of [[], ['--verbose']]) {
+    const output = succeeds(project, 'wait', '--once', '--product', product, ...flags);
+    assert.match(output, /Change tomflix\/components-mod-list mode work-out/u);
+    assert.match(output, /Parts of tomflix with a click target but no :hover or :focus-visible/u);
+    assert.equal(output.split('Every click target').length - 1, 1, output);
+    if (flags.length)
+      assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
+  }
 });
 
 test('create derives the spacing foundation target and explains the SDK spacing and radius tokens', (t) => {

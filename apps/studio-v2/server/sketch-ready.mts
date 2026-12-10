@@ -132,6 +132,7 @@ export const markReady = (options: {
   designRoot: string;
   product: string;
   sketch: string;
+  verbose?: boolean;
   compileErrorOf: (direction: string) => string | null;
   layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
@@ -249,7 +250,14 @@ export const markReady = (options: {
         }
       : null;
   const findings = [
-    ...runReadyChecks(directions, { mergedParts: parts, productHasTheme, productHasSpacing, piece, subSketch }),
+    ...runReadyChecks(directions, {
+      mergedParts: parts,
+      productHasTheme,
+      productHasSpacing,
+      piece,
+      subSketch,
+      verbose: options.verbose,
+    }),
     ...blockHintsOf(options.designRoot, options.product, json),
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);

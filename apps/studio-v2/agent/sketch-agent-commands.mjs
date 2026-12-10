@@ -222,7 +222,8 @@ The project defaults to the current directory. A product is a folder under
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
 
 Pass each argument quoted on the command line; a command kept in a zsh variable ($S) is not split into words, write it out or use an array.
-Use --verbose for merged import lines in open and wait, and for individual pictures and repeated hints in ready.
+Use --verbose for merged import lines in open and wait, full part lists in wait hints, and individual pictures,
+repeated hints and all clipped elements in ready.
 
 A part of a sketch that does not exist yet becomes a sub-sketch only when lookup says it is missing:
 look up each part first, reuse a merged part or an @ethlete/components piece by import, and
@@ -642,9 +643,9 @@ function openSketchesOf(designRoot, product) {
  * What each product still lacks: foundations every product sets, merged parts with a click target but no
  * :hover or :focus-visible, merged parts that copy a merged element's look, and unused control restyles.
  * A hint only: nothing waits for it.
- * @param {{ designRoot: string; product?: string }} options
+ * @param {WorkOptions} options
  */
-function missingLinesOf({ designRoot, product }) {
+function missingLinesOf({ designRoot, product, verbose = true }) {
   return (product ? [product] : subdirectories(designRoot)).flatMap((name) => {
     const merged = mergedNamesOf(designRoot, name);
     const open = openSketchesOf(designRoot, name);
@@ -661,11 +662,12 @@ function missingLinesOf({ designRoot, product }) {
     });
 
     return [
-      ...copyLinesOf(designRoot, name),
+      ...copyLinesOf(designRoot, name, verbose),
       ...(foundations.length
         ? [
-            `Still missing in ${name} (a hint, nothing blocks on it): ${foundations.join(', ')}. Next: ` +
-              foundations
+            `Still missing in ${name} (a hint, nothing blocks on it): ` +
+              `${verbose ? foundations.join(', ') : foundations.length}. Next: ` +
+              (verbose ? foundations : foundations.slice(0, 1))
                 .map(
                   (part) =>
                     `node ${scriptPath} create --product ${name} --layer foundations --name ${part.split('/')[1]}`,
@@ -677,8 +679,10 @@ function missingLinesOf({ designRoot, product }) {
       ...(stateless.length
         ? [
             `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
-              `${stateless.join(', ')}. Next: node ${scriptPath} edit --product ${name} --part <part> for each. ` +
-              INTERACTION_STATES_TEXT,
+              `${verbose ? stateless.join(', ') : stateless.length}. ` +
+              `Next: node ${scriptPath} edit --product ${name} --part <part> for each.` +
+              (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
+            ...(verbose ? [] : [INTERACTION_STATES_TEXT]),
           ]
         : []),
     ];
@@ -688,8 +692,9 @@ function missingLinesOf({ designRoot, product }) {
 /**
  * @param {string} designRoot
  * @param {string} product
+ * @param {boolean} verbose
  */
-function copyLinesOf(designRoot, product) {
+function copyLinesOf(designRoot, product, verbose) {
   const parts = mergedPartsOf(designRoot, product).map(({ part, file }) => ({
     part,
     source: readFileSync(file, 'utf8'),
@@ -705,18 +710,20 @@ function copyLinesOf(designRoot, product) {
     ...[...copiesByElement].map(
       ([element, copies]) =>
         `Merged parts of ${product} that still copy ${element} instead of using it (a hint, nothing blocks on it): ` +
-        `${copies.join(', ')}. Next: node ${scriptPath} use-element --product ${product} --element ${element}.`,
+        `${verbose ? copies.join(', ') : copies.length}. ` +
+        `Next: node ${scriptPath} use-element --product ${product} --element ${element}.`,
     ),
     ...(unused.length
       ? [
           `Unused control restyles in ${product}, no template of the part uses the class (a hint, nothing blocks on it): ` +
-            `${unused.map(({ part, selector }) => `${part} (${selector})`).join(', ')}. ` +
+            `${verbose ? unused.map(({ part, selector }) => `${part} (${selector})`).join(', ') : unused.length}. ` +
             `Next: node ${scriptPath} drop-restyles --product ${product}.`,
         ]
       : []),
     ...shared.map(
       ({ selector, parts: users }) =>
-        `${selector} styles the control the same way in ${users.join(', ')}: one product-wide style in every part ` +
+        `${selector} styles the control the same way in ${verbose ? users.join(', ') : `${users.length} parts`}: ` +
+        'one product-wide style in every part ' +
         `(a hint, nothing blocks on it). Next: node ${scriptPath} share-style --product ${product} --selector '${selector}'.`,
     ),
   ];
@@ -2592,8 +2599,9 @@ function stillOpenWorkOf(work, shown = new Map()) {
  * @param {WorkEntry[]} output.work
  * @param {WorkEntry[]} [output.stillOpen]
  * @param {boolean} [output.timedOut]
+ * @param {boolean} [output.waiting]
  */
-async function printWork({ options, work, stillOpen = [], timedOut = false }) {
+async function printWork({ options, work, stillOpen = [], timedOut = false, waiting = false }) {
   const commands = [...new Set([...work, ...stillOpen].flatMap(({ next }) => (next ? [next] : [])))];
   const project = options.project && resolve(options.project);
   const projectArg =
@@ -2603,13 +2611,27 @@ async function printWork({ options, work, stillOpen = [], timedOut = false }) {
     console.log(`${index + 1}. node ${shellArgumentOf(scriptPath)} ${command}${projectArg}`);
   console.log('Then: re-arm wait in the background');
 
-  for (const { detail } of stillOpen) console.log(detail);
-  for (const { detail } of work) console.log(detail);
+  let printedInteractionStates = false;
+  const printDetail = (/** @type {string} */ detail) => {
+    if (!waiting) {
+      console.log(detail);
+      return;
+    }
+    const interaction = detail === INTERACTION_STATES_TEXT ? detail : ` ${INTERACTION_STATES_TEXT}`;
+    const text = detail.replaceAll(interaction, (paragraph) => {
+      if (printedInteractionStates) return '';
+      printedInteractionStates = true;
+      return paragraph;
+    });
+    if (text) console.log(text);
+  };
+  for (const { detail } of stillOpen) printDetail(detail);
+  for (const { detail } of work) printDetail(detail);
   if (!work.length) console.log(timedOut ? 'Timed out waiting for new work.' : 'No open round requests or notes.');
   else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
   for (const line of briefLinesOf(options)) console.log(line);
   for (const line of await sortLinesOf(options)) console.log(line);
-  for (const line of missingLinesOf(options)) console.log(line);
+  for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false) })) printDetail(line);
 }
 
 /**
@@ -2659,6 +2681,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
     designRoot,
     product,
     sketch,
+    verbose: verbose ?? false,
     compileErrorOf,
     layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction, picturedAt),
     switchFailuresOf: (/** @type {string} */ direction) =>
@@ -2798,7 +2821,7 @@ async function main(argv) {
     case 'wait': {
       if (flags.once) {
         const work = [...(await openWork(options)).values(), ...unreportedMergesOf(options).map(([, entry]) => entry)];
-        await printWork({ options, work });
+        await printWork({ options, work, waiting: true });
         if (!work.length) process.exitCode = 2;
         break;
       }
@@ -2808,6 +2831,7 @@ async function main(argv) {
         work: [...work.values()],
         stillOpen: stillOpenWorkOf(await openWork(options), work),
         timedOut: !work.size,
+        waiting: true,
       });
       if (!work.size) process.exitCode = 2;
       break;
