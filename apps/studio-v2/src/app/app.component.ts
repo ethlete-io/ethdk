@@ -408,7 +408,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     [notes]="directionNotes(sketch, after.key)"
                     [drawings]="drawingSort()?.drawings()"
                     [widths]="containerWidthsOf(sketch)"
-                    [productWidth]="sketch.productWidths[0] ?? null"
+                    [productWidth]="widestProductWidthOf(sketch)"
                     (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                     (settle)="comparedKey.set($event)"
                   />
@@ -448,7 +448,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   [sketchKey]="sketch.product + '/' + sketch.id"
                   [drawings]="sketch.change ? drawingSort()?.drawings() : null"
                   [widths]="containerWidthsOf(sketch)"
-                  [productWidth]="sketch.productWidths[0] ?? null"
+                  [productWidth]="widestProductWidthOf(sketch)"
                 />
               </section>
             }
@@ -1516,6 +1516,10 @@ export class AppComponent {
       body: { reason },
       done: () => parent && this.selectedKey.set(sketch.product + '/' + parent),
     });
+  }
+
+  protected widestProductWidthOf(sketch: SketchSummary) {
+    return sketch.productWidths.length ? Math.max(...sketch.productWidths) : null;
   }
 
   protected containerWidthsOf(sketch: SketchSummary) {

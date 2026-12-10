@@ -675,7 +675,10 @@ const playSecondCompared = async (page, merge) => {
     'unchanged sketch: the drawing takes a note',
   );
   const unchangedWidth = await unchanged.locator('[data-sk-frame]').evaluate((frame) => frame.style.width);
-  expect(unchangedWidth !== '', `unchanged sketch: the drawing has a width (${unchangedWidth || 'none'})`);
+  expect(
+    unchangedWidth === '1440px',
+    `unchanged sketch: the drawing has the widest product width (${unchangedWidth || 'none'})`,
+  );
   expect(
     (await unchanged.locator('[data-direction-clipped]').count()) === 0,
     'unchanged sketch: nothing of the drawing is cut',

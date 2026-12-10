@@ -145,7 +145,7 @@ export class ChangeCasesComponent {
   public drawings = input<ChangeCaseDrawings | null | undefined>(null);
   /** The container widths the part's users draw it in; each switch combination is compared once per width. */
   public widths = input<readonly number[]>([]);
-  /** The width the replacement drawing falls back to when `widths` is empty. */
+  /** The widest product width; the replacement drawing falls back to it when `widths` is empty. */
   public productWidth = input<number | null>(null);
   public settle = output<string | null>();
   public note = output<DirectionNote>();
