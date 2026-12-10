@@ -437,8 +437,10 @@ test('wait --once names missing foundations and merged click targets without sta
     none.stdout,
     /Still missing in tomflix \(a hint, nothing blocks on it\): 3 foundations\. Next: .*create --product tomflix --layer foundations --name spacing\.$/mu,
   );
-  assert.match(none.stdout, /no :hover or :focus-visible \(a hint, nothing blocks on it\): 1 part\. Next: /u);
-  assert.doesNotMatch(none.stdout, /components\/nav-link/u);
+  assert.match(
+    none.stdout,
+    /no :hover or :focus-visible \(a hint, nothing blocks on it\): components\/nav-link\. Next: /u,
+  );
   assert.doesNotMatch(none.stdout, /stated-link/u);
   assert.match(succeeds(project, 'open', '--product', product), /Still missing in tomflix/u);
 
@@ -447,6 +449,48 @@ test('wait --once names missing foundations and merged click targets without sta
     run(project, 'wait', '--once', '--verbose', '--product', product).stdout,
     /Still missing in tomflix .*: foundations\/radius, foundations\/logo\./u,
   );
+});
+
+test('wait skips the merged saitenatelier map consent SDK button and names changed native targets', (t) => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-saitenatelier-')));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = designRootOf(project);
+  const product = 'saitenatelier';
+  const productDir = join(designRoot, product);
+  const mapConsent = 'components/map-consent';
+  const nativeLink = 'components/native-link';
+  const mapSource = readFileSync(
+    new URL('./fixtures/saitenatelier-map-consent.direction.component.ts.txt', import.meta.url),
+    'utf8',
+  );
+  const merge = (...parts) =>
+    writeFileMaking(
+      join(productDir, 'merged.json'),
+      JSON.stringify(Object.fromEntries(parts.map((part) => [part, { variant: 'a' }]))),
+    );
+  const hint = /^Parts of saitenatelier with a click target but no :hover or :focus-visible.*$/mu;
+  const wait = (...flags) => {
+    const result = run(project, 'wait', '--once', ...flags);
+    assert.ok(result.status === 0 || result.status === 2, result.stderr);
+    return hint.exec(result.stdout)?.[0];
+  };
+
+  writeFileMaking(join(productDir, mapConsent, DIRECTION_ENTRY), mapSource);
+  merge(mapConsent);
+  assert.equal(wait('--product', product), undefined);
+
+  writeFileMaking(
+    join(productDir, nativeLink, DIRECTION_ENTRY),
+    `@Component({ template: '<a href="/kontakt">Kontakt</a>' })\nexport default class DirectionComponent {}\n`,
+  );
+  merge(mapConsent, nativeLink);
+  assert.match(wait() ?? '', /: components\/native-link\. Next:/u);
+  assert.equal(wait('--product', product, '--verbose'), undefined);
+
+  merge(mapConsent);
+  assert.equal(wait(), undefined);
+  merge(mapConsent, nativeLink);
+  assert.match(wait('--product', product) ?? '', /: components\/native-link\. Next:/u);
 });
 
 test('create and wait name the SDK neutral placeholders before a theme is merged', (t) => {
@@ -607,14 +651,10 @@ export default class DirectionComponent {}`,
   });
   succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'fix');
 
-  for (const flags of [[], ['--verbose']]) {
-    const output = succeeds(project, 'wait', '--once', '--product', product, ...flags);
-    assert.match(output, /Change tomflix\/components-mod-list mode work-out/u);
-    assert.match(output, /Parts of tomflix with a click target but no :hover or :focus-visible/u);
-    assert.equal(output.split('Every click target').length - 1, 1, output);
-    if (flags.length)
-      assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
-  }
+  const output = succeeds(project, 'wait', '--once', '--product', product);
+  assert.match(output, /Change tomflix\/components-mod-list mode work-out/u);
+  assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
+  assert.equal(output.split('Every click target').length - 1, 1, output);
 });
 
 test('create derives the spacing foundation target and explains the SDK spacing and radius tokens', (t) => {

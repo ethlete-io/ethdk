@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { configDirOf } from './sdk-checkouts.mts';
-
-type Reported = Record<string, string[]>;
 
 /** The file that keeps, per design root, the merges `wait` and `open` already told the agent about. */
 export const reportedMergesFileOf = (env: Record<string, string | undefined> = process.env) =>
@@ -12,12 +11,20 @@ export const reportedMergesFileOf = (env: Record<string, string | undefined> = p
 export const reportedWorkFileOf = (env: Record<string, string | undefined> = process.env) =>
   join(configDirOf(env), 'reported-work.json');
 
-const readReported = (file: string): Reported => {
+const readReported = <T,>(file: string): Record<string, T> => {
   try {
-    return JSON.parse(readFileSync(file, 'utf8')) as Reported;
+    return JSON.parse(readFileSync(file, 'utf8')) as Record<string, T>;
   } catch {
     return {};
   }
+};
+
+const writeReported = <T,>(file: string, all: Record<string, T>, designRoot: string, current: T) => {
+  const kept = Object.fromEntries(Object.entries(all).filter(([root]) => root !== designRoot && existsSync(root)));
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.${process.pid}.tmp`, `${JSON.stringify({ ...kept, [designRoot]: current }, null, 2)}\n`);
+  renameSync(`${file}.${process.pid}.tmp`, file);
 };
 
 /**
@@ -25,7 +32,7 @@ const readReported = (file: string): Reported => {
  * merge in `current` as told, so the first `wait` does not repeat the product's whole history.
  */
 export const reportedMergesOf = (designRoot: string, current: Iterable<string>, file = reportedMergesFileOf()) => {
-  const reported = readReported(file)[designRoot];
+  const reported = readReported<string[]>(file)[designRoot];
 
   if (reported) return new Set(reported);
 
@@ -38,7 +45,7 @@ export const reportedMergesOf = (designRoot: string, current: Iterable<string>, 
 
 /** The work keys of `designRoot` the agent was already told about; none for a design root seen for the first time. */
 export const reportedWorkOf = (designRoot: string, file = reportedWorkFileOf()) =>
-  new Set(readReported(file)[designRoot] ?? []);
+  new Set(readReported<string[]>(file)[designRoot] ?? []);
 
 /** Adds `told` to the ids of `designRoot` the agent knows; ids no longer in `current` and gone roots drop out. */
 export const recordReportedMerges = (
@@ -47,16 +54,10 @@ export const recordReportedMerges = (
   current: ReadonlySet<string>,
   file = reportedMergesFileOf(),
 ) => {
-  const all = readReported(file);
-  const kept = Object.fromEntries(Object.entries(all).filter(([root]) => root !== designRoot && existsSync(root)));
+  const all = readReported<string[]>(file);
   const known = new Set([...(all[designRoot] ?? []), ...told].filter((id) => current.has(id)));
 
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    `${file}.${process.pid}.tmp`,
-    `${JSON.stringify({ ...kept, [designRoot]: [...known].sort() }, null, 2)}\n`,
-  );
-  renameSync(`${file}.${process.pid}.tmp`, file);
+  writeReported(file, all, designRoot, [...known].sort());
 };
 
 /** Adds `told` to the work keys of `designRoot` the agent knows; keys no longer in `current` drop out. */
@@ -66,3 +67,24 @@ export const recordReportedWork = (
   current: ReadonlySet<string>,
   file = reportedWorkFileOf(),
 ) => recordReportedMerges(designRoot, told, current, file);
+
+export const changedClickTargetPartsOf = ({
+  designRoot,
+  product,
+  partsByProduct,
+}: {
+  designRoot: string;
+  product?: string;
+  partsByProduct: ReadonlyMap<string, string[]>;
+}) => {
+  const file = join(configDirOf(process.env), 'reported-click-targets.json');
+  const all = readReported<Record<string, string[]>>(file);
+  const previous = all[designRoot] ?? {};
+  const next = product ? { ...previous } : {};
+  if (product) delete next[product];
+  for (const [name, parts] of partsByProduct) next[name] = [...parts].sort();
+
+  if (!isDeepStrictEqual(previous, next)) writeReported(file, all, designRoot, next);
+
+  return [...partsByProduct].filter(([name]) => !isDeepStrictEqual(previous[name], next[name]));
+};

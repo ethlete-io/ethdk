@@ -62,6 +62,7 @@ import {
 import { unusedFontFamiliesOf } from '../server/product-assets.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import {
+  changedClickTargetPartsOf,
   recordReportedMerges,
   recordReportedWork,
   reportedMergesOf,
@@ -119,7 +120,7 @@ import { colourPlaceholderGuidance, colourPlaceholdersOf } from '../server/colou
 import { cssOf } from '../server/source-css.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
-import { clickTargetHintOf } from '../server/click-targets.mts';
+import { clickTargetHintOf, clickTargetKindsOf } from '../server/click-targets.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
@@ -238,8 +239,6 @@ async function writePlanned(options, sketch, writes) {
   await recordPlannedWork(options, { sketch, json: JSON.parse(String(json)) });
   writeFileMaking(file, json);
 }
-
-const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
 
 const agentCommand = agentCommandOf();
 
@@ -856,10 +855,12 @@ const countOf = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
  * What each product still lacks: foundations every product sets, merged parts with a click target but no
  * :hover or :focus-visible, merged parts that copy a merged element's look, and unused control restyles.
  * A hint only: nothing waits for it.
- * @param {WorkOptions} options
+ * @param {WorkOptions & { waiting?: boolean }} options
  */
-function missingLinesOf({ designRoot, product, verbose = true }) {
-  return (product ? [product] : subdirectories(designRoot)).flatMap((name) => {
+function missingLinesOf({ designRoot, product, verbose = true, waiting = false }) {
+  /** @type {Map<string, string[]>} */
+  const statelessByProduct = new Map();
+  const lines = (product ? [product] : subdirectories(designRoot)).flatMap((name) => {
     const merged = mergedNamesOf(designRoot, name);
     const open = openSketchesOf(designRoot, name);
     if (name === SDK_PRODUCT || (!merged.length && !open.length)) return [];
@@ -869,10 +870,11 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
     const stateless = merged.flatMap(({ part, file, isTheme }) => {
       if (isTheme || !existsSync(file)) return [];
       const source = readFileSync(file, 'utf8');
-      return CLICK_TARGET.test(source) && !(source.includes(':hover') && source.includes(':focus-visible'))
+      return !(source.includes(':hover') && source.includes(':focus-visible')) && clickTargetKindsOf(source).length
         ? [part]
         : [];
     });
+    if (stateless.length) statelessByProduct.set(name, stateless);
 
     return [
       ...copyLinesOf(designRoot, name, verbose),
@@ -888,17 +890,21 @@ function missingLinesOf({ designRoot, product, verbose = true }) {
               '.',
           ]
         : []),
-      ...(stateless.length
-        ? [
-            `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
-              `${verbose ? stateless.join(', ') : countOf(stateless.length, 'part')}. ` +
-              `Next: ${agentCommand} edit --product ${name} --part <part> for each.` +
-              (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
-            ...(verbose ? [] : [INTERACTION_STATES_TEXT]),
-          ]
-        : []),
     ];
   });
+
+  const hints = waiting
+    ? changedClickTargetPartsOf({ designRoot, product, partsByProduct: statelessByProduct })
+    : statelessByProduct;
+  for (const [name, parts] of hints) {
+    lines.push(
+      `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
+        `${parts.join(', ')}. Next: ${agentCommand} edit --product ${name} --part <part> for each.` +
+        (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
+    );
+    if (!verbose) lines.push(INTERACTION_STATES_TEXT);
+  }
+  return lines;
 }
 
 /**
@@ -3147,7 +3153,8 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
   else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
   for (const line of briefLinesOf(options)) console.log(line);
   for (const line of await sortLinesOf(options)) console.log(line);
-  for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false) })) printDetail(line);
+  for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false), waiting }))
+    printDetail(line);
   if (waiting) {
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))
