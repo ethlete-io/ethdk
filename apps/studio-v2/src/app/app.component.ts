@@ -526,38 +526,65 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                       "
                     />
                   } @else if (!(sketch.status === 'ready' && sketch.change?.parts.length && pairs.length)) {
-                    <div class="flex items-start gap-space-2">
-                      @if (before && last) {
-                        <et-direction-cell
-                          [direction]="before"
-                          [sketchKey]="sketch.product + ':' + sketch.change?.part"
-                          data-change-before
-                          label="vorher"
-                        />
-                      }
-                      @for (direction of sketch.directions; track direction.key) {
-                        @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                    @for (width of cellWidthsOf(sketch); track width?.name ?? '') {
+                      <div
+                        [class.max-w-[100cqw]]="width"
+                        [class.mb-space-4]="width && !$last"
+                        class="flex items-start gap-space-2"
+                      >
+                        @if (before && last) {
                           <et-direction-cell
-                            [direction]="direction"
-                            [label]="before ? 'nachher ' + direction.key : changedPartOf(sketch, direction.key)"
-                            [sketchKey]="sketch.product + '/' + sketch.id"
-                            [pickable]="
-                              last &&
-                              (!sketch.change || sketch.mode === 'three-directions') &&
-                              !(skipped.length && round.key === sketch.rounds[0]?.key)
+                            [direction]="before"
+                            [sketchKey]="sketch.product + ':' + sketch.change?.part"
+                            [frameWidth]="width?.width ?? null"
+                            [attr.data-width]="width?.name ?? null"
+                            [fitToRow]="!!width"
+                            [rowShare]="
+                              changeRowShareOf(sketch, { round: round.key, skipped, withBefore: !!(before && last) })
                             "
-                            [picked]="sketch.picks[round.key] === direction.key"
-                            [notes]="directionNotes(sketch, direction.key)"
-                            [discarded]="sketch.discarded"
-                            (choose)="pick(sketch, direction.key)"
-                            (note)="
-                              writeNote(sketch, { direction: direction.key, text: $event.text, point: $event.point })
-                            "
-                            notable
+                            [label]="width ? 'vorher ' + width.name : 'vorher'"
+                            data-change-before
                           />
                         }
-                      }
-                    </div>
+                        @for (direction of sketch.directions; track direction.key) {
+                          @if (direction.round === round.key && !skipped.includes(direction.key)) {
+                            <et-direction-cell
+                              [direction]="direction"
+                              [frameWidth]="width?.width ?? null"
+                              [attr.data-width]="width?.name ?? null"
+                              [fitToRow]="!!width"
+                              [rowShare]="
+                                changeRowShareOf(sketch, { round: round.key, skipped, withBefore: !!(before && last) })
+                              "
+                              [label]="
+                                before
+                                  ? 'nachher ' + direction.key + (width ? ' ' + width.name : '')
+                                  : changedPartOf(sketch, direction.key)
+                              "
+                              [sketchKey]="sketch.product + '/' + sketch.id"
+                              [pickable]="
+                                last &&
+                                (!sketch.change || sketch.mode === 'three-directions') &&
+                                !(skipped.length && round.key === sketch.rounds[0]?.key)
+                              "
+                              [picked]="sketch.picks[round.key] === direction.key"
+                              [notes]="directionNotes(sketch, direction.key)"
+                              [discarded]="sketch.discarded"
+                              (choose)="pick(sketch, direction.key)"
+                              (note)="
+                                writeNote(sketch, {
+                                  direction: direction.key,
+                                  text: $event.text,
+                                  point: $event.point,
+                                  width: width?.name ?? null,
+                                })
+                              "
+                              notable
+                            />
+                          }
+                        }
+                      </div>
+                    }
                   }
                   @if (skipped.length) {
                     <details
@@ -1245,6 +1272,21 @@ export class AppComponent {
     if (sketch.scope) return { scope: sketch.scope, widths: [] };
 
     return sketch.change && sketch.widths.length > 1 ? { scope: null, widths: sketch.widths } : null;
+  }
+
+  protected changeRowShareOf(
+    sketch: SketchSummary,
+    { round, skipped, withBefore }: { round: string; skipped: string[]; withBefore: boolean },
+  ) {
+    const after = sketch.directions.filter(
+      (direction) => direction.round === round && !skipped.includes(direction.key),
+    );
+
+    return after.length + (withBefore ? 1 : 0);
+  }
+
+  protected cellWidthsOf(sketch: SketchSummary): (SketchSummary['widths'][number] | null)[] {
+    return sketch.change && sketch.widths.length ? sketch.widths : [null];
   }
 
   protected roundGridOf(sketch: SketchSummary, round: string) {
