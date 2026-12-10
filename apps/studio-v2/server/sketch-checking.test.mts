@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
 import { designRootOf, readJson } from './sketch-actions.mts';
 import { beforeMergeOf, markAdaptationSeen, markUsersChecking, mergedChangeTextOf } from './sketch-checking.mts';
-import { checkingLineOf } from '../src/app/progress/checking-line.mts';
+import { checkingLineOf } from '../src/app/progress/blocked-reason.mts';
 import { readDesign, sketchStore } from './sketch-store.mts';
 
 const sketchJsonOf = (designRoot: string, sketch: string) =>

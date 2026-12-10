@@ -1,0 +1,100 @@
+/** The line a checking sketch shows: which merged parts it is compared against and what happens next. */
+export const checkingLineOf = (parts: readonly string[]) =>
+  `prüft: ${parts.join(', ')} ${parts.length === 1 ? 'wurde' : 'wurden'} gemergt, Studio vergleicht, der Agent passt an`;
+
+export type HeaderState = {
+  isChange: boolean;
+  roundOpen: boolean;
+  hasNotes: boolean;
+  widthPicksMissing: boolean;
+  status: string | null;
+  awaits: string | null;
+  openChildren: readonly string[];
+  checkingFor: readonly string[];
+  workingOut: boolean;
+  comparing: boolean;
+  pickedInLastRound: boolean;
+  changePairsComplete: boolean;
+};
+
+export type BlockReason = {
+  kind:
+    | 'awaits'
+    | 'open-children'
+    | 'checking'
+    | 'working-out'
+    | 'not-ready'
+    | 'comparing'
+    | 'no-pick'
+    | 'change-pictures'
+    | 'round-open'
+    | 'no-note'
+    | 'width-picks';
+  text: string;
+};
+
+const awaitsReason = (awaits: string): BlockReason => ({ kind: 'awaits', text: awaits });
+const childrenReason = (children: readonly string[]): BlockReason => ({
+  kind: 'open-children',
+  text: `Erst die Teile mergen: ${children.join(', ')}`,
+});
+const checkingReason = (parts: readonly string[]): BlockReason => ({ kind: 'checking', text: checkingLineOf(parts) });
+const workingOutReason: BlockReason = { kind: 'working-out', text: 'Der Agent arbeitet den Sketch aus' };
+
+const statusReasonOf = (state: HeaderState): BlockReason => {
+  if (state.checkingFor.length) return checkingReason(state.checkingFor);
+  if (state.workingOut) return workingOutReason;
+
+  return { kind: 'not-ready', text: 'Wartet, bis der Agent ready meldet' };
+};
+
+/** Why Mergen is disabled, or null when it is enabled. */
+export const mergeBlockOf = (state: HeaderState): BlockReason | null => {
+  if (state.isChange) {
+    if (state.awaits) return awaitsReason(state.awaits);
+    if (state.status !== 'ready') return statusReasonOf(state);
+    if (!state.changePairsComplete) return { kind: 'change-pictures', text: 'Studio zeichnet vorher und nachher' };
+
+    return null;
+  }
+
+  if (state.awaits) return awaitsReason(state.awaits);
+  if (state.openChildren.length) return childrenReason(state.openChildren);
+  if (state.workingOut || state.status !== 'ready') return statusReasonOf(state);
+  if (state.comparing) return { kind: 'comparing', text: 'Studio vergleicht vorher und nachher' };
+  if (!state.pickedInLastRound) return { kind: 'no-pick', text: 'Erst eine Richtung wählen' };
+
+  return null;
+};
+
+/** Why "Neue Runde" or "Aus den Wahlen eine Richtung" is disabled, or null when it is enabled. */
+export const roundBlockOf = (state: HeaderState): BlockReason | null => {
+  if (state.roundOpen) return { kind: 'round-open', text: 'Die Runde läuft noch' };
+  if (!state.hasNotes) return { kind: 'no-note', text: 'Erst eine Notiz speichern' };
+  if (state.widthPicksMissing) return { kind: 'width-picks', text: 'Erst je Breite eine Richtung wählen' };
+
+  return null;
+};
+
+const toldByProgressLine: readonly BlockReason['kind'][] = ['not-ready', 'round-open'];
+
+/** The muted lines next to the header buttons: what the sketch waits for, then what each disabled button misses. */
+export const headerReasonsOf = (state: HeaderState): BlockReason[] => {
+  const info = state.awaits
+    ? awaitsReason(state.awaits)
+    : state.openChildren.length
+      ? childrenReason(state.openChildren)
+      : state.checkingFor.length
+        ? checkingReason(state.checkingFor)
+        : state.workingOut
+          ? workingOutReason
+          : null;
+  const reasons = [info, mergeBlockOf(state), state.isChange ? null : roundBlockOf(state)];
+
+  return reasons.filter(
+    (reason, index): reason is BlockReason =>
+      !!reason &&
+      !toldByProgressLine.includes(reason.kind) &&
+      reasons.findIndex((other) => other?.text === reason.text) === index,
+  );
+};

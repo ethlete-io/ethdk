@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { type HeaderState, headerReasonsOf, mergeBlockOf, roundBlockOf } from '../src/app/progress/blocked-reason.mts';
+
+const readyThreeDirections: HeaderState = {
+  isChange: false,
+  roundOpen: false,
+  hasNotes: true,
+  widthPicksMissing: false,
+  status: 'ready',
+  awaits: null,
+  openChildren: [],
+  checkingFor: [],
+  workingOut: false,
+  comparing: false,
+  pickedInLastRound: false,
+  changePairsComplete: true,
+};
+
+test('a ready three-direction sketch without a pick names the pick next to the disabled Mergen', () => {
+  assert.equal(mergeBlockOf(readyThreeDirections)?.kind, 'no-pick');
+  assert.deepEqual(
+    headerReasonsOf(readyThreeDirections).map((reason) => reason.text),
+    ['Erst eine Richtung wählen'],
+  );
+});
+
+test('a sketch without notes names the note next to the disabled Neue Runde', () => {
+  const state = { ...readyThreeDirections, hasNotes: false, pickedInLastRound: true };
+
+  assert.equal(mergeBlockOf(state), null);
+  assert.equal(roundBlockOf(state)?.kind, 'no-note');
+  assert.deepEqual(
+    headerReasonsOf(state).map((reason) => reason.text),
+    ['Erst eine Notiz speichern'],
+  );
+});
+
+test('a page with a missing width pick names the width pick', () => {
+  const state = { ...readyThreeDirections, widthPicksMissing: true, pickedInLastRound: true };
+
+  assert.equal(roundBlockOf(state)?.kind, 'width-picks');
+});
+
+test('enabled buttons leave the header without a reason line', () => {
+  const state = { ...readyThreeDirections, pickedInLastRound: true };
+
+  assert.equal(mergeBlockOf(state), null);
+  assert.equal(roundBlockOf(state), null);
+  assert.deepEqual(headerReasonsOf(state), []);
+});
+
+test('a reason the header already shows is not repeated for the button', () => {
+  const state = { ...readyThreeDirections, openChildren: ['genre-chip'] };
+
+  assert.deepEqual(
+    headerReasonsOf(state).map((reason) => reason.kind),
+    ['open-children'],
+  );
+});
+
+test('a not-ready or running round is left to the progress line', () => {
+  const state = { ...readyThreeDirections, status: 'drawing', roundOpen: true, pickedInLastRound: true };
+
+  assert.equal(mergeBlockOf(state)?.kind, 'not-ready');
+  assert.equal(roundBlockOf(state)?.kind, 'round-open');
+  assert.deepEqual(headerReasonsOf(state), []);
+});
+
+test('a change waits for its before and after pictures', () => {
+  const state = { ...readyThreeDirections, isChange: true, changePairsComplete: false };
+
+  assert.equal(mergeBlockOf(state)?.kind, 'change-pictures');
+  assert.deepEqual(
+    headerReasonsOf(state).map((reason) => reason.kind),
+    ['change-pictures'],
+  );
+});

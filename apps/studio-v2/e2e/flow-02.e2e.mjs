@@ -323,7 +323,7 @@ const workOutParent = async (page, { product, parent, children }, index) => {
 
   await openSketch(page, parentTarget);
   await waitFor(
-    async () => (await page.locator('[data-working-out]').count()) === 1,
+    async () => (await page.locator('[data-reason="working-out"]').count()) === 1,
     `${product}: after the last leaf merges, the parent waits for the agent`,
   );
   const json = readJson(join(dir, 'sketch.json'));
@@ -647,7 +647,7 @@ const playCase = async (page, { product, parent, children }, index) => {
   const childTargets = children.map((child) => `elements/${child}`);
   const mergeButton = () => page.getByRole('button', { name: 'Mergen' });
   const openPartsShown = async () =>
-    (await page.locator('[data-open-children]').innerText())
+    (await page.locator('[data-reason="open-children"]').innerText())
       .replace('Erst die Teile mergen: ', '')
       .split(', ')
       .sort()

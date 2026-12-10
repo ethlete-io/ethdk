@@ -28,7 +28,7 @@ import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
-import { checkingLineOf } from './progress/checking-line.mjs';
+import { HeaderState, headerReasonsOf, mergeBlockOf, roundBlockOf } from './progress/blocked-reason.mjs';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
@@ -170,11 +170,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 @let widthPicks = widthPicksOf(sketch);
                 @if (!sketch.change?.parts.length) {
                   <button
-                    [disabled]="
-                      sketch.roundOpen ||
-                      !sketch.notes.length ||
-                      (widthPicks.length > 0 && !widthPicks.every((entry) => entry.key))
-                    "
+                    [disabled]="!!roundBlock(sketch)"
                     (click)="startRound(sketch)"
                     et-button
                     type="button"
@@ -193,7 +189,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     }
                   </p>
                 }
-                <button [disabled]="!mergeable(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
+                <button [disabled]="!!mergeBlock(sketch)" (click)="merge(sketch)" et-button type="button" size="sm">
                   Mergen
                 </button>
                 @if (sketch.parent?.ofOpenSketch) {
@@ -203,20 +199,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                     (discard)="discard(sketch, $event)"
                   />
                 }
-                @let children = openChildren(sketch);
-                @if (sketch.awaits) {
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-awaits>{{ sketch.awaits }}</p>
-                } @else if (children.length) {
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
-                    Erst die Teile mergen: {{ children.join(', ') }}
-                  </p>
-                } @else if (sketch.checkingFor.length) {
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-checking-for>
-                    {{ checkingLine(sketch) }}
-                  </p>
-                } @else if (workingOut(sketch)) {
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-working-out>
-                    Der Agent arbeitet den Sketch aus
+                @for (reason of headerReasons(sketch); track reason.kind) {
+                  <p [attr.data-reason]="reason.kind" class="m-0 text-ui-sm text-et-surface-text-muted">
+                    {{ reason.text }}
                   </p>
                 }
               </div>
@@ -1090,33 +1075,43 @@ export class AppComponent {
       .subscribe();
   }
 
-  protected mergeable(sketch: SketchSummary) {
-    if (sketch.change?.parts.length)
-      return (
-        sketch.status === 'ready' &&
-        !sketch.awaits &&
-        this.changedPartPairs(sketch).length === sketch.change.parts.length
-      );
+  protected mergeBlock(sketch: SketchSummary) {
+    return mergeBlockOf(this.headerStateOf(sketch));
+  }
 
+  protected roundBlock(sketch: SketchSummary) {
+    return roundBlockOf(this.headerStateOf(sketch));
+  }
+
+  protected headerReasons(sketch: SketchSummary) {
+    return headerReasonsOf(this.headerStateOf(sketch));
+  }
+
+  public headerStateOf(sketch: SketchSummary): HeaderState {
     const lastRound = sketch.rounds.at(-1)?.key;
     const picked = sketch.merges;
+    const widthPicks = this.widthPicksOf(sketch);
 
-    const comparing =
-      !!this.changeBefore(sketch) &&
-      !!this.changeAfter(sketch) &&
-      sketch.status === 'ready' &&
-      this.comparedKey() !== `${sketch.product}/${sketch.id}:${picked}`;
-
-    return (
-      !comparing &&
-      sketch.status === 'ready' &&
-      !this.workingOut(sketch) &&
-      !sketch.awaits &&
-      !this.openChildren(sketch).length &&
-      sketch.directions.some(
+    return {
+      isChange: !!sketch.change?.parts.length,
+      roundOpen: sketch.roundOpen,
+      hasNotes: sketch.notes.length > 0,
+      widthPicksMissing: widthPicks.length > 0 && !widthPicks.every((entry) => entry.key),
+      status: sketch.status,
+      awaits: sketch.awaits,
+      openChildren: this.openChildren(sketch),
+      checkingFor: sketch.checkingFor,
+      workingOut: this.workingOut(sketch),
+      comparing:
+        !!this.changeBefore(sketch) &&
+        !!this.changeAfter(sketch) &&
+        sketch.status === 'ready' &&
+        this.comparedKey() !== `${sketch.product}/${sketch.id}:${picked}`,
+      pickedInLastRound: sketch.directions.some(
         (direction) => direction.key === picked && direction.round === lastRound && direction.entry,
-      )
-    );
+      ),
+      changePairsComplete: this.changedPartPairs(sketch).length === (sketch.change?.parts.length ?? 0),
+    };
   }
 
   protected unchosenDirections(sketch: SketchSummary, round: string) {
@@ -1154,15 +1149,11 @@ export class AppComponent {
     });
   }
 
-  protected checkingLine(sketch: SketchSummary) {
-    return checkingLineOf(sketch.checkingFor);
-  }
-
-  protected workingOut(sketch: SketchSummary) {
+  public workingOut(sketch: SketchSummary) {
     return sketch.mode === 'work-out' && sketch.status !== 'ready' && sketch.status !== 'checking';
   }
 
-  protected openChildren(sketch: SketchSummary) {
+  public openChildren(sketch: SketchSummary) {
     return this.sketches()
       .filter(
         (child) => child.product === sketch.product && child.parent?.sketch === sketch.id && child.parent.ofOpenSketch,
