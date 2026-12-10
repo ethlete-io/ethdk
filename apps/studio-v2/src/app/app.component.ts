@@ -122,6 +122,8 @@ const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product 
 const isPage = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('pages/');
 const isElement = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('elements/');
 const isFoundation = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('foundations/');
+const widestOf = (widths: PartSummary['widths']) =>
+  widths.length ? [widths.reduce((widest, width) => (width.width > widest.width ? width : widest))] : [];
 
 /** The picked direction and each direction it was copied from, back to the first round. */
 const pickedLineOf = (sketch: SketchSummary) => {
@@ -658,34 +660,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 partView
               />
             }
-            @if (partUserPreviews().length) {
-              <div class="mb-space-4 flex flex-col gap-space-4">
-                @for (user of partUserPreviews(); track user.key) {
-                  <div class="flex items-start gap-space-4" data-part-user-row>
-                    @for (column of user.columns; track column.key) {
-                      <et-direction-cell
-                        [attr.data-width]="column.key"
-                        [direction]="user.direction"
-                        [sketchKey]="user.key"
-                        [label]="user.label + ' ' + column.label"
-                        [frameWidth]="column.width"
-                        [frameHeight]="column.height ?? null"
-                        data-part-user
-                        crop
-                      />
-                    } @empty {
-                      <et-direction-cell
-                        [direction]="user.direction"
-                        [sketchKey]="user.key"
-                        [label]="user.label"
-                        data-part-user
-                        crop
-                      />
-                    }
-                  </div>
-                }
-              </div>
-            }
             @if (refusal()) {
               <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>
                 {{ refusal() }}
@@ -736,30 +710,30 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 <et-note-box [notes]="notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
               </div>
             }
-            @if (elementView(); as element) {
-              @if (element.users.length) {
-                <section class="mb-space-4 flex max-w-2xl flex-col gap-space-3" data-element-users>
+            @if (partUserList(); as users) {
+              @if (users.length) {
+                <section class="mb-space-4 flex max-w-2xl flex-col gap-space-3" data-part-users>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">
-                    Kommt vor in {{ element.users.length }} {{ element.users.length === 1 ? 'Teil' : 'Teilen' }}:
+                    Kommt vor in {{ users.length }} {{ users.length === 1 ? 'Teil' : 'Teilen' }}:
                   </p>
                   <div class="flex flex-wrap gap-space-2">
-                    @for (user of element.users; track user.key) {
+                    @for (user of users; track user.key) {
                       <button
-                        [attr.aria-pressed]="openedElementUser() === user.key"
-                        (click)="openedElementUser.set(openedElementUser() === user.key ? null : user.key)"
+                        [attr.aria-pressed]="openedPartUser() === user.key"
+                        (click)="openedPartUser.set(openedPartUser() === user.key ? null : user.key)"
                         et-button
                         type="button"
                         size="sm"
                         variant="outline"
                         color="surface"
-                        data-element-user
+                        data-part-user-open
                       >
                         {{ user.label }}
                       </button>
                     }
                   </div>
-                  @for (user of element.users; track user.key) {
-                    @if (openedElementUser() === user.key) {
+                  @for (user of users; track user.key) {
+                    @if (openedPartUser() === user.key) {
                       @let column = user.columns[0];
                       <et-direction-cell
                         [attr.data-width]="column?.key ?? null"
@@ -768,9 +742,16 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                         [label]="column ? user.label + ' ' + column.label : user.label"
                         [frameWidth]="column?.width ?? null"
                         [frameHeight]="column?.height ?? null"
+                        (partHidden)="hiddenPartUser.set(user.key)"
                         data-part-user
                         crop
                       />
+                      @if (hiddenPartUser() === user.key) {
+                        <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-part-user-hidden>
+                          {{ user.label }} zeigt {{ part.part }} in seiner Grundform nicht, etwa hinter einem
+                          ausgeschalteten &#64;if.
+                        </p>
+                      }
                     }
                   }
                 </section>
@@ -1005,28 +986,26 @@ export class AppComponent {
     return reply && part && reply.product === part.product && reply.part === part.part ? reply.users : null;
   });
 
-  protected partUserPreviews = computed(() => {
-    const part = this.selectedPart();
-    const users = this.selectedPartUsers();
-    if (!part || isElement(part) || !users?.length) return [];
-
-    return this.userPreviewsOf(part, users);
-  });
-
   protected elementView = computed(() => {
     const part = this.selectedPart();
     if (!part || !isElement(part) || !this.casesKnown()) return null;
 
-    return {
-      part,
-      direction: partDirectionOf(part),
-      cases: this.selectedPartCases() ?? null,
-      users: this.userPreviewsOf(part, this.selectedPartUsers() ?? []),
-    };
+    return { part, direction: partDirectionOf(part), cases: this.selectedPartCases() ?? null };
   });
 
-  protected openedElementUser = linkedSignal<PartSummary | null, string | null>({
+  protected partUserList = computed(() => {
+    const part = this.selectedPart();
+
+    return part && !isPage(part) ? this.userPreviewsOf(part, this.selectedPartUsers() ?? []) : null;
+  });
+
+  protected openedPartUser = linkedSignal<PartSummary | null, string | null>({
     source: () => this.selectedPart(),
+    computation: () => null,
+  });
+
+  protected hiddenPartUser = linkedSignal<string | null, string | null>({
+    source: () => this.openedPartUser(),
     computation: () => null,
   });
 
@@ -1046,12 +1025,7 @@ export class AppComponent {
   protected partGridFrame = computed(() => {
     const part = this.selectedPart();
 
-    return part && isFoundation(part)
-      ? this.productWidths().reduce<PartSummary['widths'][number] | null>(
-          (widest, width) => (widest && widest.width >= width.width ? widest : width),
-          null,
-        )
-      : null;
+    return part && isFoundation(part) ? (widestOf(this.productWidths())[0] ?? null) : null;
   });
 
   protected partGridDirection = computed(() => {
@@ -1499,6 +1473,8 @@ export class AppComponent {
         .map((row) => [row.part, row]),
     );
 
+    const widest = widestOf(this.productWidths());
+
     return users.flatMap((id) => {
       const user = rows.get(id);
 
@@ -1511,7 +1487,7 @@ export class AppComponent {
                 ...partDirectionOf(part),
                 host: { entry: user.entry, query: `part=${encodeURIComponent(part.part)}&lang.ts` },
               },
-              columns: widthColumnsOf(user.widths),
+              columns: widthColumnsOf(user.widths.length ? user.widths : widest),
             },
           ]
         : [];

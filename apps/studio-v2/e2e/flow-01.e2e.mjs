@@ -987,7 +987,13 @@ export default class BadgeComponent {
   await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
   await own.first().waitFor();
   const users = page.locator('et-direction-cell[data-part-user]');
-  await waitFor(async () => (await users.count()) >= 2, 'the page user renders once per product width');
+  await page.locator('[data-part-users]', { hasText: 'Kommt vor in 1 Teil:' }).waitFor();
+  expect(
+    (await users.count()) === 0,
+    `a merged component lists its users and shows no crop before a click: ${await users.count()}`,
+  );
+  await page.locator('button[data-part-user-open]', { hasText: 'pages/start' }).click();
+  await waitFor(async () => (await users.count()) === 1, 'a click on a listed page user shows one crop of it');
   await users.locator('main').first().waitFor();
   const frames = await users.evaluateAll((cells) =>
     cells.map((cell) => ({
@@ -997,7 +1003,7 @@ export default class BadgeComponent {
   );
   expect(
     frames.every(({ named, drawn }) => named > 0 && Math.round(drawn) === named),
-    `a merged part shows its page user at each product width: ${JSON.stringify(frames)}`,
+    `a merged part shows its page user at a product width: ${JSON.stringify(frames)}`,
   );
   await users.locator('[data-own-part]').first().waitFor();
   const crops = await users.evaluateAll((cells) =>
@@ -1056,12 +1062,12 @@ export default class BadgeComponent {
   const element = page.locator('et-direction-cell[data-element-cell]');
   await element.locator('[data-tag]').waitFor();
   const ownWidth = await element.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth);
-  await page.locator('[data-element-users]', { hasText: 'Kommt vor in 1 Teil:' }).waitFor();
+  await page.locator('[data-part-users]', { hasText: 'Kommt vor in 1 Teil:' }).waitFor();
   expect(
     ownWidth > 0 && ownWidth < 200 && (await users.count()) === 0,
     `a merged element shows itself at its own size, users only as a list: ${ownWidth}px, ${await users.count()} users`,
   );
-  await page.locator('button[data-element-user]', { hasText: 'components/teaser' }).click();
+  await page.locator('button[data-part-user-open]', { hasText: 'components/teaser' }).click();
   await users.locator('[data-part-crop]').waitFor();
   expect((await users.count()) === 1, `a click on a listed user shows one crop of it: ${await users.count()}`);
 };
