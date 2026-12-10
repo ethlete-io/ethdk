@@ -1,5 +1,6 @@
-import { NgComponentOutlet } from '@angular/common';
+import { DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
+  afterRenderEffect,
   Component,
   computed,
   CSP_NONCE,
@@ -11,13 +12,22 @@ import {
   resource,
   signal,
   viewChild,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { BANNER_TYPES, BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { injectColorThemes, injectRenderer, ɵProvideColorThemes, ɵProvideSurfaceThemes } from '@ethlete/core';
+import {
+  injectColorThemes,
+  injectRenderer,
+  signalHostElementDimensions,
+  ɵProvideColorThemes,
+  ɵProvideSurfaceThemes,
+} from '@ethlete/core';
 import { cssThemeName, themeCss } from '@ethlete/core/design/theme-css';
 import { DirectionThemes, loadPartThemes } from './direction-themes';
+import { scaleBoardOf, SPACING_FACTORS } from './foundation-board.mjs';
+import { clampedRadiusLabel, spacingExampleStepsOf, spacingMeasureLabel } from './foundation-example.mjs';
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
@@ -109,27 +119,10 @@ export const FOUNDATION_EXAMPLE_COPY = {
         </blockquote>
         <p class="m-0 text-[1.4rem] leading-normal text-et-surface-text-muted">{{ COPY.type.source }}</p>
       </article>
-    } @else {
-      <div class="flex flex-col gap-[var(--et-spacing,0.5rem)]">
-        <ul class="m-0 flex list-none flex-col gap-[var(--et-spacing,0.5rem)] p-0">
-          @for (item of COPY.scale.items; track item) {
-            <li
-              class="rounded-[var(--et-radius-md,0.25rem)] bg-et-surface-border p-[var(--et-spacing,0.5rem)] text-ui-md text-et-surface-text"
-            >
-              {{ item }}
-            </li>
-          }
-        </ul>
-        <et-form-field>
-          <et-label>{{ COPY.scale.label }}</et-label>
-          <et-input [formField]="exampleForm.name" />
-        </et-form-field>
-        <button et-button type="button">{{ COPY.scale.action }}</button>
-      </div>
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, FormField],
+  imports: [BannerComponent, ButtonComponent],
 })
 export class FoundationExampleCardComponent {
   public kind = input.required<FoundationExampleKind>();
@@ -141,17 +134,170 @@ export class FoundationExampleCardComponent {
     { type: BANNER_TYPES.WARNING, ...FOUNDATION_EXAMPLE_COPY.colours.banners.warning },
     { type: BANNER_TYPES.ERROR, ...FOUNDATION_EXAMPLE_COPY.colours.banners.error },
   ];
+}
 
+@Component({
+  selector: 'et-foundation-scale-example',
+  template: `
+    @if (scale()['--et-spacing'] !== undefined) {
+      <div [style.--et-spacing]="scale()['--et-spacing']" class="relative mr-28">
+        <span
+          #spacingUnit
+          class="pointer-events-none invisible absolute h-0 w-(--et-spacing)"
+          aria-hidden="true"
+        ></span>
+        <div class="bg-et-surface-border">
+          <ng-container *ngTemplateOutlet="measure; context: { step: 'padding', caption: 'Innenabstand' }" />
+          <ul class="m-0 list-none p-0">
+            @for (item of COPY.items; track item; let last = $last) {
+              <li>
+                <span class="block bg-et-surface-background py-space-2 text-ui-sm text-et-surface-text">{{
+                  item
+                }}</span>
+                @if (!last) {
+                  <ng-container *ngTemplateOutlet="measure; context: { step: 'entryGap', caption: 'Eintragslücke' }" />
+                }
+              </li>
+            }
+          </ul>
+          <ng-container *ngTemplateOutlet="measure; context: { step: 'padding', caption: 'Innenabstand' }" />
+        </div>
+        <et-form-field>
+          <et-label>{{ COPY.label }}</et-label>
+          <et-input [formField]="exampleForm.name" />
+        </et-form-field>
+        <ng-container *ngTemplateOutlet="measure; context: { step: 'fieldGap', caption: 'Feld–Knopf' }" />
+        <button et-button color="surface" type="button">{{ COPY.action }}</button>
+      </div>
+    }
+    <ng-template #measure let-step="step" let-caption="caption">
+      <div
+        #spacingMeasure
+        [attr.data-spacing-measure]="step"
+        [style.height]="'calc(var(--et-spacing) * ' + spacingSteps()[step] + ')'"
+        class="relative"
+      >
+        <span class="absolute inset-y-0 left-full ml-1 w-2 border-y border-et-tone-fill" aria-hidden="true">
+          <span class="absolute inset-y-0 left-1/2 border-l border-et-tone-fill"></span>
+        </span>
+        @if (spacingLabels()[step]; as label) {
+          <span
+            class="absolute top-1/2 left-full ml-4 -translate-y-1/2 text-ui-xs leading-tight whitespace-nowrap text-et-surface-text-muted"
+          >
+            <span class="block">{{ caption }}</span>
+            <span class="block tabular-nums">{{ label }}</span>
+          </span>
+        }
+      </div>
+    </ng-template>
+    @if (radii().length) {
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-space-4">
+        @for (radius of radii(); track radius.step) {
+          <figure [attr.data-radius-measure]="radius.step" class="m-0 flex flex-col items-center gap-space-2">
+            <div
+              [style.--et-example-radius]="radius.value"
+              class="relative aspect-square w-full max-w-28 [--et-example-circle:min(100%,calc(var(--et-example-radius)*2))]"
+              aria-hidden="true"
+            >
+              <div class="absolute inset-0 rounded-(--et-example-radius) bg-et-surface-border"></div>
+              <div
+                class="absolute top-0 left-0 aspect-square w-(--et-example-circle) rounded-full border border-dashed border-et-tone-fill"
+              >
+                <span class="absolute top-0 left-1/2 h-1/2 border-l border-et-tone-fill"></span>
+              </div>
+              <div
+                #radiusSample
+                [attr.data-radius-step]="radius.step"
+                class="absolute inset-0 rounded-(--et-example-radius) border border-et-tone-fill"
+              ></div>
+            </div>
+            <figcaption class="text-center text-ui-xs text-et-surface-text-muted tabular-nums">
+              {{ radius.step }} · {{ radius.px ?? radius.value }}
+              @if (clampedRadii()[radius.step]; as usedRadius) {
+                <span class="block">r = {{ usedRadius }}</span>
+              }
+            </figcaption>
+          </figure>
+        }
+      </div>
+    }
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, FormField, NgTemplateOutlet],
+  host: { class: 'flex flex-col gap-space-6' },
+})
+export class FoundationScaleExampleComponent {
+  private document = inject(DOCUMENT);
+  public scale = input.required<Record<string, string>>();
+  public spacingFactors = input<number[]>();
+
+  private spacingUnit = viewChild<ElementRef<HTMLElement>>('spacingUnit');
+  private spacingMeasures = viewChildren<ElementRef<HTMLElement>>('spacingMeasure');
+  private radiusSamples = viewChildren<ElementRef<HTMLElement>>('radiusSample');
+  private rootPx = signal(16);
+  private dimensions = signalHostElementDimensions();
+
+  protected readonly COPY = FOUNDATION_EXAMPLE_COPY.scale;
   protected exampleForm = form(signal({ name: '' }));
+  protected spacingSteps = computed<Record<string, number>>(() =>
+    spacingExampleStepsOf(this.spacingFactors() ?? SPACING_FACTORS),
+  );
+  protected spacingLabels = signal<Record<string, string | null>>({});
+  protected radii = computed(() => scaleBoardOf(this.scale(), this.rootPx()).radius);
+  protected clampedRadii = signal<Record<string, string | null>>({});
+
+  constructor() {
+    afterRenderEffect({
+      read: () => {
+        this.dimensions();
+        this.scale();
+        this.spacingSteps();
+        const unit = this.spacingUnit()?.nativeElement;
+        const measures = this.spacingMeasures();
+        const root = getComputedStyle(this.document.documentElement).fontSize;
+        this.rootPx.set(Number.parseFloat(root) || 16);
+
+        if (unit) {
+          const width = getComputedStyle(unit).width;
+          this.spacingLabels.set(
+            Object.fromEntries(
+              measures.map(({ nativeElement }) => [
+                nativeElement.dataset['spacingMeasure'],
+                spacingMeasureLabel(width, getComputedStyle(nativeElement).height),
+              ]),
+            ),
+          );
+        }
+
+        this.clampedRadii.set(
+          Object.fromEntries(
+            this.radiusSamples().map(({ nativeElement }) => {
+              const { borderTopLeftRadius, width } = getComputedStyle(nativeElement);
+
+              return [nativeElement.dataset['radiusStep'], clampedRadiusLabel(borderTopLeftRadius, width)];
+            }),
+          ),
+        );
+      },
+    });
+  }
 }
 
 @Component({
   selector: 'et-foundation-example',
   template: `
+    @if (scaleExample(); as scale) {
+      <section
+        class="w-lg max-w-full bg-et-surface-background p-space-4 shadow-[0_0_0_1px_var(--et-surface-border)]"
+        data-foundation-example
+      >
+        <et-foundation-scale-example [scale]="scale" [spacingFactors]="part()?.spacingFactors" />
+      </section>
+    }
     @if (scope(); as scope) {
       <div #themeScope [style]="scale()" class="flex flex-wrap items-start gap-space-6" data-product-scope>
         @for (surface of scope.surfaces; track surface.name) {
-          @for (kind of kinds(); track kind) {
+          @for (kind of themedKinds(); track kind) {
             <section
               [class]="surface.className"
               class="flex w-sm flex-col gap-space-2 rounded-md font-(family-name:--et-font-family) bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
@@ -168,7 +314,7 @@ export class FoundationExampleCardComponent {
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet],
+  imports: [FoundationScaleExampleComponent, NgComponentOutlet],
   host: { class: 'mb-space-4 block' },
 })
 export class FoundationExampleComponent {
@@ -184,15 +330,20 @@ export class FoundationExampleComponent {
   protected readonly CARD = FoundationExampleCardComponent;
   protected scale = computed(() => this.direction()?.scale ?? this.part()?.scale ?? {});
 
-  protected kinds = computed(() => {
+  private kinds = computed(() => {
     const direction = this.direction();
     const part = this.part();
 
     return direction ? [direction.kind] : part ? foundationExampleKindsOf(part) : [];
   });
 
+  protected scaleExample = computed(() =>
+    this.kinds().includes('scale') ? (this.direction()?.scale ?? this.part()?.ownScale ?? {}) : null,
+  );
+  protected themedKinds = computed(() => this.kinds().filter((kind) => kind !== 'scale'));
+
   private partThemes = resource({
-    params: () => this.part()?.themes,
+    params: () => (this.themedKinds().length ? this.part()?.themes : undefined),
     loader: ({ params }) => loadPartThemes(params),
   });
 
@@ -204,6 +355,8 @@ export class FoundationExampleComponent {
   });
 
   protected scope = computed(() => {
+    if (!this.themedKinds().length) return null;
+
     const direction = this.hasDirection();
     const themes = this.themes();
     const surfaceThemes = themes?.surfaceThemes ?? [];

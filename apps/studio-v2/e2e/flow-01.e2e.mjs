@@ -873,14 +873,18 @@ const checkThemeColour = async (page) => {
     paletteBoard.ratios > 0 && paletteBoard.grid === 0 && paletteBoard.spacing.join() === '×1,6px',
     `a merged foundation shows a board computed from its tokens, not its drawing: ${JSON.stringify(paletteBoard)}`,
   );
-  await examples.first().locator('et-input').waitFor();
+  await examples.first().locator('[data-spacing-measure]').getByText('24px · ×4').first().waitFor();
   const spacingExample = await examples.first().evaluate((card) => ({
     items: card.querySelectorAll('li').length,
-    gap: getComputedStyle(card.querySelector('ul')).rowGap,
+    field: !!card.querySelector('et-input'),
+    measurements: [...card.querySelectorAll('[data-spacing-measure]')].map((line) => getComputedStyle(line).height),
   }));
   expect(
-    spacingExample.items === 3 && spacingExample.gap === '6px',
-    `a merged spacing foundation shows an SDK example card on the merged --et-spacing: ${JSON.stringify(spacingExample)}`,
+    (await examples.count()) === 1 &&
+      spacingExample.items === 3 &&
+      spacingExample.field &&
+      spacingExample.measurements.join() === '24px,12px,12px,24px,18px',
+    `a merged spacing foundation shows one measured SDK example card on the merged --et-spacing: ${JSON.stringify(spacingExample)}`,
   );
   await page.locator('nav button[aria-label="elements/header"]').click();
   await header.waitFor();
