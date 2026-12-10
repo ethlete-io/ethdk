@@ -16,6 +16,7 @@ export type PartExport = {
   isDefault: boolean;
   selector: string | null;
   shapes: string[];
+  componentSource: string;
   inputs?: PieceInput[];
 };
 
@@ -108,6 +109,7 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
         isDefault,
         selector,
         shapes: [...segment.matchAll(SHAPE_DATA)].map((shape) => shape[1] ?? ''),
+        componentSource: segment,
         ...(isDefault ? {} : { inputs: inputsOf(classBodyAt(source, start)) }),
       },
     ];
@@ -667,27 +669,3 @@ export const sdkImportLineOf = (file: string, target: string) => {
     ? importLineOf({ part: target, file, importPath: sdkImportPathOf(target), exports: [partExport] }, partExport)
     : null;
 };
-
-const importsOf = (source: string, importPath: string) => {
-  const path = importPath.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const clauses = [...source.matchAll(new RegExp(`\\bimport\\s+([^;]*?)\\s+from\\s*['"]${path}['"]`, 'gu'))];
-
-  return clauses.map((clause) => clause[1] ?? '');
-};
-
-const importsNamed = (clauses: string[], name: string) =>
-  clauses.some((clause) => new RegExp(`[{,]\\s*${name}\\b(?:\\s+as\\s+\\w+)?\\s*[,}]`, 'u').test(clause));
-
-/**
- * Names the part exports whose shape data a direction holds without importing them. A copied named piece is named
- * instead of the board; the board counts as imported once anything of its part is.
- */
-export const copiedExportsOf = (source: string, parts: MergedPart[]) =>
-  parts.flatMap((part) => {
-    const clauses = importsOf(source, part.importPath);
-    const copied = part.exports.filter(({ shapes }) => shapes.some((shape) => source.includes(shape)));
-    const named = copied.filter((partExport) => !partExport.isDefault && !importsNamed(clauses, partExport.name));
-    const board = clauses.length ? [] : copied.filter(({ isDefault }) => isDefault);
-
-    return (named.length ? named : board).map((partExport) => ({ part, partExport }));
-  });

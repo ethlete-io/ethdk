@@ -409,6 +409,87 @@ test('refuses a direction that copies a named piece of a merged part until it im
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
+const contactIcons = {
+  phone: '<svg><path d="M13.8 16.5a1 1 0 0 0 1.2-.3l.4-.5A2 2 0 0 1 17 15h3" /></svg>',
+  whatsapp: '<svg><path d="M3 16.3a2 2 0 0 1 .1 1.2L2 21l3.4-1.1a2 2 0 0 1 1.1.1" /></svg>',
+  clock: '<svg><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2 M12 2a10 10 0 1 0 0 20" /></svg>',
+};
+
+const contactIconComponents = {
+  phone: '<site-icon name="phone" />',
+  whatsapp: '<site-icon name="whatsapp" />',
+  clock: '<i [etIcon]="clockIcon"></i>',
+};
+
+const headerMarkup = ({ phone, whatsapp, clock }: typeof contactIcons) => `
+  <div class="strip">
+    <span class="hours">${clock} Mo–Fr 10–17 Uhr</span>
+    <span class="quick"><a href="tel:123">${phone} Anrufen</a><a href="/chat">${whatsapp} WhatsApp</a></span>
+  </div>
+  <div class="bar">
+    <a class="brand" href="/">Saitenatelier</a>
+    <nav aria-label="Hauptnavigation"><a href="/">Start</a><a href="/kontakt">Kontakt</a></nav>
+  </div>
+`;
+
+const siteHeaderFixture = (context: TestContext) => {
+  const fixture = sketchFixture(context);
+  const { designRoot, product, writeSketch } = fixture;
+  const header = join(designRoot, product, 'components', 'site-header');
+  mkdirSync(header, { recursive: true });
+  writeFileSync(
+    join(header, 'direction.component.ts'),
+    `@Component({ selector: 'et-site-header', template: \`${headerMarkup(contactIcons)}\` })\nexport class SiteHeader {}`,
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'components/site-header': {} }));
+  writeSketch({ status: 'in progress', target: 'components/visit-info' });
+
+  return fixture;
+};
+
+test('allows visit info to share phone, WhatsApp and clock icons with the merged header', (context) => {
+  const { options, writeDirection } = siteHeaderFixture(context);
+  writeDirection(
+    'a',
+    `@Component({ template: \`
+      <section class="visit">
+        <h2>Besuch planen</h2>
+        <h3>${contactIcons.clock} Öffnungszeiten</h3>
+        <dl><dt>Mo–Fr</dt><dd>10–17 Uhr</dd></dl>
+        <address>${contactIcons.phone} 123 ${contactIcons.whatsapp} Nachricht schreiben</address>
+      </section>
+    \` })`,
+  );
+
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
+});
+
+test('allows the same group of icon components in a different part', (context) => {
+  const { options, designRoot, product, writeDirection } = siteHeaderFixture(context);
+  const icons = `<div class="icons">${Object.values(contactIconComponents).join('')}</div>`;
+  writeFileSync(
+    join(designRoot, product, 'components', 'site-header', 'direction.component.ts'),
+    `@Component({ selector: 'et-site-header', template: \`${icons}\` })\nexport class SiteHeader {}`,
+  );
+  writeDirection('a', `@Component({ template: \`<section><h2>Besuch planen</h2>${icons}</section>\` })`);
+
+  assert.deepEqual(markReady(options), { ok: true, hints: [] });
+});
+
+test('refuses copies of the merged header with its original SVGs or with icon components', (context) => {
+  const { options, writeDirection } = siteHeaderFixture(context);
+  writeDirection('a', `@Component({ template: \`${headerMarkup(contactIcons)}\` })`);
+  writeDirection('b', `@Component({ template: \`<header>${headerMarkup(contactIconComponents)}</header>\` })`);
+
+  const message =
+    'kopiert das Markup von SiteHeader aus dem gemergten Teil components/site-header - importiere es statt der Kopie: ' +
+    "import { SiteHeader } from '@design/components/site-header'; imports: [SiteHeader]; <et-site-header />";
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason: `Richtung a: ${message}\nRichtung b: ${message}`,
+  });
+});
+
 test('refuses a change sketch with notes before Tom chose the mode', (context) => {
   const { options, file, writeSketch, writeDirection } = sketchFixture(context);
   writeSketch({

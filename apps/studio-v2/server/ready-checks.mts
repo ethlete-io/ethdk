@@ -1,7 +1,8 @@
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
-import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
+import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
+import { copiedExportsOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
