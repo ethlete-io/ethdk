@@ -23,7 +23,7 @@ import {
 } from './axis-rows.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
 import { SwitchValues } from './direction-switches';
-import { loadDirection } from './direction-themes';
+import { loadDirection, productThemesOf } from './direction-themes';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
 import { scopeInteractionOf } from './scope-rows.mjs';
 import { DirectionSummary, SketchScope } from './sketch.types';
@@ -191,7 +191,7 @@ export class AxisGridComponent {
       switches && this.partView()
         ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
         : switches,
-      loaded?.themes ?? null,
+      productThemesOf(loaded?.themes ?? null),
       this.scope()?.forms.map(({ inputs }) => inputs),
       this.widths(),
     );

@@ -65,6 +65,13 @@ const importThemeParts = (entries: string[]) =>
 
 export const loadPartThemes = (entries: string[]) => importThemeParts(entries).then(mergedThemesOf);
 
+/** `themes` without the fallback a cell adds for a product that has no themes of its own. */
+export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes | null =>
+  themes && {
+    colorThemes: themes.colorThemes?.filter((theme) => theme !== CELL_FALLBACK.color),
+    surfaceThemes: themes.surfaceThemes?.filter((theme) => theme !== CELL_FALLBACK.surface),
+  };
+
 export const loadCellThemes = (entries: string[]) =>
   loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, CELL_FALLBACK));
 
