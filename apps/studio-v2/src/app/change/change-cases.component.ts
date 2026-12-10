@@ -94,6 +94,18 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
     } @else {
       <p class="m-0 text-ui-sm text-et-surface-text-muted">Vergleicht die Fälle …</p>
     }
+    @if ((cases() && !changed().length) || failure()) {
+      <et-direction-cell
+        [direction]="cellAfter()"
+        [sketchKey]="sketchKey() + ':nachher'"
+        [notes]="notes()"
+        [frameWidth]="widths()[0] ?? null"
+        (note)="note.emit($event)"
+        data-change-unchanged
+        notable
+        label="nachher"
+      />
+    }
     <div #probe class="pointer-events-none invisible absolute top-0 -left-[100000px] w-max" aria-hidden="true"></div>
   `,
   encapsulation: ViewEncapsulation.None,

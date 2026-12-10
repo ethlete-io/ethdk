@@ -580,6 +580,27 @@ const playSecondCompared = async (page, merge) => {
   await expectNoModeChoice(page.locator('[data-change]'), 'second sketch');
   const dir = sketchDir({ product, sketch });
   expect(readJson(join(dir, 'sketch.json')).mode === 'work-out', 'second sketch: work-out recorded');
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--direction',
+    'a',
+    '--description',
+    'Ä',
+    '--cost',
+    'gering',
+  );
+  const unchangedReady = agent('ready', '--product', product, '--sketch', sketch);
+  expect(unchangedReady.status === 0, `unchanged sketch: ready passes ${unchangedReady.stderr.trim()}`);
+  const unchanged = page.locator('[data-change-ready] [data-change-unchanged]');
+  await waitFor(async () => (await unchanged.count()) === 1, 'unchanged sketch: the new drawing shows once');
+  await waitFor(
+    async () => (await unchanged.getByRole('button', { name: 'Notiz zur Richtung' }).count()) === 1,
+    'unchanged sketch: the drawing takes a note',
+  );
   writeFileSync(
     join(dir, 'a', 'direction.component.ts'),
     cardSource(product, { piece: 'watchlist-button', after: true, selector: `et-variant-${product}-${sketch}-a` }),
