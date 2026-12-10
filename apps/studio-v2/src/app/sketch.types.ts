@@ -14,6 +14,7 @@ export type DirectionSummary = {
   revision: number;
   themes: string[];
   scale?: Record<string, string>;
+  iconOverrides?: { name: string; svg: string }[];
   changedAt?: string | null;
 };
 

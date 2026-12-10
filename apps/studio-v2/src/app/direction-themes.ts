@@ -4,7 +4,12 @@ import { themeCss as workspaceThemeCss } from '@ethlete/core/design/theme-css';
 import { lastChangeOf } from './direction-changes';
 import { DirectionSwitches } from './direction-switches';
 import { PartTheme } from './part-cases.types';
-import { themeCss as productThemeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
+import {
+  provideIconOverrides,
+  themeCss as productThemeCss,
+  ɵProvideColorThemes,
+  ɵProvideSurfaceThemes,
+} from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf } from './own-part';
@@ -66,6 +71,17 @@ export const timeOf = (iso: string | null | undefined) => (iso ? Date.parse(iso)
  * whose every instance takes the switch values. Without a host, `piece` names the export rendered instead of the
  * default one.
  */
+export type IconOverrides = { name: string; svg: string }[];
+
+/** The product's own `assets/icons` artwork replaces the SDK icons of that name inside the cell. */
+const withIconOverrides = (icons: IconOverrides, parent: Injector) =>
+  icons.length
+    ? Injector.create({
+        providers: [provideIconOverrides(...icons.map(({ name, svg }) => ({ name, data: svg })))],
+        parent,
+      })
+    : parent;
+
 export const loadDirection = (
   params: {
     entry: string;
@@ -74,9 +90,11 @@ export const loadDirection = (
     productThemes: string[];
     everyInstance?: boolean;
     piece?: string | null;
+    iconOverrides?: IconOverrides;
   },
   parentInjector: Injector,
 ) => {
+  const baseInjector = withIconOverrides(params.iconOverrides ?? [], parentInjector);
   const host = params.host ?? null;
   const version = Math.max(params.changedAt, lastChangeOf(params.entry), host ? lastChangeOf(host.entry) : 0);
   const query = [...(version ? [`t=${version}`] : []), ...(host ? [host.query] : [])].join('&');
@@ -106,7 +124,7 @@ export const loadDirection = (
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,
       ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
-      injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,
+      injector: themes ? directionThemeInjector(themes, baseInjector) : baseInjector,
     };
   });
 };

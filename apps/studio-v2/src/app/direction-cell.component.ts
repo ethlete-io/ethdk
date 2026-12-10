@@ -474,6 +474,9 @@ export class DirectionCellComponent {
   });
   private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
+  private iconOverrides = computed(() => this.direction().iconOverrides ?? [], {
+    equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
   protected points = computed(() => {
     const placed = this.point();
     const saved = this.notes().flatMap((note) => (note.point ? [note.point] : []));
@@ -506,6 +509,7 @@ export class DirectionCellComponent {
             host: this.host(),
             changedAt,
             productThemes: this.productThemes(),
+            iconOverrides: this.iconOverrides(),
             everyInstance: this.everyInstance(),
             piece: this.piece(),
           }

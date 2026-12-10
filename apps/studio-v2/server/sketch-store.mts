@@ -71,7 +71,9 @@ import {
   withSketchPartTags,
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
-import { withIconFoundation } from './icon-foundation.mts';
+import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
+
+type IconOverride = { name: string; svg: string };
 import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
@@ -105,6 +107,7 @@ export type DirectionSummary = {
   revision: number;
   themes: string[];
   scale: Record<string, string>;
+  iconOverrides?: IconOverride[];
 };
 export type { NoteSummary };
 export type SketchSummary = {
@@ -167,11 +170,12 @@ export type PartSummary = {
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
-type CellLook = { themes: string[]; scale: Record<string, string> };
+type CellLook = { themes: string[]; scale: Record<string, string>; iconOverrides: IconOverride[] };
 
 const cellLookOf = (designRoot: string, product: string): CellLook => ({
   themes: productThemeImportsOf(designRoot, product),
   scale: productScaleVarsOf(designRoot, product),
+  iconOverrides: iconOverridesOf(designRoot, product),
 });
 
 const sketchIdsOf = (designRoot: string, product: string) => {
@@ -187,7 +191,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
 
   if (!existsSync(file)) return [];
 
-  const { themes, scale } = cellLookOf(designRoot, product);
+  const { themes, scale, iconOverrides } = cellLookOf(designRoot, product);
   const merged = Object.entries(
     readJson<
       Record<
@@ -228,6 +232,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             entry,
             themes,
             scale,
+            iconOverrides,
             notes,
             changedAt: typeof value === 'string' ? null : (value.changedAt ?? null),
             discarded:
@@ -495,7 +500,9 @@ export const readDesign = (
           if (json.sdkFor) return cellLookOf(designRoot, json.sdkFor.product);
           const consumer = json.scope?.consumer;
 
-          return consumer ? cellLookOf(designRootOf(consumer.project), consumer.product) : { themes: [], scale: {} };
+          return consumer
+            ? cellLookOf(designRootOf(consumer.project), consumer.product)
+            : { themes: [], scale: {}, iconOverrides: [] };
         },
         sdkProgress,
       )

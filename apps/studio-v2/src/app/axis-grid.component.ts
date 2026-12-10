@@ -163,9 +163,11 @@ export class AxisGridComponent {
 
   private source = computed(
     () => {
-      const { entry, host, themes } = this.direction();
+      const { entry, host, themes, iconOverrides } = this.direction();
 
-      return entry ? { entry, host: host ?? null, changedAt: 0, productThemes: themes } : undefined;
+      return entry
+        ? { entry, host: host ?? null, changedAt: 0, productThemes: themes, iconOverrides: iconOverrides ?? [] }
+        : undefined;
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
