@@ -15,13 +15,19 @@ import {
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { BANNER_TYPES, BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { injectRenderer } from '@ethlete/core';
+import { injectColorThemes, injectRenderer, ɵProvideColorThemes, ɵProvideSurfaceThemes } from '@ethlete/core';
 import { cssThemeName, themeCss } from '@ethlete/core/design/theme-css';
-import { directionThemeInjector, loadPartThemes } from './direction-themes';
+import { DirectionThemes, loadPartThemes } from './direction-themes';
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
 export type FoundationExampleKind = 'colours' | 'scale' | 'type';
+
+export type FoundationDirectionExample = {
+  kind: FoundationExampleKind;
+  scale: Record<string, string>;
+  themes: DirectionThemes | null;
+};
 
 /** The example cards a merged foundations part gets, from the tokens it declares itself. */
 export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKind[] => {
@@ -143,7 +149,7 @@ export class FoundationExampleCardComponent {
   selector: 'et-foundation-example',
   template: `
     @if (scope(); as scope) {
-      <div #themeScope [style]="scope.scale" class="flex flex-wrap items-start gap-space-6" data-product-scope>
+      <div #themeScope [style]="scale()" class="flex flex-wrap items-start gap-space-6" data-product-scope>
         @for (surface of scope.surfaces; track surface.name) {
           @for (kind of kinds(); track kind) {
             <section
@@ -151,7 +157,9 @@ export class FoundationExampleCardComponent {
               class="flex w-sm flex-col gap-space-2 rounded-md font-(family-name:--et-font-family) bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
               data-foundation-example
             >
-              <span class="text-ui-xs text-et-surface-text-muted">{{ surface.name }}</span>
+              @if (surface.name) {
+                <span class="text-ui-xs text-et-surface-text-muted">{{ surface.name }}</span>
+              }
               <ng-container *ngComponentOutlet="CARD; inputs: { kind }; injector: scope.injector" />
             </section>
           }
@@ -167,37 +175,63 @@ export class FoundationExampleComponent {
   private parentInjector = inject(Injector);
   private renderer = injectRenderer();
   private nonce = inject(CSP_NONCE, { optional: true });
-  public part = input.required<PartSummary>();
+  private studioColors = injectColorThemes();
+  public part = input<PartSummary | null>(null);
+  public direction = input<FoundationDirectionExample | null>(null);
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
 
   protected readonly CARD = FoundationExampleCardComponent;
+  protected scale = computed(() => this.direction()?.scale ?? this.part()?.scale ?? {});
 
-  protected kinds = computed(() => foundationExampleKindsOf(this.part()));
+  protected kinds = computed(() => {
+    const direction = this.direction();
+    const part = this.part();
 
-  private themes = resource({
-    params: () => this.part().themes,
+    return direction ? [direction.kind] : part ? foundationExampleKindsOf(part) : [];
+  });
+
+  private partThemes = resource({
+    params: () => this.part()?.themes,
     loader: ({ params }) => loadPartThemes(params),
   });
 
+  private hasDirection = computed(() => !!this.direction());
+  private themes = computed(() => {
+    const direction = this.direction();
+
+    return direction ? direction.themes : this.partThemes.hasValue() ? this.partThemes.value() : null;
+  });
+
   protected scope = computed(() => {
-    const themes = this.themes.hasValue() ? this.themes.value() : null;
+    const direction = this.hasDirection();
+    const themes = this.themes();
     const surfaceThemes = themes?.surfaceThemes ?? [];
+    const colorThemes = themes?.colorThemes ?? [];
 
-    if (!themes || !surfaceThemes.length) return null;
+    if (!direction && !surfaceThemes.length) return null;
 
-    const css = themeCss({ surfaceThemes, colorThemes: themes.colorThemes ?? [] }).replaceAll(':root', ':scope');
+    const css = themes ? themeCss({ surfaceThemes, colorThemes }).replaceAll(':root', ':scope') : '';
+    const fallbackColors = this.studioColors.filter(
+      ({ type }) => type && !colorThemes.some((color) => color.type === type),
+    );
+    const surfaces = (
+      direction ? [surfaceThemes.find(({ isDefault }) => isDefault) ?? surfaceThemes[0]] : surfaceThemes
+    ).map((surface) => ({
+      name: surface?.name ?? '',
+      className: surface ? `et-surface--${cssThemeName(surface.name)}` : '',
+    }));
 
     return {
-      css: `@scope {\n${css}\n}`,
-      scale: Object.entries(this.part().scale ?? {})
-        .map(([name, value]) => `${name}: ${value}`)
-        .join('; '),
-      injector: directionThemeInjector(themes, this.parentInjector),
-      surfaces: surfaceThemes.map((surface) => ({
-        name: surface.name,
-        className: `et-surface--${cssThemeName(surface.name)}`,
-      })),
+      css: css ? `@scope {\n${css}\n}` : '',
+      injector: Injector.create({
+        providers: [
+          ...(surfaceThemes.length ? [ɵProvideSurfaceThemes(surfaceThemes)] : []),
+          ...(colorThemes.length ? [ɵProvideColorThemes([...colorThemes, ...fallbackColors])] : []),
+        ],
+        parent: this.parentInjector,
+      }),
+      surfaces,
     };
   });
 

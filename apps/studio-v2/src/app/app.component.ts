@@ -403,6 +403,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   <et-change-cases
                     [before]="before"
                     [after]="after"
+                    [foundationPart]="sketch.mode === 'three-directions' ? null : sketch.target"
                     [sketchKey]="sketch.product + '/' + sketch.id"
                     [notes]="directionNotes(sketch, after.key)"
                     [drawings]="drawingSort()?.drawings()"
@@ -572,6 +573,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                           @if (direction.round === round.key && !skipped.includes(direction.key)) {
                             <et-direction-cell
                               [direction]="direction"
+                              [foundationPart]="sketch.target"
                               [frameWidth]="width?.width ?? null"
                               [attr.data-width]="width?.name ?? null"
                               [fitToRow]="!!width"
@@ -623,6 +625,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                             @if (direction.round === round.key && skipped.includes(direction.key)) {
                               <et-direction-cell
                                 [direction]="direction"
+                                [foundationPart]="sketch.target"
                                 [sketchKey]="sketch.product + '/' + sketch.id"
                               />
                             }

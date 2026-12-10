@@ -74,6 +74,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                   />
                   <et-direction-cell
                     [direction]="cellAfter()"
+                    [foundationPart]="foundationPart()"
                     [sketchKey]="sketchKey() + ':nachher'"
                     [fixedValues]="item.values"
                     [frameWidth]="item.width"
@@ -103,6 +104,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
     @if ((cases() && !changed().length) || failure()) {
       <et-direction-cell
         [direction]="cellAfter()"
+        [foundationPart]="foundationPart()"
         [sketchKey]="sketchKey() + ':nachher'"
         [notes]="notes()"
         [frameWidth]="widths()[0] ?? productWidth()"
@@ -126,6 +128,7 @@ export class ChangeCasesComponent {
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
+  public foundationPart = input<string | null>(null);
   public notes = input<NoteSummary[]>([]);
   public drawings = input<ChangeCaseDrawings | null | undefined>(null);
   /** The container widths the part's users draw it in; each switch combination is compared once per width. */

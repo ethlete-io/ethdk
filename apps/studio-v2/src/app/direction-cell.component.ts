@@ -30,6 +30,11 @@ import { layoutReportOf } from './layout-report.mjs';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
 import {
+  FoundationDirectionExample,
+  FoundationExampleComponent,
+  FoundationExampleKind,
+} from './foundation-example.component';
+import {
   DirectionSwitches,
   inputsOnly,
   inputValuesOf,
@@ -112,6 +117,20 @@ const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
 
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
+
+const FOUNDATION_EXAMPLE_KINDS: Readonly<Partial<Record<string, FoundationExampleKind>>> = {
+  'foundations/spacing': 'scale',
+  'foundations/radius': 'scale',
+  'foundations/colors': 'colours',
+  'foundations/typography': 'type',
+};
+
+const FOUNDATION_EXAMPLE_VARS = [
+  '--et-spacing',
+  ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => '--et-radius-' + step),
+  '--et-font-family',
+  '--et-font-family-heading',
+];
 
 @Component({
   selector: 'et-direction-cell',
@@ -334,6 +353,9 @@ const sameEntries = (a: string[], b: string[]) =>
         </div>
       </div>
     </div>
+    @if (foundationExample(); as example) {
+      <et-foundation-example [direction]="example" />
+    }
     @if (notable() && renderable()) {
       <et-note-box
         [(open)]="noteOpen"
@@ -349,7 +371,7 @@ const sameEntries = (a: string[], b: string[]) =>
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, NoteBoxComponent],
+  imports: [BUTTON_IMPORTS, FoundationExampleComponent, NoteBoxComponent],
   host: {
     class:
       'flex shrink-0 flex-col gap-space-5 [contain:paint] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
@@ -367,6 +389,7 @@ export class DirectionCellComponent {
 
   public direction = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
+  public foundationPart = input<string | null>(null);
   public label = input<string | null>(null);
   public pickable = input(false);
   public picked = input(false);
@@ -532,6 +555,29 @@ export class DirectionCellComponent {
   protected cropPending = computed(() => this.crop() && !this.cropBox() && !this.loadError() && !this.renderError());
 
   private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
+  private foundationExampleKind = computed(() => {
+    const part = this.foundationPart();
+
+    return part ? FOUNDATION_EXAMPLE_KINDS[part] : null;
+  });
+  private foundationBoard = signal<HTMLElement | null>(null);
+  protected foundationExample = computed<FoundationDirectionExample | null>(() => {
+    const kind = this.foundationExampleKind();
+    if (!kind) return null;
+
+    const board = this.foundationBoard();
+    const loaded = this.loaded();
+
+    if (!board || !loaded) return null;
+
+    this.scopeMutations();
+    const style = getComputedStyle(board);
+    const scale = Object.fromEntries(
+      FOUNDATION_EXAMPLE_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value),
+    );
+
+    return { kind, scale, themes: loaded.themes };
+  });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({
     loaded: this.loaded(),
@@ -582,13 +628,19 @@ export class DirectionCellComponent {
 
       const values = this.switchValues();
       const themeClasses = this.themeClasses();
+      const exampleKind = this.foundationExampleKind();
 
       if (!scope || !loaded) return;
 
       const created = untracked(() => this.create(scope, { ...loaded, values }));
       for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);
 
-      onCleanup(() => created?.destroy());
+      if (exampleKind && created) this.foundationBoard.set(created.location.nativeElement);
+
+      onCleanup(() => {
+        if (exampleKind) this.foundationBoard.set(null);
+        created?.destroy();
+      });
     });
 
     effect((onCleanup) => {
