@@ -6,6 +6,7 @@ export default [
   ...baseConfig,
   {
     files: ['**/*.json'],
+    ignores: ['design/package.json'],
     rules: {
       '@nx/dependency-checks': [
         'error',
