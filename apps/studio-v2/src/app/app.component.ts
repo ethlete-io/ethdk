@@ -28,6 +28,7 @@ import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
+import { checkingLineOf } from './progress/checking-line.mjs';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
@@ -208,6 +209,10 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[] 
                 } @else if (children.length) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-open-children>
                     Erst die Teile mergen: {{ children.join(', ') }}
+                  </p>
+                } @else if (sketch.checkingFor.length) {
+                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-checking-for>
+                    {{ checkingLine(sketch) }}
                   </p>
                 } @else if (workingOut(sketch)) {
                   <p class="m-0 text-ui-sm text-et-surface-text-muted" data-working-out>
@@ -1149,8 +1154,12 @@ export class AppComponent {
     });
   }
 
+  protected checkingLine(sketch: SketchSummary) {
+    return checkingLineOf(sketch.checkingFor);
+  }
+
   protected workingOut(sketch: SketchSummary) {
-    return sketch.mode === 'work-out' && sketch.status !== 'ready';
+    return sketch.mode === 'work-out' && sketch.status !== 'ready' && sketch.status !== 'checking';
   }
 
   protected openChildren(sketch: SketchSummary) {

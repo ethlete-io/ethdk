@@ -70,7 +70,13 @@ import { markReady } from './sketch-ready.mts';
 import { templateErrorsOf, typeErrorsOf, unusedImportsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
-import { beforeFolderOf, beforeMergeOf, markAdaptationSeen, markUsersChecking } from './sketch-checking.mts';
+import {
+  beforeFolderOf,
+  beforeMergeOf,
+  checkedPartsOf,
+  markAdaptationSeen,
+  markUsersChecking,
+} from './sketch-checking.mts';
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
@@ -126,6 +132,8 @@ export type SketchSummary = {
   } | null;
   waitsFor: { product: string; sketch: string } | null;
   awaits: string | null;
+  /** The merged parts a checking sketch is compared against, oldest first. */
+  checkingFor: string[];
   notes: NoteSummary[];
   addressedNotes: NoteSummary[];
   lastNote: string | null;
@@ -428,6 +436,7 @@ const sketchesOf = (
       change: json.change ? changeOf(designRoot, product, json.change) : null,
       waitsFor: json.waitsFor ?? null,
       awaits: awaitedOf(designRoot, product, id, json),
+      checkingFor: json.status === 'checking' ? checkedPartsOf(json).map(({ part }) => part) : [],
       notes: notes.map(summaryOfNote),
       addressedNotes: addressedNotesOf(designRoot, product, json).map((entry) => {
         const summary = summaryOfNote(entry);

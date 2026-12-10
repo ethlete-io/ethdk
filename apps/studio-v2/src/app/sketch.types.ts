@@ -82,6 +82,8 @@ export type SketchSummary = {
   waitsFor: { product: string; sketch: string } | null;
   /** Why Mergen waits for the agent: the sub-sketches a picked page still needs. */
   awaits: string | null;
+  /** The merged parts a checking sketch is compared against, oldest first. */
+  checkingFor: string[];
   notes: NoteSummary[];
   addressedNotes: NoteSummary[];
   lastNote: string | null;

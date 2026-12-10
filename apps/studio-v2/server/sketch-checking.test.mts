@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -10,7 +10,8 @@ import { createServer } from 'vite';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
 import { designRootOf, readJson } from './sketch-actions.mts';
 import { beforeMergeOf, markAdaptationSeen, markUsersChecking, mergedChangeTextOf } from './sketch-checking.mts';
-import { sketchStore } from './sketch-store.mts';
+import { checkingLineOf } from '../src/app/progress/checking-line.mts';
+import { readDesign, sketchStore } from './sketch-store.mts';
 
 const sketchJsonOf = (designRoot: string, sketch: string) =>
   readFileSync(join(designRoot, 'tomflix', 'sketches', sketch, 'sketch.json'), 'utf8');
@@ -89,6 +90,24 @@ test('merging genre-chip sets the ready sketch using it through film-card to che
   assert.deepEqual(markUsersChecking(designRoot, 'tomflix', 'components/genre-chip'), ['pages-watchlist']);
   assert.equal(JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist')).status, 'checking');
   assert.equal(JSON.parse(sketchJsonOf(designRoot, 'pages-watchlist')).checkingFor.part, 'components/genre-chip');
+});
+
+test('a checking sketch names the merged part it is compared against, not that the agent works it out', (t) => {
+  const designRoot = tomflixWithGenreChipUsers(t);
+
+  const projectRoot = mkdtempSync(join(tmpdir(), 'checking-line-'));
+  t.after(() => rmSync(projectRoot, { recursive: true, force: true }));
+  mkdirSync(join(projectRoot, '.ethlete'));
+  symlinkSync(designRoot, join(projectRoot, '.ethlete', 'design'));
+
+  markUsersChecking(designRoot, 'tomflix', 'components/genre-chip');
+  const summary = readDesign(projectRoot).sketches.find(({ id }) => id === 'pages-watchlist');
+
+  assert.deepEqual(summary?.checkingFor, ['components/genre-chip']);
+  assert.equal(
+    checkingLineOf(summary.checkingFor),
+    'prüft: components/genre-chip wurde gemergt, Studio vergleicht, der Agent passt an',
+  );
 });
 
 test('the merging direction of a sketch set to checking is kept as the before of its adaptation', (t) => {
