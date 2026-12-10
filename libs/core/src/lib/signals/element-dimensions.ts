@@ -96,17 +96,19 @@ const createLazyElementDimensions = (el: HTMLElement): NullableElementDimensions
 const dimensionsEqual = (a: NullableElementDimensions, b: NullableElementDimensions) =>
   a === b || (!unmeasuredDimensions.has(a) && !unmeasuredDimensions.has(b) && equal(a, b));
 
-type DimensionsListener = { zone: NgZone; set: (dimensions: NullableElementDimensions) => void };
+type ResizeListener = { zone: NgZone } & (
+  { set: (dimensions: NullableElementDimensions) => void } | { notify: () => void }
+);
 
 type SharedResizeObserver = {
   observer: ResizeObserver;
-  listeners: Map<Element, Set<DimensionsListener>>;
+  listeners: Map<Element, Set<ResizeListener>>;
 };
 
 let sharedResizeObserver: SharedResizeObserver | null = null;
 
 const createSharedResizeObserver = (): SharedResizeObserver => {
-  const listeners = new Map<Element, Set<DimensionsListener>>();
+  const listeners = new Map<Element, Set<ResizeListener>>();
 
   // All sizes are read before any listener runs: a listener's change detection writes to the DOM, and a read after it forces a layout per element.
   const observer = new ResizeObserver((entries) => {
@@ -116,11 +118,16 @@ const createSharedResizeObserver = (): SharedResizeObserver => {
       const targetListeners = listeners.get(entry.target);
       if (!targetListeners?.size) continue;
 
-      const dimensions = createElementDimensions(entry.target as HTMLElement);
+      let dimensions: NullableElementDimensions | undefined;
 
       for (const listener of targetListeners) {
         const zoneUpdates = updates.get(listener.zone) ?? [];
-        zoneUpdates.push(() => listener.set(dimensions));
+        if ('set' in listener) {
+          const measurement = (dimensions ??= createElementDimensions(entry.target as HTMLElement));
+          zoneUpdates.push(() => listener.set(measurement));
+        } else {
+          zoneUpdates.push(listener.notify);
+        }
         updates.set(listener.zone, zoneUpdates);
       }
     }
@@ -133,7 +140,7 @@ const createSharedResizeObserver = (): SharedResizeObserver => {
   return { observer, listeners };
 };
 
-const observeElementDimensions = (el: HTMLElement, listener: DimensionsListener) => {
+export const observeElementResize = (el: HTMLElement, listener: ResizeListener) => {
   const shared = (sharedResizeObserver ??= createSharedResizeObserver());
   const targetListeners = shared.listeners.get(el) ?? new Set();
 
@@ -178,7 +185,7 @@ export const signalElementDimensions = (el: SignalElementBindingType) => {
 
   // A viewChild.required throws NG0951 until the view exists, so the element is first read in the effect.
   const elementDimensionsSignal = signal<NullableElementDimensions>(createElementDimensions(null));
-  const listener: DimensionsListener = { zone, set: (dimensions) => elementDimensionsSignal.set(dimensions) };
+  const listener: ResizeListener = { zone, set: (dimensions) => elementDimensionsSignal.set(dimensions) };
 
   let stopObserving: (() => void) | null = null;
 
@@ -210,7 +217,7 @@ export const signalElementDimensions = (el: SignalElementBindingType) => {
         }
       }
 
-      stopObserving = observeElementDimensions(currentElement, listener);
+      stopObserving = observeElementResize(currentElement, listener);
     });
   });
 

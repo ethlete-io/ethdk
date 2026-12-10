@@ -512,6 +512,30 @@ describe('scrollable scenarios', () => {
 
     expect(holeImage()).toBe('');
   });
+
+  it('measures the container and sticky title once per frame across scroll events', () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(StickyTitleRailComponent);
+    const host = fixture.nativeElement as HTMLElement;
+
+    settle(s);
+
+    const container = query('.et-scrollable-container', host);
+    const title = query('.sticky-title', host);
+    const containerRect = vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 10 }));
+    const titleRect = vi.spyOn(title, 'getBoundingClientRect');
+
+    for (const offset of [2, 8, 15]) {
+      titleRect.mockReturnValue(DOMRect.fromRect({ x: offset + 10, y: 1, width: 40, height: 20 }));
+      container.dispatchEvent(new Event('scroll'));
+    }
+
+    s.frame();
+
+    expect(containerRect).toHaveBeenCalledTimes(1);
+    expect(titleRect).toHaveBeenCalledTimes(1);
+    expect(container.style.getPropertyValue('--_et-scrollable-mask-hole-position')).toBe('15px 1px');
+  });
 });
 
 describe('scrollable config scenarios', () => {

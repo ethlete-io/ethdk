@@ -463,7 +463,7 @@ describe('breadcrumb scenarios', () => {
 
     available = 300;
     observer.fire();
-    s.tick();
+    s.frame();
 
     expect(nav.hasAttribute('data-collapsed')).toBe(true);
     expect(trail()).toEqual(['Home', '…', 'team-a']);
@@ -492,7 +492,7 @@ describe('breadcrumb scenarios', () => {
 
     available = 500;
     observer.fire();
-    s.tick();
+    s.frame();
     s.tick();
 
     expect(nav.hasAttribute('data-collapsed')).toBe(false);
@@ -530,7 +530,7 @@ describe('breadcrumb scenarios', () => {
 
     available = 300;
     observer.fire();
-    s.tick();
+    s.frame();
 
     expect(trail()).toEqual(['Home', '…', 'team-a']);
     expect(document.activeElement).toBe(query('.et-breadcrumb-overflow-trigger'));
@@ -558,7 +558,7 @@ describe('breadcrumb scenarios', () => {
 
     available = 300;
     observer.fire();
-    s.tick();
+    s.frame();
 
     expect(trail()).toEqual(['Home', '…', 'team-a']);
     expect(document.activeElement).toBe(home);

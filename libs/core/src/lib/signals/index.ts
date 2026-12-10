@@ -8,7 +8,18 @@ export * from './deferred-loading';
 export * from './element';
 export * from './element-children';
 export * from './element-data-binding';
-export * from './element-dimensions';
+export {
+  type ElementDimensions,
+  type ElementRect,
+  type ElementSize,
+  type LogicalSize,
+  type NullableElementDimensions,
+  boundingClientRectToElementRect,
+  createElementDimensions,
+  injectViewportSize,
+  signalElementDimensions,
+  signalHostElementDimensions,
+} from './element-dimensions';
 export * from './element-intersection';
 export * from './element-mutations';
 export * from './element-scroll-direction';

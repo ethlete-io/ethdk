@@ -1,7 +1,7 @@
-import { Component, DestroyRef, effect, inject, untracked, ViewEncapsulation } from '@angular/core';
+import { Component, DestroyRef, computed, inject, ViewEncapsulation } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
-import { EMPTY, fromEvent, switchMap, tap } from 'rxjs';
+import { EMPTY, animationFrameScheduler, auditTime, fromEvent, merge, switchMap, tap } from 'rxjs';
 import { ScrollableDirective } from './scrollable.directive';
 
 const MASK_HOLE_PROPERTIES = {
@@ -33,20 +33,20 @@ export class ScrollableMasksComponent {
     this.scrollable.masksDirective.set(this);
     inject(DestroyRef).onDestroy(() => this.scrollable.masksDirective.set(null));
 
-    effect(() => {
-      this.scrollable.scrollableDimensions();
+    if (typeof requestAnimationFrame === 'undefined') return;
 
-      for (const hole of this.scrollable.maskHoles()) {
-        hole.dimensions();
-      }
+    const geometry = computed(() => ({
+      container: this.scrollable.scrollableDimensions(),
+      holes: this.scrollable.maskHoles().map((hole) => hole.dimensions()),
+    }));
+    const scroll$ = toObservable(this.scrollable.scrollContainerRef).pipe(
+      // eslint-disable-next-line ethlete/prefer-scroll-state
+      switchMap((ref) => (ref ? fromEvent(ref.nativeElement, 'scroll', { passive: true }) : EMPTY)),
+    );
 
-      untracked(() => this.writeMaskHoles());
-    });
-
-    toObservable(this.scrollable.scrollContainerRef)
+    merge(toObservable(geometry), scroll$)
       .pipe(
-        // eslint-disable-next-line ethlete/prefer-scroll-state
-        switchMap((ref) => (ref ? fromEvent(ref.nativeElement, 'scroll', { passive: true }) : EMPTY)),
+        auditTime(0, animationFrameScheduler),
         tap(() => this.writeMaskHoles()),
         takeUntilDestroyed(),
       )

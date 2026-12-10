@@ -55,6 +55,9 @@ const create = async (items: number[] = [], direction: ScrollableDirection = 'ho
     await fixture.whenStable();
   }
 
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  fixture.detectChanges();
+
   return { fixture, intersections, scroll, driver: createScrollableDriver(fixture) };
 };
 

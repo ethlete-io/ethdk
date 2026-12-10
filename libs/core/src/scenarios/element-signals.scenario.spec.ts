@@ -54,6 +54,21 @@ class ChatComponent {
 }
 
 @Component({
+  selector: 'et-scenario-overflow-lanes',
+  template: `
+    @for (lane of lanes; track lane) {
+      <div #scroller class="lane"><div class="match"></div></div>
+    }
+  `,
+  styles: '.lane { overflow: auto; }',
+})
+class OverflowLanesComponent {
+  lanes = [1, 2, 3];
+  scrollers = viewChildren<ElementRef<HTMLElement>>('scroller');
+  scrollStates = this.lanes.map((_, index) => signalElementScrollState(computed(() => this.scrollers()[index])));
+}
+
+@Component({
   selector: 'et-scenario-carousel',
   template: '<div #slide></div>',
 })
@@ -313,6 +328,56 @@ describe('element signal scenarios', () => {
     s.tick(500);
     scrollTo(50);
     expect(chat.lastScrollDirection()).toEqual({ type: 'up', time: Date.now() });
+
+    fixture.destroy();
+  });
+
+  it('reads each lane’s overflow once per frame across separate mutation deliveries', async () => {
+    const s = scenario();
+    const fixture = TestBed.createComponent(OverflowLanesComponent);
+    const { scrollStates, scrollers } = fixture.componentInstance;
+
+    s.flush();
+
+    const lanes = scrollers().map(({ nativeElement }) => {
+      const readScrollWidth = vi.fn(() => nativeElement.childElementCount * 100);
+      const readClientWidth = vi.fn(() => 100);
+
+      Object.defineProperties(nativeElement, {
+        scrollWidth: { get: readScrollWidth },
+        clientWidth: { get: readClientWidth },
+      });
+
+      return { element: nativeElement, readScrollWidth, readClientWidth };
+    });
+
+    const readOverflow = () => scrollStates.map((state) => state().canScrollHorizontally);
+    expect(readOverflow()).toEqual([false, false, false]);
+
+    for (const overflows of [true, false]) {
+      lanes.forEach(({ element }) => {
+        if (overflows) element.append(document.createElement('div'));
+        else element.lastElementChild?.remove();
+      });
+      await Promise.resolve();
+      readOverflow();
+
+      for (const className of ['scheduled', 'live']) {
+        lanes.forEach(({ element }) => element.firstElementChild?.setAttribute('class', className));
+        await Promise.resolve();
+        readOverflow();
+      }
+
+      s.frame();
+
+      expect(readOverflow()).toEqual([overflows, overflows, overflows]);
+      for (const { readScrollWidth, readClientWidth } of lanes) {
+        expect(readScrollWidth).toHaveBeenCalledTimes(1);
+        expect(readClientWidth).toHaveBeenCalledTimes(1);
+        readScrollWidth.mockClear();
+        readClientWidth.mockClear();
+      }
+    }
 
     fixture.destroy();
   });

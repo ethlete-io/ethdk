@@ -198,6 +198,9 @@ describe('ScrollableComponent destroyed mid-gesture', () => {
       await fixture.whenStable();
     }
 
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    fixture.detectChanges();
+
     return { fixture, driver: createScrollableDriver(fixture) };
   };
 
@@ -284,6 +287,9 @@ describe('ScrollableComponent navigation dots', () => {
       fixture.detectChanges();
       await fixture.whenStable();
     }
+
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    fixture.detectChanges();
 
     const driver = createScrollableDriver(fixture);
     const navigation = fixture.debugElement.query(By.directive(ScrollableNavigationComponent))

@@ -108,7 +108,7 @@ type ElementScrollState = {
 };
 ```
 
-Recomputes on both resizes and DOM mutations. The element variant takes `{ initialScrollPosition?, mutations? }`: `initialScrollPosition` (a `Signal<ScrollToOptions | null>`) applies a one-time scroll position once the element renders and a truthy value arrives; `mutations` (a `MutationObserverInit`) narrows what the underlying observer watches - the default `{ childList, subtree, attributes: true }` re-measures on every style or class write in the subtree. The host variant takes no options.
+Groups resizes and DOM mutations into one measurement per animation frame. The element variant accepts `initialScrollPosition`, a `Signal<ScrollToOptions | null>` that applies a one-time scroll position once the element renders and a truthy value arrives. The `mutations` option takes a `MutationObserverInit` to narrow what the observer watches. The default `{ childList, subtree, attributes: true }` includes style and class changes throughout the subtree. The host variant takes no options.
 
 `signalElementLastScrollDirection(el)` / the host variant track the last scroll direction as `{ type: 'up' | 'down' | 'left' | 'right', time }`. The first scroll is measured from the element's scroll position when it was bound, so an element that starts scrolled reports the right direction.
 

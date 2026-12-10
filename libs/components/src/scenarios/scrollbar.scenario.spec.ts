@@ -210,7 +210,7 @@ describe('scrollbar scenarios', () => {
 
     fakeScrollbarTarget(timeline, 'horizontal', { viewportSize: 300, contentSize: 30000 });
     resizeObserver.fire();
-    s.tick();
+    s.frame();
     expect(state()).toBe('true|false');
     expect(bar.classList).toContain('et-scrollbar--visible');
     expect(thumbGeometry(bar)[0]).toBe('24px');
