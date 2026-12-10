@@ -106,6 +106,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
             (choose)="chooseWidth.emit({ key: row.key, width: column.key })"
             notable
             headless
+            fitToStage
           />
         }
       </ng-template>

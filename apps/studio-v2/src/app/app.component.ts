@@ -596,28 +596,30 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               </p>
             }
             @if (partUserPreviews().length) {
-              <div class="mb-space-4 flex flex-wrap gap-space-4">
+              <div class="mb-space-4 flex flex-col gap-space-4">
                 @for (user of partUserPreviews(); track user.key) {
-                  @for (column of user.columns; track column.key) {
-                    <et-direction-cell
-                      [attr.data-width]="column.key"
-                      [direction]="user.direction"
-                      [sketchKey]="user.key"
-                      [label]="user.label + ' ' + column.label"
-                      [frameWidth]="column.width"
-                      [frameHeight]="column.height ?? null"
-                      data-part-user
-                      crop
-                    />
-                  } @empty {
-                    <et-direction-cell
-                      [direction]="user.direction"
-                      [sketchKey]="user.key"
-                      [label]="user.label"
-                      data-part-user
-                      crop
-                    />
-                  }
+                  <div class="flex items-start gap-space-4" data-part-user-row>
+                    @for (column of user.columns; track column.key) {
+                      <et-direction-cell
+                        [attr.data-width]="column.key"
+                        [direction]="user.direction"
+                        [sketchKey]="user.key"
+                        [label]="user.label + ' ' + column.label"
+                        [frameWidth]="column.width"
+                        [frameHeight]="column.height ?? null"
+                        data-part-user
+                        crop
+                      />
+                    } @empty {
+                      <et-direction-cell
+                        [direction]="user.direction"
+                        [sketchKey]="user.key"
+                        [label]="user.label"
+                        data-part-user
+                        crop
+                      />
+                    }
+                  </div>
                 }
               </div>
             }

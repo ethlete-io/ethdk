@@ -188,7 +188,7 @@ const sameEntries = (a: string[], b: string[]) =>
       }
     </div>
     <div
-      [class.overflow-clip]="cropPending() || (fitToRow() && (scaledView()?.scale ?? 1) < 1)"
+      [class.overflow-clip]="cropPending() || (fits() && (scaledView()?.scale ?? 1) < 1)"
       [style.visibility]="cropPending() ? 'hidden' : null"
       [style.width.px]="scaledView()?.outerWidth"
       [style.height.px]="cropPending() ? 0 : scaledView()?.outerHeight"
@@ -363,6 +363,8 @@ export class DirectionCellComponent {
   /** Draws the direction in a container this wide, for its `@container` rules; null fits the frame to the drawing. */
   public frameWidth = input<number | null>(null);
   public fitToRow = input(false, { transform: booleanAttribute });
+  /** Scales the drawing down to the width left from the cell's own start to the stage end. */
+  public fitToStage = input(false, { transform: booleanAttribute });
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
   public frameHeight = input<number | null>(null);
   public headless = input(false, { transform: booleanAttribute });
@@ -410,6 +412,7 @@ export class DirectionCellComponent {
   protected readonly CUT_EDGE_WIDTH = CUT_EDGE_WIDTH;
   private stageWidth = signal<number | null>(null);
   private measuredFrameSize = signal<ResizeObserverSize | null>(null);
+  protected fits = computed(() => this.fitToRow() || this.fitToStage());
   protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
   protected scaledView = computed(() => {
     const box = this.cropBox();
@@ -419,7 +422,7 @@ export class DirectionCellComponent {
     if (!width || height === undefined) return null;
 
     const scale = Math.min(1, (this.stageWidth() ?? width) / width);
-    if (!box && (!this.fitToRow() || scale === 1)) return null;
+    if (!box && (!this.fits() || scale === 1)) return null;
 
     return { scale, outerWidth: width * scale, outerHeight: height * scale };
   });
@@ -558,9 +561,10 @@ export class DirectionCellComponent {
       const scroller = scrollerOf(host);
       const row = host.parentElement;
       const fitToRow = this.fitToRow();
-      if ((!this.crop() && !fitToRow) || !scroller || !row) return;
+      const fits = this.fits();
+      if ((!this.crop() && !fits) || !scroller || !row) return;
 
-      const frame = fitToRow ? this.frame()?.nativeElement : undefined;
+      const frame = fits ? this.frame()?.nativeElement : undefined;
       // eslint-disable-next-line ethlete/no-native-observers -- a single observer measures both the stage and the unscaled frame
       const observer = new ResizeObserver((entries) => {
         this.stageWidth.set(Math.max(0, widthLeftIn({ scroller, cell: host, start: fitToRow ? row : host })));
