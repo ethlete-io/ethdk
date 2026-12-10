@@ -111,7 +111,7 @@ const pxOf = (value: string, rootPx: number) => {
 const pxLabelOf = (px: number | null) => (px === null ? null : `${Math.round(px * 10) / 10}px`);
 
 /** Spacing bars at each factor of `--et-spacing` and one entry per `--et-radius-*` step, in declared order. */
-export const scaleBoardOf = (scale: Record<string, string>, rootPx: number) => {
+export const scaleBoardOf = (scale: Record<string, string>, rootPx: number, spacingFactors = SPACING_FACTORS) => {
   const spacing = scale['--et-spacing'];
   const unit = spacing === undefined ? null : pxOf(spacing, rootPx);
 
@@ -121,7 +121,7 @@ export const scaleBoardOf = (scale: Record<string, string>, rootPx: number) => {
         ? null
         : {
             value: spacing,
-            bars: SPACING_FACTORS.map((factor) => ({
+            bars: spacingFactors.map((factor) => ({
               factor,
               length: `calc(${spacing} * ${factor})`,
               px: pxLabelOf(unit === null ? null : unit * factor),

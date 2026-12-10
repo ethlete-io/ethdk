@@ -1,4 +1,4 @@
-import { existsSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +91,7 @@ import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';
+import { spacingFactorsOf } from './spacing-factors.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -160,6 +161,7 @@ export type PartSummary = {
   scale: Record<string, string>;
   /** The scale values a foundations part declares itself. */
   ownScale?: Record<string, string>;
+  spacingFactors?: number[];
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
@@ -184,6 +186,14 @@ const sketchIdsOf = (designRoot: string, product: string) => {
   return subdirectories(sketchesRoot).filter(
     (id) => existsSync(join(sketchesRoot, id, 'sketch.json')) && isLayoutV2Sketch(join(sketchesRoot, id)),
   );
+};
+
+const foundationScaleOf = (entry: string) => {
+  const ownScale = scaleVarsOfPart(entry);
+  const spacingFactors =
+    ownScale['--et-spacing'] !== undefined ? spacingFactorsOf(readFileSync(entry, 'utf8')) : undefined;
+
+  return { ownScale, spacingFactors };
 };
 
 const partsOf = (designRoot: string, product: string): PartSummary[] => {
@@ -239,7 +249,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
             parent: parents.get(part) ?? null,
             widths: part.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
-            ...(part.startsWith('foundations/') ? { ownScale: scaleVarsOfPart(entry) } : {}),
+            ...(part.startsWith('foundations/') ? foundationScaleOf(entry) : {}),
           },
         ]
       : [];

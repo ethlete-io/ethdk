@@ -102,6 +102,7 @@ export type PartSummary = {
   themes: string[];
   scale?: Record<string, string>;
   ownScale?: Record<string, string>;
+  spacingFactors?: number[];
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];

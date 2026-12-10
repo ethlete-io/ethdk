@@ -62,7 +62,7 @@ export const ownThemeEntryOf = (part: PartSummary) =>
       @if (board.spacing; as spacing) {
         <section class="flex shrink-0 flex-col gap-space-2" data-board-spacing>
           <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Abstand · {{ spacing.value }}</h3>
-          @for (bar of spacing.bars; track bar.factor) {
+          @for (bar of spacing.bars; track $index) {
             <div class="flex items-center gap-space-3">
               <span class="w-8 text-ui-xs text-et-surface-text-muted tabular-nums">×{{ bar.factor }}</span>
               <div [style.width]="bar.length" class="h-2 shrink-0 rounded-full bg-et-surface-text-muted"></div>
@@ -122,10 +122,15 @@ export class FoundationBoardComponent {
   });
 
   protected scale = computed(() => {
-    const own = ownBoardScaleOf(this.part());
+    const part = this.part();
+    const own = ownBoardScaleOf(part);
 
     return Object.keys(own).length
-      ? scaleBoardOf(own, Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16)
+      ? scaleBoardOf(
+          own,
+          Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16,
+          part.spacingFactors,
+        )
       : null;
   });
 }
