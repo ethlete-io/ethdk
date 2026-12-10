@@ -63,6 +63,7 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export type DirectionNote = { text: string; point: NotePoint | null };
 
 const CROP_MARGIN = 24;
+const SCREEN_PART_MARGIN = 16;
 const CUT_EDGE_WIDTH = 3;
 
 const scrollerOf = (element: HTMLElement) => {
@@ -200,10 +201,15 @@ const sameEntries = (a: string[], b: string[]) =>
       }
     </div>
     <div
+      #screen
       [class.overflow-clip]="cropPending() || (fits() && (scaledView()?.scale ?? 1) < 1)"
       [style.visibility]="cropPending() ? 'hidden' : null"
       [style.width.px]="scaledView()?.outerWidth"
       [style.height.px]="cropPending() ? 0 : scaledView()?.outerHeight"
+      [style.max-height.px]="screenHeight()"
+      [style.overflow-y]="screenHeight() ? 'auto' : null"
+      [style.scrollbar-width]="screenHeight() ? 'none' : null"
+      [attr.data-cell-screen]="screenHeight() ? '' : null"
       class="self-start"
     >
       <div
@@ -404,6 +410,7 @@ export class DirectionCellComponent {
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
   private frame = viewChild<ElementRef<HTMLElement>>('frame');
+  private screen = viewChild<ElementRef<HTMLElement>>('screen');
   private scopeResizes = signal(0);
   private scopeMutations = signalElementMutations(this.themeScope, {
     subtree: true,
@@ -449,6 +456,7 @@ export class DirectionCellComponent {
 
     return { scale, outerWidth: width * scale, outerHeight: height * scale };
   });
+  private scrolledTo: string | null = null;
   protected switchFailures = signal<string[]>([]);
   private measuredLayout = signal(false);
   private reportedLayout: string | null = null;
@@ -458,6 +466,11 @@ export class DirectionCellComponent {
   private entry = computed(() => this.direction().entry);
   private host = computed(() => this.direction().host ?? null, {
     equal: (a, b) => a?.entry === b?.entry && a?.query === b?.query && a?.parent === b?.parent,
+  });
+  protected screenHeight = computed(() => {
+    const height = this.host()?.parent && !this.crop() ? this.frameHeight() : null;
+
+    return height ? height * (this.scaledView()?.scale ?? 1) : null;
   });
   private mergedAt = computed(() => timeOf(this.direction().changedAt));
   private productThemes = computed(() => this.direction().themes, { equal: sameEntries });
@@ -581,6 +594,18 @@ export class DirectionCellComponent {
 
       for (const [name, value] of scale) this.renderer.setCssProperty(scope, name, value);
       onCleanup(() => scale.forEach(([name]) => this.renderer.setCssProperty(scope, name, null)));
+    });
+
+    effect(() => {
+      const screen = this.screen()?.nativeElement;
+      const height = this.screenHeight();
+      const boxes = this.ownPart();
+      const key = `${this.entry()}|${this.host()?.query}`;
+      if (!screen || !height || !boxes.length || !this.ownPartMeasured() || this.scrolledTo === key) return;
+
+      this.scrolledTo = key;
+      const top = Math.min(...boxes.map((box) => box.y)) * (this.scaledView()?.scale ?? 1);
+      untracked(() => screen.scrollTo({ top: Math.max(0, top - SCREEN_PART_MARGIN) }));
     });
 
     effect(() => {
