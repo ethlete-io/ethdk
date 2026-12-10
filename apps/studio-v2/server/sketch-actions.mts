@@ -193,14 +193,15 @@ export const parentLookOf = (designRoot: string, product: string, parentName: st
   const entry = found
     ? direction && join(sketchDirOf(designRoot, product, parent), direction, 'direction.component.ts')
     : merged && join(designRoot, product, merged.part, 'direction.component.ts');
+  const target = found ? found.json.target : merged?.part;
 
-  if (!direction || !entry || !existsSync(entry)) return null;
+  if (!direction || !entry || !target || !existsSync(entry)) return null;
 
   const source = readFileSync(entry, 'utf8');
 
   return {
     folder: parent,
-    target: found ? found.json.target : merged?.part,
+    target,
     direction,
     isMerged: !found,
     selector: /selector:\s*['"`]([^'"`]+)['"`]/u.exec(source)?.[1],
