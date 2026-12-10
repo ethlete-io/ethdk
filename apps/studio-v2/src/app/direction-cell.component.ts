@@ -47,7 +47,8 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
-import { cropBoxOf, dimPathOf, frameScaleOf, ownPartBoxesOf, OwnPartBox } from './own-part';
+import { cropBoxOf, OwnPartBox } from './crop-box.mjs';
+import { dimPathOf, frameScaleOf, ownPartBoxesOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 

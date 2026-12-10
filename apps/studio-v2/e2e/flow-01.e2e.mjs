@@ -953,8 +953,8 @@ export default class BadgeComponent {
       return {
         shown: crop?.height ?? 0,
         page: frame.height,
-        partInside: !!crop && !!part && part.top >= crop.top && part.bottom <= crop.bottom,
-        afterHidden: !!crop && !!after && (after.top >= crop.bottom || after.bottom <= crop.top),
+        partInside: !!crop && !!part && part.top >= crop.top - 0.01 && part.bottom <= crop.bottom + 0.01,
+        afterHidden: !!crop && !!after && (after.top >= crop.bottom - 0.01 || after.bottom <= crop.top + 0.01),
       };
     }),
   );

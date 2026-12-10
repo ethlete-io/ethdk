@@ -1,6 +1,5 @@
 import { reflectComponentType, Type } from '@angular/core';
-
-export type OwnPartBox = { x: number; y: number; width: number; height: number };
+import { OwnPartBox } from './crop-box.mjs';
 
 /** The boxes, relative to `frame`, of the outermost elements under `root` that render one of `types`. */
 export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTMLElement }, types: Type<unknown>[]) => {
@@ -71,15 +70,3 @@ export const dimPathOf = (boxes: OwnPartBox[]) =>
 /** How much `frame` is drawn scaled; divide its client rects by it to get the frame's own px. */
 export const frameScaleOf = (frame: HTMLElement, box = frame.getBoundingClientRect()) =>
   frame.offsetWidth && box.width ? box.width / frame.offsetWidth : 1;
-
-/** The smallest whole-pixel box that holds every one of `boxes`, so a scaled frame never clips a sub-pixel edge; null without boxes. */
-export const cropBoxOf = (boxes: OwnPartBox[]) => {
-  if (!boxes.length) return null;
-
-  const left = Math.max(0, Math.floor(Math.min(...boxes.map(({ x }) => x))));
-  const top = Math.max(0, Math.floor(Math.min(...boxes.map(({ y }) => y))));
-  const right = Math.ceil(Math.max(...boxes.map(({ x, width }) => x + width)));
-  const bottom = Math.ceil(Math.max(...boxes.map(({ y, height }) => y + height)));
-
-  return { left, top, width: right - left, height: bottom - top };
-};
