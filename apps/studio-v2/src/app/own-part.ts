@@ -42,7 +42,8 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
       continue;
     }
 
-    const box = boxOf(element.matches('[etIcon]') ? labelOf(element, root) : element);
+    const label = element.matches('[etIcon]') ? labelOf(element, root) : null;
+    const box = boxOf(label ?? element);
 
     if (box.width && box.height)
       boxes.push({
@@ -50,7 +51,7 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
         y: (box.top - frameBox.top) / scale,
         width: box.width / scale,
         height: box.height / scale,
-        backdrop: backdropOf(element, root),
+        backdrop: backdropOf(label?.parentElement ?? element, root),
       });
 
     node = nextOutsideOf(walker);
