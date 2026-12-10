@@ -143,15 +143,25 @@ test('productScaleVarsOf returns the spacing and radius values the merged founda
   };
   writePart('foundations/spacing', ':host { --et-spacing: 0.6rem; --s: 0.6rem; }');
   writePart('foundations/radius', ':host { --et-radius-sm: 1rem; --et-radius-full: 999px; --et-radius-sm-x: 2px; }');
+  writePart(
+    'foundations/typography',
+    ":host { --et-font-family: 'Inter', sans-serif; --et-font-family-display: serif; }",
+  );
   writePart('components/cta', ':host { --et-spacing: 2rem; }');
   writeFileSync(
     join(designRoot, 'tomflix', 'merged.json'),
-    JSON.stringify({ 'foundations/spacing': {}, 'foundations/radius': {}, 'components/cta': {} }),
+    JSON.stringify({
+      'foundations/spacing': {},
+      'foundations/radius': {},
+      'foundations/typography': {},
+      'components/cta': {},
+    }),
   );
 
   assert.deepEqual(productScaleVarsOf(designRoot, 'tomflix'), {
     '--et-spacing': '0.6rem',
     '--et-radius-sm': '1rem',
     '--et-radius-full': '999px',
+    '--et-font-family': "'Inter', sans-serif",
   });
 });

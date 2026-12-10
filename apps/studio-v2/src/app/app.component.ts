@@ -21,7 +21,7 @@ import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
 import { UserChangePair, UserChangePairsComponent } from './change/user-change-pairs.component';
 import { FoundationBoardComponent, hasFoundationBoard } from './foundation-board.component';
-import { FoundationExampleComponent } from './foundation-example.component';
+import { FoundationExampleComponent, foundationExampleKindsOf } from './foundation-example.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import {
@@ -649,7 +649,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             }
             @if (foundationBoardPart(); as board) {
               <et-foundation-board [part]="board" />
-              <et-foundation-example [part]="board" />
             }
             @if (partGridDirection(); as direction) {
               <et-axis-grid
@@ -661,6 +660,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 data-part-grid
                 partView
               />
+            }
+            @if (foundationExamplePart(); as foundation) {
+              <et-foundation-example [part]="foundation" />
             }
             @if (refusal()) {
               <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>
@@ -1044,6 +1046,12 @@ export class AppComponent {
     const part = this.selectedPart();
 
     return part && hasFoundationBoard(part) ? part : null;
+  });
+
+  protected foundationExamplePart = computed(() => {
+    const part = this.selectedPart();
+
+    return part && foundationExampleKindsOf(part).length ? part : null;
   });
 
   protected product = computed(

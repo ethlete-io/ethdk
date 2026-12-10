@@ -4,9 +4,15 @@ import { loadPartThemes } from './direction-themes';
 import { AA_RATIO, BoardColorTheme, BoardSurfaceTheme, colourBoardOf, scaleBoardOf } from './foundation-board.mjs';
 import { PartSummary } from './sketch.types';
 
+const isFontVar = (name: string) => name.startsWith('--et-font-family');
+
+/** The part's own `--et-spacing` and `--et-radius-*` values; fonts stay in its drawing, which shows the sizes too. */
+export const ownBoardScaleOf = (part: PartSummary) =>
+  Object.fromEntries(Object.entries(part.ownScale ?? {}).filter(([name]) => !isFontVar(name)));
+
 /** True when a foundations part has tokens for a board: its own theme export or its own scale values. */
 export const hasFoundationBoard = (part: PartSummary) =>
-  part.part.startsWith('foundations/') && (!!ownThemeEntryOf(part) || !!Object.keys(part.ownScale ?? {}).length);
+  part.part.startsWith('foundations/') && (!!ownThemeEntryOf(part) || !!Object.keys(ownBoardScaleOf(part)).length);
 
 export const ownThemeEntryOf = (part: PartSummary) =>
   part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
@@ -116,7 +122,7 @@ export class FoundationBoardComponent {
   });
 
   protected scale = computed(() => {
-    const own = this.part().ownScale ?? {};
+    const own = ownBoardScaleOf(this.part());
 
     return Object.keys(own).length
       ? scaleBoardOf(own, Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16)

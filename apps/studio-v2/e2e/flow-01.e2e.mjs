@@ -1004,6 +1004,16 @@ export default class BadgeComponent {
     typographyCells.widths.length === 1 && typographyCells.selects === 0,
     `a merged foundation drawing shows one cell in the widest product width, no axis to pick: ${JSON.stringify(typographyCells)}`,
   );
+  const typeExamples = page.locator('[data-foundation-example]');
+  await typeExamples.first().locator('article').waitFor();
+  const typographyExample = await typeExamples.evaluateAll((cards) => ({
+    cards: cards.length,
+    heading: getComputedStyle(cards[0].querySelector('article h4')).fontFamily,
+  }));
+  expect(
+    typographyExample.cards === 3 && typographyExample.heading.startsWith('Georgia'),
+    `a merged typography foundation shows an article per product surface in its heading font, under its drawing: ${JSON.stringify(typographyExample)}`,
+  );
   await page.locator('nav button[aria-label="components/teaser · gemergt"]').click();
   await own.first().waitFor();
   const users = page.locator('et-direction-cell[data-part-user]');

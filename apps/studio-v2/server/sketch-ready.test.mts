@@ -598,7 +598,7 @@ test('a direction judges only the token lines it changed against the merged part
       'Theme des Produkts nicht definiert.',
   });
 
-  writeDirection('b', badge('b', '      & .label { font-family: var(--et-font-family); }\n'));
+  writeDirection('b', badge('b', '      & .label { font-size: var(--et-font-size-label); }\n'));
 
   assert.equal(markReady({ ...options, themeVars }).ok, false);
   assert.equal(readJson<SketchJson>(file).status, 'in progress');

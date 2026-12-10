@@ -21,14 +21,32 @@ import { directionThemeInjector, loadPartThemes } from './direction-themes';
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
-export type FoundationExampleKind = 'colours' | 'scale';
+export type FoundationExampleKind = 'colours' | 'scale' | 'type';
+
+/** The example cards a merged foundations part gets, from the tokens it declares itself. */
+export const foundationExampleKindsOf = (part: PartSummary): FoundationExampleKind[] => {
+  if (!part.part.startsWith('foundations/')) return [];
+
+  const own = Object.keys(part.ownScale ?? {});
+  const kinds: FoundationExampleKind[] = [];
+
+  if (ownThemeEntryOf(part)) kinds.push('colours');
+  if (own.some((name) => !name.startsWith('--et-font-family'))) kinds.push('scale');
+  if (own.some((name) => name.startsWith('--et-font-family'))) kinds.push('type');
+
+  return kinds;
+};
 
 @Component({
   selector: 'et-foundation-example-card',
   template: `
     @if (kind() === 'colours') {
       <div class="flex flex-col gap-space-3">
-        <h4 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Neue Saiten eingetroffen</h4>
+        <h4
+          class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] font-semibold text-et-surface-text"
+        >
+          Neue Saiten eingetroffen
+        </h4>
         <p class="m-0 text-ui-md text-et-surface-text">
           Die Lieferung liegt bereit und kann ab morgen abgeholt werden.
         </p>
@@ -41,6 +59,27 @@ export type FoundationExampleKind = 'colours' | 'scale';
           <et-banner [type]="banner.type" [heading]="banner.heading" [description]="banner.description" />
         }
       </div>
+    } @else if (kind() === 'type') {
+      <article class="flex flex-col gap-space-3 text-et-surface-text">
+        <h4
+          class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2.8rem] leading-tight font-semibold"
+        >
+          Saiten richtig wechseln
+        </h4>
+        <p class="m-0 text-[1.6rem] leading-normal">
+          Eine neue Saite klingt in den ersten Tagen hell und verliert dann etwas Glanz. Wer vor einem Konzert wechselt,
+          spielt sie am besten zwei Tage ein.
+        </p>
+        <h5
+          class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] leading-snug font-semibold"
+        >
+          Der richtige Zeitpunkt
+        </h5>
+        <blockquote class="m-0 border-l-2 border-et-surface-border pl-space-3 text-[1.8rem] leading-normal italic">
+          „Eine gute Saite hört man, bevor man sie sieht.“
+        </blockquote>
+        <p class="m-0 text-[1.4rem] leading-normal text-et-surface-text-muted">Aus der Werkstatt, Ausgabe 12</p>
+      </article>
     } @else {
       <div class="flex flex-col gap-[var(--et-spacing,0.5rem)]">
         <ul class="m-0 flex list-none flex-col gap-[var(--et-spacing,0.5rem)] p-0">
@@ -86,7 +125,7 @@ export class FoundationExampleCardComponent {
           @for (kind of kinds(); track kind) {
             <section
               [class]="surface.className"
-              class="flex w-sm flex-col gap-space-2 rounded-md bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+              class="flex w-sm flex-col gap-space-2 rounded-md font-(family-name:--et-font-family) bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
               data-foundation-example
             >
               <span class="text-ui-xs text-et-surface-text-muted">{{ surface.name }}</span>
@@ -111,15 +150,7 @@ export class FoundationExampleComponent {
 
   protected readonly CARD = FoundationExampleCardComponent;
 
-  protected kinds = computed(() => {
-    const part = this.part();
-    const kinds: FoundationExampleKind[] = [];
-
-    if (ownThemeEntryOf(part)) kinds.push('colours');
-    if (Object.keys(part.ownScale ?? {}).length) kinds.push('scale');
-
-    return kinds;
-  });
+  protected kinds = computed(() => foundationExampleKindsOf(this.part()));
 
   private themes = resource({
     params: () => this.part().themes,

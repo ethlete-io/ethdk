@@ -62,21 +62,23 @@ const declarationsOf = (css: string) =>
 
 export const declaredVarsOf = (css: string) => new Set(declarationsOf(css).keys());
 
-const SCALE_VAR = /^--et-(?:spacing|radius-[a-z0-9]+)$/u;
+const SCALE_VAR = /^--et-(?:spacing|radius-[a-z0-9]+|font-family(?:-heading)?)$/u;
 
 export const SDK_SCALE_VARS = [
   '--et-spacing',
   ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => `--et-radius-${step}`),
+  '--et-font-family',
+  '--et-font-family-heading',
 ];
 
 const scaleDeclarationsOf = (file: string) =>
   [...declarationsOf(cssOf(readFileSync(file, 'utf8')).join('\n'))].filter(([name]) => SCALE_VAR.test(name));
 
-/** The `--et-spacing` and `--et-radius-*` values one part file declares. */
+/** The `--et-spacing`, `--et-radius-*` and `--et-font-family*` values one part file declares. */
 export const scaleVarsOfPart = (file: string): Record<string, string> =>
   existsSync(file) ? Object.fromEntries(scaleDeclarationsOf(file)) : {};
 
-/** The `--et-spacing` and `--et-radius-*` values the merged foundations parts declare; a later part wins. */
+/** The `--et-spacing`, `--et-radius-*` and `--et-font-family*` values the merged foundations parts declare; a later part wins. */
 export const productScaleVarsOf = (designRoot: string, product: string): Record<string, string> =>
   Object.fromEntries(
     mergedNamesOf(designRoot, product)
@@ -189,7 +191,8 @@ export const productThemeTokenLines = async ({ designRoot, product, themeCssModu
 
   const scale = Object.entries(productScaleVarsOf(designRoot, product));
   const spacing = scale.find(([name]) => name === '--et-spacing');
-  const radius = scale.filter(([name]) => name !== '--et-spacing');
+  const radius = scale.filter(([name]) => name.startsWith('--et-radius-'));
+  const fonts = scale.filter(([name]) => name.startsWith('--et-font-family'));
 
   return [
     ...roles.flatMap(([role, tokens]) => {
@@ -200,5 +203,6 @@ export const productThemeTokenLines = async ({ designRoot, product, themeCssModu
     }),
     ...(spacing ? [`Spacing: --et-spacing = ${spacing[1]} (use calc(var(--et-spacing) * n))`] : []),
     ...(radius.length ? [`Radius: ${radius.map(([name, value]) => `${name} = ${value}`).join(', ')}`] : []),
+    ...(fonts.length ? [`Fonts: ${fonts.map(([name, value]) => `${name} = ${value}`).join(', ')}`] : []),
   ];
 };

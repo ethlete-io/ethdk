@@ -647,7 +647,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
   );
   console.log(LIGHT_BY_DEFAULT_TEXT);
-  printSpacingAndRadiusHint(target);
+  printFoundationTokenHint(target);
   printWebFonts(designRoot, product);
   if (!look) {
     console.log(
@@ -756,7 +756,14 @@ function projectRootAbove(start) {
 const TYPOGRAPHY = 'foundations/typography';
 
 /** @param {string} part */
-function printSpacingAndRadiusHint(part) {
+function printFoundationTokenHint(part) {
+  if (part === TYPOGRAPHY) {
+    console.log(
+      'Set the product’s fonts as --et-font-family (body text) and --et-font-family-heading (headings) on :host of this part, ' +
+        'and use them as var(--et-font-family) and var(--et-font-family-heading) in its rules. Studio hands them to every cell.',
+    );
+    return;
+  }
   if (part !== 'foundations/spacing' && part !== 'foundations/radius') return;
 
   console.log(
@@ -1360,7 +1367,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (containerText) console.log(containerText);
   const sdkHint = sdkChangeHintOf(designRoot, product, part);
   if (sdkHint) console.log(`${sdkHint}.`);
-  printSpacingAndRadiusHint(part);
+  printFoundationTokenHint(part);
   if (!isTheme) printNamedPieceRule(layer);
   printMergedParts(designRoot, product, { ownPart: part });
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
