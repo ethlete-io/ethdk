@@ -89,6 +89,8 @@ export type SketchSummary = {
   lastNote: string | null;
   discarded: { name: string; reason: string }[];
   progress: string[];
+  /** The directions the agent draws again after it reported ready. */
+  drawing: string[];
 };
 
 export type PartSummary = {

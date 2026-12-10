@@ -15,6 +15,7 @@ const readyThreeDirections: HeaderState = {
   comparing: false,
   pickedInLastRound: false,
   changePairsComplete: true,
+  drawing: [],
 };
 
 test('a ready three-direction sketch without a pick names the pick at Mergen, not at Neue Runde', () => {
@@ -76,4 +77,11 @@ test('a change waits for its before and after pictures', () => {
   assert.equal(mergeBlockOf(state)?.kind, 'change-pictures');
   assert.equal(headerReasonsOf(state).merge?.kind, 'change-pictures');
   assert.equal(headerReasonsOf(state).round, null);
+});
+
+test('a ready sketch the agent draws again names the drawing at Mergen, not the pick', () => {
+  const state = { ...readyThreeDirections, hasNotes: false, drawing: ['a'] };
+
+  assert.deepEqual(headerReasonsOf(state).merge, { kind: 'drawing', text: 'zeichnet a' });
+  assert.deepEqual(mergeBlockOf({ ...state, isChange: true }), { kind: 'drawing', text: 'zeichnet a' });
 });

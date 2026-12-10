@@ -24,6 +24,12 @@ const WAITS_FOR_READY_STEP = 'wartet auf ready';
 const COMPARING_STEP = 'Studio vergleicht';
 
 const MAX_STEPS = 8;
+const DRAWS_PREFIX = 'zeichnet ';
+
+/** The directions named by the drawing steps, in step order. */
+export const drawnDirectionsOf = (steps: readonly string[]) => [
+  ...new Set(steps.filter((step) => step.startsWith(DRAWS_PREFIX)).map((step) => step.slice(DRAWS_PREFIX.length))),
+];
 const DIRECTION_KEY = /^[a-z]$/u;
 
 const hashOf = (content: string | Buffer) => createHash('sha256').update(content).digest('hex');
@@ -88,7 +94,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
     if (!progress?.drawsAfterReady) return;
     progress.steps = progress.steps.filter((step) => step !== `zeichnet ${host.direction}`);
-    progress.drawsAfterReady = progress.steps.some((step) => step.startsWith('zeichnet '));
+    progress.drawsAfterReady = progress.steps.some((step) => step.startsWith(DRAWS_PREFIX));
   };
 
   const sketchOfTarget = (product: string, target: string | undefined) =>

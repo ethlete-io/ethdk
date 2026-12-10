@@ -1167,6 +1167,7 @@ export class AppComponent {
         (direction) => direction.key === picked && direction.round === lastRound && direction.entry,
       ),
       changePairsComplete: this.changedPartPairs(sketch).length === (sketch.change?.parts.length ?? 0),
+      drawing: sketch.drawing,
     };
   }
 

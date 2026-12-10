@@ -48,7 +48,7 @@ import {
 import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
-import { DONE_STEP, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
+import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import { productScaleVarsOf, productThemeImportsOf, themeCssModuleOf, themeVarsOf } from './product-theme.mts';
 import {
   childQueryOf,
@@ -139,6 +139,7 @@ export type SketchSummary = {
   lastNote: string | null;
   discarded: { name: string; reason: string }[];
   progress: string[];
+  drawing: string[];
 };
 export type PartSummary = {
   product: string;
@@ -378,6 +379,7 @@ const sketchesOf = (
     const users = changeUsersOf(designRoot, product, json, usersOf);
     const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
     const done = json.status === 'ready' && !state?.drawsAfterReady;
+    const drawing = json.status === 'ready' && state?.drawsAfterReady ? drawnDirectionsOf(state.steps) : [];
     const merges = mergedDirectionOf(sketchRoot, json) ?? null;
     const directionKeys = directionKeysOf(sketchRoot, json);
 
@@ -452,6 +454,7 @@ const sketchesOf = (
       }),
       lastNote: lastNoteOf(designRoot, product, json),
       discarded: (json.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
+      drawing,
       progress: waitsForChoice(json)
         ? [CHOICE_STEP]
         : json.waitsFor && json.status !== 'ready'

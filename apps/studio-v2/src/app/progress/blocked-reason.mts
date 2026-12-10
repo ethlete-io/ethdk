@@ -15,11 +15,13 @@ export type HeaderState = {
   comparing: boolean;
   pickedInLastRound: boolean;
   changePairsComplete: boolean;
+  drawing: readonly string[];
 };
 
 export type BlockReason = {
   kind:
     | 'awaits'
+    | 'drawing'
     | 'open-children'
     | 'checking'
     | 'working-out'
@@ -39,6 +41,10 @@ const childrenReason = (children: readonly string[]): BlockReason => ({
   text: `Erst die Teile mergen: ${children.join(', ')}`,
 });
 const checkingReason = (parts: readonly string[]): BlockReason => ({ kind: 'checking', text: checkingLineOf(parts) });
+const drawingReason = (directions: readonly string[]): BlockReason => ({
+  kind: 'drawing',
+  text: `zeichnet ${directions.join(', ')}`,
+});
 const workingOutReason: BlockReason = { kind: 'working-out', text: 'Der Agent arbeitet den Sketch aus' };
 
 const statusReasonOf = (state: HeaderState): BlockReason => {
@@ -53,6 +59,7 @@ export const mergeBlockOf = (state: HeaderState): BlockReason | null => {
   if (state.isChange) {
     if (state.awaits) return awaitsReason(state.awaits);
     if (state.status !== 'ready') return statusReasonOf(state);
+    if (state.drawing.length) return drawingReason(state.drawing);
     if (!state.changePairsComplete) return { kind: 'change-pictures', text: 'Studio zeichnet vorher und nachher' };
 
     return null;
@@ -61,6 +68,7 @@ export const mergeBlockOf = (state: HeaderState): BlockReason | null => {
   if (state.awaits) return awaitsReason(state.awaits);
   if (state.openChildren.length) return childrenReason(state.openChildren);
   if (state.workingOut || state.status !== 'ready') return statusReasonOf(state);
+  if (state.drawing.length) return drawingReason(state.drawing);
   if (state.comparing) return { kind: 'comparing', text: 'Studio vergleicht vorher und nachher' };
   if (!state.pickedInLastRound) return { kind: 'no-pick', text: 'Erst eine Richtung wählen' };
 
