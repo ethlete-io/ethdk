@@ -36,6 +36,8 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
+import { STATE_INPUT } from './axis-rows.mjs';
+import { forceStateTarget } from './state-target';
 import {
   directionThemeStyles,
   loadDirection,
@@ -801,13 +803,22 @@ export class DirectionCellComponent {
     if (loaded?.switchTypes && this.host()?.parent)
       return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
     if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
-    if (loaded && fixed) return inputsOnly(loaded.type, fixedValues);
+    if (loaded && fixed) return { ...inputsOnly(loaded.type, fixedValues), ...this.stateOf(loaded, fixedValues) };
 
     return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
   }
 
+  private stateOf(loaded: LoadedDirection, values: SwitchValues): SwitchValues {
+    return loaded.stateTarget && STATE_INPUT in values ? { [STATE_INPUT]: values[STATE_INPUT] } : {};
+  }
+
   private switchFailuresOf(loaded: LoadedDirection, switches: DirectionSwitches) {
-    const problems = switchProblemsOf(loaded.switchTypes ?? [loaded.type], switches);
+    const problems = switchProblemsOf(
+      loaded.switchTypes ?? [loaded.type],
+      loaded.stateTarget
+        ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
+        : switches,
+    );
 
     if (problems.length) return problems;
 
@@ -842,7 +853,10 @@ export class DirectionCellComponent {
     }
   }
 
-  private instantiate(loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes'>, values: SwitchValues) {
+  private instantiate(
+    loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes' | 'stateTarget'>,
+    values: SwitchValues,
+  ) {
     const ref = createComponent(loaded.type, {
       environmentInjector: this.environmentInjector,
       elementInjector: loaded.switchTypes
@@ -851,7 +865,8 @@ export class DirectionCellComponent {
     });
 
     try {
-      for (const [key, value] of Object.entries(loaded.switchTypes ? {} : values)) ref.setInput(key, value);
+      for (const [key, value] of Object.entries(loaded.switchTypes ? {} : values))
+        if (!loaded.stateTarget || key !== STATE_INPUT) ref.setInput(key, value);
     } catch (error) {
       ref.destroy();
       throw error;
@@ -875,7 +890,14 @@ export class DirectionCellComponent {
         throw error;
       }
 
-      if (this.fixedInteraction()) forceStyleElements(ref.location.nativeElement);
+      if (loaded.stateTarget)
+        forceStateTarget(ref.location.nativeElement, {
+          target: loaded.stateTarget,
+          owners: loaded.stateOwners,
+          state: loaded.values[STATE_INPUT],
+          renderer: this.renderer.renderer,
+        });
+      if (this.fixedInteraction() || loaded.stateTarget) forceStyleElements(ref.location.nativeElement);
       this.appRef.attachView(ref.hostView);
 
       return ref;

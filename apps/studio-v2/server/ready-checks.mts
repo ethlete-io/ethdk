@@ -1,3 +1,4 @@
+import { clickTargetHintOf } from './click-targets.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { copiedExportsOf, importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
@@ -212,6 +213,23 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         message: `Richtung ${key}: .${name} auf <${tag}> ist ein nachgemalter Button - nimm <button et-button> oder <a et-button>.`,
         severity: 'hint' as const,
       })),
+  },
+  {
+    id: 'click-targets',
+    run: ({ key, source }, { subSketch }) => {
+      const hint = subSketch && !subSketch.isPage ? clickTargetHintOf(source) : null;
+
+      return hint
+        ? [
+            {
+              message:
+                `Richtung ${key}: mehrere bedienbare Elemente - Kandidaten für Unterteile: ${hint}. Ein Teil mit ` +
+                'genau einem bedienbaren Element zeigt Hover, Fokus und gedrückt in Studio von selbst.',
+              severity: 'hint' as const,
+            },
+          ]
+        : [];
+    },
   },
   {
     id: 'bare-tag-hits-sdk',

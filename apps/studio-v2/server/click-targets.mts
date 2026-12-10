@@ -1,0 +1,207 @@
+import {
+  parseTemplate,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstForLoopBlock,
+  TmplAstText,
+  type TmplAstNode,
+} from '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { sep } from 'node:path';
+import type { Plugin } from 'vite';
+import { classOf, nestedOf } from './sub-sketch-candidates.mts';
+import { templatesOf } from './source-css.mts';
+
+export type ClickTargetKind = { tag: string; name: string; count: number; inLoop: boolean; texts: string[] };
+
+export type StateTarget = { tag: string; attributes: [string, string][] };
+
+const CLICK_TAGS = new Set(['a', 'button', 'select', 'textarea', 'summary']);
+const STATE_ATTRIBUTES = /^(?:aria-current|aria-selected|aria-pressed|current|selected|active|checked)$/u;
+const SHOWN_TEXTS = 2;
+
+const attributeOf = (element: TmplAstElement, name: string) =>
+  element.attributes.find((attribute) => attribute.name === name)?.value;
+
+const isSdkComponent = (element: TmplAstElement) =>
+  element.name.includes('-') || element.attributes.some(({ name }) => name.startsWith('et-'));
+
+const isClickTarget = (element: TmplAstElement) => {
+  const tabindex = attributeOf(element, 'tabindex');
+
+  if (isSdkComponent(element) || tabindex === '-1') return false;
+  if (element.name === 'input') return attributeOf(element, 'type') !== 'hidden';
+
+  return (
+    CLICK_TAGS.has(element.name) ||
+    tabindex !== undefined ||
+    element.attributes.some(({ name }) => name === 'routerLink') ||
+    element.inputs.some(({ name }) => name === 'routerLink') ||
+    element.outputs.some(({ name }) => name === 'click')
+  );
+};
+
+const signatureOf = (element: TmplAstElement) =>
+  JSON.stringify([
+    element.name,
+    element.attributes
+      .filter(({ name }) => !STATE_ATTRIBUTES.test(name) && name !== 'aria-label')
+      .map(({ name, value }) => `${name}=${value}`)
+      .sort(),
+    element.inputs
+      .map(({ name }) => name)
+      .filter((name) => !STATE_ATTRIBUTES.test(name))
+      .sort(),
+  ]);
+
+const textOf = (element: TmplAstElement): string => {
+  const parts: string[] = [];
+  const visit = (node: TmplAstNode) => {
+    if (node instanceof TmplAstText) parts.push(node.value);
+    else if (node instanceof TmplAstBoundText) parts.push((node.value as { source?: string | null }).source ?? '');
+    else for (const child of nestedOf(node)) visit(child);
+  };
+
+  for (const child of element.children) visit(child);
+
+  return parts.join(' ').replace(/\s+/gu, ' ').trim() || attributeOf(element, 'aria-label') || '';
+};
+
+const loopTextsOf = (source: string, loop: TmplAstForLoopBlock, text: string) => {
+  const list = /^\s*([\w$]+)(?:\(\))?\s*$/u.exec(loop.expression.source ?? '')?.[1];
+  const field = new RegExp(`^\\{\\{\\s*${loop.item.name}\\.([\\w$]+)\\s*\\}\\}$`, 'u').exec(text)?.[1];
+  const literal =
+    list && new RegExp(`\\b${list}\\s*=\\s*\\[([\\s\\S]*?)\\]\\s*(?:as const)?\\s*;`, 'u').exec(source)?.[1];
+
+  if (!literal || !field) return null;
+
+  return [...literal.matchAll(new RegExp(`\\b${field}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`, 'gu'))].map(
+    ([, , value = '']) => value,
+  );
+};
+
+type Found = { element: TmplAstElement; loop: TmplAstForLoopBlock | null; siblings: TmplAstNode[]; template: number };
+
+const foundIn = (source: string): Found[] => {
+  const found: Found[] = [];
+  const visit = (nodes: TmplAstNode[], loop: TmplAstForLoopBlock | null, template: number) => {
+    for (const node of nodes) {
+      if (node instanceof TmplAstElement && isClickTarget(node)) {
+        found.push({ element: node, loop, siblings: nodes, template });
+        continue;
+      }
+
+      visit(nestedOf(node), node instanceof TmplAstForLoopBlock ? node : loop, template);
+    }
+  };
+
+  templatesOf(source).forEach((template, index) => {
+    const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
+
+    if (!errors?.length) visit(nodes, null, index);
+  });
+
+  return found;
+};
+
+/**
+ * The click targets a part's templates draw itself, without SDK components, child parts and `tabindex="-1"`.
+ * Siblings of one tag that differ only in their text and a current or selected state are one kind ×n, as is an
+ * element inside an `@for`.
+ */
+export const clickTargetKindsOf = (source: string): ClickTargetKind[] => {
+  const kinds = new Map<string, ClickTargetKind>();
+  const groups = new Map<TmplAstNode[], number>();
+
+  for (const { element, loop, siblings } of foundIn(source)) {
+    const text = textOf(element);
+    const group = groups.get(siblings) ?? groups.size;
+    groups.set(siblings, group);
+    const key = `${group}|${signatureOf(element)}`;
+    const known = kinds.get(key);
+    const loopTexts = loop ? loopTextsOf(source, loop, text) : null;
+    const name = `${element.name}${classOf(element) ? `.${classOf(element)}` : ''}`;
+
+    if (known) {
+      known.count++;
+      known.texts.push(text);
+    } else {
+      kinds.set(key, {
+        tag: element.name,
+        name,
+        count: loopTexts?.length || 1,
+        inLoop: !!loop,
+        texts: loopTexts?.length ? loopTexts : [text],
+      });
+    }
+  }
+
+  return [...kinds.values()];
+};
+
+/** The one click target outside any `@for` that Studio forces each interaction on, by tag and static attributes. */
+export const stateTargetOf = (source: string): StateTarget | null => {
+  const targets = foundIn(source);
+  const [only] = targets;
+
+  if (targets.length !== 1 || !only || only.loop) return null;
+
+  return {
+    tag: only.element.name,
+    attributes: only.element.attributes.map(({ name, value }) => [name, value] as [string, string]),
+  };
+};
+
+const kindLabelOf = ({ name, count, inLoop, texts }: ClickTargetKind) => {
+  const shown = texts
+    .filter(Boolean)
+    .slice(0, SHOWN_TEXTS)
+    .map((text) => `"${text}"`);
+  const more = texts.length > SHOWN_TEXTS ? ', …' : '';
+
+  return `${name}${count > 1 ? ` ×${count}` : inLoop ? ' in @for' : ''}${shown.length ? ` ${shown.join(', ')}${more}` : ''}`;
+};
+
+/**
+ * The sub-part candidates of a part with more than one click target, or one inside an `@for`: one label per kind,
+ * its tag and visible text. Null when Studio can force the states of the part itself.
+ */
+export const clickTargetHintOf = (source: string): string | null => {
+  const kinds = clickTargetKindsOf(source);
+  const total = kinds.reduce((sum, { count }) => sum + count, 0);
+
+  if (total < 2 && !kinds.some(({ inLoop }) => inLoop)) return null;
+
+  return kinds.map(kindLabelOf).join(', ');
+};
+
+const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
+const HAND_WIRED_STATES = /export\s+const\s+switches\s*=\s*\{[^}]*\binteraction\s*:/u;
+
+/** The `ɵetStateTarget` export of a part with one click target; null without one or when it wires its states itself. */
+export const stateTargetExportOf = (source: string) => {
+  const target = HAND_WIRED_STATES.test(source) ? null : stateTargetOf(source);
+
+  return target ? `\nexport const ɵetStateTarget = ${JSON.stringify(target)};\n` : null;
+};
+
+/** Gives each design part with one click target of its own an `ɵetStateTarget` export for Studio to force. */
+export const stateTargets = (): Plugin => ({
+  name: 'studio-v2-state-targets',
+  enforce: 'post',
+  transform(code, id) {
+    const file = id.split('?')[0] ?? '';
+
+    if (!file.includes(DESIGN_DIR) || !file.endsWith('.component.ts')) return null;
+
+    let source: string;
+    try {
+      source = readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
+    const added = stateTargetExportOf(source);
+
+    return added ? { code: code + added, map: null } : null;
+  },
+});

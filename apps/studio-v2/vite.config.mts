@@ -12,6 +12,7 @@ import { mergedPartUsersRoute } from './server/merged-part-users-route.mts';
 import { partCasesRoute } from './server/part-cases-route.mts';
 import { productSdkRoots } from './server/product-sdk-roots.mts';
 import { ownComponentIds } from './server/own-component-ids.mts';
+import { stateTargets } from './server/click-targets.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkCheckoutsRoute } from './server/sdk-checkouts-route.mts';
@@ -144,6 +145,7 @@ export default defineConfig({
     drawingSortRoute(projectRoot),
     partCasesRoute({ project: projectRoot, sdk: sdkRoot }),
     ownComponentIds(),
+    stateTargets(),
   ],
   resolve: {
     tsconfigPaths: true,

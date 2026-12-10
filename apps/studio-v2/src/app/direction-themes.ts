@@ -7,6 +7,7 @@ import { PartTheme } from './part-cases.types';
 import { themeCss as productThemeCss, ɵProvideColorThemes, ɵProvideSurfaceThemes } from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
+import { StateTarget, withStateSwitch } from './state-target';
 import { cellThemesOf, mergedThemesOf, ThemeExports, ThemeSet, themesOf } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
@@ -15,6 +16,7 @@ export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme
   default: T;
   switches?: DirectionSwitches;
   ɵhostedChild?: DirectionModule;
+  ɵetStateTarget?: StateTarget;
 };
 
 export const directionThemeInjector = (themes: DirectionThemes, parent: Injector) => {
@@ -91,12 +93,15 @@ export const loadDirection = (
     if (switchTypes) bindSwitchValues(switchTypes);
 
     const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
+    const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
 
     return {
       type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
       themes,
       themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
-      switches: own.switches ?? null,
+      switches: withStateSwitch(own.switches ?? null, stateTarget),
+      stateTarget,
+      stateOwners: stateTarget ? componentTypesOf(own) : [],
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,
       injector: themes ? directionThemeInjector(themes, parentInjector) : parentInjector,

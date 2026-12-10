@@ -132,7 +132,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 19);
+  assert.equal(ids.length, 20);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {

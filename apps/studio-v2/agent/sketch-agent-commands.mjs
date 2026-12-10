@@ -107,6 +107,7 @@ import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
 import { mergedContrastOf } from '../server/merged-contrast.mts';
 import { contactSheetsOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
+import { clickTargetHintOf } from '../server/click-targets.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 
@@ -148,10 +149,9 @@ const NEW_STATE_SWITCH_TEXT =
 
 const INTERACTION_STATES_TEXT =
   'Every click target (a, button, routerLink, (click)) gets :hover, :focus-visible and :active styles. ' +
-  "To show them in Studio, give the part `interaction = input<'rest' | 'hover' | 'focus-visible' | 'active'>('rest')`, " +
-  'bind `[attr.data-et-force]="interaction()"` on the click target and add ' +
-  "`interaction: ['rest', 'hover', 'focus-visible', 'active']` to its switches: Studio forces each state on it. " +
-  'The board draws the part once, never a row of every state.';
+  'Studio forces each state on the one click target of a part that draws exactly one itself: add no interaction ' +
+  'input, switch or data-et-force for it. A part with more click targets shows their states in its sub-parts: ' +
+  'ready names the candidates.';
 
 const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 
@@ -160,6 +160,13 @@ const UNREADY = 'unready ';
 const LIGHT_BY_DEFAULT_TEXT =
   'Keep the product light: draw a dark surface, a dark section or a dark mode only when the user asks for it ' +
   'or the site the user names has one. Directions differ in hue, type and layout, never by turning a section dark.';
+
+/** @param {string} entry */
+const clickTargetTextOf = (entry) => {
+  const hint = existsSync(entry) ? clickTargetHintOf(readFileSync(entry, 'utf8')) : null;
+
+  return hint ? `\nSub-part candidates, one per click target: ${hint}.` : '';
+};
 
 /** @param {Map<string, WorkEntry>} work */
 const reportedWorkOf = (work) => [...work].filter(([key]) => !key.startsWith(UNREADY)).map(([, entry]) => entry);
@@ -1973,7 +1980,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
               : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
                 ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
                 : '') +
-          (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : ''),
+          (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : '') +
+          (json.mode === 'work-out' ? clickTargetTextOf(join(dir, workKey, DIRECTION_ENTRY)) : ''),
       },
     );
   } else if (json.change && json.sdkMerged && json.status !== 'ready') {
