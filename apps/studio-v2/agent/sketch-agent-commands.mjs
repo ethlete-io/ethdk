@@ -146,6 +146,11 @@ const INTERACTION_STATES_TEXT =
 
 const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 
+const UNREADY = 'unready ';
+
+/** @param {Map<string, WorkEntry>} work */
+const reportedWorkOf = (work) => [...work].filter(([key]) => !key.startsWith(UNREADY)).map(([, entry]) => entry);
+
 const CLICK_TARGET = /<a[\s>]|<button[\s>]|routerLink|\(click\)=/u;
 
 const scriptPath = process.env['STUDIO_V2_AGENT'] ?? fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
@@ -551,7 +556,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     );
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
-      'then run wait in the background.',
+      `then run ${readyCommandOf(product, sketch)}, then run wait in the background.`,
   );
   if (target !== TYPOGRAPHY || hasTypography(designRoot, product, openSketches)) return;
 
@@ -1671,6 +1676,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
 
   const json = /** @type {SketchJson} */ (readJson(file));
   const label = `${name}/${sketch}`;
+  const known = new Set(work.keys());
   const containerText = changeContainerTextOf(json.change?.containers);
   const host = parentHostOf(designRoot, name, json);
   if (host && !host.importsChild) {
@@ -1834,8 +1840,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
           : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
             `different directions, each in its folder in ${dir}, in the parent's look (each starts as a copy of a; ` +
             `leave a as it is, the parent's version to compare against: ${start})` +
-            `${keep ? `; ${keep};` : ''} ` +
-            'and run describe for each; then flow 01 rounds as notes arrive.',
+            `${keep ? `; ${keep}` : ''}. ` +
+            readyStepOf(dir, json, name, sketch),
     });
   }
 
@@ -1917,6 +1923,22 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
         `Note ${label} ${round} ${id} direction ${direction}${width} folder ${folders} ${JSON.stringify(note.text)}. ` +
         `${newControlTextOf(name, [note.text])} ${ownPartTextOf(name, sketch, id, Boolean(json.direction))}` +
         (newCaseHome ? ` ${newCaseHome}` : ''),
+    });
+  }
+
+  const ownWork = [...work.keys()].some((key) => !known.has(key));
+  if (json.status === 'in progress' && !json.mode && !request && !json.direction && !json.change && !ownWork) {
+    const stubs = directionKeysOf(dir, json).filter((key) => {
+      const entry = join(dir, key, DIRECTION_ENTRY);
+      return existsSync(entry) && readFileSync(entry, 'utf8').includes('template: ``');
+    });
+    work.set(`${UNREADY}${label}`, {
+      next: undescribedKeysOf(dir, json).length ? describe : ready,
+      detail:
+        `Still open, Studio waits: ${label}: ` +
+        (stubs.length
+          ? `draw ${stubs.join(', ')} in ${dir}. ${readyStepOf(dir, json, name, sketch)}`
+          : readyStepOf(dir, json, name, sketch).replace(/^Then r/u, 'R')),
     });
   }
 }
@@ -2069,7 +2091,7 @@ async function waitForWork(options) {
       workAndMerges()
         .then(
           (work) => {
-            const fresh = [...work].filter(([id]) => !existing.has(id));
+            const fresh = [...work].filter(([id]) => !existing.has(id) && !id.startsWith(UNREADY));
             if (!fresh.length) return;
             recordReportedMerges(
               options.designRoot,
@@ -2414,11 +2436,7 @@ function markAddressed({ designRoot, product, sketch, note, round }) {
   }
 
   console.log(`Addressed ${label} ${round === undefined ? `note ${note}` : `round ${round}`}.`);
-  console.log(
-    json.mode
-      ? `Next: run ready --product ${product} --sketch ${sketch}, then keep wait running in the background.`
-      : 'Next: keep wait running in the background, then use open to check for pending work.',
-  );
+  console.log(`Next: run ready --product ${product} --sketch ${sketch}, then keep wait running in the background.`);
 }
 
 /** @typedef {{ designRoot: string; product: string; sketch: string; from?: string; to?: string }} CopyOptions */
@@ -2628,7 +2646,8 @@ function finishTextOf(product, sketch) {
 function stillOpenWorkOf(work, shown = new Map()) {
   return [...work]
     .filter(([key, { next }]) => next && !shown.has(key))
-    .flatMap(([key, { next }]) => {
+    .flatMap(([key, { next, detail }]) => {
+      if (key.startsWith(UNREADY)) return [{ next, detail }];
       const [, product, sketch] = /^mode ([^/\s]+)\/(\S+) (?:combined |parent )?work-out(?: |$)/u.exec(key) ?? [];
       return product && sketch
         ? [{ next, detail: `Still open, Studio waits: ${product}/${sketch}: run ${next} when done.` }]
@@ -2856,15 +2875,17 @@ async function main(argv) {
       const work = await openWork(options);
       await printWork({
         options,
-        work: [...work.values(), ...unreportedMergesOf(options).map(([, entry]) => entry)],
+        work: [...reportedWorkOf(work), ...unreportedMergesOf(options).map(([, entry]) => entry)],
         stillOpen: stillOpenWorkOf(work),
       });
       break;
     }
     case 'wait': {
       if (flags.once) {
-        const work = [...(await openWork(options)).values(), ...unreportedMergesOf(options).map(([, entry]) => entry)];
-        await printWork({ options, work, waiting: true });
+        const open = await openWork(options);
+        const work = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
+        const stillOpen = stillOpenWorkOf(open).filter((entry) => !work.includes(entry));
+        await printWork({ options, work, stillOpen, waiting: true });
         if (!work.length) process.exitCode = 2;
         break;
       }

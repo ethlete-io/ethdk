@@ -44,6 +44,9 @@ const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
 const product = 'tomflix';
 const sketch = 'elements-kopfleiste';
 
+const STILL_OPEN_STEP = /^\d+\. node .* (?:describe|ready) --product /u;
+const withoutStillOpenSteps = (lines) => lines.filter((line) => !STILL_OPEN_STEP.test(line));
+
 function copyProject(t) {
   const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sketch-agent-')));
   t.after(() => rmSync(project, { recursive: true, force: true }));
@@ -345,6 +348,20 @@ test('create lists the layer and refuses a second open sketch for the same targe
   assert.doesNotMatch(created, /alte-suche/u);
 });
 
+test('a new sketch names its ready step in create, open and wait --once', (t) => {
+  const { project } = copyProject(t);
+  const ready = /ready --product tomflix --sketch elements-fussleiste/u;
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
+  assert.match(created, ready);
+  const open = succeeds(project, 'open', '--product', product);
+  assert.match(open, /Still open, Studio waits: tomflix\/elements-fussleiste: draw a, b, c in /u);
+  assert.match(open, ready);
+  const once = run(project, 'wait', '--once', '--product', product);
+  assert.equal(once.status, 2, once.stderr);
+  assert.match(once.stdout, ready);
+});
+
 // Tom 09.12.: a product sets its typography before any part that is not a foundation.
 test('create refuses a non-foundations part until the product has a merged or open typography', (t) => {
   const { project, designRoot } = copyProject(t);
@@ -611,10 +628,12 @@ test('open lists requests and direction or round notes on single lines and filte
   requestRound(designRoot);
 
   const output = succeeds(project, 'open');
-  const lines = output
-    .trimEnd()
-    .split('\n')
-    .filter((line) => !line.includes('(a hint, nothing blocks on it)'));
+  const lines = withoutStillOpenSteps(
+    output
+      .trimEnd()
+      .split('\n')
+      .filter((line) => !line.includes('(a hint, nothing blocks on it)')),
+  );
   assert.deepEqual(
     lines.slice(0, 4),
     [
@@ -664,7 +683,7 @@ test('wait wakes for a note in a newly created comments directory', async (t) =>
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
-  assert.deepEqual(stdout.split('\n').slice(0, 3), [
+  assert.deepEqual(withoutStillOpenSteps(stdout.split('\n')).slice(0, 3), [
     'Do now:',
     `1. node ${script} round --product ${product} --sketch ${sketch} --project ${project}`,
     'Then: re-arm wait in the background',
@@ -860,7 +879,10 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   requestRound(designRoot);
   const { status, stdout, stderr } = run(project, 'wait', '--timeout', '0.1');
   assert.equal(status, 2, stderr);
-  assert.match(stdout, /^Do now:\nThen: re-arm wait in the background\nTimed out waiting for new work\.\n/u);
+  assert.match(
+    stdout,
+    /^Do now:\n(?:\d+\. .* (?:describe|ready) --product .*\n)*Then: re-arm wait in the background\n(?:Still open, Studio waits: .*\n)*Timed out waiting for new work\.\n/u,
+  );
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
 });
 
@@ -1162,7 +1184,7 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
     ok: true,
   });
   const output = succeeds(project, 'open', '--product', product).split('\n');
-  assert.deepEqual(output.slice(0, 4), [
+  assert.deepEqual(withoutStillOpenSteps(output).slice(0, 4), [
     'Do now:',
     `1. node ${script} create --product tomflix --parent pages-home --layer elements --name hero`,
     `2. node ${script} create --product tomflix --parent pages-home --layer components --name poster-strip`,
@@ -1339,6 +1361,8 @@ export default class DirectionComponent {}
   importChildrenInParent(designRoot, 'b', ['play-button', 'watchlist-button']);
   const work = succeeds(project, 'open', '--product', product);
   assert.match(work, /tomflix\/elements-play-button mode three-directions: draw b, c, d as clearly/u);
+  assert.match(work, /mode three-directions: .*then run ready --product tomflix --sketch elements-play-button\./u);
+  assert.doesNotMatch(work, /flow 01/u);
   assert.match(work, /leave a as it is/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
   assert.match(work, /watchlist-button mode work-out:.*:hover, :focus-visible and :active.*data-et-force/u);
