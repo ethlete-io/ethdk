@@ -63,7 +63,6 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 export type DirectionNote = { text: string; point: NotePoint | null };
 
 const CROP_MARGIN = 24;
-const CROP_RING = 4;
 const CUT_EDGE_WIDTH = 3;
 
 const scrollerOf = (element: HTMLElement) => {
@@ -216,7 +215,6 @@ const sameEntries = (a: string[], b: string[]) =>
       >
         <div
           [class.overflow-clip]="cropBox()"
-          [style.overflow-clip-margin.px]="cropBox() ? CROP_RING : null"
           [style.width.px]="cropBox()?.width"
           [style.height.px]="cropBox()?.height"
           [attr.data-part-crop]="cropBox() ? '' : null"
@@ -290,7 +288,9 @@ const sameEntries = (a: string[], b: string[]) =>
                   [style.top.px]="box.y"
                   [style.width.px]="box.width"
                   [style.height.px]="box.height"
-                  class="pointer-events-none absolute shadow-[0_0_0_2px_var(--et-tone-fill)]"
+                  [class.shadow-[0_0_0_2px_var(--et-tone-fill)]]="!crop()"
+                  [class.shadow-[inset_0_0_0_2px_var(--et-tone-fill)]]="crop()"
+                  class="pointer-events-none absolute"
                   data-own-part
                 ></span>
               }
@@ -435,7 +435,6 @@ export class DirectionCellComponent {
   private measuredFrameSize = signal<ResizeObserverSize | null>(null);
   protected fits = computed(() => this.fitToRow() || this.fitToStage());
   protected readonly CROP_MARGIN = CROP_MARGIN;
-  protected readonly CROP_RING = CROP_RING;
   protected cropBox = computed(() => (this.crop() ? cropBoxOf(this.ownPart()) : null));
   protected scaledView = computed(() => {
     const box = this.cropBox();
