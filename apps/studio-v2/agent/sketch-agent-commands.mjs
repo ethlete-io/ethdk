@@ -1692,15 +1692,19 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
   const request = json.roundRequest;
   if (request) {
     const round = lastRoundOf(json);
-    const directions = directionKeysOf(dir, json)
-      .filter((key) => roundOf(json, key) === round)
-      .map((key) => (json.variantInfo?.[key]?.from ? `${key} from ${json.variantInfo[key].from}` : key));
+    const keys = directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round);
+    const directions = keys.map((key) =>
+      json.variantInfo?.[key]?.from ? `${key} from ${json.variantInfo[key].from}` : key,
+    );
     const texts = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
+    const addressed = `addressed --product ${name} --sketch ${sketch} --round ${round}`;
     work.set(`round ${label} ${round} ${request.requestedAt}`, {
-      next: `addressed --product ${name} --sketch ${sketch} --round ${round}`,
+      next: addressed,
       detail:
-        `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}` +
+        `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}. ` +
+        `Folders ${keys.map((key) => join(dir, key)).join(', ')}: fill the new directions; run for each: ` +
+        `${describeCommandOf(name, sketch)}; then run ${addressed}` +
         (containerText ? `. ${containerText}` : '') +
         combineTextOf(label, round, dir, json, request.widths) +
         combinedWorkOutTextOf(label, round, dir, json),
@@ -1909,11 +1913,22 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
     });
   }
 
+  const requestKeys = request
+    ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === lastRoundOf(json))
+    : [];
   for (const { id, note } of open) {
-    const direction = note.sketch?.round ? '-' : (note.sketch?.variant ?? '-');
-    const round = note.sketch?.round ?? roundOf(json, direction);
+    const noted = note.sketch?.round ? '-' : (note.sketch?.variant ?? '-');
+    const answers = request?.comments.includes(id)
+      ? requestKeys.filter((key) => noted === '-' || json.variantInfo?.[key]?.from === noted)
+      : [];
+    const direction = answers.length ? `${answers.join(', ')} (new${noted === '-' ? '' : `, from ${noted}`})` : noted;
+    const round = answers.length ? lastRoundOf(json) : (note.sketch?.round ?? roundOf(json, noted));
     const folders = (
-      direction === '-' ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round) : [direction]
+      answers.length
+        ? answers
+        : noted === '-'
+          ? directionKeysOf(dir, json).filter((key) => roundOf(json, key) === round)
+          : [noted]
     )
       .map((key) => join(dir, key))
       .join(', ');

@@ -647,14 +647,14 @@ test('open lists requests and direction or round notes on single lines and filte
   assert.ok(
     lines.some((line) =>
       line.startsWith(
-        `Note tomflix/${sketch} r1 ${directionNote} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Größere Suche\\nMehr Platz"`,
+        `Note tomflix/${sketch} r2 ${directionNote} direction d, e, f (new, from a) folder ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Größere Suche\\nMehr Platz"`,
       ),
     ),
   );
   assert.ok(
     lines.some((line) =>
       line.startsWith(
-        `Note tomflix/${sketch} r1 ${roundNote} direction - folder ${['a', 'b', 'c'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
+        `Note tomflix/${sketch} r2 ${roundNote} direction d, e, f (new) folder ${['d', 'e', 'f'].map((key) => join(designRoot, 'tomflix', 'sketches', sketch, key)).join(', ')} "Mehr Abstand"`,
       ),
     ),
   );
@@ -709,13 +709,25 @@ test('wait wakes for a new round request without repeating the preexisting note'
 
   const { status, stdout, stderr } = await closed;
   assert.equal(status, 0, stderr || stdout);
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', sketch);
+  const request = stdout.split('\n').find((line) => line.startsWith('Round request ')) ?? '';
   assert.ok(
-    stdout
-      .split('\n')
-      .includes(`Round request tomflix/${sketch} r2 directions d from a, e from a, f from a notes ${id} "Mehr Platz"`),
+    request.startsWith(
+      `Round request tomflix/${sketch} r2 directions d from a, e from a, f from a notes ${id} "Mehr Platz". `,
+    ),
     stdout,
   );
+  assert.ok(request.includes(`Folders ${['d', 'e', 'f'].map((key) => join(sketchDir, key)).join(', ')}`), request);
+  assert.ok(request.includes(`addressed --product ${product} --sketch ${sketch} --round r2`), request);
   assert.doesNotMatch(stdout, /^Note /mu);
+  const opened = succeeds(project, 'open', '--product', product);
+  const noteLine = opened.split('\n').find((line) => line.startsWith(`Note tomflix/${sketch} `)) ?? '';
+  assert.ok(
+    noteLine.startsWith(
+      `Note tomflix/${sketch} r2 ${id} direction d, e, f (new, from a) folder ${['d', 'e', 'f'].map((key) => join(sketchDir, key)).join(', ')} "Mehr Platz"`,
+    ),
+    opened,
+  );
 
   const merge = backgroundWait(t, project);
   await merge.watching;
