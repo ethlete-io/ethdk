@@ -29,7 +29,7 @@ const fixture = (context: TestContext, json: SketchJson) => {
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
-    templateErrorsOf: () => new Map<string, string[]>(),
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
     themeVars: { defined: new Set<string>(), channels: new Set<string>() },
     write: writeFileSync,
   };

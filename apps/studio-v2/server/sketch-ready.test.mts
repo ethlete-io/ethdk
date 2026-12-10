@@ -34,7 +34,7 @@ const sketchFixture = (context: TestContext) => {
     layoutOf: () => [],
     switchFailuresOf: () => [],
     typeErrorsOf: () => new Map<string, string>(),
-    templateErrorsOf: () => new Map<string, string[]>(),
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
     themeVars: noThemeVars,
     write: writeFileSync,
   };

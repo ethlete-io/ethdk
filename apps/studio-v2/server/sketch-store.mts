@@ -67,7 +67,7 @@ import {
 import { reportLateWrites } from './late-writes.mts';
 import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
-import { templateErrorsOf, typeErrorsOf, unusedImportsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
+import { templateCheckOf, typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
 import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
 import {
@@ -1053,8 +1053,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         layoutOf: (direction) => layoutOf(rootOf(product), product, sketch, direction),
         switchFailuresOf: (direction) => switchFailuresOf(rootOf(product), product, sketch, direction),
         typeErrorsOf,
-        templateErrorsOf,
-        unusedImportsOf,
+        templateCheckOf,
         themeVars: await themeVars,
         write,
       }),

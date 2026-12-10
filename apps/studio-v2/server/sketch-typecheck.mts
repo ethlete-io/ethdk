@@ -260,20 +260,19 @@ const productTemplateErrorsOf = (files: string[], productDir: string | null) => 
  * into each embedded piece's inputs included) and returns each file's template errors. The program stays warm per
  * product, so a later call re-checks only what changed.
  */
-export const templateErrorsOf = (files: string[]): Map<string, string[]> =>
-  new Map(
-    [...groupedByProduct(files)].flatMap(([productDir, group]) => [
-      ...productTemplateErrorsOf(group, productDir).errors,
-    ]),
-  );
+export const templateErrorsOf = (files: string[]): Map<string, string[]> => templateCheckOf(files).errors;
 
 /** The names Angular's unused-standalone-import check (NG8113) reports for each direction file that has any. */
-export const unusedImportsOf = (files: string[]): Map<string, string[]> =>
-  new Map(
-    [...groupedByProduct(files)].flatMap(([productDir, group]) => [
-      ...productTemplateErrorsOf(group, productDir).unusedImports,
-    ]),
-  );
+export const unusedImportsOf = (files: string[]): Map<string, string[]> => templateCheckOf(files).unusedImports;
+
+export const templateCheckOf = (files: string[]) => {
+  const checks = [...groupedByProduct(files)].map(([productDir, group]) => productTemplateErrorsOf(group, productDir));
+
+  return {
+    errors: new Map(checks.flatMap(({ errors }) => [...errors])),
+    unusedImports: new Map(checks.flatMap(({ unusedImports }) => [...unusedImports])),
+  };
+};
 
 /** Type-checks direction files with tsgo and returns the first type error of each file that has one. */
 export const typeErrorsOf = (files: string[]): Map<string, string> =>

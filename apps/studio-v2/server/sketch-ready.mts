@@ -137,8 +137,7 @@ export const markReady = (options: {
   layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
-  templateErrorsOf: (files: string[]) => Map<string, string[]>;
-  unusedImportsOf?: (files: string[]) => Map<string, string[]>;
+  templateCheckOf: (files: string[]) => { errors: Map<string, string[]>; unusedImports: Map<string, string[]> };
   themeVars: ThemeVars;
   write: OwnWrite;
 }): ReadyResult => {
@@ -196,8 +195,7 @@ export const markReady = (options: {
   }
 
   const typeErrors = options.typeErrorsOf([...entries.values()]);
-  const templateErrors = options.templateErrorsOf([...entries.values()]);
-  const unusedImports = options.unusedImportsOf?.([...entries.values()]) ?? new Map<string, string[]>();
+  const { errors: templateErrors, unusedImports } = options.templateCheckOf([...entries.values()]);
   const themeOwner = json.sdkFor
     ? { designRoot: designRootOf(json.sdkFor.project), product: json.sdkFor.product }
     : options;
