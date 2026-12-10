@@ -180,9 +180,9 @@ const playGrid = async (page, base, project, designRoot) => {
   await expect(grid.locator('[data-grid-col]'), 'one header row, one column per container width').toHaveText([
     'components/film-rail 320 px',
     'components/film-hero 960 px',
-    'components/film-teaser unbekannt',
-    `${hiddenPage} phone 390 x 844`,
-    `${hiddenPage} desktop 1440 x 900`,
+    'components/film-teaser unbekannt · gerade ausgeblendet',
+    `${hiddenPage} phone 390 x 844 · gerade ausgeblendet`,
+    `${hiddenPage} desktop 1440 x 900 · gerade ausgeblendet`,
   ]);
   for (const width of [390, 1440]) {
     const cell = grid.locator(
@@ -193,7 +193,10 @@ const playGrid = async (page, base, project, designRoot) => {
       `a page that hides the part shows the part itself at ${width} px`,
     ).toBeVisible();
     await expect(cell).toHaveAttribute('data-part-hidden', '');
-    await expect(cell).toContainText(`Auf ${hiddenPage} gerade ausgeblendet`);
+    await expect(
+      cell.locator('[data-sk-head-name]'),
+      'the column header names the page, the cell does not',
+    ).toHaveCount(0);
     await expect(cell.locator('[data-sk-frame] h1'), 'no page around the hidden part').toHaveCount(0);
     assert.equal(
       await cell.locator('[data-sk-frame]').evaluate((frame) => frame.offsetWidth),

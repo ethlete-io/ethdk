@@ -13,7 +13,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
 @Component({
   selector: 'et-direction-grid',
   template: `
-    <et-round-grid [rows]="rows()" [columns]="columns()">
+    <et-round-grid [rows]="rows()" [columns]="headerColumns()">
       <ng-template let-row etGridRowHead>
         @let direction = directionOf(row.key);
         <div class="flex flex-col gap-space-2 p-space-3">
@@ -79,11 +79,11 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
           <et-direction-cell
             [direction]="bare(direction)"
             [sketchKey]="sketchKey()"
-            [label]="'Auf ' + column.host + ' gerade ausgeblendet'"
             [picked]="picked() === row.key"
             [frameWidth]="column.width"
             [attr.data-width]="column.key"
             data-part-hidden
+            headless
             fitToStage
           />
         } @else if (column.host) {
@@ -162,6 +162,19 @@ export class DirectionGridComponent {
   private slots = signal<Record<string, Record<string, number>>>({});
 
   private hidden = signal<ReadonlySet<string>>(new Set());
+
+  protected headerColumns = computed(() => {
+    const hiddenColumns = new Set([...this.hidden()].map((key) => key.slice(key.indexOf(':') + 1)));
+
+    return this.columns().map((column) =>
+      hiddenColumns.has(column.key)
+        ? {
+            ...column,
+            label: `${column.label} · gerade ausgeblendet`,
+          }
+        : column,
+    );
+  });
 
   protected aloneWidthsOf(row: string) {
     const users = this.columns().filter(({ key }) => key !== ALONE_COLUMN.key && key !== FREE_COLUMN.key);
