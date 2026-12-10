@@ -494,6 +494,31 @@ const playReadyPairs = (kept) => async (page, base) => {
   await readySizedB(page, base);
   const pairs = page.locator('[data-change-ready] [data-user-pair]');
   await expect(pairs, `${label}: one pair per user, without a click`).toHaveCount(kept.length);
+  // Tom 10.12. (B1461): the part's own before/after leads, its users follow only as crops around the part.
+  assert.ok(
+    await page
+      .locator('[data-change-ready]')
+      .evaluate(
+        (ready) =>
+          !!ready.querySelector('et-change-cases') &&
+          !!(
+            ready.querySelector('et-change-cases').compareDocumentPosition(ready.querySelector('[data-user-pair]')) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+          ),
+      ),
+    `${label}: the part's own cases stand before its users`,
+  );
+  await expect(pairs.locator('[data-part-crop]'), `${label}: every user cell is a crop`).toHaveCount(kept.length * 2);
+  const crops = await pairs.locator('et-direction-cell').evaluateAll((cells) =>
+    cells.map((cell) => ({
+      crop: cell.querySelector('[data-part-crop]')?.getBoundingClientRect().height ?? 0,
+      page: cell.querySelector('[data-sk-frame]')?.getBoundingClientRect().height ?? 0,
+    })),
+  );
+  assert.ok(
+    crops.every(({ crop, page }) => crop > 0 && crop < page),
+    `${label}: a user cell shows the part, not the whole user ${JSON.stringify(crops)}`,
+  );
   const sizesIn = (cell) =>
     cell
       .locator(`[data-direction-root] ${badge}`)

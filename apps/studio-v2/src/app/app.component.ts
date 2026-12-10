@@ -394,13 +394,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             @let pairs = readyUserPairs();
             @if (sketch.status === 'ready' && (pairs.length || (before && after))) {
               <section class="mb-space-5 flex flex-col gap-space-5" data-change-ready>
-                @if (pairs.length) {
-                  <et-user-change-pairs
-                    [pairs]="pairs"
-                    [product]="sketch.scope?.consumer?.product ?? sketch.product"
-                    [sketchKey]="sketch.product + '/' + sketch.id"
-                  />
-                }
                 @if (before && after) {
                   <et-change-cases
                     [before]="before"
@@ -424,6 +417,13 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                       data-ready-fan
                     />
                   }
+                }
+                @if (pairs.length) {
+                  <et-user-change-pairs
+                    [pairs]="pairs"
+                    [product]="sketch.scope?.consumer?.product ?? sketch.product"
+                    [sketchKey]="sketch.product + '/' + sketch.id"
+                  />
                 }
               </section>
             }
@@ -1526,14 +1526,21 @@ export class AppComponent {
   }
 
   private userChangePairs(sketch: SketchSummary, after: DirectionSummary): UserChangePair[] {
+    const changed = sketch.change?.part ?? '';
+    const merged = this.changeBefore(sketch);
+
     return (after.users ?? []).map(({ part, host }) => {
       const user = this.parts().find((entry) => entry.product === sketch.product && entry.part === part);
 
       return {
         part,
         widths: userWidthsOf(sketch, part),
-        before: user ? partDirectionOf(user) : null,
+        before:
+          user && merged
+            ? { ...merged, host: { entry: user.entry, query: `part=${encodeURIComponent(changed)}&lang.ts` } }
+            : null,
         after: { ...after, host, description: null, cost: null },
+        crop: true,
       };
     });
   }

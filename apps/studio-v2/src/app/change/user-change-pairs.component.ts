@@ -10,6 +10,7 @@ export type UserChangePair = {
   before: DirectionSummary | null;
   after: DirectionSummary;
   ownPart?: boolean;
+  crop?: boolean;
 };
 
 type ShownSwitches = { switches: DirectionSwitches; values: SwitchValues };
@@ -18,7 +19,7 @@ const NO_PICKS: SwitchValues = {};
 
 /**
  * One row per merged user or changed part: as merged on the left, changed on the right, each at every container width
- * of that user. A changed part shares one switch row between both sides, and a width without room for both stacks.
+ * of that user, cropped to the part when `crop` is set. A changed part shares one switch row between both sides, and a width without room for both stacks.
  */
 @Component({
   selector: 'et-user-change-pairs',
@@ -111,6 +112,7 @@ const NO_PICKS: SwitchValues = {};
                       [sketchKey]="product() + ':' + pair.part"
                       [frameWidth]="width"
                       [label]="labelOf('vorher', width)"
+                      [crop]="!!pair.crop"
                       [attr.data-pair-width]="width"
                     />
                   }
@@ -123,6 +125,7 @@ const NO_PICKS: SwitchValues = {};
                     [sketchKey]="sketchKey()"
                     [frameWidth]="width"
                     [label]="labelOf(pair.after.host ? 'nachher' : 'nachher · Teil', width)"
+                    [crop]="!!pair.crop"
                     [attr.data-pair-width]="width"
                   />
                 }
