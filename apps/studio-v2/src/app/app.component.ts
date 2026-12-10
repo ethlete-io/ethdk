@@ -558,6 +558,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                         @if (before && last) {
                           <et-direction-cell
                             [direction]="before"
+                            [foundationPart]="sketch.target"
                             [sketchKey]="sketch.product + ':' + sketch.change?.part"
                             [frameWidth]="width?.width ?? null"
                             [attr.data-width]="width?.name ?? null"

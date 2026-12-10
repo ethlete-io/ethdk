@@ -125,6 +125,11 @@ const FOUNDATION_EXAMPLE_KINDS: Readonly<Partial<Record<string, FoundationExampl
   'foundations/typography': 'type',
 };
 
+const FOUNDATION_OWN_VAR_PREFIX: Readonly<Partial<Record<string, string>>> = {
+  'foundations/spacing': '--et-spacing',
+  'foundations/radius': '--et-radius-',
+};
+
 const FOUNDATION_EXAMPLE_VARS = [
   '--et-spacing',
   ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => '--et-radius-' + step),
@@ -572,11 +577,16 @@ export class DirectionCellComponent {
 
     this.scopeMutations();
     const style = getComputedStyle(board);
-    const scale = Object.fromEntries(
+    const scale: Record<string, string> = Object.fromEntries(
       FOUNDATION_EXAMPLE_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value),
     );
 
-    return { kind, scale, themes: loaded.themes };
+    const ownPrefix = FOUNDATION_OWN_VAR_PREFIX[this.foundationPart() ?? ''];
+    const ownScale = Object.fromEntries(
+      Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
+    );
+
+    return { kind, scale, ownScale, themes: loaded.themes };
   });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({

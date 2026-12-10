@@ -883,12 +883,17 @@ const checkThemeColour = async (page) => {
     items: card.querySelectorAll('li').length,
     field: !!card.querySelector('et-input'),
     measurements: [...card.querySelectorAll('[data-spacing-measure]')].map((line) => getComputedStyle(line).height),
+    radii: card.querySelectorAll('[data-radius-measure]').length,
+    background: getComputedStyle(card).backgroundColor,
+    studio: getComputedStyle(document.querySelector('main')).backgroundColor,
   }));
   expect(
     (await examples.count()) === 1 &&
       spacingExample.items === 3 &&
       spacingExample.field &&
-      spacingExample.measurements.join() === '24px,12px,12px,24px,18px',
+      spacingExample.measurements.join() === '24px,12px,12px,24px,18px' &&
+      spacingExample.radii === 0 &&
+      spacingExample.background !== spacingExample.studio,
     `a merged spacing foundation shows one measured SDK example card on the merged --et-spacing: ${JSON.stringify(spacingExample)}`,
   );
   await page.locator('nav button[aria-label="elements/header"]').click();

@@ -71,24 +71,6 @@ export const ownThemeEntryOf = (part: PartSummary) =>
           }
         </section>
       }
-      @if (board.radius.length) {
-        <section class="flex shrink-0 flex-col gap-space-2" data-board-radius>
-          <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Radius</h3>
-          <div class="flex flex-wrap gap-space-4">
-            @for (step of board.radius; track step.step) {
-              <div class="flex flex-col items-center gap-space-1">
-                <div
-                  [style.border-radius]="step.value"
-                  class="size-16 border border-et-surface-text-muted bg-et-surface-border"
-                ></div>
-                <span class="text-ui-xs text-et-surface-text-muted tabular-nums">
-                  {{ step.step }} · {{ step.px ?? step.value }}
-                </span>
-              </div>
-            }
-          </div>
-        </section>
-      }
     }
   `,
   encapsulation: ViewEncapsulation.None,

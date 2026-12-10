@@ -65,6 +65,7 @@ type ChangeCase = ChangeCaseEntry & { changed: boolean };
                 @if (mounted().has(item.key)) {
                   <et-direction-cell
                     [direction]="cellBefore()"
+                    [foundationPart]="foundationPart()"
                     [sketchKey]="sketchKey() + ':vorher'"
                     [fixedValues]="item.values"
                     [frameWidth]="item.width"

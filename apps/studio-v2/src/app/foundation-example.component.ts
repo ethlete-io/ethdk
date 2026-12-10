@@ -25,7 +25,7 @@ import {
   ɵProvideSurfaceThemes,
 } from '@ethlete/core';
 import { cssThemeName, themeCss } from '@ethlete/core/design/theme-css';
-import { DirectionThemes, loadPartThemes } from './direction-themes';
+import { DirectionThemes, loadCellThemes, loadPartThemes } from './direction-themes';
 import { scaleBoardOf, SPACING_FACTORS } from './foundation-board.mjs';
 import { clampedRadiusLabel, spacingExampleStepsOf, spacingMeasureLabel } from './foundation-example.mjs';
 import { ownThemeEntryOf } from './foundation-board.component';
@@ -36,6 +36,7 @@ export type FoundationExampleKind = 'colours' | 'scale' | 'type';
 export type FoundationDirectionExample = {
   kind: FoundationExampleKind;
   scale: Record<string, string>;
+  ownScale: Record<string, string>;
   themes: DirectionThemes | null;
 };
 
@@ -167,7 +168,7 @@ export class FoundationExampleCardComponent {
           <et-input [formField]="exampleForm.name" />
         </et-form-field>
         <ng-container *ngTemplateOutlet="measure; context: { step: 'fieldGap', caption: 'Feld–Knopf' }" />
-        <button et-button color="surface" type="button">{{ COPY.action }}</button>
+        <button et-button type="button">{{ COPY.action }}</button>
       </div>
     }
     <ng-template #measure let-step="step" let-caption="caption">
@@ -286,16 +287,23 @@ export class FoundationScaleExampleComponent {
 @Component({
   selector: 'et-foundation-example',
   template: `
-    @if (scaleExample(); as scale) {
-      <section
-        class="w-lg max-w-full bg-et-surface-background p-space-4 shadow-[0_0_0_1px_var(--et-surface-border)]"
-        data-foundation-example
-      >
-        <et-foundation-scale-example [scale]="scale" [spacingFactors]="part()?.spacingFactors" />
-      </section>
-    }
     @if (scope(); as scope) {
       <div #themeScope [style]="scale()" class="flex flex-wrap items-start gap-space-6" data-product-scope>
+        @if (scaleExample(); as ownScale) {
+          <section
+            [class]="scope.defaultSurface.className"
+            class="w-lg max-w-full font-(family-name:--et-font-family) bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+            data-foundation-example
+          >
+            <ng-container
+              *ngComponentOutlet="
+                SCALE_CARD;
+                inputs: { scale: ownScale, spacingFactors: part()?.spacingFactors };
+                injector: scope.injector
+              "
+            />
+          </section>
+        }
         @for (surface of scope.surfaces; track surface.name) {
           @for (kind of themedKinds(); track kind) {
             <section
@@ -314,7 +322,7 @@ export class FoundationScaleExampleComponent {
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [FoundationScaleExampleComponent, NgComponentOutlet],
+  imports: [NgComponentOutlet],
   host: { class: 'mb-space-4 block' },
 })
 export class FoundationExampleComponent {
@@ -328,6 +336,7 @@ export class FoundationExampleComponent {
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
 
   protected readonly CARD = FoundationExampleCardComponent;
+  protected readonly SCALE_CARD = FoundationScaleExampleComponent;
   protected scale = computed(() => this.direction()?.scale ?? this.part()?.scale ?? {});
 
   private kinds = computed(() => {
@@ -338,13 +347,13 @@ export class FoundationExampleComponent {
   });
 
   protected scaleExample = computed(() =>
-    this.kinds().includes('scale') ? (this.direction()?.scale ?? this.part()?.ownScale ?? {}) : null,
+    this.kinds().includes('scale') ? (this.direction()?.ownScale ?? this.part()?.ownScale ?? {}) : null,
   );
   protected themedKinds = computed(() => this.kinds().filter((kind) => kind !== 'scale'));
 
   private partThemes = resource({
-    params: () => (this.themedKinds().length ? this.part()?.themes : undefined),
-    loader: ({ params }) => loadPartThemes(params),
+    params: () => (this.kinds().length ? this.part()?.themes : undefined),
+    loader: ({ params }) => (this.kinds().includes('scale') ? loadCellThemes(params) : loadPartThemes(params)),
   });
 
   private hasDirection = computed(() => !!this.direction());
@@ -355,7 +364,7 @@ export class FoundationExampleComponent {
   });
 
   protected scope = computed(() => {
-    if (!this.themedKinds().length) return null;
+    if (!this.kinds().length) return null;
 
     const direction = this.hasDirection();
     const themes = this.themes();
@@ -368,12 +377,12 @@ export class FoundationExampleComponent {
     const fallbackColors = this.studioColors.filter(
       ({ type }) => type && !colorThemes.some((color) => color.type === type),
     );
-    const surfaces = (
-      direction ? [surfaceThemes.find(({ isDefault }) => isDefault) ?? surfaceThemes[0]] : surfaceThemes
-    ).map((surface) => ({
+    const surfaceOf = (surface: (typeof surfaceThemes)[number] | undefined) => ({
       name: surface?.name ?? '',
       className: surface ? `et-surface--${cssThemeName(surface.name)}` : '',
-    }));
+    });
+    const defaultSurface = surfaceOf(surfaceThemes.find(({ isDefault }) => isDefault) ?? surfaceThemes[0]);
+    const surfaces = direction ? [defaultSurface] : surfaceThemes.map(surfaceOf);
 
     return {
       css: css ? `@scope {\n${css}\n}` : '',
@@ -384,6 +393,7 @@ export class FoundationExampleComponent {
         ],
         parent: this.parentInjector,
       }),
+      defaultSurface,
       surfaces,
     };
   });
