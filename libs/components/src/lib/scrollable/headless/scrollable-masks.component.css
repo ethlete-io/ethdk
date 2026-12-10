@@ -39,7 +39,7 @@
   .et-scrollable:is(.et-scrollable--masked.et-scrollable--can-scroll, .et-scrollable--placeholder[render-masks])
     > .et-scrollable-wrapper
     > .et-scrollable-container {
-    --et-scrollable-start-fade: var(--_et-scrollable-mask-start);
+    --et-scrollable-start-fade: 0px;
     --et-scrollable-start-fade-size: var(--_et-scrollable-mask-length);
 
     mask-image:
@@ -131,6 +131,8 @@
   .et-scrollable.et-scrollable--can-scroll:not(.et-scrollable--is-at-start) {
     & > .et-scrollable-wrapper > .et-scrollable-container {
       --_et-scrollable-mask-start: var(--et-scrollable-mask-start-size, var(--_et-scrollable-mask-length));
+      /* Inherited by the whole track: animating it with the fade restyles every descendant per frame. */
+      --et-scrollable-start-fade: var(--et-scrollable-mask-start-size, var(--_et-scrollable-mask-length));
     }
 
     & > .et-scrollable-wrapper > .et-scrollable-masks .et-scrollable-mask--start {
