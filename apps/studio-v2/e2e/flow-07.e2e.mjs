@@ -54,6 +54,7 @@ const legacyCases = variants.flatMap((variant) =>
 
 const colors = 'foundations/colors';
 const rgb = '0 0 0';
+const ink = '240 240 240';
 const swatch = { color: { default: rgb }, onColor: { default: rgb } };
 const themePart = `export const surfaceThemes = ${JSON.stringify([
   {
@@ -62,9 +63,9 @@ const themePart = `export const surfaceThemes = ${JSON.stringify([
     elevation: 0,
     isDefault: true,
     background: rgb,
-    color: rgb,
-    colorMuted: rgb,
-    colorSubtle: rgb,
+    color: ink,
+    colorMuted: ink,
+    colorSubtle: ink,
     border: rgb,
     tint: rgb,
   },
@@ -73,9 +74,9 @@ const themePart = `export const surfaceThemes = ${JSON.stringify([
     type: 'dark',
     elevation: 1,
     background: '40 40 40',
-    color: rgb,
-    colorMuted: rgb,
-    colorSubtle: rgb,
+    color: ink,
+    colorMuted: ink,
+    colorSubtle: ink,
     border: rgb,
     tint: rgb,
   },
