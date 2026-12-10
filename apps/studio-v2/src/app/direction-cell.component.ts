@@ -66,6 +66,9 @@ const scrollerOf = (element: HTMLElement) => {
 };
 
 /** The px from `cell`'s content start to the end of `scroller`'s content box, whatever is scrolled. */
+/** Below this much width left beside a cell, a `fitToStage` cell keeps its size and the stage scrolls. */
+const MIN_STAGE_FIT = 320;
+
 const widthLeftIn = ({
   scroller,
   cell,
@@ -423,7 +426,8 @@ export class DirectionCellComponent {
     const height = box ? box.height + 2 * CROP_MARGIN : frame?.blockSize;
     if (!width || height === undefined) return null;
 
-    const scale = Math.min(1, (this.stageWidth() ?? width) / width);
+    const stage = this.stageWidth() ?? width;
+    const scale = this.fitToStage() && !this.fitToRow() && stage < MIN_STAGE_FIT ? 1 : Math.min(1, stage / width);
     if (!box && (!this.fits() || scale === 1)) return null;
 
     return { scale, outerWidth: width * scale, outerHeight: height * scale };
