@@ -62,6 +62,7 @@ export default class FilmPage {}
 `;
 
 const seed = (designRoot, project, { withPage = false, withHiddenPage = false } = {}) => {
+  const contentsHost = withHiddenPage;
   const merged = {};
   const write = (name, source) => {
     const dir = join(designRoot, product, name);
@@ -74,7 +75,11 @@ const seed = (designRoot, project, { withPage = false, withHiddenPage = false } 
     part,
     `import { Component } from '@angular/core';
 
-@Component({ selector: 'et-test-film-card', template: '<article><h3>Die Nacht der Sterne</h3><p>8,5</p></article>' })
+@Component({
+  selector: 'et-test-film-card',
+  template: '<article><h3>Die Nacht der Sterne</h3><p>8,5</p></article>',
+  styles: '${contentsHost ? ':host { display: contents }' : ''}',
+})
 export class FilmCard {}
 
 @Component({ selector: 'et-test-film-card-board', imports: [FilmCard], template: '<et-test-film-card />' })
@@ -204,6 +209,11 @@ const playGrid = async (page, base, project, designRoot) => {
       `a page user of unknown container width draws at ${width} px`,
     );
   }
+  for (const width of ['960px', '320px'])
+    await expect(
+      grid.locator(`[data-grid-row="a"] et-direction-cell[data-width="${width}"]`),
+      `a part whose host is display: contents is found in its ${width} user`,
+    ).not.toHaveAttribute('data-part-hidden');
   await expect(grid.locator('[data-grid-row]'), 'one row per direction').toHaveCount(3);
   for (const key of ['a', 'b', 'c'])
     for (const width of [320, 960]) {

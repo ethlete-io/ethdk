@@ -24,7 +24,7 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
       continue;
     }
 
-    const box = element.getBoundingClientRect();
+    const box = boxOf(element);
 
     if (box.width && box.height)
       boxes.push({
@@ -38,6 +38,17 @@ export const ownPartBoxesOf = ({ root, frame }: { root: HTMLElement; frame: HTML
   }
 
   return boxes;
+};
+
+const boxOf = (element: Element) => {
+  const box = element.getBoundingClientRect();
+
+  if (box.width && box.height) return box;
+
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+
+  return range.getBoundingClientRect();
 };
 
 const nextOutsideOf = (walker: TreeWalker) => {
