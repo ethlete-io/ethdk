@@ -22,7 +22,7 @@ const uniqueByName = <T extends { name: string }>(icons: T[]) => [
 const SIZES = [16, 20, 24];
 const CONSTRUCTION_PX = 96;
 const TEXT_SIZES = ['text-ui-sm', 'text-ui-md', 'text-ui-lg', 'text-ui-xl'];
-const ALIGNMENT_ICONS = ['et-check', 'et-chevron', 'et-calendar', 'et-circle-info'];
+const TEXT_ICON = 'et-calendar';
 
 const linesOf = (grid: number) => {
   const step = grid > 48 ? grid / 16 : 1;
@@ -118,17 +118,30 @@ type ShownIcon = BoardIcon & { html: SafeHtml; strokePx: number | null; lines: n
 
     <section class="flex flex-col gap-space-2" data-icon-stroke>
       <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Strichstärke</h3>
-      <p class="m-0 text-ui-xs text-et-surface-text-muted">
-        @if (board().commonStroke === null) {
-          Kein Icon hat einen Strich.
-        } @else {
-          Üblich: {{ board().commonStroke }} px bei 24 px
-        }
-      </p>
-      @for (icon of outliers(); track icon.name) {
-        <p class="m-0 text-ui-xs text-et-surface-text" data-icon-stroke-outlier>
-          {{ icon.name }}: {{ icon.strokePx }} px
+      @if (commonIcon(); as common) {
+        <p class="m-0 text-ui-xs text-et-surface-text-muted">
+          Jeder Strich viermal so dick wie bei 24 px. Oben der übliche, darunter jede Abweichung.
         </p>
+        <div class="grid grid-cols-[max-content_10rem_max-content] items-center gap-x-space-4 gap-y-space-3">
+          <span [innerHTML]="common.html" class="flex size-12 text-et-surface-text-muted"></span>
+          <span [style.height.px]="(common.strokePx ?? 0) * 4" class="block bg-et-surface-text-muted"></span>
+          <span class="text-ui-xs text-et-surface-text-muted tabular-nums">üblich · {{ common.strokePx }} px</span>
+          @for (icon of outliers(); track icon.name) {
+            <span [innerHTML]="icon.html" class="flex size-12 text-et-surface-text"></span>
+            <span class="relative block">
+              <span
+                [style.height.px]="(common.strokePx ?? 0) * 4"
+                class="absolute inset-x-0 top-1/2 block -translate-y-1/2 bg-et-surface-text-muted"
+              ></span>
+              <span [style.height.px]="(icon.strokePx ?? 0) * 4" class="relative block w-1/2 bg-et-surface-text"></span>
+            </span>
+            <span class="text-ui-xs text-et-surface-text-muted tabular-nums" data-icon-stroke-outlier>
+              <span class="font-code">{{ icon.name }}</span> · {{ icon.strokePx }} px
+            </span>
+          }
+        </div>
+      } @else {
+        <p class="m-0 text-ui-xs text-et-surface-text-muted">Kein Icon hat einen Strich.</p>
       }
       @if (board().filled.length) {
         <p class="m-0 max-w-120 text-ui-xs text-et-surface-text-muted" data-icon-filled>
@@ -139,16 +152,25 @@ type ShownIcon = BoardIcon & { html: SafeHtml; strokePx: number | null; lines: n
 
     <section class="flex flex-col gap-space-2" data-icon-text>
       <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Ausrichtung zum Text</h3>
-      @for (size of TEXT_SIZES; track size) {
-        <div [class]="size" class="flex items-center gap-space-3 text-et-surface-text">
-          @for (icon of alignmentIcons(); track icon.name) {
-            <span class="inline-flex items-center gap-space-1">
-              <span [innerHTML]="icon.html" class="flex size-[1em] outline outline-et-surface-border"></span>
-              <span class="outline outline-et-surface-border [text-box:trim-both_cap_alphabetic]">Text</span>
+      <p class="m-0 text-ui-xs text-et-surface-text-muted">
+        Linien: Versalhöhe und Grundlinie, gestrichelt die Icon-Box.
+      </p>
+      @if (textIcon(); as icon) {
+        @for (size of TEXT_SIZES; track size) {
+          <div [class]="size" class="flex items-center gap-space-4 py-space-1 text-et-surface-text [zoom:2.5]">
+            <span class="isolate inline-flex items-center gap-[0.4em]">
+              <span
+                [innerHTML]="icon.html"
+                class="flex size-[1em] outline-1 outline-offset-0 outline-et-surface-text-muted outline-dashed"
+              ></span>
+              <span
+                class="relative [text-box:trim-both_cap_alphabetic] before:absolute before:-right-[0.4em] before:-left-[1.8em] before:inset-y-0 before:-z-10 before:border-y before:border-et-surface-text-muted before:opacity-60"
+                >Termin buchen</span
+              >
             </span>
-          }
-          <span class="text-ui-xs text-et-surface-text-muted">{{ size }}</span>
-        </div>
+            <span class="text-ui-xs text-et-surface-text-muted [zoom:0.4]">{{ size }}</span>
+          </div>
+        }
       }
     </section>
   `,
@@ -184,7 +206,13 @@ export class IconBoardComponent {
     return this.icons().filter(({ name }) => names.has(name));
   });
 
-  protected alignmentIcons = computed(() => this.icons().filter(({ name }) => ALIGNMENT_ICONS.includes(name)));
+  protected textIcon = computed(() => this.icons().find(({ name }) => name === TEXT_ICON) ?? this.icons()[0] ?? null);
+
+  protected commonIcon = computed(() => {
+    const common = this.board().commonStroke;
+
+    return common === null ? null : (this.icons().find(({ strokePx }) => strokePx === common) ?? null);
+  });
 
   protected unmatchedFiles = computed(() =>
     this.board()
