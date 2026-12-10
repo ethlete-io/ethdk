@@ -92,6 +92,19 @@ test('a sub-sketch with no mode yet merges its one drawn direction a', (t) => {
   assert.equal(mergedDirectionOf(dir, json), 'a');
 });
 
+test('a change with no mode yet merges its one drawn direction a', (t) => {
+  const json: SketchJson = {
+    target: 'foundations/icons',
+    change: { part: 'foundations/icons', notes: [] },
+    status: 'ready',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  };
+  const dir = sketchWith(t, json, { a: 'drawn' });
+
+  assert.equal(mergedDirectionOf(dir, json), 'a');
+});
+
 test('a worked-out change round with several new directions goes back to a pick and merges nothing before it', (t) => {
   const designRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merged-round-')));
   t.after(() => rmSync(designRoot, { recursive: true, force: true }));

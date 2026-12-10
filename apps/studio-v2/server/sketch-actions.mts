@@ -506,7 +506,7 @@ export const isDrawn = (sketchDir: string, key: string) => {
  */
 export const mergedDirectionOf = (sketchDir: string, json: SketchJson) => {
   if (json.direction?.variant) return json.direction.variant;
-  const worksOut = json.mode === 'work-out' || (!!json.parent && !json.mode);
+  const worksOut = json.mode === 'work-out' || (!json.mode && (!!json.parent || json.status === 'ready'));
   if (!(json.change || json.parent) || !worksOut) return undefined;
 
   const last = lastRoundOf(json);
