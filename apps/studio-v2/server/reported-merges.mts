@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { configDirOf } from './sdk-checkouts.mts';
 
@@ -66,3 +67,43 @@ export const recordReportedWork = (
   current: ReadonlySet<string>,
   file = reportedWorkFileOf(),
 ) => recordReportedMerges(designRoot, told, current, file);
+
+const busyDirOf = (env: Record<string, string | undefined>) => join(configDirOf(env), 'agent-busy');
+const busyPrefixOf = (designRoot: string) => `${createHash('sha1').update(designRoot).digest('hex').slice(0, 16)}-`;
+
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/**
+ * Marks an agent command as writing to `designRoot` until the returned function runs. `wait` holds its check meanwhile,
+ * so it never sees the command's own work before the command recorded it as told.
+ */
+export const markAgentBusy = (designRoot: string, env: Record<string, string | undefined> = process.env) => {
+  const dir = busyDirOf(env);
+  const file = join(dir, `${busyPrefixOf(designRoot)}${process.pid}`);
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, '');
+
+  return () => rmSync(file, { force: true });
+};
+
+/** Whether a running agent command marked `designRoot` busy with {@link markAgentBusy}. */
+export const isAgentBusy = (designRoot: string, env: Record<string, string | undefined> = process.env) => {
+  const prefix = busyPrefixOf(designRoot);
+  let names: string[];
+
+  try {
+    names = readdirSync(busyDirOf(env));
+  } catch {
+    return false;
+  }
+
+  return names.some((name) => name.startsWith(prefix) && isAlive(Number(name.slice(prefix.length))));
+};

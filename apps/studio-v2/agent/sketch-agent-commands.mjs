@@ -58,6 +58,8 @@ import {
 } from '../server/element-copies.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import {
+  isAgentBusy,
+  markAgentBusy,
   recordReportedMerges,
   recordReportedWork,
   reportedMergesOf,
@@ -156,6 +158,8 @@ const UNREADY = 'unready ';
 
 /** @param {Map<string, WorkEntry>} work */
 const reportedWorkOf = (work) => [...work].filter(([key]) => !key.startsWith(UNREADY)).map(([, entry]) => entry);
+
+const BUSY_RECHECK_MS = 100;
 
 const OWN_WORK_COMMANDS = new Set([
   'create',
@@ -2262,6 +2266,10 @@ async function waitForWork(options) {
         checkAgain = true;
         return;
       }
+      if (isAgentBusy(options.designRoot)) {
+        setTimeout(check, BUSY_RECHECK_MS);
+        return;
+      }
       checking = true;
       workAndMerges()
         .then(
@@ -3105,6 +3113,8 @@ async function main(argv) {
   }
 
   const before = OWN_WORK_COMMANDS.has(command) ? new Set((await openWork(options)).keys()) : null;
+  const idle = before ? markAgentBusy(options.designRoot) : undefined;
+  if (idle) process.once('exit', idle);
   switch (command) {
     case 'create':
       await createSketch(/** @type {CreateOptions} */ (options));
@@ -3216,6 +3226,7 @@ async function main(argv) {
       options,
       [...after.keys()].filter((key) => !before.has(key) && !key.startsWith('note ')),
     );
+    idle?.();
   }
 }
 
