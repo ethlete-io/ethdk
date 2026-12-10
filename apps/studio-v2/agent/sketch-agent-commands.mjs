@@ -349,6 +349,7 @@ The project defaults to the current directory. A product is a folder under
          (for a page, pass --brief: what the user wants the page for, in their words; a page whose layout is
          given, such as legal text, an imprint or a list, needs one direction: --directions a)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
+  create --new-product --product <p> ...   (starts product <p> in a project that has other products)
   lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
   open [--product <p>] [--verbose]
   wait [--product <p>] [--timeout <seconds>] [--once] [--verbose]
@@ -449,7 +450,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 
 /** @type {Record<string, string[]>} */
 const commandOptions = {
-  create: ['product', 'layer', 'name', 'directions', 'parent', 'brief'],
+  create: ['product', 'layer', 'name', 'directions', 'parent', 'brief', 'new-product'],
   lookup: ['product'],
   open: ['product', 'verbose'],
   wait: ['product', 'timeout', 'once', 'verbose'],
@@ -3186,7 +3187,10 @@ async function main(argv) {
         name,
         {
           type:
-            name === 'once' || name === 'verbose' || (command === 'round' && name === 'directions')
+            name === 'once' ||
+            name === 'verbose' ||
+            name === 'new-product' ||
+            (command === 'round' && name === 'directions')
               ? 'boolean'
               : 'string',
         },
@@ -3236,9 +3240,13 @@ async function main(argv) {
     const configFile = join(options.designRoot, 'config.json');
     const products = productsOf(options.designRoot);
     if (!products.includes(flags.product)) {
-      if (command !== 'create')
+      const start = products.length
+        ? `create --new-product --product ${flags.product}`
+        : `create --product ${flags.product}`;
+      if (command !== 'create' || (products.length && !flags['new-product']))
         throw new Error(
-          `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. Start a new one with create --product ${flags.product}.`,
+          `No product ${flags.product} in ${options.designRoot}. Products: ${products.join(', ') || 'none'}. ` +
+            `Use one of them, or start a new one only if the user asked for it: ${start}.`,
         );
       createProduct(options.designRoot, flags.product, configFile);
     }

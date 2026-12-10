@@ -581,16 +581,32 @@ test('create starts the first sketch of a product that config.json names but tha
   assert.ok(existsSync(join(sketchDirOf(designRoot, 'notes', 'foundations-typography'), 'sketch.json')));
 });
 
-test('create makes an unknown product itself, other commands name create for it', (t) => {
+test('create refuses an unknown product beside others, --new-product starts it, other commands name it', (t) => {
   const { project, designRoot } = copyProject(t);
   const configFile = join(designRoot, 'config.json');
   writeFileSync(configFile, JSON.stringify({ products: { blog: { base: '@acme/ui' } } }));
 
   const wait = run(project, 'wait', '--once', '--product', 'atelier');
   assert.equal(wait.status, 1);
-  assert.match(wait.stderr, /create --product atelier/u);
+  assert.match(wait.stderr, /create --new-product --product atelier/u);
 
-  const output = succeeds(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'typography');
+  const typo = run(project, 'create', '--product', 'atelier', '--layer', 'foundations', '--name', 'typography');
+  assert.equal(typo.status, 1);
+  assert.match(typo.stderr, /Products: farn, praxis, tomflix, blog\. Use one of them/u);
+  assert.ok(!existsSync(join(designRoot, 'atelier')));
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(configFile, 'utf8')).products), ['blog']);
+
+  const output = succeeds(
+    project,
+    'create',
+    '--new-product',
+    '--product',
+    'atelier',
+    '--layer',
+    'foundations',
+    '--name',
+    'typography',
+  );
   assert.match(output, /Created product atelier/u);
   assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.atelier, { base: '@acme/ui' });
   assert.ok(existsSync(join(sketchDirOf(designRoot, 'atelier', 'foundations-typography'), 'sketch.json')));
@@ -600,7 +616,7 @@ test('create makes an unknown product itself, other commands name create for it'
   );
 
   writeFileSync(configFile, JSON.stringify({ products: {} }));
-  succeeds(project, 'create', '--product', 'shop', '--layer', 'foundations', '--name', 'typography');
+  succeeds(project, 'create', '--new-product', '--product', 'shop', '--layer', 'foundations', '--name', 'typography');
   assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.shop, { base: '@ethlete/components' });
 });
 
