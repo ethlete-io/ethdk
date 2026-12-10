@@ -249,6 +249,7 @@ export const markReady = (options: {
       ? {
           isPage: layer === 'pages',
           known: new Set([ownName, ...blockNames, ...parts.map(({ part }) => part.split('/')[1] ?? part)]),
+          createSub: `create --product ${options.product} --parent ${options.sketch} --layer components`,
         }
       : null;
   const findings = [

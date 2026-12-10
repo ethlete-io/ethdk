@@ -12,7 +12,7 @@ import {
   sharedStylesInSource,
   type tokenProblemsInCss,
 } from './source-css.mts';
-import { subSketchCandidatesOf } from './sub-sketch-candidates.mts';
+import { ownSectionsOf, subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
 export type DirectionFacts = {
   key: string;
@@ -34,7 +34,7 @@ export type PassFacts = {
   productHasSpacing: boolean;
   piece: string | null;
   part?: string;
-  subSketch: { isPage: boolean; known: ReadonlySet<string> } | null;
+  subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
   verbose?: boolean;
 };
 
@@ -70,10 +70,39 @@ const subSketchHintsOf = (directions: readonly DirectionFacts[], { subSketch }: 
       candidates.set(name, keys);
     }
   }
-  if (!candidates.size) return [];
-
   const classes = [...candidates].map(([name, keys]) => `.${name} (${keys.join(', ')})`);
-  return [{ message: `Kandidaten für Unterskizzen: ${classes.join(', ')}`, severity: 'hint' }];
+  const repeats: ReadyFinding[] = candidates.size
+    ? [{ message: `Kandidaten für Unterskizzen: ${classes.join(', ')}`, severity: 'hint' }]
+    : [];
+
+  return [...repeats, ...ownSectionHintsOf(directions, subSketch, candidates)];
+};
+
+const ownSectionHintsOf = (
+  directions: readonly DirectionFacts[],
+  subSketch: NonNullable<PassFacts['subSketch']>,
+  repeats: ReadonlyMap<string, string[]>,
+): ReadyFinding[] => {
+  if (!subSketch.isPage) return [];
+
+  const sections = new Map<string, { keys: string[]; content: string[] }>();
+  for (const { key, source } of directions) {
+    for (const { name, content } of ownSectionsOf(source, subSketch.known)) {
+      if (repeats.has(name)) continue;
+      const entry = sections.get(name) ?? { keys: [], content };
+      if (!entry.keys.includes(key)) entry.keys.push(key);
+      sections.set(name, entry);
+    }
+  }
+  if (!sections.size) return [];
+
+  return [...sections].map(([name, { keys, content }]) => ({
+    message:
+      `Eigenes Markup der Seite außerhalb ihrer Teile: .${name} (${keys.join(', ')}` +
+      `${content.length ? `: ${content.join(', ')}` : ''}) - Kandidat für ein eigenes Teil: ${subSketch.createSub} --name ${name}; ` +
+      'passende Teile gehören dort als Unterteile hinein.',
+    severity: 'hint' as const,
+  }));
 };
 
 export const READY_CHECKS: readonly ReadyCheck[] = [

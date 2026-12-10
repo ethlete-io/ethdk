@@ -1,4 +1,11 @@
-import { parseTemplate, TmplAstElement, TmplAstForLoopBlock, type TmplAstNode } from '@angular/compiler';
+import {
+  parseTemplate,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstForLoopBlock,
+  type TmplAstNode,
+  TmplAstText,
+} from '@angular/compiler';
 import { templatesOf } from './source-css.mts';
 
 type SubSketchCandidate = { count: number; inLoop: boolean; roots: Set<TmplAstNode | undefined> };
@@ -69,4 +76,55 @@ export const subSketchCandidatesOf = (
       ([, { count, inLoop, roots }]) => (inLoop || count >= 2) && (isPage || roots.has(undefined) || roots.size > 1),
     )
     .map(([name]) => name);
+};
+
+const INTERACTIVE = new Set(['a', 'button', 'input', 'select', 'textarea']);
+const HEADING = /^h[1-6]$/u;
+
+const isPartTag = (node: TmplAstNode) => node instanceof TmplAstElement && node.name.includes('-');
+
+const subtreeOf = (node: TmplAstNode): TmplAstNode[] => [node, ...nestedOf(node).flatMap(subtreeOf)];
+
+const textOf = (node: TmplAstNode): string =>
+  subtreeOf(node)
+    .map((inner) => (inner instanceof TmplAstText ? inner.value : inner instanceof TmplAstBoundText ? '{{…}}' : ''))
+    .join(' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+
+const contentOf = (block: TmplAstElement): string[] => {
+  const inner = subtreeOf(block).filter((node): node is TmplAstElement => node instanceof TmplAstElement);
+  const headings = inner.filter(({ name }) => HEADING.test(name)).map((node) => `${node.name} „${textOf(node)}“`);
+  const controls = inner.filter(({ name }) => INTERACTIVE.has(name)).map((node) => `${node.name} „${textOf(node)}“`);
+
+  return [...headings, ...controls];
+};
+
+/**
+ * Plain HTML blocks of a page template that already uses parts, holding own text or a control but no part: each
+ * outermost one with its headings and controls, by its first class or tag.
+ */
+export const ownSectionsOf = (source: string, known: ReadonlySet<string>): { name: string; content: string[] }[] => {
+  const sections: { name: string; content: string[] }[] = [];
+
+  for (const template of templatesOf(source)) {
+    const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
+    if (errors?.length || !nodes.flatMap(subtreeOf).some(isPartTag)) continue;
+
+    const visit = (node: TmplAstNode) => {
+      if (node instanceof TmplAstForLoopBlock) return;
+      const tree = subtreeOf(node);
+      if (isPlainBlock(node) && !tree.some(isPartTag)) {
+        const name = classOf(node) ?? node.name;
+        const content = contentOf(node);
+        if (!known.has(name) && (content.length || textOf(node))) sections.push({ name, content });
+
+        return;
+      }
+      for (const child of nestedOf(node)) visit(child);
+    };
+    for (const node of nodes) visit(node);
+  }
+
+  return sections;
 };

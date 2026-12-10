@@ -193,7 +193,7 @@ test('one candidate hint groups directions and skips classes confined to a non-p
     pieceOf('Second', blockOf('shared')),
     `@Component({ template: \`@for (x of xs; track x) { ${blockOf('loop')} }\` }) export class Third {}`,
   ].join('\n');
-  const messagesOf = (subSketch: { isPage: boolean; known: ReadonlySet<string> } | null) =>
+  const messagesOf = (subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null) =>
     runReadyChecks([directionOf('a', { source: source + pieces }), directionOf('b', { source })], {
       mergedParts: [],
       productHasSpacing: true,
@@ -202,13 +202,69 @@ test('one candidate hint groups directions and skips classes confined to a non-p
       subSketch,
     }).map(({ message, severity }) => `${severity}: ${message}`);
 
-  assert.deepEqual(messagesOf({ isPage: true, known: new Set(['stat']) }), [
-    'hint: Kandidaten für Unterskizzen: .film-tile (a, b), .own (a), .shared (a), .loop (a)',
-  ]);
-  assert.deepEqual(messagesOf({ isPage: false, known: new Set() }), [
-    'hint: Kandidaten für Unterskizzen: .film-tile (a, b), .stat (a, b), .shared (a)',
-  ]);
+  assert.deepEqual(
+    messagesOf({
+      isPage: true,
+      known: new Set(['stat']),
+      createSub: 'create --product tomflix --parent pages-start --layer components',
+    }),
+    [
+      'hint: Kandidaten für Unterskizzen: .film-tile (a, b), .own (a), .shared (a), .loop (a)',
+      'hint: Eigenes Markup der Seite außerhalb ihrer Teile: .top (a, b: h1 „Start“) - Kandidat für ein eigenes Teil: ' +
+        'create --product tomflix --parent pages-start --layer components --name top; passende Teile gehören dort als ' +
+        'Unterteile hinein.',
+    ],
+  );
+  assert.deepEqual(
+    messagesOf({
+      isPage: false,
+      known: new Set(),
+      createSub: 'create --product tomflix --parent pages-start --layer components',
+    }),
+    ['hint: Kandidaten für Unterskizzen: .film-tile (a, b), .stat (a, b), .shared (a)'],
+  );
   assert.deepEqual(messagesOf(null), []);
+});
+
+test('a split page names its own section with headline and phone link as a part candidate', () => {
+  const source = [
+    '@Component({',
+    "  selector: 'et-kontakt',",
+    '  template: `',
+    '    <et-site-header active="kontakt" />',
+    '    <main>',
+    '      <header class="intro wrap">',
+    '        <span class="eyebrow">Kontakt</span>',
+    '        <h1>Ein Anruf genügt.</h1>',
+    '        <a class="big-phone" href="tel:+49">0177 1727220</a>',
+    '        <p class="lead">Lieber schreiben?</p>',
+    '      </header>',
+    '      <et-contact-channels />',
+    '    </main>',
+    '  `,',
+    '})',
+    'export default class Kontakt {}',
+  ].join('\n');
+  const messagesOf = (isPage: boolean, page = source) =>
+    runReadyChecks([directionOf('a', { source: page })], {
+      mergedParts: [],
+      productHasSpacing: true,
+      productHasTheme: true,
+      piece: null,
+      subSketch: {
+        isPage,
+        known: new Set(['kontakt']),
+        createSub: 'create --product saitenatelier --parent pages-kontakt --layer components',
+      },
+    }).map(({ message }) => message);
+
+  assert.deepEqual(messagesOf(true), [
+    'Eigenes Markup der Seite außerhalb ihrer Teile: .intro (a: h1 „Ein Anruf genügt.“, a „0177 1727220“) - ' +
+      'Kandidat für ein eigenes Teil: create --product saitenatelier --parent pages-kontakt --layer components ' +
+      '--name intro; passende Teile gehören dort als Unterteile hinein.',
+  ]);
+  assert.deepEqual(messagesOf(false), []);
+  assert.deepEqual(messagesOf(true, source.replace(/<et-[^>]+\/>/gu, '')), [], 'a page with no part yet is not split');
 });
 
 test('a repeated piece already drawn in a merged part names the create command with one direction', () => {
