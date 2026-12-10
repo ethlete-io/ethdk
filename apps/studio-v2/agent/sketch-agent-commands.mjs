@@ -363,12 +363,12 @@ const commandOptions = {
 /** @param {string} value */
 const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
 
+class UsageError extends Error {}
+
 /**
  * @param {string} option
  * @param {string | undefined} value
  */
-class UsageError extends Error {}
-
 function requireName(option, value) {
   if (!value || !isFolderName(value)) throw new UsageError(`--${option} needs a folder name or ID.`);
 }
@@ -2743,15 +2743,23 @@ function productsOf(designRoot) {
   return [...new Set([...subdirectories(designRoot), ...configured])];
 }
 
-/** @param {string} designRoot */
+/**
+ * @param {string} designRoot
+ * @returns {string}
+ */
 function onlyProductOf(designRoot) {
   const products = productsOf(designRoot);
-  if (products.length === 1) return products[0];
+  const [only] = products;
+  if (only && products.length === 1) return only;
   throw new Error(
     `lookup needs --product: ${designRoot} has ${products.length ? `the products ${products.join(', ')}` : 'no product'}.`,
   );
 }
 
+/**
+ * @param {string} product
+ * @param {string} sketch
+ */
 function finishTextOf(product, sketch) {
   return `Finish with ${readyCommandOf(product, sketch)} (Studio waits on it).`;
 }
