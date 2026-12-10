@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.129
+
+### Patch Changes
+
+- `et-form-field` is its own stacking context, so the clear button and the select arrow no longer paint over a sticky
+  header or another `z-index: 1` element earlier in the page.
+
 ## 1.0.0-next.128
 
 ### Patch Changes
