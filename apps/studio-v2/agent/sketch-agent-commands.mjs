@@ -116,7 +116,7 @@ import { checkedPartsOf, mergedChangeTextOf } from '../server/sketch-checking.mt
 import { markReady, readyKeysOf } from '../server/sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../server/sketch-typecheck.mts';
 import { startTemplateCheckOf } from '../server/template-check-worker.mts';
-import { cellPicturesOf, rebuildVerdictsOf } from '../server/cell-picture.mts';
+import { cellPicturesOf, rebuildVerdictsOf, unchangedUsersOf } from '../server/cell-picture.mts';
 import { mergedContrastOf } from '../server/merged-contrast.mts';
 import { colourPlaceholderGuidance, colourPlaceholdersOf } from '../server/colour-placeholders.mts';
 import { cssOf } from '../server/source-css.mts';
@@ -3212,6 +3212,22 @@ function recordBlocks(sketchDir, product, sketch, blocks) {
   writeJson(file, { ...json, blocks: names });
 }
 
+/**
+ * @param {string} sketchFile
+ * @param {string} studioDesignRoot
+ * @param {string} product
+ * @param {string} sketch
+ */
+async function recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketch) {
+  const json = /** @type {SketchJson} */ (readJson(sketchFile));
+  delete json.unchangedUsers;
+  writeJson(sketchFile, json);
+  const unchanged = await unchangedUsersOf(studioDesignRoot, product, sketch);
+  if (!unchanged?.length) return;
+  writeJson(sketchFile, { .../** @type {SketchJson} */ (readJson(sketchFile)), unchangedUsers: unchanged });
+  console.log(`Studio folds ${unchanged.length} users that look the same before and after: ${unchanged.join(', ')}.`);
+}
+
 /** @param {ReadyOptions} options */
 async function markSketchReady({ designRoot, project, product, sketch, blocks, verbose }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
@@ -3266,6 +3282,13 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
   if (!result.ok) throw new Error(result.reason);
 
   console.log(`Marked ${product}/${sketch} ready.`);
+  if (json?.change?.part)
+    await recordUnchangedUsers(
+      sketchFile,
+      json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot,
+      product,
+      sketch,
+    );
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
   const hasSheets = await printSheets(sheets);
   if (hasSheets)

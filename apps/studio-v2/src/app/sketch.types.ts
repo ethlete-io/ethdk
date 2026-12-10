@@ -55,6 +55,7 @@ export type SketchSummary = {
   widths: { name: string; width: number; height: number }[];
   /** The product's widths, also for a sketch that is no page. */
   productWidths: number[];
+  unchangedUsers: string[];
   /** The width of the container each user of the changed part gives it, null when unmeasured. */
   containers: { user: string; width: number | null }[];
   picked: string | null;

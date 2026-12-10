@@ -439,3 +439,65 @@ export const rebuildVerdictsOf = async (
 
   return verdicts;
 };
+
+const cropPixelsOf = async (page: Page, cell: Locator): Promise<Pixels | null> => {
+  const crop = cell.locator('[data-part-crop]');
+  const shown = await crop.waitFor({ timeout: 30000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!shown) return null;
+  await crop.scrollIntoViewIfNeeded();
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+
+  return pixelsOfPng(await crop.screenshot({ animations: 'disabled', caret: 'hide', timeout: 15000 }));
+};
+
+/**
+ * The merged users of the ready change sketch whose crops look the same before and after at every width, by the rebuild
+ * pair rule `samePixels`; null when Studio does not run or cannot show the sketch.
+ */
+export const unchangedUsersOf = async (
+  studioDesignRoot: string,
+  product: string,
+  sketch: string,
+): Promise<string[] | null> => {
+  const running = runningStudioOf(studioDesignRoot);
+  if (!running) return null;
+
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch();
+  const unchanged: string[] = [];
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
+    await page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`);
+    const pairs = page.locator('[data-user-pair]');
+    await pairs.first().waitFor({ timeout: 60000 });
+    await page.evaluate('document.fonts.ready');
+
+    for (const pair of await pairs.all()) {
+      const part = await pair.getAttribute('data-user-pair');
+      const before = await pair.locator('[data-pair-before] et-direction-cell').all();
+      const after = await pair.locator('[data-pair-after] et-direction-cell').all();
+      if (!part || !before.length || before.length !== after.length) continue;
+
+      let same = true;
+      for (const [index, cell] of before.entries()) {
+        const left = await cropPixelsOf(page, cell);
+        const right = left && (await cropPixelsOf(page, after[index] as Locator));
+        if (!left || !right || !samePixels(left, right)) {
+          same = false;
+          break;
+        }
+      }
+      if (same) unchanged.push(part);
+    }
+  } catch {
+    return null;
+  } finally {
+    await browser.close();
+  }
+
+  return unchanged;
+};

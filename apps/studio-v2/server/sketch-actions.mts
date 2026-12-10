@@ -47,6 +47,7 @@ export type SketchJson = {
   /** The direction picked per product width of a page, keyed by width name; a whole pick in `direction` clears it. */
   widthPicks?: Record<string, string>;
   blocks?: string[];
+  unchangedUsers?: string[];
   /** `widths`: the picks per width the round's one direction combines. */
   roundRequest?: { requestedAt: string; comments: string[]; widths?: Record<string, string>; by?: 'agent' };
   parent?: { sketch: string; direction: string };

@@ -1,4 +1,4 @@
-import { Component, input, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { DirectionSwitches, SwitchValues } from '../direction-switches';
@@ -24,8 +24,13 @@ const NO_PICKS: SwitchValues = {};
 @Component({
   selector: 'et-user-change-pairs',
   template: `
+    @if (unchanged().length) {
+      <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" data-unchanged-users>
+        unverändert: {{ unchanged().join(', ') }}
+      </p>
+    }
     <div class="flex flex-col items-start gap-space-4">
-      @for (pair of pairs(); track pair.part) {
+      @for (pair of shownPairs(); track pair.part) {
         @if (pair.ownPart) {
           <div [attr.data-user-pair]="pair.part" class="flex max-w-[100cqw] flex-col items-start gap-space-3">
             <h3 class="m-0 text-ui-sm text-et-surface-text">{{ pair.part }}</h3>
@@ -143,9 +148,17 @@ export class UserChangePairsComponent {
   public pairs = input.required<UserChangePair[]>();
   public product = input.required<string>();
   public sketchKey = input.required<string>();
+  /** Users whose crops look the same before and after; they show in one line instead of as pairs. */
+  public unchanged = input<string[]>([]);
 
   private shown = signal<Record<string, { before?: ShownSwitches; after?: ShownSwitches }>>({});
   private picks = signal<Record<string, SwitchValues>>({});
+
+  protected shownPairs = computed(() => {
+    const unchanged = new Set(this.unchanged());
+
+    return this.pairs().filter((pair) => pair.ownPart || !unchanged.has(pair.part));
+  });
 
   protected widthsOf(pair: UserChangePair) {
     return pair.widths?.length ? pair.widths : [null];
