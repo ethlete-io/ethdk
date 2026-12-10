@@ -122,6 +122,27 @@ const appKept = async (page, what) => {
   expect(await page.evaluate(() => window.__studioMarker === 1), `the app does not reload on ${what}`);
 };
 
+const expectOtherEditsKeepCells = async (page, view) => {
+  const cells = page.locator('main *');
+  const shown = await cells.count();
+  await cells.evaluateAll((nodes) => nodes.forEach((node) => (node.__kept = true)));
+  const sketch = 'components-unrelated';
+  const created = agent('create', '--product', 'tomflix', '--layer', 'components', '--name', 'unrelated');
+  expect(created.status === 0, `${view}: the agent creates an unrelated sketch ${created.stderr}`);
+  const direction = join(sketchDir({ product: 'tomflix', sketch }), 'a', 'direction.component.ts');
+  writeFileSync(direction, readFileSync(direction, 'utf8').replace('</', ' unrelated</'));
+  await page.waitForTimeout(2500);
+  const fresh = await cells.evaluateAll((nodes) =>
+    nodes.filter((node) => !node.__kept).map((node) => `${node.tagName.toLowerCase()}.${node.className}`),
+  );
+  expect(
+    shown > 0 && fresh.length === 0,
+    `${view}: an edit of another sketch keeps the ${shown} elements it shows, rebuilt: ${fresh.slice(0, 8).join(' ')}`,
+  );
+  rmSync(sketchDir({ product: 'tomflix', sketch }), { recursive: true, force: true });
+  await page.waitForTimeout(1500);
+};
+
 const drawingsOf = (page) => page.locator('et-direction-cell [data-direction-root] > :not(style)');
 
 const markDrawings = (page) =>
@@ -1134,6 +1155,11 @@ export default class BadgeComponent {
     uncropped.length === 0,
     `a page user is never shown before its crop: ${JSON.stringify(uncropped.slice(0, 3))}`,
   );
+  await expectOtherEditsKeepCells(page, 'a merged component view');
+  await page.locator('nav button[data-product="tomflix"][aria-label="pages/start · gemergt"]').click();
+  await page.locator('[data-merged]').waitFor();
+  await page.waitForTimeout(1500);
+  await expectOtherEditsKeepCells(page, 'a merged page view');
 
   await page.locator('nav button[aria-label="components/badge · gemergt"]').click();
   const badgeCases = page.locator('[data-part-matrix] [data-part-case]');

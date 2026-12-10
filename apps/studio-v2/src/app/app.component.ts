@@ -124,6 +124,7 @@ const nestedOf = (sketches: SketchSummary[], parts: PartSummary[]): TreeEntry[] 
 };
 
 const partKeyOf = (part: Pick<PartSummary, 'product' | 'part'>) => part.product + ':' + part.part;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const isPage = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('pages/');
 const isElement = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('elements/');
 const isFoundation = (part: Pick<PartSummary, 'part'>) => part.part.startsWith('foundations/');
@@ -934,7 +935,9 @@ export class AppComponent {
     return after && this.changeBefore(sketch) ? this.userChangePairs(sketch, after) : [];
   });
 
-  protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.shownKey()) ?? null);
+  protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.shownKey()) ?? null, {
+    equal: sameJson,
+  });
 
   protected assetsProduct = computed(() => {
     const key = this.selectedKey();
@@ -971,7 +974,7 @@ export class AppComponent {
     return `/api/part-cases?${query}`;
   });
 
-  private partCases = httpResource<PartCasesReply | null>(() => this.partCasesUrl());
+  private partCases = httpResource<PartCasesReply | null>(() => this.partCasesUrl(), { equal: sameJson });
 
   private selectedPartCases = computed(() => {
     const part = this.selectedPart();
@@ -995,7 +998,7 @@ export class AppComponent {
 
   protected partNotes = computed(() => {
     const part = this.selectedPart();
-    if (!part || !this.designParts().includes(part)) return null;
+    if (!part || !this.designParts().some((row) => partKeyOf(row) === partKeyOf(part))) return null;
 
     const cellNotes = new Set(this.selectedPartCases()?.notes.map(({ note }) => note.id));
 
@@ -1010,7 +1013,7 @@ export class AppComponent {
       : undefined;
   });
 
-  private partUsers = httpResource<PartUsersReply>(() => this.partUsersUrl());
+  private partUsers = httpResource<PartUsersReply>(() => this.partUsersUrl(), { equal: sameJson });
 
   protected pageView = computed(() => {
     const part = this.selectedPart();
@@ -1036,11 +1039,14 @@ export class AppComponent {
     return { part, direction: partDirectionOf(part), cases: this.selectedPartCases() ?? null };
   });
 
-  protected partUserList = computed(() => {
-    const part = this.selectedPart();
+  protected partUserList = computed(
+    () => {
+      const part = this.selectedPart();
 
-    return part && !isPage(part) ? this.userPreviewsOf(part, this.selectedPartUsers() ?? []) : null;
-  });
+      return part && !isPage(part) ? this.userPreviewsOf(part, this.selectedPartUsers() ?? []) : null;
+    },
+    { equal: sameJson },
+  );
 
   protected openedPartUser = linkedSignal<PartSummary | null, string | null>({
     source: () => this.selectedPart(),
@@ -1052,12 +1058,15 @@ export class AppComponent {
     computation: () => null,
   });
 
-  private productWidths = computed(() => {
-    const part = this.selectedPart();
-    if (!part || part.widths.length) return part?.widths ?? [];
+  private productWidths = computed(
+    () => {
+      const part = this.selectedPart();
+      if (!part || part.widths.length) return part?.widths ?? [];
 
-    return this.parts().find((row) => row.product === part.product && row.widths.length)?.widths ?? [];
-  });
+      return this.parts().find((row) => row.product === part.product && row.widths.length)?.widths ?? [];
+    },
+    { equal: sameJson },
+  );
 
   protected partGridWidths = computed(() => {
     const part = this.selectedPart();
@@ -1133,7 +1142,7 @@ export class AppComponent {
               label: entry.part.part,
               tag: entry.part.inherited ? 'geerbt' : 'gemergt',
               status: TREE_STATUS[change?.status ?? ''],
-              selected: entry.part === this.selectedPart() || (!!change && change === this.selectedSketch()),
+              selected: partKeyOf(entry.part) === this.shownKey() || (!!change && change === this.selectedSketch()),
               depth: entry.depth,
             };
           }),
