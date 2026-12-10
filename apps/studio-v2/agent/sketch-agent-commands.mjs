@@ -1932,7 +1932,18 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose 
   }
 
   const open = openNotesOf(designRoot, name, json);
-  if (open.length && !request) {
+  const unpickedWidths = json.widthPicks
+    ? productWidthsOf(designRoot, name)
+        .map((width) => width.name)
+        .filter((width) => !json.widthPicks?.[width])
+    : [];
+  if (open.length && !request && unpickedWidths.length) {
+    work.set(`start ${label} ${open.map(({ id }) => id).join(' ')} widths ${unpickedWidths.join(' ')}`, {
+      detail:
+        `Round ${label} waits for the user: pick a direction for ${unpickedWidths.join(' and ')} in Studio; ` +
+        'round refuses until every width has a pick. Tell the user, start no round.',
+    });
+  } else if (open.length && !request) {
     const hint = open.every(({ note }) => note.sketch?.round) ? ' --from <directions the note names>' : '';
     const roundCommand = `round --product ${name} --sketch ${sketch}`;
     const next = hint ? `${roundCommand} --from "<directions the note names>"` : roundCommand;
