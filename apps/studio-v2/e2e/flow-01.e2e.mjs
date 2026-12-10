@@ -445,6 +445,19 @@ const playCase = async (page, testCase, index) => {
     writeFileSync(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-variant-blank-e', template: \`\`, styles: \`\` })
+export default class BlankComponent {}
+`,
+    );
+    await cellE.locator('[data-direction-blank]').waitFor();
+    expect(
+      (await cellD.locator('[data-direction-blank]').count()) === 0,
+      `${product}: a cell whose direction renders nothing says so instead of a blank frame`,
+    );
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
 import { AccordionComponent } from '@ethlete/components';
 
 @Component({
@@ -465,6 +478,10 @@ export default class ClippedComponent {}
       `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
+    expect(
+      (await cellE.locator('[data-direction-blank]').count()) === 0,
+      `${product}: the empty-direction notice goes once the direction draws`,
+    );
     await page.mouse.move(0, 0);
     const cutMarks = await cellE.evaluate((cell) => {
       const notice = cell.querySelector('[data-direction-clipped]');

@@ -25,6 +25,7 @@ import {
 } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
+import { drawsNothing } from './blank-drawing';
 import { LayoutFact, layoutFactsOf, LayoutKind } from './clipped-content';
 import { layoutReportOf } from './layout-report.mjs';
 import { onDirectionChange } from './direction-changes';
@@ -203,13 +204,18 @@ const FOUNDATION_EXAMPLE_VARS = [
           }
         </ul>
       }
-      @if (direction().description || direction().cost || layout().length) {
+      @if (direction().description || direction().cost || layout().length || blank()) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
           }
           @if (direction().cost; as cost) {
             <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+          @if (blank()) {
+            <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-blank>
+              Leer: die Richtung rendert nichts.
+            </p>
           }
           @for (group of layoutGroups(); track group.kind) {
             <p
@@ -458,6 +464,7 @@ export class DirectionCellComponent {
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
   protected renderError = signal<string | null>(null);
+  protected blank = signal(false);
   protected layout = signal<LayoutFact[]>([]);
   protected outlined = signal<LayoutKind | null>(null);
   protected ownPart = signal<OwnPartBox[]>([]);
@@ -770,6 +777,7 @@ export class DirectionCellComponent {
         return untracked(() => {
           this.layout.set([]);
           this.measuredLayout.set(false);
+          this.blank.set(false);
         });
 
       this.scopeResizes();
@@ -778,6 +786,7 @@ export class DirectionCellComponent {
       const request = requestAnimationFrame(() => {
         this.layout.set(layoutFactsOf(scope, frame));
         this.measuredLayout.set(true);
+        this.blank.set(!this.renderError() && drawsNothing(scope));
       });
 
       onCleanup(() => cancelAnimationFrame(request));
