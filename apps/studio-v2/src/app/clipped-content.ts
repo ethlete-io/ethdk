@@ -58,16 +58,55 @@ const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; s
   const box = layoutBoxOf(element, scale);
   const rootBox = root.getBoundingClientRect();
 
-  if (isCut(box, rootBox)) return { box, clip: rootBox };
+  if (isCut(box, rootBox)) return { box, clip: rootBox, clipper: root as Element };
 
   for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
     const parentBox = parent.getBoundingClientRect();
 
     if (clipsOverflow(parent) && isCut(box, parentBox) && !isCroppedByFrame(element, parent))
-      return { box, clip: parentBox };
+      return { box, clip: parentBox, clipper: parent as Element };
   }
 
   return null;
+};
+
+const doesNotWrap = (style: CSSStyleDeclaration) =>
+  style.textWrapMode === 'nowrap' || style.whiteSpace === 'nowrap' || style.whiteSpace === 'pre';
+
+const minContentWidthOf = (element: Element, style: CSSStyleDeclaration) => {
+  const range = element.ownerDocument.createRange();
+
+  if (doesNotWrap(style)) {
+    range.selectNodeContents(element);
+
+    return range.getBoundingClientRect().width;
+  }
+
+  let widest = 0;
+  for (const node of element.childNodes) {
+    if (node.nodeType !== Node.TEXT_NODE) continue;
+
+    for (const word of (node.textContent ?? '').matchAll(/\S+/gu)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      widest = Math.max(widest, range.getBoundingClientRect().width);
+    }
+  }
+
+  return widest;
+};
+
+/** A text element cut only because its container is too wide: its own content would wrap into the clip box. */
+const isStretchedPast = (element: Element, { box, clip }: { box: DOMRect; clip: DOMRect }) => {
+  if (!element.textContent?.trim()) return false;
+  if (box.left < clip.left - TOLERANCE || box.top < clip.top - TOLERANCE || box.bottom > clip.bottom + TOLERANCE)
+    return false;
+
+  const style = getComputedStyle(element);
+  const scale = element instanceof HTMLElement && element.offsetWidth ? box.width / element.offsetWidth : 1;
+  const start = box.left + (parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)) * scale;
+
+  return start + minContentWidthOf(element, style) <= clip.right + TOLERANCE;
 };
 
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
@@ -219,7 +258,9 @@ const textFactsOf = (root: HTMLElement) => {
  * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
  * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
  * is text under WCAG AA against its background, `faded` is text dimmed by an opacity at rest. An element
- * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. Content hidden on purpose
+ * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. A text element that is
+ * cut only because its container is too wide is not `cut` when the same clip box cuts an element whose own content
+ * forces the width. Content hidden on purpose
  * (invisible, `hidden`, `inert`, `aria-hidden`, or inside a clipping box collapsed to zero) counts as none of them.
  * Positions are relative to `frame`.
  */
@@ -234,6 +275,8 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
     height: rect.height / scale,
   });
 
+  const stretched: { clipper: Element; fact: LayoutFact }[] = [];
+  const forcing = new Set<Element>();
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -250,13 +293,22 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
     if (!kind) continue;
 
-    found.push({
+    const fact: LayoutFact = {
       kind,
       label: labelOf(element),
       ...inFrame(box),
       cutEdges: cut ? cutEdgesOf(inFrame(cut.box), inFrame(cut.clip)) : [],
-    });
+    };
+
+    if (cut && isStretchedPast(element, cut)) {
+      stretched.push({ clipper: cut.clipper, fact });
+      continue;
+    }
+    if (cut) forcing.add(cut.clipper);
+    found.push(fact);
   }
+
+  for (const { clipper, fact } of stretched) if (!forcing.has(clipper)) found.push(fact);
 
   for (const { kind, element, label } of textFactsOf(root))
     found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });

@@ -1,5 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -457,6 +467,33 @@ export default class ClippedComponent {}
     expect(
       clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: p "Unten"'),
       `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
+    );
+    writeFileSync(
+      join(dir, 'e', 'forced.tmp'),
+      `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-forced-e',
+  template: '<div class="card"><div class="list"><h3 class="head">Saiten</h3><span>Saitenwechsel</span><span class="price">ab 20 Euro</span></div></div>',
+  styles: ':host { display: block; font: 14px sans-serif; } .card { width: 240px; overflow: hidden; } .list { display: grid; grid-template-columns: minmax(400px, 1fr) auto; } .head { grid-column: span 2; margin: 0; } .price { white-space: nowrap; }',
+})
+export default class ForcedComponent {}
+`,
+    );
+    renameSync(join(dir, 'e', 'forced.tmp'), join(dir, 'e', 'direction.component.ts'));
+    for (
+      const started = Date.now();
+      Date.now() - started < 15000 &&
+      !(
+        await clippedNotice(cellE)
+          .innerText()
+          .catch(() => '')
+      ).includes('ab 20');
+    )
+      await page.waitForTimeout(100);
+    expect(
+      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element – span "ab 20 Euro" (rechts)',
+      `${product}: a cell names the element whose own content forces the width, not text only stretched by its container ${await clippedNotice(cellE).innerText()}`,
     );
     writeFileSync(
       join(dir, 'e', 'direction.component.ts'),
