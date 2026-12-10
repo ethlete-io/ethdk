@@ -248,9 +248,9 @@ const shellArgumentOf = (value) => (/^[\w@%+=:,./-]+$/u.test(value) ? value : `'
 
 /** @param {NonNullable<SketchJson['change']>['containers']} containers */
 function changeContainerTextOf(containers) {
-  if (!containers?.length) return '';
+  const widths = (containers ?? []).flatMap(({ user, width }) => (width === null ? [] : [`${user} ${width} px`]));
+  if (!widths.length) return '';
 
-  const widths = containers.map(({ user, width }) => `${user} ${width === null ? 'unknown' : `${width} px`}`);
   return `Container widths: ${widths.join(', ')}, where ${CONTAINER_QUERY_TEXT}`;
 }
 

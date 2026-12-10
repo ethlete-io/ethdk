@@ -59,3 +59,72 @@ test('container measurements open the merged user preview before waiting for its
 
   assert.deepEqual(await containerWidthsOf(designRoot, product, part), [{ user, width: 320 }]);
 });
+
+test('container measurements skip users that render no piece of the part and measure each user once', async (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-container-widths-'));
+  const product = 'example';
+  const writePart = (name: string, source: string) =>
+    writeFileMaking(join(designRoot, product, name, 'direction.component.ts'), source);
+  const uses = (name: string, used: string) =>
+    writePart(
+      name,
+      `import { ${used.split('/')[1]} } from '@design/${used}';\n@Component({ selector: 'et-test-${name.split('/')[1]}' })\nexport class ${name.split('/')[1]} {}\n`,
+    );
+
+  context.after(() => {
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  const parts = ['foundations/icons', 'components/card', 'components/rail', 'components/shelf', 'components/grid'];
+  writeFileMaking(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify(Object.fromEntries(parts.map((p) => [p, 'a']))),
+  );
+  writePart('foundations/icons', 'export const icons = [];\n');
+  writePart(
+    'components/card',
+    "import { icons } from '@design/foundations/icons';\n@Component({ selector: 'et-test-card' })\nexport class card {}\n",
+  );
+  uses('components/rail', 'components/card');
+  writePart(
+    'components/shelf',
+    "import { card } from '@design/components/card';\nimport { rail } from '@design/components/rail';\n@Component({ selector: 'et-test-shelf' })\nexport class shelf {}\n",
+  );
+  writePart(
+    'components/grid',
+    "import { rail } from '@design/components/rail';\nimport { shelf } from '@design/components/shelf';\n@Component({ selector: 'et-test-grid' })\nexport class grid {}\n",
+  );
+  recordStudioUrl(designRoot, { address: '127.0.0.1', family: 'IPv4', port: 4510 });
+
+  const opened: string[] = [];
+  const frame = {
+    first: () => frame,
+    locator: () => ({ first: () => ({ waitFor: async () => undefined }) }),
+    evaluate: async () => null,
+  };
+  const openButton = { and: () => openButton, click: async () => undefined };
+  const pageFor = () => ({
+    goto: async (url: string) => {
+      opened.push(decodeURIComponent(url.split('#')[1] ?? ''));
+    },
+    locator: () => frame,
+    getByRole: () => openButton,
+    evaluate: async () => undefined,
+    setViewportSize: async () => undefined,
+    close: async () => undefined,
+  });
+  context.mock.method(chromium, 'launch', async () => ({
+    newPage: async () => pageFor(),
+    close: async () => undefined,
+  }));
+
+  await containerWidthsOf(designRoot, product, 'foundations/icons');
+  assert.deepEqual(opened, []);
+
+  await containerWidthsOf(designRoot, product, 'components/card');
+  assert.deepEqual([...opened].sort(), [
+    'example:components/card',
+    'example:components/rail',
+    'example:components/shelf',
+  ]);
+});

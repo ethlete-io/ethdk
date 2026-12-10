@@ -75,23 +75,31 @@ const measureIn = async (
   product: string,
   part: string,
   seen: ReadonlySet<string>,
+  measuredParts: Map<string, Promise<ContainerWidth[]>>,
 ): Promise<ContainerWidth[]> => {
   const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
   if (!users.length) return [];
 
   const selectors = childSelectorsOf(designRoot, product, part, users);
+  const rendering = users.filter((user) => selectors.get(user));
+  if (!rendering.length) return users.map((user) => ({ user, width: null }));
+
+  const usersOf = (user: string) => {
+    let measured = measuredParts.get(user);
+    if (!measured) {
+      measured = measureIn(browser, running, designRoot, product, user, new Set([...seen, part]), measuredParts);
+      measuredParts.set(user, measured);
+    }
+    return measured;
+  };
   const userWidths = new Map<string, number[]>();
-  for (const user of users) {
+  for (const user of rendering) {
     const own = await caseWidthsOf(designRoot, product, user);
     userWidths.set(
       user,
       own.length || seen.has(user)
         ? own
-        : distinct(
-            (await measureIn(browser, running, designRoot, product, user, new Set([...seen, part]))).flatMap(
-              ({ width }) => (width === null ? [] : [width]),
-            ),
-          ),
+        : distinct((await usersOf(user)).flatMap(({ width }) => (width === null ? [] : [width]))),
     );
   }
 
@@ -221,7 +229,7 @@ export const containerWidthsOf = async (
   const browser = await chromium.launch();
 
   try {
-    return await measureIn(browser, running, designRoot, product, part, new Set());
+    return await measureIn(browser, running, designRoot, product, part, new Set(), new Map());
   } catch {
     return users.map((user) => ({ user, width: null }));
   } finally {
