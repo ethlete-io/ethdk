@@ -106,6 +106,8 @@ export type PartSummary = {
   discarded: { name: string; reason: string }[];
   parent: string | null;
   widths: SketchSummary['widths'];
+  inherited?: boolean;
+  iconOverrides?: { name: string; svg: string }[];
 };
 
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

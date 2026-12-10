@@ -71,6 +71,7 @@ import {
   withSketchPartTags,
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
+import { withIconFoundation } from './icon-foundation.mts';
 import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
@@ -161,6 +162,8 @@ export type PartSummary = {
   discarded: { name: string; reason: string }[];
   parent: string | null;
   widths: ProductWidth[];
+  inherited?: boolean;
+  iconOverrides?: { name: string; svg: string }[];
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -511,7 +514,9 @@ export const readDesign = (
       ),
       ...sdkSketches,
     ],
-    parts: products.flatMap((product) => partsOf(designRoot, product)),
+    parts: products.flatMap((product) =>
+      withIconFoundation(partsOf(designRoot, product), { designRoot, product, look: cellLookOf(designRoot, product) }),
+    ),
   };
 };
 

@@ -1037,7 +1037,13 @@ export class AppComponent {
   protected partGridDirection = computed(() => {
     const part = this.selectedPart();
 
-    return part && !isPage(part) && !isElement(part) && !hasFoundationBoard(part) && this.casesKnown() && !this.matrix()
+    return part &&
+      !part.inherited &&
+      !isPage(part) &&
+      !isElement(part) &&
+      !hasFoundationBoard(part) &&
+      this.casesKnown() &&
+      !this.matrix()
       ? partDirectionOf(part)
       : null;
   });
