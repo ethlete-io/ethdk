@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { requiredFoundationOf } from './foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
@@ -284,7 +285,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'font-tokens',
     run: ({ key, css }, { part }) => {
-      if (part !== 'foundations/typography') return [];
+      if (!part || !requiredFoundationOf(part)?.fontTokens) return [];
 
       const missing = FONT_TOKENS.filter((name) => !css.some((rule) => new RegExp(`${name}\\s*:`, 'u').test(rule)));
 

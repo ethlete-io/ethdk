@@ -2,6 +2,7 @@ import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { DirectionCellComponent } from './direction-cell.component';
 import { PartCasesReply, PartTheme, RebuildTarget, RebuildVerdict } from './part-cases.types';
 import { DirectionSummary } from './sketch.types';
+import { valueTextOf } from './scope-rows.mjs';
 
 const VERDICT_LABELS: Record<RebuildVerdict, string> = {
   unchanged: 'unverändert',
@@ -122,12 +123,6 @@ export class RebuildPairsComponent {
 
 const themeTextOf = ({ surface, color }: PartTheme) =>
   `Oberfläche ${surface ?? 'Standard'} · Akzent ${color ?? 'Standard'}`;
-
-const valueTextOf = (value: unknown) => {
-  const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
-
-  return text.length > 40 || text.includes('\n') ? '…' : text;
-};
 
 const inputsTextOf = ({ inputs, interaction }: RebuildTarget) =>
   [...Object.entries(inputs).map(([key, value]) => `${key}: ${valueTextOf(value)}`), `Zustand: ${interaction}`].join(

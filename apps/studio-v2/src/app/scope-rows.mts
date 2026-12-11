@@ -10,10 +10,10 @@ export type ScopeRow = {
 
 const INTERACTION_TOUCH = 'interaction:';
 
-const valueTextOf = (value: unknown) => {
+export const valueTextOf = (value: unknown, long = '…') => {
   const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 
-  return text.length > 40 || text.includes('\n') ? '…' : text;
+  return text.length > 40 || text.includes('\n') ? long : text;
 };
 
 /** The interaction state a scope's note touches, null when it touches none. */

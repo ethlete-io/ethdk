@@ -1,9 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type LayoutTicks, type LayoutTicksMode, layoutTicksOf, type LayoutTicksTarget } from './layout-ticks.mts';
+import { isFolderName, sendJson } from './http.mts';
 
 export type LayoutTicksRequest = { product: string; target: LayoutTicksTarget; mode: LayoutTicksMode };
-
-const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
 const isMode = (mode: string): mode is LayoutTicksMode => mode === 'page' || mode === 'container';
 
@@ -17,11 +16,6 @@ export const layoutTicksRequestOf = (url: string): LayoutTicksRequest | null => 
   if (![product, sketch, direction].every(isFolderName) || !isMode(mode)) return null;
 
   return { product, target: { sketch, direction }, mode };
-};
-
-const sendJson = (res: ServerResponse, status: number, value: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(value));
 };
 
 /**

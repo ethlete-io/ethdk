@@ -1,7 +1,4 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { runningStudioOf } from './running-studio.mts';
 
 export type LayoutBox = { display: string; top: number; height: number; children: LayoutBox[] };
 
@@ -10,8 +7,6 @@ export type LayoutTicks = { from: number; to: number; ticks: number[] };
 export type LayoutTicksTarget = { part: string } | { sketch: string; direction: string };
 
 export type LayoutTicksMode = 'page' | 'container';
-
-type RunningStudio = { url: string; pid: number };
 
 export const SWEEP_FROM = 320;
 export const SWEEP_TO = 1920;
@@ -89,20 +84,6 @@ export const ticksOf = async (
   }
 
   return ticks;
-};
-
-const runningStudioOf = (designRoot: string): RunningStudio | null => {
-  const hash = createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
-
-  try {
-    const running = JSON.parse(
-      readFileSync(join(tmpdir(), 'studio-v2-servers', `${hash}.json`), 'utf8'),
-    ) as RunningStudio;
-    process.kill(running.pid, 0);
-    return running;
-  } catch {
-    return null;
-  }
 };
 
 const addressOf = (product: string, target: LayoutTicksTarget) =>

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { withoutComments } from './css-source.mts';
+import { withoutComments } from './source-css.mts';
 import type { MergedPart } from './merged-parts.mts';
 import { cssOf, templatesOf } from './source-css.mts';
 

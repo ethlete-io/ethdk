@@ -15,6 +15,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { agentCommandOf } from '../server/agent-line.mts';
+import { FIRST_FOUNDATION, REQUIRED_FOUNDATIONS, requiredFoundationOf } from '../server/foundations.mts';
+import { isFolderName } from '../server/http.mts';
 import { liveSiteCommand } from './live-site-command.mjs';
 import {
   chooseSubSketchMode,
@@ -163,8 +165,6 @@ const NEW_STATE_SWITCH_TEXT =
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it. ' +
   'Every button or link gets a target (href, a click that sets a state the template reads, an output, or ' +
   'data-et-action="opens:<part>"); a control that loads or sends draws loading, loaded and error as switch values.';
-
-const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 
 const UNREADY = 'unready ';
 
@@ -481,9 +481,6 @@ const commandOptions = {
   'rebuild-round': ['product', 'part', 'note'],
 };
 
-/** @param {string} value */
-const isFolderName = (value) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
-
 class UsageError extends Error {}
 
 /**
@@ -583,10 +580,10 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   }
 
   const openSketches = openSketchesOf(designRoot, product);
-  if (layer !== 'foundations' && !hasTypography(designRoot, product, openSketches))
+  if (layer !== 'foundations' && !hasFirstFoundation(designRoot, product, openSketches))
     throw new Error(
       `${product} has no typography yet: every product sets it first. Run create --product ${product} ` +
-        `--layer foundations --name ${TYPOGRAPHY.split('/')[1]} (family as a web font via the font command, ` +
+        `--layer foundations --name ${FIRST_FOUNDATION.split('/')[1]} (family as a web font via the font command, ` +
         'plus a size and weight scale); its open sketch is enough to go on.',
     );
   const isOld = (/** @type {{ sketch: string }} */ open) =>
@@ -729,13 +726,15 @@ async function createSketch({ designRoot, project, product, layer, name, directi
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       `then run ${readyCommandOf(product, sketch)}, then run wait in the background.`,
   );
-  if (target !== TYPOGRAPHY || hasTypography(designRoot, product, openSketches)) return;
+  if (target !== FIRST_FOUNDATION || hasFirstFoundation(designRoot, product, openSketches)) return;
 
   const settled = new Set([
     ...mergedNamesOf(designRoot, product).map(({ part }) => part),
     ...openSketches.map(({ target: open }) => open),
   ]);
-  for (const part of ['foundations/spacing', 'foundations/radius'].filter((part) => !settled.has(part))) {
+  for (const { part } of REQUIRED_FOUNDATIONS.filter(
+    ({ part, createdWithFirst }) => createdWithFirst && !settled.has(part),
+  )) {
     console.log(`A new product sets spacing and radius with its typography: creating ${part} too, with one direction.`);
     await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
   }
@@ -772,27 +771,10 @@ function projectRootAbove(start) {
   }
 }
 
-const TYPOGRAPHY = 'foundations/typography';
-
 /** @param {string} part */
 function printFoundationTokenHint(part) {
-  if (part === TYPOGRAPHY) {
-    console.log(
-      'Set the product’s fonts as --et-font-family (body text) and --et-font-family-heading (headings) on :host of this part, ' +
-        'and use them as var(--et-font-family) and var(--et-font-family-heading) in its rules. Studio hands them to every cell. ' +
-        'Define each type step as one CSS rule with its font-size (h1, h2, h3, .lead, p, small, .eyebrow, or a size variable declared on :host such as font-size: var(--display)), ' +
-        'plus weight, letter-spacing, line-height and text-transform where they differ. ' +
-        'Draw no sample page: Studio shows every step by name with a reading text under the part.',
-    );
-    return;
-  }
-  if (part !== 'foundations/spacing' && part !== 'foundations/radius') return;
-
-  console.log(
-    'Set the product’s --et-spacing as one base length and express each spacing value as a multiple of it. ' +
-      'Set the corner radius steps --et-radius-xs, --et-radius-sm, --et-radius-md, --et-radius-lg, --et-radius-xl and --et-radius-full. ' +
-      'Declare them on :host of this part; Studio hands them to every cell. SDK defaults apply until then.',
-  );
+  const hint = requiredFoundationOf(part)?.tokensHint;
+  if (hint) console.log(hint);
 }
 
 /**
@@ -800,10 +782,10 @@ function printFoundationTokenHint(part) {
  * @param {string} product
  * @param {{ target: string }[]} openSketches
  */
-function hasTypography(designRoot, product, openSketches) {
+function hasFirstFoundation(designRoot, product, openSketches) {
   return (
-    openSketches.some(({ target }) => target === TYPOGRAPHY) ||
-    mergedNamesOf(designRoot, product).some(({ part }) => part === TYPOGRAPHY)
+    openSketches.some(({ target }) => target === FIRST_FOUNDATION) ||
+    mergedNamesOf(designRoot, product).some(({ part }) => part === FIRST_FOUNDATION)
   );
 }
 
@@ -873,7 +855,9 @@ function missingLinesOf({ designRoot, product, verbose = true, waiting = false }
     if (name === SDK_PRODUCT || (!merged.length && !open.length)) return [];
 
     const settled = new Set([...merged.map(({ part }) => part), ...open.map(({ target }) => target)]);
-    const foundations = FOUNDATIONS_EVERY_PRODUCT_SETS.filter((part) => !settled.has(part));
+    const foundations = REQUIRED_FOUNDATIONS.filter(
+      ({ part, listedWhenMissing }) => listedWhenMissing && !settled.has(part),
+    ).map(({ part }) => part);
     const stateless = merged.flatMap(({ part, file, isTheme }) => {
       if (isTheme || !existsSync(file)) return [];
       const source = readFileSync(file, 'utf8');
@@ -1176,8 +1160,7 @@ async function sdkChange({ designRoot, project, product, part, component }) {
         ? `Draw the change in ${sdkPieceNameOf(found.name)} (selector ${found.selector}, extends ` +
           `${found.className}): its template and its own :host styles; the default export only shows it. `
         : '') +
-      'Then run for each: ' +
-      `${describeCommandOf(SDK_PRODUCT, sketch)}; then run ready --product ${SDK_PRODUCT} --sketch ${sketch}.`,
+      `Then ${describeThenOf(SDK_PRODUCT, sketch, readyCommandOf(SDK_PRODUCT, sketch))}.`,
   );
 }
 
@@ -1279,8 +1262,7 @@ function useElement({ designRoot, product, element = '' }) {
   }
   console.log(
     `Next: in each direction in ${sketchDir}, use ${use} in place of the copied class and drop the copied rule; ` +
-      `keep everything else as merged. Then run ${describeCommandOf(product, sketch)} for each, and ` +
-      `ready --product ${product} --sketch ${sketch}. The user merges all parts at once in Studio.`,
+      `keep everything else as merged. Then ${partsChangeNextOf(product, sketch)}`,
   );
 }
 
@@ -1318,10 +1300,7 @@ function dropRestyles({ designRoot, product }) {
     console.log(`  ${direction}: ${part}, drops ${selectorsOf(part).join(', ')}`);
   for (const { part, direction } of kept)
     console.log(`  ${direction}: ${part} still holds ${selectorsOf(part).join(', ')}: remove the rule by hand.`);
-  console.log(
-    `Next: run ${describeCommandOf(product, sketch)} for each, then ready --product ${product} --sketch ${sketch}. ` +
-      'The user merges all parts at once in Studio.',
-  );
+  console.log(`Next: ${partsChangeNextOf(product, sketch)}`);
 }
 
 /** @param {{ designRoot: string; product: string; selector?: string }} options */
@@ -1359,8 +1338,7 @@ function shareStyle({ designRoot, product, selector }) {
   console.log(
     `Next: in ${made ? join(sketchDir, made.direction) : sketchDir}, export ${element} as a component that renders the ` +
       `styled control and takes what its users pass (text, link, variant); in each other direction use it in place of ` +
-      `the control with class ${className}. Then run ${describeCommandOf(product, sketch)} for each, and ` +
-      `ready --product ${product} --sketch ${sketch}. The user merges all parts at once in Studio.`,
+      `the control with class ${className}. Then ${partsChangeNextOf(product, sketch)}`,
   );
 }
 
@@ -1698,7 +1676,7 @@ function startRound1({ designRoot, product, part, note }) {
   console.log(
     `Next: draw a, b and c as clearly different ways to apply the note ${JSON.stringify(text)} to every base form ` +
       'at that state; keep every input and switch of the after board. ' +
-      `Then run for each: ${describeCommandOf(product, sketch)}; then run ready --product ${product} --sketch ${sketch}.`,
+      `Then ${describeThenOf(product, sketch, readyCommandOf(product, sketch))}.`,
   );
 }
 
@@ -1964,7 +1942,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     );
     const texts = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
     const notes = request.comments.map((id) => `${id} ${JSON.stringify(texts.get(id) ?? '')}`);
-    const addressed = `addressed --product ${name} --sketch ${sketch} --round ${round}`;
+    const addressed = addressedCommandOf(name, sketch, round);
     const requested = notesOf(designRoot, name).filter(({ id }) => request.comments.includes(id));
     const moreDirections =
       json.mode === 'work-out' && keys.length < 3 && requested.some(({ note }) => note.sketch?.whole)
@@ -1981,8 +1959,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
       next: addressed,
       detail:
         `Round request ${label} ${round} directions ${directions.join(', ')} notes ${notes.join(', ')}. ` +
-        `Folders ${keys.map((key) => join(dir, key)).join(', ')}: fill the new directions; run for each: ` +
-        `${describeCommandOf(name, sketch)}; then run ${addressed}` +
+        `Folders ${keys.map((key) => join(dir, key)).join(', ')}: fill the new directions; ` +
+        describeThenOf(name, sketch, addressed) +
         (containerText ? `. ${containerText}` : '') +
         combineTextOf(label, round, dir, json, request.widths) +
         combinedWorkOutTextOf(label, round, dir, json) +
@@ -2500,7 +2478,7 @@ function roundRefusalNextOf({ designRoot, product, sketch, reason }) {
   const json = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
   const round = lastRoundOf(json);
   if (json.roundRequest)
-    return `Next: finish round ${round} first: fill its directions; run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`;
+    return `Next: finish round ${round} first: fill its directions; ${describeThenOf(product, sketch, addressedCommandOf(product, sketch, round))}.`;
   if (reason.includes('Richtung gibt es nicht'))
     return `Directions of ${product}/${sketch}: ${directionKeysOf(sketchDir, json).join(', ')}. Next: pass --from with them.`;
   if (reason.includes('Breite'))
@@ -2547,7 +2525,7 @@ function requestRound({ designRoot, product, sketch, from, note, directions }) {
   for (const [key] of added) console.log(`Direction ${key} folder ${join(sketchDir, key)}`);
   if (containerText) console.log(containerText);
   console.log(
-    `Next: fill the new directions; ${keep ? `${keep}; ` : ''}run for each: ${describeCommandOf(product, sketch)}; then run addressed --product ${product} --sketch ${sketch} --round ${round}.`,
+    `Next: fill the new directions; ${keep ? `${keep}; ` : ''}${describeThenOf(product, sketch, addressedCommandOf(product, sketch, round))}.`,
   );
 }
 
@@ -3051,6 +3029,18 @@ const describeArgsOf = (product, sketch, key) =>
 
 /** @param {string} product @param {string} sketch */
 const readyCommandOf = (product, sketch) => `ready --product ${product} --sketch ${sketch}`;
+
+/** @param {string} product @param {string} sketch @param {string} round */
+const addressedCommandOf = (product, sketch, round) =>
+  `addressed --product ${product} --sketch ${sketch} --round ${round}`;
+
+/** @param {string} product @param {string} sketch @param {string} next */
+const describeThenOf = (product, sketch, next) =>
+  `run for each: ${describeCommandOf(product, sketch)}; then run ${next}`;
+
+/** @param {string} product @param {string} sketch */
+const partsChangeNextOf = (product, sketch) =>
+  `${describeThenOf(product, sketch, readyCommandOf(product, sketch))}. The user merges all parts at once in Studio.`;
 
 /**
  * @param {string} sketchDir

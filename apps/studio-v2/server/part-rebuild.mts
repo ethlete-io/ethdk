@@ -32,6 +32,7 @@ import {
   writeFileMaking,
 } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
+import { valueTextOf } from '../src/app/scope-rows.mts';
 
 export type RebuildTarget = { inputs: Record<string, unknown>; interaction: string; theme: PartTheme };
 export type RebuildCase = { id: string; before: RebuildTarget; after: RebuildTarget };
@@ -99,17 +100,11 @@ const inventoryOf = (roots: PartRoots, owner: string, part: string, consumer: st
 export const inputNamesOf = (source: string) =>
   [...source.matchAll(/\b(\w+)\s*=\s*input(?:\.required)?\s*(?:<[^>]*>)?\s*\(/gu)].map(([, name]) => name ?? '');
 
-const valueTextOf = (value: unknown) => {
-  const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
-
-  return text.length > 40 || text.includes('\n') ? '<markup>' : text;
-};
-
 const inputValuesOf = (cases: PartCase[]) => {
   const values = new Map<string, Set<string>>();
   for (const { inputs } of cases)
     for (const [key, value] of Object.entries(inputs))
-      values.set(key, (values.get(key) ?? new Set()).add(valueTextOf(value)));
+      values.set(key, (values.get(key) ?? new Set()).add(valueTextOf(value, '<markup>')));
 
   return [...values].map(([key, seen]) => `${key}: ${[...seen].join(', ')}`);
 };

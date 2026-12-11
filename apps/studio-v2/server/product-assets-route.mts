@@ -5,15 +5,11 @@ import { buffer } from 'node:stream/consumers';
 import type { Plugin } from 'vite';
 import { assetTargetOf, productAssetsOf } from './product-assets.mts';
 import { designRootOf, SDK_PRODUCT } from './sketch-actions.mts';
+import { sendJson } from './http.mts';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 const isProductName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
-
-const sendJson = (res: ServerResponse, status: number, value: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(value));
-};
 
 /** The product and asset path a `/api/product-assets?product[&path]` request names; null when either is invalid. */
 export const assetRequestOf = (url: string, designRootFor: (product: string) => string) => {

@@ -21,6 +21,7 @@ import {
   sketchDirOf,
 } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
+import { isFolderName } from './http.mts';
 
 export type DrawingSortReply = {
   product: string;
@@ -29,8 +30,6 @@ export type DrawingSortReply = {
   source: PageDrawingsSource | null;
   rows: SortedDrawing[];
 };
-
-const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
 const switchKeysOf = (entry: string) =>
   existsSync(entry) ? Object.keys(switchesOfSource(readFileSync(entry, 'utf8')) ?? {}) : [];

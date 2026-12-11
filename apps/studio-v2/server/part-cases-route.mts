@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import { json } from 'node:stream/consumers';
 import type { Plugin, ViteDevServer } from 'vite';
 import { forceInteractions } from '../../../libs/studio/src/lib/design/force-interactions.ts';
@@ -17,16 +17,12 @@ import {
 } from './part-cases.mts';
 import { rebuildViewOf } from './part-rebuild.mts';
 import { productWidthsOf } from './product-widths.mts';
+import { sendJson } from './http.mts';
 
 type RenderedBoard = Omit<PartCaseDrawing, 'entry'>;
 type LegacyDrawingBoard = LegacyBoard & {
   render: (inputs: Record<string, unknown>) => RenderedBoard | Promise<RenderedBoard>;
   frame?: (body: string, inputs: Record<string, unknown>) => string;
-};
-
-const sendJson = (res: ServerResponse, status: number, value: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(value));
 };
 
 const noteBodyOf = async (req: IncomingMessage): Promise<Partial<PartCaseNoteBody> | null> => {

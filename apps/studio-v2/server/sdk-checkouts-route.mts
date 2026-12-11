@@ -1,4 +1,4 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import {
   addSdkCheckout,
@@ -9,16 +9,12 @@ import {
   sdkCheckoutsFileOf,
   sdkCheckoutsViewOf,
 } from './sdk-checkouts.mts';
+import { sendJson } from './http.mts';
 
 export type SdkCheckoutsAction =
   | { action: 'add'; folder: string }
   | { action: 'pick'; checkout: string | null }
   | { action: 'forget'; checkout: string };
-
-const sendJson = (res: ServerResponse, status: number, value: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(value));
-};
 
 const bodyOf = (req: IncomingMessage) =>
   new Promise<unknown>((resolve, reject) => {

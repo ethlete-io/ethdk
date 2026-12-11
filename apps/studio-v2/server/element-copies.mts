@@ -1,5 +1,4 @@
-import { withoutComments } from './css-source.mts';
-import { cssOf, templatesOf } from './source-css.mts';
+import { cssOf, templatesOf, withoutComments } from './source-css.mts';
 
 export type PartSource = { part: string; source: string };
 

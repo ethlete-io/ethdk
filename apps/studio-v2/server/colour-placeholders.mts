@@ -1,4 +1,4 @@
-import { withoutComments } from './css-source.mts';
+import { withoutComments } from './source-css.mts';
 
 const placeholders = [
   {

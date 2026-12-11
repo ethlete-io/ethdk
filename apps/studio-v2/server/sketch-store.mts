@@ -73,6 +73,7 @@ import {
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
+import { isFolderName, sendJson } from './http.mts';
 
 type IconOverride = { name: string; svg: string };
 import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
@@ -586,14 +587,6 @@ const bodyOf = (req: IncomingMessage) =>
     });
     req.on('error', reject);
   });
-
-const sendJson = (res: ServerResponse, status: number, value: unknown) => {
-  res.statusCode = status;
-  res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify(value));
-};
-
-const isFolderName = (name: string) => /^[\w.-]+$/u.test(name) && !/^\.\.?$/u.test(name);
 
 const compilesWith = (server: ViteDevServer) => async (file: string) => {
   for (const module of server.moduleGraph.getModulesByFile(file) ?? []) server.moduleGraph.invalidateModule(module);

@@ -1,5 +1,5 @@
 import { parseTemplate, TmplAstBoundText, TmplAstElement, type TmplAstNode, TmplAstText } from '@angular/compiler';
-import { withoutComments } from './css-source.mts';
+import { withoutComments } from './source-css.mts';
 import { cssOf, templatesOf } from './source-css.mts';
 import { nestedOf } from './sub-sketch-candidates.mts';
 

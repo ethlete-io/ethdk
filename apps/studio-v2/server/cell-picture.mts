@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import type { Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
 import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
@@ -10,17 +9,14 @@ import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
 import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
-
-type RunningStudio = { url: string; pid: number };
+import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
 const PICTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-const hashOf = (designRoot: string) => createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
-
 const preparePictureFolder = (designRoot: string) => {
   const root = join(tmpdir(), 'studio-v2-pictures');
-  const folder = join(root, hashOf(designRoot));
+  const folder = join(root, designRootHashOf(designRoot));
   mkdirSync(folder, { recursive: true });
   const now = new Date();
   utimesSync(folder, now, now);
@@ -32,17 +28,6 @@ const preparePictureFolder = (designRoot: string) => {
     if (stat?.isDirectory() && stat.mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
   }
   return folder;
-};
-
-const studioFileOf = (designRoot: string) => join(tmpdir(), 'studio-v2-servers', `${hashOf(designRoot)}.json`);
-
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 /** Records the URL of the Studio server that shows this design root, so the agent script can picture its cells. */
@@ -65,15 +50,6 @@ export const studioUrlOf = (address: AddressInfo) => {
 export const forgetStudioUrl = (designRoot: string) => {
   const running = runningStudioOf(designRoot);
   if (running?.pid === process.pid) rmSync(studioFileOf(designRoot), { force: true });
-};
-
-const runningStudioOf = (designRoot: string): RunningStudio | null => {
-  try {
-    const running = JSON.parse(readFileSync(studioFileOf(designRoot), 'utf8')) as RunningStudio;
-    return isAlive(running.pid) ? running : null;
-  } catch {
-    return null;
-  }
 };
 
 export type CellPicture = { direction: string; width: ProductWidth | null; file: string; overflow: string[] };

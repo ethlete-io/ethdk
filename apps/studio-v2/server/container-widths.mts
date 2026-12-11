@@ -1,15 +1,10 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import { importedPieceOf, mergedPartsOf, mergedPartUsersOf } from './merged-parts.mts';
 import { pageDrawingsOf } from './page-drawings.mts';
 import { productWidthsOf } from './product-widths.mts';
+import { type RunningStudio, runningStudioOf } from './running-studio.mts';
 
 export type ContainerWidth = { user: string; width: number | null };
-
-type RunningStudio = { url: string; pid: number };
 
 type Box = {
   clientWidth: number;
@@ -30,20 +25,6 @@ type Box = {
 const RENDER_TIMEOUT = 60000;
 const CHILD_TIMEOUT = 10000;
 const VIEWPORT = { width: 2400, height: 1600 };
-
-const runningStudioOf = (designRoot: string): RunningStudio | null => {
-  const hash = createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
-
-  try {
-    const running = JSON.parse(
-      readFileSync(join(tmpdir(), 'studio-v2-servers', `${hash}.json`), 'utf8'),
-    ) as RunningStudio;
-    process.kill(running.pid, 0);
-    return running;
-  } catch {
-    return null;
-  }
-};
 
 const childSelectorsOf = (designRoot: string, product: string, part: string, users: string[]) => {
   const merged = mergedPartsOf(designRoot, product);

@@ -1,7 +1,6 @@
 import { parseTemplate, TmplAstElement, type TmplAstNode } from '@angular/compiler';
-import { cssBlocksOf } from './css-source.mts';
 import { classOf, nestedOf } from './sub-sketch-candidates.mts';
-import { templatesOf } from './source-css.mts';
+import { cssBlocksOf, templatesOf } from './source-css.mts';
 
 export type DrawnButton = { name: string; tag: string };
 
