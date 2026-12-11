@@ -101,7 +101,7 @@ describe('checkDesign on a Studio v2 product', () => {
       `CONTRAST ${at}: surface muted text (colorMuted) under 4.5:1 on its background: page 2.4:1, card 2.6:1, ` +
         'raised 2.6:1. Darken or lighten colorMuted on these levels.',
       `CONTRAST ${at}: colour theme accent: on-fill under 4.5:1 on the fill: rest 1.5:1, hover 2.0:1, ` +
-        'focus 2.0:1, active 2.5:1. Move onColor or color of its primary swatch apart.',
+        'focus 2.0:1, active 2.5:1. Change onColor of its primary swatch until text on the fill reads.',
     ]);
   });
 

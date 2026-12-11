@@ -48,12 +48,15 @@ describe('theme contrast', () => {
     ]);
   });
 
-  it('checks tone text against each surface after its colorThemeVariants swap, and never the swapped-in variant itself', () => {
+  it('checks the tone text of the default accent on each surface after its colorThemeVariants swap and names readable tints', () => {
     const surfaceThemes = [
       surface('paper', '255 255 255'),
       surface('night', '20 20 20', { colorThemeVariants: { brand: 'brand-on-dark' } }),
     ];
-    const colorThemes = [accent('brand', '20 40 120', '255 255 255'), accent('brand-on-dark', '150 180 255', '0 0 0')];
+    const colorThemes = [
+      { ...accent('brand', '20 40 120', '255 255 255'), isDefault: true },
+      accent('brand-on-dark', '150 180 255', '0 0 0'),
+    ];
 
     expect(contrastFindingsOf({ surfaceThemes, colorThemes })).toEqual([]);
 
@@ -72,6 +75,7 @@ describe('theme contrast', () => {
           drawn: 'brand',
           state,
           ratio: 1.4,
+          readable: ['brand-on-dark'],
         })),
       },
     ]);
@@ -83,6 +87,7 @@ describe('theme contrast', () => {
       colorThemes: [
         {
           name: 'mint',
+          isDefault: true,
           primary: {
             color: { default: '20 120 90' },
             onColor: { default: '255 255 255' },
@@ -98,14 +103,23 @@ describe('theme contrast', () => {
         theme: 'mint',
         threshold: 4.5,
         places: [
-          { surface: 'paper', drawn: 'mint', state: 'hover', ratio: 1.9 },
-          { surface: 'paper', drawn: 'mint', state: 'focus', ratio: 1.9 },
+          { surface: 'paper', drawn: 'mint', state: 'hover', ratio: 1.9, readable: [] },
+          { surface: 'paper', drawn: 'mint', state: 'focus', ratio: 1.9, readable: [] },
         ],
       },
     ]);
   });
 
-  it('pairs each surface with its text roles and each chosen accent as fill and as text on each surface', () => {
+  it('reports no tone text finding for a tint that is not the default accent, however unreadable', () => {
+    const findings = contrastFindingsOf({
+      surfaceThemes: [surface('night', '20 20 20')],
+      colorThemes: [accent('navy', '20 40 120', '255 255 255')],
+    });
+
+    expect(findings).toEqual([]);
+  });
+
+  it('pairs each surface with its text roles and each tint as fill and as text on every level, marking unusable ones', () => {
     const board = colourBoardOf({
       surfaceThemes: [
         {
@@ -115,21 +129,32 @@ describe('theme contrast', () => {
           colorMuted: '118 118 118',
           colorSubtle: '200 200 200',
         },
-        surface('night', '20 20 20', { colorThemeVariants: { accent: 'accent-on-dark' } }),
+        surface('night', '20 20 20', { colorThemeVariants: { navy: 'sky' } }),
       ],
-      colorThemes: [accent('accent', '82 217 193', '16 17 18'), accent('accent-on-dark', '120 240 220', '0 0 0')],
+      colorThemes: [accent('navy', '20 40 120', '255 255 255'), accent('sky', '150 180 255', '0 0 0')],
     });
 
-    expect(board.surfaces[0]?.pairs.map(({ label, ratio, below }) => [label, ratio, below])).toEqual([
-      ['Text', 21, false],
-      ['Text gedämpft', 4.5, false],
-      ['Text dezent', 1.6, true],
+    expect(board.surfaces[0]?.pairs.map(({ label, ratio, note }) => [label, ratio, note])).toEqual([
+      ['Text', 21, null],
+      ['Text gedämpft', 4.5, null],
+      ['Text dezent', 1.6, 'unter AA'],
     ]);
-    expect(board.accents.map(({ name }) => name)).toEqual(['accent']);
-    expect(board.accents[0]?.fill.background).toBe('rgb(82 217 193)');
-    expect(board.accents[0]?.asText.map(({ label, text }) => [label, text])).toEqual([
-      ['paper', 'rgb(82 217 193)'],
-      ['night (als accent-on-dark)', 'rgb(120 240 220)'],
+    expect(board.accents[0]?.fill.background).toBe('rgb(20 40 120)');
+    expect(board.accents.map(({ name, asText }) => [name, asText.map(({ label, note }) => [label, note])])).toEqual([
+      [
+        'navy',
+        [
+          ['paper', null],
+          ['night', 'hier nicht nutzbar'],
+        ],
+      ],
+      [
+        'sky',
+        [
+          ['paper', 'hier nicht nutzbar'],
+          ['night', null],
+        ],
+      ],
     ]);
   });
 });

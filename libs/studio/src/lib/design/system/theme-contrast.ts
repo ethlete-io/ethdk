@@ -3,7 +3,7 @@ import { rgbOf } from './surface-levels';
 type Channel = Partial<Record<'default' | 'hover' | 'focus' | 'active' | 'disabled', string>> & { default: string };
 type Swatch = { color: Channel; onColor: Channel; inkColor?: Channel };
 
-export type ContrastColorTheme = { name: string; primary: Swatch };
+export type ContrastColorTheme = { name: string; isDefault?: boolean; primary: Swatch };
 export type ContrastSurfaceTheme = {
   name: string;
   background: string;
@@ -95,13 +95,6 @@ export const drawnThemeOf = (
   return variant === undefined ? chosen : (themes.find((theme) => theme.name === variant) ?? null);
 };
 
-/** The colour themes an app picks itself: every registered one that no surface swaps in as a variant. */
-export const chosenColorThemesOf = ({ surfaceThemes = [], colorThemes = [] }: ContrastThemes) => {
-  const variants = new Set(surfaceThemes.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
-
-  return colorThemes.filter((theme) => !variants.has(theme.name));
-};
-
 export type ContrastFinding =
   | {
       kind: 'surface-text';
@@ -115,8 +108,18 @@ export type ContrastFinding =
       kind: 'tone-text';
       theme: string;
       threshold: number;
-      places: { surface: string; drawn: string; state: ToneState; ratio: number }[];
+      places: { surface: string; drawn: string; state: ToneState; ratio: number; readable: string[] }[];
     };
+
+/** The colour themes whose tone text reads on `surface` in every checked state. */
+const readableTintsOf = (surface: ContrastSurfaceTheme, colorThemes: ContrastColorTheme[]) =>
+  colorThemes
+    .filter((theme) => {
+      const { text } = toneOf(theme.primary);
+
+      return TONE_STATES.every((state) => !isBelow(contrastOf(text[state], surface.background), TEXT_RATIO));
+    })
+    .map((theme) => theme.name);
 
 const isBelow = (ratio: number | null, threshold: number): ratio is number => ratio !== null && ratio < threshold;
 
@@ -150,22 +153,34 @@ export const contrastFindingsOf = (themes: ContrastThemes): ContrastFinding[] =>
     return states.length ? [{ kind: 'on-fill', theme: theme.name, threshold: TEXT_RATIO, states }] : [];
   });
 
-  const toneText = chosenColorThemesOf(themes).flatMap((chosen): ContrastFinding[] => {
-    const places = surfaceThemes.flatMap((surface) => {
-      const drawn = drawnThemeOf(surface, { chosen, themes: colorThemes });
-      if (!drawn) return [];
+  const toneText = colorThemes
+    .filter((theme) => theme.isDefault)
+    .flatMap((chosen): ContrastFinding[] => {
+      const places = surfaceThemes.flatMap((surface) => {
+        const drawn = drawnThemeOf(surface, { chosen, themes: colorThemes });
+        if (!drawn) return [];
 
-      const { text } = toneOf(drawn.primary);
+        const { text } = toneOf(drawn.primary);
 
-      return TONE_STATES.flatMap((state) => {
-        const ratio = contrastOf(text[state], surface.background);
+        return TONE_STATES.flatMap((state) => {
+          const ratio = contrastOf(text[state], surface.background);
 
-        return isBelow(ratio, TEXT_RATIO) ? [{ surface: surface.name, drawn: drawn.name, state, ratio }] : [];
+          return isBelow(ratio, TEXT_RATIO)
+            ? [
+                {
+                  surface: surface.name,
+                  drawn: drawn.name,
+                  state,
+                  ratio,
+                  readable: readableTintsOf(surface, colorThemes),
+                },
+              ]
+            : [];
+        });
       });
-    });
 
-    return places.length ? [{ kind: 'tone-text', theme: chosen.name, threshold: TEXT_RATIO, places }] : [];
-  });
+      return places.length ? [{ kind: 'tone-text', theme: chosen.name, threshold: TEXT_RATIO, places }] : [];
+    });
 
   return [...surfaceText, ...onFill, ...toneText];
 };
@@ -191,21 +206,25 @@ export const contrastFindingMessageOf = (finding: ContrastFinding) => {
 
     return (
       `colour theme ${finding.theme}: on-fill under ${ratioOf(finding.threshold)} on the fill: ${states}. ` +
-      'Move onColor or color of its primary swatch apart.'
+      'Change onColor of its primary swatch until text on the fill reads.'
     );
   }
 
   const surfaces = groupBy(finding.places, ({ surface }) => surface)
     .map(({ key, items }) => {
       const drawn = items[0]?.drawn === finding.theme ? '' : ` (as ${items[0]?.drawn})`;
+      const readable = items[0]?.readable ?? [];
+      const fix = readable.length
+        ? `colorThemeVariants { ${finding.theme}: '${readable[0]}' } on ${key}, or use ${readable.join(' or ')} there`
+        : `register a tint that reads on ${key} and swap it in with colorThemeVariants there`;
 
-      return `${key}${drawn} ${items.map(({ state, ratio }) => `${state} ${ratioOf(ratio)}`).join(', ')}`;
+      return `${key}${drawn} ${items.map(({ state, ratio }) => `${state} ${ratioOf(ratio)}`).join(', ')} (fix: ${fix})`;
     })
     .join('; ');
 
   return (
-    `colour theme ${finding.theme}: tone text under ${ratioOf(finding.threshold)} on surface levels: ${surfaces}. ` +
-    'Adjust inkColor, or swap in a variant on these surfaces with colorThemeVariants.'
+    `default colour theme ${finding.theme}: tone text under ${ratioOf(finding.threshold)} on surface levels it ` +
+    `shows on: ${surfaces}.`
   );
 };
 
@@ -216,16 +235,22 @@ export const BOARD_ROLE_LABELS: Record<SurfaceTextRole, string> = {
   colorSubtle: 'Text dezent',
 };
 
-const pairOf = (label: string, colours: { text: string; background: string; threshold: number }) => {
-  const { text, background, threshold } = colours;
+const pairOf = (label: string, colours: { text: string; background: string; threshold: number; note: string }) => {
+  const { text, background, threshold, note } = colours;
   const ratio = contrastOf(text, background);
 
-  return { label, text: cssColorOf(text), background: cssColorOf(background), ratio, below: isBelow(ratio, threshold) };
+  return {
+    label,
+    text: cssColorOf(text),
+    background: cssColorOf(background),
+    ratio,
+    note: isBelow(ratio, threshold) ? note : null,
+  };
 };
 
 export type BoardPair = ReturnType<typeof pairOf>;
 
-/** The board pairs of a product theme: each surface level with its text roles, each accent as fill and as text. */
+/** The board pairs of a product theme: each surface level with its text roles, each tint as fill and as text on each level. */
 export const colourBoardOf = (themes: ContrastThemes) => {
   const surfaces = themes.surfaceThemes ?? [];
   const colorThemes = themes.colorThemes ?? [];
@@ -234,25 +259,28 @@ export const colourBoardOf = (themes: ContrastThemes) => {
     surfaces: surfaces.map((surface) => ({
       name: surface.name,
       pairs: SURFACE_TEXT_ROLES.map(({ key, threshold }) =>
-        pairOf(BOARD_ROLE_LABELS[key], { text: surface[key], background: surface.background, threshold }),
+        pairOf(BOARD_ROLE_LABELS[key], {
+          text: surface[key],
+          background: surface.background,
+          threshold,
+          note: 'unter AA',
+        }),
       ),
     })),
-    accents: chosenColorThemesOf(themes).map((chosen) => {
-      const { fill, onFill } = toneOf(chosen.primary);
+    accents: colorThemes.map((theme) => {
+      const { fill, onFill, text } = toneOf(theme.primary);
 
       return {
-        name: chosen.name,
-        fill: pairOf('Füllung', { text: onFill.rest, background: fill.rest, threshold: TEXT_RATIO }),
-        asText: surfaces.flatMap((surface) => {
-          const drawn = drawnThemeOf(surface, { chosen, themes: colorThemes });
-          if (!drawn) return [];
-
-          const label = drawn === chosen ? surface.name : `${surface.name} (als ${drawn.name})`;
-
-          const text = toneOf(drawn.primary).text.rest;
-
-          return [pairOf(label, { text, background: surface.background, threshold: TEXT_RATIO })];
-        }),
+        name: theme.name,
+        fill: pairOf('Füllung', { text: onFill.rest, background: fill.rest, threshold: TEXT_RATIO, note: 'unter AA' }),
+        asText: surfaces.map((surface) =>
+          pairOf(surface.name, {
+            text: text.rest,
+            background: surface.background,
+            threshold: TEXT_RATIO,
+            note: 'hier nicht nutzbar',
+          }),
+        ),
       };
     }),
   };

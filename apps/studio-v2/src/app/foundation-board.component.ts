@@ -46,7 +46,7 @@ export const ownThemeEntryOf = (part: PartSummary) =>
           @if (pair.ratio === null) {
             keine Kontrastzahl
           } @else {
-            {{ pair.ratio }} : 1{{ pair.below ? ' · unter AA' : '' }}
+            {{ pair.ratio }} : 1{{ pair.note ? ' · ' + pair.note : '' }}
           }
         </span>
       </div>
@@ -189,19 +189,20 @@ const contrastLineOf = (finding: ContrastFinding) => {
   if (finding.kind === 'on-fill') {
     return (
       `Akzent ${finding.theme}: Text auf Füllung unter ${ratioOf(finding.threshold)}: ${statesOf(finding.states)}. ` +
-      'onColor oder color weiter auseinander legen.'
+      'onColor anpassen, bis Text auf der Füllung lesbar ist.'
     );
   }
 
   const surfaces = [...new Set(finding.places.map(({ surface }) => surface))].map((surface) => {
     const places = finding.places.filter((place) => place.surface === surface);
     const drawn = places[0]?.drawn;
+    const readable = places[0]?.readable ?? [];
+    const fix = readable.length
+      ? `colorThemeVariants { ${finding.theme}: '${readable[0]}' } auf ${surface} oder dort ${readable.join(' / ')} nutzen`
+      : `ein auf ${surface} lesbares Farbthema anlegen und dort per colorThemeVariants einsetzen`;
 
-    return `${surface}${drawn === finding.theme ? '' : ` (als ${drawn})`} ${statesOf(places)}`;
+    return `${surface}${drawn === finding.theme ? '' : ` (als ${drawn})`} ${statesOf(places)} (Abhilfe: ${fix})`;
   });
 
-  return (
-    `Akzent ${finding.theme}: Tönungstext unter ${ratioOf(finding.threshold)} auf ${surfaces.join('; ')}. ` +
-    'inkColor anpassen oder auf diesen Flächen per colorThemeVariants eine Variante einsetzen.'
-  );
+  return `Standard-Akzent ${finding.theme}: Tönungstext unter ${ratioOf(finding.threshold)} auf ${surfaces.join('; ')}.`;
 };
