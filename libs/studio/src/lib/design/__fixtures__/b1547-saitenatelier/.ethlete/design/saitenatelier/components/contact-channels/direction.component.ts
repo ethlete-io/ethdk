@@ -5,9 +5,27 @@ import { provideSiteIcons } from '@design/foundations/icons';
 export type ContactChannel = { icon: string; label: string; value: string; hint: string; href: string };
 
 const CHANNELS: ContactChannel[] = [
-  { icon: 'sa-phone', label: 'Anrufen', value: '0177 1727220', hint: 'Am schnellsten – geht keiner ran, rufe ich zurück.', href: 'tel:+491771727220' },
-  { icon: 'sa-chat', label: 'WhatsApp', value: 'Nachricht schreiben', hint: 'Gern mit Fotos vom Instrument.', href: 'https://wa.me/491771727220' },
-  { icon: 'sa-mail', label: 'E-Mail', value: 'service@saitenatelier.de', hint: 'Für alles, was etwas länger ist.', href: 'mailto:service@saitenatelier.de' },
+  {
+    icon: 'sa-phone',
+    label: 'Anrufen',
+    value: '0177 1727220',
+    hint: 'Am schnellsten – geht keiner ran, rufe ich zurück.',
+    href: 'tel:+491771727220',
+  },
+  {
+    icon: 'sa-chat',
+    label: 'WhatsApp',
+    value: 'Nachricht schreiben',
+    hint: 'Gern mit Fotos vom Instrument.',
+    href: 'https://wa.me/491771727220',
+  },
+  {
+    icon: 'sa-mail',
+    label: 'E-Mail',
+    value: 'service@saitenatelier.de',
+    hint: 'Für alles, was etwas länger ist.',
+    href: 'mailto:service@saitenatelier.de',
+  },
 ];
 
 @Component({
@@ -16,7 +34,7 @@ const CHANNELS: ContactChannel[] = [
     <section class="wrap" aria-label="Kontaktwege">
       <div class="channels">
         @for (c of channels(); track c.label) {
-          <a class="channel" [href]="c.href">
+          <a [href]="c.href" class="channel">
             <span class="channel-icon" aria-hidden="true"><i [etIcon]="c.icon"></i></span>
             <span class="channel-label">{{ c.label }}</span>
             <strong class="channel-value">{{ c.value }}</strong>

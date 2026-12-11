@@ -132,7 +132,9 @@ import imgTaylor from '@assets/taylor-t5.webp';
       border-radius: var(--et-radius-lg);
       color: inherit;
       text-decoration: none;
-      transition: transform 160ms ease, box-shadow 160ms ease;
+      transition:
+        transform 160ms ease,
+        box-shadow 160ms ease;
     }
     .service:hover {
       transform: translateY(-2px);
@@ -187,10 +189,34 @@ import imgTaylor from '@assets/taylor-t5.webp';
 })
 export class ServiceTeaser {
   protected readonly services = [
-    { title: 'Saiten & Setup', text: 'Saitenwechsel, Saitenlage, Halskrümmung, Intonation.', from: 20, img: imgTaylor, alt: 'Taylor T5 im Herbstlaub' },
-    { title: 'Bünde & Sattel', text: 'Abrichten, Neubundierung, Sattel und Stegeinlage.', from: 40, img: imgFeilen, alt: 'Sattelfeilen an der Kopfplatte einer Gitarre' },
-    { title: 'Elektronik', text: 'Potis, Schalter, Buchsen und Tonabnehmer tauschen.', from: 20, img: imgLoeten, alt: 'Löten an der Elektronik einer Telecaster' },
-    { title: 'Modding', text: 'Coil-Split, Treble-Bleed, 4-Way-Schaltung und mehr.', from: 20, img: imgShielding, alt: 'Telecaster mit Kupferabschirmung im E-Fach' },
+    {
+      title: 'Saiten & Setup',
+      text: 'Saitenwechsel, Saitenlage, Halskrümmung, Intonation.',
+      from: 20,
+      img: imgTaylor,
+      alt: 'Taylor T5 im Herbstlaub',
+    },
+    {
+      title: 'Bünde & Sattel',
+      text: 'Abrichten, Neubundierung, Sattel und Stegeinlage.',
+      from: 40,
+      img: imgFeilen,
+      alt: 'Sattelfeilen an der Kopfplatte einer Gitarre',
+    },
+    {
+      title: 'Elektronik',
+      text: 'Potis, Schalter, Buchsen und Tonabnehmer tauschen.',
+      from: 20,
+      img: imgLoeten,
+      alt: 'Löten an der Elektronik einer Telecaster',
+    },
+    {
+      title: 'Modding',
+      text: 'Coil-Split, Treble-Bleed, 4-Way-Schaltung und mehr.',
+      from: 20,
+      img: imgShielding,
+      alt: 'Telecaster mit Kupferabschirmung im E-Fach',
+    },
   ];
 }
 

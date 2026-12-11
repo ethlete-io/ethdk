@@ -14,8 +14,8 @@ import imgStrat from '@assets/lackieren-strat.webp';
       <span class="eyebrow">Instrumentenwerkstatt in Heikendorf</span>
       <h1>Deine Gitarre in <em>besten</em> Händen.</h1>
       <p class="lead">
-        Saitenwechsel, Setup, Bundarbeiten, Elektronik und Modding für Gitarre, Bass und Co. – das
-        Rundum-sorglos-Paket für dein Instrument.
+        Saitenwechsel, Setup, Bundarbeiten, Elektronik und Modding für Gitarre, Bass und Co. – das Rundum-sorglos-Paket
+        für dein Instrument.
       </p>
       <div class="actions">
         <a class="pill" et-button variant="filled" size="lg" href="tel:+491771727220">
@@ -29,7 +29,10 @@ import imgStrat from '@assets/lackieren-strat.webp';
     </section>
     <div class="strip wrap">
       <img [src]="img.loeten" alt="Löten an der Elektronik einer Telecaster" />
-      <img [src]="img.schleifen" alt="Akustikgitarre auf der Werkbank, daneben die Vorrichtung zum Anpassen der Stegeinlage" />
+      <img
+        [src]="img.schleifen"
+        alt="Akustikgitarre auf der Werkbank, daneben die Vorrichtung zum Anpassen der Stegeinlage"
+      />
       <img [src]="img.strat" alt="Grundierter Strat-Korpus" />
     </div>
   `,

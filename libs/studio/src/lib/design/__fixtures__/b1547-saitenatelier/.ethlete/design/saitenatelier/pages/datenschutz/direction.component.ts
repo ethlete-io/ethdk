@@ -12,66 +12,117 @@ import { SiteHeader } from '@design/components/site-header';
       <header class="intro">
         <span class="eyebrow">Rechtliches</span>
         <h1>Datenschutz&shy;erklärung</h1>
-        <p class="lead">Kurz gesagt: Diese Website setzt keine Tracking-Tools ein. Daten fließen nur, wenn du Kontakt aufnimmst oder die Karte lädst.</p>
+        <p class="lead">
+          Kurz gesagt: Diese Website setzt keine Tracking-Tools ein. Daten fließen nur, wenn du Kontakt aufnimmst oder
+          die Karte lädst.
+        </p>
       </header>
 
       <div class="layout">
         <nav class="toc" etProvideSurface="card" aria-label="Inhalt">
           <span class="toc-title">Inhalt</span>
           <ol>
-            <li><a href="#ueberblick"><span class="num">1</span>Datenschutz auf einen Blick</a></li>
-            <li><a href="#hosting"><span class="num">2</span>Hosting</a></li>
-            <li><a href="#pflichtinfos"><span class="num">3</span>Allgemeine Hinweise und Pflichtinformationen</a></li>
-            <li><a href="#anfragen"><span class="num">4</span>Anfragen per Telefon, E-Mail oder WhatsApp</a></li>
-            <li><a href="#instagram"><span class="num">5</span>Soziale Medien: Instagram</a></li>
-            <li><a href="#maps"><span class="num">6</span>Google Maps</a></li>
+            <li>
+              <a href="#ueberblick"><span class="num">1</span>Datenschutz auf einen Blick</a>
+            </li>
+            <li>
+              <a href="#hosting"><span class="num">2</span>Hosting</a>
+            </li>
+            <li>
+              <a href="#pflichtinfos"><span class="num">3</span>Allgemeine Hinweise und Pflichtinformationen</a>
+            </li>
+            <li>
+              <a href="#anfragen"><span class="num">4</span>Anfragen per Telefon, E-Mail oder WhatsApp</a>
+            </li>
+            <li>
+              <a href="#instagram"><span class="num">5</span>Soziale Medien: Instagram</a>
+            </li>
+            <li>
+              <a href="#maps"><span class="num">6</span>Google Maps</a>
+            </li>
           </ol>
         </nav>
 
         <div class="body">
-        <section class="sec" id="ueberblick">
-          <h2><span class="num">1</span>Datenschutz auf einen Blick</h2>
-          <h3>Allgemeine Hinweise</h3>
-          <p>Hier steht in Kürze, was mit deinen personenbezogenen Daten passiert, wenn du diese Website besuchst. Ausführlich folgt es in den Abschnitten darunter.</p>
-          <h3>Wer ist verantwortlich?</h3>
-          <p>Verantwortlich für die Datenverarbeitung auf dieser Website ist der Betreiber. Seine Kontaktdaten stehen im Abschnitt „Verantwortliche Stelle“.</p>
-          <h3>Welche Rechte hast du?</h3>
-          <p>Du kannst jederzeit Auskunft über deine gespeicherten Daten verlangen, sie berichtigen oder löschen lassen und dich bei einer Aufsichtsbehörde beschweren.</p>
-        </section>
+          <section id="ueberblick" class="sec">
+            <h2><span class="num">1</span>Datenschutz auf einen Blick</h2>
+            <h3>Allgemeine Hinweise</h3>
+            <p>
+              Hier steht in Kürze, was mit deinen personenbezogenen Daten passiert, wenn du diese Website besuchst.
+              Ausführlich folgt es in den Abschnitten darunter.
+            </p>
+            <h3>Wer ist verantwortlich?</h3>
+            <p>
+              Verantwortlich für die Datenverarbeitung auf dieser Website ist der Betreiber. Seine Kontaktdaten stehen
+              im Abschnitt „Verantwortliche Stelle“.
+            </p>
+            <h3>Welche Rechte hast du?</h3>
+            <p>
+              Du kannst jederzeit Auskunft über deine gespeicherten Daten verlangen, sie berichtigen oder löschen lassen
+              und dich bei einer Aufsichtsbehörde beschweren.
+            </p>
+          </section>
 
-        <section class="sec" id="hosting">
-          <h2><span class="num">2</span>Hosting</h2>
-          <p>Diese Website wird bei STRATO GmbH, Otto-Ostrowski-Straße 7, 10249 Berlin, gehostet. Beim Aufruf erfasst der Server technisch nötige Daten wie IP-Adresse und Zeitpunkt (Art. 6 Abs. 1 lit. f DSGVO).</p>
-        </section>
+          <section id="hosting" class="sec">
+            <h2><span class="num">2</span>Hosting</h2>
+            <p>
+              Diese Website wird bei STRATO GmbH, Otto-Ostrowski-Straße 7, 10249 Berlin, gehostet. Beim Aufruf erfasst
+              der Server technisch nötige Daten wie IP-Adresse und Zeitpunkt (Art. 6 Abs. 1 lit. f DSGVO).
+            </p>
+          </section>
 
-        <section class="sec" id="pflichtinfos">
-          <h2><span class="num">3</span>Allgemeine Hinweise und Pflichtinformationen</h2>
-          <h3>Verantwortliche Stelle</h3>
-          <p>Steven Osbar, Saitenatelier Instrumentenwerkstatt, Korügen 9, 24226 Heikendorf, service@saitenatelier.de</p>
-          <h3>Speicherdauer</h3>
-          <p>Daten bleiben nur so lange gespeichert, wie es für den Zweck nötig ist oder gesetzliche Aufbewahrungsfristen es verlangen.</p>
-          <h3>Deine Rechte</h3>
-          <p>Widerruf einer Einwilligung, Widerspruch (Art. 21 DSGVO), Beschwerde bei der Aufsichtsbehörde, Datenübertragbarkeit, Auskunft, Berichtigung, Löschung und Einschränkung der Verarbeitung.</p>
-          <h3>SSL- bzw. TLS-Verschlüsselung</h3>
-          <p>Die Seite nutzt aus Sicherheitsgründen eine verschlüsselte Verbindung, erkennbar an „https://“ in der Adresszeile.</p>
-        </section>
+          <section id="pflichtinfos" class="sec">
+            <h2><span class="num">3</span>Allgemeine Hinweise und Pflichtinformationen</h2>
+            <h3>Verantwortliche Stelle</h3>
+            <p>
+              Steven Osbar, Saitenatelier Instrumentenwerkstatt, Korügen 9, 24226 Heikendorf, service@saitenatelier.de
+            </p>
+            <h3>Speicherdauer</h3>
+            <p>
+              Daten bleiben nur so lange gespeichert, wie es für den Zweck nötig ist oder gesetzliche
+              Aufbewahrungsfristen es verlangen.
+            </p>
+            <h3>Deine Rechte</h3>
+            <p>
+              Widerruf einer Einwilligung, Widerspruch (Art. 21 DSGVO), Beschwerde bei der Aufsichtsbehörde,
+              Datenübertragbarkeit, Auskunft, Berichtigung, Löschung und Einschränkung der Verarbeitung.
+            </p>
+            <h3>SSL- bzw. TLS-Verschlüsselung</h3>
+            <p>
+              Die Seite nutzt aus Sicherheitsgründen eine verschlüsselte Verbindung, erkennbar an „https://“ in der
+              Adresszeile.
+            </p>
+          </section>
 
-        <section class="sec" id="anfragen">
-          <h2><span class="num">4</span>Anfragen per Telefon, E-Mail oder WhatsApp</h2>
-          <p>Wenn du anrufst, schreibst oder eine WhatsApp-Nachricht schickst, werden deine Angaben zur Bearbeitung der Anfrage gespeichert (Art. 6 Abs. 1 lit. b DSGVO) und nicht ohne deine Einwilligung weitergegeben.</p>
-          <h3>WhatsApp</h3>
-          <p>Für WhatsApp gilt zusätzlich die Datenschutzerklärung von WhatsApp Ireland Limited. Nachrichten laufen über deren Server.</p>
-        </section>
+          <section id="anfragen" class="sec">
+            <h2><span class="num">4</span>Anfragen per Telefon, E-Mail oder WhatsApp</h2>
+            <p>
+              Wenn du anrufst, schreibst oder eine WhatsApp-Nachricht schickst, werden deine Angaben zur Bearbeitung der
+              Anfrage gespeichert (Art. 6 Abs. 1 lit. b DSGVO) und nicht ohne deine Einwilligung weitergegeben.
+            </p>
+            <h3>WhatsApp</h3>
+            <p>
+              Für WhatsApp gilt zusätzlich die Datenschutzerklärung von WhatsApp Ireland Limited. Nachrichten laufen
+              über deren Server.
+            </p>
+          </section>
 
-        <section class="sec" id="instagram">
-          <h2><span class="num">5</span>Soziale Medien: Instagram</h2>
-          <p>Die Website verlinkt auf Instagram (Meta Platforms Ireland Limited). Daten fließen erst, wenn du dem Link folgst; dann gelten die Bestimmungen von Instagram.</p>
-        </section>
+          <section id="instagram" class="sec">
+            <h2><span class="num">5</span>Soziale Medien: Instagram</h2>
+            <p>
+              Die Website verlinkt auf Instagram (Meta Platforms Ireland Limited). Daten fließen erst, wenn du dem Link
+              folgst; dann gelten die Bestimmungen von Instagram.
+            </p>
+          </section>
 
-        <section class="sec" id="maps">
-          <h2><span class="num">6</span>Google Maps</h2>
-          <p>Die Karte auf der Kontaktseite stammt von Google Maps (Google Ireland Limited). Sie lädt erst, wenn du „Karte laden“ klickst (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Dabei kann deine IP-Adresse an Google in die USA übertragen werden.</p>
-        </section>
+          <section id="maps" class="sec">
+            <h2><span class="num">6</span>Google Maps</h2>
+            <p>
+              Die Karte auf der Kontaktseite stammt von Google Maps (Google Ireland Limited). Sie lädt erst, wenn du
+              „Karte laden“ klickst (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Dabei kann deine IP-Adresse an
+              Google in die USA übertragen werden.
+            </p>
+          </section>
 
           <p class="muted stand">Stand: Dezember 2026</p>
         </div>

@@ -154,7 +154,14 @@ const borderOf = (borderDeltaE: number | null) =>
   borderDeltaE === null ? '' : borderDeltaE === 0 ? ', same border' : `, own border (ΔE ${borderDeltaE.toFixed(2)})`;
 
 /** One line for a too-close pair: the type, both levels, their background and border distance, and the fix. */
-export const closeSurfaceLevelsMessageOf = ({ type, lower, upper, deltaE, borderDeltaE, minDeltaE }: CloseSurfaceLevels) =>
+export const closeSurfaceLevelsMessageOf = ({
+  type,
+  lower,
+  upper,
+  deltaE,
+  borderDeltaE,
+  minDeltaE,
+}: CloseSurfaceLevels) =>
   `${type} surface levels ${levelOf(lower)} and ${levelOf(upper)}: ` +
   (deltaE === 0 ? 'same background (ΔE 0)' : `background ΔE ${deltaE.toFixed(2)}`) +
   `${borderOf(borderDeltaE)}, under ${minDeltaE}: a surface on ${upper.name} barely shows on ` +

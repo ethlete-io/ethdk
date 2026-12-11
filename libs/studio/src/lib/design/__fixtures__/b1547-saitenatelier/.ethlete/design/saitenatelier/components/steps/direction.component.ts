@@ -143,7 +143,10 @@ import { Component } from '@angular/core';
 export class Steps {
   protected readonly steps = [
     { title: 'Melde dich', text: 'Per Telefon, WhatsApp oder E-Mail. Wir finden einen Termin, der passt.' },
-    { title: 'Bring dein Instrument vorbei', text: 'Korügen 9 in Heikendorf, im Hinterhof. Wir schauen es uns gemeinsam an.' },
+    {
+      title: 'Bring dein Instrument vorbei',
+      text: 'Korügen 9 in Heikendorf, im Hinterhof. Wir schauen es uns gemeinsam an.',
+    },
     { title: 'Hol es spielbereit ab', text: 'Bezahlen per Karte, bar, PayPal oder Überweisung – mit Rechnung.' },
   ];
 }

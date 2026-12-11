@@ -3,7 +3,6 @@ import { ButtonComponent, IconDirective } from '@ethlete/components';
 import { ProvideSurfaceDirective } from '@ethlete/core';
 import { provideSiteIcons } from '@design/foundations/icons';
 
-
 @Component({
   selector: 'et-saitenatelier-map-consent',
   template: `

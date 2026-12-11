@@ -44,8 +44,8 @@ import { SiteHeader } from '@design/components/site-header';
           <dt>Zentrale Kontaktstelle nach dem Digital Services Act</dt>
           <dd>
             <p>
-              Nach Art. 11 und 12 der Verordnung (EU) 2022/2065 (DSA) ist die zentrale Kontaktstelle für Behörden sowie für
-              Nutzerinnen und Nutzer:
+              Nach Art. 11 und 12 der Verordnung (EU) 2022/2065 (DSA) ist die zentrale Kontaktstelle für Behörden sowie
+              für Nutzerinnen und Nutzer:
               <a class="link" href="mailto:service@saitenatelier.de">service@saitenatelier.de</a>
             </p>
             <p class="muted">Sprachen: Deutsch, Englisch</p>

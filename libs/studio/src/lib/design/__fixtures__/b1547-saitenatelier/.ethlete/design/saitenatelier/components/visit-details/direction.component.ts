@@ -31,8 +31,12 @@ const HOURS = [
           Korügen 9<br />
           24226 Heikendorf
         </address>
-        <p class="note">Die Werkstatt liegt im Hinterhof. Parkplätze gibt es direkt auf dem Gelände. Nicht gefunden? Kurz anrufen.</p>
-        <a class="more" href="https://maps.google.com/?q=Korügen+9,+24226+Heikendorf">Route planen <i etIcon="et-arrow-right"></i></a>
+        <p class="note">
+          Die Werkstatt liegt im Hinterhof. Parkplätze gibt es direkt auf dem Gelände. Nicht gefunden? Kurz anrufen.
+        </p>
+        <a class="more" href="https://maps.google.com/?q=Korügen+9,+24226+Heikendorf"
+          >Route planen <i etIcon="et-arrow-right"></i
+        ></a>
       </div>
     </section>
   `,

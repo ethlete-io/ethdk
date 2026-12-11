@@ -145,7 +145,9 @@ const BUNDLES: PriceBundle[] = [
 })
 export class PriceList {
   readonly groups = input<PriceGroup[]>(GROUPS);
-  readonly footnote = input('Alle Preise zur Orientierung, zzgl. Material. Der endgültige Preis richtet sich nach Aufwand.');
+  readonly footnote = input(
+    'Alle Preise zur Orientierung, zzgl. Material. Der endgültige Preis richtet sich nach Aufwand.',
+  );
 }
 
 @Component({
@@ -161,7 +163,9 @@ export class PriceList {
     @if (bundle().footnote) {
       <small>{{ bundle().footnote }}</small>
     }
-    <div class="price"><strong>{{ bundle().price }} €</strong> <span>zzgl. Saiten</span></div>
+    <div class="price">
+      <strong>{{ bundle().price }} €</strong> <span>zzgl. Saiten</span>
+    </div>
   `,
   styles: `
     :host {

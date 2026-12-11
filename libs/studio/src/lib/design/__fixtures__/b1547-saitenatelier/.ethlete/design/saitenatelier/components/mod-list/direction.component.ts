@@ -11,21 +11,66 @@ const GROUPS: ModGroup[] = [
     title: 'Singlecoil',
     icon: 'sa-singlecoil',
     mods: [
-      { name: '4-Way-T-Style', text: 'Ein 4-Wege-Schalter statt des 3-Wege-Schalters: In der vierten Stellung klingen beide Singlecoils zusammen wie ein voller, luftiger Humbucker.', labour: 40, material: 35 },
-      { name: 'Zuschaltbarer Pickup', text: 'Bei ST-Gitarren lässt sich ein Pickup dazuschalten, etwa Hals plus Steg. Geht auch mit gesplitteten Humbuckern.', labour: 40, material: 20 },
-      { name: 'Passiver Bass-Boost', text: 'Per Knopfdruck kommen die Bässe des Hals-Pickups zum Steg-Pickup dazu. Ohne Batterie, ausgeschaltet klingt alles wie vorher.', labour: 40, material: 20 },
-      { name: 'Treble-Bleed', text: 'Ein Kondensator, je nach Variante mit Widerstand, hält die Höhen, wenn du das Volume zurückdrehst.', labour: 20, material: 10 },
-      { name: 'HSS-Impedanz-Mod', text: 'Doppelschalter und Widerstände senken den Gesamtwiderstand nur für die Singlecoils. Der Humbucker behält sein 500k-Poti.', labour: 80, material: 60 },
+      {
+        name: '4-Way-T-Style',
+        text: 'Ein 4-Wege-Schalter statt des 3-Wege-Schalters: In der vierten Stellung klingen beide Singlecoils zusammen wie ein voller, luftiger Humbucker.',
+        labour: 40,
+        material: 35,
+      },
+      {
+        name: 'Zuschaltbarer Pickup',
+        text: 'Bei ST-Gitarren lässt sich ein Pickup dazuschalten, etwa Hals plus Steg. Geht auch mit gesplitteten Humbuckern.',
+        labour: 40,
+        material: 20,
+      },
+      {
+        name: 'Passiver Bass-Boost',
+        text: 'Per Knopfdruck kommen die Bässe des Hals-Pickups zum Steg-Pickup dazu. Ohne Batterie, ausgeschaltet klingt alles wie vorher.',
+        labour: 40,
+        material: 20,
+      },
+      {
+        name: 'Treble-Bleed',
+        text: 'Ein Kondensator, je nach Variante mit Widerstand, hält die Höhen, wenn du das Volume zurückdrehst.',
+        labour: 20,
+        material: 10,
+      },
+      {
+        name: 'HSS-Impedanz-Mod',
+        text: 'Doppelschalter und Widerstände senken den Gesamtwiderstand nur für die Singlecoils. Der Humbucker behält sein 500k-Poti.',
+        labour: 80,
+        material: 60,
+      },
     ],
   },
   {
     title: 'Humbucker',
     icon: 'sa-humbucker',
     mods: [
-      { name: 'Coil-Split', text: 'Per Knopfdruck wird der Humbucker zum Singlecoil. Braucht einen zusätzlichen Schalter (Push-Poti oder Mini-Switch).', labour: 40, material: 20 },
-      { name: 'Smart-Split', text: 'Ein vollerer, rauscharmer Singlecoil-Sound: Nur Höhen und obere Mitten einer Spule werden abgesenkt, die Brummunterdrückung bleibt.', labour: 40, material: 25 },
-      { name: 'Treble-Bleed', text: 'Wie bei Singlecoils: Kondensator, optional mit Widerstand, damit die Höhen beim Zurückdrehen bleiben.', labour: 20, material: 10 },
-      { name: 'Middle-Bucker', text: 'Die Mittelstellung des 3-Wege-Schalters wird zum Hybrid-Humbucker aus den gesplitteten Spulen beider Humbucker. Passt nicht zu jeder Verdrahtung.', labour: 40, material: 20 },
+      {
+        name: 'Coil-Split',
+        text: 'Per Knopfdruck wird der Humbucker zum Singlecoil. Braucht einen zusätzlichen Schalter (Push-Poti oder Mini-Switch).',
+        labour: 40,
+        material: 20,
+      },
+      {
+        name: 'Smart-Split',
+        text: 'Ein vollerer, rauscharmer Singlecoil-Sound: Nur Höhen und obere Mitten einer Spule werden abgesenkt, die Brummunterdrückung bleibt.',
+        labour: 40,
+        material: 25,
+      },
+      {
+        name: 'Treble-Bleed',
+        text: 'Wie bei Singlecoils: Kondensator, optional mit Widerstand, damit die Höhen beim Zurückdrehen bleiben.',
+        labour: 20,
+        material: 10,
+      },
+      {
+        name: 'Middle-Bucker',
+        text: 'Die Mittelstellung des 3-Wege-Schalters wird zum Hybrid-Humbucker aus den gesplitteten Spulen beider Humbucker. Passt nicht zu jeder Verdrahtung.',
+        labour: 40,
+        material: 20,
+      },
     ],
   },
 ];
@@ -41,8 +86,8 @@ const GROUPS: ModGroup[] = [
         <p class="sub">Preise: Arbeit ab … + Material ab … Weitere Umbauten gern auf Anfrage.</p>
       </div>
       <p class="caveat" etProvideSurface="card">
-        <strong>Gut zu wissen:</strong> Ob ein Mod machbar ist, hängt stark von den verbauten bzw. mitgebrachten Bauteilen ab. Am
-        besten kurz vorher anrufen oder schreiben.
+        <strong>Gut zu wissen:</strong> Ob ein Mod machbar ist, hängt stark von den verbauten bzw. mitgebrachten
+        Bauteilen ab. Am besten kurz vorher anrufen oder schreiben.
       </p>
       @for (g of groups(); track g.title) {
         <div class="group">
@@ -62,8 +107,12 @@ const GROUPS: ModGroup[] = [
         </div>
       }
       <div class="cta">
-        <a class="pill" et-button variant="filled" size="lg" href="tel:+491771727220"><i etIcon="sa-phone"></i> Mod anfragen</a>
-        <a class="pill" et-button variant="outline" size="lg" href="https://wa.me/491771727220"><i etIcon="sa-chat"></i> Per WhatsApp</a>
+        <a class="pill" et-button variant="filled" size="lg" href="tel:+491771727220"
+          ><i etIcon="sa-phone"></i> Mod anfragen</a
+        >
+        <a class="pill" et-button variant="outline" size="lg" href="https://wa.me/491771727220"
+          ><i etIcon="sa-chat"></i> Per WhatsApp</a
+        >
       </div>
     </section>
   `,

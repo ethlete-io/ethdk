@@ -18,7 +18,9 @@ import imgBass from '@assets/gl-bass.webp';
           <span class="eyebrow">Aus der Werkstatt</span>
           <h2>Schleifen, löten, lackieren</h2>
         </div>
-        <a class="more" href="https://instagram.com/saitenatelier">Mehr auf Instagram <i etIcon="et-arrow-right"></i></a>
+        <a class="more" href="https://instagram.com/saitenatelier"
+          >Mehr auf Instagram <i etIcon="et-arrow-right"></i
+        ></a>
       </div>
       <div class="photos">
         @for (p of photos; track p.src) {

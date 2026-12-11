@@ -17,8 +17,8 @@ import { VisitDetails } from '@design/components/visit-details';
         <h1>Ein Anruf genügt.</h1>
         <a class="big-phone" href="tel:+491771727220">0177 1727220</a>
         <p class="lead">
-          Lieber schreiben? Per WhatsApp oder E-Mail geht es genauso. Erzähl kurz, um welches Instrument es geht und was es braucht –
-          dann finden wir einen Termin.
+          Lieber schreiben? Per WhatsApp oder E-Mail geht es genauso. Erzähl kurz, um welches Instrument es geht und was
+          es braucht – dann finden wir einen Termin.
         </p>
       </header>
 

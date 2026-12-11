@@ -2,7 +2,6 @@ import { Component } from '@angular/core';
 import { ButtonComponent, IconDirective } from '@ethlete/components';
 import { provideSiteIcons } from '@design/foundations/icons';
 
-
 @Component({
   selector: 'et-saitenatelier-review-cta',
   template: `
@@ -12,7 +11,13 @@ import { provideSiteIcons } from '@design/foundations/icons';
           <h3>Zufrieden mit deinem Instrument?</h3>
           <p>Eine kurze Bewertung bei Google hilft einer kleinen Werkstatt sehr.</p>
         </div>
-        <a class="pill" et-button variant="tonal" size="lg" href="https://www.google.com/maps/search/?api=1&query=Saitenatelier+Heikendorf">
+        <a
+          class="pill"
+          et-button
+          variant="tonal"
+          size="lg"
+          href="https://www.google.com/maps/search/?api=1&query=Saitenatelier+Heikendorf"
+        >
           Bei Google bewerten <i etIcon="et-arrow-right"></i>
         </a>
       </div>

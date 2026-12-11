@@ -46,8 +46,8 @@ const BUNDLES = [
         <span class="eyebrow">Leistungen &amp; Preise</span>
         <h1>Was dein Instrument braucht – und was es kostet.</h1>
         <p class="lead">
-          Die Preise dienen der Orientierung, Material kommt dazu. Den endgültigen Preis bestimmen Aufwand und Material –
-          auf Wunsch gibt es vorab einen Kostenvoranschlag.
+          Die Preise dienen der Orientierung, Material kommt dazu. Den endgültigen Preis bestimmen Aufwand und Material
+          – auf Wunsch gibt es vorab einen Kostenvoranschlag.
         </p>
         <nav class="jump" aria-label="Abschnitte">
           <a href="#reparatur"><i etIcon="sa-wrench"></i> Reparatur &amp; Setup</a>
@@ -87,7 +87,17 @@ const BUNDLES = [
 
     <et-saitenatelier-site-footer />
   `,
-  imports: [ModList, SiteHeader, PriceList, PriceBundleCard, Steps, VisitInfo, SiteFooter, IconDirective, ProvideSurfaceDirective],
+  imports: [
+    ModList,
+    SiteHeader,
+    PriceList,
+    PriceBundleCard,
+    Steps,
+    VisitInfo,
+    SiteFooter,
+    IconDirective,
+    ProvideSurfaceDirective,
+  ],
   providers: [provideSiteIcons()],
   styles: `
     :host {
