@@ -153,6 +153,7 @@ export const loadDirection = (
       stateOwners: stateTarget ? componentTypesOf(own) : [],
       switchTypes: switchTypes as Type<unknown>[] | null,
       ownType: own.default as Type<unknown>,
+      ownIds: componentTypesOf(own).map((type) => (type as unknown as { ɵcmp: { id: string } }).ɵcmp.id),
       ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
       icons: iconsOf(own),
       injector: themes ? directionThemeInjector(themes, baseInjector) : baseInjector,

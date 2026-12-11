@@ -45,7 +45,8 @@ const valueLabelOf = (value: unknown) => {
   return text.length > 40 || text.includes('\n') ? '…' : text;
 };
 
-const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | null): AxisValue[] => [
+/** One axis value per surface theme, then per colour theme of `themes`. */
+export const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | null): AxisValue[] => [
   ...(themes?.surfaceThemes ?? []).map(({ name }) => ({
     label: name,
     values: {},
@@ -91,16 +92,41 @@ const widthChoiceOf = (widths: AxisWidth[]): AxisChoice => ({
 });
 
 /**
+ * The theme values whose look differs from every earlier one kept: `looks` holds, per probed case of the part, one
+ * fingerprint per theme value in order. Without looks every value stays.
+ */
+export const shownThemeValuesOf = (values: AxisValue[], looks: readonly (readonly string[])[] | null) => {
+  if (!looks) return values;
+
+  const lookOf = (index: number) => JSON.stringify(looks.map((probe) => probe[index] ?? null));
+  const kept: AxisValue[] = [];
+  const keptLooks = new Set<string>();
+
+  values.forEach((value, index) => {
+    const look = lookOf(index);
+
+    if (keptLooks.has(look)) return;
+
+    keptLooks.add(look);
+    kept.push(value);
+  });
+
+  return kept.length > 1 ? kept : [];
+};
+
+/**
  * Every input of the part's `switches`, every input whose value differs between the base `forms`, when the
  * product has themes, the theme, and with two or more page `widths`, the width, as axes for rows or columns.
+ * With `themeLooks` (see `shownThemeValuesOf`), only themes that look different stay, and none when all look alike.
  */
 export const axisChoicesOf = (
   switches: DirectionSwitches | null,
   themes: ThemeSet<{ name: string }, { name: string }> | null,
   forms: SwitchValues[] = [],
   widths: AxisWidth[] = [],
+  themeLooks: readonly (readonly string[])[] | null = null,
 ): AxisChoice[] => {
-  const themeValues = themeValuesOf(themes);
+  const themeValues = shownThemeValuesOf(themeValuesOf(themes), themeLooks);
   const switchEntries = Object.entries(switches ?? {});
 
   return [

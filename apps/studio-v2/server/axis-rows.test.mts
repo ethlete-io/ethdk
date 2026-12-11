@@ -200,3 +200,28 @@ test('a merged part starts with its first input as rows and the width as columns
   assert.deepEqual(partAxesOf(axisChoicesOf(null, null, [], widths)), { rows: WIDTH_AXIS });
   assert.equal(partAxesOf(axisChoicesOf(null, null)), null);
 });
+
+const saitenatelierThemes = {
+  surfaceThemes: [{ name: 'page' }, { name: 'card' }, { name: 'raised' }],
+  colorThemes: [{ name: 'brand' }, { name: 'accent' }, { name: 'error' }],
+};
+const themeLabelsOf = (looks: string[][]) =>
+  axisChoicesOf(null, saitenatelierThemes, [], [], looks)
+    .find(({ key }) => key === THEME_AXIS)
+    ?.values.map(({ label }) => label) ?? null;
+
+test('a theme that looks like one already shown drops out (site-header: the colour themes look like page)', () => {
+  assert.deepEqual(themeLabelsOf([['p', 'c', 'r', 'p', 'p', 'p']]), ['page', 'card', 'raised']);
+});
+
+test('a theme stays when one probed case looks different in it, and a part alike in every theme has no axis', () => {
+  assert.deepEqual(
+    themeLabelsOf([
+      ['p', 'c', 'r', 'p', 'p', 'p'],
+      ['p', 'c', 'r', 'p', 'a', 'p'],
+    ]),
+    ['page', 'card', 'raised', 'accent'],
+  );
+  assert.equal(themeLabelsOf([['x', 'x', 'x', 'x', 'x', 'x']]), null);
+  assert.equal(axisChoicesOf(null, saitenatelierThemes).find(({ key }) => key === THEME_AXIS)?.values.length, 6);
+});
