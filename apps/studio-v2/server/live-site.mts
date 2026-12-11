@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import { writeFileMaking } from './sketch-actions.mts';
@@ -94,18 +94,109 @@ export const answerLiveBlock = (site: LiveSite, id: string, answer: LiveBlockAns
   return { ...site, blocks: site.blocks.map((block) => (block.id === id ? { ...block, answer } : block)) };
 };
 
+const wordsOf = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/&(?:nbsp|amp|quot|#39);/gu, ' ')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+const templateWordsOf = (source: string) => wordsOf(source.replace(/<[^>]*>/gu, ' ').replace(/\{\{[^}]*\}\}/gu, ' '));
+
+const withoutStyles = (source: string) =>
+  source.replace(/\bstyles\s*:\s*(['"`])[\s\S]*?\1/gu, ' ').replace(/<style[\s\S]*?<\/style>/gu, ' ');
+
+const PART_ENTRY = 'direction.component.ts';
+
+const subdirectoriesOf = (dir: string) =>
+  existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()) : [];
+
+/**
+ * The sources that draw the product's draft: every merged part and every direction of a ready sketch, plus the
+ * directions of `currentSketch`, the sketch being marked ready.
+ */
+const draftSourcesOf = (designRoot: string, product: string, currentSketch?: string) => {
+  const root = join(designRoot, product);
+  const files = [
+    ...LAYERS.flatMap((layer) => subdirectoriesOf(join(root, layer)).map((part) => join(root, layer, part.name))),
+    ...subdirectoriesOf(join(root, 'sketches'))
+      .filter(({ name }) => {
+        if (name === currentSketch) return true;
+        const file = join(root, 'sketches', name, 'sketch.json');
+        return existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as { status?: string }).status === 'ready';
+      })
+      .flatMap((sketch) =>
+        subdirectoriesOf(join(root, 'sketches', sketch.name)).map((key) =>
+          join(root, 'sketches', sketch.name, key.name),
+        ),
+      ),
+  ].map((dir) => join(dir, PART_ENTRY));
+  return files.filter((file) => existsSync(file)).map((file) => readFileSync(file, 'utf8'));
+};
+
+const LANDMARK_IN_TEMPLATE: Partial<Record<LiveBlockKind, RegExp>> = {
+  header: /<header\b|role="banner"/u,
+  navigation: /<nav\b|role="navigation"/u,
+  footer: /<footer\b|role="contentinfo"/u,
+};
+
+const COVERED_SHARE = 0.9;
+const MIN_COVERED_WORDS = 2;
+
+const segmentsOf = (source: string) =>
+  withoutStyles(source)
+    .replace(/<[^>]*>/gu, '\n')
+    .split(/[<>'"`{}\n;]+/u)
+    .map((segment) => wordsOf(segment).join(' '))
+    .filter(Boolean);
+
+/**
+ * Whether the draft already carries a live-site block: in one of `sources`, either nine tenths of the block's text
+ * words (the scan cuts a text at 80 characters, so a last partial word is dropped) appear in its template text, or
+ * a template or string on its own says the block's label, which a copy-edited draft keeps as a heading or title.
+ * A header, navigation or footer is also drawn by any source whose template has that landmark, as a redrawn site
+ * words them anew.
+ */
+export const blockInDraft = (
+  { kind, label, text }: Pick<LiveBlock, 'kind' | 'label' | 'text'>,
+  sources: readonly string[],
+) => {
+  const landmark = LANDMARK_IN_TEMPLATE[kind];
+  const words = wordsOf(text.length >= 80 ? text.replace(/\s+\S*$/u, '') : text);
+  const labelWords = wordsOf(label).join(' ');
+  return sources.some((source) => {
+    if (landmark?.test(withoutStyles(source))) return true;
+    const draft = new Set(templateWordsOf(withoutStyles(source)));
+    if (
+      words.length >= MIN_COVERED_WORDS &&
+      words.filter((word) => draft.has(word)).length / words.length >= COVERED_SHARE
+    )
+      return true;
+    return labelWords !== '' && segmentsOf(source).includes(labelWords);
+  });
+};
+
 export const unansweredBlocksOf = (site: LiveSite | null) => site?.blocks.filter((block) => !block.answer) ?? [];
 
 export const liveBlockLineOf = ({ id, kind, label, text, pages }: LiveBlock) =>
   `${id}: ${kind} "${label}"${text && text !== label ? ` (${JSON.stringify(text)})` : ''} on ${pages.join(', ')}`;
 
 /**
- * The lines `ready` prints for a pages sketch: each block of the product's live site that no part or open point
- * answers yet, for the agent to tell the user. Never blocks; empty when the product has no live site.
+ * The lines `ready` prints for a pages sketch: each block of the product's live site that no part, open point or text
+ * of the draft (merged parts, ready sketches, `currentSketch`) answers yet, for the agent to tell the user. Never blocks; empty when the product has no live site.
  */
-export const liveSiteHintLinesOf = (designRoot: string, product: string, agentCommand: string): string[] => {
+export const liveSiteHintLinesOf = (
+  designRoot: string,
+  product: string,
+  agentCommand: string,
+  currentSketch?: string,
+): string[] => {
   const site = liveSiteOf(designRoot, product);
-  const unanswered = unansweredBlocksOf(site);
+  const open = unansweredBlocksOf(site);
+  const sources = open.length ? draftSourcesOf(designRoot, product, currentSketch) : [];
+  const unanswered = open.filter((block) => !blockInDraft(block, sources));
   if (!site || !unanswered.length) return [];
   return [
     `Open points: the live site ${site.url} has ${unanswered.length} block${unanswered.length === 1 ? '' : 's'} this draft does not answer (tell the user each one):`,

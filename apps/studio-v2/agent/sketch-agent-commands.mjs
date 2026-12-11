@@ -3270,7 +3270,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
   }
 
   console.log(`Marked ${product}/${sketch} ready.`);
-  if (isPage) for (const line of liveSiteHintLinesOf(designRoot, product, agentCommand)) console.log(line);
+  if (isPage) for (const line of liveSiteHintLinesOf(designRoot, product, agentCommand, sketch)) console.log(line);
   if (json?.change?.part)
     await recordUnchangedUsers(
       sketchFile,

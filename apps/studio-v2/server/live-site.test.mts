@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -7,10 +7,12 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   answerLiveBlock,
+  blockInDraft,
   liveSiteFromScan,
   liveSiteOf,
   liveSiteHintLinesOf,
   scanLiveSite,
+  type ScannedBlock,
   writeLiveSite,
 } from './live-site.mts';
 
@@ -141,4 +143,61 @@ test('a product without a live site has no hint', (t) => {
 test('an answer needs a known block and a <layer>/<name> part', () => {
   assert.throws(() => answerLiveBlock(siteWithBanner(), 'overlay-chat', { open: 'x' }), /no block overlay-chat/u);
   assert.throws(() => answerLiveBlock(siteWithBanner(), 'header-header', { part: 'site-header' }), /<layer>\/<name>/u);
+});
+
+const partSource = (template: string, styles = '') =>
+  `@Component({ selector: 'et-x', template: \`${template}\`, styles: \`${styles}\` }) export class X {}`;
+
+const writePart = (designRoot: string, part: string, source: string) => {
+  mkdirSync(join(designRoot, 'app-a', part), { recursive: true });
+  writeFileSync(join(designRoot, 'app-a', part, 'direction.component.ts'), source);
+};
+
+const siteOf = (blocks: ScannedBlock[]) => liveSiteFromScan('https://a.example/', [{ page: '/', blocks }], null);
+
+test('a block whose text or label a merged part or the ready sketch draws is answered by the draft', (t) => {
+  const designRoot = designRootOf(t);
+  writeLiveSite(
+    designRoot,
+    'app-a',
+    siteOf([
+      { kind: 'section', label: 'Anfahrt', text: '' },
+      { kind: 'section', label: 'intro', text: 'Wir reparieren Gitarren und Bässe in Kiel.' },
+      { kind: 'footer', label: 'footer', text: 'Datenschutzerklärung Impressum' },
+      { kind: 'dialog', label: 'cookie-modal', text: 'Diese Website verwendet keine Cookies. Okay' },
+      { kind: 'section', label: 'div', text: '' },
+    ]),
+  );
+  writePart(designRoot, 'components/visit', partSource('<h3><i></i> Anfahrt</h3><p>Karte</p>'));
+  writePart(
+    designRoot,
+    'components/site-footer',
+    partSource('<footer><a>Impressum</a></footer>', 'div { color: red }'),
+  );
+  mkdirSync(join(designRoot, 'app-a', 'sketches', 'pages-start'), { recursive: true });
+  writeFileSync(join(designRoot, 'app-a', 'sketches', 'pages-start', 'sketch.json'), '{"status":"in progress"}');
+  writePart(
+    designRoot,
+    'sketches/pages-start/a',
+    partSource('<section><p>Wir reparieren Gitarren und Bässe in Kiel.</p></section>'),
+  );
+
+  const lines = liveSiteHintLinesOf(designRoot, 'app-a', 'sketch-agent', 'pages-start');
+  assert.match(lines[0] ?? '', /has 2 blocks/u);
+  assert.match(lines.join('\n'), /dialog-cookie-modal/u);
+  assert.match(lines.join('\n'), /section-div/u);
+  assert.doesNotMatch(lines.join('\n'), /anfahrt|section-intro|footer-footer/u);
+
+  const withoutSketch = liveSiteHintLinesOf(designRoot, 'app-a', 'sketch-agent');
+  assert.match(withoutSketch.join('\n'), /section-intro/u);
+});
+
+test('a tag name, a style rule or a sentence that only mentions the label does not answer the block', () => {
+  const sources = [partSource('<p>Die Preisliste hilft dir weiter.</p><div>x</div>', 'div { color: red }')];
+  assert.equal(blockInDraft({ kind: 'section', label: 'div', text: '' }, sources), false);
+  assert.equal(blockInDraft({ kind: 'section', label: 'Preisliste', text: '' }, sources), false);
+  assert.equal(
+    blockInDraft({ kind: 'dialog', label: 'cookie-modal', text: '' }, [partSource('<dialog>Hi</dialog>')]),
+    false,
+  );
 });
