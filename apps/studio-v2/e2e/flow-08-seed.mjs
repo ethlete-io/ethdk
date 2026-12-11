@@ -34,7 +34,7 @@ const genreChips = genreChip.inputs?.some(({ name }) => name === 'genre')
           }`
   : `<${genreChip.selector} />`;
 
-const source = `import { Component, computed, input, signal } from '@angular/core';
+const source = `import { Component, computed, input, output, signal } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 import { ${badge.name} } from '${badge.importPath}';
 import { ${genreChip.name} } from '${genreChip.importPath}';
@@ -45,10 +45,10 @@ import { ${genreChip.name} } from '${genreChip.importPath}';
   template: \`
     <header class="catalog-header">
       <span class="catalog-logo">Tomflix</span>
-      <nav class="catalog-nav"><a>Filme</a><a>Serien</a><a>Meine Liste</a></nav>
+      <nav class="catalog-nav"><a href="/filme">Filme</a><a href="/serien">Serien</a><a href="/meine-liste">Meine Liste</a></nav>
     </header>
     <section class="catalog-filter-bar" [class.catalog-filter-bar--open]="filter()">
-      <button type="button" class="catalog-filter-toggle">Filter{{ filter() ? ' schließen' : '' }}</button>
+      <button type="button" class="catalog-filter-toggle" (click)="toggled.emit()">Filter{{ filter() ? ' schließen' : '' }}</button>
       @if (filter()) {
         <div class="catalog-filter-panel" role="radiogroup" aria-label="Genre">
           ${genreChips}
@@ -191,6 +191,7 @@ export default class CatalogPage {
   readonly state = input<'start' | 'empty' | 'many-films' | 'error' | 'loading'>('start');
   readonly films = input(4);
   readonly filter = input(false);
+  readonly toggled = output<void>();
 
   protected readonly genres = [
     { name: 'Alle', count: 42 },

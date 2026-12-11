@@ -157,6 +157,9 @@ jobs:
         run: node apps/studio-v2/e2e/flow-07.e2e.mjs
 
       - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
+        run: node apps/studio-v2/e2e/flow-08.e2e.mjs
+
+      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
         run: node apps/studio-v2/e2e/flow-09.e2e.mjs
 
       - name: Report the runner load
