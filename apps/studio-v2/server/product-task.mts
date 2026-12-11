@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
+import { mergedPartUsersOf, partImportPathOf } from './merged-parts.mts';
 import { partSamplesOf, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
+import { productWidthsLineOf, productWidthsOf } from './product-widths.mts';
 
 type ShapeField = { name: string; type: string; optional: boolean };
 
@@ -51,6 +53,45 @@ const isKnownPart = (designRoot: string, product: string, part: string) => {
   const productDir = join(designRoot, product);
 
   return existsSync(join(productDir, ...part.split('/'), 'direction.component.ts'));
+};
+
+const openSketchOf = (designRoot: string, product: string, part: string) => {
+  const sketches = join(designRoot, product, 'sketches');
+  if (!existsSync(sketches)) return null;
+
+  return (
+    readdirSync(sketches, { withFileTypes: true }).find((entry) => {
+      const file = join(sketches, entry.name, 'sketch.json');
+      if (!entry.isDirectory() || !existsSync(file)) return false;
+      try {
+        return (JSON.parse(readFileSync(file, 'utf8')) as { target?: unknown }).target === part;
+      } catch {
+        return false;
+      }
+    })?.name ?? null
+  );
+};
+
+const SKIPPED_APP_DIRS = new Set(['node_modules', 'dist', 'tmp', 'coverage']);
+
+const appSourceFilesOf = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory())
+      return entry.name.startsWith('.') || SKIPPED_APP_DIRS.has(entry.name) ? [] : appSourceFilesOf(path);
+    return /\.(ts|html)$/u.test(entry.name) && !entry.name.endsWith('.spec.ts') ? [path] : [];
+  });
+
+const appFilesNamingOf = (root: string, part: string) => {
+  const name = part.split('/').pop() ?? part;
+  const naming = new RegExp(`${partImportPathOf(part)}\\b|(?<!\\w)${name}(?![\\w-])`, 'u');
+
+  return ['apps', 'libs', 'src']
+    .map((dir) => join(root, dir))
+    .filter((dir) => existsSync(dir))
+    .flatMap(appSourceFilesOf)
+    .filter((file) => naming.test(readFileSync(file, 'utf8')))
+    .map((file) => relative(root, file).split(sep).join('/'));
 };
 
 const LOCAL_SOURCE_SUFFIXES = ['', '.ts', '/index.ts'];
@@ -133,8 +174,16 @@ export const productTaskOf = (options: {
 
   if (!/^[\w-]+\/[\w-]+$/u.test(part)) return { ok: false, error: `${part} is not a part: use <layer>/<name>.` };
 
-  if (!isKnownPart(designRoot, product, part))
-    return { ok: false, error: `${product} has no merged part ${part} (${part}/direction.component.ts is missing).` };
+  if (!isKnownPart(designRoot, product, part)) {
+    const sketch = openSketchOf(designRoot, product, part);
+
+    return {
+      ok: false,
+      error: sketch
+        ? `${part} ist noch eine offene Skizze (sketches/${sketch}): erst in Studio mergen.`
+        : `${product} hat keinen gemergten Teil ${part} (${part}/direction.component.ts fehlt).`,
+    };
+  }
 
   const { inputs, problems } = partSamplesOf(designRoot, product, part);
   const shapes = shapesOf(join(designRoot, product, SAMPLE_DATA_DIR, SAMPLE_SHAPES));
@@ -168,6 +217,20 @@ export const productTaskOf = (options: {
 
     lines.push('', ...problems.map((problem) => `PROBLEM ${problem}`));
   }
+
+  const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
+  const appFiles = appFilesNamingOf(root, part);
+
+  lines.push(
+    '',
+    users.length
+      ? `Wiring (used in the design by): ${users.join(', ')}. Render it in the app component of each.`
+      : 'Wiring: no merged part uses it in the design.',
+    ...(appFiles.length ? appFiles.map((file) => `App: ${file}`) : ['App: noch keine App-Komponente']),
+    '',
+    `Compare: open ${product}:${part} in Studio (et design studio) and match each case` +
+      (part.startsWith('pages/') ? ` at ${productWidthsLineOf(productWidthsOf(designRoot, product))}.` : '.'),
+  );
 
   lines.push(
     '',

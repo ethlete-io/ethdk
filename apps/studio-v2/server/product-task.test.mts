@@ -67,7 +67,59 @@ test('refuses a part that is not merged', () =>
   withFilmProduct((designRoot) => {
     const result = productTaskOf({ designRoot, product: 'shop', part: 'components/missing' });
 
-    assert.equal(result.ok, false);
+    assert.deepEqual(result, {
+      ok: false,
+      error: 'shop hat keinen gemergten Teil components/missing (components/missing/direction.component.ts fehlt).',
+    });
+  }));
+
+test('refuses an open sketch by name and asks to merge it in Studio first', () =>
+  withFilmProduct((designRoot) => {
+    write(
+      join(designRoot, 'shop', 'sketches', 'components-teaser', 'sketch.json'),
+      JSON.stringify({ target: 'components/teaser', status: 'in progress' }),
+    );
+
+    const result = productTaskOf({ designRoot, product: 'shop', part: 'components/teaser' });
+
+    assert.deepEqual(result, {
+      ok: false,
+      error: 'components/teaser ist noch eine offene Skizze (sketches/components-teaser): erst in Studio mergen.',
+    });
+  }));
+
+test('names the merged parts that use the part and the app files that name it', () =>
+  withFilmProduct((designRoot) => {
+    const shop = join(designRoot, 'shop');
+    write(
+      join(shop, 'pages', 'start', 'direction.component.ts'),
+      "import FilmCard from '@design/components/film-card';\nexport default class {}",
+    );
+    write(join(shop, 'merged.json'), JSON.stringify({ 'components/film-card': {}, 'pages/start': {} }));
+    write(join(designRoot, 'apps', 'web', 'src', 'film-card.component.ts'), 'export class FilmCardComponent {}');
+    write(join(designRoot, 'apps', 'web', 'src', 'start.html'), '<app-film-card />');
+    write(join(designRoot, 'apps', 'web', 'src', 'other.ts'), "const name = 'film-cards';");
+    write(join(designRoot, 'node_modules', 'x', 'film-card.ts'), "'film-card'");
+
+    const card = productTaskOf({ designRoot, product: 'shop', part: 'components/film-card' });
+    const page = productTaskOf({ designRoot, product: 'shop', part: 'pages/start' });
+
+    assert.ok(card.ok && page.ok);
+    assert.match(card.text, /^Wiring \(used in the design by\): pages\/start\. /mu);
+    assert.deepEqual(
+      card.text.split('\n').filter((line) => line.startsWith('App: ')),
+      ['App: apps/web/src/start.html'],
+    );
+    assert.match(
+      card.text,
+      /^Compare: open shop:components\/film-card in Studio \(et design studio\) and match each case\.$/mu,
+    );
+    assert.match(page.text, /^Wiring: no merged part uses it in the design\.$/mu);
+    assert.match(page.text, /^App: noch keine App-Komponente$/mu);
+    assert.match(
+      page.text,
+      /^Compare: open shop:pages\/start in Studio .* at phone 390 x 844, desktop 1440 x 900\.$/mu,
+    );
   }));
 
 test('reads object shapes from type aliases and interfaces', () =>
