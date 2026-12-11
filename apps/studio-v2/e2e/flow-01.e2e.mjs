@@ -599,6 +599,22 @@ export default class ContainedComponent {}
         (await clippedNotice(cellE).count()) === 0,
       `${product}: a part with container-type on its host keeps its content width in a sketch cell ${JSON.stringify(contained)}`,
     );
+    const idleMutations = await cellE.evaluate(
+      (cell) =>
+        new Promise((done) => {
+          let records = 0;
+          const observer = new MutationObserver((list) => (records += list.length));
+          observer.observe(cell, { subtree: true, childList: true, attributes: true, characterData: true });
+          setTimeout(() => {
+            observer.disconnect();
+            done(records);
+          }, 2000);
+        }),
+    );
+    expect(
+      idleMutations === 0,
+      `${product}: a foundation cell whose host is a size container settles instead of re-rendering (${idleMutations} mutations in 2 s)`,
+    );
     const plainFrame = await cellD.locator('[data-sk-frame]').evaluate((frame) => ({
       fit: frame.classList.contains('w-fit'),
       width: frame.style.width,
