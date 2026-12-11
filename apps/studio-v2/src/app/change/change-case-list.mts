@@ -22,14 +22,18 @@ const valuesLabelOf = (values: ChangeCaseValues) =>
 /**
  * The cases a change compares before and after: each old drawing of a page drawn from a case inventory (`cases.json`
  * or a legacy board) with its inputs and width, else each combination of the changed direction's switches, once per
- * container width its users draw it in (`widths`), or once without a width when no user sets one.
+ * container width its users draw it in (`containerWidths`), or once without a width when no user sets one or `part` is a
+ * foundation, whose board has no container width.
  */
 export const changeCaseListOf = (
   combinations: readonly ChangeCaseValues[],
   listed: ChangeCaseDrawings | null,
-  widths: readonly number[] = [],
-): ChangeCaseEntry[] =>
-  listed && (listed.source === 'cases' || listed.source === 'legacy-board') && listed.drawings.length
+  containerWidths: readonly number[] = [],
+  part: string | null = null,
+): ChangeCaseEntry[] => {
+  const widths = part?.startsWith('foundations/') ? [] : containerWidths;
+
+  return listed && (listed.source === 'cases' || listed.source === 'legacy-board') && listed.drawings.length
     ? listed.drawings.map(({ id, label, inputs, width }) => ({
         key: id,
         group: label,
@@ -50,6 +54,7 @@ export const changeCaseListOf = (
             }))
           : [{ key: label, group: label, label, values, width: null }];
       });
+};
 
 export const onePerState = <T extends { state: string }>(interactions: readonly T[]) =>
   interactions.filter(

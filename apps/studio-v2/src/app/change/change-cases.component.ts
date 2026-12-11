@@ -300,7 +300,7 @@ export class ChangeCasesComponent {
       Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
     );
     const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
-    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths);
+    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart());
     const compared = this.compareRenders(
       items.map(({ values, width }) => [
         { probe, loaded: before, values, width, scale: this.before().scale },

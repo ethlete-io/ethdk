@@ -70,3 +70,12 @@ test('a change compares each interaction state once, on the first target that ha
     ],
   );
 });
+
+test('a foundation change compares its board once, without the container widths of its users', () => {
+  const cases = changeCaseListOf([{}], null, [390, 1440], 'foundations/icons');
+
+  assert.deepEqual(
+    cases.map(({ key, width }) => [key, width]),
+    [['Grundfall', null]],
+  );
+});
