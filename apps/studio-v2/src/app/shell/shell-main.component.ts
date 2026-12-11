@@ -70,7 +70,17 @@ const HOVER_PRESS_RAISED =
             <header
               class="box-border flex h-12 items-center justify-between gap-space-1 border-b border-et-surface-border px-space-2"
             >
-              <span class="truncate px-space-1 font-ui-strong text-ui-md text-et-surface-text">{{ product() }}</span>
+              <span class="flex min-w-0 items-center gap-space-1 px-space-1">
+                <span class="truncate font-ui-strong text-ui-md text-et-surface-text">{{ product() }}</span>
+                @if (base() !== undefined) {
+                  <span
+                    class="shrink-0 rounded-control-sm border border-et-surface-border px-space-1 text-ui-xs text-et-surface-text-muted"
+                    data-product-base
+                  >
+                    {{ base() === 'sdk' ? 'Base: Ethlete SDK' : 'Keine Base' }}
+                  </span>
+                }
+              </span>
               <button
                 (click)="panelOpen.set(false)"
                 class="size-control-sm items-center p-0"
@@ -140,6 +150,7 @@ const HOVER_PRESS_RAISED =
 export class ShellMainComponent {
   public product = input('');
   public products = input<string[]>([]);
+  public base = input<'sdk' | null | undefined>(undefined);
 
   public productChange = output<string>();
 

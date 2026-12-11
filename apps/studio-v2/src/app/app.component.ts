@@ -58,6 +58,7 @@ import { CellLinksComponent, LinkPage } from './cell-links.component';
 import { cellPartOf } from './cell-links.mjs';
 import { isPagePart } from '@ethlete/studio/page-paths';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
+import { NewProductComponent } from './shell/new-product.component';
 import {
   HeaderState,
   combinedRoundBlockOf,
@@ -197,8 +198,14 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
 @Component({
   selector: 'et-studio-v2-root',
   template: `
-    <et-shell-main [product]="product()" [products]="products()" (productChange)="pickProduct($event)">
+    <et-shell-main
+      [product]="product()"
+      [products]="products()"
+      [base]="baseOfProduct()"
+      (productChange)="pickProduct($event)"
+    >
       <et-studio-logo [busy]="design.isLoading()" shellMainStudio />
+      <et-new-product (add)="productAdd($event)" shellMainRailEnd />
       <et-sdk-checkouts shellMainRailEnd />
       <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
       <div
@@ -866,6 +873,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
     DiscardDialogComponent,
     ElementCellsComponent,
     SdkCheckoutsComponent,
+    NewProductComponent,
     NoteBoxComponent,
     PageViewComponent,
     PartMatrixComponent,
@@ -901,6 +909,7 @@ export class AppComponent {
   });
   private partCatalogue = httpResource<PartCatalogueReply>(() => '/api/part-catalogue');
   protected design = httpResource<StudioDesign>(() => '/api/design');
+  private productBases = httpResource<{ bases: Record<string, 'sdk' | null> }>(() => '/api/product');
   private selectedKey = signal<string | null>(decodeURIComponent(this.location.hash.slice(1)) || null);
   private readonly gate = createActionGate();
 
@@ -1325,6 +1334,16 @@ export class AppComponent {
     if (product && this.consumers().includes(product)) this.sdkConsumer.set(product);
     this.selectedKey.set(key);
     this.pendingRoundScroll.set({ key, minRounds: 0 });
+  }
+
+  protected baseOfProduct() {
+    return this.productBases.value()?.bases[this.product()];
+  }
+
+  protected productAdd(name: string) {
+    this.productBases.reload();
+    this.design.reload();
+    this.select(`${EMPTY_PRODUCT_KEY}${name}`);
   }
 
   protected pickProduct(product: string) {

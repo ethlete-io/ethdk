@@ -17,6 +17,7 @@ import { productAssetsRoute } from './server/product-assets-route.mts';
 import { productFonts } from './server/product-fonts.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkCheckoutsRoute } from './server/sdk-checkouts-route.mts';
+import { productCreateRoute } from './server/product-create-route.mts';
 import { sdkRootOf } from './server/sketch-actions.mts';
 import { sketchPartHosts, sketchStore, withoutDesignReloads } from './server/sketch-store.mts';
 import { resolvesProductSdk, type SdkScope } from './src/app/sdk-scope.mts';
@@ -142,6 +143,7 @@ export default defineConfig({
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRoot),
     sketchStore(projectRoot, sdkRoot),
     sdkCheckoutsRoute(projectRoot, sdkRoot),
+    productCreateRoute(projectRoot),
     mergedPartUsersRoute(projectRoot),
     drawingSortRoute(projectRoot),
     partCasesRoute({ project: projectRoot, sdk: sdkRoot }),
