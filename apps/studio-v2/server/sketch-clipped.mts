@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { studioStateDir } from './running-studio.mts';
 import { sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 
 type CellReport<T> = { elements: T[]; sourceMtime: number; recordedAt?: number };
@@ -21,7 +21,7 @@ const directionOf = (directionAtCell: string) => directionAtCell.split('@')[0] ?
 /** `record` takes `direction` or `direction@cell`; `of` joins the reports of every cell of the direction. */
 const cellReport = <T,>(folder: string) => {
   const reportFileOf = (designRoot: string) =>
-    join(tmpdir(), folder, `${createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16)}.json`);
+    join(studioStateDir(), folder, `${createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16)}.json`);
 
   const reportsOf = (designRoot: string): Record<string, CellReport<T>> => {
     const file = reportFileOf(designRoot);
@@ -66,8 +66,8 @@ const cellReport = <T,>(folder: string) => {
   return { record, of };
 };
 
-const layout = cellReport<LayoutEntry>('studio-v2-layout');
-const switchFailures = cellReport<string>('studio-v2-switches');
+const layout = cellReport<LayoutEntry>('layout');
+const switchFailures = cellReport<string>('switches');
 
 /** Keeps the layout breaks the live cell reports, in a file the agent script of the same project reads. */
 export const recordLayout = layout.record;

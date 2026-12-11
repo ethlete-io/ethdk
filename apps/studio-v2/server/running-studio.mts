@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export type RunningStudio = { url: string; pid: number };
@@ -8,8 +8,10 @@ export type RunningStudio = { url: string; pid: number };
 export const designRootHashOf = (designRoot: string) =>
   createHash('sha1').update(resolve(designRoot)).digest('hex').slice(0, 16);
 
+export const studioStateDir = () => join(homedir(), '.cache', 'ethlete-studio-v2');
+
 export const studioFileOf = (designRoot: string) =>
-  join(tmpdir(), 'studio-v2-servers', `${designRootHashOf(designRoot)}.json`);
+  join(studioStateDir(), 'servers', `${designRootHashOf(designRoot)}.json`);
 
 const isAlive = (pid: number) => {
   try {

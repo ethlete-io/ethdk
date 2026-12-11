@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { cellPicturesOf, forgetStudioUrl, recordStudioUrl, studioUrlOf } from './cell-picture.mts';
+import { runningStudioOf } from './running-studio.mts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'cell-pictures-test-'));
 const tempKey = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
@@ -247,4 +248,30 @@ test('the ready picture of an unchanged foundation is the board of its nachher c
   assert.equal(missing, null);
   assert.deepEqual(unshown, []);
   assert.deepEqual(sizeOf(pictures[0]?.file), { width: 320, height: 80 });
+});
+
+test('the running Studio is found whatever TMPDIR the asking process has', async (t) => {
+  const designRoot = await servedCells(t, CROPPED_CELL);
+  const foreign = mkdtempSync(join(tmpdir(), 'foreign-tmpdir-'));
+  process.env[tempKey] = foreign;
+  t.after(() => {
+    process.env[tempKey] = scratch;
+    rmSync(foreign, { recursive: true, force: true });
+  });
+
+  const { missing, pictures } = await cellPicturesOf(designRoot, 'blog', 'components-callout', ['a']);
+
+  assert.equal(runningStudioOf(designRoot)?.pid, process.pid);
+  assert.equal(missing, null);
+  assert.equal(pictures.length, 1);
+});
+
+test('a project without a running Studio says so instead of skipping the picture', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-none-'));
+
+  const { pictures, missing } = await cellPicturesOf(designRoot, 'blog', 'components-callout', ['a']);
+
+  rmSync(designRoot, { recursive: true, force: true });
+  assert.deepEqual(pictures, []);
+  assert.match(missing ?? '', /Studio v2 does not run/u);
 });
