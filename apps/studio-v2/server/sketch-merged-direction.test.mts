@@ -313,6 +313,64 @@ export default class Host {}
   assert.equal(readFileSync(user, 'utf8'), hostOf(fixed));
 });
 
+test('an SDK part keeps one fixed board tag across merges, and the SDK users name it', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-sdk-part-tag-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const designRoot = designRootOf(join(root, 'sdk'));
+  const consumer = { project: join(root, 'consumer'), product: 'tomflix' };
+  const part = 'components/button';
+  const sketch = 'components-button';
+  const sdkImport = '@design-sdk/components/button';
+  const fixed = 'et-sdk-button-board';
+  const mergedEntry = join(designRoot, 'sdk', 'merged-v2', part, 'direction.component.ts');
+  const user = join(designRoot, 'sdk', 'components', 'toolbar', 'direction.component.ts');
+  const otherDir = sketchDirOf(designRoot, 'sdk', 'components-card');
+  const otherDirection = join(otherDir, 'a', 'direction.component.ts');
+  const hostOf = (tag: string) => `import Button from '${sdkImport}';
+@Component({ selector: 'et-toolbar', imports: [Button], template: '<nav><${tag}></${tag}></nav>' })
+export default class Toolbar {}
+`;
+  const merge = (key: string) => {
+    writeFileMaking(
+      join(sketchDirOf(designRoot, 'sdk', sketch), 'sketch.json'),
+      JSON.stringify({
+        ...workOutChange({ [key]: { round: 'r1' } }),
+        target: part,
+        change: { part, notes: [] },
+        status: 'ready',
+        direction: { variant: key, decidedAt: '2026-12-09' },
+        sdkFor: { ...consumer, part },
+      } satisfies SketchJson),
+    );
+    writeFileMaking(
+      join(sketchDirOf(designRoot, 'sdk', sketch), key, 'direction.component.ts'),
+      emptyDirectionSource(`et-variant-sdk-components-button-${key}`).replace('template: ``', '[x]'),
+    );
+
+    return mergeSketch({ designRoot, product: 'sdk', sketch, isRed: () => false, write: writeFileMaking });
+  };
+
+  writeFileMaking(join(designRoot, 'sdk', 'merged.json'), '{"components/toolbar":{}}');
+  writeFileMaking(user, hostOf('et-variant-sdk-components-button-b'));
+  writeFileMaking(
+    join(otherDir, 'sketch.json'),
+    JSON.stringify({ target: 'components/card', createdAt: '1' } satisfies SketchJson),
+  );
+  writeFileMaking(otherDirection, hostOf('et-variant-sdk-components-button-b'));
+
+  assert.deepEqual(merge('b'), { ok: true });
+  assert.match(readFileSync(mergedEntry, 'utf8'), new RegExp(`selector: '${fixed}'`, 'u'));
+  assert.doesNotMatch(readFileSync(mergedEntry, 'utf8'), /et-variant-/u);
+  assert.equal(readFileSync(user, 'utf8'), hostOf(fixed));
+  assert.equal(readFileSync(otherDirection, 'utf8'), hostOf(fixed));
+
+  writeFileMaking(user, hostOf('et-variant-sdk-components-button-c'));
+
+  assert.deepEqual(merge('c'), { ok: true });
+  assert.match(readFileSync(mergedEntry, 'utf8'), new RegExp(`selector: '${fixed}'`, 'u'));
+  assert.equal(readFileSync(user, 'utf8'), hostOf(fixed));
+});
+
 test('a new part still in progress refuses the merge though a direction is picked', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merge-not-ready-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));

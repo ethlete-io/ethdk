@@ -1163,7 +1163,7 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
   const pickedDir = join(sketchDir, picked);
   const partFile = join(partDir, 'direction.component.ts');
   const previousBoard = existsSync(partFile) ? boardSelectorOf(readFileSync(partFile, 'utf8')) : undefined;
-  const board = previousBoard ?? (sdkFor ? undefined : partBoardSelectorOf(options.product, part));
+  const board = previousBoard ?? (sdkFor && json.scope ? undefined : partBoardSelectorOf(options.product, part));
   const sketchBoards = directionKeysOf(sketchDir, json).flatMap((key) => {
     const file = join(sketchDir, key, 'direction.component.ts');
     const selector = existsSync(file) ? boardSelectorOf(readFileSync(file, 'utf8')) : undefined;
@@ -1171,13 +1171,13 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
     return selector ? [selector] : [];
   });
   const userUpdates =
-    sdkFor && board
+    sdkFor && json.scope && board
       ? []
       : board
         ? partUserUpdatesOf({
             designRoot: options.designRoot,
             product: options.product,
-            importPath: partImportPathOf(part),
+            importPath: sdkFor ? sdkImportPathOf(part) : partImportPathOf(part),
             befores: sketchBoards,
             after: board,
             skipSketch: options.sketch,
