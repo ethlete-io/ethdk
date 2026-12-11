@@ -14,8 +14,9 @@ const leavesFirstCase = 'a sub-sketch under the open page change merges first, a
 const pageViewCase = 'a merged page shows one live page at a picked width and state, and the parts it is made of';
 const fanCase = 'a page change work-out fans one axis, the product width by default';
 const waitsForCase = 'a page names the open edit sketch of a part it uses and links to it';
+const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![leavesFirstCase, pageViewCase, fanCase, waitsForCase].includes(values.case))
+if (values.case && ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase].includes(values.case))
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -353,9 +354,87 @@ const playWaitsFor = async (base) => {
   }
 };
 
+const linkPage = 'pages/start';
+const linkNav = 'components/link-nav';
+const external = 'https://example.com/';
+
+const seedLinks = () => {
+  const parts = {
+    [linkPage]: pieceBoard(
+      'et-test-link-start',
+      'LinkStart',
+      `<main><a href="/catalog">Katalog</a> <a href="/fehlt">Fehlt</a> <a href="${external}">Extern</a>` +
+        '<form><button type="submit">Senden</button></form></main>',
+    ),
+    [linkNav]: pieceBoard('et-test-link-nav', 'LinkNav', '<nav><a href="/catalog">Katalog</a></nav>'),
+  };
+  for (const [part, source] of Object.entries(parts)) {
+    const dir = join(designRoot, product, part);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'direction.component.ts'), source);
+  }
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = readJson(mergedFile);
+  for (const part of Object.keys(parts)) merged[part] = { variant: 'a', decidedBy: 'user' };
+  writeFileSync(mergedFile, JSON.stringify(merged));
+};
+
+const playLinks = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 2000, height: 1000 }, locale: 'de-DE' });
+    await context.route(`${external}**`, (route) => route.fulfill({ body: 'extern' }));
+    const tab = await context.newPage();
+    const errors = [];
+    tab.on('pageerror', (error) => errors.push(String(error)));
+    const hashOf = (part) => '#' + encodeURIComponent(`${product}:${part}`);
+    const studioAt = () => tab.evaluate(() => location.pathname + location.hash);
+    const root = tab.locator('[data-page-cell] [data-direction-root]');
+
+    await tab.goto(base + hashOf(linkPage));
+    await root.getByRole('link', { name: 'Katalog' }).click();
+    await expect.poll(studioAt, { message: 'the internal link opens its page' }).toBe('/' + hashOf(page));
+    await root.locator('main.catalog-list').waitFor();
+
+    await tab.goto(base + hashOf(linkPage));
+    await tab.evaluate(() => Object.assign(window, { stayed: true }));
+    await root.getByRole('link', { name: 'Fehlt' }).click();
+    await expect(tab.locator('[data-missing-page]')).toContainText('/fehlt');
+    await root.getByRole('button', { name: 'Senden' }).click();
+    assert.equal(await studioAt(), '/' + hashOf(linkPage), 'a missing page and a form submit stay put');
+    assert.equal(await tab.evaluate(() => window.stayed), true, 'the Studio did not reload');
+
+    const dialog = tab.locator('[data-external-link-dialog]');
+    await root.getByRole('link', { name: 'Extern' }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-external-link-href]')).toHaveText(external);
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toBeHidden();
+    assert.equal(context.pages().length, 1, 'no window before the yes');
+    await root.getByRole('link', { name: 'Extern' }).click();
+    const popup = context.waitForEvent('page');
+    await dialog.locator('[data-external-link-open]').click();
+    assert.equal((await popup).url(), external, 'the yes opens the external link');
+    assert.equal(await studioAt(), '/' + hashOf(linkPage));
+
+    await tab.goto(base + hashOf(linkNav));
+    const nav = tab.locator('[data-direction-root] nav').first();
+    await nav.waitFor();
+    await nav.getByRole('link', { name: 'Katalog' }).click();
+    await tab.waitForTimeout(500);
+    assert.equal(await studioAt(), '/' + hashOf(linkNav), 'a link in a part that is no page does nothing');
+    assert.equal(await tab.evaluate(() => window.stayed), true);
+    assert.deepEqual(errors, []);
+    console.log(`PASS ${linksCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
+  if (runs(linksCase)) seedLinks();
   process.env['STUDIO_V2_PROJECT'] = project;
   server = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -365,6 +444,7 @@ try {
 
   if (runs(pageViewCase)) await playPageView(`http://127.0.0.1:${port}/`);
   if (runs(waitsForCase)) await playWaitsFor(`http://127.0.0.1:${port}/`);
+  if (runs(linksCase)) await playLinks(`http://127.0.0.1:${port}/`);
   if (runs(leavesFirstCase)) {
     const noted = await asTom('/api/part-note', { part: page, text: 'Das muss lesbar werden' });
     assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);

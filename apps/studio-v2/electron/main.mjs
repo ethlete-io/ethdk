@@ -100,7 +100,7 @@ async function openWindow(url) {
   });
 
   const openExternal = (destination) => {
-    if (destination.protocol === 'https:' || destination.protocol === 'http:') {
+    if (['https:', 'http:', 'mailto:', 'tel:'].includes(destination.protocol)) {
       void shell.openExternal(destination.href).catch((error) => console.error(`Studio v2: ${error.message}`));
     }
   };

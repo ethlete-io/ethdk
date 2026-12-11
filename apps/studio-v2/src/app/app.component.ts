@@ -54,6 +54,8 @@ import { ProgressLineComponent } from './progress/progress-line.component';
 import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
+import { CellLinksComponent, LinkPage } from './cell-links.component';
+import { cellPartOf, isPagePart } from './cell-links.mjs';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
 import {
   HeaderState,
@@ -844,6 +846,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
         />
       }
     </et-shell-main>
+    <et-cell-links [pages]="linkPages()" [cellPageOf]="cellPageOf" (open)="select($event)" />
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
@@ -853,6 +856,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
     FoundationExampleComponent,
     BUTTON_IMPORTS,
     CaseKeeperComponent,
+    CellLinksComponent,
     ChangeCasesComponent,
     DrawingSortListComponent,
     UserChangePairsComponent,
@@ -976,6 +980,33 @@ export class AppComponent {
 
     return after && this.changeBefore(sketch) ? this.userChangePairs(sketch, after) : [];
   });
+
+  protected linkPages = computed<LinkPage[]>(() => {
+    const merged = this.parts()
+      .filter((part) => isPagePart(part.part))
+      .map((part) => ({ product: part.product, part: part.part, key: partKeyOf(part) }));
+    const drawn = this.sketches().flatMap((sketch) => {
+      const part = sketch.target ?? sketch.change?.part ?? null;
+      const known = merged.some((entry) => entry.product === sketch.product && entry.part === part);
+
+      return part && isPagePart(part) && !known ? [{ product: sketch.product, part, key: keyOf(sketch) }] : [];
+    });
+
+    return [...merged, ...drawn];
+  });
+
+  protected cellPageOf = (cellKey: string) => {
+    const sketch = this.sketches().find((entry) => keyOf(entry) === cellKey);
+    if (sketch) return isPagePart(sketch.target ?? sketch.change?.part ?? null) ? sketch.product : null;
+
+    const product = this.products().find((name) => cellKey.startsWith(name + ':'));
+    if (!product) return null;
+    const known = this.parts()
+      .filter((part) => part.product === product)
+      .map((part) => part.part);
+
+    return isPagePart(cellPartOf(cellKey, product, known)) ? product : null;
+  };
 
   protected selectedPart = computed(() => this.parts().find((part) => partKeyOf(part) === this.shownKey()) ?? null, {
     equal: sameJson,
