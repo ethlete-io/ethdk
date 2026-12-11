@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { Plugin } from 'vite';
-import { assetTargetOf, productAssetsOf, sampleMediaOf } from './product-assets.mts';
+import { assetCounterOf, assetTargetOf, productAssetsOf, sampleMediaOf } from './product-assets.mts';
 import { designRootOf, SDK_PRODUCT } from './sketch-actions.mts';
 import { sendJson } from './http.mts';
 
@@ -36,11 +36,12 @@ export const productAssetsHandler =
     if (!request || (req.method === 'PUT') !== (request.target !== null))
       return sendJson(res, 400, { reason: 'Ungültige Anfrage.' });
 
-    const reply = () =>
-      sendJson(res, 200, {
-        assets: productAssetsOf(request.designRoot, request.product),
-        samples: sampleMediaOf(request.designRoot, request.product),
-      });
+    const reply = () => {
+      const assets = productAssetsOf(request.designRoot, request.product);
+      const samples = sampleMediaOf(request.designRoot, request.product);
+
+      return sendJson(res, 200, { assets, samples, counter: assetCounterOf(assets.length, samples) });
+    };
     const { target } = request;
     if (target === null) return reply();
     if (Number(req.headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES)

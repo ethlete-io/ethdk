@@ -93,6 +93,7 @@ const getAssets = (designRoot: string, product: string) => {
   );
 
   return JSON.parse(body) as {
+    counter?: string;
     assets: { path: string }[];
     samples?: {
       records: string | null;
@@ -158,6 +159,44 @@ test('lists sample media under its records with the parts that take them, apart 
       ],
     );
     assert.match(groups?.[0]?.media[0]?.url ?? '', /^\/@fs\/.+\/sample-data\/media\/1917-plakat\.webp\?v=\d+$/u);
+  }));
+
+test('named and namespace media imports get their records like default imports', () =>
+  withDesignRoot((designRoot) => {
+    const samples = join(designRoot, 'tomflix', 'sample-data');
+    for (const name of ['a', 'b', 'c']) write(join(samples, 'media', `${name}.webp`), 'webp');
+    write(
+      join(samples, 'films.ts'),
+      [
+        "import { default as poster } from './media/a.webp';",
+        "import * as banner from './media/b.webp';",
+        "import { url as cover, type Meta } from './media/c.webp';",
+        'export default { one: { poster }, two: { banner }, three: { cover } };',
+      ].join('\n'),
+    );
+
+    const { samples: groups } = getAssets(designRoot, 'tomflix');
+
+    assert.deepEqual(
+      groups?.[0]?.media.map(({ path, cases }) => ({ path, cases })),
+      [
+        { path: 'media/a.webp', cases: ['one'] },
+        { path: 'media/b.webp', cases: ['two'] },
+        { path: 'media/c.webp', cases: ['three'] },
+      ],
+    );
+  }));
+
+test('the counter reads fixed and sample files', () =>
+  withDesignRoot((designRoot) => {
+    const tomflix = join(designRoot, 'tomflix');
+    write(join(tomflix, 'assets', 'logo.svg'), '<svg/>');
+    write(join(tomflix, 'assets', 'mark.svg'), '<svg/>');
+    write(join(tomflix, 'sample-data', 'media', 'a.webp'), 'webp');
+    write(join(tomflix, 'sample-data', 'media', 'b.webp'), 'webp');
+    write(join(tomflix, 'sample-data', 'media', 'c.webp'), 'webp');
+
+    assert.equal(getAssets(designRoot, 'tomflix').counter, '2 fest · 3 Beispiel');
   }));
 
 test('a product without an assets folder has no assets', () =>

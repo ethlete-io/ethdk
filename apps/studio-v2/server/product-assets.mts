@@ -160,6 +160,10 @@ const recordsMediaOf = (recordsFile: string, sampleDir: string) => {
 
       media.set(file, media.get(file) ?? new Set());
       if (clause?.name) bindings.set(clause.name.text, file);
+      const named = clause?.namedBindings;
+      if (named && ts.isNamespaceImport(named)) bindings.set(named.name.text, file);
+      if (named && ts.isNamedImports(named))
+        for (const element of named.elements) if (!element.isTypeOnly) bindings.set(element.name.text, file);
     }
     if (!ts.isExportAssignment(statement) || statement.isExportEquals) continue;
 
@@ -229,6 +233,13 @@ export const sampleMediaOf = (designRoot: string, product: string): SampleMediaG
   const loose = mediaFiles.filter((file) => !claimed.has(file)).map((file) => mediaOf(file, []));
 
   return [...groups, ...(loose.length ? [{ records: null, shapes: [], consumers: [], media: loose }] : [])];
+};
+
+/** The counter over the assets board: fixed files and sample media files. */
+export const assetCounterOf = (fixed: number, samples: readonly SampleMediaGroup[]) => {
+  const sample = samples.reduce((count, group) => count + group.media.length, 0);
+
+  return sample ? `${fixed} fest · ${sample} Beispiel` : `${fixed} fest`;
 };
 
 /** The font families in `assets/fonts` whose files no merged part or sketch direction uses, sorted. */

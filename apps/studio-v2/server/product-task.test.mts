@@ -79,3 +79,39 @@ test('reads object shapes from type aliases and interfaces', () =>
       [['Genre', [{ name: 'name', type: 'string', optional: false }]]],
     );
   }));
+
+test('names the part files: component, template, styles and the shared helpers it imports', () =>
+  withFilmProduct((designRoot) => {
+    const shop = join(designRoot, 'shop');
+    const card = join(shop, 'components', 'film-card');
+    write(
+      join(card, 'direction.component.ts'),
+      [
+        "import { Component } from '@angular/core';",
+        "import { yearLabel } from '../../shared/format';",
+        "import films from '../../sample-data/films';",
+        "@Component({ selector: 'x', templateUrl: './card.html', styleUrls: ['./card.css'] })",
+        'export default class {}',
+      ].join('\n'),
+    );
+    write(join(card, 'card.html'), '<p></p>');
+    write(join(card, 'card.css'), 'p {}');
+    write(join(shop, 'shared', 'format.ts'), "import { pad } from './pad';\nexport const yearLabel = pad;");
+    write(join(shop, 'shared', 'pad.ts'), 'export const pad = 1;');
+
+    const result = productTaskOf({ designRoot, product: 'shop', part: 'components/film-card' });
+
+    assert.ok(result.ok);
+    const listed = result.text
+      .split('\n')
+      .filter((line) => /^ {2}\S+\.(ts|html|css)$/u.test(line))
+      .map((line) => line.trim().replace(/^shop\//u, ''));
+
+    assert.deepEqual(listed.sort(), [
+      'components/film-card/card.css',
+      'components/film-card/card.html',
+      'components/film-card/direction.component.ts',
+      'shared/format.ts',
+      'shared/pad.ts',
+    ]);
+  }));

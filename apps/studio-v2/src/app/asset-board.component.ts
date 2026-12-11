@@ -20,7 +20,7 @@ export type SampleMediaGroup = {
   media: { path: string; kind: ProductAsset['kind']; size: number; url: string; cases: string[] }[];
 };
 
-type AssetsReply = { assets: ProductAsset[]; samples?: SampleMediaGroup[] };
+type AssetsReply = { assets: ProductAsset[]; samples?: SampleMediaGroup[]; counter?: string };
 
 const FONT_FILE = /\.(woff2?|ttf|otf)$/iu;
 
@@ -40,7 +40,7 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
       </button>
       <input #addInput (change)="upload(addInput, null)" class="hidden" type="file" multiple data-asset-add-input />
       <span class="text-ui-xs text-et-surface-text-muted">
-        {{ assets().length }} {{ assets().length === 1 ? 'Datei' : 'Dateien' }} in assets/
+        {{ counter() }}
       </span>
     </div>
     <ng-template #preview let-asset>
@@ -256,6 +256,7 @@ export class AssetBoardComponent {
       files: [...files].sort((a, b) => (a.font?.weight ?? 0) - (b.font?.weight ?? 0) || a.path.localeCompare(b.path)),
     }));
   });
+  protected counter = computed(() => this.list.value()?.counter ?? this.assets().length + ' fest');
   protected samples = computed(() => this.list.value()?.samples ?? []);
   protected otherAssets = computed(() => this.assets().filter((asset) => !asset.font));
 

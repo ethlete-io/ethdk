@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { partSamplesOf, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
@@ -53,6 +53,72 @@ const isKnownPart = (designRoot: string, product: string, part: string) => {
   return existsSync(join(productDir, ...part.split('/'), 'direction.component.ts'));
 };
 
+const LOCAL_SOURCE_SUFFIXES = ['', '.ts', '/index.ts'];
+
+const localFileOf = (from: string, specifier: string) => {
+  if (!specifier.startsWith('.')) return null;
+
+  const base = resolve(dirname(from), specifier.split('?')[0] ?? '');
+
+  return LOCAL_SOURCE_SUFFIXES.map((suffix) => base + suffix).find(
+    (file) => existsSync(file) && statSync(file).isFile(),
+  );
+};
+
+const stringsOf = (node: ts.Expression | undefined): string[] =>
+  !node
+    ? []
+    : ts.isStringLiteralLike(node)
+      ? [node.text]
+      : ts.isArrayLiteralExpression(node)
+        ? node.elements.flatMap((element) => stringsOf(element))
+        : [];
+
+/**
+ * The files of a part: its component, the template and style files it names, and the relative imports it pulls in
+ * (a `shared/` helper), followed through the imported sources. Files in `sample-data/` never count.
+ */
+export const partFilesOf = (componentFile: string, sampleDir: string): string[] => {
+  const found = new Set<string>();
+  const visit = (file: string) => {
+    if (found.has(file) || file.startsWith(sampleDir + sep)) return;
+
+    found.add(file);
+    if (!file.endsWith('.ts')) return;
+
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const visitNode = (node: ts.Node) => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteralLike(node.moduleSpecifier) &&
+        !node.importClause?.isTypeOnly
+      ) {
+        const local = localFileOf(file, node.moduleSpecifier.text);
+        if (local) visit(local);
+      }
+      if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
+        const wanted = ['templateUrl', 'styleUrl', 'styleUrls'].includes(node.name.text);
+        for (const path of wanted ? stringsOf(node.initializer) : []) {
+          const local = localFileOf(file, path.startsWith('.') ? path : './' + path);
+          if (local) visit(local);
+        }
+      }
+      ts.forEachChild(node, visitNode);
+    };
+
+    visitNode(source);
+  };
+
+  visit(componentFile);
+
+  return [...found];
+};
+
+const repoRootOf = (designRoot: string) =>
+  basename(designRoot) === 'design' && basename(dirname(designRoot)) === '.ethlete'
+    ? dirname(dirname(designRoot))
+    : designRoot;
+
 /**
  * What implementing a Studio v2 part in the app takes: its data inputs by name and shape, the fields of each shape, and
  * the rule that sample values and sample media stay in Studio. It reads the product's `sample-data/` contract and never
@@ -73,6 +139,17 @@ export const productTaskOf = (options: {
   const { inputs, problems } = partSamplesOf(designRoot, product, part);
   const shapes = shapesOf(join(designRoot, product, SAMPLE_DATA_DIR, SAMPLE_SHAPES));
   const lines = [`Task: implement ${product}/${part} in the app (Studio v2 part).`, ''];
+  const root = repoRootOf(designRoot);
+  const files = partFilesOf(
+    join(designRoot, product, ...part.split('/'), 'direction.component.ts'),
+    join(designRoot, product, SAMPLE_DATA_DIR),
+  );
+
+  lines.push(
+    'Design files of the part (read them, never copy them into the app):',
+    ...files.map((file) => `  ${relative(root, file).split(sep).join('/')}`),
+    '',
+  );
 
   if (inputs.length === 0 && problems.length === 0) {
     lines.push('Data inputs: none. The part takes no sample data; build it from its design alone.');
