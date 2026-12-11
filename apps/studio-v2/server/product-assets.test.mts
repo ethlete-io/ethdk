@@ -446,3 +446,21 @@ test('two sources with one stem keep both size sets, and a ?w= import counts as 
     rmSync(designRoot, { recursive: true, force: true });
   }
 });
+
+test('a re-drop of a source removes the stem-named sizes and sidecar an earlier version left in .generated', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'product-assets-'));
+  const generated = join(designRoot, 'shop', 'assets', '.generated');
+
+  try {
+    const source = await posterOf(400, 600);
+    await putAsset(designRoot, 'path=a.png', source);
+    for (const legacy of ['a-200.webp', 'a-400.webp', 'a.json']) write(join(generated, legacy), 'old');
+    write(join(generated, 'b-200.webp'), 'other source');
+
+    await putAsset(designRoot, 'path=a.png', source);
+
+    assert.deepEqual(readdirSync(generated).sort(), ['a.png-200.webp', 'a.png-400.webp', 'a.png.json', 'b-200.webp']);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
 import sharp from 'sharp';
 import type { AssetDimensions } from './asset-groups.mts';
@@ -49,6 +49,16 @@ const isCurrent = (target: string, hash: string, sidecar: SourceSidecar | null) 
     (sidecar?.hash === hash &&
       sidecar.sizes.every(({ file }) => existsSync(join(dirname(target), GENERATED_DIR, file)))));
 
+const removeLegacySizes = (target: string) => {
+  const generatedDir = join(dirname(target), GENERATED_DIR);
+  const stem = basename(target, extname(target));
+  const legacy = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(-\\d+\\.webp|\\.json)$`, 'u');
+
+  if (existsSync(generatedDir))
+    for (const file of readdirSync(generatedDir))
+      if (legacy.test(file)) rmSync(join(generatedDir, file), { force: true });
+};
+
 /**
  * Stores `bytes` at `target` once. A raster image source also gets its sizes as webp in a `.generated` folder next to
  * it, named after the full file name (`a.png-200.webp`, sidecar `a.png.json`) and keyed by the source's content
@@ -61,6 +71,7 @@ export const storeSource = async (
 ): Promise<StoredSource> => {
   const hash = hashOf(bytes);
   const previous = readSidecar(target);
+  if (isSizeSource(target)) removeLegacySizes(target);
   if (isCurrent(target, hash, previous)) return { written: [], sizes: previous?.sizes ?? null };
 
   mkdirSync(dirname(target), { recursive: true });
