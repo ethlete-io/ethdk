@@ -439,11 +439,12 @@ const playCase = async (page, testCase, index) => {
   for (const started = Date.now(); Date.now() - started < 10000 && !(await shownAbout());)
     await page.waitForTimeout(100);
   expect(await shownAbout(), `${product}: each round 2 cell shows the description and cost the agent wrote`);
-  if (index === 0) {
+  if (index === 1) {
     const cellE = page.locator('et-direction-cell[data-direction="e"]');
-    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
+    const file = join(dir, 'e', 'direction.component.ts');
+    const drawing = readFileSync(file, 'utf8');
     writeFileSync(
-      join(dir, 'e', 'direction.component.ts'),
+      file,
       `import { Component } from '@angular/core';
 
 @Component({ selector: 'et-variant-blank-e', template: \`\`, styles: \`\` })
@@ -455,6 +456,32 @@ export default class BlankComponent {}
     expect(
       (await cellD.locator('[data-direction-blank]').count()) === 0,
       `${product}: a cell whose direction renders nothing says so instead of a blank frame`,
+    );
+    writeFileSync(file, drawing);
+    await cellE.locator('[data-direction-blank]').waitFor({ state: 'detached' });
+  }
+  if (index === 0) {
+    const cellE = page.locator('et-direction-cell[data-direction="e"]');
+    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-variant-blank-e', template: \`\`, styles: \`\` })
+export default class BlankComponent {}
+`,
+    );
+    await cellE.locator('[data-direction-root] et-variant-blank-e').waitFor({ state: 'attached' });
+    await cellE.locator('et-foundation-example').waitFor();
+    await page.waitForTimeout(1000);
+    if (shots) await cellE.screenshot({ path: `${shots}-blank-${product}.png` });
+    const drawn = await cellE.evaluate((cell) => ({
+      root: cell.querySelector('[data-direction-root]').getBoundingClientRect().height,
+      example: cell.querySelector('et-foundation-example').getBoundingClientRect().height,
+    }));
+    expect(
+      (await cellE.locator('[data-direction-blank]').count()) === 0,
+      `${product}: a colours cell that draws its example card says no direction is empty (${JSON.stringify(drawn)})`,
     );
     writeFileSync(
       join(dir, 'e', 'direction.component.ts'),
@@ -479,10 +506,6 @@ export default class ClippedComponent {}
       `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
-    expect(
-      (await cellE.locator('[data-direction-blank]').count()) === 0,
-      `${product}: the empty-direction notice goes once the direction draws`,
-    );
     await page.mouse.move(0, 0);
     const cutMarks = await cellE.evaluate((cell) => {
       const notice = cell.querySelector('[data-direction-clipped]');

@@ -452,6 +452,7 @@ export class DirectionCellComponent {
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
   private frame = viewChild<ElementRef<HTMLElement>>('frame');
   private screen = viewChild<ElementRef<HTMLElement>>('screen');
+  private exampleHost = viewChild(FoundationExampleComponent, { read: ElementRef<HTMLElement> });
   private scopeResizes = signal(0);
   private scopeMutations = signalElementMutations(this.themeScope, {
     subtree: true,
@@ -763,9 +764,11 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       if (!scope) return;
 
+      const example = this.exampleHost()?.nativeElement;
       // eslint-disable-next-line ethlete/no-native-observers -- signalElementDimensions reads clientWidth per cell, which forces a full layout each and froze a 130-cell grid for ~77 s
       const observer = new ResizeObserver(() => this.scopeResizes.update((count) => count + 1));
       observer.observe(scope);
+      if (example) observer.observe(example);
       onCleanup(() => observer.disconnect());
     });
 
@@ -782,11 +785,12 @@ export class DirectionCellComponent {
 
       this.scopeResizes();
       this.scopeMutations();
+      const example = this.exampleHost()?.nativeElement;
 
       const request = requestAnimationFrame(() => {
         this.layout.set(layoutFactsOf(scope, frame));
         this.measuredLayout.set(true);
-        this.blank.set(!this.renderError() && !this.examplesOnly() && drawsNothing(scope));
+        this.blank.set(!this.renderError() && [scope, example].every((drawn) => !drawn || drawsNothing(drawn)));
       });
 
       onCleanup(() => cancelAnimationFrame(request));
