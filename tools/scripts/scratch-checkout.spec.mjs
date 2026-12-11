@@ -76,6 +76,28 @@ test('scratchCheckout copies uncommitted edits, links dependencies and leaves no
   assert.deepEqual(scopeSelfLinks(repo), []);
 });
 
+test('scratchCheckout --commit copies the files of that commit, never the working tree, and records its hash', (t) => {
+  const repo = makeRepo(t);
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(repo, 'a.txt'), 'edited');
+  writeFileSync(join(repo, 'b.txt'), 'untracked');
+  const dir = join(tempFor(t, 'scratch-out-'), 'copy');
+  assert.deepEqual(scratchCheckout(repo, dir, { commit: 'HEAD' }), { dir });
+  assert.equal(readFileSync(join(dir, 'a.txt'), 'utf8'), 'committed');
+  assert.equal(existsSync(join(dir, 'b.txt')), false);
+  assert.equal(readFileSync(join(dir, '.scratch-source-commit'), 'utf8'), `${head}\n`);
+  assert.equal(lstatSync(join(dir, 'node_modules/@types/node')).isSymbolicLink(), true);
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, env: gitEnv(), encoding: 'utf8' });
+  assert.equal(status.stdout, '');
+});
+
+test('scratchCheckout --commit refuses an unknown revision and creates nothing', (t) => {
+  const repo = makeRepo(t);
+  const dir = join(tempFor(t, 'scratch-out-'), 'copy');
+  assert.match(scratchCheckout(repo, dir, { commit: 'no-such-rev' }).error, /no-such-rev names no commit/);
+  assert.equal(existsSync(dir), false);
+});
+
 test('scratchCheckout makes the copy its own git repo with a clean tree, so git-keyed harness builds are reused', (t) => {
   const repo = makeRepo(t);
   writeFileSync(join(repo, 'a.txt'), 'edited');
@@ -150,6 +172,13 @@ test('scratchArgsOf takes no flag for a dir, keeps scratch copies out of the tem
   assert.deepEqual(scratchArgsOf([], where), { dir: '/home/u/.cache/ethlete-scratch/scratch-7' });
   assert.deepEqual(scratchArgsOf(['--remove', '/home/u/s'], where), { remove: '/home/u/s' });
   assert.equal(scratchArgsOf(['--remove'], where).code, 2);
+  assert.deepEqual(scratchArgsOf(['--commit', 'next', '/home/u/s'], where), { dir: '/home/u/s', commit: 'next' });
+  assert.deepEqual(scratchArgsOf(['--commit', 'HEAD'], where), {
+    dir: '/home/u/.cache/ethlete-scratch/scratch-7',
+    commit: 'HEAD',
+  });
+  assert.equal(scratchArgsOf(['--commit'], where).code, 2);
+  assert.equal(scratchArgsOf(['--commit', 'HEAD', '/tmp/copy'], where).code, 2);
 });
 
 test('removeScratch removes a scratch copy and refuses any other dir', (t) => {
