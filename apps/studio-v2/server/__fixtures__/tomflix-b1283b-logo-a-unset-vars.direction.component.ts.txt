@@ -1,0 +1,87 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: `
+    <svg viewBox="0 0 64 64" role="img" aria-label="Tomflix">
+      <rect class="frame" x="5" y="5" width="54" height="54" rx="10" />
+      @for (d of bulbs; track $index) {
+        <circle class="bulb" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.2" />
+      }
+      <rect class="letter" x="19" y="20" width="26" height="7" rx="1" />
+      <rect class="letter" x="28.5" y="20" width="7" height="25" rx="1" />
+    </svg>
+  `,
+  styles: `
+    :host { display: inline-block; width: 1em; height: 1em; }
+    svg { display: block; width: 100%; height: 100%; }
+    .frame { fill: var(--logo-background); stroke: var(--logo-accent); stroke-width: 2.5; }
+    .bulb { fill: var(--logo-accent); }
+    .letter { fill: var(--logo-text); }
+  `,
+})
+export class LogoMark {
+  protected readonly bulbs = [12, 22, 32, 42, 52].flatMap((p) => [
+    [p, 11],
+    [p, 53],
+    [11, p],
+    [53, p],
+  ]).filter((d, i, all) => all.findIndex((o) => o[0] === d[0] && o[1] === d[1]) === i);
+}
+
+@Component({
+  selector: 'et-variant-tomflix-foundations-logo-a',
+  template: `
+    <section class="stage">
+      <div class="lockup">
+        <et-logo-mark class="mark" />
+        <span class="word">TOMFLIX</span>
+      </div>
+      <span class="claim">Meine Filme &amp; Serien</span>
+    </section>
+    <section class="row">
+      <div class="tile"><et-logo-mark class="s96" /></div>
+      <div class="tile"><et-logo-mark class="s48" /></div>
+      <div class="tile"><et-logo-mark class="s24" /></div>
+      <div class="tile paper">
+        <div class="lockup small">
+          <et-logo-mark class="mark" />
+          <span class="word ink">TOMFLIX</span>
+        </div>
+      </div>
+    </section>
+  `,
+  imports: [LogoMark],
+  styles: `
+    :host {
+      --logo-background: #0e0c0a;
+      --logo-text: #f5ecd6;
+      --logo-accent: #e8b34a;
+      --logo-muted: #a89c84;
+      --logo-surface: #1c1814;
+      --logo-paper: #f5ecd6;
+      --logo-ink: #1c1814;
+      display: block; container-type: inline-size;
+      background: var(--logo-background); color: var(--logo-text);
+      padding: 48px; font-family: 'Bebas Neue', sans-serif;
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 64px 0 56px; }
+    .lockup { display: flex; align-items: center; gap: 20px; }
+    .mark { font-size: 96px; }
+    .word { font-size: 112px; line-height: 0.9; letter-spacing: 0.08em; color: var(--logo-accent); }
+    .claim { font-size: 22px; letter-spacing: 0.4em; color: var(--logo-muted); }
+    .row { display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 16px; align-items: stretch; }
+    .tile { display: grid; place-items: center; padding: 24px; border-radius: 12px; background: var(--logo-surface); }
+    .s96 { font-size: 96px; } .s48 { font-size: 48px; } .s24 { font-size: 24px; }
+    .paper { background: var(--logo-paper); }
+    .small .mark { font-size: 56px; }
+    .small .word { font-size: 64px; }
+    .ink { color: var(--logo-ink); }
+  `,
+})
+export default class DirectionComponent {}
+
+export const switches = {} as const;

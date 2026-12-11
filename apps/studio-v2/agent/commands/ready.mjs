@@ -22,6 +22,7 @@ import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
 import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
 import { contactSheetsOf, shownFileOf } from '../../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
+import { unsetPieceVarMessagesOf } from '../../server/unset-piece-vars.mts';
 import { timeStep } from '../../server/step-times.mts';
 import { productWidthsOf, standsAtProductWidths } from '../../server/product-widths.mts';
 import {
@@ -90,6 +91,10 @@ export async function describeDirection({ designRoot, product, sketch, direction
   });
 
   console.log(`Described ${label} ${direction}.`);
+  const entry = join(dirname(file), direction, DIRECTION_ENTRY);
+  if (existsSync(entry))
+    for (const message of unsetPieceVarMessagesOf(direction, readFileSync(entry, 'utf8')))
+      console.log(`${message} ready verweigert das.`);
   const { lines } = await cellPictureLinesOf(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
   for (const { text } of lines) console.log(text);
   console.log('Next: describe the other directions of the round, or run wait or ready.');

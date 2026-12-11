@@ -15,6 +15,7 @@ import { ownWidthFramesOf } from './own-width-frames.mts';
 import { partRecoloursOf } from './part-recolours.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
 import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
+import { unsetPieceVarMessagesOf } from './unset-piece-vars.mts';
 import {
   hardCodedColoursInCss,
   ownSpacingVarsOf,
@@ -347,6 +348,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           'in den Teil, hier nur platzieren und skalieren. Nimm das Umfärben zurück; soll der Teil anders aussehen: ' +
           `Änderungs-Skizze von ${part} (edit --product ${product} --part ${part}).`,
       ),
+  },
+  {
+    id: 'unset-piece-var',
+    run: ({ key, source }) => unsetPieceVarMessagesOf(key, source),
   },
   {
     id: 'click-targets',

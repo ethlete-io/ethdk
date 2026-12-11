@@ -121,6 +121,9 @@ const exportsOf = (source: string, defaultName: string): PartExport[] => {
 
 export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
 
+/** The named pieces `source` exports next to its drawing: each exported class with a selector, not the default export. */
+export const namedPieceExportsOf = (source: string) => exportsOf(source, '').filter(({ isDefault }) => !isDefault);
+
 /** The signal inputs of the named piece class `piece` that `source` exports; empty when it exports none by that name. */
 export const pieceInputsOf = (source: string, piece: string) =>
   exportsOf(source, '').find((entry) => !entry.isDefault && entry.name === piece)?.inputs ?? [];
