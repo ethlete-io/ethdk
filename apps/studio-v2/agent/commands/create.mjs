@@ -186,6 +186,21 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     throw error;
   }
 
+  if (target === FIRST_FOUNDATION && !hasFirstFoundation(designRoot, product, openSketches)) {
+    const settled = new Set([
+      ...mergedNamesOf(designRoot, product).map(({ part }) => part),
+      ...openSketches.map(({ target: open }) => open),
+    ]);
+    for (const { part } of REQUIRED_FOUNDATIONS.filter(
+      ({ part, createdWithFirst }) => createdWithFirst && !settled.has(part),
+    )) {
+      console.log(
+        `A new product sets spacing, radius and logo with its typography: creating ${part} too, with one direction.`,
+      );
+      await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
+    }
+  }
+
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
   carryOldLayoutNotes(designRoot, product, sketch, oldNotes);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
@@ -274,20 +289,6 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
       `then run ${readyCommandOf(product, sketch)}, then run wait in the background.`,
   );
-  if (target !== FIRST_FOUNDATION || hasFirstFoundation(designRoot, product, openSketches)) return;
-
-  const settled = new Set([
-    ...mergedNamesOf(designRoot, product).map(({ part }) => part),
-    ...openSketches.map(({ target: open }) => open),
-  ]);
-  for (const { part } of REQUIRED_FOUNDATIONS.filter(
-    ({ part, createdWithFirst }) => createdWithFirst && !settled.has(part),
-  )) {
-    console.log(
-      `A new product sets spacing, radius and logo with its typography: creating ${part} too, with one direction.`,
-    );
-    await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
-  }
 }
 
 /**

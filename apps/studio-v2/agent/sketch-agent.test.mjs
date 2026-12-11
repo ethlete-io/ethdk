@@ -2938,3 +2938,25 @@ test('a second wait prints the brief and rules it already told only with --verbo
   assert.ok(second.length < first.length / 2, `${first}\n----\n${second}`);
   assert.match(waitOnce('--verbose'), /Brief of tomflix\/pages-home/u);
 });
+
+test('create typography on a new product ends with the typography sketch, after its companions', (t) => {
+  const { project } = copyProject(t);
+  const designRoot = join(project, '.ethlete', 'design');
+  for (const dir of ['foundations/typography', 'sketches/foundations-typography'])
+    rmSync(join(designRoot, product, dir), { recursive: true, force: true });
+  const merged = join(designRoot, product, 'merged.json');
+  const mergedParts = JSON.parse(readFileSync(merged, 'utf8'));
+  delete mergedParts['foundations/typography'];
+  writeFileSync(merged, JSON.stringify(mergedParts));
+
+  const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
+
+  assert.match(output, /creating foundations\/spacing too/u);
+  assert.match(
+    output
+      .split('\n')
+      .filter((line) => line.startsWith('Next:'))
+      .at(-1) ?? '',
+    /foundations-typography/u,
+  );
+});
