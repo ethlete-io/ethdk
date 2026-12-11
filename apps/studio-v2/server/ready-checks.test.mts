@@ -193,7 +193,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 21);
+  assert.equal(ids.length, 22);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -425,16 +425,45 @@ test('token-lint blocks a fixed colour, a placeholder, an undefined token and a 
     ],
     tokens: { undefinedVars: ['--et-x'], channelVars: ['--et-surface-background'] },
   });
-  const findings = runReadyChecks([direction], PASS, checkOf('token-lint'));
+  const findings = runReadyChecks([direction], PASS, [...checkOf('token-lint'), ...checkOf('sdk-theming')]);
 
   assert.deepEqual(
     findings.map(({ severity }) => severity),
     ['block', 'block', 'block', 'block'],
   );
   assert.match(findings[0]?.message ?? '', /feste Farben #6b8f5a/u);
-  assert.match(findings[1]?.message ?? '', /--studio-placeholder-text ist ein Farbplatzhalter/u);
-  assert.match(findings[2]?.message ?? '', /--et-x in .* nicht definiert/u);
+  assert.match(findings[1]?.message ?? '', /--et-x in .* nicht definiert/u);
+  assert.match(findings[2]?.message ?? '', /--studio-placeholder-text ist ein Farbplatzhalter/u);
   assert.match(findings[3]?.message ?? '', /--et-surface-background in .* Farbkanäle/u);
+});
+
+test('a product without the SDK base skips the SDK-only checks and keeps the product rules', () => {
+  const direction = directionOf('a', {
+    source: '@Component({ template: `<a class="cta" href="#">Termin anfragen</a>` })\nclass A {}',
+    css: [':host { color: #6b8f5a; }', '.cta { color: var(--studio-placeholder-text, var(--et-surface-text)); }'],
+  });
+  const ids = (base: 'sdk' | null) =>
+    runReadyChecks([direction], { ...PASS, base }).map(({ message }) =>
+      /nachgemalter Button/u.test(message)
+        ? 'drawn-button'
+        : /Farbplatzhalter|SDK-Farbe/u.test(message)
+          ? 'sdk-theming'
+          : 'other',
+    );
+
+  assert.deepEqual(ids('sdk'), ['drawn-button', 'other', 'sdk-theming']);
+  assert.deepEqual(ids(null), ['other']);
+});
+
+test('without the SDK base an undefined token points to the product colours foundation', () => {
+  const direction = directionOf('a', {
+    css: ['.a { color: var(--shop-ink); }'],
+    tokens: { undefinedVars: ['--shop-ink'], channelVars: [] },
+  });
+  const [finding] = runReadyChecks([direction], { ...PASS, productHasTheme: false, base: null });
+
+  assert.equal(finding?.severity, 'block');
+  assert.match(finding?.message ?? '', /--shop-ink in .* nicht definiert - deklariere es in der Farb-Foundation/u);
 });
 
 test('switch-failure blocks a failing combination and an unset required piece input', () => {

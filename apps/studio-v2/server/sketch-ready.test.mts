@@ -40,6 +40,10 @@ const sketchFixture = (context: TestContext) => {
   };
 
   mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
 
   const writeSketch = (json: SketchJson) => writeFileSync(file, JSON.stringify(json));
   writeSketch({ status: 'in progress' });
@@ -320,6 +324,29 @@ test('refuses an --et-* var while the product has no merged theme, naming the va
       'surfaceThemes: SurfaceTheme[] aus @ethlete/core, oder export const themes).',
   });
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('a product without the SDK base checks --<product>-* vars against its colours foundation', (context) => {
+  const { options, designRoot, product, writeDirection } = sketchFixture(context);
+  rmSync(join(designRoot, 'config.json'));
+  const part = join(designRoot, product, 'foundations', 'colors');
+  mkdirSync(part, { recursive: true });
+  writeFileSync(
+    join(part, 'direction.component.ts'),
+    '@Component({ styles: `:host { --tomflix-ink: #123456; }` })\nexport class Colors {}',
+  );
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/colors': { variant: 'a' } }));
+  writeDirection(
+    'a',
+    '@Component({ styles: `.chip { color: var(--tomflix-ink); background: var(--tomflix-gone); }` })',
+  );
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason:
+      'Richtung a: --tomflix-gone in tomflix/sketches/suchleiste/a/direction.component.ts ist im Theme des ' +
+      'Produkts nicht definiert - deklariere es in der Farb-Foundation des Produkts.',
+  });
 });
 
 test('checks --et-* vars against the theme CSS of the SDK the cells render with', async (context) => {

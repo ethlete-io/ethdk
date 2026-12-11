@@ -2,15 +2,13 @@ import { existsSync, readFileSync } from 'fs';
 import { basename, dirname, resolve } from 'path';
 import { DesignConfig, DesignProduct } from '../design-config';
 import { Problem } from './problem';
+import { SDK_BASE } from './sdk-base';
 
 /** A product folder together with its entry in the `config.json` that declares it. */
 export type ProductSource = { name: string; dir: string; config: DesignProduct; configFile: string };
 
 const BUILT_IN_BASES: Record<string, string[]> = {
-  '@ethlete/components': [
-    'node_modules/@ethlete/components/design/sdk',
-    'node_modules/@ethlete/components/.design-base/sdk',
-  ],
+  [SDK_BASE]: ['node_modules/@ethlete/components/design/sdk', 'node_modules/@ethlete/components/.design-base/sdk'],
 };
 
 export const isBuiltInBase = (base: string) => base in BUILT_IN_BASES;

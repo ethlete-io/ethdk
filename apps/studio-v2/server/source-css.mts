@@ -172,6 +172,7 @@ export const tokenProblemsInCss = (
   cssBlocks: readonly string[],
   theme: ThemeVars | null,
   unchangedLines: ReadonlySet<string> = new Set(),
+  varPrefix = '--et-',
 ) => {
   const css = cssBlocks.join('\n');
   const own = declaredVarsOf(css);
@@ -179,7 +180,7 @@ export const tokenProblemsInCss = (
   const copiedUndefinedVars = new Set<string>();
   const channelVars = new Set<string>();
 
-  for (const { 1: name = '', index } of css.matchAll(/var\(\s*(--et-[\w-]+)/gu)) {
+  for (const { 1: name = '', index } of css.matchAll(new RegExp(`var\\(\\s*(${varPrefix}[\\w-]+)`, 'gu'))) {
     if (own.has(name)) continue;
     if (!theme?.defined.has(name)) {
       (unchangedLines.has(lineAt(css, index)) ? copiedUndefinedVars : undefinedVars).add(name);

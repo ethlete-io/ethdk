@@ -13,11 +13,13 @@ import { switchesOfSource } from './page-drawings.mts';
 import { productWidthsOf } from './product-widths.mts';
 import {
   SDK_SCALE_VARS,
+  declaredVarsOf,
   exportsThemes,
   productScaleVarsOf,
   productThemeEntriesOf,
   type ThemeVars,
 } from './product-theme.mts';
+import { baseOf } from './sdk-base.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
@@ -47,6 +49,22 @@ const switchKeysOf = (source: string) => {
     return [];
   }
 };
+
+const baseOfProduct = (designRoot: string, product: string) => {
+  const file = join(designRoot, 'config.json');
+
+  return baseOf(
+    existsSync(file) ? readJson<{ products?: Record<string, { base?: string }> }>(file).products?.[product] : null,
+  );
+};
+
+const productDeclaredVarsOf = (designRoot: string, product: string) =>
+  declaredVarsOf(
+    mergedNamesOf(designRoot, product)
+      .filter(({ part, file }) => part.startsWith('foundations/') && existsSync(file))
+      .flatMap(({ file }) => cssOf(readFileSync(file, 'utf8')))
+      .join('\n'),
+  );
 
 const baseSourcesOf = (designRoot: string, product: string, json: SketchJson) => {
   const mergedFileOf = (part: string | undefined) =>
@@ -218,6 +236,9 @@ export const markReady = (options: {
   const themeOwner = json.sdkFor
     ? { designRoot: designRootOf(json.sdkFor.project), product: json.sdkFor.product }
     : options;
+  const base = SDK_PRODUCT === themeOwner.product ? 'sdk' : baseOfProduct(themeOwner.designRoot, themeOwner.product);
+  const productVars: ThemeVars | null =
+    base === null ? { defined: productDeclaredVarsOf(options.designRoot, options.product), channels: new Set() } : null;
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
   const productHasSpacing = '--et-spacing' in productScaleVarsOf(themeOwner.designRoot, themeOwner.product);
   const scaleVars = [...SDK_SCALE_VARS, ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product))];
@@ -246,8 +267,9 @@ export const markReady = (options: {
       switchKeys: switchKeysOf(source),
       tokens: tokenProblemsInCss(
         css,
-        withScale(productHasTheme || exportsThemes(source) ? options.themeVars : null),
+        withScale(productVars ?? (productHasTheme || exportsThemes(source) ? options.themeVars : null)),
         unchangedLines,
+        productVars ? `--${options.product}-` : undefined,
       ),
     };
   });
@@ -275,6 +297,7 @@ export const markReady = (options: {
       piece,
       part: ownPart,
       isSdk: options.product === SDK_PRODUCT,
+      base,
       subSketch,
       verbose: options.verbose,
       phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),

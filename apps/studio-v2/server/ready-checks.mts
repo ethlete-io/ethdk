@@ -3,6 +3,7 @@ import { requiredFoundationOf } from './foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
+import { isSdkRule } from './sdk-base.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
@@ -41,6 +42,8 @@ export type PassFacts = {
   piece: string | null;
   part?: string;
   isSdk?: boolean;
+  /** `null` skips the SDK-only checks; an absent value keeps them. */
+  base?: 'sdk' | null;
   subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
   verbose?: boolean;
   phoneWidth?: number;
@@ -365,9 +368,46 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'token-lint',
-    run: ({ key, where, css, tokens }, { productHasTheme }) => {
+    run: ({ key, where, css, tokens }, { base, productHasTheme }) => {
       const styles = css.join('\n');
       const colours = hardCodedColoursInCss(css);
+      const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
+      const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
+        (token) => !isOnlyPlaceholderFallback(styles, token),
+      );
+      const withReplacement = (token: string) =>
+        tokens.replacements?.[token] ? `${token} (Ersatz: ${tokens.replacements[token]})` : token;
+
+      return [
+        ...(colours.length ? [`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`] : []),
+        ...(undefinedVars.length
+          ? [
+              `Richtung ${key}: ${undefinedVars.map(withReplacement).join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
+                (base === null
+                  ? ' - deklariere es in der Farb-Foundation des Produkts.'
+                  : productHasTheme
+                    ? '.'
+                    : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
+                      'aus @ethlete/core, oder export const themes).'),
+            ]
+          : []),
+        ...(copiedVars.length
+          ? [
+              {
+                message:
+                  `Richtung ${key}: ${copiedVars.map(withReplacement).join(', ')} in ${where} ist im Theme des Produkts nicht definiert ` +
+                  '(aus dem Parent oder gemergten Teil kopiert, die Zeile zeichnet still falsch).',
+                severity: 'hint' as const,
+              },
+            ]
+          : []),
+      ];
+    },
+  },
+  {
+    id: 'sdk-theming',
+    run: ({ key, where, css, tokens }, { productHasTheme }) => {
+      const styles = css.join('\n');
       const placeholders = productHasTheme
         ? colourPlaceholdersOf(styles).map(
             ({ token, role }) =>
@@ -377,43 +417,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             ({ token, neutral }) =>
               `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
           );
-      const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
 
-      const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
-        (token) => !isOnlyPlaceholderFallback(styles, token),
-      );
-
       return [
-        ...(colours.length ? [`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`] : []),
         ...placeholders,
-        ...(undefinedVars.length
-          ? [
-              `Richtung ${key}: ${undefinedVars
-                .map((token) =>
-                  tokens.replacements?.[token] ? `${token} (Ersatz: ${tokens.replacements[token]})` : token,
-                )
-                .join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
-                (productHasTheme
-                  ? '.'
-                  : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
-                    'aus @ethlete/core, oder export const themes).'),
-            ]
-          : []),
-        ...(copiedVars.length
-          ? [
-              {
-                message:
-                  `Richtung ${key}: ${copiedVars
-                    .map((token) =>
-                      tokens.replacements?.[token] ? `${token} (Ersatz: ${tokens.replacements[token]})` : token,
-                    )
-                    .join(', ')} in ${where} ist im Theme des Produkts nicht definiert ` +
-                  '(aus dem Parent oder gemergten Teil kopiert, die Zeile zeichnet still falsch).',
-                severity: 'hint' as const,
-              },
-            ]
-          : []),
         ...(channelVars.length
           ? [`Richtung ${key}: ${channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
           : []),
@@ -445,8 +452,11 @@ export const runReadyChecks = (
   directions: readonly DirectionFacts[],
   pass: PassFacts,
   checks: readonly ReadyCheck[] = READY_CHECKS,
-): ReadyFinding[] =>
-  [
-    ...directions.flatMap((direction) => checks.flatMap((check) => ('run' in check ? check.run(direction, pass) : []))),
-    ...checks.flatMap((check) => ('runPass' in check ? check.runPass(directions, pass) : [])),
+): ReadyFinding[] => {
+  const active = pass.base === null ? checks.filter(({ id }) => !isSdkRule(id)) : checks;
+
+  return [
+    ...directions.flatMap((direction) => active.flatMap((check) => ('run' in check ? check.run(direction, pass) : []))),
+    ...active.flatMap((check) => ('runPass' in check ? check.runPass(directions, pass) : [])),
   ].map((finding) => (typeof finding === 'string' ? { message: finding, severity: 'block' } : finding));
+};
