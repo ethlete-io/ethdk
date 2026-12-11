@@ -30,6 +30,7 @@ const withoutComponents = (file: string) => {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
 
   return source.statements
+    .filter((statement) => !ts.isExportAssignment(statement))
     .filter((statement) => !ts.isClassDeclaration(statement) || !ts.getDecorators(statement)?.length)
     .map((statement) => statement.getFullText(source))
     .join('');

@@ -946,7 +946,10 @@ test('choosing the way of a ready sub-sketch with a keeps it ready', (context) =
 
 test('refuses a colours direction whose adjacent surface levels lie under the threshold and names each pair', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
-  writeDirection('c', readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'));
+  writeDirection(
+    'c',
+    readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'),
+  );
 
   const result = markReady(options);
 
@@ -972,7 +975,37 @@ test('takes the surface level threshold of the product config', (context) => {
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', surfaceLevelMinDeltaE: 3 } } }),
   );
-  writeDirection('c', readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'));
+  writeDirection(
+    'c',
+    readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'),
+  );
 
   assert.equal(markReady(options).ok, true);
+});
+
+test('refuses close surface levels in a colours direction that also has a default export', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection(
+    'c',
+    `${readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8')}\nexport default ColorsBoard;\n`,
+  );
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  assert.equal(reason.split('\n').length, 3);
+  assert.match(reason, /^Richtung c: dark surface levels dark-sunken/u);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('refuses a colours direction whose themes cannot be read and names the file and the error', (context) => {
+  const { options, writeDirection } = sketchFixture(context);
+  writeDirection('c', 'export const surfaceThemes = [missingTheme];\n');
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  assert.match(reason, /Richtung c: .*direction\.component\.ts.*missingTheme is not defined/u);
 });

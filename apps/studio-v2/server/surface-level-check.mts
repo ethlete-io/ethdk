@@ -22,7 +22,7 @@ export const surfaceLevelMessagesOf = (designRoot: string, product: string, file
 
   try {
     return surfaceLevelProblemsOfFile(file, minDeltaE).map(({ message }) => message);
-  } catch {
-    return [];
+  } catch (error) {
+    return [`${file}: the surface themes cannot be read: ${error instanceof Error ? error.message : String(error)}`];
   }
 };
