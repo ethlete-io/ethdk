@@ -37,6 +37,7 @@ import {
 } from './foundation-example.component';
 import { typeScaleOf } from './foundation-example.mjs';
 import { FoundationBoardComponent, FoundationBoardDirection } from './foundation-board.component';
+import { spacingTokenFactorsOf } from './foundation-board.mjs';
 import {
   DirectionSwitches,
   inputsOnly,
@@ -413,10 +414,17 @@ const FOUNDATION_EXAMPLE_VARS = [
       </div>
     </div>
     @if (boardDirection(); as board) {
-      <et-foundation-board [direction]="board" />
+      @if (board.kind !== 'type') {
+        <et-foundation-board [direction]="board" />
+      }
     }
     @if (foundationExample(); as example) {
       <et-foundation-example [direction]="example" />
+    }
+    @if (boardDirection(); as board) {
+      @if (board.kind === 'type') {
+        <et-foundation-board [direction]="board" />
+      }
     }
     @if (notable() && renderable()) {
       <et-note-box
@@ -714,10 +722,37 @@ export class DirectionCellComponent {
   );
   protected boardDirection = computed<FoundationBoardDirection | null>(() => {
     const example = this.foundationExample();
+    const loaded = this.loaded();
+    const entry = this.entry();
 
-    return example?.kind === 'colours'
-      ? { kind: 'colours', themes: example.themes as FoundationBoardDirection['themes'] }
-      : null;
+    if (this.foundationPart() === 'foundations/logo')
+      return loaded && entry
+        ? { kind: 'logo', entry, themes: this.productThemes(), changedAt: this.direction().changedAt }
+        : null;
+
+    switch (example?.kind) {
+      case 'colours':
+        return {
+          kind: 'colours',
+          themes: example.themes as Extract<FoundationBoardDirection, { kind: 'colours' }>['themes'],
+        };
+      case 'scale': {
+        const styles = (loaded?.ownType as { ɵcmp?: { styles?: string[] } } | undefined)?.ɵcmp?.styles ?? [];
+
+        return Object.keys(example.ownScale).length
+          ? { kind: 'scale', ownScale: example.ownScale, spacingFactors: spacingTokenFactorsOf(styles.join('\n')) }
+          : null;
+      }
+      case 'type': {
+        const fonts = Object.fromEntries(
+          Object.entries(example.scale).filter(([name]) => name.startsWith('--et-font-family')),
+        );
+
+        return Object.keys(fonts).length ? { kind: 'type', fonts, typeScale: example.typeScale ?? null } : null;
+      }
+      default:
+        return null;
+    }
   });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({

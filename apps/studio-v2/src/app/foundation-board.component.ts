@@ -45,6 +45,7 @@ import {
   timeOf,
 } from './direction-themes';
 import { fontBoardOf, scaleBoardOf } from './foundation-board.mjs';
+import { TypeScale } from './foundation-example.mjs';
 import { componentTypesOf } from './hosted-switches';
 import { PartSummary } from './sketch.types';
 
@@ -64,8 +65,12 @@ export const hasFoundationBoard = (part: PartSummary) =>
 export const ownThemeEntryOf = (part: PartSummary) =>
   part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
 
-/** The tokens of a colours direction that is not merged yet, for its board in a sketch cell. */
-export type FoundationBoardDirection = { kind: 'colours'; themes: ContrastThemes | null };
+/** The tokens of a foundations direction that is not merged yet, for its board in a sketch cell. */
+export type FoundationBoardDirection =
+  | { kind: 'colours'; themes: ContrastThemes | null }
+  | { kind: 'scale'; ownScale: Record<string, string>; spacingFactors?: number[] }
+  | { kind: 'type'; fonts: Record<string, string>; typeScale: TypeScale | null }
+  | { kind: 'logo'; entry: string; themes: string[]; changedAt?: string | null };
 
 @Component({
   selector: 'et-foundation-board',
@@ -356,7 +361,7 @@ export class FoundationBoardComponent {
   private themes = computed<ContrastThemes | null>(() => {
     const direction = this.direction();
 
-    if (direction) return direction.themes;
+    if (direction) return direction.kind === 'colours' ? direction.themes : null;
 
     return this.partThemes.hasValue() ? (this.partThemes.value() as ContrastThemes) : null;
   });
@@ -386,30 +391,45 @@ export class FoundationBoardComponent {
 
   protected accentContrast = computed(() => this.contrast().filter(({ kind }) => kind !== 'surface-text'));
 
-  protected scale = computed(() => {
+  private scaleSource = computed(() => {
+    const direction = this.direction();
     const part = this.part();
-    const own = part && !this.direction() ? ownBoardScaleOf(part) : {};
 
-    return part && Object.keys(own).length
+    if (direction?.kind === 'scale') return { own: direction.ownScale, factors: direction.spacingFactors };
+    if (direction || !part) return null;
+
+    return { own: ownBoardScaleOf(part), factors: part.spacingFactors };
+  });
+
+  protected scale = computed(() => {
+    const source = this.scaleSource();
+
+    return source && Object.keys(source.own).length
       ? scaleBoardOf(
-          own,
+          source.own,
           Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16,
-          part.spacingFactors,
+          source.factors,
         )
       : null;
   });
 
   protected fonts = computed(() => {
+    const direction = this.direction();
     const part = this.part();
 
-    return part && !this.direction() ? fontBoardOf(part.ownScale ?? {}, part.typeScale) : [];
+    if (direction?.kind === 'type') return fontBoardOf(direction.fonts, direction.typeScale);
+
+    return part && !direction ? fontBoardOf(part.ownScale ?? {}, part.typeScale) : [];
   });
 
   private logoModule = resource({
     params: () => {
+      const direction = this.direction();
       const part = this.part();
 
-      return part?.part === LOGO_PART && !this.direction() ? part : undefined;
+      if (direction?.kind === 'logo') return direction;
+
+      return part?.part === LOGO_PART && !direction ? part : undefined;
     },
     loader: ({ params }) => {
       const version = Math.max(timeOf(params.changedAt), lastChangeOf(params.entry));
@@ -419,16 +439,14 @@ export class FoundationBoardComponent {
           Record<string, unknown>
         >,
         loadCellThemes(params.themes),
-      ]).then(([module, themes]) => ({ module, themes: withInvertedSurface(themes) }));
+      ]).then(([module, themes]) => ({ module, themes: withInvertedSurface(themes), entry: params.entry }));
     },
   });
 
   protected logo = computed(() => {
-    const part = this.part();
+    if (!this.logoModule.hasValue()) return null;
 
-    if (!part || !this.logoModule.hasValue()) return null;
-
-    const { module, themes } = this.logoModule.value();
+    const { module, themes, entry } = this.logoModule.value();
     const components: unknown[] = componentTypesOf(module);
 
     return {
@@ -437,7 +455,7 @@ export class FoundationBoardComponent {
         .map(([name, type]) => ({ name, type: type as Type<unknown> })),
       surfaces: (themes.surfaceThemes ?? []).map(logoSurfaceOf),
       injector: directionThemeInjector(themes, this.parentInjector),
-      styles: directionThemeStyles(themes, part.entry),
+      styles: directionThemeStyles(themes, entry),
     };
   });
 

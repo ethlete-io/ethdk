@@ -765,6 +765,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             @if (foundationExamplePart(); as foundation) {
               <et-foundation-example [part]="foundation" />
             }
+            @if (foundationBoardBelowExample(); as board) {
+              <et-foundation-board [part]="board" />
+            }
             @if (refusal()) {
               <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>
                 {{ refusal() }}
@@ -1244,10 +1247,22 @@ export class AppComponent implements DirectionSteps {
       : null;
   });
 
-  protected foundationBoardPart = computed(() => {
+  private foundationBoardOf = computed(() => {
     const part = this.selectedPart();
 
     return part && hasFoundationBoard(part) ? part : null;
+  });
+
+  protected foundationBoardPart = computed(() => {
+    const part = this.foundationBoardOf();
+
+    return part && !foundationExampleKindsOf(part).includes('type') ? part : null;
+  });
+
+  protected foundationBoardBelowExample = computed(() => {
+    const part = this.foundationBoardOf();
+
+    return part && foundationExampleKindsOf(part).includes('type') ? part : null;
   });
 
   protected iconBoardPart = computed(() => {
