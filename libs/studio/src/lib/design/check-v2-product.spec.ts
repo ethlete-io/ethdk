@@ -97,11 +97,17 @@ describe('checkDesign on a Studio v2 product', () => {
     const at = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
 
     expect(code).toBe(1);
+    // Tom 11.12.: a tint has no fixed colours to change; a fix only names another tint theme or a colorThemeVariants swap.
+    expect(
+      lines.filter(
+        (line) => line.startsWith('CONTRAST') && /\b(onColor|inkColor|color) of\b|Change on|Adjust ink/u.test(line),
+      ),
+    ).toEqual([]);
     expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([
       `CONTRAST ${at}: surface muted text (colorMuted) under 4.5:1 on its background: page 2.4:1, card 2.6:1, ` +
         'raised 2.6:1. Darken or lighten colorMuted on these levels.',
       `CONTRAST ${at}: colour theme accent: on-fill under 4.5:1 on the fill: rest 1.5:1, hover 2.0:1, ` +
-        'focus 2.0:1, active 2.5:1. Change onColor of its primary swatch until text on the fill reads.',
+        'focus 2.0:1, active 2.5:1. Fill with another tint theme of the product whose on-fill reads.',
     ]);
   });
 

@@ -206,7 +206,7 @@ export const contrastFindingMessageOf = (finding: ContrastFinding) => {
 
     return (
       `colour theme ${finding.theme}: on-fill under ${ratioOf(finding.threshold)} on the fill: ${states}. ` +
-      'Change onColor of its primary swatch until text on the fill reads.'
+      'Fill with another tint theme of the product whose on-fill reads.'
     );
   }
 

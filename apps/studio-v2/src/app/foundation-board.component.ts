@@ -189,7 +189,7 @@ const contrastLineOf = (finding: ContrastFinding) => {
   if (finding.kind === 'on-fill') {
     return (
       `Akzent ${finding.theme}: Text auf Füllung unter ${ratioOf(finding.threshold)}: ${statesOf(finding.states)}. ` +
-      'onColor anpassen, bis Text auf der Füllung lesbar ist.'
+      'Für Füllungen ein anderes Farbthema des Produkts nutzen, dessen Text darauf lesbar ist.'
     );
   }
 
