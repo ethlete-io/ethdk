@@ -51,10 +51,20 @@ test('sample moves the poster into sample-data and wires the records to the part
     ]);
     assert.equal(second.status, 0, second.stderr);
 
+    const again = agent(project, [
+      ...['--records', 'items', '--shape', 'Item', '--name', 'c', '--field', 'title=C'],
+      ...['--media', 'image=media/poster-a.png?w=200'],
+    ]);
+    assert.equal(again.status, 0, again.stderr);
+
     const records = readFileSync(join(product, 'sample-data/items.ts'), 'utf8');
     assert.match(records, /import imageItSA from '\.\/media\/poster-a\.png';/u);
     assert.match(records, /import imageB from '\.\/media\/poster-b\.png\?w=400';/u);
-    assert.match(records, /'it\\'s-a': \{ title: 'A', image: imageItSA \},\n {2}b: \{ title: 'B', image: imageB \},/u);
+    assert.match(records, /import imageC from '\.\/media\/poster-a\.png\?w=200';/u);
+    assert.match(
+      records,
+      /'it\\'s-a': \{ title: 'A', image: imageItSA \},\n {2}b: \{ title: 'B', image: imageB \},\n {2}c: \{ title: 'C', image: imageC \},/u,
+    );
     assert.equal(
       readFileSync(join(product, 'sample-data/shapes.ts'), 'utf8'),
       'export type Item = { title: string; image: string };\n',

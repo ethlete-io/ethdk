@@ -51,6 +51,20 @@ const assetPathOf = (path) => {
 };
 
 /**
+ * @param {string} productDir
+ * @param {string} file
+ */
+const sampleMediaFileOf = (productDir, file) => {
+  const inMedia = file.replace(/^(?:sample-data\/)?media\//u, '');
+  const isSampleMedia =
+    inMedia !== file &&
+    !existsSync(join(productDir, 'assets', file)) &&
+    existsSync(join(productDir, SAMPLE_DATA_DIR, MEDIA_DIR, inMedia));
+
+  return isSampleMedia ? inMedia : file;
+};
+
+/**
  * Moves `assets/<file>` to `sample-data/media/<file>` with fresh generated sizes; a file already there stays.
  *
  * @param {string} productDir
@@ -245,11 +259,15 @@ export async function sampleCommand(options) {
   if (input !== undefined && !IDENTIFIER.test(input)) throw new UsageError('--input needs an input name, e.g. film.');
 
   const fields = pairsOf('field', options.field);
-  const media = pairsOf('media', options.media).map(({ key, value }) => ({ key, ...assetPathOf(value) }));
+  const productDir = join(designRoot, product);
+  const media = pairsOf('media', options.media).map(({ key, value }) => {
+    const { file, query } = assetPathOf(value);
+
+    return { key, file: sampleMediaFileOf(productDir, file), query };
+  });
   if (!fields.length && !media.length && !part)
     throw new UsageError('sample needs at least one --field <key>=<value> or --media <key>=<assets file>.');
 
-  const productDir = join(designRoot, product);
   const users = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset.users]));
   const used = media.filter(({ file }) => users.get(file)?.length);
   if (used.length)
