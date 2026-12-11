@@ -85,6 +85,7 @@ import {
   withSdkComponents,
 } from './sdk-components.mts';
 import { isFolderName, sendJson } from './http.mts';
+import { SAMPLE_DATA_DIR } from './product-samples.mts';
 
 type IconOverride = { name: string; svg: string };
 import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFailuresOf } from './sketch-clipped.mts';
@@ -667,6 +668,12 @@ const directionFolderOf = (designRoot: string, file: string) => {
   return product && id && direction && rest.length > 0 ? join(designRoot, product, area, id, direction) : null;
 };
 
+export const sampleProductFolderOf = (designRoot: string, file: string) => {
+  const [product, area] = relative(designRoot, file).split(sep);
+
+  return product && area === SAMPLE_DATA_DIR ? join(designRoot, product) : null;
+};
+
 const withDesignImporters = (designRoot: string, modules: EnvironmentModuleNode[]) => {
   const found = new Set<EnvironmentModuleNode>();
   const visit = (module: EnvironmentModuleNode) => {
@@ -862,6 +869,8 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       );
 
       if (sdkViews && sdkViewModules.length) folders.add(sdkViews.folder);
+      const sampleFolder = sampleProductFolderOf(designRoot, file);
+      if (sampleFolder) folders.add(sampleFolder);
       if (!folders.size) return [];
 
       for (const module of [...changed, ...sdkViewModules])
