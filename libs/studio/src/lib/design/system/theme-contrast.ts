@@ -90,7 +90,7 @@ export const drawnThemeOf = (
   options: { chosen: ContrastColorTheme; themes: ContrastColorTheme[] },
 ) => {
   const { chosen, themes } = options;
-  const variant = surface.colorThemeVariants?.[chosen.name];
+  const variant = chosen.name === 'surface' ? undefined : surface.colorThemeVariants?.[chosen.name];
 
   return variant === undefined ? chosen : (themes.find((theme) => theme.name === variant) ?? null);
 };
