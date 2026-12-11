@@ -59,6 +59,7 @@ import {
 } from '../part-lookup.mjs';
 import { rebuildVerdictsOf } from '../../server/cell-picture.mts';
 import { overrideSdkComponent } from '../../server/sdk-override.mts';
+import { directionSdkOf } from '../../server/sdk-override-users.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { containerWidthsOf } from '../../server/container-widths.mts';
 import { timeStep } from '../../server/step-times.mts';
@@ -336,7 +337,7 @@ function createPartsChange({ designRoot, product, sketch, title, parts, transfor
       emptyDirectionSource(
         directionSelectorOf(product, sketch, direction),
         created.styles,
-        buildsOnSdk(designRoot, product),
+        directionSdkOf(designRoot, product),
       ),
     );
     changed.push({ part: created.part, direction, created: true });

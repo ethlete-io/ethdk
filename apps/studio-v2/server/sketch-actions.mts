@@ -26,6 +26,12 @@ import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
 import { SDK_BASE } from './sdk-base.mts';
 import { inheritedSdkComponentOf, overrideSdkComponent, type SdkOverride } from './sdk-override.mts';
+import {
+  type OverridePiece,
+  overridePiecesOf,
+  overrideUpdatesIn,
+  overrideUserUpdatesOf,
+} from './sdk-override-users.mts';
 import { lookupPart } from '../agent/part-lookup.mjs';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
@@ -166,21 +172,40 @@ const DIRECTION_BASE_STYLES = `
 
 const SWITCHES_STUB = 'export const switches = {} as const;';
 
+const BASE_SDK_CLASSES = ['ButtonComponent', 'InputComponent'];
+
+const directionSdkImportsOf = (overrides: readonly OverridePiece[]) => {
+  const pieces = BASE_SDK_CLASSES.map((name) => overrides.find(({ className }) => className === name));
+  const sdkNames = BASE_SDK_CLASSES.filter((_, index) => !pieces[index]);
+
+  return {
+    lines: [
+      ...(sdkNames.length ? [`import { ${sdkNames.join(', ')} } from '${SDK_BASE}';`] : []),
+      ...pieces.flatMap((piece) => (piece ? [`import { ${piece.piece} } from '${piece.importPath}';`] : [])),
+    ],
+    names: BASE_SDK_CLASSES.map((name, index) => pieces[index]?.piece ?? name),
+  };
+};
+
 export const emptyDirectionSource = (
   selector: string,
   styles = DIRECTION_BASE_STYLES,
-  sdk = true,
-) => `import { Component } from '@angular/core';
-${sdk ? `import { ButtonComponent, InputComponent } from '${SDK_BASE}';\n` : ''}
+  sdk: boolean | readonly OverridePiece[] = true,
+) => {
+  const imports = sdk === false ? null : directionSdkImportsOf(sdk === true ? [] : sdk);
+
+  return `import { Component } from '@angular/core';
+${imports ? `${imports.lines.join('\n')}\n` : ''}
 @Component({
   selector: '${selector}',
-  template: \`\`,${sdk ? '\n  imports: [ButtonComponent, InputComponent],' : ''}
+  template: \`\`,${imports ? `\n  imports: [${imports.names.join(', ')}],` : ''}
   styles: \`${styles}\`,
 })
 export default class DirectionComponent {}
 
 ${SWITCHES_STUB}
 `;
+};
 
 export const sketchFoldersOf = (designRoot: string, product: string) =>
   subdirectories(join(designRoot, product, 'sketches')).filter((folder) =>
@@ -1072,6 +1097,7 @@ const mergeChangedParts = (options: MergeOptions, json: SketchJson, parts: Chang
   const merged = readJson<Record<string, unknown>>(mergedFile);
   const notes = openNotesOf(options.designRoot, options.product, json);
   const at = new Date().toISOString();
+  const overrides = overridePiecesOf(options.designRoot, options.product);
 
   for (const { part, from, to, board } of writes) {
     rmSync(to, { recursive: true, force: true });
@@ -1081,6 +1107,11 @@ const mergeChangedParts = (options: MergeOptions, json: SketchJson, parts: Chang
     if (board) writeFileSync(file, withBoardSelector(readFileSync(file, 'utf8'), board));
     if (!exportsThemes(readFileSync(file, 'utf8')))
       writeNamedPiece(options.product, { part, file, importPath: partImportPathOf(part), exports: [] });
+    for (const { path, text } of overrideUpdatesIn(
+      to,
+      overrides.filter((entry) => entry.part !== part),
+    ))
+      writeFileSync(path, text);
   }
   options.write(
     mergedFile,
@@ -1226,6 +1257,12 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
   if (board && existsSync(partFile)) writeFileSync(partFile, withBoardSelector(readFileSync(partFile, 'utf8'), board));
   if (!json.scope && !sdkFor && existsSync(partFile) && !exportsThemes(readFileSync(partFile, 'utf8')))
     writeNamedPiece(options.product, { part, file: partFile, importPath: partImportPathOf(part), exports: [] });
+  const overrides = sdkFor ? [] : overridePiecesOf(options.designRoot, options.product);
+  for (const { path, text } of overrideUpdatesIn(
+    partDir,
+    overrides.filter((entry) => entry.part !== part),
+  ))
+    writeFileSync(path, text);
   options.write(
     mergedFile,
     jsonText({
@@ -1243,6 +1280,13 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
       },
     }),
   );
+  if (json.change?.override && !sdkFor)
+    for (const { path, text } of overrideUserUpdatesOf(
+      options.designRoot,
+      options.product,
+      overridePiecesOf(options.designRoot, options.product).filter((entry) => entry.part === part),
+    ))
+      options.write(path, text);
 
   if (json.scope) {
     if (sdkFor) {

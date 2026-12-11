@@ -279,3 +279,142 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
     remove();
   }
 });
+
+const agentRun = (root: string, args: string[]) =>
+  spawnSync(process.execPath, [AGENT, ...args, '--project', root, '--product', 'shop'], { encoding: 'utf8' });
+
+test('the override merge rewires every merged user to the override, never to both', async () => {
+  const { designRoot, root, sketchDir, remove } = shop();
+  const userFile = join(designRoot, 'shop', 'elements', 'kopfleiste', 'direction.component.ts');
+
+  try {
+    assert.equal((await postPartNote(root, 'Kantig')).status, 200);
+    const directionFile = join(sketchDir, 'a', 'direction.component.ts');
+    writeFileSync(
+      directionFile,
+      readFileSync(directionFile, 'utf8').replace(
+        'gap:var(--et-button-gap)',
+        'gap:var(--et-button-gap);border-radius:0',
+      ),
+    );
+    assert.equal(readyOf(designRoot).ok, true);
+    assert.deepEqual(
+      mergeSketch({
+        designRoot,
+        product: 'shop',
+        sketch: 'components-button',
+        isRed: () => false,
+        write: writeFileSync,
+      }),
+      { ok: true },
+    );
+
+    const user = readFileSync(userFile, 'utf8');
+    assert.match(user, /^import \{ SdkButton \} from '@design\/components\/button';$/mu);
+    assert.match(user, /^import \{ SelectComponent \} from '@ethlete\/components';$/mu);
+    assert.match(user, /imports: \[SdkButton, SelectComponent\]/u);
+    assert.doesNotMatch(user, /ButtonComponent/u);
+
+    const { handler: resolveId } = sketchStore(root).resolveId as {
+      handler: (id: string, importer: string, options: { scan?: boolean }) => string | null;
+    };
+    const rendered = resolveId('@design/components/button', userFile, { scan: true }) ?? '';
+    assert.equal(rendered, join(designRoot, 'shop', 'components', 'button', 'direction.component.ts'));
+    const override = readFileSync(rendered, 'utf8');
+    assert.match(override, /\.et-button\{[^}]*border-radius:0/u);
+    assert.match(override, /export class SdkButton extends ButtonComponent \{\}/u);
+  } finally {
+    remove();
+  }
+});
+
+const mergedOverride = (designRoot: string) => {
+  const overrideDir = join(designRoot, 'shop', 'components', 'button');
+  mkdirSync(overrideDir, { recursive: true });
+  writeFileSync(
+    join(overrideDir, 'direction.component.ts'),
+    [
+      "import { Component } from '@angular/core';",
+      "import { ButtonComponent } from '@ethlete/components';",
+      "@Component({ selector: '[et-button]', template: '<ng-content />' })",
+      'export class SdkButton extends ButtonComponent {}',
+      '',
+    ].join('\n'),
+  );
+  const mergedFile = join(designRoot, 'shop', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(mergedFile, 'utf8')),
+      'components/button': { variant: 'a', override: { className: 'ButtonComponent', reason: 'x', sdkVersion: '' } },
+    }),
+  );
+};
+
+test('a later merge of a part that imports an overridden SDK class takes the override', () => {
+  const { designRoot, remove } = shop();
+  try {
+    mergedOverride(designRoot);
+    const sketchDir = join(designRoot, 'shop', 'sketches', 'elements-kopfleiste');
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(
+      join(sketchDir, 'a', 'direction.component.ts'),
+      partSource(['ButtonComponent'], '<button et-button>Suchen</button>').replace(
+        "selector: 'shop-part'",
+        "selector: 'et-variant-shop-elements-kopfleiste-a'",
+      ),
+    );
+    writeFileSync(
+      join(sketchDir, 'sketch.json'),
+      JSON.stringify({
+        target: 'elements/kopfleiste',
+        status: 'ready',
+        mode: 'work-out',
+        rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+        variantInfo: { a: { round: 'r1', note: '' } },
+        change: { part: 'elements/kopfleiste', notes: [] },
+      }),
+    );
+
+    const result = mergeSketch({
+      designRoot,
+      product: 'shop',
+      sketch: 'elements-kopfleiste',
+      isRed: () => false,
+      write: writeFileSync,
+    });
+    assert.deepEqual(result, { ok: true });
+    const merged = readFileSync(join(designRoot, 'shop', 'elements', 'kopfleiste', 'direction.component.ts'), 'utf8');
+    assert.match(merged, /^import \{ SdkButton \} from '@design\/components\/button';$/mu);
+    assert.match(merged, /imports: \[SdkButton\]/u);
+    assert.doesNotMatch(merged, /ButtonComponent/u);
+  } finally {
+    remove();
+  }
+});
+
+test('a sketch created after the override merge starts with the override piece, not the SDK class', () => {
+  const { designRoot, root, remove } = shop();
+
+  try {
+    mergedOverride(designRoot);
+    const typography = join(designRoot, 'shop', 'sketches', 'foundations-typography');
+    mkdirSync(join(typography, 'a'), { recursive: true });
+    writeFileSync(
+      join(typography, 'sketch.json'),
+      JSON.stringify({ target: 'foundations/typography', status: 'in progress' }),
+    );
+    const created = agentRun(root, ['create', '--layer', 'elements', '--name', 'suche']);
+    assert.equal(created.status, 0, created.stderr);
+    const fresh = readFileSync(
+      join(designRoot, 'shop', 'sketches', 'elements-suche', 'a', 'direction.component.ts'),
+      'utf8',
+    );
+    assert.match(fresh, /^import \{ SdkButton \} from '@design\/components\/button';$/mu);
+    assert.match(fresh, /imports: \[SdkButton, InputComponent\]/u);
+    assert.doesNotMatch(fresh, /ButtonComponent/u);
+    assert.match(created.stdout, /shop overrides ButtonComponent: import \{ SdkButton \}/u);
+  } finally {
+    remove();
+  }
+});

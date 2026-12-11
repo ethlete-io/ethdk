@@ -19,6 +19,7 @@ import { fontFamiliesOf } from '../../server/product-fonts.mts';
 import { changedClickTargetPartsOf } from '../../server/reported-merges.mts';
 import { productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
 import { mergedNamesOf, mergedPartsOf } from '../../server/merged-parts.mts';
+import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-users.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
 import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart } from '../part-lookup.mjs';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
@@ -153,7 +154,11 @@ export async function createSketch({ designRoot, project, product, layer, name, 
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
         !look
-          ? emptyDirectionSource(directionSelectorOf(product, sketch, key), undefined, buildsOnSdk(designRoot, product))
+          ? emptyDirectionSource(
+              directionSelectorOf(product, sketch, key),
+              undefined,
+              directionSdkOf(designRoot, product),
+            )
           : pageSwitches
             ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
             : withSwitchesStub(subSketchPieceSource(look, product, sketch, key, target)),
@@ -197,6 +202,10 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   printFoundationTokenHint(target);
   printWebFonts(designRoot, product);
   if (buildsOnSdk(designRoot, product)) console.log('The shells have et-button and et-input available.');
+  for (const { className, piece, importPath } of overridePiecesOf(designRoot, product))
+    console.log(
+      `${product} overrides ${className}: import { ${piece} } from '${importPath}' in its place, never ${className}.`,
+    );
   if (!look) {
     console.log(
       `Look up each part before you draw it: ${agentCommand} lookup --product ${product} <part>...; ` +
