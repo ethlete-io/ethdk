@@ -22,6 +22,7 @@ import {
   useElement,
 } from './commands/change.mjs';
 import { createProduct, createSketch, printUnusedFonts } from './commands/create.mjs';
+import { sampleCommand } from './commands/sample.mjs';
 import { copyDirection, describeDirection, markSketchReady } from './commands/ready.mjs';
 import { markAddressed, requestRound, requireSketch, sortDrawingCommand } from './commands/round.mjs';
 import {
@@ -91,6 +92,10 @@ The project defaults to the current directory. A product is a folder under
   surface-names --product <p>   (one change that names each surface theme after its type and level, with every use)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
+  sample --product <p> --records <file> --shape <Type> --name <record> [--field key=value]... [--media key=<assets file>]...
+         [--part <layer>/<name> --input <name>]   (a sample record in sample-data/: values that come from an API or CMS in
+         the real product; --media moves the image out of assets/, --part wires the records to the part's input)
+  sample --product <p> --list   (the images in assets/ that --media can move)
 
 Pass each argument quoted on the command line; a command kept in a zsh variable ($S) is not split into words, write it out or use an array.
 Use --verbose for merged import lines in open and wait, full part lists in wait hints, and individual pictures,
@@ -104,7 +109,8 @@ Your only design input is the user's request and the merged parts this tool prin
 Never open other design material: no *-exploration.md, no other file or sketch folder
 under .ethlete/design (older Studio data), no folder outside the project. Do not
 list or search .ethlete/design yourself: create, edit, open and wait print what you need.
-Write files only in the direction folders this tool prints and the product's assets folder
+Write files only in the direction folders this tool prints and the product's assets folder (sample-data/ only
+through sample)
 (and the wait log of step 2):
 no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
 files directly.
@@ -199,6 +205,7 @@ const commandOptions = {
   'share-style': ['product', 'selector'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
+  sample: ['product', 'records', 'shape', 'name', 'field', 'media', 'part', 'input', 'list'],
 };
 
 /** @type {string | null} */
@@ -226,10 +233,12 @@ async function main(argv) {
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
         name,
         {
+          ...(command === 'sample' && (name === 'field' || name === 'media') ? { multiple: true } : {}),
           type:
             name === 'once' ||
             name === 'verbose' ||
             name === 'new-product' ||
+            (command === 'sample' && name === 'list') ||
             (command === 'round' && name === 'directions')
               ? 'boolean'
               : 'string',
@@ -274,6 +283,7 @@ async function main(argv) {
     command === 'rebuild' ||
     command === 'rebuild-round' ||
     command === 'live-site' ||
+    command === 'sample' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -447,6 +457,9 @@ async function main(argv) {
       break;
     case 'rebuild-round':
       startRound1(/** @type {Parameters<typeof startRound1>[0]} */ (options));
+      break;
+    case 'sample':
+      await sampleCommand(/** @type {import('./commands/sample.mjs').SampleOptions} */ (options));
       break;
   }
   if (before) {

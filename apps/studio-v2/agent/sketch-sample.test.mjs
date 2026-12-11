@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { partSamplesOf } from '../server/product-samples.mts';
+import { partsWithInput, recordsCodeOf, shapesCodeOf } from './commands/sample.mjs';
+
+const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
+
+/** @param {string[]} args @param {string} project */
+const agent = (project, args) =>
+  spawnSync(process.execPath, [script, 'sample', '--project', project, '--product', 'shop', ...args], {
+    encoding: 'utf8',
+  });
+
+const projectWithPoster = async () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-agent-'));
+  const assets = join(project, '.ethlete/design/shop/assets');
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
+  const png = await sharp({ create: { width: 500, height: 750, channels: 3, background: '#336699' } })
+    .png()
+    .toBuffer();
+  writeFileSync(join(assets, 'poster-a.png'), png);
+  writeFileSync(join(assets, 'poster-b.png'), png);
+
+  return project;
+};
+
+test('sample moves the poster into sample-data and wires the records to the part input', async () => {
+  const project = await projectWithPoster();
+  const product = join(project, '.ethlete/design/shop');
+  try {
+    const first = agent(project, [
+      ...['--records', 'items', '--shape', 'Item', '--name', "it's-a"],
+      ...['--field', 'title=A', '--media', 'image=poster-a.png', '--part', 'components/card', '--input', 'item'],
+    ]);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /Moved assets\/poster-a\.png to sample-data\/media\/poster-a\.png/u);
+    assert.match(first.stdout, /declare item = input\.required<Item>\(\)/u);
+    assert.equal(existsSync(join(product, 'assets/poster-a.png')), false);
+    assert.equal(existsSync(join(product, 'sample-data/media/.generated/poster-a.png-400.webp')), true);
+
+    const second = agent(project, [
+      ...['--records', 'items', '--shape', 'Item', '--name', 'b', '--field', 'title=B'],
+      ...['--media', 'image=@assets/poster-b.png?w=400'],
+    ]);
+    assert.equal(second.status, 0, second.stderr);
+
+    const records = readFileSync(join(product, 'sample-data/items.ts'), 'utf8');
+    assert.match(records, /import imageItSA from '\.\/media\/poster-a\.png';/u);
+    assert.match(records, /import imageB from '\.\/media\/poster-b\.png\?w=400';/u);
+    assert.match(records, /'it\\'s-a': \{ title: 'A', image: imageItSA \},\n {2}b: \{ title: 'B', image: imageB \},/u);
+    assert.equal(
+      readFileSync(join(product, 'sample-data/shapes.ts'), 'utf8'),
+      'export type Item = { title: string; image: string };\n',
+    );
+
+    const samples = partSamplesOf(join(project, '.ethlete/design'), 'shop', 'components/card');
+    assert.deepEqual(samples.problems, []);
+    assert.deepEqual(
+      samples.inputs.map(({ input, shape, records: name }) => ({ input, shape, records: name })),
+      [{ input: 'item', shape: 'Item', records: 'items' }],
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('sample refuses an asset a merged part imports and writes nothing', async () => {
+  const project = await projectWithPoster();
+  const product = join(project, '.ethlete/design/shop');
+  mkdirSync(join(product, 'components/hero'), { recursive: true });
+  writeFileSync(
+    join(product, 'components/hero/direction.component.ts'),
+    "import url from '@assets/poster-a.png';\nexport default class {}\n",
+  );
+  writeFileSync(join(product, 'merged.json'), '{ "components/hero": {} }\n');
+  try {
+    const run = agent(project, [
+      '--records',
+      'items',
+      '--shape',
+      'Item',
+      '--name',
+      'a',
+      '--media',
+      'image=poster-a.png',
+    ]);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /assets\/poster-a\.png is used by/u);
+    assert.equal(existsSync(join(product, 'sample-data')), false);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('sample --list names the images a part does not import', async () => {
+  const project = await projectWithPoster();
+  const product = join(project, '.ethlete/design/shop');
+  mkdirSync(join(product, 'components/hero'), { recursive: true });
+  writeFileSync(join(product, 'components/hero/direction.component.ts'), "import url from '@assets/poster-a.png';\n");
+  writeFileSync(join(product, 'merged.json'), '{ "components/hero": {} }\n');
+  try {
+    const run = agent(project, ['--list']);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /no part or sketch imports \(1\)[^\n]*\n {2}poster-b\.png\n1 more image/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('recordsCodeOf sets given keys of a record and keeps the rest', () => {
+  const code = [
+    "import type { Film } from './shapes';",
+    '',
+    'export default {',
+    "  a: { title: 'A', year: 1999 },",
+    '} satisfies Record<string, Film>;',
+    '',
+  ].join('\n');
+
+  assert.equal(
+    recordsCodeOf(
+      code,
+      'Film',
+      'a',
+      [
+        { key: 'title', value: "'B'" },
+        { key: 'poster', value: 'posterA' },
+      ],
+      ["import posterA from './media/a.png';"],
+    ),
+    [
+      "import type { Film } from './shapes';",
+      "import posterA from './media/a.png';",
+      '',
+      'export default {',
+      "  a: { title: 'B', year: 1999, poster: posterA },",
+      '} satisfies Record<string, Film>;',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('shapesCodeOf leaves a declared shape alone', () => {
+  assert.equal(shapesCodeOf('export interface Film { title: string }\n', 'Film', ['title']), null);
+  assert.equal(shapesCodeOf('', 'Film', ['title']), 'export type Film = { title: string };\n');
+});
+
+test('partsWithInput adds the record to explicit cases of the same records only', () => {
+  const parts = { 'components/card': { item: { shape: 'Item', records: 'items', cases: ['a'] } } };
+
+  assert.deepEqual(partsWithInput(parts, 'components/card', 'item', 'Item', 'items', 'b')['components/card'], {
+    item: { shape: 'Item', records: 'items', cases: ['a', 'b'] },
+  });
+  assert.deepEqual(partsWithInput(parts, 'components/card', 'item', 'Item', 'other', 'b')['components/card'], {
+    item: { shape: 'Item', records: 'other' },
+  });
+});

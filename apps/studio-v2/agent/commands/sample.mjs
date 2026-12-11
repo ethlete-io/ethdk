@@ -1,0 +1,327 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, posix } from 'node:path';
+import ts from 'typescript';
+import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
+import { productAssetsOf } from '../../server/product-assets.mts';
+import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from '../../server/product-samples.mts';
+import { isFolderName } from '../../server/http.mts';
+import { UsageError, agentCommand } from './shared.mjs';
+
+/** @import { PartsSampleConfig } from '../../server/product-samples.mts' */
+
+/**
+ * @typedef {{
+ *   designRoot: string;
+ *   product: string;
+ *   records?: string;
+ *   shape?: string;
+ *   name?: string;
+ *   field?: string[];
+ *   media?: string[];
+ *   part?: string;
+ *   input?: string;
+ *   list?: boolean;
+ * }} SampleOptions
+ */
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
+const MEDIA_DIR = 'media';
+
+/**
+ * @param {string} option
+ * @param {string[] | undefined} pairs
+ */
+const pairsOf = (option, pairs) =>
+  (pairs ?? []).map((pair) => {
+    const at = pair.indexOf('=');
+    const key = at > 0 ? pair.slice(0, at) : '';
+    if (!IDENTIFIER.test(key)) throw new UsageError(`--${option} needs <key>=<value>, got "${pair}".`);
+
+    return { key, value: pair.slice(at + 1) };
+  });
+
+/** @param {string} path */
+const assetPathOf = (path) => {
+  const [file = '', query = ''] = path.replace(/^(@?assets\/)/u, '').split('?');
+  const segments = file.split('/');
+  if (!file || segments.some((segment) => !segment || segment === '.' || segment === '..' || segment === GENERATED_DIR))
+    throw new UsageError(`--media needs a file in the product's assets folder, got "${path}".`);
+
+  return { file, query: query ? `?${query}` : '' };
+};
+
+/**
+ * Moves `assets/<file>` to `sample-data/media/<file>` with fresh generated sizes; a file already there stays.
+ *
+ * @param {string} productDir
+ * @param {string} file
+ */
+const moveToSampleMedia = async (productDir, file) => {
+  const source = join(productDir, 'assets', file);
+  const target = join(productDir, SAMPLE_DATA_DIR, MEDIA_DIR, file);
+  if (existsSync(target) && !existsSync(source)) return false;
+  if (!existsSync(source))
+    throw new UsageError(
+      `No file assets/${file} in the product, and none in sample-data/media. ` +
+        `List the images that can move with: ${agentCommand} sample --product <p> --list`,
+    );
+
+  await storeSource(target, readFileSync(source));
+  const generatedDir = join(dirname(source), GENERATED_DIR);
+  const sidecar = join(generatedDir, `${basename(source)}.json`);
+  if (existsSync(sidecar)) {
+    const { sizes = [] } = /** @type {{ sizes?: { file: string }[] }} */ (JSON.parse(readFileSync(sidecar, 'utf8')));
+    for (const size of sizes) rmSync(join(generatedDir, size.file), { force: true });
+    rmSync(sidecar, { force: true });
+  }
+  rmSync(source);
+
+  return true;
+};
+
+/** @param {string} text */
+const camelOf = (text) =>
+  text
+    .replace(/\.[^.]+$/u, '')
+    .split(/[^A-Za-z0-9]+/u)
+    .filter(Boolean)
+    .map((word, index) => (index ? word[0]?.toUpperCase() + word.slice(1) : word.toLowerCase()))
+    .join('');
+
+/**
+ * @param {ts.Expression} node
+ * @returns {ts.Expression}
+ */
+const unwrapped = (node) =>
+  ts.isSatisfiesExpression(node) || ts.isAsExpression(node) || ts.isParenthesizedExpression(node)
+    ? unwrapped(node.expression)
+    : node;
+
+/** @param {ts.PropertyName} name */
+const propertyNameOf = (name) =>
+  ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) ? name.text : null;
+
+/** @param {string} text */
+const literalOf = (text) => `'${JSON.stringify(text).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`;
+
+/** @param {string} key */
+const keyOf = (key) => (IDENTIFIER.test(key) ? key : literalOf(key));
+
+/**
+ * The records file with `name` set to the given values: new keys appended, given keys replaced, others kept.
+ *
+ * @param {string} code
+ * @param {string} shape
+ * @param {string} name
+ * @param {{ key: string; value: string }[]} values  value is source text
+ * @param {string[]} imports
+ */
+export const recordsCodeOf = (code, shape, name, values, imports) => {
+  const fresh = !code.trim();
+  const text = fresh
+    ? `import type { ${shape} } from './shapes';\n\nexport default {\n} satisfies Record<string, ${shape}>;\n`
+    : code;
+  const source = ts.createSourceFile('records.ts', text, ts.ScriptTarget.Latest, true);
+  const exported = source.statements.find(ts.isExportAssignment);
+  const records = exported ? unwrapped(exported.expression) : null;
+  if (!records || !ts.isObjectLiteralExpression(records))
+    throw new UsageError('The records file has no "export default { ... }" object; fix it by hand first.');
+
+  /** @type {{ at: number; end: number; text: string }[]} */
+  const edits = [];
+  const record = records.properties
+    .filter(ts.isPropertyAssignment)
+    .find((property) => propertyNameOf(property.name) === name);
+  const body = values.map(({ key, value }) => `${keyOf(key)}: ${value}`).join(', ');
+  if (record && ts.isObjectLiteralExpression(record.initializer)) {
+    const object = record.initializer;
+    const added = [];
+    for (const { key, value } of values) {
+      const property = object.properties.find(
+        (candidate) => ts.isPropertyAssignment(candidate) && propertyNameOf(candidate.name) === key,
+      );
+      if (property && ts.isPropertyAssignment(property))
+        edits.push({ at: property.initializer.getStart(), end: property.initializer.end, text: value });
+      else added.push(`${keyOf(key)}: ${value}`);
+    }
+    if (added.length) {
+      const last = object.properties.at(-1);
+      const at = last ? last.end : object.getStart() + 1;
+      edits.push({ at, end: at, text: `${last ? ', ' : ' '}${added.join(', ')}${last ? '' : ' '}` });
+    }
+  } else if (record) {
+    edits.push({ at: record.initializer.getStart(), end: record.initializer.end, text: `{ ${body} }` });
+  } else {
+    const last = records.properties.at(-1);
+    const rest = last ? text.slice(last.end, records.end) : '';
+    const trailing = rest.trimStart().startsWith(',');
+    const comma = last && !trailing ? ',' : '';
+    const at = last ? last.end + (trailing ? rest.indexOf(',') + 1 : 0) : records.getStart() + 1;
+    edits.push({ at, end: at, text: `${comma}\n  ${keyOf(name)}: { ${body} },` });
+  }
+
+  const known = new Set(
+    source.statements.filter(ts.isImportDeclaration).map((statement) => statement.getText(source).trim()),
+  );
+  const newImports = imports.filter((line) => !known.has(line));
+  const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
+  if (newImports.length) {
+    const at = lastImport ? lastImport.end : 0;
+    edits.push({ at, end: at, text: lastImport ? `\n${newImports.join('\n')}` : `${newImports.join('\n')}\n\n` });
+  }
+
+  return edits
+    .sort((a, b) => b.at - a.at)
+    .reduce((result, edit) => result.slice(0, edit.at) + edit.text + result.slice(edit.end), text);
+};
+
+/**
+ * shapes.ts with `export type <shape>` added when missing; null when the type is already declared.
+ *
+ * @param {string} code
+ * @param {string} shape
+ * @param {string[]} keys
+ */
+export const shapesCodeOf = (code, shape, keys) => {
+  const source = ts.createSourceFile(SAMPLE_SHAPES, code, ts.ScriptTarget.Latest, true);
+  const declared = source.statements.some(
+    (statement) =>
+      (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) && statement.name.text === shape,
+  );
+  if (declared) return null;
+
+  const fields = keys.map((key) => `${keyOf(key)}: string`).join('; ');
+
+  return `${code.trimEnd()}${code.trim() ? '\n\n' : ''}export type ${shape} = { ${fields} };\n`;
+};
+
+/**
+ * @param {PartsSampleConfig} parts
+ * @param {string} part
+ * @param {string} input
+ * @param {string} shape
+ * @param {string} records
+ * @param {string} name
+ */
+export const partsWithInput = (parts, part, input, shape, records, name) => {
+  const current = parts[part]?.[input];
+  const cases =
+    current?.records === records && current.cases
+      ? { cases: current.cases.includes(name) ? current.cases : [...current.cases, name] }
+      : {};
+
+  return { ...parts, [part]: { ...parts[part], [input]: { shape, records, ...cases } } };
+};
+
+/**
+ * Prints the product's images in assets/ that no merged part or sketch imports: the files --media can move.
+ *
+ * @param {string} designRoot
+ * @param {string} product
+ */
+export const printSampleCandidates = (designRoot, product) => {
+  const images = productAssetsOf(designRoot, product).filter(({ kind }) => kind === 'image');
+  const free = images.filter(({ users }) => !users.length).map(({ path }) => path);
+  const used = images.length - free.length;
+
+  console.log(`Images in assets/ that no part or sketch imports (${free.length}), each can move with --media:`);
+  for (const path of free) console.log(`  ${path}`);
+  if (used) console.log(`${used} more image(s) are imported by a part or sketch and stay in assets/.`);
+  console.log(
+    `Next: one sample call per record, e.g. ${agentCommand} sample --product ${product} --records <file> ` +
+      `--shape <Type> --name <record> --field <key>=<value> --media <key>=${free[0] ?? '<file>'}`,
+  );
+};
+
+/** @param {SampleOptions} options */
+export async function sampleCommand(options) {
+  const { designRoot, product, records = '', shape = '', name = '', part, input } = options;
+  if (options.list) return printSampleCandidates(designRoot, product);
+  if (!isFolderName(records)) throw new UsageError('sample needs --records <file name>, e.g. --records films.');
+  if (!IDENTIFIER.test(shape)) throw new UsageError('sample needs --shape <TypeName>, e.g. --shape Film.');
+  if (!name) throw new UsageError('sample needs --name <record name>, e.g. --name 1917.');
+  if ((part === undefined) !== (input === undefined))
+    throw new UsageError('Pass --part <layer>/<name> and --input <name> together.');
+  if (input !== undefined && !IDENTIFIER.test(input)) throw new UsageError('--input needs an input name, e.g. film.');
+
+  const fields = pairsOf('field', options.field);
+  const media = pairsOf('media', options.media).map(({ key, value }) => ({ key, ...assetPathOf(value) }));
+  if (!fields.length && !media.length && !part)
+    throw new UsageError('sample needs at least one --field <key>=<value> or --media <key>=<assets file>.');
+
+  const productDir = join(designRoot, product);
+  const users = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset.users]));
+  const used = media.filter(({ file }) => users.get(file)?.length);
+  if (used.length)
+    throw new Error(
+      used.map(({ file }) => `assets/${file} is used by ${users.get(file)?.join(', ')}.`).join('\n') +
+        '\nA fixed asset that a part imports stays in assets; pass only sample images to --media.',
+    );
+
+  const sampleDir = join(productDir, SAMPLE_DATA_DIR);
+  mkdirSync(sampleDir, { recursive: true });
+  const moved = [];
+  for (const { file } of media) if (await moveToSampleMedia(productDir, file)) moved.push(file);
+
+  const taken = new Set();
+  const imports = media.map(({ key, file, query }) => {
+    let binding = camelOf(`${key}-${name}`) || key;
+    if (!IDENTIFIER.test(binding)) binding = `${key}${camelOf(name)}`;
+    while (taken.has(binding)) binding += '_';
+    taken.add(binding);
+
+    return { key, binding, line: `import ${binding} from './${posix.join(MEDIA_DIR, file)}${query}';` };
+  });
+  const recordsFile = join(sampleDir, `${records}.ts`);
+  const code = existsSync(recordsFile) ? readFileSync(recordsFile, 'utf8') : '';
+  const importedBindings = new Set(
+    [...code.matchAll(/^import\s+(\w+)\s+from/gmu)].map((match) => match[1]).filter((binding) => binding),
+  );
+  const values = [
+    ...fields.map(({ key, value }) => ({ key, value: literalOf(value) })),
+    ...imports.map(({ key, binding, line }) => {
+      if (importedBindings.has(binding) && !code.includes(line))
+        throw new Error(`sample-data/${records}.ts already imports another file as ${binding}; rename it there first.`);
+
+      return { key, value: binding };
+    }),
+  ];
+  writeFileSync(
+    recordsFile,
+    recordsCodeOf(
+      code,
+      shape,
+      name,
+      values,
+      imports.map(({ line }) => line),
+    ),
+  );
+
+  const shapesFile = join(sampleDir, SAMPLE_SHAPES);
+  const shapes = shapesCodeOf(
+    existsSync(shapesFile) ? readFileSync(shapesFile, 'utf8') : '',
+    shape,
+    values.map(({ key }) => key),
+  );
+  if (shapes !== null) writeFileSync(shapesFile, shapes);
+
+  const partsFile = join(sampleDir, 'parts.json');
+  if (part && input) {
+    /** @type {PartsSampleConfig} */
+    const parts = existsSync(partsFile) ? JSON.parse(readFileSync(partsFile, 'utf8')) : {};
+    writeFileSync(partsFile, JSON.stringify(partsWithInput(parts, part, input, shape, records, name), null, 2) + '\n');
+  }
+
+  for (const file of moved) console.log(`Moved assets/${file} to ${SAMPLE_DATA_DIR}/${MEDIA_DIR}/${file}.`);
+  console.log(`Wrote record ${name} in ${SAMPLE_DATA_DIR}/${records}.ts (shape ${shape}).`);
+  if (shapes !== null)
+    console.log(`Added type ${shape} to ${SAMPLE_DATA_DIR}/${SAMPLE_SHAPES}; edit its field types there.`);
+  if (part && input) console.log(`Wired ${part} input ${input} to the ${records} records.`);
+  console.log(
+    part && input
+      ? `Next: in ${part}, declare ${input} = input.required<${shape}>() with import type { ${shape} } from '@samples'; ` +
+          'Studio shows one case per record.'
+      : `Next: run ${agentCommand} sample again for the next record, or wire the records to a part with ` +
+          `--part <layer>/<name> --input <name>.`,
+  );
+}
