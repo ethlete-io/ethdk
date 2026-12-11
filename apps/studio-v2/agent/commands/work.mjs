@@ -41,6 +41,14 @@ import { buildsOnSdk, sdkComponentsOf } from '../part-lookup.mjs';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
 import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
+import {
+  COLOURS_PART,
+  LOGO_PART,
+  hasMergedColours,
+  logoColourGuidance,
+  logoColoursOf,
+  pickedLogoOf,
+} from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
 import {
@@ -228,6 +236,23 @@ export async function openWork(options) {
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
       await addSketchWork(work, { designRoot, product: name, sketch, verbose: options.verbose });
+
+    const logo =
+      !hasMergedColours(designRoot, name) &&
+      !openSketchesOf(designRoot, name).some(({ target }) => target === COLOURS_PART)
+        ? pickedLogoOf(designRoot, name)
+        : null;
+    if (logo) {
+      const next = `create --product ${name} --layer foundations --name colors --directions a`;
+      work.set(`logo colours ${name} ${logo.key}`, {
+        next,
+        detail:
+          `The user picked the logo of ${name}, and the product has no colours yet: build ${COLOURS_PART} from its ` +
+          `colours (${logo.colours.map(({ name: role, value }) => `--logo-${role} ${value}`).join(', ')}). ` +
+          `Run ${agentCommand} ${next}; derive the other roles from these colours, then describe and ready it. ` +
+          'The user merges it.',
+      });
+    }
   }
 
   const sdk = sdkSketchesFor(options);
@@ -686,6 +711,19 @@ function mergesOf({ designRoot, product }) {
 /** @param {WorkOptions} options */
 const allMergeIdsOf = (options) => new Set(mergesOf({ ...options, product: undefined }).keys());
 
+/** @param {string} part @param {string} css @returns {string | null} */
+const colourEditTextOf = (part, css) => {
+  const placeholders = colourPlaceholdersOf(css);
+  if (placeholders.length) {
+    const swaps = placeholders.map(({ token, label }) => `${token} → ${label}`).join(', ');
+    return `Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (${swaps}).`;
+  }
+  const logoColours = part === LOGO_PART ? logoColoursOf(css) : [];
+  if (!logoColours.length) return null;
+  const own = logoColours.map(({ name, value }) => `--logo-${name} ${value}`).join(', ');
+  return `Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (${own}).`;
+};
+
 /** @param {WorkOptions} options @returns {Promise<WorkEntry[]>} */
 export async function placeholderEditsOf({ designRoot, product }) {
   const work = [];
@@ -695,11 +733,9 @@ export async function placeholderEditsOf({ designRoot, product }) {
 
     for (const { part, file, isTheme } of merged) {
       if (isTheme || !existsSync(file)) continue;
-      const placeholders = colourPlaceholdersOf(cssOf(readFileSync(file, 'utf8')).join('\n'));
-      if (!placeholders.length) continue;
+      const text = colourEditTextOf(part, cssOf(readFileSync(file, 'utf8')).join('\n'));
+      if (!text) continue;
 
-      const swaps = placeholders.map(({ token, label }) => `${token} → ${label}`).join(', ');
-      const text = `Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (${swaps}).`;
       const sketch = openEditSketchOf(designRoot, name, part);
       if (sketch) {
         const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, name, sketch), 'sketch.json')));
@@ -727,7 +763,7 @@ export async function placeholderEditsOf({ designRoot, product }) {
         }
         await editPart({ designRoot, product: name, part });
       }
-      work.push({ detail: `Placeholders after the colour merge in ${name}/${part}: ${text}` });
+      work.push({ detail: `After the colour merge in ${name}/${part}: ${text}` });
     }
   }
   return work;
@@ -958,7 +994,7 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))
       if (!productThemeEntriesOf(designRoot, name).length)
-        printOnce(`${name}: ${colourGuidanceOf(buildsOnSdk(designRoot, name), name)}`);
+        printOnce(`${name}: ${colourGuidanceOf(buildsOnSdk(designRoot, name), name)} ${logoColourGuidance}`);
   }
   if (!quiet) return;
   recordReportedLines(options.designRoot, currentLines);

@@ -193,7 +193,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 22);
+  assert.equal(ids.length, 23);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -592,4 +592,34 @@ test('a direction that draws its part in its own Desktop and Mobil frames blocks
       'Teil einmal, mit Umbruch über @container oder @media, und lösche die eigenen Rahmen und Beschriftungen.',
   ]);
   assert.deepEqual(ownWidthsOf('foundations/logo'), []);
+});
+
+test('a logo of a product without colours draws with its own colours, never with placeholders', () => {
+  const pass = {
+    mergedParts: [],
+    productHasSpacing: true,
+    productHasTheme: false,
+    productHasColours: false,
+    part: 'foundations/logo',
+    piece: null,
+    subSketch: null,
+  };
+  const messagesOf = (css: string, overrides = {}) =>
+    runReadyChecks([directionOf('a', { css: [css] })], { ...pass, ...overrides }).map(({ message }) => message);
+
+  assert.deepEqual(
+    messagesOf(':host { --logo-background: #10241a; --logo-text: #f2f5ee; } p { color: var(--logo-text); }'),
+    [],
+  );
+  assert.deepEqual(messagesOf('p { color: var(--studio-placeholder-text, var(--et-surface-text)); }'), [
+    'Richtung a: --studio-placeholder-text ist ein Farbplatzhalter - das Logo schlägt eigene Farben vor: deklariere --logo-* auf :host (Rolle Text).',
+    'Richtung a: das Logo schlägt keine eigenen Farben vor - deklariere --logo-background, --logo-text und --logo-accent auf :host und zeichne damit.',
+  ]);
+  assert.deepEqual(messagesOf(':host { --logo-text: oklch(0.5 0.1 120); } p { color: #fff; }'), [
+    'Richtung a: feste Farben #fff - nimm Theme-Tokens.',
+    'Richtung a: --logo-text braucht eine Farbe als #rrggbb.',
+  ]);
+  assert.deepEqual(messagesOf(':host { --logo-text: #f2f5ee; }', { productHasColours: true, productHasTheme: true }), [
+    'Richtung a: feste Farben #f2f5ee - nimm Theme-Tokens.',
+  ]);
 });

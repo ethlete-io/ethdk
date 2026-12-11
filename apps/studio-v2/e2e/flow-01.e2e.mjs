@@ -965,6 +965,92 @@ const checkRoundNote = async (page) => {
   expect(true, 'Studio shows the --note text as the note of round 1');
 };
 
+const logoDirection = (key, colours) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-farn-logo-${key}',
+  template: '<p class="logo">farn</p>',
+  styles: \`:host { display: block; ${colours} } .logo { margin: 0; padding: 24px; font: 700 40px sans-serif; background: var(--logo-background); color: var(--logo-text); border-bottom: 4px solid var(--logo-accent); }\`,
+})
+export default class LogoComponent {}
+`;
+
+const checkLogoColours = async () => {
+  const configFile = join(design, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ products: { farn: { base: '@ethlete/components' } } }));
+  const logoSketch = { product: 'farn', sketch: 'foundations-logo' };
+  const created = agent(
+    'create',
+    '--product',
+    'farn',
+    '--layer',
+    'foundations',
+    '--name',
+    'logo',
+    '--directions',
+    'a,b',
+  );
+  expect(
+    created.status === 0 &&
+      !created.stdout.includes('--studio-placeholder') &&
+      created.stdout.includes('--logo-accent'),
+    `a logo direction of a product without colours proposes its own colours, no placeholders ${created.stderr}${created.stdout.slice(-600)}`,
+  );
+  const dir = sketchDir(logoSketch);
+  const write = (key, colours) => writeFileSync(join(dir, key, 'direction.component.ts'), logoDirection(key, colours));
+  write('a', 'color: var(--studio-placeholder-text, var(--et-surface-text));');
+  write('b', '--logo-background: #10241a; --logo-text: #f2f5ee; --logo-accent: #6fbf4a;');
+  for (const key of ['a', 'b'])
+    agent(
+      'describe',
+      '--product',
+      'farn',
+      '--sketch',
+      logoSketch.sketch,
+      '--direction',
+      key,
+      '--description',
+      `Logo ${key}`,
+      '--cost',
+      'kurz',
+    );
+  const refused = agent('ready', '--product', 'farn', '--sketch', logoSketch.sketch);
+  expect(
+    refused.status !== 0 && /Richtung a: --studio-placeholder-text ist ein Farbplatzhalter/u.test(refused.stderr),
+    `ready refuses a logo direction drawn on placeholders while the product has no colours ${refused.stderr}`,
+  );
+  write('a', '--logo-background: #fbf8ef; --logo-text: #1d2b20; --logo-accent: #c2552d;');
+  const readied = agent('ready', '--product', 'farn', '--sketch', logoSketch.sketch);
+  expect(readied.status === 0, `ready passes logo directions drawn with their own colours ${readied.stderr}`);
+
+  const sketchFile = join(dir, 'sketch.json');
+  writeFileSync(
+    sketchFile,
+    JSON.stringify({ ...readJson(sketchFile), direction: { variant: 'b', decidedAt: new Date().toISOString() } }),
+  );
+  const waited = agent('wait', '--product', 'farn', '--once');
+  const next = 'create --product farn --layer foundations --name colors --directions a';
+  expect(
+    waited.stdout.includes(next),
+    `after the logo pick, wait names the colours sketch: ${waited.stdout.slice(0, 600)}`,
+  );
+  const colours = agent(...next.split(' '));
+  const seed = join(sketchDir({ product: 'farn', sketch: 'foundations-colors' }), 'a', 'direction.component.ts');
+  const seedSource = existsSync(seed) ? readFileSync(seed, 'utf8') : '';
+  expect(
+    colours.status === 0 &&
+      readJson(join(sketchDir({ product: 'farn', sketch: 'foundations-colors' }), 'sketch.json')).status ===
+        'in progress' &&
+      ["background: '16 36 26'", "color: '242 245 238'", "default: '111 191 74'"].every((value) =>
+        seedSource.includes(value),
+      ),
+    `after the logo pick an open foundations/colors sketch starts from the picked logo's colours ${colours.stderr}${seedSource.slice(0, 400)}`,
+  );
+  rmSync(configFile);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(sketchDir({ product: 'farn', sketch: 'foundations-colors' }), { recursive: true, force: true });
+};
+
 const checkAgentCreate = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'elements', '--name', 'agent-suche');
   expect(created.status === 0, `the agent script creates elements-agent-suche ${created.stderr}`);
@@ -1751,6 +1837,7 @@ try {
   await checkIconBoard(page);
   await checkAssetBoard(page);
   await checkAgentCreate(page);
+  await checkLogoColours();
   await checkThemeColour(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);

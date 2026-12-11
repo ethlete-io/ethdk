@@ -23,6 +23,14 @@ import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-user
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
 import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart } from '../part-lookup.mjs';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
+import {
+  COLOURS_PART,
+  LOGO_PART,
+  coloursSeedOf,
+  hasMergedColours,
+  logoColourGuidance,
+  pickedLogoOf,
+} from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { clickTargetKindsOf } from '../../server/click-targets.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -125,6 +133,10 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     );
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const logo =
+    target === COLOURS_PART && !look && buildsOnSdk(designRoot, product) && !hasMergedColours(designRoot, product)
+      ? pickedLogoOf(designRoot, product)
+      : null;
   const pageSwitches = look ? await subPartSwitchesOf(designRoot, product, look.folder, target) : null;
   const themeLines = await productThemeTokenLines({
     designRoot,
@@ -147,15 +159,17 @@ export async function createSketch({ designRoot, project, product, layer, name, 
       mkdirSync(dir);
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
-        !look
-          ? emptyDirectionSource(
-              directionSelectorOf(product, sketch, key),
-              undefined,
-              directionSdkOf(designRoot, product),
-            )
-          : pageSwitches
-            ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
-            : withSwitchesStub(subSketchPieceSource(look, product, sketch, key, target)),
+        logo && key === keys[0]
+          ? coloursSeedOf(directionSelectorOf(product, sketch, key), logo.colours)
+          : !look
+            ? emptyDirectionSource(
+                directionSelectorOf(product, sketch, key),
+                undefined,
+                directionSdkOf(designRoot, product),
+              )
+            : pageSwitches
+              ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
+              : withSwitchesStub(subSketchPieceSource(look, product, sketch, key, target)),
       );
     }
 
@@ -205,9 +219,16 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   console.log(
     themeLines.length
       ? `Theme tokens:\n${themeLines.join('\n')}`
-      : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
+      : `Theme tokens: ${noThemeHintOf(designRoot, product, target)}`,
   );
   printFoundationTokenHint(target);
+  if (logo)
+    console.log(
+      `Direction ${keys[0]} starts from the colours of the picked logo ` +
+        `(${logo.colours.map(({ name, value }) => `--logo-${name} ${value}`).join(', ')}): the surfaces from its ` +
+        'background and text, the brand colour from its accent. Check the derived roles (elevations, muted and ' +
+        'subtle text, borders, hover, status colours) and keep the logo colours as they are.',
+    );
   printWebFonts(designRoot, product);
   if (buildsOnSdk(designRoot, product)) console.log('The shells have et-button and et-input available.');
   for (const { className, piece, importPath } of overridePiecesOf(designRoot, product))
@@ -287,10 +308,12 @@ export async function createSketch({ designRoot, project, product, layer, name, 
 /**
  * @param {string} designRoot
  * @param {string} product
+ * @param {string} [part]
  */
-export function noThemeHintOf(designRoot, product) {
+export function noThemeHintOf(designRoot, product, part) {
   const merged = mergedNamesOf(designRoot, product);
   if (merged.some(({ isTheme }) => isTheme)) return 'none available.';
+  if (part === LOGO_PART && !hasMergedColours(designRoot, product)) return logoColourGuidance;
   const sdk = buildsOnSdk(designRoot, product);
   const exportsLine = !sdk
     ? `declare its colours as plain --${product}-* custom properties in its styles`

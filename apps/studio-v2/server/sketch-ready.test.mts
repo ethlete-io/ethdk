@@ -425,8 +425,13 @@ test('hints a direction that copies a merged part instead of importing it', (con
   assert.equal(readJson<SketchJson>(file).status, 'ready');
 
   writeSketch({ status: 'in progress', target: 'foundations/logo' });
+  const noOwnColours =
+    'das Logo schlägt keine eigenen Farben vor - deklariere --logo-background, --logo-text und --logo-accent auf :host und zeichne damit.';
 
-  assert.deepEqual(markReady(options), { ok: true, hints: [] });
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason: `Richtung a: ${noOwnColours}\nRichtung b: ${noOwnColours}`,
+  });
 });
 
 test('hints a direction that copies a named piece of a merged part until it imports that piece', (context) => {

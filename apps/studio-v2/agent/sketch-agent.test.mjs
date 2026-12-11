@@ -554,7 +554,7 @@ test('wait skips a merged SDK button as click target and names changed native ta
 test('create and wait name the SDK neutral placeholders before a theme is merged', (t) => {
   const { project, designRoot } = copyProject(t);
   withSdkBase(designRoot);
-  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'chip');
   const waited = run(project, 'wait', '--once', '--product', product).stdout;
 
   for (const output of [created, waited]) {
@@ -562,6 +562,9 @@ test('create and wait name the SDK neutral placeholders before a theme is merged
     assert.match(output, /var\(--studio-placeholder-background, var\(--et-surface-background\)\)/u);
     assert.match(output, /var\(--studio-placeholder-text, var\(--et-surface-text\)\)/u);
   }
+  const logo = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  assert.match(logo, /--logo-background, --logo-text and --logo-accent/u);
+  assert.doesNotMatch(logo, /SDK neutral surface placeholders/u);
 });
 
 test('a product with the SDK base gets the et-button line and the SDK shell import at create', (t) => {
@@ -578,14 +581,14 @@ test('a product with the SDK base gets the et-button line and the SDK shell impo
 
 test('a product without a base gets no et-button line, no SDK colour text and no SDK shell import', (t) => {
   const { project, designRoot } = copyProject(t);
-  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'chip');
   const waited = run(project, 'wait', '--once', '--product', product).stdout;
 
   for (const output of [created, waited]) {
     assert.doesNotMatch(output, /et-button|--et-surface|SDK neutral|@ethlete\/core/u);
     assert.match(output, /--tomflix-\* custom properties/u);
   }
-  const shell = readFileSync(join(designRoot, product, 'sketches', 'foundations-logo', 'a', DIRECTION_ENTRY), 'utf8');
+  const shell = readFileSync(join(designRoot, product, 'sketches', 'elements-chip', 'a', DIRECTION_ENTRY), 'utf8');
   assert.doesNotMatch(shell, /@ethlete\/components|ButtonComponent/u);
 });
 
@@ -642,6 +645,46 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   assert.ok(notesOf(designRoot, product).some(({ note }) => note.text.startsWith('Ersetze die neutralen Platzhalter')));
   run(project, 'wait', '--once', '--product', product);
   assert.deepEqual(notedParts(), [badge, logo]);
+});
+
+test('wait opens an edit of a merged logo drawn with its own colours when colours merge', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const productDir = join(designRoot, product);
+  const mergedFile = join(productDir, 'merged.json');
+  const merged = readJson(mergedFile);
+  const logo = 'foundations/logo';
+  writeFileMaking(
+    join(productDir, logo, DIRECTION_ENTRY),
+    `
+    import { Component } from '@angular/core';
+    @Component({ selector: 'et-logo-board', template: '<p>Logo</p>', styles: ':host { --logo-background: #10241a; --logo-accent: #6fbf4a; background: var(--logo-background); }' })
+    export default class LogoBoard {}
+  `,
+  );
+  merged[logo] = { variant: 'a' };
+  writeFileSync(mergedFile, JSON.stringify(merged));
+  const edit = join(productDir, 'sketches', 'foundations-logo');
+  run(project, 'wait', '--once', '--product', product);
+  assert.equal(existsSync(edit), false);
+
+  const theme = 'foundations/palette';
+  writeFileMaking(
+    join(productDir, theme, DIRECTION_ENTRY),
+    readFileSync(join(productDir, 'sketches', 'foundations-farben', 'a', DIRECTION_ENTRY), 'utf8'),
+  );
+  writeFileSync(mergedFile, JSON.stringify({ ...merged, [theme]: { variant: 'a' } }));
+
+  const waited = succeeds(project, 'wait', '--once', '--product', product);
+  const text =
+    'Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (--logo-background #10241a, --logo-accent #6fbf4a).';
+  assert.ok(waited.includes(`tomflix/foundations/logo: ${text}`), waited);
+  assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
+  assert.deepEqual(
+    notesOf(designRoot, product)
+      .filter(({ note }) => note.text === text)
+      .map(({ note }) => note.part),
+    [logo],
+  );
 });
 
 test('wait after a theme merge starts no contrast pass, and contrast is no command', (t) => {

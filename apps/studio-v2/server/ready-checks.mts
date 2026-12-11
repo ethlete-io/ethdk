@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { requiredFoundationOf } from './foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
+import { LOGO_PART, logoColoursOf, withoutLogoColours } from './logo-colours.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
@@ -38,6 +39,8 @@ export type DirectionFacts = {
 export type PassFacts = {
   mergedParts: MergedPart[];
   productHasTheme: boolean;
+  /** False until a merged part of the product holds its colours; a logo then proposes its own. */
+  productHasColours?: boolean;
   productHasSpacing: boolean;
   piece: string | null;
   part?: string;
@@ -371,9 +374,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'token-lint',
-    run: ({ key, where, css, tokens }, { base, productHasTheme }) => {
+    run: ({ key, where, css, tokens }, { base, productHasTheme, productHasColours = true, part }) => {
       const styles = css.join('\n');
-      const colours = hardCodedColoursInCss(css);
+      const ownLogoColours = !productHasColours && part === LOGO_PART;
+      const colours = hardCodedColoursInCss(ownLogoColours ? css.map(withoutLogoColours) : css);
       const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
         (token) => !isOnlyPlaceholderFallback(styles, token),
@@ -408,18 +412,45 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     },
   },
   {
-    id: 'sdk-theming',
-    run: ({ key, where, css, tokens }, { productHasTheme }) => {
+    id: 'logo-colours',
+    run: ({ key, css }, { productHasColours = true, part }) => {
+      if (productHasColours || part !== LOGO_PART) return [];
       const styles = css.join('\n');
-      const placeholders = productHasTheme
-        ? colourPlaceholdersOf(styles).map(
-            ({ token, role }) =>
-              `Richtung ${key}: ${token} ist ein Farbplatzhalter - nimm ein Produkt-Token für die Rolle ${role}.`,
-          )
-        : colourPlaceholdersOf(withoutColourPlaceholders(styles)).map(
-            ({ token, neutral }) =>
-              `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
-          );
+      const colours = logoColoursOf(styles);
+      const unreadable = colours.filter(({ rgb }) => !rgb).map(({ name }) => `--logo-${name}`);
+
+      return [
+        ...colourPlaceholdersOf(styles).map(
+          ({ token, role }) =>
+            `Richtung ${key}: ${token} ist ein Farbplatzhalter - das Logo schlägt eigene Farben vor: ` +
+            `deklariere --logo-* auf :host (Rolle ${role}).`,
+        ),
+        ...(colours.length
+          ? []
+          : [
+              `Richtung ${key}: das Logo schlägt keine eigenen Farben vor - deklariere --logo-background, ` +
+                '--logo-text und --logo-accent auf :host und zeichne damit.',
+            ]),
+        ...(unreadable.length ? [`Richtung ${key}: ${unreadable.join(', ')} braucht eine Farbe als #rrggbb.`] : []),
+      ];
+    },
+  },
+  {
+    id: 'sdk-theming',
+    run: ({ key, where, css, tokens }, { productHasTheme, productHasColours = true, part }) => {
+      const styles = css.join('\n');
+      const placeholders =
+        !productHasColours && part === LOGO_PART
+          ? []
+          : productHasTheme
+            ? colourPlaceholdersOf(styles).map(
+                ({ token, role }) =>
+                  `Richtung ${key}: ${token} ist ein Farbplatzhalter - nimm ein Produkt-Token für die Rolle ${role}.`,
+              )
+            : colourPlaceholdersOf(withoutColourPlaceholders(styles)).map(
+                ({ token, neutral }) =>
+                  `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
+              );
       const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
 
       return [

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { hasMergedColours } from './logo-colours.mts';
 import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { join, relative } from 'node:path';
 import {
@@ -314,6 +315,7 @@ export const markReady = (options: {
     ...runReadyChecks(directions, {
       mergedParts: parts,
       productHasTheme,
+      productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
       productHasSpacing,
       piece,
       part: ownPart,
