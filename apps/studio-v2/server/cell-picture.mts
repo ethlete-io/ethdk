@@ -209,7 +209,9 @@ export const cellPicturesOf = async (
       const frame = cell.locator('[data-sk-frame]');
       const drawn = frame.locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])');
       const example = cell.locator(FOUNDATION_EXAMPLE);
-      const rendered = (foundation ? drawn.or(example.locator('[data-foundation-example]')) : drawn).first();
+      const rendered = (
+        foundation ? drawn.filter({ visible: true }).or(example.locator('[data-foundation-example]')) : drawn
+      ).first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
         hasText: new RegExp(`^(?:[a-z], )*${direction}(?:, [a-z])* nicht gewählt$`, 'u'),
       });

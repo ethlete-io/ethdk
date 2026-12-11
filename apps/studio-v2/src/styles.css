@@ -177,3 +177,14 @@ body {
     outline: none;
   }
 }
+
+@layer components {
+  [data-sk-measure-width] {
+    container-type: normal !important;
+    width: fit-content !important;
+  }
+
+  [data-sk-measure-width] [data-direction-root] > * {
+    container-type: normal !important;
+  }
+}

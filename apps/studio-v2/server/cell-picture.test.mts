@@ -222,6 +222,32 @@ test('the ready picture of the icon foundation is the icon grid of its nachher c
   assert.deepEqual(sizeOf(pictures[0]?.file), { width: 400, height: 200 });
 });
 
+test('a foundation cell that hides its drawn board and shows its example is pictured without waiting', async (t) => {
+  const hiddenBoard =
+    '<div style="display:none"><div data-sk-frame><div data-direction-root><div style="width:320px;height:80px"></div></div></div></div>';
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-round>
+      ${FOUNDATION_CELL('', hiddenBoard, '<section data-foundation-example style="width:300px;height:120px"></section>')}
+    </section>`,
+  );
+  foundationSketch(designRoot, 'foundations/typography');
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'shop',
+    'foundations-typography',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(sizeOf(pictures[0]?.file), { width: 300, height: 120 });
+});
+
 test('the ready picture of an unchanged foundation is the board of its nachher cell', async (t) => {
   const board =
     '<div data-sk-frame style="width:fit-content"><div data-direction-root><div style="width:320px;height:80px;background:#36c"></div></div></div>';

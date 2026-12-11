@@ -112,15 +112,10 @@ const sizeContainedWidthOf = (
 ) => {
   if (getComputedStyle(root).containerType === 'normal') return null;
 
-  const measured = [
-    [root, 'container-type', 'normal'],
-    [frame, 'container-type', 'normal'],
-    [frame, 'width', 'fit-content'],
-  ] as const;
-  const shown = measured.map(([element, name]) => element.style.getPropertyValue(name) || null);
-  for (const [element, name, value] of measured) renderer.setCssProperty(element, name, value);
+  // On the frame, outside the observed theme scope: a write inside it wakes the cell's mutation effects.
+  renderer.setAttribute(frame, 'data-sk-measure-width', '');
   const width = parseFloat(getComputedStyle(frame).width);
-  measured.forEach(([element, name], index) => renderer.setCssProperty(element, name, shown[index] ?? null));
+  renderer.removeAttribute(frame, 'data-sk-measure-width');
 
   return Math.ceil(width);
 };
@@ -138,6 +133,15 @@ const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
 
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
+
+const sameFoundationExample = (a: FoundationDirectionExample | null, b: FoundationDirectionExample | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.kind === b.kind &&
+    a.themes === b.themes &&
+    a.icons === b.icons &&
+    JSON.stringify([a.scale, a.ownScale, a.typeScale]) === JSON.stringify([b.scale, b.ownScale, b.typeScale]));
 
 const FOUNDATION_EXAMPLE_KINDS: Readonly<Partial<Record<string, FoundationExampleKind>>> = {
   'foundations/spacing': 'scale',
@@ -627,33 +631,37 @@ export class DirectionCellComponent {
   });
   protected examplesOnly = computed(() => this.foundationExampleKind() === 'icons');
   private foundationBoard = signal<HTMLElement | null>(null);
-  protected foundationExample = computed<FoundationDirectionExample | null>(() => {
-    const kind = this.foundationExampleKind();
-    if (!kind) return null;
+  protected foundationExample = computed<FoundationDirectionExample | null>(
+    () => {
+      const kind = this.foundationExampleKind();
+      if (!kind) return null;
 
-    const board = this.foundationBoard();
-    const loaded = this.loaded();
+      const board = this.foundationBoard();
+      const loaded = this.loaded();
 
-    if (loaded && kind === 'icons')
-      return { kind, scale: {}, ownScale: {}, themes: loaded.themes, icons: loaded.icons };
-    if (!board || !loaded) return null;
+      if (loaded && kind === 'icons')
+        return { kind, scale: {}, ownScale: {}, themes: loaded.themes, icons: loaded.icons };
+      if (!board || !loaded) return null;
 
-    this.scopeMutations();
-    const style = getComputedStyle(board);
-    const scale: Record<string, string> = Object.fromEntries(
-      FOUNDATION_EXAMPLE_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value),
-    );
+      this.scopeResizes();
+      void this.direction().scale;
+      const style = getComputedStyle(board);
+      const scale: Record<string, string> = Object.fromEntries(
+        FOUNDATION_EXAMPLE_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value),
+      );
 
-    const ownPrefix = FOUNDATION_OWN_VAR_PREFIX[this.foundationPart() ?? ''];
-    const ownScale = Object.fromEntries(
-      Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
-    );
+      const ownPrefix = FOUNDATION_OWN_VAR_PREFIX[this.foundationPart() ?? ''];
+      const ownScale = Object.fromEntries(
+        Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
+      );
 
-    const typeScale =
-      kind === 'type' ? typeScaleOf((loaded.ownType as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []) : null;
+      const typeScale =
+        kind === 'type' ? typeScaleOf((loaded.ownType as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []) : null;
 
-    return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons, typeScale };
-  });
+      return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons, typeScale };
+    },
+    { equal: sameFoundationExample },
+  );
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({
     loaded: this.loaded(),
