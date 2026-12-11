@@ -109,3 +109,51 @@ test('an import the template uses is not reported', (context) => {
 
   assert.deepEqual([...unusedImportsOf([direction])], []);
 });
+
+const sampleFixture = (context: import('node:test').TestContext, files: Record<string, string>) => {
+  const { direction } = productFixture(context, files['direction'] ?? '');
+  const product = join(direction, '..', '..', '..', '..');
+  const own: Record<string, string> = {
+    'sample-data/media/1917.webp': 'x',
+    'sample-data/shapes.ts': 'export type Film = { title: string; poster: string };\n',
+    ...files,
+  };
+
+  for (const [path, text] of Object.entries(own)) {
+    if (path === 'direction') continue;
+    mkdirSync(join(product, path, '..'), { recursive: true });
+    writeFileSync(join(product, path), text);
+  }
+
+  return { direction };
+};
+
+test('a part importing a sample poster is refused at its import line', (context) => {
+  const { direction } = sampleFixture(context, {
+    direction:
+      "export const title = 'Film';\nimport poster from '../../../sample-data/media/1917.webp?url';\nexport const url: string = poster;\n",
+  });
+
+  assert.match(typeErrorsOf([direction]).get(direction) ?? '', /^in Zeile 2: .*sample-data\/media\/1917\.webp/u);
+});
+
+test('a helper importing a sample poster through @assets is refused for the part that imports it', (context) => {
+  const { direction } = sampleFixture(context, {
+    direction: "import { poster } from './poster';\nexport const url: string = poster;\n",
+    'sketches/card/a/poster.ts': "export { default as poster } from '@assets/../sample-data/media/1917.webp';\n",
+  });
+
+  assert.match(
+    typeErrorsOf([direction]).get(direction) ?? '',
+    /^in poster\.ts Zeile 1: .*sample-data\/media\/1917\.webp/u,
+  );
+});
+
+test('a type import of a sample shape from @samples type-checks', (context) => {
+  const { direction } = sampleFixture(context, {
+    direction:
+      "import type { Film } from '@samples';\nimport poster from '@assets/poster.webp';\nexport const film: Film = { title: '1917', poster };\n",
+  });
+
+  assert.deepEqual([...typeErrorsOf([direction])], []);
+});

@@ -13,6 +13,7 @@ import {
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf, iconsOf } from './own-part';
+import { withSampleImportRefusal } from './sample-import.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
@@ -133,10 +134,13 @@ export const loadDirection = (
   const version = Math.max(params.changedAt, lastChangeOf(params.entry), host ? lastChangeOf(host.entry) : 0);
   const query = [...(version ? [`t=${version}`] : []), ...(host ? [host.query] : [])].join('&');
 
+  const url = `/@fs${host?.entry ?? params.entry}${query ? `?${query}` : ''}`;
+
   return Promise.all([
-    import(/* @vite-ignore */ `/@fs${host?.entry ?? params.entry}${query ? `?${query}` : ''}`) as Promise<
-      DirectionModule<Type<unknown>>
-    >,
+    withSampleImportRefusal(
+      host?.entry ?? params.entry,
+      import(/* @vite-ignore */ url) as Promise<DirectionModule<Type<unknown>>>,
+    ),
     importThemeParts(params.productThemes),
     loadSampleSwitches(params.entry),
   ]).then(([module, themeParts, samples]) => {

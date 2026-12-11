@@ -2,11 +2,11 @@ import { type AngularCompilerOptions, NgtscProgram, OptimizeFor } from '@angular
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { sketchPartPathsOf } from './merged-parts.mts';
-import { assetFileOf } from './project-assets.mts';
+import { assetFileOf, sampleImportOf } from './project-assets.mts';
 import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 import { designRootOf, SDK_MERGED_DIR, SDK_PRODUCT, sdkRootOf } from './sketch-actions.mts';
 
@@ -355,6 +355,13 @@ const startProductTypeCheck = (files: string[], productDir: string | null): (() 
 const typeErrorsFrom = (files: string[], dir: string, stdout: string) => {
   const errors = new Map<string, string>();
   const fileByRealPath = new Map(files.map((file) => [realPathOf(file), file]));
+
+  for (const file of files) {
+    const sampleImport = sampleImportOf(file);
+    const where = sampleImport?.file === file ? '' : ` ${relative(dirname(file), sampleImport?.file ?? file)}`;
+
+    if (sampleImport) errors.set(file, `in${where} Zeile ${sampleImport.line}: ${sampleImport.refusal}`);
+  }
 
   for (const file of files) {
     const missing = [...readFileSync(file, 'utf8').matchAll(ASSET_SPECIFIER)]
