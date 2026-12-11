@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
-import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
+import { type Pixels, pixelsOfPng, pixelsWithin, samePixels } from './picture-compare.mts';
 import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
 import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
@@ -490,6 +490,115 @@ const cropPixelsOf = async (page: Page, cell: Locator): Promise<Pixels | null> =
   return pixelsOfPng(await crop.screenshot({ animations: 'disabled', caret: 'hide', timeout: 15000 }));
 };
 
+const USER_LANES = 3;
+
+type Area = { x: number; y: number; width: number; height: number };
+
+const enclosingAreaOf = ({ x, y, width, height }: Area): Area => {
+  const left = Math.floor(x + 1e-3);
+  const top = Math.floor(y + 1e-3);
+
+  return { x: left, y: top, width: Math.ceil(x + width - 1e-3) - left, height: Math.ceil(y + height - 1e-3) - top };
+};
+
+const BEFORE_CELLS = '[data-pair-before] et-direction-cell';
+const AFTER_CELLS = '[data-pair-after] et-direction-cell';
+
+const pairCropAreasOf = (pair: Locator) =>
+  pair.evaluate(
+    (element, sides) => {
+      const crops = sides
+        .flatMap((cells) => [...element.querySelectorAll(cells)])
+        .map((cell) => cell.querySelector('[data-part-crop]'));
+      const visible = (crop: Element) => {
+        const box = crop.getBoundingClientRect();
+        const inside = (left: number, top: number, right: number, bottom: number) =>
+          box.left >= left && box.top >= top && box.right <= right && box.bottom <= bottom;
+        if (!inside(0, 0, innerWidth, innerHeight)) return false;
+        for (let clip = crop.parentElement; clip; clip = clip.parentElement) {
+          const style = getComputedStyle(clip);
+          if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+          const frame = clip.getBoundingClientRect();
+          const left = frame.left + clip.clientLeft;
+          const top = frame.top + clip.clientTop;
+          if (!inside(left, top, left + clip.clientWidth, top + clip.clientHeight)) return false;
+        }
+
+        return true;
+      };
+      if (!crops.every((crop) => !crop || visible(crop))) return null;
+
+      return crops.map((crop) => {
+        const box = crop?.getBoundingClientRect();
+        return box ? { x: box.x + scrollX, y: box.y + scrollY, width: box.width, height: box.height } : null;
+      });
+    },
+    [BEFORE_CELLS, AFTER_CELLS],
+  );
+
+const cropShownIn = (cell: Locator) =>
+  cell
+    .locator('[data-part-crop]')
+    .waitFor({ timeout: 30000 })
+    .then(
+      () => true,
+      () => false,
+    );
+
+const rowCropsOf = async (page: Page, pair: Locator, cells: Locator[]): Promise<(Pixels | null)[] | null> => {
+  const shown = await Promise.all(cells.map(cropShownIn));
+  await pair.scrollIntoViewIfNeeded();
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+
+  const boxes = await pairCropAreasOf(pair);
+  if (!boxes || boxes.length !== cells.length) return null;
+  const areas = boxes.map((box, index) =>
+    box && shown[index] && box.width && box.height ? enclosingAreaOf(box) : null,
+  );
+  const placed = areas.filter((area): area is Area => !!area);
+  if (!placed.length) return areas.map(() => null);
+
+  const left = Math.min(...placed.map((area) => area.x));
+  const top = Math.min(...placed.map((area) => area.y));
+  const row = pixelsOfPng(
+    await page.screenshot({
+      clip: {
+        x: left,
+        y: top,
+        width: Math.max(...placed.map((area) => area.x + area.width)) - left,
+        height: Math.max(...placed.map((area) => area.y + area.height)) - top,
+      },
+      animations: 'disabled',
+      caret: 'hide',
+      timeout: 15000,
+    }),
+  );
+
+  return areas.map((area) => area && pixelsWithin(row, { ...area, x: area.x - left, y: area.y - top }));
+};
+
+const userCropsOf = async (page: Page, pair: Locator): Promise<UserCrops['crops'] | null> => {
+  await pair.waitFor({ timeout: 60000 });
+  const before = await pair.locator(BEFORE_CELLS).all();
+  const after = await pair.locator(AFTER_CELLS).all();
+  if (before.length !== after.length) return null;
+
+  const row = await rowCropsOf(page, pair, [...before, ...after]);
+  if (row)
+    return before.map((_, index) => {
+      const left = row[index] ?? null;
+      return { before: left, after: left && (row[before.length + index] ?? null) };
+    });
+
+  const crops: UserCrops['crops'] = [];
+  for (const [index, cell] of before.entries()) {
+    const left = await cropPixelsOf(page, cell);
+    crops.push({ before: left, after: left && (await cropPixelsOf(page, after[index] as Locator)) });
+  }
+
+  return crops;
+};
+
 /**
  * The merged users of the ready change sketch whose crops look the same before and after at every width, by the rebuild
  * pair rule `samePixels`; null when Studio does not run or cannot show the sketch.
@@ -504,34 +613,43 @@ export const unchangedUsersOf = async (
 
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
-  const users: UserCrops[] = [];
-
-  try {
+  const openChangePage = async () => {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     await page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`);
     await page.locator('[data-change-ready]').first().waitFor({ timeout: 60000 });
+
+    return page;
+  };
+
+  try {
+    const page = await openChangePage();
     const pairs = page.locator('[data-user-pair]');
     if (!(await pairs.count())) return [];
-    await page.evaluate('document.fonts.ready');
+    const parts = (await Promise.all((await pairs.all()).map((pair) => pair.getAttribute('data-user-pair')))).filter(
+      (part): part is string => !!part,
+    );
 
-    for (const pair of await pairs.all()) {
-      const part = await pair.getAttribute('data-user-pair');
-      const before = await pair.locator('[data-pair-before] et-direction-cell').all();
-      const after = await pair.locator('[data-pair-after] et-direction-cell').all();
-      if (!part || before.length !== after.length) continue;
+    const lanes = await Promise.all(
+      lanesOf(parts, USER_LANES).map(async (lane, index) => {
+        const lanePage = index === 0 ? page : await openChangePage();
+        await lanePage.evaluate('document.fonts.ready');
+        const users: UserCrops[] = [];
+        for (const part of lane) {
+          const crops = await userCropsOf(
+            lanePage,
+            lanePage.locator(`[data-user-pair="${part.replaceAll('"', '\\"')}"]`),
+          );
+          if (crops) users.push({ part, crops });
+        }
 
-      const crops: UserCrops['crops'] = [];
-      for (const [index, cell] of before.entries()) {
-        const left = await cropPixelsOf(page, cell);
-        crops.push({ before: left, after: left && (await cropPixelsOf(page, after[index] as Locator)) });
-      }
-      users.push({ part, crops });
-    }
+        return users;
+      }),
+    );
+
+    return foldedUsersOf(lanes.flat());
   } catch {
     return null;
   } finally {
     await browser.close();
   }
-
-  return foldedUsersOf(users);
 };

@@ -79,6 +79,20 @@ export const pixelsOfPng = (png: Buffer): Pixels => {
   return { width, height, data };
 };
 
+/** The pixels of `picture` inside the integer rectangle `area`, which must lie within it. */
+export const pixelsWithin = (
+  picture: Pixels,
+  area: { x: number; y: number; width: number; height: number },
+): Pixels => {
+  const data = new Uint8Array(area.width * area.height * 4);
+  for (let row = 0; row < area.height; row++) {
+    const from = ((area.y + row) * picture.width + area.x) * 4;
+    data.set(picture.data.subarray(from, from + area.width * 4), row * area.width * 4);
+  }
+
+  return { width: area.width, height: area.height, data };
+};
+
 const ANTI_ALIASED_SHARE = 0.04;
 
 const changeAt = (before: Pixels, after: Pixels, at: number) => {
