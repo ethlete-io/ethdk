@@ -18,7 +18,7 @@ import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-con
 
 /**
  * A password input with a reveal toggle and a caps lock warning. Use `<et-password-input>` inside
- * `et-form-field`.
+ * `et-form-field`, which draws the frame, label and errors.
  */
 @Component({
   selector: 'et-password-input',

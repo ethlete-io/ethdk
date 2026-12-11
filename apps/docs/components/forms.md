@@ -83,7 +83,8 @@ own guides.
 
 `et-form-field` renders the shell for the text-based controls (label, prefix/suffix
 affixes via `etInputPrefix` / `etInputSuffix`, hint/error support region); the
-control registers itself into it via DI - no manual wiring:
+control registers itself into it via DI - no manual wiring. The shell also draws the frame: an
+`et-input` (or number, password, phone, tag, textarea, colour input) outside `et-form-field` has no frame.
 
 ```html
 <et-form-field appearance="box" labelMode="floating-inside">

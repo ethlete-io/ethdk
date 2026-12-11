@@ -7,7 +7,7 @@ import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-con
 
 /**
  * A colour field with a swatch trigger and a picker panel, for hex, RGB and HSL values with
- * optional alpha. Use `<et-color-input>` inside `et-form-field`.
+ * optional alpha. Use `<et-color-input>` inside `et-form-field`, which draws the frame, label and errors.
  */
 @Component({
   selector: 'et-color-input',

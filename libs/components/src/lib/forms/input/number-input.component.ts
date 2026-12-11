@@ -33,7 +33,7 @@ const SCRUB_ACTIVE_CLASS = 'et-number-input-scrubbing';
 
 /**
  * A number input form control with optional stepper buttons. Use `<et-number-input>` inside
- * `et-form-field`.
+ * `et-form-field`, which draws the frame, label and errors.
  */
 @Component({
   selector: 'et-number-input',

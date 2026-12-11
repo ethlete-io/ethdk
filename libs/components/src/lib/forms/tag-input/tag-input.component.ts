@@ -6,7 +6,7 @@ import { ACCESSIBLE_NAME_INPUTS } from '../form-field/headless';
 import { FIELD_STATE_INPUTS } from '../form-field/headless/field-state-control.directive';
 
 /**
- * An input that turns typed text into removable tags. Use `<et-tag-input>` inside `et-form-field`.
+ * An input that turns typed text into removable tags. Use `<et-tag-input>` inside `et-form-field`, which draws the frame, label and errors.
  */
 @Component({
   selector: 'et-tag-input',

@@ -5,7 +5,7 @@ import { InputDirective } from './headless';
 
 /**
  * Wraps a native input with configurable type, autocomplete and text alignment. Place `<et-input>`
- * inside `et-form-field`.
+ * inside `et-form-field`, which draws the frame, label and errors; on its own it has no frame.
  */
 @Component({
   selector: 'et-input',

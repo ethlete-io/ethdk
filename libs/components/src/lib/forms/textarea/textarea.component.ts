@@ -5,7 +5,7 @@ import { TEXT_FIELD_CONTROL_INPUTS } from '../form-field/headless/text-field-con
 
 /**
  * A multi-line text input that can grow with its content. Use `<et-textarea>` inside
- * `et-form-field`.
+ * `et-form-field`, which draws the frame, label and errors.
  */
 @Component({
   selector: 'et-textarea',
