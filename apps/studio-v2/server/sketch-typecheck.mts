@@ -1,5 +1,6 @@
-import { type AngularCompilerOptions, NgtscProgram, OptimizeFor } from '@angular/compiler-cli';
+import type { AngularCompilerOptions, NgtscProgram } from '@angular/compiler-cli';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -208,6 +209,9 @@ const templateRangesOf = (text: string) =>
 const UNUSED_STANDALONE_IMPORT = -998113;
 
 const productTemplateErrorsOf = (files: string[], productDir: string | null) => {
+  const { NgtscProgram, OptimizeFor } = createRequire(import.meta.url)(
+    '@angular/compiler-cli',
+  ) as typeof import('@angular/compiler-cli');
   const warm = warmProgramOf(productDir);
   const program = new NgtscProgram([...files, ASSET_TYPES], warm.options, warm.host, warm.program);
 

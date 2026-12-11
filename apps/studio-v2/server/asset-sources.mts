@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import sharp from 'sharp';
 import type { AssetDimensions } from './asset-groups.mts';
 import { generateSizes } from './generate-sizes.mts';
 
@@ -79,7 +78,9 @@ export const storeSource = async (
   if (!isSizeSource(target)) return { written: [target], sizes: null };
 
   const generatedDir = join(dirname(target), GENERATED_DIR);
-  const generated = await Promise.all([sharp(bytes).metadata(), generateSizes(bytes, [...widths])]).catch(() => null);
+  const generated = await import('sharp')
+    .then(({ default: sharp }) => Promise.all([sharp(bytes).metadata(), generateSizes(bytes, [...widths])]))
+    .catch(() => null);
   if (!generated) return { written: [target], sizes: null };
 
   const [{ width = 0, height = 0 }, generatedSizes] = generated;

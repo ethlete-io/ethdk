@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { searchForWorkspaceRoot, type EnvironmentModuleNode, type Plugin, type ViteDevServer } from 'vite';
+import type { EnvironmentModuleNode, Plugin, ViteDevServer } from 'vite';
 import {
   addressedNotesOf,
   chooseSubSketchMode,
@@ -783,13 +783,17 @@ export const sketchPartHosts = (projectRoot: string, sdkRoot = sdkRootOf()): Plu
 
 export const sketchStore = (projectRoot: string, sdkRoot: string | null = null): Plugin => ({
   name: 'studio-v2-sketch-store',
-  config: (config) => ({
-    server: {
-      fs: {
-        allow: [searchForWorkspaceRoot(config.root ?? process.cwd()), projectRoot, ...(sdkRoot ? [sdkRoot] : [])],
+  config: async (config) => {
+    const { searchForWorkspaceRoot } = await import('vite');
+
+    return {
+      server: {
+        fs: {
+          allow: [searchForWorkspaceRoot(config.root ?? process.cwd()), projectRoot, ...(sdkRoot ? [sdkRoot] : [])],
+        },
       },
-    },
-  }),
+    };
+  },
   /**
    * No design file takes Vite's HMR path: a direction module has no importer, so Vite would reload the page for it.
    * The cell of a changed direction re-imports it on the event instead.

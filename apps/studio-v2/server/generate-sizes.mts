@@ -1,5 +1,3 @@
-import sharp from 'sharp';
-
 export type GeneratedSizeFormat = 'webp' | 'avif' | 'png' | 'jpeg';
 
 export interface GeneratedSize {
@@ -13,6 +11,7 @@ export const generateSizes = async (
   widths: number[],
   format: GeneratedSizeFormat = 'webp',
 ): Promise<GeneratedSize[]> => {
+  const { default: sharp } = await import('sharp');
   const { width: sourceWidth = 0 } = await sharp(source).metadata();
   const targets = [...new Set(widths.map((width) => Math.min(Math.round(width), sourceWidth)))].filter(
     (width) => width > 0,
