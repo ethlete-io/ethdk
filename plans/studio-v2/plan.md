@@ -127,8 +127,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - New app in the repo. The old Studio app and `libs/studio` are frozen: no fixes, no features, kept only to look things up.
 - Look: copy only the components of the old app that flow 01 needs, file by file. No import from the old app or lib.
 - Function before look (Tom 07.12. 14:15): flow 01 works end to end first. Look refusals that do not block a step go to the look pass after flow 01; they are listed, not built now.
-- Variants are real Angular components, rendered live in the app. No headless Chromium, no checker in the MVP. One exception (Tom 07.12.): the agent command `look` returns a picture of
-  its own cell, taken from the running Electron app (capturePage), so the agent never describes a render it did not see.
+- Variants are real Angular components, rendered live in the app. No headless Chromium, no checker in the MVP. One exception (Tom 07.12.): `ready` returns pictures of
+  the agent's own cells, taken from the running Studio app, so the agent never describes a render it did not see.
 - Data: the existing `.ethlete/design` sketch folder format stays.
 - The agent never has to obey a text rule for a rule that matters. The tool creates each direction as a fixed Angular
   component; the agent fills template and styles. A variant imports only `@ethlete/components`, the product's merged
