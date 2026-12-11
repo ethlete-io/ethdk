@@ -449,6 +449,25 @@ test('create of the first typography of a product also creates spacing, radius a
 });
 
 // Tom 09.12. (B1323): wait and open name what the product still lacks, as a hint only.
+test('a headless run (claude -p) never blocks on wait: it checks once and exits 2 without work', (t) => {
+  const { project } = copyProject(t);
+  const headless = { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' };
+  const bare = runWith(project, headless, 'wait', '--product', product);
+  assert.equal(bare.status, 2, bare.stderr);
+  assert.match(bare.stderr, /Headless run \(claude -p\): checking once, not blocking\. Use wait --once here\./u);
+  assert.match(bare.stdout, /^No open round requests or notes\.$/mu);
+
+  const once = runWith(project, headless, 'wait', '--once', '--product', product);
+  assert.equal(once.status, 2, once.stderr);
+  assert.doesNotMatch(once.stderr, /Headless run/u);
+});
+
+test('wait help tells a headless run to use wait --once', (t) => {
+  const { project } = copyProject(t);
+  const help = run(project, '--help').stdout;
+  assert.match(help, /wait --once checks once without blocking[^]*claude -p[^]*instead of blocking/u);
+});
+
 test('wait --once names missing foundations and merged click targets without states, and still returns 2', (t) => {
   const { project, designRoot } = copyProject(t);
   const merged = JSON.parse(readFileSync(join(designRoot, product, 'merged.json'), 'utf8'));

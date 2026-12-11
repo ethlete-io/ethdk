@@ -46,6 +46,13 @@ import {
 
 /** @import { AddressedOptions, CopyOptions, CreateOptions, DescribeOptions, EditOptions, ReadyOptions, SdkChangeOptions, SortOptions } from './commands/shared.mjs' */
 
+const HEADLESS_WAIT_NOTE = 'Headless run (claude -p): checking once, not blocking. Use wait --once here.';
+
+/** A `claude -p` run has no person watching and no wake-up for a background command. */
+function isHeadlessRun() {
+  return (process.env['CLAUDE_CODE_ENTRYPOINT'] ?? '').startsWith('sdk-');
+}
+
 const help = `Usage: ${agentCommand} <command> [--project <dir>]
 Example: ${agentCommand} create --product <p> --layer ${layers[0]} --name logo
 Layers: ${layers.join(', ')}.
@@ -136,7 +143,9 @@ files directly.
      ${agentCommand} wait --product <p>
    In a plain shell, put the whole line in the background (a bare & covers only the last command):
      (${agentCommand} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
-   wait --once checks once without blocking (0 with open notes or round requests, 2 without) for headless runs.
+   wait --once checks once without blocking (0 with open notes or round requests, 2 without). Use it in a run
+   without a person watching (claude -p): there a background wait never wakes you, and a wait without --once
+   or --timeout checks once and returns instead of blocking.
 3. Re-arm wait in the background after it returns: it reports everything not told yet,
    also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
    A saved note starts no round: the user collects notes and starts the round with "Neue Runde"
@@ -312,7 +321,9 @@ async function main(argv) {
     }
     case 'wait': {
       const placeholders = await placeholderEditsOf(options);
-      if (flags.once) {
+      const headlessBlocking = !flags.once && flags.timeout === undefined && isHeadlessRun();
+      if (headlessBlocking) console.error(HEADLESS_WAIT_NOTE);
+      if (flags.once || headlessBlocking) {
         const told = toldWorkOf(options.designRoot);
         const open = await openWork(options);
         await recordToldWork(options, open.keys());
