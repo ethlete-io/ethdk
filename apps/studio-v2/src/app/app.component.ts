@@ -248,7 +248,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 }
                 @if (sketch.parent?.ofOpenSketch || sketch.change) {
                   <et-discard-dialog
-                    [name]="sketch.target?.split('@')?.[0] ?? sketch.id"
+                    [name]="sketch.change?.title ?? sketch.target?.split('@')?.[0] ?? sketch.id"
                     [lastNote]="openRoundNotes()[sketch.product + '/' + sketch.id]?.trim() || sketch.lastNote"
                     (discard)="discard(sketch, $event)"
                   />

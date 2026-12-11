@@ -510,6 +510,7 @@ export default class LabelBoard {}
   await page.goto(`${base}?surface=${surface}#${product}/uses-label`);
   await expect(page.locator('[data-sketch-title]')).toHaveText('Label statt Kopien');
   await expect(page.getByText('changes/uses-label')).toHaveCount(0);
+  await expect(page.locator('[data-discard-dialog] h3')).toHaveText('Label statt Kopien verwerfen');
   await expect(page.getByRole('button', { name: 'Neue Runde' })).toHaveCount(0);
   const pairs = page.locator('[data-user-pair]');
   await expect(pairs).toHaveCount(2);
