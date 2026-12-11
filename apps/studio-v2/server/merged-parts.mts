@@ -414,7 +414,20 @@ export const openEditSketchOf = (designRoot: string, product: string, part: stri
   );
 };
 
-/** Maps `@design/<layer>/<part>` of each part an open sketch draws and no merge holds yet to the direction it renders. */
+/** The open changes of merged parts that `file`, a direction of a sketch drawing `part`, imports a value from. */
+export const openChangesUsedBy = (designRoot: string, product: string, file: string, part: string | undefined) =>
+  existsSync(file)
+    ? importedPartsOf(readFileSync(file, 'utf8'), part ?? '').flatMap((used) => {
+        const sketch = openEditSketchOf(designRoot, product, used);
+
+        return sketch ? [{ part: used, sketch }] : [];
+      })
+    : [];
+
+/**
+ * Maps `@design/<layer>/<part>` of each part an open sketch draws to the direction it renders, so a sketch that uses an
+ * open change of a merged part type-checks against that change.
+ */
 export const sketchPartPathsOf = (productDir: string): Record<string, string[]> => {
   const sketches = join(productDir, 'sketches');
   const ids = existsSync(sketches) ? readdirSync(sketches) : [];
@@ -422,9 +435,7 @@ export const sketchPartPathsOf = (productDir: string): Record<string, string[]> 
 
   return Object.fromEntries(
     [...parts].flatMap((part) => {
-      const found = existsSync(join(productDir, part, PART_ENTRY))
-        ? null
-        : openSketchOfPart(dirname(productDir), basename(productDir), part);
+      const found = openSketchOfPart(dirname(productDir), basename(productDir), part);
 
       return found ? [[partImportPathOf(part), [found.file]]] : [];
     }),
@@ -437,10 +448,16 @@ const productOf = (designRoot: string, importer: string | undefined) => {
   return path && !path.startsWith('..') ? (path.split(sep)[0] ?? null) : null;
 };
 
+const importingSketchOf = (designRoot: string, product: string, importer: string | undefined) => {
+  const path = importer && relative(join(designRoot, product, 'sketches'), importer.split('?')[0] ?? '');
+
+  return path && !path.startsWith('..') ? (path.split(sep)[0] ?? null) : null;
+};
+
 /**
  * The open sketch direction `@design/<layer>/<part>` resolves to from `importer`: the direction its `child` query names
- * when that sketch draws the part, else, while the part is not merged, the open sketch of the part at its pick or its
- * first drawn direction.
+ * when that sketch draws the part, else the open sketch of the part at its pick or its first drawn direction, while
+ * the part is not merged or, for an importer in another open sketch, while the part has an open change.
  */
 export const sketchPartOf = (designRoot: string, id: string, importer: string | undefined): SketchPart | null => {
   const match = PART_IMPORT.exec(id);
@@ -457,7 +474,13 @@ export const sketchPartOf = (designRoot: string, id: string, importer: string | 
 
   if (named) return named;
 
-  return existsSync(join(designRoot, product, part, PART_ENTRY)) ? null : openSketchOfPart(designRoot, product, part);
+  const open = openSketchOfPart(designRoot, product, part);
+
+  if (!existsSync(join(designRoot, product, part, PART_ENTRY))) return open;
+
+  const importing = importingSketchOf(designRoot, product, importer);
+
+  return open && importing && importing !== open.sketch ? open : null;
 };
 
 /**

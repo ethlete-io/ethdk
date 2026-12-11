@@ -6,7 +6,7 @@ import {
   mergedNamesOf,
   mergedPartsOf,
   namedPieceIn,
-  openEditSketchOf,
+  openChangesUsedBy,
   usedPieceOf,
 } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
@@ -30,7 +30,6 @@ import {
   roundOf,
   sketchDirOf,
 } from './sketch-actions.mts';
-import { valueImportedPartsOf } from './sketch-users.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -127,6 +126,19 @@ const userStepOf = (json: SketchJson) =>
 
 /** A ready refusal, or the hints the ready pass found without blocking. */
 export type ReadyResult = { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string };
+
+const openChangeHintsOf = (
+  options: { designRoot: string; product: string },
+  directions: readonly { key: string; where: string }[],
+  ownPart: string | undefined,
+) =>
+  directions.flatMap(({ key, where }) =>
+    openChangesUsedBy(options.designRoot, options.product, join(options.designRoot, where), ownPart).map(
+      ({ part, sketch }) =>
+        `Richtung ${key} nutzt die offene Änderung von ${part} (Skizze ${sketch}) und ist gegen sie geprüft: ` +
+        `der Nutzer merged ${sketch} vor dieser Skizze, wann er will. Dräng ihn nicht zum Merge.`,
+    ),
+  );
 
 export const markReady = (options: {
   designRoot: string;
@@ -266,25 +278,7 @@ export const markReady = (options: {
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
-  if (blocks.length) {
-    const waiting = directions
-      .filter(({ typeError, templateErrors }) => typeError || templateErrors.length)
-      .flatMap(({ key, where }) =>
-        valueImportedPartsOf(join(options.designRoot, where)).flatMap((part) => {
-          const open = part === ownPart ? null : openEditSketchOf(options.designRoot, options.product, part);
-
-          return open ? [{ key, part, open }] : [];
-        }),
-      )
-      .map(
-        ({ key, part, open }) =>
-          `Richtung ${key}: ${part} hat eine offene Änderung (Skizze ${open}), die noch nicht gemergt ist: ` +
-          `braucht die Richtung sie, wartet diese Skizze auf den Merge von ${part}. Lass sie unfertig, ` +
-          `sag dem Nutzer, dass er ${open} in Studio mergt; wait meldet den Merge, dann ready erneut.`,
-      );
-
-    return { ok: false, reason: [...blocks, ...waiting].join('\n') };
-  }
+  if (blocks.length) return { ok: false, reason: blocks.join('\n') };
 
   const current = readJson<SketchJson & { readyHints?: string[] }>(file);
 
@@ -302,7 +296,9 @@ export const markReady = (options: {
       ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
       : { ...current, status: 'ready', readyAt: new Date().toISOString() };
 
-  const hints = [...new Set(findings.map(({ message }) => message))];
+  const hints = [
+    ...new Set([...findings.map(({ message }) => message), ...openChangeHintsOf(options, directions, ownPart)]),
+  ];
   const previous = new Set(current.readyHints);
   const knownHints = hints.filter((hint) => previous.has(hint));
   const readyHints = [...new Set([...previous, ...hints])];

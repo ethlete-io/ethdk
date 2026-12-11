@@ -442,8 +442,8 @@ files directly.
    without description and cost, one that does not compile, has a type error, hardcoded colours, an --et-* var the product's
    theme does not define or a switch combination that fails: fix it and run ready again. A copy of a merged part's
    markup is a hint: import the part instead.
-   A type error that waits for the merge of another part's open change is no fix for you: leave
-   the sketch unready, tell the user to merge that change in Studio, and run ready after wait reports it.
+   A sketch that imports a part with an open change checks against that change: finish it and run
+   ready without waiting for the merge, and never push the user to merge; Studio merges the change first.
    For a scoped rebuild, work out one render with its real inputs and switches. The user's merge replaces
    the old case matrix and the rebuild, and updates the placements that import the board in Studio.
 

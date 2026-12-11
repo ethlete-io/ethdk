@@ -211,30 +211,56 @@ test('refuses a direction with a type error and names its line', (context) => {
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
-test('says a type error waits for the merge of an imported part with an open edit sketch', (context) => {
-  const { directory, designRoot, product, options, writeDirection } = sketchFixture(context);
-  const header = join(designRoot, product, 'components', 'site-header');
-  mkdirSync(header, { recursive: true });
-  writeFileSync(join(header, 'direction.component.ts'), 'export class DirectionComponent {}');
-  const editDirectory = sketchDirOf(designRoot, product, 'components-site-header');
-  mkdirSync(editDirectory, { recursive: true });
-  writeFileSync(
-    join(editDirectory, 'sketch.json'),
-    JSON.stringify({ status: 'in progress', target: 'components/site-header' }),
+// B1487: a page that uses an open change of a merged part type-checks against that change and is ready unmerged.
+test('checks a page against the open change of a part it imports and names the change in a hint', (context) => {
+  const designRoot = join(mkdtempSync(join(tmpdir(), 'studio-v2-ready-change-')), '.ethlete', 'design');
+  context.after(() => rmSync(join(designRoot, '..', '..'), { recursive: true, force: true }));
+  const product = 'tomflix';
+  const write = (path: string, text: string) => writeFileMaking(join(designRoot, product, path), text);
+  const header = (extra: string) =>
+    "import { Component } from '@angular/core';\n" +
+    extra +
+    "@Component({ selector: 'tf-site-header', template: '<header></header>' })\n" +
+    'export default class DirectionComponent {}\n';
+  write('components/site-header/direction.component.ts', header(''));
+  write('merged.json', JSON.stringify({ 'components/site-header': { variant: 'a' } }));
+  write(
+    'sketches/components-site-header/sketch.json',
+    JSON.stringify({ status: 'ready', target: 'components/site-header' }),
   );
-  writeDirection(
-    'a',
-    "import { SiteHeader } from '@design/components/site-header';\n@Component({ styles: `.a { color: var(--x); }` })",
+  write('sketches/components-site-header/a/direction.component.ts', header("export const headerTones = ['hell'];\n"));
+  write('sketches/pages-home/sketch.json', JSON.stringify({ status: 'in progress', target: 'pages/home' }));
+  write(
+    'sketches/pages-home/a/direction.component.ts',
+    "import { Component } from '@angular/core';\n" +
+      "import SiteHeader, { headerTones } from '@design/components/site-header';\n" +
+      'export const switches = { tone: headerTones };\n' +
+      "@Component({ selector: 'tf-home', imports: [SiteHeader], template: '<tf-site-header />' })\n" +
+      'export default class DirectionComponent {}\n' +
+      '/** Beschreibung: Startseite. Kosten: klein. */\n',
   );
-  const typeErrorsOf = () =>
-    new Map([[join(directory, 'a', 'direction.component.ts'), 'in Zeile 3: Type \'"keine"\' is not assignable.']]);
-  const result = markReady({ ...options, typeErrorsOf });
 
-  assert.equal(result.ok, false);
-  assert.match(result.ok ? '' : result.reason, /Typfehler in Zeile 3/);
-  assert.match(
-    result.ok ? '' : result.reason,
-    /Richtung a: components\/site-header hat eine offene Änderung \(Skizze components-site-header\).*wartet diese Skizze auf den Merge von components\/site-header/,
+  const result = markReady({
+    designRoot,
+    product,
+    sketch: 'pages-home',
+    compileErrorOf: () => null,
+    layoutOf: () => [],
+    switchFailuresOf: () => [],
+    typeErrorsOf,
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
+    themeVars: noThemeVars,
+    write: writeFileSync,
+  });
+
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
+  assert.ok(
+    result.ok &&
+      result.hints.some((hint) =>
+        hint.startsWith(
+          'Richtung a nutzt die offene Änderung von components/site-header (Skizze components-site-header)',
+        ),
+      ),
   );
 });
 

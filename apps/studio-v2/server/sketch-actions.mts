@@ -16,6 +16,7 @@ import {
   type DiscardedPart,
   mergedPartUsersOf,
   mergedUserUpdatesOf,
+  openChangesUsedBy,
   partImportPathOf,
   partUserUpdatesOf,
   sdkImportPathOf,
@@ -1122,11 +1123,27 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
   const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
   if (openChildren.length) return refuse(`Erst die Teile mergen: ${openChildren.join(', ')}.`);
 
+  const part = target.split('@')[0] ?? target;
+  const usedChanges = openChangesUsedBy(
+    options.designRoot,
+    options.product,
+    join(sketchDir, picked, 'direction.component.ts'),
+    part,
+  );
+  if (usedChanges.length)
+    return refuse(
+      usedChanges
+        .map(
+          ({ part: used, sketch }) =>
+            `Erst ${sketch} mergen: diese Skizze ist gegen die offene Änderung von ${used} geprüft.`,
+        )
+        .join('\n'),
+    );
+
   const awaited = awaitedBlocksOf(options.designRoot, options.product, options.sketch, json);
   if (awaited) return refuse(`${awaitedBlocksText(awaited)}.`);
   if (json.status !== 'ready') return refuse('Erst mergen, wenn der Sketch ready ist.');
 
-  const part = target.split('@')[0] ?? target;
   const sdkFor = options.product === SDK_PRODUCT ? json.sdkFor : undefined;
   const productDir = join(options.designRoot, options.product);
   const partDir = join(productDir, ...(sdkFor ? [SDK_MERGED_DIR] : []), part);

@@ -99,12 +99,23 @@ test('resolves a host import to the sketch direction its child query names, else
   );
 
   write(merged('elements/search-capsule'), capsule('a'));
+  // B1487: another open sketch uses the open change of a merged part, so a page checks against the change unmerged.
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', host), childFile('a'));
+  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', hostOf('b')), childFile('b'));
+  assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {
+    '@design/elements/search-capsule': [childFile('a')],
+  });
+
+  const mergedUser = join(designRoot, 'tomflix', 'components', 'catalog-bar', 'direction.component.ts');
   assert.equal(
-    mergedPartFileOf(designRoot, '@design/elements/search-capsule', host),
+    mergedPartFileOf(designRoot, '@design/elements/search-capsule', mergedUser),
     merged('elements/search-capsule'),
   );
-  assert.equal(mergedPartFileOf(designRoot, '@design/elements/search-capsule', hostOf('b')), childFile('b'));
-  assert.deepEqual(sketchPartPathsOf(join(designRoot, 'tomflix')), {});
+  const ownDirection = join(sketches, 'elements-search-capsule', 'b', 'direction.component.ts');
+  assert.equal(
+    mergedPartFileOf(designRoot, '@design/elements/search-capsule', ownDirection),
+    merged('elements/search-capsule'),
+  );
 });
 
 test('lists the board and each named component of a merged part with its own import line', (context) => {
