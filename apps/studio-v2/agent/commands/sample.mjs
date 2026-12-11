@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import ts from 'typescript';
 import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
@@ -278,6 +278,81 @@ export const printSampleCandidates = (designRoot, product) => {
       `--shape <Type> --name <record> --field <key>=<value> --media <key>=${free[0] ?? '<file>'}`,
   );
 };
+
+/**
+ * The product's sample record files that carry images: the file, its shape, record count, image fields and image count.
+ *
+ * @param {string} designRoot
+ * @param {string} product
+ */
+export const sampleSetsOf = (designRoot, product) => {
+  const sampleDir = join(designRoot, product, SAMPLE_DATA_DIR);
+  if (!existsSync(sampleDir)) return [];
+
+  return readdirSync(sampleDir)
+    .filter((file) => file.endsWith('.ts') && file !== SAMPLE_SHAPES)
+    .sort()
+    .flatMap((file) => {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(join(sampleDir, file), 'utf8'),
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      const mediaBindings = new Set(
+        source.statements
+          .filter(ts.isImportDeclaration)
+          .filter(
+            (statement) =>
+              ts.isStringLiteral(statement.moduleSpecifier) &&
+              statement.moduleSpecifier.text.startsWith(`./${MEDIA_DIR}/`),
+          )
+          .flatMap((statement) => (statement.importClause?.name ? [statement.importClause.name.text] : [])),
+      );
+      const exported = source.statements.find(ts.isExportAssignment);
+      const records = exported ? unwrapped(exported.expression) : null;
+      if (!records || !ts.isObjectLiteralExpression(records)) return [];
+
+      const entries = records.properties.filter(ts.isPropertyAssignment);
+      const imageFields = new Set();
+      let images = 0;
+      for (const entry of entries) {
+        const record = unwrapped(entry.initializer);
+        if (!ts.isObjectLiteralExpression(record)) continue;
+        for (const field of record.properties.filter(ts.isPropertyAssignment)) {
+          const value = unwrapped(field.initializer);
+          const key = propertyNameOf(field.name);
+          if (key && ts.isIdentifier(value) && mediaBindings.has(value.text)) {
+            imageFields.add(key);
+            images++;
+          }
+        }
+      }
+      if (!images) return [];
+
+      const names = entries.map((entry) => propertyNameOf(entry.name)).filter((name) => name !== null);
+      const shape = /\bsatisfies\s+Record<\s*string\s*,\s*(\w+)\s*>/u.exec(source.text)?.[1] ?? '<Type>';
+
+      return [{ records: file.slice(0, -3), shape, names, imageFields: [...imageFields], images }];
+    });
+};
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @returns {string[]}
+ */
+export const sampleSetLinesOf = (designRoot, product) =>
+  sampleSetsOf(designRoot, product).map(
+    ({ records, shape, names, imageFields, images }) =>
+      `Sample data in ${product}: ${SAMPLE_DATA_DIR}/${records}.ts holds ${names.length} ${shape} records with ${images} images ` +
+      `(${imageFields.join(', ')}). Draw a poster or image area from them, never as an empty frame or a title in a box, ` +
+      `and never by importing the file: wire a part with ${agentCommand} sample --product ${product} --records ${records} ` +
+      `--shape ${shape} --name ${names[0]} --part <layer>/<name> --input <name> [--as-list], declare the input as ` +
+      `input.required<${shape}>() (${shape}[] with --as-list) with import type { ${shape} } from '@samples', and ` +
+      `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${names.slice(0, 5).join(', ')}` +
+      `${names.length > 5 ? ', ...' : ''}. ${agentCommand} sample --product ${product} --list shows the loose images.`,
+  );
 
 /** @param {SampleOptions} options */
 export async function sampleCommand(options) {

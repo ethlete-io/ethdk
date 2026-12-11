@@ -222,3 +222,50 @@ test('sample --as-list wires every record as one list and the shape holds every 
     rmSync(project, { recursive: true, force: true });
   }
 });
+
+const film = (key, n) =>
+  `  ${key}: { title: '${key}', poster: poster${n}, posterSmall: small${n}, backdrop: back${n} },\n`;
+
+test('create and wait name the sample records with images and how to use them', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-work-'));
+  const design = join(project, '.ethlete/design');
+  const sampleDir = join(design, 'shop/sample-data');
+  try {
+    mkdirSync(sampleDir, { recursive: true });
+    writeFileSync(join(design, 'config.json'), '{}\n');
+    writeFileSync(join(sampleDir, 'shapes.ts'), 'export type Film = { title: string; poster: string };\n');
+    const imports = [1, 2]
+      .flatMap((n) => [`poster${n}`, `small${n}`, `back${n}`].map((b) => `import ${b} from './media/${b}.webp';`))
+      .join('\n');
+    writeFileSync(
+      join(sampleDir, 'films.ts'),
+      `import type { Film } from './shapes';\n${imports}\n\nexport default {\n${film('alien', 1)}${film('arcane', 2)}} satisfies Record<string, Film>;\n`,
+    );
+
+    const typography = spawnSync(
+      process.execPath,
+      [script, 'create', '--project', project, '--product', 'shop', '--layer', 'foundations', '--name', 'typography'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(typography.status, 0, typography.stderr);
+
+    const created = spawnSync(
+      process.execPath,
+      [script, 'create', '--project', project, '--product', 'shop', '--layer', 'pages', '--name', 'start'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(created.status, 0, created.stderr);
+    assert.match(created.stdout, /sample-data\/films\.ts holds 2 Film records with 6 images/u);
+    assert.match(created.stdout, /never by importing the file/u);
+    assert.match(created.stdout, /sample --product shop --records films --shape Film --name alien --part/u);
+
+    const waited = spawnSync(
+      process.execPath,
+      [script, 'wait', '--project', project, '--product', 'shop', '--timeout', '1', '--verbose'],
+      { encoding: 'utf8' },
+    );
+    assert.match(waited.stdout, /sample-data\/films\.ts holds 2 Film records with 6 images/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

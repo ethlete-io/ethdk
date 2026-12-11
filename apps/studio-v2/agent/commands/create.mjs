@@ -49,6 +49,7 @@ import {
   workspaceRoot,
   writeJson,
 } from './shared.mjs';
+import { sampleSetLinesOf } from './sample.mjs';
 import { recordPlannedWork } from './work.mjs';
 
 /** @import { CreateOptions, WorkOptions } from './shared.mjs' */
@@ -230,6 +231,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
         'subtle text, borders, hover, status colours) and keep the logo colours as they are.',
     );
   printWebFonts(designRoot, product);
+  if (layer !== 'foundations') for (const line of sampleSetLinesOf(designRoot, product)) console.log(line);
   if (buildsOnSdk(designRoot, product)) console.log('The shells have et-button and et-input available.');
   for (const { className, piece, importPath } of overridePiecesOf(designRoot, product))
     console.log(
