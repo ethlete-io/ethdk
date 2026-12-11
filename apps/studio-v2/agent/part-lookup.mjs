@@ -65,6 +65,21 @@ const contentSelectorsAfter = (dts, from) => {
   return rest && rest !== 'never' ? /** @type {string[]} */ (JSON.parse(rest)) : [];
 };
 
+/** @type {Map<string, Map<string, string>>} */
+const typeAliasesByDts = new Map();
+
+/** @param {string} dts @returns {Map<string, string>} each `export type <name> = <type>;` of the declarations */
+const typeAliasesOf = (dts) => {
+  let aliases = typeAliasesByDts.get(dts);
+  if (!aliases) {
+    aliases = new Map(
+      [...dts.matchAll(/^export type (\w+) = (.+);$/gmu)].map(([, name = '', type = '']) => [name, type]),
+    );
+    typeAliasesByDts.set(dts, aliases);
+  }
+  return aliases;
+};
+
 /** @param {string} dts @param {string} type a type name or a union of them @returns {string[] | null} its literal values, or null when it has other members */
 const literalValuesOf = (dts, type, depth = 0) => {
   if (depth > 3) return null;
@@ -76,7 +91,7 @@ const literalValuesOf = (dts, type, depth = 0) => {
       continue;
     }
     if (!/^\w+$/u.test(member)) return null;
-    const alias = new RegExp(`^export type ${member} = (.+);$`, 'mu').exec(dts)?.[1];
+    const alias = typeAliasesOf(dts).get(member);
     if (!alias) return null;
     const object = /^\(typeof (\w+)\)\[keyof typeof \1\]$/u.exec(alias)?.[1];
     if (!object) {
@@ -95,11 +110,15 @@ const literalValuesOf = (dts, type, depth = 0) => {
   return values.length ? values : null;
 };
 
-/** @param {string} dts @param {string} className @param {string} input @returns {string} the input with its allowed values when its type is a literal union */
-const inputWithValuesOf = (dts, className, input) => {
+/** @param {string} dts @param {string} className @returns {string | null} the class declaration up to its factory */
+const classBodyOf = (dts, className) => {
   const start = dts.indexOf(`export declare class ${className} {`);
-  if (start === -1) return input;
-  const body = dts.slice(start, dts.indexOf('static ɵfac', start));
+  return start === -1 ? null : dts.slice(start, dts.indexOf('static ɵfac', start));
+};
+
+/** @param {string} dts @param {string | null} body @param {string} input @returns {string} the input with its allowed values when its type is a literal union */
+const inputWithValuesOf = (dts, body, input) => {
+  if (body === null) return input;
   const type = new RegExp(
     `^  ${input}: import\\("@angular/core"\\)\\.InputSignal(?:WithTransform)?<(.+?)(?:, [^|]*)?>;$`,
     'mu',
@@ -120,8 +139,9 @@ const exportsOfDeclarations = (dts) => {
     if (purpose === undefined) continue;
     const inputsFrom = match.index + whole.length;
     const inputsBlock = braceBlockOf(dts, inputsFrom);
+    const body = classBodyOf(dts, className);
     const inputs = [...inputsBlock.matchAll(/"alias": "(\w+)"/gu)].map(([, alias = '']) =>
-      inputWithValuesOf(dts, className, alias),
+      inputWithValuesOf(dts, body, alias),
     );
     found.push({
       className,
