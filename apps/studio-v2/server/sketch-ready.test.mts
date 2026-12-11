@@ -943,3 +943,36 @@ test('choosing the way of a ready sub-sketch with a keeps it ready', (context) =
   assert.equal(readJson<SketchJson>(file).status, 'ready');
   assert.equal(readJson<SketchJson>(file).mode, 'work-out');
 });
+
+test('refuses a colours direction whose adjacent surface levels lie under the threshold and names each pair', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('c', readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'));
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  const lines = reason.split('\n');
+  assert.equal(lines.length, 3);
+  assert.match(
+    lines[0] ?? '',
+    /^Richtung c: dark surface levels dark-sunken \(elevation -1\) and dark \(elevation 0\): background ΔE 3\.12/u,
+  );
+  assert.match(lines[1] ?? '', /dark \(elevation 0\) and dark-elevated \(elevation 1\): background ΔE 4\.84/u);
+  assert.match(
+    lines[2] ?? '',
+    /dark-elevated \(elevation 1\) and dark-elevated-2 \(elevation 2\): background ΔE 4\.78/u,
+  );
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('takes the surface level threshold of the product config', (context) => {
+  const { options, designRoot, product, writeDirection } = sketchFixture(context);
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components', surfaceLevelMinDeltaE: 3 } } }),
+  );
+  writeDirection('c', readFileSync(join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-c.fixture.mts'), 'utf8'));
+
+  assert.equal(markReady(options).ok, true);
+});

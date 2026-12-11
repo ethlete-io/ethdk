@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs';
+import { createJiti } from 'jiti';
+import type * as Levels from '../../../libs/studio/src/lib/design/system/v2-theme-levels.ts';
+import type * as Threshold from '../../../libs/studio/src/lib/design/system/surface-levels.ts';
+import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
+
+const jiti = createJiti(import.meta.url);
+const { surfaceLevelProblemsOfFile } = jiti(
+  '../../../libs/studio/src/lib/design/system/v2-theme-levels.ts',
+) as typeof Levels;
+const { surfaceLevelMinDeltaEOf } = jiti(
+  '../../../libs/studio/src/lib/design/system/surface-levels.ts',
+) as typeof Threshold;
+
+const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes)\b/u;
+
+/** One message per pair of adjacent surface levels a drawing exports that lies under the product's threshold. */
+export const surfaceLevelMessagesOf = (designRoot: string, product: string, file: string): string[] => {
+  if (!THEMES_EXPORT.test(readFileSync(file, 'utf8'))) return [];
+
+  const minDeltaE = surfaceLevelMinDeltaEOf(configuredSurfaceLevelMinDeltaEOf(designRoot, product));
+
+  try {
+    return surfaceLevelProblemsOfFile(file, minDeltaE).map(({ message }) => message);
+  } catch {
+    return [];
+  }
+};

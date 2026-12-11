@@ -36,6 +36,7 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
+import { surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -328,6 +329,13 @@ export const markReady = (options: {
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
     ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),
+    ...(base === null
+      ? []
+      : [...entries].flatMap(([key, sourceFile]) =>
+          surfaceLevelMessagesOf(themeOwner.designRoot, themeOwner.product, sourceFile).map(
+            (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
+          ),
+        )),
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 

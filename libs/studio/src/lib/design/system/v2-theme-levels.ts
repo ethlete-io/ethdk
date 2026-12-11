@@ -60,19 +60,21 @@ const themePartFilesOf = (productDir: string) => {
   });
 };
 
+/** One `SURFACE-LEVELS` per pair of adjacent surface levels in the themes a part file exports under `minDeltaE`. */
+export const surfaceLevelProblemsOfFile = (file: string, minDeltaE?: number): Problem[] =>
+  closeSurfaceLevelsOf(themesOf(file).surfaceThemes, minDeltaE).map((close) => ({
+    rule: SURFACE_LEVELS_RULE,
+    file,
+    at: `${close.type}:${close.lower.elevation}`,
+    message: closeSurfaceLevelsMessageOf(close),
+  }));
+
 /**
  * One `SURFACE-LEVELS` per pair of adjacent surface levels whose backgrounds lie under `minDeltaE` apart, once per
  * product theme.
  */
 export const surfaceLevelProblemsOf = (productDir: string, minDeltaE?: number): Problem[] =>
-  themePartFilesOf(productDir).flatMap((file) =>
-    closeSurfaceLevelsOf(themesOf(file).surfaceThemes, minDeltaE).map((close) => ({
-      rule: SURFACE_LEVELS_RULE,
-      file,
-      at: `${close.type}:${close.lower.elevation}`,
-      message: closeSurfaceLevelsMessageOf(close),
-    })),
-  );
+  themePartFilesOf(productDir).flatMap((file) => surfaceLevelProblemsOfFile(file, minDeltaE));
 
 /** One `SURFACE-NAMES` per surface theme not named after its type and level, once per product theme. */
 export const surfaceNameProblemsOf = (productDir: string): Problem[] =>
