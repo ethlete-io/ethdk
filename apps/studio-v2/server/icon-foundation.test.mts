@@ -32,6 +32,14 @@ const withDesignRoot = (run: (designRoot: string) => void) => {
   }
 };
 
+const onSdk = (designRoot: string) => {
+  mkdirSync(designRoot, { recursive: true });
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { shop: { base: '@ethlete/components' } } }),
+  );
+};
+
 // Tom (11.12.): a product that uses no icon yet has no foundations/icons in the tree; it appears with the first used icon.
 test('an inherited icon foundation appears only once a part uses an icon', () =>
   withDesignRoot((root) => {
@@ -40,6 +48,7 @@ test('an inherited icon foundation appears only once a part uses an icon', () =>
     mkdirSync(partDir, { recursive: true });
     writeFileSync(join(partDir, 'direction.component.ts'), 'export default class A {}');
     writeFileSync(join(designRoot, 'shop', 'merged.json'), JSON.stringify({ 'components/badge': {} }));
+    onSdk(designRoot);
 
     const none = withIconFoundation([], { designRoot, product: 'shop', look });
     assert.equal(
@@ -59,12 +68,20 @@ test('an inherited icon foundation appears only once a part uses an icon', () =>
 
     const used = withIconFoundation([], { designRoot, product: 'shop', look });
     assert.deepEqual(used.find(({ part }) => part === ICON_FOUNDATION)?.iconUse, ['et-star']);
+
+    rmSync(join(designRoot, 'config.json'));
+    assert.equal(
+      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICON_FOUNDATION),
+      false,
+      'a product without the SDK base inherits no icons',
+    );
   }));
 
 test('a product without a drawn icon foundation inherits one', () =>
   withDesignRoot((designRoot) => {
     mkdirSync(join(designRoot, 'shop', 'assets', 'icons'), { recursive: true });
     writeFileSync(join(designRoot, 'shop', 'assets', 'icons', 'et-plus.svg'), '<svg/>');
+    onSdk(designRoot);
     const parts = withIconFoundation([drawnPart('foundations/colors')], { designRoot, product: 'shop', look });
     const icons = parts.find(({ part }) => part === ICON_FOUNDATION);
 

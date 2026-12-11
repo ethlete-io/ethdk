@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { iconUseOf } from './icon-use.mts';
+import { baseOfProduct } from './sdk-base.mts';
 import type { PartSummary } from './sketch-store.mts';
 
 export const ICON_FOUNDATION = 'foundations/icons';
@@ -16,7 +17,10 @@ export const iconOverridesOf = (designRoot: string, product: string) => {
     .map((file) => ({ name: file.slice(0, -'.svg'.length), svg: readFileSync(join(dir, file), 'utf8') }));
 };
 
-/** The product's parts with `foundations/icons` carrying its overrides and the SDK icons its parts use; a product that merged none inherits one once a part uses an icon. */
+/**
+ * The product's parts with `foundations/icons` carrying its overrides and the SDK icons its parts use; a product on the
+ * SDK base that merged none inherits one once a part uses an icon.
+ */
 export const withIconFoundation = (
   parts: PartSummary[],
   options: { designRoot: string; product: string; look: Pick<PartSummary, 'themes' | 'scale'> },
@@ -27,7 +31,9 @@ export const withIconFoundation = (
 
   return [
     ...parts.map((part) => (part.part === ICON_FOUNDATION ? { ...part, iconOverrides, iconUse } : part)),
-    ...(drawn || (!iconUse.length && !iconOverrides.length)
+    ...(drawn ||
+    baseOfProduct(options.designRoot, options.product) !== 'sdk' ||
+    (!iconUse.length && !iconOverrides.length)
       ? []
       : [
           {

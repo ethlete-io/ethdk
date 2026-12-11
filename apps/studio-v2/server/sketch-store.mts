@@ -78,6 +78,7 @@ import {
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
+import { sdkComponentIdOf, sdkComponentModuleOf, withSdkComponents } from './sdk-components.mts';
 import { isFolderName, sendJson } from './http.mts';
 
 type IconOverride = { name: string; svg: string };
@@ -188,6 +189,8 @@ export type PartSummary = {
   widths: ProductWidth[];
   inherited?: boolean;
   iconOverrides?: { name: string; svg: string }[];
+  /** The SDK component an inherited `components/<name>` shows, with the merged parts that use it. */
+  sdk?: { className: string; selector: string; users: string[] };
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
@@ -587,9 +590,11 @@ export const readDesign = (
       ),
       ...sdkSketches,
     ],
-    parts: products.flatMap((product) =>
-      withIconFoundation(partsOf(designRoot, product), { designRoot, product, look: cellLookOf(designRoot, product) }),
-    ),
+    parts: products.flatMap((product) => {
+      const options = { designRoot, product, look: cellLookOf(designRoot, product) };
+
+      return withSdkComponents(withIconFoundation(partsOf(designRoot, product), options), options);
+    }),
   };
 };
 
@@ -791,6 +796,8 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     // Must run before Vite's resolver: the product's editor tsconfig.json maps @design/* to one fixed direction.
     order: 'pre',
     handler(id, importer, options) {
+      const sdkComponent = sdkComponentIdOf(designRootOf(projectRoot), id);
+      if (sdkComponent) return sdkComponent;
       if (id.startsWith('@design-sdk/')) {
         const rebuild = rebuildPreviewOf(projectRoot, sdkRoot, importer);
         if (rebuild && id === sdkImportPathOf(rebuild.target)) return rebuild.afterEntry;
@@ -806,6 +813,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)
       );
     },
+  },
+  load(id) {
+    return sdkComponentModuleOf(designRootOf(projectRoot), id);
   },
   hotUpdate: {
     order: 'post',

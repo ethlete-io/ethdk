@@ -1365,6 +1365,8 @@ export default class IconBadgeComponent {}
       'components/icon-badge': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
     }),
   );
+  const configFile = join(design, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
   await page.locator('nav button[data-product="tomflix"][aria-label="foundations/icons · geerbt"]').click();
   const lookup = page.locator('[data-icon-board] [data-icon-lookup-name]');
   await page.locator('[data-icon-board] [data-icon-lookup]').waitFor();
@@ -1373,6 +1375,10 @@ export default class IconBadgeComponent {}
     (await lookup.count()) > used && used === 1,
     `a product's foundations/icons shows only the icons it uses beside the full lookup: ${used} of ${await lookup.count()}`,
   );
+  rmSync(configFile);
+  await page
+    .locator('nav button[data-product="tomflix"][aria-label="foundations/icons · geerbt"]')
+    .waitFor({ state: 'detached' });
 };
 
 const checkAssetBoard = async (page) => {

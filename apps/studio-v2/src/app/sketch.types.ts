@@ -121,6 +121,7 @@ export type PartSummary = {
   inherited?: boolean;
   iconOverrides?: { name: string; svg: string }[];
   iconUse?: string[];
+  sdk?: { className: string; selector: string; users: string[] };
 };
 
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

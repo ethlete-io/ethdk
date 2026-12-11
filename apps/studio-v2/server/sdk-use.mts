@@ -18,7 +18,7 @@ import ts from 'typescript';
 import { exportsThemes, mergedPartsOf } from './merged-parts.mts';
 
 const SDK_MODULE = '@ethlete/components';
-const DECLARATION = /ɵɵngDeclare(?:Component|Directive)\(/gu;
+const DECLARATION = /ɵɵngDeclare(Component|Directive)\(/gu;
 const ICON_CONSTANT = /^const (\w+) = \{\s*name: "([^"]+)"/gmu;
 const CLASS_LIST = /^const (\w+) = \[([\w\s,]*)\];/gmu;
 const PROVIDE_ICONS = /provideIcons\(([\w,\s]*)\)/gu;
@@ -26,7 +26,13 @@ const DEPENDENCY_TYPE = /\btype:\s*(?:i\d*\.)?(?:forwardRef\(\(\)\s*=>\s*)?(\w+)
 const HOST_DIRECTIVE = /\bdirective:\s*(?:i\d*\.)?(\w+)/gu;
 const QUOTED = /(['"])([\w-]+)\1/gu;
 
-export type SdkDeclaration = { className: string; selector: string; inner: string[]; icons: string[] };
+export type SdkDeclaration = {
+  className: string;
+  kind: 'component' | 'directive';
+  selector: string;
+  inner: string[];
+  icons: string[];
+};
 
 /** The SDK bundle as Angular compiled it: icon constants by name, declarations by class, exported class lists. */
 export type SdkBundle = {
@@ -38,7 +44,13 @@ export type SdkBundle = {
 /** One part's SDK use: the SDK classes its templates match, and the SDK icons it shows itself or through those. */
 export type PartSdkUse = { classes: string[]; icons: string[] };
 
-export type SdkComponentUse = { name: string; selector: string; users: string[]; icons: string[] };
+export type SdkComponentUse = {
+  name: string;
+  kind: SdkDeclaration['kind'];
+  selector: string;
+  users: string[];
+  icons: string[];
+};
 
 const bracketBlockAt = (source: string, open: number) => {
   let depth = 0;
@@ -79,11 +91,17 @@ export const sdkBundleOf = (bundle: string): SdkBundle => {
     ]),
   );
   const declarations = new Map<string, SdkDeclaration>();
-  const starts = [...bundle.matchAll(DECLARATION)].map((match) => match.index ?? 0);
+  const starts = [...bundle.matchAll(DECLARATION)].map((match) => ({
+    start: match.index ?? 0,
+    kind: match[1] === 'Component' ? ('component' as const) : ('directive' as const),
+  }));
 
-  for (const [index, start] of starts.entries()) {
+  for (const [index, { start, kind }] of starts.entries()) {
     const end = bundle.indexOf('ɵɵngDeclareClassMetadata', start);
-    const block = bundle.slice(start, Math.min(starts[index + 1] ?? bundle.length, end < 0 ? bundle.length : end));
+    const block = bundle.slice(
+      start,
+      Math.min(starts[index + 1]?.start ?? bundle.length, end < 0 ? bundle.length : end),
+    );
     const className = /\btype:\s*(\w+)/u.exec(block)?.[1];
     const selector = /\bselector:\s*"((?:[^"\\]|\\.)*)"/u.exec(block)?.[1];
 
@@ -97,7 +115,7 @@ export const sdkBundleOf = (bundle: string): SdkBundle => {
       args.split(',').flatMap((constant) => iconNames.get(constant.trim()) ?? []),
     );
 
-    declarations.set(className, { className, selector, inner: [...new Set(inner)], icons });
+    declarations.set(className, { className, kind, selector, inner: [...new Set(inner)], icons });
   }
 
   return { iconNames, declarations, classLists };
@@ -410,6 +428,7 @@ export const sdkUseOf = (designRoot: string, product: string): Map<string, SdkCo
 
       const entry = used.get(className) ?? {
         name: sdkNameOf(declaration.selector) ?? className,
+        kind: declaration.kind,
         selector: declaration.selector,
         users: [],
         icons: [

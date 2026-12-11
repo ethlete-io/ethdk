@@ -687,6 +687,32 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 {{ MERGED_FROM_OF(part) }}
               }
             </p>
+            @if (part.sdk; as sdk) {
+              <section class="mb-space-4 flex max-w-2xl flex-col gap-space-2" data-sdk-users>
+                <p class="m-0 text-ui-sm text-et-surface-text-muted">
+                  {{ sdk.className }} kommt vor in {{ sdk.users.length }}
+                  {{ sdk.users.length === 1 ? 'Teil' : 'Teilen' }}:
+                </p>
+                <div class="flex flex-wrap gap-space-2">
+                  @for (user of sdk.users; track user) {
+                    <button
+                      (click)="select(part.product + ':' + user)"
+                      et-button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      color="surface"
+                      data-sdk-user
+                    >
+                      {{ user }}
+                    </button>
+                  }
+                </div>
+                <p class="m-0 text-ui-xs text-et-surface-text-muted" data-sdk-runtime>
+                  Zur Laufzeit erzeugte Komponenten (Overlays, Benachrichtigungen) zählen hier nicht mit.
+                </p>
+              </section>
+            }
             @for (entry of part.discarded; track $index) {
               <p class="m-0 mb-space-4 max-w-120 text-ui-xs text-et-surface-text-muted" data-discarded>
                 {{ entry.name }} verworfen: {{ entry.reason }}
@@ -1183,7 +1209,7 @@ export class AppComponent {
     const part = this.selectedPart();
 
     return part &&
-      !part.inherited &&
+      (!part.inherited || part.sdk) &&
       !isPage(part) &&
       !isElement(part) &&
       !hasFoundationBoard(part) &&

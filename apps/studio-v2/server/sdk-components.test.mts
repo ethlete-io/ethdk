@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ICON_FOUNDATION, withIconFoundation } from './icon-foundation.mts';
+import { sdkComponentEntryOf, sdkComponentIdOf, sdkComponentModuleOf, withSdkComponents } from './sdk-components.mts';
+import { partSource, sdkProject } from './sdk-use.fixture.mts';
+
+const look = { themes: ['/theme.ts'], scale: {} };
+
+const TOOLTIP_DIRECTIVE = `
+class TooltipDirective {
+	static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.0.0", version: "21.0.0", type: TooltipDirective, isStandalone: true, selector: "[etTooltip]" });
+}
+i0.ɵɵngDeclareClassMetadata({ type: TooltipDirective });
+`;
+
+const KOPFLEISTE = partSource(
+  ['ButtonComponent', 'TooltipDirective', 'SelectComponent'],
+  '<header><button et-button etTooltip="Suche" (click)="search()">{{ "Suchen" }}</button><et-select /></header>',
+);
+
+const onSdk = (designRoot: string, base: string | null = '@ethlete/components') =>
+  writeFileSync(join(designRoot, 'config.json'), JSON.stringify({ products: { shop: base ? { base } : {} } }));
+
+const project = (parts: Record<string, string>) => {
+  const created = sdkProject(parts);
+  appendFileSync(
+    join(
+      created.designRoot,
+      '..',
+      '..',
+      'node_modules',
+      '@ethlete',
+      'components',
+      'fesm2022',
+      'ethlete-components.mjs',
+    ),
+    TOOLTIP_DIRECTIVE,
+  );
+
+  return created;
+};
+
+const inheritedOf = (designRoot: string) =>
+  withSdkComponents([], { designRoot, product: 'shop', look }).map(({ part, inherited, sdk }) => ({
+    part,
+    inherited,
+    users: sdk?.users,
+  }));
+
+// Tom (11.12.): a merged part that uses et-button lists components/button as inherited; directives get no entry.
+test('a merged part using SDK components lists each component once as inherited, directives left out', () => {
+  const { designRoot, remove } = project({ 'elements/kopfleiste': KOPFLEISTE });
+
+  try {
+    onSdk(designRoot);
+    assert.deepEqual(inheritedOf(designRoot), [
+      { part: 'components/button', inherited: true, users: ['elements/kopfleiste'] },
+      { part: 'components/select', inherited: true, users: ['elements/kopfleiste'] },
+    ]);
+  } finally {
+    remove();
+  }
+});
+
+test('a theme foundation using et-button in its example lists no component', () => {
+  const { designRoot, remove } = project({
+    'foundations/colors': partSource(
+      ['ButtonComponent'],
+      '<button et-button>Probe</button>',
+      'export const themes = [];',
+    ),
+  });
+
+  try {
+    onSdk(designRoot);
+    assert.deepEqual(inheritedOf(designRoot), []);
+  } finally {
+    remove();
+  }
+});
+
+test('a product without the SDK base inherits neither components nor icons', () => {
+  const { designRoot, remove } = project({ 'elements/kopfleiste': KOPFLEISTE });
+
+  try {
+    onSdk(designRoot, null);
+    assert.deepEqual(inheritedOf(designRoot), []);
+    assert.equal(
+      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICON_FOUNDATION),
+      false,
+    );
+  } finally {
+    remove();
+  }
+});
+
+test('a component the product merged itself under that name is not listed again', () => {
+  const { designRoot, remove } = project({ 'elements/kopfleiste': KOPFLEISTE });
+
+  try {
+    onSdk(designRoot);
+    const [button] = withSdkComponents([], { designRoot, product: 'shop', look });
+    assert.ok(button);
+    const parts = withSdkComponents([{ ...button, inherited: false }], { designRoot, product: 'shop', look });
+
+    assert.deepEqual(
+      parts.map(({ part }) => part),
+      ['components/button', 'components/select'],
+    );
+  } finally {
+    remove();
+  }
+});
+
+test("the view module renders the first user's markup with the real SDK classes", () => {
+  const { designRoot, remove } = project({ 'elements/kopfleiste': KOPFLEISTE });
+
+  try {
+    onSdk(designRoot);
+    const entry = sdkComponentEntryOf(designRoot, 'shop', 'button');
+    const id = sdkComponentIdOf(designRoot, `/@fs${entry}?t=1`);
+    const source = sdkComponentModuleOf(designRoot, id ?? '') ?? '';
+
+    assert.equal(id, '\0studio-sdk:shop/components/button?lang.ts');
+    assert.equal(sdkComponentIdOf(designRoot, join(designRoot, 'shop', 'components', 'button.ts')), null);
+    assert.match(
+      source,
+      /import \{ ButtonComponent, SelectComponent, TooltipDirective \} from '@ethlete\/components';/u,
+    );
+    assert.match(source, /template: `<button et-button etTooltip="Suche">Suchen<\/button>`/u);
+    assert.equal(sdkComponentModuleOf(designRoot, '\0studio-sdk:shop/components/tooltip?lang.ts'), null);
+  } finally {
+    remove();
+  }
+});
