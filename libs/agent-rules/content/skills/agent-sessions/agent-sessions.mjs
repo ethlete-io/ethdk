@@ -609,11 +609,12 @@ const lockRestart = (session, pid) => {
 const unlockRestart = (session) => {
   if (readJson(restartLockOf(session))?.pid === process.pid) rmSync(restartLockOf(session), { force: true });
 };
+const resumeShown = (session) => paneLines(session).some((line) => plain(line).includes(RESTART_MARKER.trim()));
 const waitForFirstTurn = (session) => {
   const end = Date.now() + RESTART_RESUME_WAIT_MS;
-  while (Date.now() < end && sessionExists(session) && busyLine(session) === null) sleep(RESTART_POLL_MS / 4);
+  while (Date.now() < end && sessionExists(session) && busyLine(session) === null && !resumeShown(session))
+    sleep(RESTART_POLL_MS / 4);
 };
-const resumeShown = (session) => paneLines(session).some((line) => plain(line).includes(RESTART_MARKER.trim()));
 
 /**
  * Waits until the agent ended its turn and nobody types in its prompt, twice in a row; `false` after the time limit,

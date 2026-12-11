@@ -746,7 +746,7 @@ process.stdin.on('data', (data) => {
       const prompt = '/handoff resume builder-move';
       writeFileSync(
         claude,
-        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\necho "$@"\nread line\n`,
+        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\nsleep 1\necho "$@"\nread line\n`,
         { mode: 0o755 },
       );
       spawnSync('tmux', ['new-session', '-d', '-s', caller, 'cat']);
@@ -770,6 +770,7 @@ process.stdin.on('data', (data) => {
             SHELL: 'sh',
             HOME: dir,
             CLAUDE_CONFIG_DIR: join(dir, 'caller-config'),
+            AGENT_RESTART_RESUME_WAIT_MS: '20000',
           },
         );
         expect(result.status, result.stderr).toBe(0);
@@ -788,6 +789,7 @@ process.stdin.on('data', (data) => {
           SHELL: 'sh',
           HOME: dir,
           CLAUDE_CONFIG_DIR: nextConfig,
+          AGENT_RESTART_RESUME_WAIT_MS: '20000',
         });
         expect(later.status, later.stderr).toBe(0);
         expect(readStart()).toContain(`${nextConfig}\nbuilder\n--verbose\n`);
