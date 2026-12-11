@@ -47,13 +47,17 @@ export const isStudioPluginEnabled = (root: string) =>
     }
   });
 
-export const STUDIO_V2_SKETCH_TOOL = 'studio-v2/agent/sketch-agent.mjs';
+export const STUDIO_V2_SKETCH_TOOLS = ['.ethlete-studio/sketch-agent.mjs', 'studio-v2/agent/sketch-agent.mjs'];
 
 /** True when the project's `AGENTS.md` carries the line Studio v2 writes; such a project gets neither the design server nor the design-exploration skill. */
 export const isStudioV2Project = (root: string) => {
   const file = join(root, 'AGENTS.md');
 
-  return existsSync(file) && readFileSync(file, 'utf8').replace(/\\/g, '/').includes(STUDIO_V2_SKETCH_TOOL);
+  if (!existsSync(file)) return false;
+
+  const text = readFileSync(file, 'utf8').replace(/\\/g, '/');
+
+  return STUDIO_V2_SKETCH_TOOLS.some((tool) => text.includes(tool));
 };
 
 const parseObject = (existing: string, file: string): Record<string, unknown> => {

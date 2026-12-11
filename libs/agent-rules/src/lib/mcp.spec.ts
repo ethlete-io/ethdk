@@ -4,6 +4,7 @@ import { join } from 'path';
 import { check as prettierCheck, resolveConfig } from 'prettier';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_FILE_NAME } from './config';
+import { isStudioV2Project } from './targets/mcp';
 import { check, sync } from './sync';
 
 const repo = (options: {
@@ -214,13 +215,10 @@ describe('et design mcp registration', () => {
   });
 
   describe('in a Studio v2 project', () => {
-    const v2 = () => {
+    const v2 = (tool = '/x/apps/studio-v2/agent/sketch-agent.mjs') => {
       const root = repo({ cli: true });
 
-      writeFileSync(
-        join(root, 'AGENTS.md'),
-        'Draw a UI part: run `node /x/apps/studio-v2/agent/sketch-agent.mjs --help`.\n',
-      );
+      writeFileSync(join(root, 'AGENTS.md'), `Draw a UI part: run \`node ${tool} --help\`.\n`);
       writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
 
       return root;
@@ -234,6 +232,18 @@ describe('et design mcp registration', () => {
       expect(Object.keys(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers)).toEqual(['other']);
       expect(existsSync(join(root, '.codex/config.toml'))).toBe(false);
       expect(existsSync(join(root, '.agents/skills/ethlete-design-exploration'))).toBe(false);
+      expect(existsSync(join(root, '.claude/skills/ethlete-design-exploration'))).toBe(false);
+    });
+
+    it('recognises the launcher line Studio writes today', () => {
+      const root = v2('node_modules/.ethlete-studio/sketch-agent.mjs');
+
+      expect(isStudioV2Project(root)).toBe(true);
+
+      run(root);
+
+      expect(Object.keys(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers)).toEqual(['other']);
+      expect(existsSync(join(root, '.codex/config.toml'))).toBe(false);
       expect(existsSync(join(root, '.claude/skills/ethlete-design-exploration'))).toBe(false);
     });
 

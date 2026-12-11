@@ -88,3 +88,15 @@ test('removes the design skill when the sync config excludes it', (context) => {
 
   assert.equal(existsSync(join(root, '.agents', 'skills', 'ethlete-design-exploration')), false);
 });
+
+test('removes the design skill in a Studio v2 project even when the sync config would maintain it', (context) => {
+  const root = projectOf(context);
+  withOldTools(root, {});
+  writeFileSync(join(root, 'ethlete-agents.config.json'), '{"targets":["claude"]}');
+  writeFileSync(join(root, 'AGENTS.md'), 'Draw: run `node node_modules/.ethlete-studio/sketch-agent.mjs --help`.\n');
+
+  removeOldDesignTools(root, script);
+
+  assert.equal(existsSync(join(root, '.agents', 'skills', 'ethlete-design-exploration')), false);
+  assert.equal(existsSync(join(root, '.claude', 'skills', 'ethlete-design-exploration')), false);
+});

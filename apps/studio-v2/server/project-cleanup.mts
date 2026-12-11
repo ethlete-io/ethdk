@@ -1,13 +1,21 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentScriptOf, toolIsInside } from './agent-line.mts';
+import { AGENT_LAUNCHER, agentScriptOf, toolIsInside } from './agent-line.mts';
 
 const DESIGN_SERVER = 'ethlete-design';
 const DESIGN_SKILL = 'ethlete-design-exploration';
 const SYNC_CONFIG = 'ethlete-agents.config.json';
 const SYNC_SKILL_NAME = 'design-exploration';
 
+const isStudioV2Project = (projectRoot: string) => {
+  const file = join(projectRoot, 'AGENTS.md');
+
+  return existsSync(file) && readFileSync(file, 'utf8').replace(/\\/g, '/').includes(AGENT_LAUNCHER);
+};
+
 const syncMaintainsDesignSkill = (projectRoot: string) => {
+  if (isStudioV2Project(projectRoot)) return false;
+
   const file = join(projectRoot, SYNC_CONFIG);
 
   if (!existsSync(file)) return false;
