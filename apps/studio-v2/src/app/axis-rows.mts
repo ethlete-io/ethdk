@@ -216,7 +216,7 @@ const singleRow: AxisGridRow = { key: '0', label: '', values: {}, theme: null };
 /**
  * The grid of a row axis and a column axis: one cell per pair, its fixedValues, theme and width from both. Without
  * `columns`, the `rows` axis becomes the columns of a single row. When neither axis is the width, every cell takes the
- * narrowest of `widths`, so a fluid part keeps a real width.
+ * widest of `widths`, so a fluid part keeps a real width.
  */
 export const axisGridOf = (
   choices: AxisChoice[],
@@ -234,10 +234,7 @@ export const axisGridOf = (
 
   const gridRows = rowAxis ? rowAxis.values.map((value, index) => ({ key: String(index), ...value })) : [singleRow];
   const gridColumns = columnAxis.values.map((value, index) => ({ key: String(index), width: null, ...value }));
-  const narrowest = widths.reduce<AxisWidth | null>(
-    (min, width) => (min && min.width <= width.width ? min : width),
-    null,
-  );
+  const widest = widths.reduce<AxisWidth | null>((max, width) => (max && max.width >= width.width ? max : width), null);
 
   return {
     rows: gridRows,
@@ -248,9 +245,9 @@ export const axisGridOf = (
         column,
         fixedValues: { ...row.values, ...column.values },
         fixedTheme: row.theme ?? column.theme,
-        fixedWidth: (column.frame ?? row.frame ?? narrowest)?.width ?? null,
-        fixedWidthName: (column.frame ?? row.frame ?? narrowest)?.name ?? null,
-        fitsStage: !!(column.frame ?? row.frame) || !narrowest,
+        fixedWidth: (column.frame ?? row.frame ?? widest)?.width ?? null,
+        fixedWidthName: (column.frame ?? row.frame ?? widest)?.name ?? null,
+        fitsStage: !!(column.frame ?? row.frame) || !widest,
       })),
     ),
     problem: null,

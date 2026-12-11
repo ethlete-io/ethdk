@@ -173,8 +173,8 @@ test('width is the default single axis: N widths -> N cells with fixedWidth, no 
       ({ fixedWidth, fixedWidthName, fitsStage }) => [fixedWidth, fixedWidthName, fitsStage],
     ),
     [
-      [390, 'phone', false],
-      [390, 'phone', false],
+      [1440, 'desktop', false],
+      [1440, 'desktop', false],
     ],
   );
   assert.deepEqual(
