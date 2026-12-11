@@ -152,7 +152,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 22);
+  assert.equal(ids.length, 18);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -372,4 +372,62 @@ test('bare-tag-hits-sdk hints an a { color } rule beside <a et-button>, not a:no
     hintsOf(directionOf('a', { source, css: ['a:not([et-button]) { color: inherit; text-decoration: none; }'] })),
     [],
   );
+});
+
+const checkOf = (id: string) => READY_CHECKS.filter((check) => check.id === id);
+
+test('token-lint blocks a fixed colour, a placeholder, an undefined token and a colour channel', () => {
+  const direction = directionOf('a', {
+    css: [
+      ':host { color: #6b8f5a; }',
+      '.a { color: var(--studio-placeholder-text, var(--et-surface-text)); background: var(--et-x); }',
+    ],
+    tokens: { undefinedVars: ['--et-x'], channelVars: ['--et-surface-background'] },
+  });
+  const findings = runReadyChecks([direction], PASS, checkOf('token-lint'));
+
+  assert.deepEqual(
+    findings.map(({ severity }) => severity),
+    ['block', 'block', 'block', 'block'],
+  );
+  assert.match(findings[0]?.message ?? '', /feste Farben #6b8f5a/u);
+  assert.match(findings[1]?.message ?? '', /--studio-placeholder-text ist ein Farbplatzhalter/u);
+  assert.match(findings[2]?.message ?? '', /--et-x in .* nicht definiert/u);
+  assert.match(findings[3]?.message ?? '', /--et-surface-background in .* Farbkanäle/u);
+});
+
+test('switch-failure blocks a failing combination and an unset required piece input', () => {
+  const source =
+    "@Component({ selector: 'et-card', template: '' })\nexport class Card {\n  readonly title = input.required<string>();\n}";
+  const findings = runReadyChecks(
+    [directionOf('a', { source, switchFailures: ['Schalter state=leer: Fehler'] })],
+    { ...PASS, piece: 'Card' },
+    checkOf('switch-failure'),
+  );
+
+  assert.deepEqual(
+    findings.map(({ severity }) => severity),
+    ['block', 'block'],
+  );
+  assert.match(findings[1]?.message ?? '', /Card braucht title, kein Schalter setzt es/u);
+});
+
+test('shared-styles only hints', () => {
+  const findings = runReadyChecks(
+    [
+      directionOf('a', {
+        source: '@Component({ encapsulation: ViewEncapsulation.None })',
+        css: ['.a { color: var(--x); }'],
+      }),
+    ],
+    PASS,
+    checkOf('shared-styles'),
+  );
+
+  assert.deepEqual(findings, [
+    {
+      message: 'Richtung a: encapsulation ViewEncapsulation.None teilt Stile mit den anderen Richtungen - lass es weg.',
+      severity: 'hint',
+    },
+  ]);
 });

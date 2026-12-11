@@ -78,7 +78,7 @@ test('refuses fixed colours in CSS declarations and lists each affected directio
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
-test('refuses a direction whose styles leave its own scope', (context) => {
+test('hints a direction whose styles leave its own scope and still marks it ready', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ encapsulation: ViewEncapsulation.None, styles: `.kopf { color: var(--x); }` })');
   writeDirection('b', '@Component({ styles: `::ng-deep .kopf { color: var(--x); }` })');
@@ -88,13 +88,13 @@ test('refuses a direction whose styles leave its own scope', (context) => {
   );
 
   assert.deepEqual(markReady(options), {
-    ok: false,
-    reason: [
+    ok: true,
+    hints: [
       'Richtung a: encapsulation ViewEncapsulation.None teilt Stile mit den anderen Richtungen - lass es weg.',
       'Richtung b: ::ng-deep teilt Stile mit den anderen Richtungen - lass es weg.',
-    ].join('\n'),
+    ],
   });
-  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
 });
 
 test('allows a colour inside a var fallback', (context) => {
@@ -328,7 +328,7 @@ test('refuses a theme channel var read outside rgb()', (context) => {
   });
 });
 
-test('refuses a direction that copies a merged part instead of importing it', (context) => {
+test('hints a direction that copies a merged part instead of importing it', (context) => {
   const { options, file, writeDirection, writeSketch } = sketchFixture(context);
   const mark = 'M0 0h46l18 18v6H44v76H20V24H0z';
   const logo = join(options.designRoot, options.product, 'foundations', 'logo');
@@ -350,19 +350,20 @@ test('refuses a direction that copies a merged part instead of importing it', (c
   );
 
   assert.deepEqual(markReady(options), {
-    ok: false,
-    reason:
+    ok: true,
+    hints: [
       'Richtung a: kopiert das Markup des gemergten Teils foundations/logo - importiere ihn statt der Kopie: ' +
-      "import FoundationsLogoPart from '@design/foundations/logo'; imports: [FoundationsLogoPart]; <et-logo-d />",
+        "import FoundationsLogoPart from '@design/foundations/logo'; imports: [FoundationsLogoPart]; <et-logo-d />",
+    ],
   });
-  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+  assert.equal(readJson<SketchJson>(file).status, 'ready');
 
   writeSketch({ status: 'in progress', target: 'foundations/logo' });
 
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
-test('refuses a direction that copies a named piece of a merged part until it imports that piece', (context) => {
+test('hints a direction that copies a named piece of a merged part until it imports that piece', (context) => {
   const { options, writeDirection, writeSketch } = sketchFixture(context);
   const mark = 'M0 0h46l18 18v6H44v76H20V24H0z';
   const board = 'M0 0h334v100H0zM10 10h20v20H10z';
@@ -386,15 +387,14 @@ test('refuses a direction that copies a named piece of a merged part until it im
   const markLine = "import { LogoMark } from '@design/foundations/logo'; imports: [LogoMark]; <et-logo-mark />";
 
   assert.deepEqual(markReady(options), {
-    ok: false,
-    reason: ['a', 'b']
-      .map(
-        (key) =>
-          `Richtung ${key}: kopiert das Markup von LogoMark aus dem gemergten Teil foundations/logo - ` +
-          `importiere es statt der Kopie: ${markLine}`,
-      )
-      .join('\n'),
+    ok: true,
+    hints: ['a', 'b'].map(
+      (key) =>
+        `Richtung ${key}: kopiert das Markup von LogoMark aus dem gemergten Teil foundations/logo - ` +
+        `importiere es statt der Kopie: ${markLine}`,
+    ),
   });
+  writeSketch({ status: 'in progress', target: 'elements/header' });
 
   writeDirection(
     'a',
@@ -476,7 +476,7 @@ test('allows the same group of icon components in a different part', (context) =
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
 });
 
-test('refuses copies of the merged header with its original SVGs or with icon components', (context) => {
+test('hints copies of the merged header with its original SVGs or with icon components', (context) => {
   const { options, writeDirection } = siteHeaderFixture(context);
   writeDirection('a', `@Component({ template: \`${headerMarkup(contactIcons)}\` })`);
   writeDirection('b', `@Component({ template: \`<header>${headerMarkup(contactIconComponents)}</header>\` })`);
@@ -484,10 +484,12 @@ test('refuses copies of the merged header with its original SVGs or with icon co
   const message =
     'kopiert das Markup von SiteHeader aus dem gemergten Teil components/site-header - importiere es statt der Kopie: ' +
     "import { SiteHeader } from '@design/components/site-header'; imports: [SiteHeader]; <et-site-header />";
-  assert.deepEqual(markReady(options), {
-    ok: false,
-    reason: `Richtung a: ${message}\nRichtung b: ${message}`,
-  });
+  const result = markReady(options);
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    ('hints' in result ? result.hints : []).filter((hint) => hint.includes('kopiert das Markup')),
+    [`Richtung a: ${message}`, `Richtung b: ${message}`],
+  );
 });
 
 const mergeMarkupParts = (

@@ -172,23 +172,22 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'switch-failure',
-    run: ({ key, switchFailures }) => switchFailures.map((failure) => `Richtung ${key}: ${failure}`),
-  },
-  {
-    id: 'unset-piece-input',
-    run: ({ key, source, switchKeys }, { piece }) => {
+    run: ({ key, source, switchFailures, switchKeys }, { piece }) => {
       const unset = piece
         ? pieceInputsOf(source, piece)
             .filter(({ isRequired, name }) => isRequired && !switchKeys.includes(name))
             .map(({ name }) => name)
         : [];
 
-      return unset.length
-        ? [
-            `Richtung ${key}: ${piece} braucht ${unset.join(', ')}, kein Schalter setzt es - allein zeigt die Zelle ` +
-              `einen Fehler. Gib ${unset.join(', ')} einen Standardwert oder einen Schalter.`,
-          ]
-        : [];
+      return [
+        ...switchFailures.map((failure) => `Richtung ${key}: ${failure}`),
+        ...(unset.length
+          ? [
+              `Richtung ${key}: ${piece} braucht ${unset.join(', ')}, kein Schalter setzt es - allein zeigt die Zelle ` +
+                `einen Fehler. Gib ${unset.join(', ')} einen Standardwert oder einen Schalter.`,
+            ]
+          : []),
+      ];
     },
   },
   {
@@ -294,16 +293,48 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       const shared = sharedStylesInSource(source, css);
 
       return shared.length
-        ? [`Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`]
+        ? [
+            {
+              message: `Richtung ${key}: ${shared.join(', ')} teilt Stile mit den anderen Richtungen - lass es weg.`,
+              severity: 'hint' as const,
+            },
+          ]
         : [];
     },
   },
   {
-    id: 'hard-coded-colour',
-    run: ({ key, css }) => {
+    id: 'token-lint',
+    run: ({ key, where, css, tokens }, { productHasTheme }) => {
+      const styles = css.join('\n');
       const colours = hardCodedColoursInCss(css);
+      const placeholders = productHasTheme
+        ? colourPlaceholdersOf(styles).map(
+            ({ token, role }) =>
+              `Richtung ${key}: ${token} ist ein Farbplatzhalter - nimm ein Produkt-Token für die Rolle ${role}.`,
+          )
+        : colourPlaceholdersOf(withoutColourPlaceholders(styles)).map(
+            ({ token, neutral }) =>
+              `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
+          );
+      const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
+      const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
 
-      return colours.length ? [`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`] : [];
+      return [
+        ...(colours.length ? [`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`] : []),
+        ...placeholders,
+        ...(undefinedVars.length
+          ? [
+              `Richtung ${key}: ${undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
+                (productHasTheme
+                  ? '.'
+                  : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
+                    'aus @ethlete/core, oder export const themes).'),
+            ]
+          : []),
+        ...(channelVars.length
+          ? [`Richtung ${key}: ${channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
+          : []),
+      ];
     },
   },
   {
@@ -314,58 +345,15 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
 
       const origin = markupOriginOf(first.where, mergedParts);
       return directions.flatMap(({ key, source }) =>
-        copiedExportsOf({ source, parts: mergedParts, origin }).map(
-          ({ part, partExport }) =>
+        copiedExportsOf({ source, parts: mergedParts, origin }).map(({ part, partExport }) => ({
+          message:
             (partExport.isDefault
               ? `Richtung ${key}: kopiert das Markup des gemergten Teils ${part.part} - importiere ihn statt der Kopie: `
               : `Richtung ${key}: kopiert das Markup von ${partExport.name} aus dem gemergten Teil ${part.part} - ` +
                 'importiere es statt der Kopie: ') + importLineOf(part, partExport),
-        ),
+          severity: 'hint' as const,
+        })),
       );
-    },
-  },
-  {
-    id: 'colour-placeholder',
-    run: ({ key, css }, { productHasTheme }) => {
-      const styles = css.join('\n');
-
-      return productHasTheme
-        ? colourPlaceholdersOf(styles).map(
-            ({ token, role }) =>
-              `Richtung ${key}: ${token} ist ein Farbplatzhalter - nimm ein Produkt-Token für die Rolle ${role}.`,
-          )
-        : colourPlaceholdersOf(withoutColourPlaceholders(styles)).map(
-            ({ token, neutral }) =>
-              `Richtung ${key}: ${token} braucht die neutrale SDK-Farbe: var(${token}, var(${neutral})).`,
-          );
-    },
-  },
-  {
-    id: 'undefined-token',
-    run: ({ key, where, css, tokens }, { productHasTheme }) => {
-      const styles = css.join('\n');
-      const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
-
-      return undefinedVars.length
-        ? [
-            `Richtung ${key}: ${undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
-              (productHasTheme
-                ? '.'
-                : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
-                  'aus @ethlete/core, oder export const themes).'),
-          ]
-        : [];
-    },
-  },
-  {
-    id: 'colour-channel',
-    run: ({ key, where, css, tokens }) => {
-      const styles = css.join('\n');
-      const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
-
-      return channelVars.length
-        ? [`Richtung ${key}: ${channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
-        : [];
     },
   },
 ];
