@@ -932,6 +932,11 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       }, 50);
     };
 
+    const stopSessionWatches = [progress, ...(sdkProgress ? [sdkProgress] : [])].map((tracker) =>
+      tracker.watchSession(announce),
+    );
+    server.httpServer?.on('close', () => stopSessionWatches.forEach((stop) => stop()));
+
     const write = (file: string, content: string | Buffer) => {
       progressOfFile(file).own(file, content);
       writeFileMaking(file, content);

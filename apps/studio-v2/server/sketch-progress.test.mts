@@ -584,3 +584,34 @@ test('a sub-sketch the agent just created shows no stroke while its direction a 
     rmSync(projectRoot, { recursive: true, force: true });
   }
 });
+
+test('the steps of a stopped agent end, and the session watch reports the stop', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'pages-start');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  let runs = true;
+
+  try {
+    for (const key of ['a', 'b']) mkdirSync(join(sketchDir, key), { recursive: true });
+    writeFileSync(sketchFile, JSON.stringify({ status: 'in progress', variantInfo: { a: {}, b: {} } }));
+    const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true), agentRuns: () => runs });
+    progress.know('product-a', 'pages-start', sketchFile);
+    for (const key of ['a', 'b']) {
+      const entry = join(sketchDir, key, 'direction.component.ts');
+      writeFileSync(entry, `export default class ${key.toUpperCase()} {}`);
+      await progress.changed(entry);
+    }
+    const changes = mock.fn();
+    const stop = progress.watchSession(changes, 5);
+
+    assert.deepEqual(progress.stateOf('product-a', 'pages-start').steps, ['zeichnet a', 'zeichnet b']);
+    runs = false;
+    await new Promise((done) => setTimeout(done, 30));
+    stop();
+
+    assert.deepEqual(progress.stateOf('product-a', 'pages-start').steps, []);
+    assert.equal(changes.mock.callCount(), 1);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});

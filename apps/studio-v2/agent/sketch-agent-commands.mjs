@@ -8,6 +8,7 @@ import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
 import { productTaskOf } from '../server/product-task.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
+import { recordAgentSession } from '../server/agent-session.mts';
 import { finishStepTimes, startStepTimes, stepTimesFileOf, timeStep } from '../server/step-times.mts';
 import { buildsOnSdk, hasSdkComponents, lookupOutputOf, lookupPart } from './part-lookup.mjs';
 import {
@@ -291,6 +292,7 @@ async function main(argv) {
     requireName('product', flags.product);
   }
   if (command !== 'wait' || flags.once) stepTimesFile = stepTimesFileOf(options.designRoot);
+  recordAgentSession(options.designRoot);
   if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
     const configFile = join(options.designRoot, 'config.json');
     const products = productsOf(options.designRoot);

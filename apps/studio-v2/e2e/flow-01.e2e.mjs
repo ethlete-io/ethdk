@@ -944,6 +944,30 @@ const checkAgentCreate = async (page) => {
     'the created sketch shows three directions in round 1',
   );
   await appKept(page, 'the agent create');
+
+  const progressLine = () => page.locator('[data-progress]').innerText();
+  await waitFor(async () => (await progressLine()).includes('zeichnet'), 'the created sketch shows "zeichnet"');
+  const session = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      'process.exitCode = require("child_process").spawnSync(process.argv[1], process.argv.slice(2)).status',
+      process.execPath,
+      agentScript,
+      'open',
+      '--project',
+      scratch,
+      '--product',
+      'tomflix',
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(session.status === 0, `a short agent session runs open and ends ${session.stderr}`);
+  await waitFor(
+    async () => !(await progressLine()).includes('zeichnet'),
+    'after the agent session ends, "zeichnet" disappears',
+  );
+  expect(true, 'after the agent session ends, "zeichnet" disappears');
 };
 
 const checkThemeColour = async (page) => {
