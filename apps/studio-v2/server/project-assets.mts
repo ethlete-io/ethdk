@@ -33,6 +33,10 @@ const assetImportOf = (specifier: string, importer: string) => {
   const file = name && dir ? join(dir, name) : null;
   if (!file || !dir || !isInside(dir, file) || !existsSync(file)) return null;
 
+  return sizedImportOf(file, search);
+};
+
+const sizedImportOf = (file: string, search: string) => {
   const params = search.slice(1).split('&');
   const widthParam = params.find((param) => WIDTH_PARAM.test(param));
   if (widthParam === undefined) return { file, query: search };
@@ -42,6 +46,20 @@ const assetImportOf = (specifier: string, importer: string) => {
   const sized = Number.isInteger(width) && width > 0 ? generatedSizeFileOf(file, width) : null;
 
   return { file: sized ?? file, query: rest ? `?${rest}` : '' };
+};
+
+const SIZED_QUERY = /[?&]w=/u;
+
+const sampleMediaImportOf = (specifier: string, importer: string) => {
+  const at = specifier.indexOf('?');
+  const search = at === -1 ? '' : specifier.slice(at);
+  const product = productDirOf(importer);
+  const samples = product && join(product, SAMPLE_DATA_DIR);
+  if (!specifier.startsWith('.') || !SIZED_QUERY.test(search) || !samples || !isInside(samples, importer)) return null;
+
+  const file = resolve(dirname(importer), specifier.slice(0, at));
+
+  return isInside(samples, file) && existsSync(file) ? sizedImportOf(file, search) : null;
 };
 
 /**
@@ -168,9 +186,9 @@ export const projectAssets = (): Plugin => ({
     const refused = from ? refusedSampleImportOf(id, from) : null;
 
     if (from && refused) throw sampleImportErrorOf(id, from);
-    if (!importer || !id.startsWith('@assets/')) return null;
+    if (!from) return null;
 
-    const asset = assetImportOf(id, importer);
+    const asset = id.startsWith('@assets/') ? assetImportOf(id, from) : sampleMediaImportOf(id, from);
 
     return asset ? this.resolve(asset.file + asset.query, importer, { ...options, skipSelf: true }) : null;
   },

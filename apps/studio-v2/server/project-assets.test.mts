@@ -122,3 +122,24 @@ test('an @assets import with ?w= resolves to the generated size of that width, e
   writeFileSync(source, readFileSync(join(product, 'assets/hand.png')));
   assert.equal(assetFileOf('@assets/films/poster.png?w=200', importer), source);
 });
+
+test('a sample-data record importing ./media/x.png?w= gets the generated size of that width', async (context) => {
+  const { product, transform } = await productFixture(context, {
+    'sample-data/films.ts':
+      "import poster from './media/1917.png?w=400';\nexport default { '1917': { title: '1917', poster } };\n",
+  });
+  const source = join(product, 'sample-data/media/1917.png');
+
+  writeFileSync(source, '');
+  await storeSource(
+    source,
+    await sharp({ create: { width: 800, height: 1200, channels: 3, background: '#3b82f6' } })
+      .png()
+      .toBuffer(),
+  );
+
+  assert.match(
+    (await transform('sample-data/films.ts'))?.code ?? '',
+    /sample-data\/media\/\.generated\/1917\.png-400\.webp\?import"/u,
+  );
+});
