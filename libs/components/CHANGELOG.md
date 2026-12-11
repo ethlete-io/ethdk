@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-next.130
+
+### Minor Changes
+
+- Remove `--et-scrollable-start-fade` and `--et-scrollable-start-fade-size`: the inherited start-fade width restyled the whole track when it changed. Run the `scrollable-start-fade` migration of `et update`.
+
+### Patch Changes
+
+- `et-fab` puts the gap between icon and label on the correct side in right-to-left layouts.
+- Fix `et-carousel` `transition="wipe"` leaving the slide content out of view in right-to-left layouts: a full-width wipe in an RTL scroller now uses the JS progress driver on `transitionDriver="auto"`.
+- Reduce layout work while scrollable content changes and while scroll masks follow moving content.
+- Lock page scroll in the same tick a modal overlay opens again, instead of one animation frame later.
+- Scrollable masks, the overlay scroll blocker and `signalElementScrollState` read no layout on the server, so a server render no longer throws `getBoundingClientRect is not a function`.
+
 ## 1.0.0-next.129
 
 ### Patch Changes

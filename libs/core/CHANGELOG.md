@@ -1,5 +1,13 @@
 # @ethlete/core
 
+## 5.0.0-next.92
+
+### Patch Changes
+
+- Reduce layout work while scrollable content changes and while scroll masks follow moving content.
+- `signalElementScrollState` measures once when its element mounts, so scrollable masks and buttons no longer render one frame as not scrollable.
+- Scrollable masks, the overlay scroll blocker and `signalElementScrollState` read no layout on the server, so a server render no longer throws `getBoundingClientRect is not a function`.
+
 ## 5.0.0-next.91
 
 ### Patch Changes
