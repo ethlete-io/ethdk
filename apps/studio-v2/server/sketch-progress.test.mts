@@ -585,6 +585,38 @@ test('a sub-sketch the agent just created shows no stroke while its direction a 
   }
 });
 
+test('a sketch the agent just created names each of its directions as drawn until the agent describes it', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'elements-search');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const sketch = (variantInfo: Record<string, object>) =>
+    JSON.stringify({ target: 'elements/search', status: 'in progress', rounds: [{ key: 'r1' }], variantInfo });
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    for (const key of ['a', 'b', 'c']) {
+      mkdirSync(join(sketchDir, key), { recursive: true });
+      writeFileSync(join(sketchDir, key, 'direction.component.ts'), 'export default class Empty {}');
+    }
+    writeFileSync(sketchFile, sketch({ a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } }));
+    await progress.changed(sketchFile);
+    assert.deepEqual(progress.stateOf('product-a', 'elements-search').steps, [
+      'zeichnet a',
+      'zeichnet b',
+      'zeichnet c',
+    ]);
+
+    writeFileSync(
+      sketchFile,
+      sketch({ a: { round: 'r1' }, b: { round: 'r1', description: 'Schmal', cost: 'klein' }, c: { round: 'r1' } }),
+    );
+    await progress.changed(sketchFile);
+    assert.deepEqual(progress.stateOf('product-a', 'elements-search').steps, ['zeichnet a', 'zeichnet c']);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
 test('the steps of a stopped agent end, and the session watch reports the stop', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const sketchDir = join(designRoot, 'product-a', 'sketches', 'pages-start');

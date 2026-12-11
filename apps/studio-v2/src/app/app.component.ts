@@ -7,6 +7,7 @@ import {
   DestroyRef,
   effect,
   ElementRef,
+  forwardRef,
   inject,
   Injector,
   linkedSignal,
@@ -44,6 +45,7 @@ import { injectReloadAfterLoad } from './reload-after-load';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
 import { PageViewComponent } from './page-view.component';
 import { PartMatrixComponent } from './part-matrix.component';
+import { DirectionSteps, directionStepOf } from './progress/direction-steps';
 import { ProgressLineComponent } from './progress/progress-line.component';
 import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
@@ -927,9 +929,10 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
     SketchTreeComponent,
     StudioLogoComponent,
   ],
+  providers: [{ provide: DirectionSteps, useExisting: forwardRef(() => AppComponent) }],
   host: { class: 'flex h-dvh overflow-hidden' },
 })
-export class AppComponent {
+export class AppComponent implements DirectionSteps {
   private http = inject(HttpClient);
   private noteOutcome = inject(NoteOutcome);
   private destroyRef = inject(DestroyRef);
@@ -1536,6 +1539,12 @@ export class AppComponent {
     return sketch.directions
       .filter((direction) => direction.round === round && direction.key !== kept)
       .map((direction) => direction.key);
+  }
+
+  public stepOf(sketchKey: string, direction: string) {
+    const sketch = this.sketches().find((entry) => keyOf(entry) === sketchKey);
+
+    return sketch ? directionStepOf(sketch.progress, direction) : null;
   }
 
   protected progressOf(sketch: SketchSummary, drawingShown: boolean) {

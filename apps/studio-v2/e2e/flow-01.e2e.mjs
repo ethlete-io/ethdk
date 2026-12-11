@@ -167,6 +167,13 @@ const keptDrawings = (page) =>
     ),
   );
 
+const settles = async (check, timeout = 8000) => {
+  for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check()) return true;
+  }
+  return false;
+};
+
 const waitFor = async (check, what, timeout = 20000) => {
   for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
     if (await check()) return true;
@@ -317,11 +324,11 @@ const playCase = async (page, testCase, index) => {
     `${product}: progress line shows no compiler text`,
   );
 
-  const brokenAlert = cellOf('d').locator('[data-sk-frame] [role="alert"]');
-  await brokenAlert.waitFor();
+  await cellOf('d').locator('[data-direction-failed]').first().waitFor();
+  const brokenText = await cellOf('d').first().innerText();
   expect(
-    (await brokenAlert.innerText()).trim().length > 0,
-    `${product}: direction d shows its compile error in its own cell`,
+    !/\berror:|expected|TS\d{3,}|\.ts\b/iu.test(brokenText) && brokenText.includes('fixt Fehler in d'),
+    `${product}: direction d shows the agent's step in its cell, not its compile error: ${brokenText}`,
   );
   const others = page.locator('et-direction-cell:not([data-direction="d"])');
   const otherKeys = await others.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-direction')));
@@ -463,7 +470,17 @@ const playCase = async (page, testCase, index) => {
 export default class BlankComponent {}
 `,
     );
-    await cellE.locator('[data-direction-blank]').waitFor();
+    await cellE.locator('[data-direction-progress]', { hasText: 'zeichnet e' }).first().waitFor();
+    expect(
+      (await cellE.locator('[data-direction-blank]').count()) === 0,
+      `${product}: a cell the agent still draws shows its step, not "Leer"`,
+    );
+    if (shots) await cellE.first().screenshot({ path: `${shots}-drawing-${product}.png` });
+    agent(
+      ...['describe', '--product', product, '--sketch', testCase.sketch, '--direction', 'e'],
+      ...['--description', 'Bewusst leer', '--cost', 'klein'],
+    );
+    await cellE.locator('[data-direction-blank]').first().waitFor();
     if (shots) await cellE.screenshot({ path: `${shots}-blank-${product}.png` });
     expect(
       (await cellD.locator('[data-direction-blank]').count()) === 0,
@@ -712,7 +729,11 @@ failToLoad();
 export default class UnloadableComponent {}
 `,
     );
-    await cellE.getByRole('alert').filter({ hasText: 'Richtung e lädt nicht' }).waitFor();
+    await cellE.locator('[data-direction-failed]').first().waitFor();
+    expect(
+      !(await cellE.first().innerText()).includes('lädt nicht'),
+      `${product}: a direction that throws on load shows no error text in its cell`,
+    );
     const unloadableReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(
       unloadableReady.status === 1 &&
@@ -1064,6 +1085,21 @@ const checkAgentCreate = async (page) => {
 
   const progressLine = () => page.locator('[data-progress]').innerText();
   await waitFor(async () => (await progressLine()).includes('zeichnet'), 'the created sketch shows "zeichnet"');
+  const drawnCells = () =>
+    page.locator('[data-round="r1"] et-direction-cell').evaluateAll((cells) =>
+      cells.map((cell) => ({
+        key: cell.getAttribute('data-direction'),
+        progress: cell.querySelector('[data-direction-progress]')?.textContent.trim() ?? null,
+        blank: !!cell.querySelector('[data-direction-blank]'),
+      })),
+    );
+  const stepShown = await settles(async () =>
+    (await drawnCells()).every(({ key, progress, blank }) => progress === `zeichnet ${key}` && !blank),
+  );
+  expect(
+    stepShown,
+    `a cell whose direction is still drawn shows its step, not "Leer": ${JSON.stringify(await drawnCells())}`,
+  );
   const session = spawnSync(
     process.execPath,
     [
@@ -1629,6 +1665,45 @@ export default class FilmsComponent {
   );
 };
 
+const checkSampleImportCell = async (page) => {
+  const created = agent('create', '--product', 'tomflix', '--layer', 'pages', '--name', 'startseite');
+  if (created.status !== 0) throw new Error(created.stderr);
+  writeFileSync(
+    join(sketchDir({ product: 'tomflix', sketch: 'pages-startseite' }), 'a', 'direction.component.ts'),
+    `import { Component } from '@angular/core';
+import * as films from '../../../sample-data/films';
+
+@Component({ selector: 'et-variant-pages-startseite-a', template: '<main>{{ count }} Filme</main>' })
+export default class StartComponent {
+  readonly count = Object.keys(films).length;
+}
+`,
+  );
+  await page.locator('nav button[aria-label="pages/startseite"]').click();
+  const cellA = page.locator('et-direction-cell[data-direction="a"]');
+  await cellA.first().waitFor();
+  const failureShown = await settles(
+    async () => (await cellA.locator('[data-direction-failed], [data-sk-frame] [role="alert"]').count()) > 0,
+    15000,
+  );
+  const cellText = (await cellA.allInnerTexts()).join(' | ');
+  expect(
+    failureShown && !/ist ein Beispiel|sample-data|Error/u.test(cellText),
+    `a direction with a sample-data import shows no error text in its cell: ${cellText}`,
+  );
+  if (shots) await cellA.first().screenshot({ path: `${shots}-sample-import-cell.png` });
+  for (const key of ['a', 'b', 'c'])
+    agent(
+      ...['describe', '--product', 'tomflix', '--sketch', 'pages-startseite', '--direction', key],
+      ...['--description', 'Startseite mit Filmen', '--cost', 'klein'],
+    );
+  const ready = agent('ready', '--product', 'tomflix', '--sketch', 'pages-startseite');
+  expect(
+    ready.status !== 0 && ready.stderr.includes('ist ein Beispiel'),
+    `ready names the sample-data import to the agent: ${ready.stderr}`,
+  );
+};
+
 const checkIconBoard = async (page) => {
   expect(
     (await page.locator('nav button[data-product="tomflix"][aria-label^="foundations/icons"]').count()) === 0,
@@ -1920,6 +1995,7 @@ try {
   await checkThemeColour(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);
+  await checkSampleImportCell(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });

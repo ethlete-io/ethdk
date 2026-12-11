@@ -286,8 +286,10 @@ const playUserGrid = (kept) => async (page, base) => {
     const cells = row.locator('et-direction-cell');
     await expect(grid.locator('[data-grid-col]'), `${label}: one column per user`).toHaveText(kept.map(userColumn));
     for (const cell of await cells.all()) {
-      if (key === 'c') await expect(cell.getByRole('alert'), `${label}: c shows its error`).toContainText(error);
-      else await expect(cell.getByRole('alert'), `${label}: ${key} renders`).toHaveCount(0);
+      if (key === 'c') {
+        await expect(cell.locator('[data-direction-failed]'), `${label}: c shows that it fails`).toHaveCount(1);
+        await expect(cell, `${label}: c keeps its error for the agent`).not.toContainText(error);
+      } else await expect(cell.getByRole('alert'), `${label}: ${key} renders`).toHaveCount(0);
     }
   }
   for (const [index, host] of kept.map((user) => (user.endsWith('film-card') ? 'article' : 'section')).entries()) {

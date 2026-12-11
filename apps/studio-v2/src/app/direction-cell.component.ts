@@ -61,6 +61,7 @@ import {
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
+import { DirectionSteps } from './progress/direction-steps';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
 import { layoutHintOf } from './layout-hint.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
@@ -228,7 +229,7 @@ const FOUNDATION_EXAMPLE_VARS = [
           }
         </ul>
       }
-      @if (direction().description || direction().cost || layout().length || blank()) {
+      @if (direction().description || direction().cost || layout().length || blank() || failedOverGood()) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
@@ -236,10 +237,23 @@ const FOUNDATION_EXAMPLE_VARS = [
           @if (direction().cost; as cost) {
             <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
           }
-          @if (blank()) {
-            <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-blank>
-              Leer: die Richtung rendert nichts.
+          @if (failedOverGood()) {
+            <p
+              [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+              class="m-0 w-fit"
+              role="status"
+              data-direction-failed
+            >
+              {{ failureNote() }}
             </p>
+          } @else if (blank()) {
+            @if (drawingStep(); as step) {
+              <p class="m-0 w-fit" role="status" data-direction-progress>{{ step }}</p>
+            } @else {
+              <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-blank>
+                Leer: die Richtung rendert nichts.
+              </p>
+            }
           }
           @for (group of layoutGroups(); track group.kind) {
             <p
@@ -296,20 +310,27 @@ const FOUNDATION_EXAMPLE_VARS = [
           >
             @if (!renderable()) {
               <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
-            } @else if (loadError(); as error) {
-              <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
-            } @else if (component.hasValue() || drawing()) {
-              @if (renderError(); as error) {
-                <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" role="alert">{{ error }}</p>
+            } @else {
+              @if (failed() && !renderedRoot()) {
+                <p
+                  [attr.role]="missingImport() ? 'alert' : 'status'"
+                  [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+                  class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted"
+                  data-direction-failed
+                >
+                  {{ failureNote() }}
+                </p>
               }
-              <div
-                #themeScope
-                [attr.data-et-force]="fixedInteraction()"
-                class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))] text-[color:var(--et-surface-color-solid,var(--et-surface-text))]"
-                data-direction-root
-              ></div>
-            } @else if (component.isLoading()) {
-              <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
+              @if (loaded() || drawing()) {
+                <div
+                  #themeScope
+                  [attr.data-et-force]="fixedInteraction()"
+                  class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))] text-[color:var(--et-surface-color-solid,var(--et-surface-text))]"
+                  data-direction-root
+                ></div>
+              } @else if (!failed() && component.isLoading()) {
+                <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted" data-cell-loading>Lädt …</p>
+              }
             }
             @for (point of points(); track $index) {
               <span
@@ -427,6 +448,7 @@ export class DirectionCellComponent {
   private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
   private nonce = inject(CSP_NONCE, { optional: true });
+  private directionSteps = inject(DirectionSteps, { optional: true });
 
   public direction = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
@@ -481,7 +503,7 @@ export class DirectionCellComponent {
   private screen = viewChild<ElementRef<HTMLElement>>('screen');
   private exampleHost = viewChild(FoundationExampleComponent, { read: ElementRef<HTMLElement> });
   private scopeResizes = signal(0);
-  private renderedRoot = signal<HTMLElement | null>(null);
+  protected renderedRoot = signal<HTMLElement | null>(null);
   private containedWidth = signal<number | null>(null);
   protected shownFrameWidth = computed(() => this.frameWidth() ?? this.containedWidth());
   private scopeMutations = signalElementMutations(this.themeScope, {
@@ -494,7 +516,7 @@ export class DirectionCellComponent {
   protected placing = signal(false);
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
-  protected renderError = signal<string | null>(null);
+  private renderError = signal<string | null>(null);
   protected blank = signal(false);
   protected layout = signal<LayoutFact[]>([]);
   protected outlined = signal<LayoutKind | null>(null);
@@ -612,22 +634,46 @@ export class DirectionCellComponent {
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
 
-  protected loadError = computed(() => {
+  protected missingImport = computed(() => {
     const error = this.component.error();
     const missing = this.discarded().map(({ name }) => name);
 
-    if (!error) return null;
-
-    return missing.length && FAILED_IMPORT.test(String(error))
+    return error && missing.length && FAILED_IMPORT.test(String(error))
       ? `Import ${missing.join(', ')} fehlt - der Agent zeichnet neu.`
-      : String(error);
+      : null;
   });
+
+  private loadError = computed(() => {
+    const error = this.component.error();
+
+    return error ? (this.missingImport() ?? String(error)) : null;
+  });
+
+  protected failed = computed(() => !!this.loadError() || !!this.renderError());
+  protected drawingStep = computed(() => this.directionSteps?.stepOf(this.sketchKey(), this.direction().key) ?? null);
+  protected failedOverGood = computed(() => this.failed() && !!this.renderedRoot());
+  protected failureNote = computed(
+    () =>
+      this.missingImport() ??
+      this.drawingStep() ??
+      (this.renderedRoot()
+        ? 'Zeigt den letzten guten Stand, den Fehler bekommt der Designer.'
+        : 'Noch kein guter Stand, den Fehler bekommt der Designer.'),
+  );
 
   protected cropPending = computed(
     () => (this.crop() || !!this.cropTarget()) && !this.cropBox() && !this.loadError() && !this.renderError(),
   );
 
-  private loaded = computed(() => (this.component.hasValue() ? this.component.value() : null));
+  protected loaded = linkedSignal({
+    source: () => ({ entry: this.entry(), value: this.component.hasValue() ? this.component.value() : null }),
+    computation: ({ entry, value }, previous?: { source: { entry: unknown }; value: LoadedDirection | null }) =>
+      value ??
+      (previous?.source.entry === entry &&
+      (this.component.isLoading() || (!!this.component.error() && !this.missingImport()))
+        ? previous.value
+        : null),
+  });
   private foundationExampleKind = computed(() => {
     const part = this.foundationPart();
 
@@ -721,7 +767,7 @@ export class DirectionCellComponent {
 
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
-      const loaded = this.component.hasValue() ? this.component.value() : null;
+      const loaded = this.loaded();
 
       const values = this.switchValues();
       const themeClasses = this.themeClasses();
@@ -779,8 +825,7 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      if (this.cropPending() && this.ownPartMeasured() && this.component.hasValue())
-        untracked(() => this.partHidden.emit());
+      if (this.cropPending() && this.ownPartMeasured() && this.loaded()) untracked(() => this.partHidden.emit());
     });
 
     effect((onCleanup) => {
@@ -833,7 +878,7 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
 
-      if (!scope || !frame || !this.component.hasValue())
+      if (!scope || !frame || !this.loaded())
         return untracked(() => {
           this.layout.set([]);
           this.measuredLayout.set(false);
@@ -936,7 +981,7 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      const loaded = this.component.hasValue() ? this.component.value() : null;
+      const loaded = this.loaded();
 
       if (!loaded) return;
 

@@ -13,6 +13,7 @@ type SketchProgress = {
   red: Set<string>;
   revisions: Map<string, number>;
   directions: Set<string>;
+  described: Map<string, string>;
   mode: SketchJson['mode'];
   isReady: boolean;
   isChecking: boolean;
@@ -65,6 +66,7 @@ export const sketchProgress = (options: {
         red: new Set(),
         revisions: new Map(),
         directions: new Set(),
+        described: new Map(),
         mode: undefined,
         isReady: false,
         isChecking: false,
@@ -90,6 +92,19 @@ export const sketchProgress = (options: {
     progress.revisions.set(direction, (progress.revisions.get(direction) ?? 0) + 1);
 
   const directionsIn = (json: SketchJson) => new Set(Object.keys(json.variantInfo ?? {}));
+
+  const descriptionsIn = (json: SketchJson) =>
+    new Map(
+      Object.entries(json.variantInfo ?? {})
+        .filter(([, info]) => info.description !== undefined)
+        .map(([direction, info]) => [direction, `${info.description}\n${info.cost ?? ''}`]),
+    );
+
+  const forgetDescribedDrawings = (progress: SketchProgress, described: Map<string, string>) => {
+    const finished = [...described].filter(([direction, text]) => progress.described.get(direction) !== text);
+
+    progress.steps = progress.steps.filter((step) => !finished.some(([direction]) => step === `zeichnet ${direction}`));
+  };
 
   const hostsSubSketch = (product: string, id: string, direction: string) =>
     [...parents].some(
@@ -146,6 +161,7 @@ export const sketchProgress = (options: {
 
       progress.rounds = json.rounds?.length ?? 1;
       progress.directions = directionsIn(json);
+      progress.described = descriptionsIn(json);
       progress.mode = json.mode;
       progress.isReady = json.status === 'ready';
       progress.isChecking = json.status === 'checking';
@@ -221,6 +237,7 @@ export const sketchProgress = (options: {
         const json = readJson<StampedSketchJson>(file);
         const rounds = json.rounds?.length ?? 1;
         const directions = directionsIn(json);
+        const described = descriptionsIn(json);
         const known = progress.rounds > 0;
 
         targets.set(key, json.target);
@@ -239,12 +256,19 @@ export const sketchProgress = (options: {
             progress.drawsAfterReady = false;
           }
         } else if (known && rounds > progress.rounds) push(progress, `startet Runde ${rounds}`);
-        else if (known && own)
+        else if (known && own) {
           for (const direction of directions)
             if (!progress.directions.has(direction)) push(progress, `zeichnet ${direction}`, direction);
+        } else if (!known && !own) {
+          for (const direction of [...directions].sort())
+            if (!described.has(direction) && !isUntouchedCopy(product, area, id, direction))
+              push(progress, `zeichnet ${direction}`, direction);
+        }
 
+        if (known && json.status === 'in progress') forgetDescribedDrawings(progress, described);
         progress.rounds = rounds;
         progress.directions = directions;
+        progress.described = described;
         progress.mode = json.mode;
         progress.isReady = json.status === 'ready';
         progress.isChecking = json.status === 'checking';
