@@ -4,10 +4,8 @@ import { DirectionCellComponent, DirectionNote } from './direction-cell.componen
 import { FreeWidthCellComponent } from './free-width-cell.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { GridCellDirective, GridColumn, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
-import { DirectionSummary, NoteSummary, SketchSummary } from './sketch.types';
-
-export const ALONE_COLUMN: GridColumn = { key: 'allein', label: 'allein', width: null };
-export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null };
+import { ALONE_COLUMN, FREE_COLUMN } from './round-columns.mjs';
+import { DirectionSummary, NoteSummary } from './sketch.types';
 
 /** The direction rows of a round across `columns`; a cell of a column with a host renders inside that part. */
 @Component({
@@ -55,7 +53,17 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
       </ng-template>
       <ng-template let-row let-column="column" etGridCell>
         @let direction = directionOf(row.key);
-        @if (column.key === ALONE_KEY) {
+        @if (column.own) {
+          <et-direction-cell
+            [direction]="bare(direction)"
+            [foundationPart]="column.key"
+            [sketchKey]="sketchKey()"
+            [discarded]="discarded()"
+            [picked]="picked() === row.key"
+            data-foundation-own
+            headless
+          />
+        } @else if (column.key === ALONE_KEY) {
           <div class="flex flex-col gap-space-4">
             @for (width of aloneWidthsOf(row.key); track width) {
               <et-direction-cell
@@ -223,66 +231,3 @@ export class DirectionGridComponent {
     return { ...direction, host, description: null, cost: null };
   }
 }
-
-export const widthColumnsOf = (widths: SketchSummary['widths']): GridColumn[] =>
-  widths.map(({ name, width, height }) => ({ key: name, label: `${name} ${width} x ${height}`, width, height }));
-
-const NARROWEST_WIDTH = 320;
-
-export const narrowCheckColumnsOf = (widths: SketchSummary['widths']): GridColumn[] => {
-  const narrowest = [...widths].sort((a, b) => a.width - b.width)[0];
-
-  if (!narrowest || narrowest.width <= NARROWEST_WIDTH) return [];
-
-  return [
-    {
-      key: `w${NARROWEST_WIDTH}`,
-      label: `${NARROWEST_WIDTH} x ${narrowest.height} · schmalste Breite, nur Prüfung`,
-      width: NARROWEST_WIDTH,
-      height: narrowest.height,
-      check: true,
-    },
-  ];
-};
-
-/**
- * One column per container width, users of equal width sharing it; a user without a known width gets its own column,
- * drawn at `pageWidthsOf(user)` when it is a page.
- */
-export const containerColumnsOf = (
-  users: NonNullable<DirectionSummary['users']>,
-  {
-    containers,
-    pageWidthsOf,
-  }: {
-    containers: SketchSummary['containers'];
-    pageWidthsOf: (part: string) => SketchSummary['widths'];
-  },
-): GridColumn[] => {
-  const byWidth = new Map<number, string[]>();
-  const unknown: string[] = [];
-
-  for (const { part } of users) {
-    const widths = containers.flatMap(({ user, width }) => (user === part && width !== null ? [width] : []));
-    if (!widths.length) unknown.push(part);
-    for (const width of new Set(widths)) byWidth.set(width, [...(byWidth.get(width) ?? []), part]);
-  }
-
-  return [
-    ...[...byWidth]
-      .sort(([a], [b]) => a - b)
-      .map(([width, parts]) => ({ key: `${width}px`, label: `${parts.join(', ')} ${width} px`, width })),
-    ...unknown.flatMap((part) => {
-      const widths = pageWidthsOf(part);
-
-      return widths.length
-        ? widthColumnsOf(widths).map((column) => ({
-            ...column,
-            key: `${part} ${column.key}`,
-            label: `${part} ${column.label}`,
-            host: part,
-          }))
-        : [{ key: part, label: `${part} unbekannt`, width: null, host: part }];
-    }),
-  ];
-};

@@ -14,7 +14,7 @@ export type GridRow = { key: string; label: string };
 
 /**
  * A column of the grid; `width` and `height` size its cells, null leaves a cell as large as its content. `host` names
- * the part a cell renders inside.
+ * the part a cell renders inside; `own` marks the column of a foundation's own board.
  */
 export type GridColumn = {
   key: string;
@@ -23,6 +23,7 @@ export type GridColumn = {
   height?: number | null;
   host?: string | null;
   check?: boolean;
+  own?: boolean;
 };
 
 export type GridCellContext = { $implicit: GridRow; column: GridColumn };

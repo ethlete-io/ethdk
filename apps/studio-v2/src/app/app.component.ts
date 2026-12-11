@@ -35,14 +35,8 @@ import { AssetBoardComponent } from './asset-board.component';
 import { FoundationExampleComponent, foundationExampleKindsOf } from './foundation-example.component';
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
-import {
-  ALONE_COLUMN,
-  containerColumnsOf,
-  DirectionGridComponent,
-  FREE_COLUMN,
-  narrowCheckColumnsOf,
-  widthColumnsOf,
-} from './direction-grid.component';
+import { DirectionGridComponent } from './direction-grid.component';
+import { FREE_COLUMN, narrowCheckColumnsOf, userRoundColumnsOf, widthColumnsOf } from './round-columns.mjs';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteOutcome } from './notes/note-outcome';
 import { NoteBoxComponent } from './notes/note-box.component';
@@ -1573,14 +1567,11 @@ export class AppComponent {
     if (users)
       return {
         directions: directions.filter((direction) => direction.users?.length),
-        columns: [
-          ...containerColumnsOf(users, {
-            containers: sketch.containers,
-            pageWidthsOf: (user) =>
-              this.parts().find((entry) => entry.product === sketch.product && entry.part === user)?.widths ?? [],
-          }),
-          ...(sketch.mode === 'work-out' ? [ALONE_COLUMN] : []),
-        ],
+        columns: userRoundColumnsOf(
+          sketch,
+          users,
+          (user) => this.parts().find((entry) => entry.product === sketch.product && entry.part === user)?.widths ?? [],
+        ),
         free: null,
       };
 

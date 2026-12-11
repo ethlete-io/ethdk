@@ -2,7 +2,7 @@ import { Component, computed, input, output, signal, ViewEncapsulation } from '@
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { interactionFoldOf, MATRIX_ROW_LIMIT } from './case-matrix.mjs';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
-import { widthColumnsOf } from './direction-grid.component';
+import { widthColumnsOf } from './round-columns.mjs';
 import { PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
 import { RebuildPairsComponent } from './rebuild-pairs.component';
 import { GridColumn } from './round-grid.component';
