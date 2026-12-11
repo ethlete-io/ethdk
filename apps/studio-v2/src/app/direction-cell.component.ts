@@ -1123,6 +1123,7 @@ export class DirectionCellComponent {
       try {
         ref.changeDetectorRef.detectChanges();
       } catch (error) {
+        this.renderer.removeChild(scope, ref.location.nativeElement);
         ref.destroy();
         throw error;
       }
