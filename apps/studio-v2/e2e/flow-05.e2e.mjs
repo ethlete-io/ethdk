@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,12 +15,17 @@ const oneWidthCase = 'a product with one width keeps the flat row';
 const freeCase = 'frei slider marks the measured tick and the frame follows it';
 const reviewCase = 'ready page shows every width in full with the line; merge leaves no sketch';
 const combinedCase = 'a combined round names why Noch eine Runde is disabled until a note is saved';
+const clipCase = 'a clip only at 320 px stays out of the round and ready still reports it';
 const scrollCase = 'opening a sketch and starting a round scroll to the active round';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase, scrollCase].includes(values.case))
+if (
+  values.case &&
+  ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase, scrollCase, clipCase].includes(values.case)
+)
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
 const widths = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 const note = 'Am Telefon die Suche nach oben.';
 
 const startPage = (product, key) => `import { Component } from '@angular/core';
@@ -41,7 +48,17 @@ const flexAt800 = (product, key) => `import { Component } from '@angular/core';
 export default class StartPage {}
 `;
 
-const seedPage = (designRoot, product, workedOut, ready, combined) => {
+const narrowClip = (product, key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-pages-start-${key}',
+  template: '<main class="start"><div class="list"><span>Saitenwechsel</span><span class="price">ab 20 Euro</span></div></main>',
+  styles: ':host { display: block; font: 14px sans-serif; } .start { width: 100%; overflow: hidden; } .list { display: grid; grid-template-columns: minmax(290px, 1fr) auto; } .price { white-space: nowrap; }',
+})
+export default class StartPage {}
+`;
+
+const seedPage = (designRoot, product, workedOut, ready, combined, clip) => {
   const sketch = 'pages-start';
   const dir = sketchDirOf(designRoot, product, sketch);
   mkdirSync(dir, { recursive: true });
@@ -70,14 +87,14 @@ const seedPage = (designRoot, product, workedOut, ready, combined) => {
     mkdirSync(join(dir, key), { recursive: true });
     writeFileSync(
       join(dir, key, 'direction.component.ts'),
-      (workedOut && key === 'b' ? flexAt800 : startPage)(product, key),
+      (clip && key === 'b' ? narrowClip : workedOut && key === 'b' ? flexAt800 : startPage)(product, key),
     );
   }
 };
 
-const seed = (project, product, presets, workedOut, ready, combined) => {
+const seed = (project, product, presets, workedOut, ready, combined, clip) => {
   const designRoot = designRootOf(project);
-  seedPage(designRoot, product, workedOut, ready, combined);
+  seedPage(designRoot, product, workedOut, ready, combined, clip);
   writeFileSync(
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
@@ -102,10 +119,9 @@ const openPage = async (page, base) => {
 const playGrid = async (page, base, designRoot) => {
   await openPage(page, base);
   const grid = page.locator('[data-round="r1"] [data-round-grid]');
-  await expect(grid.locator('[data-grid-col]'), 'one header row with both widths and the 320 check column').toHaveText([
+  await expect(grid.locator('[data-grid-col]'), 'one header row with the product widths only').toHaveText([
     'phone 390 x 844',
     'desktop 1440 x 900',
-    /^320 x 844/,
   ]);
   const rows = grid.locator('[data-grid-row]');
   await expect(rows, 'one row per direction').toHaveCount(3);
@@ -170,10 +186,9 @@ const playFree = async (page, base, designRoot) => {
   page.on('request', (request) => request.url().includes('/api/layout-ticks') && tickRequests.push(request.url()));
   await openPage(page, base);
   const grid = page.locator('[data-round="r1"] [data-round-grid]');
-  await expect(grid.locator('[data-grid-col]'), 'both widths, the 320 check column and the frei column').toHaveText([
+  await expect(grid.locator('[data-grid-col]'), 'both widths and the frei column').toHaveText([
     'phone 390 x 844',
     'desktop 1440 x 900',
-    /^320 x 844/,
     'frei',
   ]);
   await expect(grid.locator('[data-free-width]'), 'only the worked direction b gets a frei cell').toHaveCount(1);
@@ -207,14 +222,49 @@ const playFree = async (page, base, designRoot) => {
   await expect(frame.locator('main'), 'below the tick the frame shows the other layout').toHaveCSS('display', 'block');
 };
 
+const playClip = async (page, base) => {
+  await openPage(page, base);
+  const grid = page.locator('[data-round="r1"] [data-round-grid]');
+  await expect(grid.locator('[data-grid-col]'), 'the round shows the product widths only').toHaveText([
+    'phone 390 x 844',
+    'desktop 1440 x 900',
+    'frei',
+  ]);
+  await expect(page.getByText('schmalste Breite'), 'no 320 check label anywhere').toHaveCount(0);
+  const agent = (...args) =>
+    promisify(execFile)(
+      process.execPath,
+      [
+        agentScript,
+        ...args,
+        '--project',
+        process.env['STUDIO_V2_PROJECT'],
+        '--product',
+        'tomflix',
+        '--sketch',
+        'pages-start',
+      ],
+      { encoding: 'utf8' },
+    ).catch((error) => error);
+  const described = await agent('describe', '--direction', 'b', '--description', 'Eine Zeile', '--cost', 'Gering');
+  assert.equal(described.code ?? 0, 0, described.stderr);
+  await expect
+    .poll(async () => (await agent('ready')).stderr, {
+      message: 'ready reports the clip at 320 px to the agent',
+      timeout: 60000,
+    })
+    .toContain('abgeschnitten');
+};
+
 const playReview = async (page, base, designRoot) => {
   await page.goto(base);
   await page.locator('nav button[aria-label="pages/start"]').click();
   const review = page.locator('[data-page-review]');
-  await expect(
-    review.locator('[data-grid-col]'),
-    'every product width, the 320 check column and the frei column',
-  ).toHaveText(['phone 390 x 844', 'desktop 1440 x 900', /^320 x 844/, 'frei']);
+  await expect(review.locator('[data-grid-col]'), 'every product width and the frei column').toHaveText([
+    'phone 390 x 844',
+    'desktop 1440 x 900',
+    'frei',
+  ]);
   await expect(review.locator('[data-grid-row]'), 'only the worked direction').toHaveCount(1);
   const free = review.locator('[data-grid-row="b"] [data-free-width]');
   await expect(free, 'the worked direction has a frei cell').toHaveCount(1);
@@ -316,6 +366,9 @@ const playScroll = async (page, base) => {
 };
 
 const runs = [
+  ...(!values.case || values.case === clipCase
+    ? [{ name: clipCase, product: 'tomflix', presets: widths, play: playClip, workedOut: true, clip: true }]
+    : []),
   ...(!values.case || values.case === scrollCase
     ? [{ name: scrollCase, product: 'tomflix', presets: widths, play: playScroll, combined: true }]
     : []),
@@ -344,7 +397,7 @@ try {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow05-'));
     let server;
     try {
-      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready, run.combined);
+      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready, run.combined, run.clip);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),

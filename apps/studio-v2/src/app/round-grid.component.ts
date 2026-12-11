@@ -14,7 +14,8 @@ export type GridRow = { key: string; label: string };
 
 /**
  * A column of the grid; `width` and `height` size its cells, null leaves a cell as large as its content. `host` names
- * the part a cell renders inside; `own` marks the column of a foundation's own board.
+ * the part a cell renders inside; `own` marks the column of a foundation's own board. A `check` column has no header
+ * and its cells are drawn out of sight, only measured.
  */
 export type GridColumn = {
   key: string;
@@ -52,7 +53,7 @@ export class GridCellDirective {
   template: `
     <div [style.grid-template-columns]="template()" class="grid items-start gap-space-2" data-round-grid>
       <span></span>
-      @for (column of columns(); track column.key) {
+      @for (column of shown(); track column.key) {
         <span [attr.data-grid-col]="column.key" class="px-space-3 font-ui-medium text-ui-xs text-et-surface-text">{{
           column.label
         }}</span>
@@ -77,5 +78,7 @@ export class RoundGridComponent {
   protected rowHead = contentChild(GridRowHeadDirective);
   protected cell = contentChild(GridCellDirective);
 
-  protected template = computed(() => `max-content repeat(${Math.max(1, this.columns().length)}, max-content)`);
+  protected shown = computed(() => this.columns().filter(({ check }) => !check));
+
+  protected template = computed(() => `max-content repeat(${Math.max(1, this.shown().length)}, max-content)`);
 }
