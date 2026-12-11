@@ -308,7 +308,7 @@ export const switches = { variant: ['filled', 'tonal'] } as const;
   selector: 'et-variant-${product}-parent-a',
   imports: [${name}],
   template: '<p class="${LOOK}">Eltern ${product}</p><${selector} [variant]="variant()" />',
-  styles: \`.${LOOK} { padding: 12px; } :host { display: block; width: 1800px; }\`,
+  styles: \`.${LOOK} { padding: 12px; } :host { display: block; } @media (min-width: 900px) { :host { width: 1800px; } }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
