@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
+import { installedSdkComponentOf, sdkFoundationsOf } from './sdk-override.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
@@ -12,7 +13,9 @@ const MODULE_PREFIX = '\0studio-sdk:';
 const MODULE_QUERY = '?lang.ts';
 const COMPONENTS_LAYER = 'components';
 
-export type SdkComponentPart = PartSummary & { sdk: { className: string; selector: string; users: string[] } };
+export type SdkComponentPart = PartSummary & {
+  sdk: { className: string; selector: string; users: string[]; foundations: string[] };
+};
 
 /** The path the client imports an inherited SDK component's view from; no file lies there. */
 export const sdkComponentEntryOf = (designRoot: string, product: string, name: string) =>
@@ -119,7 +122,15 @@ export const withSdkComponents = (
       parent: null,
       widths: [],
       inherited: true,
-      sdk: { className, selector, users: [...users].sort() },
+      sdk: {
+        className,
+        selector,
+        users: [...users].sort(),
+        foundations: sdkFoundationsOf(
+          installedSdkComponentOf(join(options.designRoot, '..', '..'), className)?.styles ?? '',
+          name,
+        ),
+      },
     }));
 
   return [...parts, ...inherited];

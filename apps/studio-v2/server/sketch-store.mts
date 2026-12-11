@@ -79,6 +79,7 @@ import {
 import { reportLateWrites } from './late-writes.mts';
 import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
 import { sdkComponentIdOf, sdkComponentModuleOf, withSdkComponents } from './sdk-components.mts';
+import { overrideHandler } from './sdk-override.mts';
 import { isFolderName, sendJson } from './http.mts';
 
 type IconOverride = { name: string; svg: string };
@@ -1053,6 +1054,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     });
 
     server.middlewares.use('/api/layout-ticks', layoutTicksHandler(rootOf));
+    server.middlewares.use('/api/override', overrideHandler(rootOf, write, announce));
 
     action('/api/note', ({ product, sketch, text, round, direction, point, width }) => {
       const on: NoteOn | null = round

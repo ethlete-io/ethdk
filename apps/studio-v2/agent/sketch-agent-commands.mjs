@@ -13,6 +13,7 @@ import { buildsOnSdk, hasSdkComponents, lookupOutputOf, lookupPart } from './par
 import {
   dropRestyles,
   editPart,
+  overrideCommand,
   rebuildPart,
   sdkChange,
   shareStyle,
@@ -47,6 +48,7 @@ import {
 } from './commands/work.mjs';
 
 /** @import { AddressedOptions, CopyOptions, CreateOptions, DescribeOptions, EditOptions, ReadyOptions, SdkChangeOptions, SortOptions } from './commands/shared.mjs' */
+/** @import { OverrideOptions } from './commands/change.mjs' */
 
 const HEADLESS_WAIT_NOTE = 'Headless run (claude -p): checking once, not blocking. Use wait --once here.';
 
@@ -82,6 +84,7 @@ The project defaults to the current directory. A product is a folder under
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
+  override --product <p> --component <name> --reason "<note text>"   (only from the user's open note on components/<name>)
   use-element --product <p> --element elements/<name>   (one change of every merged part that copies the element)
   drop-restyles --product <p>   (one change that removes every unused control restyle)
   share-style --product <p> [--selector '[et-button].x']   (one change that moves a control restyle of several parts into one element)
@@ -189,6 +192,7 @@ const commandOptions = {
   font: ['product', 'family', 'weights', 'styles'],
   'live-site': ['product', 'url', 'block', 'part', 'open'],
   'sdk-change': ['product', 'part', 'component'],
+  override: ['product', 'component', 'reason'],
   'use-element': ['product', 'element'],
   'drop-restyles': ['product'],
   'surface-names': ['product'],
@@ -257,6 +261,7 @@ async function main(argv) {
     command === 'edit' ||
     command === 'font' ||
     command === 'sdk-change' ||
+    command === 'override' ||
     command === 'use-element' ||
     command === 'drop-restyles' ||
     command === 'surface-names' ||
@@ -381,6 +386,9 @@ async function main(argv) {
       break;
     case 'sdk-change':
       await sdkChange(/** @type {SdkChangeOptions} */ (options));
+      break;
+    case 'override':
+      overrideCommand(/** @type {OverrideOptions} */ (options));
       break;
     case 'edit':
       await editPart(/** @type {EditOptions} */ (options));

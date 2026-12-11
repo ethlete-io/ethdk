@@ -447,6 +447,11 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
                   `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
                   `(each starts as the merged ${json.change.part}) and run describe for each. `) +
           (containerText ? `${containerText} ` : '') +
+          (json.change.override
+            ? `It overrides the SDK's ${json.change.override.className} (@ethlete/components ` +
+              `${json.change.override.sdkVersion}) for the user's reason ${JSON.stringify(json.change.override.reason)}: ` +
+              'a holds it as the Sdk piece with the installed template and styles; change only that piece. '
+            : '') +
           `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
           `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
           'shows the merged part before and the direction after side by side, and on ready lists only the ' +

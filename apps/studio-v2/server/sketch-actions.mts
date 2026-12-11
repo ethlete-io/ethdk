@@ -63,6 +63,7 @@ export type SketchJson = {
     containers?: { user: string; width: number | null }[];
     /** A change of several merged parts at once: each part's after is the direction folder named beside it. */
     parts?: ChangedPart[];
+    override?: { className: string; reason: string; sdkVersion: string };
   };
   scope?: SketchScope;
   /** The two inputs a scoped work-out lays its cases out on; `@theme` names the theme axis. */

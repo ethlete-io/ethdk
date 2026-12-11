@@ -58,6 +58,7 @@ import {
   sdkUsageTagOf,
 } from '../part-lookup.mjs';
 import { rebuildVerdictsOf } from '../../server/cell-picture.mts';
+import { overrideSdkComponent } from '../../server/sdk-override.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { containerWidthsOf } from '../../server/container-widths.mts';
 import { timeStep } from '../../server/step-times.mts';
@@ -274,6 +275,26 @@ export async function sdkChange({ designRoot, project, product, part, component 
           `${found.className}): its template and its own :host styles; the default export only shows it. `
         : '') +
       `Then ${describeThenOf(SDK_PRODUCT, sketch, readyCommandOf(SDK_PRODUCT, sketch))}.`,
+  );
+}
+
+/** @typedef {{ designRoot: string; product: string; component?: string; reason?: string }} OverrideOptions */
+
+/**
+ * The agent's override of an inherited SDK component: allowed only from the user's open note on it, its text the reason.
+ * @param {OverrideOptions} options
+ */
+export function overrideCommand({ designRoot, product, component = '', reason = '' }) {
+  const part = `components/${component}`;
+  if (!reason.trim())
+    throw new Error(
+      `override needs --reason: the text of the user's open note on ${part}. The user starts an override in Studio.`,
+    );
+  const result = overrideSdkComponent({ designRoot, product, part, reason, by: 'agent', write: writeFileMaking });
+  if (!result.ok) throw new Error(`override refused: ${result.reason}`);
+  console.log(
+    `Created override ${product}/${result.sketch} of ${part}: direction a extends the installed SDK class with its ` +
+      `template and styles. Change it there for the user's note ${JSON.stringify(reason.trim())}. The user merges it in Studio.`,
   );
 }
 

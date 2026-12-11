@@ -1,0 +1,315 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
+import { isFolderName, sendJson } from './http.mts';
+import { mergedPartsOf } from './merged-parts.mts';
+import { baseOfProduct } from './sdk-base.mts';
+import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
+import {
+  type ActionResult,
+  directionSelectorOf,
+  notesDirOf,
+  openPartNotesOf,
+  type OwnWrite,
+  sketchDirOf,
+} from './sketch-actions.mts';
+
+const SDK_MODULE = '@ethlete/components';
+
+const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+const COMPONENTS_LAYER = 'components';
+
+export type SdkOverride = { className: string; reason: string; sdkVersion: string };
+
+type InstalledSdk = { file: string; text: string; version: string };
+
+const installedCache = new Map<string, { mtime: number; sdk: InstalledSdk }>();
+
+const installedSdkOf = (projectRoot: string): InstalledSdk | null => {
+  let manifest: string;
+  try {
+    manifest = createRequire(join(projectRoot, 'package.json')).resolve(`${SDK_MODULE}/package.json`);
+  } catch {
+    return null;
+  }
+  const file = join(dirname(manifest), 'fesm2022', 'ethlete-components.mjs');
+  if (!existsSync(file)) return null;
+
+  const mtime = statSync(file).mtimeMs;
+  const cached = installedCache.get(file);
+  if (cached?.mtime === mtime) return cached.sdk;
+
+  const version = (JSON.parse(readFileSync(manifest, 'utf8')) as { version?: string }).version ?? '';
+  const sdk = { file, text: readFileSync(file, 'utf8'), version };
+  installedCache.set(file, { mtime, sdk });
+
+  return sdk;
+};
+
+const METADATA = 'ɵɵngDeclareClassMetadata(';
+
+const metadataBlockOf = (bundle: string, className: string) => {
+  for (let start = bundle.indexOf(METADATA); start >= 0;) {
+    const next = bundle.indexOf(METADATA, start + METADATA.length);
+    const block = bundle.slice(start, next < 0 ? bundle.length : next);
+    if (/\btype:\s*(\w+)/u.exec(block)?.[1] === className && block.includes('decorators')) return block;
+    start = next;
+  }
+
+  return null;
+};
+
+const STRING_LIST = /\bstyles:\s*\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?)*)\s*\]/u;
+
+const importedNamesOf = (bundle: string) => {
+  const modules = new Map<string, { name: string; from: string }>();
+  for (const [, clause = '', from = ''] of bundle.matchAll(/^import\s*\{([^}]*)\}\s*from\s*"([^"]+)";/gmu))
+    for (const entry of clause.split(',')) {
+      const [name = '', local = name] = entry.trim().split(/\s+as\s+/u);
+      if (name) modules.set(local, { name, from });
+    }
+
+  return modules;
+};
+
+const exportedNamesOf = (bundle: string) => {
+  const exported = new Map<string, string>();
+  const list = /^export\s*\{([^}]*)\};?\s*$/mu.exec(bundle)?.[1] ?? '';
+  for (const entry of list.split(',')) {
+    const [local = '', name = local] = entry.trim().split(/\s+as\s+/u);
+    if (local) exported.set(local, name);
+  }
+
+  return exported;
+};
+
+/**
+ * The installed SDK's template, imports and styles of `className`, as its compiled class metadata holds them; null when
+ * the class has no inline template or imports a class the package does not export.
+ */
+export const installedSdkComponentOf = (projectRoot: string, className: string) => {
+  const sdk = installedSdkOf(projectRoot);
+  const block = sdk && metadataBlockOf(sdk.text, className);
+  if (!sdk || !block) return null;
+
+  const template = /\btemplate:\s*`((?:[^`\\]|\\.)*)`/u.exec(block)?.[1];
+  if (template === undefined) return null;
+
+  const imported = importedNamesOf(sdk.text);
+  const exported = exportedNamesOf(sdk.text);
+  const byModule = new Map<string, string[]>();
+  const names: string[] = [];
+
+  for (const local of (/\bimports:\s*\[([^\]]*)\]/u.exec(block)?.[1] ?? '').split(',').map((entry) => entry.trim())) {
+    if (!local) continue;
+
+    const from = imported.get(local);
+    const name = from?.name ?? exported.get(local);
+    if (!name) return null;
+
+    const module = from?.from ?? SDK_MODULE;
+    byModule.set(module, [...(byModule.get(module) ?? []), name]);
+    names.push(name);
+  }
+
+  const styles = STRING_LIST.exec(block)?.[1];
+
+  return {
+    template,
+    names,
+    importLines: [...byModule].map(([from, list]) => `import { ${list.join(', ')} } from '${from}';`),
+    styles: styles ? (JSON.parse(`[${styles}]`) as string[]).join('\n') : '',
+    version: sdk.version,
+  };
+};
+
+/** The foundations an SDK component's styles read: theme colour tokens from colors, its own properties from tokens. */
+export const sdkFoundationsOf = (styles: string, name: string) => {
+  const read = new Set([...styles.matchAll(/var\((--et-[\w-]+)/gu)].map(([, token = '']) => token));
+  const reads = (prefixes: string[]) => [...read].some((token) => prefixes.some((prefix) => token.startsWith(prefix)));
+
+  return [
+    ...(reads(['--et-theme-', '--et-surface-', '--et-tone-']) ? ['foundations/colors'] : []),
+    ...(reads([`--et-${name}-`]) ? ['foundations/tokens'] : []),
+  ];
+};
+
+/** The inherited SDK component `components/<name>` of the product: one a merged non-theme part uses, null otherwise. */
+export const inheritedSdkComponentOf = (designRoot: string, product: string, part: string) => {
+  const [layer, name, ...rest] = part.split('/');
+  if (layer !== COMPONENTS_LAYER || !name || rest.length || baseOfProduct(designRoot, product) !== 'sdk') return null;
+  if (mergedPartsOf(designRoot, product).some((merged) => merged.part === part)) return null;
+
+  const found = [...sdkUseOf(designRoot, product)].find(
+    ([, use]) => use.kind === 'component' && use.name === name && use.users.length,
+  );
+
+  return found ? { className: found[0], ...found[1] } : null;
+};
+
+const pieceNameOf = (name: string) =>
+  `Sdk${name
+    .split('-')
+    .map((word) => (word[0] ?? '').toUpperCase() + word.slice(1))
+    .join('')}`;
+
+const templateLiteralOf = (text: string) => text.replace(/[`\\]/gu, '\\$&').replace(/\$\{/gu, '\\${');
+
+const overrideSourceOf = (options: {
+  designRoot: string;
+  product: string;
+  sketch: string;
+  name: string;
+  className: string;
+  selector: string;
+  users: string[];
+}) => {
+  const projectRoot = join(options.designRoot, '..', '..');
+  const copied = installedSdkComponentOf(projectRoot, options.className);
+  const piece = pieceNameOf(options.name);
+  const user = options.users[0] ?? '';
+  const file = mergedPartsOf(options.designRoot, options.product).find(({ part }) => part === user)?.file;
+  const markup = (file && sdkUsageMarkupOf(readFileSync(file, 'utf8'), options.name)) ?? `<et-${options.name} />`;
+  const userClasses = partSdkUsesOf(options.designRoot, options.product).uses.get(user)?.classes ?? [];
+  const sdkNames = new Set([options.className, ...userClasses]);
+  const otherLines: string[] = [];
+
+  for (const line of copied?.importLines ?? []) {
+    const names = /\{([^}]*)\}/u.exec(line)?.[1]?.split(',') ?? [];
+    if (line.endsWith(`'${SDK_MODULE}';`)) for (const name of names) sdkNames.add(name.trim());
+    else otherLines.push(line);
+  }
+
+  const shown = [piece, ...userClasses.filter((name) => name !== options.className)];
+
+  return [
+    "import { Component, ViewEncapsulation } from '@angular/core';",
+    ...otherLines,
+    `import { ${[...sdkNames].sort().join(', ')} } from '${SDK_MODULE}';`,
+    '',
+    '@Component({',
+    `  selector: '${options.selector}',`,
+    `  template: \`${copied?.template ?? '<ng-content />'}\`,`,
+    `  imports: [${copied?.names.join(', ') ?? ''}],`,
+    ...(copied?.styles ? [`  styles: \`${templateLiteralOf(copied.styles)}\`,`] : []),
+    '  encapsulation: ViewEncapsulation.None,',
+    '})',
+    `export class ${piece} extends ${options.className} {}`,
+    '',
+    '@Component({',
+    `  selector: '${directionSelectorOf(options.product, options.sketch, 'a')}',`,
+    `  template: \`${markup}\`,`,
+    `  imports: [${shown.join(', ')}],`,
+    '  styles: `:host { display: block; }`,',
+    '})',
+    'export default class DirectionComponent {}',
+    '',
+  ].join('\n');
+};
+
+/**
+ * Starts the override of an inherited SDK component: a change sketch `components-<name>` whose direction a extends the
+ * SDK class with its installed template. The user starts it in Studio with a reason; the agent only from the user's
+ * open note on that component, whose text is the reason.
+ */
+export const overrideSdkComponent = (options: {
+  designRoot: string;
+  product: string;
+  part: string;
+  reason: string;
+  by: 'user' | 'agent';
+  write: OwnWrite;
+}): ActionResult & { sketch?: string } => {
+  const reason = options.reason.trim();
+  if (!reason) return { ok: false, reason: 'Der Grund fehlt.' };
+
+  const found = inheritedSdkComponentOf(options.designRoot, options.product, options.part);
+  if (!found) return { ok: false, reason: `${options.part} ist keine geerbte SDK-Komponente.` };
+
+  const note =
+    options.by === 'agent'
+      ? openPartNotesOf(options.designRoot, options.product, options.part).find(({ note }) => note.text === reason)
+      : undefined;
+  if (options.by === 'agent' && !note)
+    return { ok: false, reason: `Ohne offene Notiz des Nutzers zu ${options.part} mit diesem Text kein Override.` };
+
+  const sketch = options.part.replace('/', '-');
+  const sketchDir = sketchDirOf(options.designRoot, options.product, sketch);
+  if (existsSync(sketchDir)) return { ok: false, reason: `Erst den offenen Sketch ${sketch} abschließen.` };
+
+  const projectRoot = join(options.designRoot, '..', '..');
+  const at = new Date().toISOString();
+
+  options.write(join(sketchDir, 'a', 'direction.component.ts'), overrideSourceOf({ ...options, sketch, ...found }));
+  options.write(
+    join(sketchDir, 'sketch.json'),
+    jsonText({
+      target: options.part,
+      status: 'in progress',
+      createdAt: at,
+      rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+      variantInfo: { a: { round: 'r1', note: '' } },
+      change: {
+        part: options.part,
+        notes: note ? [note.id] : [],
+        override: {
+          className: found.className,
+          reason,
+          sdkVersion: installedSdkOf(projectRoot)?.version ?? '',
+        } satisfies SdkOverride,
+      },
+    }),
+  );
+  if (note)
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${note.id}.json`),
+      jsonText({ ...note.note, addressed: { by: 'agent', reason: 'override', addressedAt: at } }),
+    );
+
+  return { ok: true, sketch };
+};
+
+const bodyOf = (req: IncomingMessage) =>
+  new Promise<Record<string, unknown>>((resolve, reject) => {
+    let text = '';
+    req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(text || '{}') as Record<string, unknown>);
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on('error', reject);
+  });
+
+/** `POST /api/override {product, part, reason}`: the user starts an override in Studio. */
+export const overrideHandler =
+  (designRootOf: (product: string) => string, write: OwnWrite, changed: () => void) =>
+  (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
+    if (req.method !== 'POST') return next();
+
+    bodyOf(req).then(
+      ({ product, part, reason }) => {
+        if (typeof product !== 'string' || typeof part !== 'string' || !isFolderName(product))
+          return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+        if (!part.split('/').every(isFolderName))
+          return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
+
+        const result = overrideSdkComponent({
+          designRoot: designRootOf(product),
+          product,
+          part,
+          reason: typeof reason === 'string' ? reason : '',
+          by: 'user',
+          write,
+        });
+
+        if (result.ok) changed();
+        sendJson(res, result.ok ? 200 : 409, result);
+      },
+      () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
+    );
+  };
