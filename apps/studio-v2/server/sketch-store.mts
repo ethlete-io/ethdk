@@ -99,6 +99,7 @@ import { rebuildUsersOf } from './sketch-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
+import { baseOfProduct } from './sdk-base.mts';
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 import { cssOf } from './source-css.mts';
 import { typeScaleOf, type TypeScale } from '../src/app/foundation-example.mts';
@@ -178,6 +179,7 @@ export type PartSummary = {
   ownScale?: Record<string, string>;
   spacingFactors?: number[];
   surfaceLevelMinDeltaE?: unknown;
+  base?: 'sdk' | null;
   typeScale?: TypeScale;
   notes: NoteSummary[];
   changedAt: string | null;
@@ -277,6 +279,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
                   ...foundationScaleOf(entry),
                   placedColorPairs: (colorPairs ??= placedColorPairsOf(designRoot, product)),
                   surfaceLevelMinDeltaE: configuredSurfaceLevelMinDeltaEOf(designRoot, product),
+                  base: product === SDK_PRODUCT ? 'sdk' : baseOfProduct(designRoot, product),
                 }
               : {}),
           },

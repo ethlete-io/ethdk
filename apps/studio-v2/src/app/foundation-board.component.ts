@@ -167,10 +167,12 @@ export class FoundationBoardComponent {
     return themes ? colourBoardOf(themes as ContrastThemes) : null;
   });
 
+  private onSdk = computed(() => this.part().base !== null);
+
   protected contrast = computed(() => {
     const themes = this.themes.hasValue() ? this.themes.value() : null;
 
-    return themes
+    return themes && this.onSdk()
       ? contrastFindingsOf(themes as ContrastThemes, { placed: this.part().placedColorPairs ?? [] }).map((finding) => ({
           ...finding,
           line: contrastLineOf(finding),
@@ -181,7 +183,7 @@ export class FoundationBoardComponent {
   private surfaceLevels = computed(() => {
     const themes = this.themes.hasValue() ? this.themes.value() : null;
 
-    return (themes as { surfaceThemes?: BoardSurfaceLevel[] } | null)?.surfaceThemes ?? [];
+    return this.onSdk() ? ((themes as { surfaceThemes?: BoardSurfaceLevel[] } | null)?.surfaceThemes ?? []) : [];
   });
 
   private minDeltaE = computed(() => surfaceLevelMinDeltaEOf(this.part().surfaceLevelMinDeltaE));

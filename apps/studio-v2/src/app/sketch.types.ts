@@ -110,6 +110,7 @@ export type PartSummary = {
   ownScale?: Record<string, string>;
   placedColorPairs?: PlacedColorPair[];
   surfaceLevelMinDeltaE?: unknown;
+  base?: 'sdk' | null;
   spacingFactors?: number[];
   typeScale?: TypeScale;
   notes: NoteSummary[];

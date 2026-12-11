@@ -110,6 +110,27 @@ describe('checkDesign on a Studio v2 product', () => {
   const themeFile = (target: string) =>
     join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
 
+  it('reports no SDK theme rule for a product without a base, and all three with the SDK base', async () => {
+    const target = saitenatelier();
+    const config = join(target, '.ethlete', 'design', 'config.json');
+    const file = themeFile(target);
+
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'"));
+
+    const withBase = await run(target, ['--product', 'saitenatelier']);
+    const kinds = (lines: string[]) => [...new Set(lines.map((line) => line.split(' ')[0]))].sort();
+
+    expect(kinds(withBase.lines)).toEqual(expect.arrayContaining(['CONTRAST', 'SURFACE-LEVELS', 'SURFACE-NAMES']));
+
+    writeFileSync(config, '{ "products": { "saitenatelier": {} } }\n');
+
+    const withoutBase = await run(target, ['--product', 'saitenatelier']);
+
+    expect(withoutBase.code).toBe(0);
+    expect(kinds(withoutBase.lines)).not.toEqual(expect.arrayContaining(['SURFACE-LEVELS']));
+    expect(withoutBase.lines.filter((line) => /^(CONTRAST|SURFACE-)/u.test(line))).toEqual([]);
+  });
+
   it('reports no contrast finding for saitenatelier, whose text and tones all reach their threshold', async () => {
     const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
 

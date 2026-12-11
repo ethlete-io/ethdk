@@ -26,6 +26,7 @@ import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
 import { callTopLevelAwaitsOf } from './system/rules/top-level-await';
 import { isStudioV2Product, productDirOf } from './system/product';
+import { baseOf, isSdkRule } from './system/sdk-base';
 import { surfaceLevelMinDeltaEOf } from './system/surface-levels';
 import { contrastProblemsOf, surfaceLevelProblemsOf, surfaceNameProblemsOf } from './system/v2-theme-levels';
 import { partKeyOf, resolveProduct } from './system/resolve-product';
@@ -600,14 +601,15 @@ const checkV2Theme = async (options: { target: string; product: string }) => {
   const { target, product } = options;
   const productDir = productDirOf({ target, product });
   const lineOf = (problem: Problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
+  const entry = readConfig(target)?.products?.[product];
+  const onSdk = product === 'sdk' || baseOf(entry) === 'sdk';
   const lines = [
     ...surfaceNameProblemsOf(productDir),
-    ...surfaceLevelProblemsOf(
-      productDir,
-      surfaceLevelMinDeltaEOf(readConfig(target)?.products?.[product]?.surfaceLevelMinDeltaE),
-    ),
+    ...surfaceLevelProblemsOf(productDir, surfaceLevelMinDeltaEOf(entry?.surfaceLevelMinDeltaE)),
     ...(await contrastProblemsOf(productDir)),
-  ].map(lineOf);
+  ]
+    .filter((problem) => onSdk || !isSdkRule(problem.rule))
+    .map(lineOf);
   const hints = deadPageLinkProblemsOf(productDir).map(lineOf);
 
   for (const line of [...lines, ...hints]) console.log(line);
@@ -616,7 +618,9 @@ const checkV2Theme = async (options: { target: string; product: string }) => {
 
   console.log(
     lines.length === 0 && hints.length === 0
-      ? `${product}: its surface themes follow the SDK names, their levels stand apart, its contrast holds and every page link opens a page; the other checks of a Studio v2 product run in Studio.`
+      ? !onSdk
+        ? `${product}: every page link opens a page; the other checks of a Studio v2 product run in Studio.`
+        : `${product}: its surface themes follow the SDK names, their levels stand apart, its contrast holds and every page link opens a page; the other checks of a Studio v2 product run in Studio.`
       : `${lines.length} finding(s)${hinted}; the other checks of a Studio v2 product run in Studio.`,
   );
 
