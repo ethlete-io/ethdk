@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
-import { repeatedItemHintsOf, repeatedItemsOf } from './sub-sketch-candidates.mts';
+import { partBlocksOf, repeatedItemHintsOf, repeatedItemsOf, sectionHeadsOf } from './sub-sketch-candidates.mts';
 
 const componentOf = (template: string) =>
   `@Component({ selector: 'et-x', template: \`${template}\` })\nexport class X {}\n`;
@@ -136,6 +136,108 @@ test('ready hints a rich looped item and a link list a merged part repeats, with
         'hint: Gleicher Eintrag in mehreren Teilen: nav-link (a: in @for; Text; auch in components/footer)',
       ],
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const BUNDLE =
+  '<section class="wrap"><div class="intro"><span class="label">Topic</span><h2>Heading</h2><p>Lead</p></div>' +
+  '<p class="remark" etProvideSurface="card"><strong>Note:</strong> Some longer remark text.</p>' +
+  '@for (c of cards; track c.id) {<article class="card"><h3>{{ c.title }}</h3><p>{{ c.text }}</p></article>}' +
+  '<div class="actions"><a et-button href="/one">One</a><a et-button href="/two">Two</a></div></section>';
+
+test('a part bundling a head, a boxed notice, a loop and a button row names each block, two kinds do not', () => {
+  assert.deepEqual(
+    partBlocksOf(componentOf(BUNDLE)).map(({ kind, name }) => `${kind}:${name}`),
+    ['head:section-head', 'notice:notice', 'collection:card-list', 'buttons:button-row'],
+  );
+  assert.deepEqual(
+    partBlocksOf(
+      componentOf(
+        '<section><div class="intro"><span>Topic</span><h2>Heading</h2></div>' +
+          '<ul>@for (c of cards; track c) {<li>{{ c }}</li>}</ul></section>',
+      ),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    partBlocksOf(
+      componentOf(
+        '<span class="for">x</span><h3>Name</h3><ul>@for (i of items; track i) {<li>{{ i }}</li>}</ul>' +
+          '<div class="price"><strong>9 €</strong> <span>extra</span></div>',
+      ),
+    ),
+    [],
+    'a lone heading and a bold price are no head and no notice',
+  );
+});
+
+test('an eyebrow over a section heading is a section head, unless it is a part, in a loop or over an h1', () => {
+  assert.deepEqual(
+    sectionHeadsOf(
+      componentOf(
+        '<section><div class="intro"><span>Topic</span><h2>A</h2></div><p class="label">B</p><h3>B</h3>' +
+          '<header><span>Page</span><h1>Title</h1></header><div><app-a-eyebrow>C</app-a-eyebrow><h2>C</h2></div>' +
+          '@for (x of xs; track x) {<div><span>D</span><h3>{{ x }}</h3></div>}</section>',
+      ),
+    ),
+    [{ name: undefined }, { name: 'intro' }],
+  );
+});
+
+test('ready names the blocks of a bundling part and a section head other merged parts write by hand', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'part-blocks-'));
+  const otherFile = join(dir, 'other.component.ts');
+  writeFileSync(
+    otherFile,
+    componentOf(
+      '<section><div class="intro"><span class="label">Other</span><h2>Other heading</h2></div>' +
+        '<ol>@for (s of steps; track s) {<li>{{ s }}</li>}</ol></section>',
+    ),
+  );
+  const direction: DirectionFacts = {
+    key: 'a',
+    where: 'sketch/a/direction.component.ts',
+    source: componentOf(BUNDLE),
+    css: [],
+    typeError: undefined,
+    templateErrors: [],
+    unusedImports: [],
+    layout: [],
+    switchFailures: [],
+    switchKeys: [],
+    tokens: { undefinedVars: [], channelVars: [] },
+  };
+  const hintsWith = (mergedParts: Parameters<typeof runReadyChecks>[1]['mergedParts']) =>
+    runReadyChecks([direction], {
+      mergedParts,
+      productHasSpacing: true,
+      productHasTheme: true,
+      piece: null,
+      part: 'components/offer',
+      subSketch: {
+        isPage: false,
+        known: new Set(['offer']),
+        createSub: 'create --product app-b --parent components-offer',
+      },
+    })
+      .filter(({ message }) => /Blöcke|Abschnittskopf/u.test(message))
+      .map(({ message, severity }) => `${severity}: ${message.split(' - ')[0]}`);
+
+  try {
+    assert.deepEqual(hintsWith([]), [
+      'hint: Teil bündelt eigenständige Blöcke: section-head (a: .intro Abschnittskopf „Topic“, „Heading“)',
+      'hint: Teil bündelt eigenständige Blöcke: notice (a: .remark Hinweisbox „Note: Some longer remark text.“)',
+      'hint: Teil bündelt eigenständige Blöcke: card-list (a: .card in @for Raster/Liste)',
+      'hint: Teil bündelt eigenständige Blöcke: button-row (a: .actions Knopfzeile „One“, „Two“)',
+    ]);
+    assert.deepEqual(hintsWith([{ part: 'components/steps', file: otherFile, importPath: '', exports: [] }]), [
+      'hint: Gleicher Abschnittskopf von Hand in mehreren Teilen: intro (a: Eyebrow über Überschrift; auch in components/steps)',
+      'hint: Teil bündelt eigenständige Blöcke: notice (a: .remark Hinweisbox „Note: Some longer remark text.“)',
+      'hint: Teil bündelt eigenständige Blöcke: card-list (a: .card in @for Raster/Liste)',
+      'hint: Teil bündelt eigenständige Blöcke: button-row (a: .actions Knopfzeile „One“, „Two“)',
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

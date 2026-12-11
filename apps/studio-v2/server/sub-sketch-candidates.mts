@@ -291,7 +291,7 @@ export const repeatedItemHintsOf = (
     }
   }
 
-  return [...found].map(([name, { keys, item, sharedWith }]) => {
+  const items = [...found].map(([name, { keys, item, sharedWith }]) => {
     const content = [...new Set(item.slots.map((slot) => SLOT_LABEL[slot]))].join(', ');
     const where = `${keys.join(', ')}: ${item.inLoop ? 'in @for' : 'von Hand wiederholt'}; ${content}`;
 
@@ -301,4 +301,206 @@ export const repeatedItemHintsOf = (
       : `Wiederholter Eintrag mit eigenem Inhalt: ${name} (${where}) - Kandidat für ein eigenes Teil: ${createSub} ` +
           `--name ${name}; dieses Teil nutzt es dann für jeden Eintrag.`;
   });
+
+  return [...items, ...partBlockHintsOf(directions, { known, createSub, others })];
+};
+
+type BlockKind = 'head' | 'notice' | 'buttons' | 'collection';
+
+type PartBlock = { kind: BlockKind; name: string; own?: string; label?: string; content: string[] };
+
+const BLOCK_KIND_MIN = 3;
+const EYEBROW_MAX = 40;
+const SECTION_HEADING = /^h[2-4]$/u;
+const NOTE_ROLES = new Set(['note', 'alert', 'status']);
+const KIND_LABEL: Record<BlockKind, string> = {
+  head: 'Abschnittskopf',
+  notice: 'Hinweisbox',
+  buttons: 'Knopfzeile',
+  collection: 'Raster/Liste',
+};
+const GENERIC_NAME: Record<Exclude<BlockKind, 'collection'>, string> = {
+  head: 'section-head',
+  notice: 'notice',
+  buttons: 'button-row',
+};
+
+const elementsOf = (nodes: readonly TmplAstNode[]) =>
+  nodes.filter((node): node is TmplAstElement => node instanceof TmplAstElement);
+
+const hasLoop = (node: TmplAstNode) => subtreeOf(node).some((inner) => inner instanceof TmplAstForLoopBlock);
+
+const quoted = (text: string) => `„${text.length > EYEBROW_MAX ? `${text.slice(0, EYEBROW_MAX)}…` : text}“`;
+
+const isEyebrow = (element: TmplAstElement) =>
+  !element.name.includes('-') &&
+  !HEADING.test(element.name) &&
+  !INTERACTIVE.has(element.name) &&
+  !subtreeOf(element).some((inner) => inner instanceof TmplAstElement && inner !== element && !MEDIA.has(inner.name)) &&
+  textOf(element).length > 0 &&
+  textOf(element).length <= EYEBROW_MAX;
+
+/** The section heading of a block and the short text right before it: an eyebrow over an h2 to h4. */
+const eyebrowHeadingOf = (block: TmplAstElement) => {
+  const children = elementsOf(block.children);
+  const index = children.findIndex(({ name }) => SECTION_HEADING.test(name));
+  const heading = children[index];
+  const eyebrow = children[index - 1];
+
+  return heading && eyebrow && isEyebrow(eyebrow) ? { eyebrow, heading } : undefined;
+};
+
+const isLeadLabel = (element: TmplAstElement | undefined) =>
+  !!element && ['strong', 'b'].includes(element.name) && textOf(element).endsWith(':');
+
+const isBoxed = (element: TmplAstElement) =>
+  element.name === 'aside' ||
+  [...element.attributes, ...element.inputs].some(({ name }) => name === 'etProvideSurface') ||
+  NOTE_ROLES.has(element.attributes.find(({ name }) => name === 'role')?.value ?? '') ||
+  isLeadLabel(elementsOf(element.children)[0]);
+
+const blockOf = (node: TmplAstNode): PartBlock | undefined => {
+  if (node instanceof TmplAstForLoopBlock) {
+    const item = elementsOf(node.children)[0];
+    const name = item && classOf(item);
+
+    return {
+      kind: 'collection',
+      name: `${name ?? 'item'}-list`,
+      own: name,
+      label: name && `.${name} in @for`,
+      content: [],
+    };
+  }
+  if (!(node instanceof TmplAstElement) || node.name.includes('-')) return undefined;
+  const own = classOf(node);
+  const label = own && `.${own}`;
+  if (hasLoop(node)) return { kind: 'collection', name: own ?? `${node.name}-list`, own, label, content: [] };
+  const inner = elementsOf(subtreeOf(node));
+  const headings = inner.filter(({ name }) => HEADING.test(name));
+  if (headings.length && !HEADING.test(node.name)) {
+    const head = eyebrowHeadingOf(node) ?? elementsOf(node.children).map(eyebrowHeadingOf).find(Boolean);
+    const content = head ? [quoted(textOf(head.eyebrow)), quoted(textOf(head.heading))] : [];
+
+    return {
+      kind: 'head',
+      name: GENERIC_NAME.head,
+      own,
+      label,
+      content: content.length ? content : headings.map((h) => quoted(textOf(h))),
+    };
+  }
+  const controls = inner.filter(({ name }) => INTERACTIVE.has(name));
+  const children = elementsOf(node.children);
+  if (controls.length >= 2 && children.every(({ name }) => INTERACTIVE.has(name))) {
+    return { kind: 'buttons', name: GENERIC_NAME.buttons, own, label, content: controls.map((c) => quoted(textOf(c))) };
+  }
+  if (!controls.length && textOf(node) && isBoxed(node)) {
+    return { kind: 'notice', name: GENERIC_NAME.notice, own, label, content: [quoted(textOf(node))] };
+  }
+
+  return undefined;
+};
+
+const blockLevelOf = (nodes: readonly TmplAstNode[]): readonly TmplAstNode[] => {
+  const meaningful = nodes.filter((node) => !(node instanceof TmplAstText) || node.value.trim());
+  const [only] = meaningful;
+
+  return meaningful.length === 1 && only instanceof TmplAstElement && !only.name.includes('-')
+    ? blockLevelOf(only.children)
+    : meaningful;
+};
+
+/**
+ * The independent blocks a part template bundles side by side under its root wrappers: a section head, a boxed
+ * notice, a button row and a looped collection. Empty unless three or more different kinds stand together.
+ */
+export const partBlocksOf = (source: string): PartBlock[] =>
+  templatesOf(source).flatMap((template) => {
+    const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
+    if (errors?.length) return [];
+    const blocks = blockLevelOf(nodes).flatMap((node) => blockOf(node) ?? []);
+
+    return new Set(blocks.map(({ kind }) => kind)).size >= BLOCK_KIND_MIN ? blocks : [];
+  });
+
+/**
+ * The section heads a template writes by hand outside any loop: an eyebrow over an h2 to h4, with the class of a
+ * block that holds nothing else.
+ */
+export const sectionHeadsOf = (source: string): { name: string | undefined }[] =>
+  templatesOf(source).flatMap((template) => {
+    const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
+    if (errors?.length) return [];
+    const heads: { name: string | undefined }[] = [];
+    const visit = (node: TmplAstNode) => {
+      if (node instanceof TmplAstForLoopBlock) return;
+      if (node instanceof TmplAstElement && eyebrowHeadingOf(node)) {
+        heads.push({ name: hasLoop(node) || !isHeadOnly(node) ? undefined : classOf(node) });
+      }
+      for (const child of nestedOf(node)) visit(child);
+    };
+    for (const node of nodes) visit(node);
+
+    return heads;
+  });
+
+const isHeadOnly = (block: TmplAstElement) =>
+  elementsOf(block.children).every(
+    (child) => slotOf(child) !== 'part' && !LIST_TAGS.has(child.name) && !hasLoop(child),
+  );
+
+const commonNameOf = (names: readonly (string | undefined)[]) => {
+  const counts = new Map<string, number>();
+  for (const name of names) if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const [top] = [...counts].sort(([, a], [, b]) => b - a);
+
+  return top && top[1] >= 2 ? top[0] : GENERIC_NAME.head;
+};
+
+/**
+ * Ready hints for a part that bundles several independent blocks, each a candidate for its own generic part, and
+ * for a section head (eyebrow over a heading) the part writes by hand like other merged parts, as one shared part.
+ */
+export const partBlockHintsOf = (
+  directions: readonly { key: string; source: string }[],
+  {
+    known,
+    createSub,
+    others,
+  }: { known: ReadonlySet<string>; createSub: string; others: readonly { part: string; source: string }[] },
+): string[] => {
+  const blocks = new Map<string, { keys: string[]; block: PartBlock }>();
+  for (const { key, source } of directions) {
+    for (const block of partBlocksOf(source)) {
+      if (known.has(block.name) || (block.own && known.has(block.own))) continue;
+      const entry = blocks.get(block.name) ?? { keys: [], block };
+      if (!entry.keys.includes(key)) entry.keys.push(key);
+      blocks.set(block.name, entry);
+    }
+  }
+  const ownHeads = directions.flatMap(({ key, source }) => sectionHeadsOf(source).map((head) => ({ key, ...head })));
+  const otherHeads = others.flatMap(({ part, source }) => sectionHeadsOf(source).map((head) => ({ part, ...head })));
+  const shared = commonNameOf([...ownHeads, ...otherHeads].map((head) => head.name));
+  const isShared = ownHeads.length > 0 && otherHeads.length > 0 && !known.has(shared);
+  if (isShared) for (const [name, { block }] of blocks) if (block.kind === 'head') blocks.delete(name);
+
+  const bundled = [...blocks].map(([name, { keys, block }]) => {
+    const what = [block.label, KIND_LABEL[block.kind], block.content.join(', ')].filter(Boolean).join(' ');
+
+    return (
+      `Teil bündelt eigenständige Blöcke: ${name} (${keys.join(', ')}: ${what}) - Kandidat für ein eigenes, ` +
+      `generisches Teil: ${createSub} --name ${name}; dieses Teil setzt die Blöcke dann nur noch zusammen.`
+    );
+  });
+  if (!isShared) return bundled;
+  const keys = [...new Set(ownHeads.map(({ key }) => key))];
+  const parts = [...new Set(otherHeads.map(({ part }) => part))];
+
+  return [
+    `Gleicher Abschnittskopf von Hand in mehreren Teilen: ${shared} (${keys.join(', ')}: Eyebrow über Überschrift; ` +
+      `auch in ${parts.join(', ')}) - Kandidat für ein gemeinsames Teil: ${createSub.replace(/ --parent \S+/u, '')} ` +
+      `--name ${shared}; alle diese Teile nutzen es dann.`,
+    ...bundled,
+  ];
 };
