@@ -161,6 +161,8 @@ export type PartSummary = {
   product: string;
   part: string;
   variant: string | null;
+  /** The round the merged direction was drawn in; absent for a merge that stored none. */
+  round?: string;
   entry: string;
   themes: string[];
   scale: Record<string, string>;
@@ -216,6 +218,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
         | string
         | {
             variant?: string;
+            round?: string;
             changedAt?: string;
             discarded?: { name: string; reason: string }[];
             parent?: string;
@@ -246,6 +249,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             product,
             part,
             variant: typeof value === 'string' ? null : (value.variant ?? null),
+            ...(typeof value !== 'string' && value.round ? { round: value.round } : {}),
             entry,
             themes,
             scale,

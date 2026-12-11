@@ -8,8 +8,9 @@ const TWO_AXES: AxisSelect[] = [
 ];
 const ONE_AXIS: AxisSelect[] = [{ key: 'rows', label: 'Achse' }];
 
-/** One "Achse" select for a pick of one axis, else a select for the rows and one for the columns. */
-export const axisSelectsOf = (pick: AxisPick | null): AxisSelect[] => (pick && !pick.columns ? ONE_AXIS : TWO_AXES);
+/** No select without a pick, one "Achse" select for a pick of one axis, else one for the rows and one for the columns. */
+export const axisSelectsOf = (pick: AxisPick | null): AxisSelect[] =>
+  !pick ? [] : !pick.columns ? ONE_AXIS : TWO_AXES;
 
 /** The pick after `side` is set to `value`; picking the other side's axis swaps rows and columns. */
 export const axisPickAfter = (pick: AxisPick, side: keyof AxisPick, value: string): AxisPick => {

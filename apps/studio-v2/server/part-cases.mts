@@ -20,7 +20,7 @@ import { DIRECTION_ENTRY, type PartSummary } from './sketch-store.mts';
 export type PartRoots = { project: string; sdk: string | null };
 export type PartAddress = Pick<PartCaseNoteBody, 'product' | 'part' | 'consumer'>;
 type ProductConfig = { base?: string; themes?: Partial<PartThemeChoices> };
-type MergedIndex = Record<string, string | { variant?: string; changedAt?: string }>;
+type MergedIndex = Record<string, string | { variant?: string; round?: string; changedAt?: string }>;
 type CaseContext = { id: string; theme: PartTheme; consumer: { project: string; product: string } };
 type CaseNoteFile = NoteFile & { caseContext: CaseContext };
 export type RebuildInventory = { part: string; consumer: string; themes: PartThemeChoices; cases: PartCase[] };
@@ -101,6 +101,7 @@ export const partCatalogueOf = ({ project, sdk }: PartRoots) => {
         entry,
         themes,
         variant: value?.variant ?? null,
+        ...(value?.round ? { round: value.round } : {}),
         changedAt: value?.changedAt ?? null,
         notes: [],
         scale: {},

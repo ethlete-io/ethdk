@@ -100,6 +100,7 @@ export type PartSummary = {
   product: string;
   part: string;
   variant: string | null;
+  round?: string;
   entry: string;
   themes: string[];
   scale?: Record<string, string>;

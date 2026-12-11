@@ -19,6 +19,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { signalElementDimensions } from '@ethlete/core';
 import { catchError, EMPTY, fromEvent, merge, take, tap, timer } from 'rxjs';
+import { mergedFromOf } from './merged-from.mjs';
 import { userWidthsOf } from './user-widths.mjs';
 import { createActionGate } from './action-gate.mjs';
 import { pendingUsesOf } from './pending-uses.mjs';
@@ -678,7 +679,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               @if (part.inherited) {
                 Geerbt vom SDK
               } @else {
-                Gemergt aus Richtung {{ part.variant }}
+                {{ MERGED_FROM_OF(part) }}
               }
             </p>
             @for (entry of part.discarded; track $index) {
@@ -882,6 +883,7 @@ export class AppComponent {
   private header = viewChild<ElementRef<HTMLElement>>('header');
   private roundSections = viewChildren<ElementRef<HTMLElement>>('roundElement');
   private content = viewChild<ElementRef<HTMLElement>>('content');
+  protected readonly MERGED_FROM_OF = mergedFromOf;
   private contentSize = signalElementDimensions(this.content);
   private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
   private followingRound = signal(false);
