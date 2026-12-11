@@ -1,7 +1,9 @@
-import { Component, computed, input, ViewEncapsulation } from '@angular/core';
+import { PlatformLocation } from '@angular/common';
+import { Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
 import { DirectionCellComponent } from './direction-cell.component';
 import { PartCasesReply, PartTheme, RebuildTarget, RebuildVerdict } from './part-cases.types';
 import { DirectionSummary } from './sketch.types';
+import { pairsOfQuery } from './rebuild-pair-filter.mjs';
 import { valueTextOf } from './scope-rows.mjs';
 
 const VERDICT_LABELS: Record<RebuildVerdict, string> = {
@@ -71,16 +73,18 @@ const VERDICT_LABELS: Record<RebuildVerdict, string> = {
   host: { class: 'block' },
 })
 export class RebuildPairsComponent {
+  private location = inject(PlatformLocation);
   public matrix = input.required<PartCasesReply>();
   public direction = input.required<DirectionSummary>();
 
+  private search = this.location.search;
   protected cellKey = computed(() => `${this.matrix().product}:${this.matrix().part.replaceAll('/', ':')}:rebuild`);
   protected pairs = computed(() => {
     const { rebuild, drawings, themeEntries } = this.matrix();
     const direction = this.direction();
     if (!rebuild) return [];
 
-    return rebuild.pairs.map((pair) => {
+    return pairsOfQuery(rebuild.pairs, this.search).map((pair) => {
       const drawing = drawings?.[pair.id] ?? null;
       const before = {
         ...direction,

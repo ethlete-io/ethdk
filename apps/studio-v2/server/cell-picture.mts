@@ -10,7 +10,7 @@ import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
-import { mapPool } from './bounded-pool.mts';
+import { lanesOf, PAIR_PARAM } from '../src/app/rebuild-pair-filter.mts';
 import { timeStep } from './step-times.mts';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
@@ -323,10 +323,10 @@ const pairVerdictOf = async (page: Page, id: string): Promise<RebuildVerdictEntr
   const row = page.locator(`[data-rebuild-case="${id.replaceAll('"', '\\"')}"]`);
   const frames: Locator[] = [];
 
-  for (const side of SIDES) {
-    const found = await frameOf(row, side);
-    if (!('frame' in found)) return { verdict: 'unknown', reason: found.reason };
-    frames.push(found.frame);
+  const found = await Promise.all(SIDES.map((side) => frameOf(row, side)));
+  for (const side of found) {
+    if (!('frame' in side)) return { verdict: 'unknown', reason: side.reason };
+    frames.push(side.frame);
   }
 
   const [before, after] = frames;
@@ -408,16 +408,17 @@ export const rebuildVerdictsOf = async (
 
   const { chromium } = await import('playwright');
   const browser = await timeStep('launch browser', () => chromium.launch());
+  const compared: Record<string, RebuildVerdictEntry> = {};
   const verdicts: Record<string, RebuildVerdictEntry> = {};
 
   try {
-    const query = new URLSearchParams({ consumer: address.consumer });
-    const url = `${running.url}/?${query}#${encodeURIComponent(`${address.owner}:${address.part}`)}`;
-    const lanes = Math.min(PAIR_LANES, Math.ceil(ids.length / PAIRS_PER_LANE));
-    const pages = await timeStep(`open rebuild in Studio (${lanes} pages)`, () =>
-      Promise.all(Array.from({ length: lanes }, () => openRebuildPage(browser, url, revision, ids.length))),
-    );
+    const chunks = lanesOf(ids, Math.min(PAIR_LANES, Math.ceil(ids.length / PAIRS_PER_LANE)));
+    const urlOf = (chunk: string[]) => {
+      const query = new URLSearchParams({ consumer: address.consumer });
+      for (const id of chunk) query.append(PAIR_PARAM, id);
 
+      return `${running.url}/?${query}#${encodeURIComponent(`${address.owner}:${address.part}`)}`;
+    };
     const verdictOf = (page: Page, id: string) =>
       pairVerdictOf(page, id)
         .catch(() => pairVerdictOf(page, id))
@@ -426,12 +427,15 @@ export const rebuildVerdictsOf = async (
           reason: `Vergleich fehlgeschlagen (${firstLineOf(error)})`,
         }));
 
-    const compared = await mapPool(ids, lanes, (id, lane) =>
-      timeStep(`compare ${id}`, () => verdictOf(pages[lane] as Page, id)),
+    await Promise.all(
+      chunks.map(async (chunk, lane) => {
+        const page = await timeStep(`open rebuild page ${lane + 1}`, () =>
+          openRebuildPage(browser, urlOf(chunk), revision, chunk.length),
+        );
+        for (const id of chunk) compared[id] = await timeStep(`compare ${id}`, () => verdictOf(page, id));
+      }),
     );
-    ids.forEach((id, index) => {
-      verdicts[id] = compared[index] as RebuildVerdictEntry;
-    });
+    for (const id of ids) verdicts[id] = compared[id] as RebuildVerdictEntry;
   } catch (error) {
     return { ...unknownFor(ids, `Studio konnte den Neuaufbau nicht zeigen (${firstLineOf(error)})`), ...verdicts };
   } finally {
