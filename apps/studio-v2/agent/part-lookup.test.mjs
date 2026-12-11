@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { AGENT_LAUNCHER } from '../server/agent-line.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
-import { lookupOutputOf, lookupPart } from './part-lookup.mjs';
+import { partSource, sdkProject } from '../server/sdk-use.fixture.mts';
+import { lookupOutputOf, lookupPart, sdkComponentsOf } from './part-lookup.mjs';
 
 test('lookup of a merged board without a piece suggests editing through the project launcher', (t) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
@@ -138,4 +139,25 @@ test('lookup of a page names the widths of its product', (t) => {
   );
   assert.match(lookedUp()[1] ?? '', /^pages\/overview widths: .*presets\.desktop .*needs a positive integer width/u);
   assert.equal(lookupOutputOf([['rating', lookupPart(designRoot, 'app-a', 'rating')]], new Map()).length, 2);
+});
+
+// Tom (11.12., B1557): a theme foundation's example markup is no SDK use, nor is an import its template never matches.
+test('sdkComponentsOf counts a template match of an imported SDK class, never a theme example or a bare import', () => {
+  const { designRoot, remove } = sdkProject({
+    'foundations/colors': partSource(
+      ['ButtonComponent'],
+      '<button et-button>Probe</button>',
+      'export const themes = [];',
+    ),
+    'components/cart': partSource(['ButtonComponent', 'SelectComponent'], '<button et-button>Kaufen</button>'),
+  });
+  try {
+    assert.deepEqual(sdkComponentsOf(designRoot, 'shop', 'foundations/colors'), []);
+    assert.deepEqual(
+      sdkComponentsOf(designRoot, 'shop', 'components/cart').map(({ name, className }) => [name, className]),
+      [['button', 'ButtonComponent']],
+    );
+  } finally {
+    remove();
+  }
 });

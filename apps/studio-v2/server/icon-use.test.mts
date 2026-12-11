@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { shownIconsOf, type BoardIcon } from '../src/app/icon-board.mts';
-import { iconsUsedIn, iconUseOf, sdkIconsOf } from './icon-use.mts';
+import { iconUseOf } from './icon-use.mts';
+import { partSource, sdkProject } from './sdk-use.fixture.mts';
 
 const bundle = `
 const CHECK_ICON = {
@@ -55,14 +56,25 @@ test('only icons the product draws itself get construction and stroke details', 
   );
 });
 
-test('a part uses an icon by name, by constant, or through an SDK component it names', () => {
-  const sdk = sdkIconsOf(bundle);
+// Tom (11.12., B1557): an unused import is no use; inner components count for their icons only.
+test('an unused SelectComponent import brings no icon', () => {
+  const { designRoot, remove } = sdkProject({ 'components/sort': partSource(['SelectComponent'], '<p>Sortieren</p>') });
 
-  assert.deepEqual([...sdk.byClass], [['SelectComponent', ['et-chevron', 'et-check']]]);
-  assert.deepEqual([...iconsUsedIn('<span etIcon="et-star"></span>', sdk)], ['et-star']);
-  assert.deepEqual([...iconsUsedIn("import { STAR_ICON } from '@ethlete/components';", sdk)], ['et-star']);
-  assert.deepEqual([...iconsUsedIn('imports: [SelectComponent]', sdk)].sort(), ['et-check', 'et-chevron']);
-  assert.deepEqual([...iconsUsedIn('<p>et-star in prose and a Select</p>', sdk)], []);
+  try {
+    assert.deepEqual(iconUseOf(designRoot, 'shop', 'foundations/icons'), []);
+  } finally {
+    remove();
+  }
+});
+
+test('et-select in a template brings et-check through its inner option component', () => {
+  const { designRoot, remove } = sdkProject({ 'components/sort': partSource(['SelectComponent'], '<et-select />') });
+
+  try {
+    assert.deepEqual(iconUseOf(designRoot, 'shop', 'foundations/icons'), ['et-check', 'et-chevron']);
+  } finally {
+    remove();
+  }
 });
 
 test('a product with no part and no SDK bundle uses no icon; a part with et-icon uses exactly that one', () => {
@@ -79,7 +91,7 @@ test('a product with no part and no SDK bundle uses no icon; a part with et-icon
 
     writeFileSync(
       join(designRoot, 'shop', 'components', 'badge', 'direction.component.ts'),
-      'export default class A { template = \'<span etIcon="et-star"></span>\'; }',
+      "import { Component } from '@angular/core';\n@Component({ template: '<span etIcon=\"et-star\"></span>' })\nexport default class A {}",
     );
     writeFileSync(
       join(designRoot, 'shop', 'merged.json'),

@@ -7,6 +7,7 @@ import { agentCommandOf } from '../server/agent-line.mts';
 import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
+import { installedSdkBundleOf, isThemePart, partSdkUseOf, sdkNameOf } from '../server/sdk-use.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 
@@ -225,15 +226,13 @@ const sdkIconsOf = (designRoot) => {
 const selectorNamesOf = (/** @type {string} */ selector) =>
   [...selector.matchAll(/[A-Za-z][\w-]*/gu)].map(([token]) => token.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase());
 
-const INLINE_TEMPLATE = /\btemplate\s*:\s*`([^`]*)`/gu;
-const ET_NAME = /(?<=[<\s[])et(?:-[a-z][\w-]*|[A-Z]\w*)/gu;
-
 /** @typedef {SdkExport & { name: string }} SdkComponentUse */
 
 /**
- * The @ethlete/components pieces a merged part uses by tag or attribute in its templates (inline or .html), each named
- * without `et-` (`button` for `[et-button]`). An import alone does not count: every direction shell imports
- * ButtonComponent.
+ * The @ethlete/components pieces a merged part uses, each named without `et-` (`button` for `[et-button]`): a piece
+ * counts only when a component of the part imports it and its selector matches an element of that component's
+ * template. An import alone does not count (every direction shell imports ButtonComponent), nor does a theme
+ * foundation's example markup.
  * @param {string} designRoot
  * @param {string} product
  * @param {string} part
@@ -241,24 +240,20 @@ const ET_NAME = /(?<=[<\s[])et(?:-[a-z][\w-]*|[A-Z]\w*)/gu;
  */
 export const sdkComponentsOf = (designRoot, product, part) => {
   const dir = join(designRoot, product, part);
-  const source = existsSync(dir)
-    ? readdirSync(dir)
-        .flatMap((file) => {
-          if (file.endsWith('.html')) return [readFileSync(join(dir, file), 'utf8')];
-          if (!file.endsWith('.ts')) return [];
-          return [...readFileSync(join(dir, file), 'utf8').matchAll(INLINE_TEMPLATE)].map(([, template]) => template);
-        })
-        .join('\n')
-    : '';
-  const written = new Set([...source.matchAll(ET_NAME)].map(([name]) => name));
-  const used = new Set([...written].map((name) => name.replace(KEBAB_BOUNDARY, '$1-$2').toLowerCase()));
-  const isWritten = (/** @type {SdkExport} */ { selector }) =>
-    [...selector.matchAll(/[A-Za-z][\w-]*/gu)].some(([token]) => written.has(token));
+  if (isThemePart(dir)) return [];
+  const bundle = installedSdkBundleOf(projectRootOf(designRoot));
+  /** @type {Map<string, SdkExport>} */
+  const byClass = new Map();
+  for (const { className, selector } of bundle?.declarations.values() ?? [])
+    byClass.set(className, { className, selector, inputs: [], purpose: '', isDirective: null, content: [] });
+  for (const sdkExport of sdkExportsOf(designRoot))
+    if (sdkExport.className) byClass.set(sdkExport.className, sdkExport);
+  const selectors = new Map([...byClass].map(([className, { selector }]) => [className, selector]));
   const found = new Map();
-  for (const sdkExport of sdkExportsOf(designRoot)) {
-    const name = selectorNamesOf(sdkExport.selector).find((entry) => entry.startsWith('et-') && used.has(entry));
-    if (name && (!found.has(name) || (isWritten(sdkExport) && !isWritten(found.get(name)))))
-      found.set(name, { ...sdkExport, name: name.slice('et-'.length) });
+  for (const className of partSdkUseOf(dir, selectors, bundle).classes) {
+    const sdkExport = byClass.get(className);
+    const name = sdkExport && sdkNameOf(sdkExport.selector);
+    if (sdkExport && name && !found.has(name)) found.set(name, { ...sdkExport, name });
   }
   return [...found.values()];
 };

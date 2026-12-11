@@ -874,11 +874,13 @@ export default class DirectionComponent {}
 };
 
 const SDK_PART_SOURCE = `import { Component, input } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
 
 export const switches = { rated: [false, true] } as const;
 
 @Component({
   selector: 'et-farn-warenkorb',
+  imports: [ButtonComponent],
   template: \`<article><p class="cart-title">Farn</p><button [pressed]="rated()" et-button>In den Warenkorb</button></article>\`,
 })
 export default class Warenkorb {
@@ -1159,7 +1161,7 @@ try {
     symlinkSync(join(workspace, 'libs/components', entry), join(sdkDir, entry));
   writeFileSync(
     join(sdkDir, 'fesm2022', 'ethlete-components.mjs'),
-    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n' +
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", type: ButtonComponent, selector: "et-button, button[et-button]" });\n' +
       'i0.ɵɵngDeclareDirective({ minVersion: "14.0.0", selector: "et-fixture-chip" });\n',
   );
   for (const testCase of CASES) seedMerged(testCase);

@@ -49,7 +49,7 @@ test('an inherited icon foundation appears only once a part uses an icon', () =>
 
     writeFileSync(
       join(partDir, 'direction.component.ts'),
-      'export default class A { t = \'<i etIcon="et-star"></i>\'; }',
+      "import { Component } from '@angular/core';\n@Component({ template: '<i etIcon=\"et-star\"></i>' })\nexport default class A {}",
     );
     mkdirSync(join(root, 'node_modules', '@ethlete', 'components', 'fesm2022'), { recursive: true });
     writeFileSync(
