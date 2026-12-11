@@ -199,7 +199,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
       <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
       <div
         #scroller
-        class="@container box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
+        class="@container box-border h-full w-[calc(100%-var(--st-shell-inset-left,0px))] ml-(--st-shell-inset-left) overflow-auto p-space-5"
       >
         <div #content class="w-max min-w-full">
           @if (selectedSketch(); as sketch) {
