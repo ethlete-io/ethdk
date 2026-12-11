@@ -73,6 +73,14 @@ const supportsViewTimeline = () =>
   typeof CSS.supports === 'function' &&
   CSS.supports('animation-timeline', 'view(inline)');
 
+const isRtlFullWidthScroller = (scrollable: ScrollableDirective | null | undefined) => {
+  if (scrollable?.direction() !== 'horizontal' || scrollable.itemSize() !== 'full') return false;
+
+  // Chromium measures a view timeline's range from the wrong edge in an RTL scroller, so the keyframes
+  // hold their first frame and the wipe content slides out of its slide.
+  return !!scrollable.scrollContainerRef()?.nativeElement.matches(':dir(rtl)');
+};
+
 /**
  * Turns a `[etScrollable]` into a carousel: which slide is current, moving between them, seamless
  * looping, and the landmark semantics a carousel needs. The sliding itself stays native scrolling - that
@@ -328,6 +336,8 @@ export class CarouselDirective {
     const requested = this.transitionDriver();
 
     if (requested !== 'auto') return requested;
+
+    if (this.transition() === 'wipe' && isRtlFullWidthScroller(this.scrollable())) return 'js';
 
     return supportsViewTimeline() ? 'scroll-timeline' : 'js';
   });

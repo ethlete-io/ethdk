@@ -127,7 +127,7 @@ export class CarouselCustomControlIconStorybookComponent {
 @Component({
   selector: 'et-sb-carousel-wipe',
   template: `
-    <div [etProvideSurface]="surface()" class="text-medium flex flex-col gap-6 p-8 font-sans">
+    <div [etProvideSurface]="surface()" [attr.dir]="direction()" class="text-medium flex flex-col gap-6 p-8 font-sans">
       <div [style.max-inline-size.px]="720">
         <et-carousel [transitionDriver]="transitionDriver()" itemSize="full" transition="wipe" loop>
           <ng-template [etCarouselSlide]="WIPE_SLIDES" let-slide let-index="index">
@@ -157,6 +157,7 @@ export class CarouselCustomControlIconStorybookComponent {
 export class CarouselWipeStorybookComponent {
   public surface = input('dark');
   public transitionDriver = input<CarouselTransitionDriver>('auto');
+  public direction = input<'ltr' | 'rtl'>('ltr');
 
   protected readonly WIPE_SLIDES = [
     { title: 'Kickoff', hue: 152 },

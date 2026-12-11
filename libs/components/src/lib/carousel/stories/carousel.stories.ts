@@ -160,6 +160,14 @@ export const WipeTransition: Story = {
   },
 };
 
+export const WipeTransitionRtl: Story = {
+  render: (args) => ({
+    props: args,
+    template: '<et-sb-carousel-wipe direction="rtl" [surface]="surface" [transitionDriver]="transitionDriver" />',
+  }),
+  args: { itemSize: 'full', transition: 'wipe' },
+};
+
 export const JsTransitionDriver: Story = {
   args: { itemSize: 'half', transition: 'dim', transitionDriver: 'js', slideAlign: 'center' },
   parameters: {

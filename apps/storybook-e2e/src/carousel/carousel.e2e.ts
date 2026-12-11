@@ -6,6 +6,7 @@ const LOOP_STORY_ID = 'components-media-carousel--loop';
 const AUTOPLAY_STORY_ID = 'components-media-carousel--autoplay';
 const DIM_STORY_ID = 'components-media-carousel--dim-transition';
 const WIPE_STORY_ID = 'components-media-carousel--wipe-transition';
+const WIPE_RTL_STORY_ID = 'components-media-carousel--wipe-transition-rtl';
 
 const TRACK = '.et-carousel-track';
 const DOT = '.et-carousel-dot';
@@ -413,6 +414,53 @@ test.describe('carousel / transitions', () => {
 
     await expect.poll(async () => (await activeSlide(root)).veilOpacity).toBeGreaterThan(0.1);
     expect(['0%', '0px', 'none']).not.toContain((await activeSlide(root)).contentTranslate);
+  });
+});
+
+test.describe('carousel / wipe in RTL', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: programmatic scroll');
+
+  test('the visible slide stays covered by its content at every quarter-width scroll step', async ({ page }) => {
+    const root = await openStory(page, WIPE_RTL_STORY_ID);
+
+    await expectActiveSlideAtRtlRest(root);
+
+    const uncovered: number[] = [];
+    const restLeft = await root.locator('.et-scrollable-container').evaluate((viewport) => viewport.scrollLeft);
+
+    for (const quarters of [1, 2, 3, 4]) {
+      await root.locator('.et-scrollable-container').evaluate(
+        async (viewport, [start, step]) => {
+          const element = viewport as HTMLElement;
+          element.style.scrollSnapType = 'none';
+          element.scrollLeft = (start ?? 0) - (element.clientWidth / 4) * (step ?? 0);
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        },
+        [restLeft, quarters],
+      );
+
+      uncovered.push(
+        await root.locator('.et-carousel').evaluate((carousel) => {
+          const view = (carousel.querySelector('.et-scrollable-container') as HTMLElement).getBoundingClientRect();
+          let gap = 0;
+
+          for (const item of carousel.querySelectorAll<HTMLElement>('.et-carousel-item')) {
+            const box = item.getBoundingClientRect();
+            const content = item.querySelector('.et-carousel-slide-content')?.getBoundingClientRect();
+            const left = Math.max(box.left, view.left);
+            const right = Math.min(box.right, view.right);
+
+            if (!content || right - left <= 1) continue;
+
+            gap += Math.max(0, content.left - left) + Math.max(0, right - content.right);
+          }
+
+          return Math.round(gap);
+        }),
+      );
+    }
+
+    expect(uncovered).toEqual([0, 0, 0, 0]);
   });
 });
 
