@@ -55,7 +55,8 @@ import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { CellLinksComponent, LinkPage } from './cell-links.component';
-import { cellPartOf, isPagePart } from './cell-links.mjs';
+import { cellPartOf } from './cell-links.mjs';
+import { isPagePart } from '@ethlete/studio/page-paths';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
 import {
   HeaderState,

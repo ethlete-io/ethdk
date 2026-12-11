@@ -3,7 +3,8 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Component, ElementRef, inject, input, output, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { EMPTY, filter, fromEvent, merge, switchMap, tap, timer } from 'rxjs';
-import { linkTargetOf, pageOfPath } from './cell-links.mjs';
+import { pageOfPath } from '@ethlete/studio/page-paths';
+import { linkTargetOf } from './cell-links.mjs';
 
 export type LinkPage = { product: string; part: string; key: string; route?: string | null };
 

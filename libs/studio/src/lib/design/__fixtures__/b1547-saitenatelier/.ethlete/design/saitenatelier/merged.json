@@ -1,0 +1,192 @@
+{
+  "foundations/colors": {
+    "hash": "e2937d641ce47211",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:06:02.654Z",
+    "changedAt": "2026-12-10T13:06:02.654Z"
+  },
+  "foundations/logo": {
+    "hash": "d3a127de790fe25e",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:23.106Z"
+  },
+  "foundations/radius": {
+    "hash": "13da18d956a9f142",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:33.030Z"
+  },
+  "foundations/typography": {
+    "hash": "0241b7b1e6a83429",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:53.456Z"
+  },
+  "foundations/spacing": {
+    "hash": "696058d2adfa17d6",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:02:29.468Z"
+  },
+  "components/site-header": {
+    "hash": "8007a412f10d96dd",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:50:24.142Z",
+    "changedAt": "2026-12-10T13:50:24.142Z"
+  },
+  "components/price-list": {
+    "hash": "6c55fba565a11f1a",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:05:55.214Z"
+  },
+  "foundations/icons": {
+    "hash": "f570750a1aa29bde",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:33:10.245Z",
+    "changedAt": "2026-12-10T13:33:10.245Z"
+  },
+  "components/visit-info": {
+    "hash": "df845fe59065d0d4",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:19:57.816Z",
+    "parent": "pages/start"
+  },
+  "components/steps": {
+    "hash": "59641e7bb974719b",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:27.145Z",
+    "parent": "pages/start"
+  },
+  "components/site-footer": {
+    "hash": "16974fc8a0894d6b",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:32.097Z",
+    "parent": "pages/start"
+  },
+  "components/service-teaser": {
+    "hash": "dd251f97d7d0c84d",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:34.481Z",
+    "parent": "pages/start"
+  },
+  "components/hero": {
+    "hash": "b31683f0d18ff613",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:37.273Z",
+    "parent": "pages/start"
+  },
+  "components/gallery": {
+    "hash": "87aae7a1148093a7",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:39.567Z",
+    "parent": "pages/start"
+  },
+  "components/faq": {
+    "hash": "60cb3ef3534cfd66",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:41.847Z",
+    "parent": "pages/start"
+  },
+  "pages/start": {
+    "hash": "cbb53218e79deae3",
+    "variant": "c",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:20:46.647Z"
+  },
+  "components/mod-list": {
+    "hash": "1661c3bee2d6c10c",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:33:36.108Z",
+    "parent": "pages/leistungen"
+  },
+  "pages/leistungen": {
+    "hash": "e96fe2163e88d189",
+    "variant": "f",
+    "round": "r2",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:34:05.973Z"
+  },
+  "components/contact-channels": {
+    "hash": "4d17cb4d06613109",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:43:02.752Z",
+    "parent": "pages/kontakt"
+  },
+  "components/visit-details": {
+    "hash": "aa390d3eae3b12dd",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:44:10.328Z",
+    "parent": "pages/kontakt"
+  },
+  "components/review-cta": {
+    "hash": "52e1a7ae4fba892e",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:44:13.785Z",
+    "parent": "pages/kontakt"
+  },
+  "components/map-consent": {
+    "hash": "8c7419a46d96bcff",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:44:17.008Z",
+    "parent": "pages/kontakt"
+  },
+  "pages/kontakt": {
+    "hash": "2e2ba07fef17c5fc",
+    "variant": "c",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:44:22.315Z"
+  },
+  "pages/impressum": {
+    "hash": "8fd3c54f2259cdf2",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:50:59.995Z"
+  },
+  "pages/datenschutz": {
+    "hash": "4aeef9ee30999999",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:51:08.988Z"
+  }
+}

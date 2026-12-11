@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cellPartOf, linkTargetOf, pageOfPath } from '../src/app/cell-links.mts';
+import { cellPartOf, linkTargetOf } from '../src/app/cell-links.mts';
 
 const STUDIO = 'http://localhost:4600';
 
@@ -17,22 +17,6 @@ test('a site path or a same-origin URL is internal, another host, mailto and tel
   assert.deepEqual(linkTargetOf('#oben', STUDIO), { kind: 'anchor' });
   assert.deepEqual(linkTargetOf('javascript:void(0)', STUDIO), { kind: 'none' });
   assert.deepEqual(linkTargetOf('', STUDIO), { kind: 'none' });
-});
-
-test('a path opens the page of its name, / opens pages/start, a declared route wins', () => {
-  const pages = [
-    { part: 'pages/start' },
-    { part: 'pages/kontakt' },
-    { part: 'pages/leistungen', route: '/preise' },
-    { part: 'components/site-header' },
-  ];
-
-  assert.equal(pageOfPath('/', pages)?.part, 'pages/start');
-  assert.equal(pageOfPath('/kontakt', pages)?.part, 'pages/kontakt');
-  assert.equal(pageOfPath('/preise', pages)?.part, 'pages/leistungen');
-  assert.equal(pageOfPath('/leistungen', pages), null);
-  assert.equal(pageOfPath('/impressum', pages), null);
-  assert.equal(pageOfPath('/site-header', pages), null);
 });
 
 test('a cell key names its part in every key form the cells use', () => {

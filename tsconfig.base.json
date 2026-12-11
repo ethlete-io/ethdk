@@ -33,6 +33,7 @@
       "@ethlete/studio/surface-levels": ["libs/studio/src/lib/design/system/surface-levels.ts"],
       "@ethlete/studio/theme-contrast": ["libs/studio/src/lib/design/system/theme-contrast.ts"],
       "@ethlete/studio/open-point": ["libs/studio/src/lib/design/system/open-point.ts"],
+      "@ethlete/studio/page-paths": ["libs/studio/src/lib/design/system/page-paths.ts"],
       "@ethlete/studio/sketch-frames": ["libs/studio/src/lib/design/sketch-frame-set.ts"],
       "@ethlete/cli-core/*": ["libs/cli-core/src/lib/*"],
       "@ethlete/contentful": ["libs/contentful/src/index.ts"],
