@@ -153,7 +153,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 19);
+  assert.equal(ids.length, 20);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -464,4 +464,28 @@ test('contrast blocks a typography direction with light text on the product pape
       severity: 'block',
     },
   ]);
+});
+
+test('a component fixed at a desktop width blocks ready with its place and a phone version to draw', () => {
+  const source = [
+    '@Component({',
+    "  selector: 'et-board',",
+    '  styles: `',
+    '    :host { display: flex; width: 1120px; }',
+    '    .cards { display: grid; grid-template-columns: 1fr 1fr; }',
+    '  `,',
+    '})',
+  ].join('\n');
+  const pass = { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null };
+  const blocksOf = (part: string, phoneWidth: number) =>
+    runReadyChecks([directionOf('a', { source })], { ...pass, part, phoneWidth })
+      .filter(({ severity }) => severity === 'block')
+      .map(({ message }) => message);
+
+  assert.deepEqual(blocksOf('components/price-list', 390), [
+    'Richtung a: feste Breite in sketch/a/direction.component.ts:4: :host { width: 1120px } ist breiter als die ' +
+      'Phone-Breite 390px - am Telefon läuft die Richtung über. Zeichne eine Phone-Fassung: Breite aus dem Platz ' +
+      '(width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder repeat(auto-fit, minmax(…, 1fr))).',
+  ]);
+  assert.deepEqual(blocksOf('foundations/colors', 390), []);
 });

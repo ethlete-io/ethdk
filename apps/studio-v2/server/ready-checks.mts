@@ -6,6 +6,7 @@ import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
+import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
 import {
@@ -39,6 +40,7 @@ export type PassFacts = {
   isSdk?: boolean;
   subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
   verbose?: boolean;
+  phoneWidth?: number;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -159,6 +161,19 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         ...hints,
       ];
     },
+  },
+  {
+    id: 'fixed-width',
+    run: ({ key, where, source }, { part, phoneWidth }) =>
+      phoneWidth && ACTION_LAYERS.has(part?.split('/')[0] ?? '')
+        ? fixedWidthsOf(source, phoneWidth).map(
+            ({ line, selector, declaration }) =>
+              `Richtung ${key}: feste Breite in ${where}:${line}: ${selector} { ${declaration} } ist breiter als die ` +
+              `Phone-Breite ${phoneWidth}px - am Telefon läuft die Richtung über. Zeichne eine Phone-Fassung: ` +
+              'Breite aus dem Platz (width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder ' +
+              'repeat(auto-fit, minmax(…, 1fr))).',
+          )
+        : [],
   },
   {
     id: 'contrast',

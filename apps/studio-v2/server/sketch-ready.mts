@@ -10,6 +10,7 @@ import {
   usedPieceOf,
 } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
+import { productWidthsOf } from './product-widths.mts';
 import {
   SDK_SCALE_VARS,
   exportsThemes,
@@ -275,6 +276,7 @@ export const markReady = (options: {
       isSdk: options.product === SDK_PRODUCT,
       subSketch,
       verbose: options.verbose,
+      phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
   ];
