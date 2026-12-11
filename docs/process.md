@@ -40,7 +40,7 @@ How the doc session and the builder work. A process change edits this page; a ne
 ## Git
 
 - `git commit -- <paths>`; never amend, stash or rewrite history. What was built lives in the commit message, not in a plan file.
-- A push waits for green CI on the last push, then for the builder's gate on the HEAD it pushes: typecheck from a `git archive` plus flow-01/02/03/04/05/08/09, once per batch. While either runs, the builder works on.
+- A push waits for green CI on the last push, then for the builder's gate on the HEAD it pushes: typecheck from a `git archive` plus flow-01 to flow-09, once per batch. While either runs, the builder works on.
 - The doc session merges the prerelease PR at midday and in the evening when the SDK jobs on `next` are green; a red `ci-apps` job does not block it.
 - A consumer fix never waits for a release: with its proof in, the builder copies the built dist into the consumer's `node_modules` and tells the consumer session. A hotfix for a bug live at a consumer is released at once when the SDK jobs are green and it has its bite and shot; the consumer's visual run follows on the version bump.
 
