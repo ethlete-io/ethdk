@@ -10,6 +10,7 @@ import { productTaskOf } from '../server/product-task.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
 import { recordAgentSession } from '../server/agent-session.mts';
 import { finishStepTimes, startStepTimes, stepTimesFileOf, timeStep } from '../server/step-times.mts';
+import { formatViewLog, readViewLog, viewLogFileOf } from '../server/view-log.mts';
 import { buildsOnSdk, hasSdkComponents, lookupOutputOf, lookupPart } from './part-lookup.mjs';
 import {
   dropRestyles,
@@ -99,6 +100,7 @@ The project defaults to the current directory. A product is a folder under
          input: one case per record, with --as-list one case whose input is the array of all records, e.g. a start page
          that shows the whole film list, declared as input.required<Film[]>())
   sample --product <p> --list   (the images in assets/ that --media can move)
+  log [--minutes <n>]   (what Studio showed in the last n minutes, default 5: views, cells, design stylesheets, HMR, errors)
 
 Pass each argument quoted on the command line; a command kept in a zsh variable ($S) is not split into words, write it out or use an array.
 Use --verbose for merged import lines in open and wait, full part lists in wait hints, and individual pictures,
@@ -191,6 +193,7 @@ const commandOptions = {
   task: ['product'],
   open: ['product', 'verbose'],
   wait: ['product', 'timeout', 'once', 'verbose'],
+  log: ['minutes'],
   round: ['product', 'sketch', 'from', 'note', 'directions'],
   addressed: ['product', 'sketch', 'note', 'round'],
   describe: ['product', 'sketch', 'direction', 'description', 'cost'],
@@ -462,6 +465,14 @@ async function main(argv) {
     case 'rebuild-round':
       startRound1(/** @type {Parameters<typeof startRound1>[0]} */ (options));
       break;
+    case 'log': {
+      const minutes = Number(/** @type {{ minutes?: string }} */ (values).minutes ?? 5);
+      if (!(minutes > 0)) throw new UsageError('log needs --minutes <n> with n > 0.');
+      const file = viewLogFileOf(options.designRoot);
+      const lines = formatViewLog(readViewLog(file, minutes));
+      console.log(lines.length ? lines.join('\n') : `No Studio view events in the last ${minutes} min (${file}).`);
+      break;
+    }
     case 'sample':
       await sampleCommand(/** @type {import('./commands/sample.mjs').SampleOptions} */ (options));
       break;

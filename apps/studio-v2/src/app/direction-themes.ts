@@ -16,6 +16,7 @@ import { iconNamesOf, iconsOf } from './own-part';
 import { withSampleImportRefusal } from './sample-import.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
+import { ViewLog } from './view-log';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
 import { NEUTRAL_INK_THEME } from '../themes';
 import {
@@ -143,31 +144,40 @@ export const loadDirection = (
     ),
     importThemeParts(params.productThemes),
     loadSampleSwitches(params.entry),
-  ]).then(([module, themeParts, samples]) => {
-    const own = (host && module.ɵhostedChild) || module;
-    const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
-    const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
+  ]).then(
+    ([module, themeParts, samples]) => {
+      const own = (host && module.ɵhostedChild) || module;
+      parentInjector
+        .get(ViewLog)
+        .logCellLoad({ entry: params.entry, url, host: host?.entry ?? null, types: componentTypesOf(module) });
+      const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
+      const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
-    if (switchTypes) bindSwitchValues(switchTypes);
+      if (switchTypes) bindSwitchValues(switchTypes);
 
-    const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
-    const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
+      const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
+      const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
 
-    return {
-      type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
-      themes,
-      themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
-      switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
-      samples,
-      stateTarget,
-      stateOwners: stateTarget ? componentTypesOf(own) : [],
-      switchTypes: switchTypes as Type<unknown>[] | null,
-      ownType: own.default as Type<unknown>,
-      ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
-      icons: iconsOf(own),
-      injector: themes ? directionThemeInjector(themes, baseInjector) : baseInjector,
-    };
-  });
+      return {
+        type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
+        themes,
+        themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
+        switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
+        samples,
+        stateTarget,
+        stateOwners: stateTarget ? componentTypesOf(own) : [],
+        switchTypes: switchTypes as Type<unknown>[] | null,
+        ownType: own.default as Type<unknown>,
+        ownIcons: host || params.everyInstance ? iconNamesOf(own) : [],
+        icons: iconsOf(own),
+        injector: themes ? directionThemeInjector(themes, baseInjector) : baseInjector,
+      };
+    },
+    (error: unknown) => {
+      parentInjector.get(ViewLog).log('error', { message: String(error), where: 'load', entry: params.entry });
+      throw error;
+    },
+  );
 };
 
 export type LoadedDirection = Awaited<ReturnType<typeof loadDirection>>;

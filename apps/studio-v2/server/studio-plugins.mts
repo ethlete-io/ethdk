@@ -11,7 +11,9 @@ import { productSdkIsolation, projectSdk } from './project-sdk.mts';
 import { projectAssets } from './project-assets.mts';
 import { sdkCheckoutsRoute } from './sdk-checkouts-route.mts';
 import { productCreateRoute } from './product-create-route.mts';
+import { designRootOf } from './sketch-actions.mts';
 import { sketchPartHosts, sketchStore, withoutDesignReloads } from './sketch-store.mts';
+import { viewLogRoute } from './view-log.mts';
 
 export type StudioServerOptions = {
   root: string;
@@ -40,6 +42,7 @@ export const studioServer = (options: StudioServerOptions) => {
       drawingSortRoute(projectRoot),
       partCasesRoute({ project: projectRoot, sdk: sdkRoot }),
       productAssetsRoute({ project: projectRoot, sdk: sdkRoot }),
+      viewLogRoute(designRootOf(projectRoot)),
       ownComponentIds(),
       stateTargets(),
     ] satisfies Plugin[],

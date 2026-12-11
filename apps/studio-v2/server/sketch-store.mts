@@ -110,6 +110,7 @@ import { baseOfProduct } from './sdk-base.mts';
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 import { cssOf } from './source-css.mts';
 import { typeScaleOf, type TypeScale } from '../src/app/foundation-example.mts';
+import { appendViewLog, viewLogFileOf } from './view-log.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -875,6 +876,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
       for (const module of [...changed, ...sdkViewModules])
         this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+      appendViewLog(viewLogFileOf(designRootOf(projectRoot)), [
+        { at: Date.now(), kind: 'hmr', file, from: 'server', folders: [...folders] },
+      ]);
       for (const folder of folders)
         this.environment.hot.send({ type: 'custom', event: DIRECTION_CHANGED_EVENT, data: { folder } });
 

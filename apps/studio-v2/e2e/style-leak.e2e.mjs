@@ -1,0 +1,233 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { isPortTaken } from '../electron/server-ready.mjs';
+
+const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
+const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
+const freePort = () =>
+  new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once('error', fail);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port: free } = probe.address();
+      probe.close(() => done(free));
+    });
+  });
+const port = process.env['STUDIO_V2_E2E_PORT'] ? Number(process.env['STUDIO_V2_E2E_PORT']) : await freePort();
+
+if (await isPortTaken(port)) {
+  console.error(`style leak refused: another server holds port ${port}; unset STUDIO_V2_E2E_PORT to use a free port`);
+  process.exit(1);
+}
+const base = `http://127.0.0.1:${port}`;
+const scratch = join(tmpdir(), `studio-v2-style-leak-${process.pid}`);
+const design = join(scratch, '.ethlete', 'design');
+const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
+const product = 'tomflix';
+const leaked = 'rgb(255, 0, 0)';
+const keep = process.env['STUDIO_V2_STYLE_LEAK_LOG'] ?? null;
+
+const logoPart = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="currentColor" /></svg>',
+  styles: \`:host { display: inline-block; inline-size: 1em; block-size: 1em; } svg { display: block; }\`,
+})
+export class LogoMark {}
+
+@Component({
+  selector: 'et-tomflix-logo-board',
+  imports: [LogoMark],
+  template: '<section class="stage"><span class="word">t<et-logo-mark class="o" />mflix</span></section>',
+  styles: \`.stage { color: rgb(0, 0, 0); padding: 24px; } .word { font-size: 64px; } .o { font-size: 0.56em; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const startDirection = (key) => `import { Component } from '@angular/core';
+import { LogoMark } from '@design/foundations/logo';
+
+@Component({
+  selector: 'et-variant-${product}-pages-start-${key}',
+  imports: [LogoMark],
+  template: '<header><a class="word" href="/">t<et-logo-mark class="o" />mflix</a></header>',
+  styles: \`.word { font-size: 32px; } .word .o { color: ${leaked}; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const failures = [];
+const expect = (ok, message) => {
+  if (!ok) failures.push(message);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
+};
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const agent = (command, ...args) =>
+  spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
+
+const waitFor = async (check, what, timeout = 20000) => {
+  for (const started = Date.now(); Date.now() - started < timeout; await new Promise((r) => setTimeout(r, 100))) {
+    if (await check()) return true;
+  }
+  expect(false, `timed out: ${what}`);
+  throw new Error(`timed out: ${what}`);
+};
+
+const startServer = async () => {
+  const vite = join(workspace, 'node_modules', '.bin', 'vite');
+  const server = spawn(vite, ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: workspace,
+    env: { ...process.env, STUDIO_V2_PROJECT: scratch, STUDIO_V2_PORT: String(port), STUDIO_V2_WATCH: 'project' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+  });
+  let log = '';
+  server.stdout.on('data', (chunk) => (log += chunk));
+  server.stderr.on('data', (chunk) => (log += chunk));
+  await waitFor(
+    () => {
+      if (server.exitCode !== null) throw new Error(`server exited:\n${log}`);
+      return fetch(`${base}/`).then(
+        (res) => res.ok,
+        () => false,
+      );
+    },
+    `server on :${port}\n${log}`,
+    60000,
+  );
+  server.on('exit', () => log && !serverStopping && console.log(log));
+  return server;
+};
+
+let serverStopping = false;
+
+const stopServer = async (server) => {
+  serverStopping = true;
+  if (server.exitCode !== null) return;
+  const exited = new Promise((done) => server.once('exit', done));
+  process.kill(-server.pid, 'SIGTERM');
+  const timer = setTimeout(() => process.kill(-server.pid, 'SIGKILL'), 5000);
+  await exited;
+  clearTimeout(timer);
+};
+
+const openPart = async (page, label) => {
+  await page.locator(`nav button[aria-label="${label}"]`).click();
+  await page.locator('h2', { hasText: label }).waitFor();
+};
+
+const playFlow = async (page) => {
+  mkdirSync(join(design, product, 'foundations', 'logo'), { recursive: true });
+  writeFileSync(join(design, product, 'foundations', 'logo', 'direction.component.ts'), logoPart);
+  const merged = readJson(join(design, product, 'merged.json'));
+  merged['foundations/logo'] = { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' };
+  writeFileSync(join(design, product, 'merged.json'), JSON.stringify(merged, null, 2));
+  const created = agent('create', '--product', product, '--layer', 'pages', '--name', 'start');
+  expect(created.status === 0, `the agent creates pages/start ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'pages-start', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'pages-start', key, 'direction.component.ts'),
+        startDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openPart(page, 'pages/start');
+  const startO = page.locator('et-direction-cell[data-direction="a"] [data-direction-root] .word .o');
+  await waitFor(async () => (await startO.count()) > 0, 'pages/start a renders the word mark');
+  const startColour = await startO.first().evaluate((element) => getComputedStyle(element).color);
+  expect(startColour === leaked, `pages/start a colours its .o ${leaked} (${startColour})`);
+
+  await page.evaluate(() => {
+    const seen = [];
+    window.__styleLeakSamples = seen;
+    const started = performance.now();
+    const sample = () => {
+      for (const element of document.querySelectorAll('et-tomflix-logo-board .word .o'))
+        seen.push({ ms: Math.round(performance.now() - started), colour: getComputedStyle(element).color });
+      if (performance.now() - started < 2500) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/logo · gemergt"]').click();
+  await new Promise((done) => setTimeout(done, 2700));
+  const samples = await page.evaluate(() => window.__styleLeakSamples);
+  const leakedFrames = samples.filter(({ colour }) => colour === leaked);
+  expect(samples.length > 0, `foundations/logo renders its .o within 2.5 s (${samples.length} frames)`);
+  expect(
+    leakedFrames.length === 0,
+    `after pages/start, foundations/logo's .o is never ${leaked} (${leakedFrames.length} of ${samples.length} frames, ` +
+      `last at ${leakedFrames.at(-1)?.ms ?? '-'} ms)`,
+  );
+
+  await new Promise((done) => setTimeout(done, 1500));
+  const log = spawnSync(process.execPath, [agentScript, 'log', '--minutes', '5', '--project', scratch], {
+    encoding: 'utf8',
+  }).stdout;
+  expect(log.includes('view    tomflix'), `the view log names the views (${log.length} chars)`);
+  if (keep) writeFileSync(keep, log);
+};
+let server = null;
+let browser = null;
+const consoleLines = [];
+const errors = [];
+
+try {
+  mkdirSync(scratch, { recursive: true });
+  cpSync(fixture, scratch, { recursive: true });
+  writeFileSync(join(scratch, 'package.json'), JSON.stringify({ name: 'style-leak-project', private: true }));
+  const sdkDir = join(scratch, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'fesm2022'), { recursive: true });
+  writeFileSync(
+    join(sdkDir, 'package.json'),
+    JSON.stringify({
+      name: '@ethlete/components',
+      version: '0.0.0',
+      exports: {
+        './package.json': './package.json',
+        '.': './src/index.ts',
+        './bracket': './bracket/index.ts',
+        './testing': './testing/index.ts',
+      },
+    }),
+  );
+  for (const entry of ['src', 'bracket', 'testing'])
+    symlinkSync(join(workspace, 'libs/components', entry), join(sdkDir, entry));
+  writeFileSync(
+    join(sdkDir, 'fesm2022', 'ethlete-components.mjs'),
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", selector: "et-button, button[et-button]" });\n',
+  );
+  server = await startServer();
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on(
+    'console',
+    (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),
+  );
+  await page.goto(`${base}/`);
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+
+  await playFlow(page);
+} catch (error) {
+  failures.push(String(error));
+  console.log(`FAIL ${error}`);
+  console.log(`console at the failure:\n${consoleLines.slice(-8).join('\n').slice(0, 1500)}`);
+} finally {
+  await browser?.close();
+  if (server) await stopServer(server);
+  rmSync(scratch, { recursive: true, force: true });
+}
+
+expect(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+console.log(failures.length ? `${failures.length} failure(s)` : 'style leak passed');
+process.exit(failures.length ? 1 : 0);
