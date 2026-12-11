@@ -149,6 +149,7 @@ const playPageView = async (base) => {
     await expect(tab.locator('main [data-direction-root]'), 'a page renders one live page').toHaveCount(1);
     assert.equal(Math.round((await frame.boundingBox())?.width ?? 0), presets.desktop.width, 'the widest width first');
     await tab.setViewportSize({ width: 360, height: 1200 });
+    await expect.poll(async () => Math.round((await frame.boundingBox())?.width ?? 0)).not.toBe(presets.desktop.width);
     await expect
       .poll(async () => Math.round((await frame.boundingBox())?.width ?? 0), {
         message: 'a fitted page keeps the stage floor in a narrow window',
