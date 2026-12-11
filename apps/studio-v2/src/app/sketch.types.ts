@@ -109,6 +109,7 @@ export type PartSummary = {
   scale?: Record<string, string>;
   ownScale?: Record<string, string>;
   placedColorPairs?: PlacedColorPair[];
+  surfaceLevelMinDeltaE?: unknown;
   spacingFactors?: number[];
   typeScale?: TypeScale;
   notes: NoteSummary[];

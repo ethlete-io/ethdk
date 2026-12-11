@@ -1,6 +1,6 @@
 export type SurfaceLevel = { name: string; type: string; elevation: number; background: string; border?: string };
 
-export type CloseSurfaceLevels = {
+export type AdjacentSurfaceLevels = {
   type: string;
   lower: SurfaceLevel;
   upper: SurfaceLevel;
@@ -8,8 +8,19 @@ export type CloseSurfaceLevels = {
   borderDeltaE: number | null;
 };
 
-/** Below this CIEDE2000 distance a level's background does not stand out at a glance from the level it stacks on. */
+export type CloseSurfaceLevels = AdjacentSurfaceLevels & { minDeltaE: number };
+
+/**
+ * Below this CIEDE2000 distance a level's background does not stand out at a glance from the level it stacks on,
+ * unless the product sets its own `surfaceLevelMinDeltaE` in `.ethlete/design/config.json`.
+ */
 export const SURFACE_LEVEL_MIN_DELTA_E = 5;
+
+/** A product's `surfaceLevelMinDeltaE` when it is a positive number, else {@link SURFACE_LEVEL_MIN_DELTA_E}. */
+export const surfaceLevelMinDeltaEOf = (configured: unknown) =>
+  typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+    ? configured
+    : SURFACE_LEVEL_MIN_DELTA_E;
 
 const hslToRgb = ([h, s, l]: readonly [number, number, number]) => {
   const a = s * Math.min(l, 1 - l);
@@ -112,27 +123,30 @@ const roundedDeltaE = (first: readonly [number, number, number], second: readonl
 
 /**
  * Each pair of surface levels of one `type` at elevation n and n + 1 (the level overlays, filled fields and
- * `etAutoSurface` resolve on n) whose backgrounds lie under {@link SURFACE_LEVEL_MIN_DELTA_E} apart.
+ * `etAutoSurface` resolve on n) with the CIEDE2000 distance of their backgrounds and borders.
  */
-export const closeSurfaceLevelsOf = (
-  surfaceThemes: readonly SurfaceLevel[],
-  minDeltaE = SURFACE_LEVEL_MIN_DELTA_E,
-): CloseSurfaceLevels[] =>
+export const adjacentSurfaceLevelsOf = (surfaceThemes: readonly SurfaceLevel[]): AdjacentSurfaceLevels[] =>
   surfaceThemes.flatMap((lower) => {
     const upper = surfaceThemes.find((theme) => theme.type === lower.type && theme.elevation === lower.elevation + 1);
     const lowerRgb = rgbOf(lower.background);
     const upperRgb = upper && rgbOf(upper.background);
     if (!upper || !lowerRgb || !upperRgb) return [];
 
-    const deltaE = roundedDeltaE(lowerRgb, upperRgb);
-    if (deltaE >= minDeltaE) return [];
-
     const lowerBorder = lower.border === undefined ? null : rgbOf(lower.border);
     const upperBorder = upper.border === undefined ? null : rgbOf(upper.border);
     const borderDeltaE = lowerBorder && upperBorder ? roundedDeltaE(lowerBorder, upperBorder) : null;
 
-    return [{ type: lower.type, lower, upper, deltaE, borderDeltaE }];
+    return [{ type: lower.type, lower, upper, deltaE: roundedDeltaE(lowerRgb, upperRgb), borderDeltaE }];
   });
+
+/** Each pair of {@link adjacentSurfaceLevelsOf} whose backgrounds lie under `minDeltaE` apart. */
+export const closeSurfaceLevelsOf = (
+  surfaceThemes: readonly SurfaceLevel[],
+  minDeltaE = SURFACE_LEVEL_MIN_DELTA_E,
+): CloseSurfaceLevels[] =>
+  adjacentSurfaceLevelsOf(surfaceThemes)
+    .filter(({ deltaE }) => deltaE < minDeltaE)
+    .map((pair) => ({ ...pair, minDeltaE }));
 
 const levelOf = ({ name, elevation }: SurfaceLevel) => `${name} (elevation ${elevation})`;
 
@@ -140,8 +154,8 @@ const borderOf = (borderDeltaE: number | null) =>
   borderDeltaE === null ? '' : borderDeltaE === 0 ? ', same border' : `, own border (ΔE ${borderDeltaE.toFixed(2)})`;
 
 /** One line for a too-close pair: the type, both levels, their background and border distance, and the fix. */
-export const closeSurfaceLevelsMessageOf = ({ type, lower, upper, deltaE, borderDeltaE }: CloseSurfaceLevels) =>
+export const closeSurfaceLevelsMessageOf = ({ type, lower, upper, deltaE, borderDeltaE, minDeltaE }: CloseSurfaceLevels) =>
   `${type} surface levels ${levelOf(lower)} and ${levelOf(upper)}: ` +
   (deltaE === 0 ? 'same background (ΔE 0)' : `background ΔE ${deltaE.toFixed(2)}`) +
-  `${borderOf(borderDeltaE)}, under ${SURFACE_LEVEL_MIN_DELTA_E}: a surface on ${upper.name} barely shows on ` +
+  `${borderOf(borderDeltaE)}, under ${minDeltaE}: a surface on ${upper.name} barely shows on ` +
   `${lower.name}. Move the backgrounds apart, or override border or text of ${upper.name}.`;

@@ -68,6 +68,23 @@ describe('checkDesign on a Studio v2 product', () => {
     ]);
   });
 
+  it('takes the surface level threshold from the product config: 2 drops card on page (ΔE 2.86), keeps raised on card', async () => {
+    const target = saitenatelier();
+    const config = join(target, '.ethlete', 'design', 'config.json');
+    const json = JSON.parse(readFileSync(config, 'utf8')) as { products: Record<string, Record<string, unknown>> };
+
+    json.products['saitenatelier'] = { ...json.products['saitenatelier'], surfaceLevelMinDeltaE: 2 };
+    writeFileSync(config, JSON.stringify(json));
+
+    const { lines } = await run(target, ['--product', 'saitenatelier']);
+
+    expect(lines.filter((line) => line.startsWith('SURFACE-LEVELS'))).toEqual([
+      'SURFACE-LEVELS .ethlete/design/saitenatelier/foundations/colors/direction.component.ts: light surface levels ' +
+        'card (elevation 1) and raised (elevation 2): same background (ΔE 0), own border (ΔE 3.65), under 2: a ' +
+        'surface on raised barely shows on card. Move the backgrounds apart, or override border or text of raised.',
+    ]);
+  });
+
   it('reports each saitenatelier surface theme off the SDK names with its new name, once per theme', async () => {
     const { code, lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
     const file = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';

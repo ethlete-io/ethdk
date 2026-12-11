@@ -26,6 +26,7 @@ import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
 import { callTopLevelAwaitsOf } from './system/rules/top-level-await';
 import { isStudioV2Product, productDirOf } from './system/product';
+import { surfaceLevelMinDeltaEOf } from './system/surface-levels';
 import { contrastProblemsOf, surfaceLevelProblemsOf, surfaceNameProblemsOf } from './system/v2-theme-levels';
 import { partKeyOf, resolveProduct } from './system/resolve-product';
 import { typecheckVariant } from './system/sketch/check-sketches';
@@ -601,7 +602,10 @@ const checkV2Theme = async (options: { target: string; product: string }) => {
   const lineOf = (problem: Problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
   const lines = [
     ...surfaceNameProblemsOf(productDir),
-    ...surfaceLevelProblemsOf(productDir),
+    ...surfaceLevelProblemsOf(
+      productDir,
+      surfaceLevelMinDeltaEOf(readConfig(target)?.products?.[product]?.surfaceLevelMinDeltaE),
+    ),
     ...(await contrastProblemsOf(productDir)),
   ].map(lineOf);
   const hints = deadPageLinkProblemsOf(productDir).map(lineOf);

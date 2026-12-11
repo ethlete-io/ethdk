@@ -1,10 +1,11 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, resource, ViewEncapsulation } from '@angular/core';
 import {
+  adjacentSurfaceLevelsOf,
   CloseSurfaceLevels,
   closeSurfaceLevelsOf,
-  SURFACE_LEVEL_MIN_DELTA_E,
   SurfaceLevel,
+  surfaceLevelMinDeltaEOf,
 } from '@ethlete/studio/surface-levels';
 import {
   BOARD_ROLE_LABELS,
@@ -12,6 +13,7 @@ import {
   ContrastFinding,
   contrastFindingsOf,
   ContrastThemes,
+  cssColorOf,
 } from '@ethlete/studio/theme-contrast';
 import { loadPartThemes } from './direction-themes';
 import { scaleBoardOf } from './foundation-board.mjs';
@@ -65,6 +67,42 @@ export const ownThemeEntryOf = (part: PartSummary) =>
         <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Kontrast unter WCAG AA</h3>
         @for (finding of contrast(); track finding.line) {
           <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-contrast-finding>{{ finding.line }}</p>
+        }
+      </section>
+    }
+    @for (group of levels(); track group.type) {
+      <section class="flex shrink-0 flex-col gap-space-2" data-board-levels>
+        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">
+          Stufen {{ group.type }} · Schwelle ΔE {{ group.minDeltaE }}
+        </h3>
+        @for (pair of group.pairs; track pair.upper.name) {
+          <div class="flex items-center gap-space-3" data-board-level-pair>
+            <div
+              [style.background-color]="pair.lower.background"
+              [style.border-color]="pair.lower.border"
+              [style.color]="pair.lower.text"
+              class="flex w-56 flex-col gap-space-2 rounded-sm border border-solid border-transparent p-space-3 text-ui-xs"
+            >
+              {{ pair.lower.name }}
+              <div
+                [style.background-color]="pair.upper.background"
+                [style.border-color]="pair.upper.border"
+                [style.color]="pair.upper.text"
+                class="flex h-10 items-center rounded-sm border border-solid border-transparent px-space-3 text-ui-sm"
+                data-board-level-upper
+              >
+                {{ pair.upper.name }}
+              </div>
+            </div>
+            <span
+              [class.text-et-surface-text]="pair.close"
+              [class.font-ui-medium]="pair.close"
+              class="w-28 shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums"
+              data-board-level-delta
+            >
+              ΔE {{ pair.delta }}{{ pair.close ? ' · zu ähnlich' : '' }}
+            </span>
+          </div>
         }
       </section>
     }
@@ -140,13 +178,22 @@ export class FoundationBoardComponent {
       : [];
   });
 
-  protected closeLevels = computed(() => {
+  private surfaceLevels = computed(() => {
     const themes = this.themes.hasValue() ? this.themes.value() : null;
 
-    return closeSurfaceLevelsOf((themes as { surfaceThemes?: SurfaceLevel[] } | null)?.surfaceThemes ?? []).map(
-      (close) => ({ ...close, line: closeLevelLineOf(close) }),
-    );
+    return (themes as { surfaceThemes?: BoardSurfaceLevel[] } | null)?.surfaceThemes ?? [];
   });
+
+  private minDeltaE = computed(() => surfaceLevelMinDeltaEOf(this.part().surfaceLevelMinDeltaE));
+
+  protected closeLevels = computed(() =>
+    closeSurfaceLevelsOf(this.surfaceLevels(), this.minDeltaE()).map((close) => ({
+      ...close,
+      line: closeLevelLineOf(close),
+    })),
+  );
+
+  protected levels = computed(() => levelBoardOf(this.surfaceLevels(), this.minDeltaE()));
 
   protected scale = computed(() => {
     const part = this.part();
@@ -164,7 +211,33 @@ export class FoundationBoardComponent {
 
 const deltaOf = (deltaE: number) => deltaE.toFixed(2).replace('.', ',');
 
-const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE }: CloseSurfaceLevels) =>
+type BoardSurfaceLevel = SurfaceLevel & { color?: string };
+
+const levelLookOf = ({ name, background, border, color }: BoardSurfaceLevel) => ({
+  name,
+  background: cssColorOf(background),
+  border: border === undefined ? null : cssColorOf(border),
+  text: color === undefined ? null : cssColorOf(color),
+});
+
+const levelBoardOf = (surfaceThemes: BoardSurfaceLevel[], minDeltaE: number) => {
+  const pairs = adjacentSurfaceLevelsOf(surfaceThemes);
+
+  return [...new Set(pairs.map(({ type }) => type))].map((type) => ({
+    type,
+    minDeltaE: String(minDeltaE).replace('.', ','),
+    pairs: pairs
+      .filter((pair) => pair.type === type)
+      .map(({ lower, upper, deltaE }) => ({
+        lower: levelLookOf(lower),
+        upper: levelLookOf(upper),
+        delta: deltaOf(deltaE),
+        close: deltaE < minDeltaE,
+      })),
+  }));
+};
+
+const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE, minDeltaE }: CloseSurfaceLevels) =>
   `${upper.name} (Stufe ${upper.elevation}) auf ${lower.name} (Stufe ${lower.elevation}, ${type}): Hintergrund ` +
   (deltaE === 0 ? 'gleich (ΔE 0)' : `ΔE ${deltaOf(deltaE)}`) +
   (borderDeltaE === null
@@ -172,7 +245,7 @@ const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE }: CloseSur
     : borderDeltaE === 0
       ? ', Rahmen gleich'
       : `, Rahmen eigen (ΔE ${deltaOf(borderDeltaE)})`) +
-  `, unter ${SURFACE_LEVEL_MIN_DELTA_E}. Hintergründe weiter auseinander legen oder Rahmen/Text von ${upper.name} ` +
+  `, unter ${String(minDeltaE).replace('.', ',')}. Hintergründe weiter auseinander legen oder Rahmen/Text von ${upper.name} ` +
   'überschreiben.';
 
 const ratioOf = (ratio: number) => `${ratio.toFixed(1).replace('.', ',')} : 1`;

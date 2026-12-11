@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeSurfaceLevelsOf, deltaE2000, SurfaceLevel } from './surface-levels';
+import { closeSurfaceLevelsOf, deltaE2000, SurfaceLevel, surfaceLevelMinDeltaEOf } from './surface-levels';
 
 const level = (name: string, type: string, elevation: number, background: string): SurfaceLevel => ({
   name,
@@ -38,5 +38,9 @@ describe('surface levels', () => {
         level('far', 'dark', 4, '82 82 82'),
       ]),
     ).toEqual([]);
+  });
+
+  it('takes a positive configured threshold and falls back to 5 for any other value', () => {
+    expect([2, 0, -1, '2', undefined, Number.NaN].map(surfaceLevelMinDeltaEOf)).toEqual([2, 5, 5, 5, 5, 5]);
   });
 });

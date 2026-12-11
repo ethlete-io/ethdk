@@ -89,6 +89,8 @@ export type DesignProduct = DesignProject & {
   /** The colour schemes the product draws, each a copy of every frame; both when left out. */
   schemes?: DesignColorScheme[];
   tokens?: string[];
+  /** The smallest CIEDE2000 distance between the backgrounds of two adjacent surface levels; 5 when left out. */
+  surfaceLevelMinDeltaE?: number;
   /** Inherited parts to omit; a product's own part with the same key remains visible. */
   hideBaseParts?: string[];
   generated?: DesignGeneratedStylesheets[];

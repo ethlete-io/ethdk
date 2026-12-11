@@ -60,10 +60,13 @@ const themePartFilesOf = (productDir: string) => {
   });
 };
 
-/** One `SURFACE-LEVELS` per pair of adjacent surface levels whose backgrounds barely differ, once per product theme. */
-export const surfaceLevelProblemsOf = (productDir: string): Problem[] =>
+/**
+ * One `SURFACE-LEVELS` per pair of adjacent surface levels whose backgrounds lie under `minDeltaE` apart, once per
+ * product theme.
+ */
+export const surfaceLevelProblemsOf = (productDir: string, minDeltaE?: number): Problem[] =>
   themePartFilesOf(productDir).flatMap((file) =>
-    closeSurfaceLevelsOf(themesOf(file).surfaceThemes).map((close) => ({
+    closeSurfaceLevelsOf(themesOf(file).surfaceThemes, minDeltaE).map((close) => ({
       rule: SURFACE_LEVELS_RULE,
       file,
       at: `${close.type}:${close.lower.elevation}`,
