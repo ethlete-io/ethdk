@@ -1,5 +1,66 @@
 # @ethlete/studio
 
+## 0.1.0-next.20
+
+### Patch Changes
+
+- The agent's new `sample` command writes a sample record to `sample-data/`, moves its images out of `assets/` and wires the records to a part input.
+- A foundation change round shows the foundation's own board next to its user previews, and `ready` of an icon foundation takes seconds instead of a minute.
+- The users of a foundation in a change round render at their own stored widths, no longer labelled "unbekannt" in a narrow cell.
+- A foundation's change round shows each user in its own cell at its stored width again, instead of one cell per width that drew the foundation itself.
+- A foundation change draws its own board once, and a user's crop stays on the element that lost a renamed icon.
+- `ready` of a foundation with many users checks its unchanged users on three pages at once, with one picture per user pair, so `ready` of an icon foundation takes about 8 s instead of 22 s.
+- The Studio design guide shows how to define neutral interaction colours with the surface theme fields Studio checks.
+- The Studio design guide again tells the designer to read the SDK theming skill before the first colour in a drawing.
+- Flow 05's e2e takes its B1533 screenshots only when a shot path is set, instead of failing on `/dev/null`.
+- `design check --product <p>` on a Studio v2 product reports each pair of adjacent surface levels of its theme whose backgrounds lie under CIEDE2000 ΔE 5 apart, and Studio shows them on the board of the theme part.
+- The theme contrast check no longer swaps the surface accent through a surface's `colorThemeVariants`, matching the core resolver.
+- The contrast check flags tone text only for the default accent; the theme board marks other unreadable tint and surface pairs as not usable there.
+- `design check --product` reports the tone text of a colour theme a user places on a surface it does not read on.
+- `design check --product <p>` on a Studio v2 product reports theme text, on-fill and tone text under their WCAG contrast threshold, and Studio shows them on the theme board.
+- A product sets the smallest ΔE between adjacent surface levels as `surfaceLevelMinDeltaE` in `.ethlete/design/config.json` (5 when left out); `design check --product` and the Studio board both use it, and the board draws each adjacent level pair stacked with its ΔE.
+- `design check --product` reports a Studio v2 surface theme not named after its type and level (`light`, `light-elevated`, `light-elevated-2`, `light-sunken`) with its new name, and the design guide names surface themes that way.
+- `design check --product` lists links on a page that open no page as hints that do not fail the check.
+- Studio v2 products: internal links that open no page are found once per path, with the pages that set them.
+- A foundation change sketch in Studio draws its users with the spacing, radius and font values of its own direction instead of the merged ones.
+- The Studio v2 SDK-root spec expects no inherited icon foundation for a product whose parts use no icon.
+- A part created inside a change sketch of a product without a base gets a shell without the SDK import.
+- Studio v2 ready checks skip the SDK-only rules (drawn buttons, SDK theming) for a product without the SDK base, and check its own custom properties against the colours foundation.
+- The Studio v2 theme checks (surface names, surface levels, contrast) and the foundation board's surface ΔE pairs only apply to a product built on the SDK.
+- Studio shells and agent guidance name the SDK buttons and SDK colour placeholders only for a product that builds on the SDK.
+- The Studio v2 new-product dialog labels its name field and dims the canvas behind it.
+- Studio v2 creates a product from a "+" in the rail with its name and base ("Ethlete SDK" or no base), and shows the base read-only in the product header.
+- Studio keeps one list of the SDK-only design rules and one reader for a product's base.
+- Studio finds a part's SDK components and icons by construction: an imported SDK class counts only where its selector matches the part's template, inner components (et-select's option) add their icons, and a theme foundation's example is no use.
+- Studio lists each SDK component a product's parts use as inherited in the tree, shown in every product theme; inherited components and icons need the SDK base.
+- An inherited SDK component's view drops the colour and variant its user pinned, so each theme cell shows the component in that theme; a self-closing usage like `<et-input />` renders with its inputs.
+- Studio can override an inherited SDK component as a change sketch; it needs a reason, and the agent may start one only from the user's note.
+- Studio v2: a note on an inherited SDK component starts its override, the note's text the reason; an empty note is refused. The override dialog with its own reason field is gone, and open work lists notes on inherited components.
+- Studio v2: an untouched SDK override renders like the SDK component, since its direction drops the colour and variant the user's markup pins, as the before view does. A refused part note shows its reason once.
+- An untouched SDK override passes ready: tokens the installed SDK defines count as defined, and a colour channel forwarded to a custom property is no misuse. A merged override shows "überschrieben" in the tree and its difference to the SDK.
+- Merging an SDK override switches every merged part that used the SDK class to the override, and a sketch started afterwards begins with the override too.
+- An SDK override copies the component styles one declaration per line, and ready refuses an added declaration that a later one of the same property in the same rule overrides.
+- Studio feeds a part's inputs from the product's sample data: `sample-data/parts.json` maps an input to named records of a shape, each record one case, and a part imports only the shape type from `@samples`.
+- Studio refuses a design part or helper that imports a file from the product's `sample-data/`, naming the file and line; fixed assets and `@samples` shape types still resolve.
+- The Studio assets view lists a product's sample media under "Beispiel", grouped by records file with the shapes and part inputs `sample-data/parts.json` declares, apart from the fixed files in `assets/` under "Fest".
+- `et design task` on a Studio v2 product lists the part's data inputs by shape and tells the app to wire them from its API or CMS, never from sample values.
+- Studio v2: the assets counter reads fixed and sample files, named and namespace sample media imports get their records, and `et design task` lists the part's source files.
+- The design task tells the agent to port the part's markup and styles into the app component and never import from .ethlete/design.
+- Studio v2 keeps its dev server running after a large checkout instead of restarting and dropping the page.
+- The assets view shows image files that are sizes of one image as one tile with their pixel sizes, grouped by file name (`-klein`, `-gross`, `-<n>w`, `@2x`) and marked as derived from the names.
+- Studio gets a `generateSizes` helper that resizes an image to several widths with sharp, never upscaling.
+- An image dropped on the Studio assets view is stored once as a source with generated webp sizes.
+- A part imports an image source at a width with `@assets/<path>?w=200`, and `a.png` and `a.jpg` in one folder keep their own generated sizes.
+- A sample-data record importing `./media/<file>?w=<n>` gets the generated size of that width.
+- A re-drop of an image source removes the stem-named sizes and sidecar an earlier version left in `.generated`.
+- `ready` of a foundation no longer lists a user as changed when its before and after crops only sit at different fractional offsets: both crops of a pair are cut at the same pixel size.
+- Creating the typography of a new product ends with the typography sketch's next step, after its companion foundations.
+- Ready no longer hints to drop ViewEncapsulation.None in an SDK override sketch, whose scaffold needs it.
+- The agent no longer handles Studio v1 sketch folders: wait stays silent about them, and create or edit of their part deletes the folder.
+- The sample-media spec builds its fixture under the real path of the temp dir, so it passes where tmp is a symlink.
+- Register the CONTRAST, DEAD-LINK, SURFACE-LEVELS and SURFACE-NAMES check rules in the rule list.
+- `et design task` on a Studio v2 part names the merged parts that use it, the app files that name it and how to compare it in Studio; an open sketch is refused by name with "erst in Studio mergen".
+
 ## 0.1.0-next.19
 
 ### Patch Changes
