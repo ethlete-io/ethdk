@@ -42,6 +42,7 @@ export type PassFacts = {
   piece: string | null;
   part?: string;
   isSdk?: boolean;
+  sdkOverride?: boolean;
   /** `null` skips the SDK-only checks; an absent value keeps them. */
   base?: 'sdk' | null;
   subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
@@ -353,8 +354,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'shared-styles',
-    run: ({ key, source, css }) => {
-      const shared = sharedStylesInSource(source, css);
+    run: ({ key, source, css }, { sdkOverride }) => {
+      const shared = sharedStylesInSource(source, css).filter(
+        (style) => !sdkOverride || !style.startsWith('encapsulation '),
+      );
 
       return shared.length
         ? [

@@ -502,6 +502,21 @@ test('shared-styles only hints', () => {
   ]);
 });
 
+test('shared-styles keeps quiet about ViewEncapsulation.None in an SDK override, which its scaffold needs', () => {
+  const findings = runReadyChecks(
+    [
+      directionOf('a', {
+        source: '@Component({ encapsulation: ViewEncapsulation.None })',
+        css: ['.a { color: var(--x); }'],
+      }),
+    ],
+    { ...PASS, sdkOverride: true },
+    checkOf('shared-styles'),
+  );
+
+  assert.deepEqual(findings, []);
+});
+
 // B1355: typography left with light text on the paper after the colours went from dark to light.
 test('contrast blocks a typography direction with light text on the product paper after the colours turn light', () => {
   const paper: Rgba = [250, 246, 238, 1];

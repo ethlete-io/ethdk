@@ -318,6 +318,7 @@ export const markReady = (options: {
       piece,
       part: ownPart,
       isSdk: options.product === SDK_PRODUCT,
+      sdkOverride: Boolean(json.change?.override),
       base,
       subSketch,
       verbose: options.verbose,
