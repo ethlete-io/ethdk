@@ -146,7 +146,7 @@ export const productTaskOf = (options: {
   );
 
   lines.push(
-    'Design files of the part (read them, never copy them into the app):',
+    'Design files of the part (port their markup and styles into the app component, never import from .ethlete/design):',
     ...files.map((file) => `  ${relative(root, file).split(sep).join('/')}`),
     '',
   );
