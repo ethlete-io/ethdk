@@ -25,6 +25,19 @@ export const narrowCheckColumnsOf = (widths: SketchSummary['widths']): GridColum
   ];
 };
 
+const unknownWidthColumnsOf = (part: string, pageWidthsOf: (part: string) => SketchSummary['widths']): GridColumn[] => {
+  const widths = pageWidthsOf(part);
+
+  return widths.length
+    ? widthColumnsOf(widths).map((column) => ({
+        ...column,
+        key: `${part} ${column.key}`,
+        label: `${part} ${column.label}`,
+        host: part,
+      }))
+    : [{ key: part, label: `${part} unbekannt`, width: null, host: part }];
+};
+
 /**
  * One column per container width, users of equal width sharing it; a user without a known width gets its own column,
  * drawn at `pageWidthsOf(user)` when it is a page.
@@ -52,20 +65,37 @@ export const containerColumnsOf = (
     ...[...byWidth]
       .sort(([a], [b]) => a - b)
       .map(([width, parts]) => ({ key: `${width}px`, label: `${parts.join(', ')} ${width} px`, width })),
-    ...unknown.flatMap((part) => {
-      const widths = pageWidthsOf(part);
-
-      return widths.length
-        ? widthColumnsOf(widths).map((column) => ({
-            ...column,
-            key: `${part} ${column.key}`,
-            label: `${part} ${column.label}`,
-            host: part,
-          }))
-        : [{ key: part, label: `${part} unbekannt`, width: null, host: part }];
-    }),
+    ...unknown.flatMap((part) => unknownWidthColumnsOf(part, pageWidthsOf)),
   ];
 };
+
+const userColumnsOf = (
+  users: NonNullable<DirectionSummary['users']>,
+  {
+    containers,
+    pageWidthsOf,
+  }: {
+    containers: SketchSummary['containers'];
+    pageWidthsOf: (part: string) => SketchSummary['widths'];
+  },
+): GridColumn[] =>
+  users.flatMap(({ part }) => {
+    const widths = [
+      ...new Set(containers.flatMap(({ user, width }) => (user === part && width !== null ? [width] : []))),
+    ].sort((a, b) => a - b);
+
+    if (!widths.length) return unknownWidthColumnsOf(part, pageWidthsOf);
+
+    const pageWidths = pageWidthsOf(part);
+
+    return widths.map((width) => ({
+      key: `${part} ${width}px`,
+      label: `${part} ${width} px`,
+      width,
+      height: pageWidths.find((page) => page.width === width)?.height ?? null,
+      host: part,
+    }));
+  });
 
 /**
  * The columns of a change round whose part has users. A foundation has no container width: its own board comes first,
@@ -76,10 +106,15 @@ export const userRoundColumnsOf = (
   users: NonNullable<DirectionSummary['users']>,
   pageWidthsOf: (part: string) => SketchSummary['widths'],
 ): GridColumn[] => {
-  const previews = containerColumnsOf(users, { containers: sketch.containers, pageWidthsOf });
   const target = sketch.target ?? '';
 
-  if (target.startsWith('foundations/')) return [{ key: target, label: target, width: null, own: true }, ...previews];
+  if (target.startsWith('foundations/'))
+    return [
+      { key: target, label: target, width: null, own: true },
+      ...userColumnsOf(users, { containers: sketch.containers, pageWidthsOf }),
+    ];
+
+  const previews = containerColumnsOf(users, { containers: sketch.containers, pageWidthsOf });
 
   return [...previews, ...(sketch.mode === 'work-out' ? [ALONE_COLUMN] : [])];
 };

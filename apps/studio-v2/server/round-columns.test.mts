@@ -44,3 +44,35 @@ test('a component round with users keeps the user previews and the part alone in
   );
   assert.ok(columns.every((column) => !column.own));
 });
+
+test('a foundation round gives each user its own cell at its stored width, rendered inside that user', () => {
+  const saitenatelierUsers = [
+    'components/site-header',
+    'components/hero',
+    'components/mod-list',
+    'pages/leistungen',
+  ].map((part) => ({ part, host }));
+  const stored = [
+    ...saitenatelierUsers.map(({ part }) => ({ user: part, width: 390 })),
+    { user: 'pages/leistungen', width: 1440 },
+  ];
+
+  const columns = userRoundColumnsOf(
+    { mode: null, target: 'foundations/icons', containers: stored },
+    saitenatelierUsers,
+    pageWidthsOf,
+  ).slice(1);
+
+  assert.deepEqual(
+    columns.map(({ host, width }) => ({ host, width })),
+    [
+      { host: 'components/site-header', width: 390 },
+      { host: 'components/hero', width: 390 },
+      { host: 'components/mod-list', width: 390 },
+      { host: 'pages/leistungen', width: 390 },
+      { host: 'pages/leistungen', width: 1440 },
+    ],
+  );
+  assert.equal(new Set(columns.map(({ key }) => key)).size, columns.length);
+  assert.equal(columns.find(({ width }) => width === 1440)?.height, 900);
+});
