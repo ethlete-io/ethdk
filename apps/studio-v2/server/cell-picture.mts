@@ -12,6 +12,7 @@ import { DIRECTION_ENTRY } from './sketch-store.mts';
 import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
 import { lanesOf, PAIR_PARAM } from '../src/app/rebuild-pair-filter.mts';
 import { timeStep } from './step-times.mts';
+import { buildsOnSdk } from '../agent/part-lookup.mjs';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
 const PICTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -60,14 +61,26 @@ type CellPictures = { pictures: CellPicture[]; unshown: UnshownCell[]; missing: 
 
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
- * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too.
+ * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too. A foundation has no
+ * container width, so its cell is never a user preview of the round.
  */
-const directionCellOf = async (page: Page, direction: string, width: ProductWidth | null, wait: number) => {
+const directionCellOf = async (
+  page: Page,
+  direction: string,
+  width: ProductWidth | null,
+  wait: number,
+  foundation: boolean,
+) => {
   const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}`;
-  const round = page.locator(`section[data-round] et-direction-cell${key}:not([data-change-before])`);
+  const round = page.locator(
+    `section[data-round] et-direction-cell${key}:not([data-change-before])${foundation ? ':not([data-width])' : ''}`,
+  );
   const elsewhere = [
     page.locator(`section[data-page-review] et-direction-grid et-direction-cell${key}`),
     page.locator(`section[data-change-ready] et-change-cases et-direction-cell:nth-of-type(2)${key}`),
+    ...(foundation
+      ? [page.locator(`section[data-change-ready] et-change-cases > et-direction-cell[data-change-unchanged]${key}`)]
+      : []),
   ];
   const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary');
   await elsewhere
@@ -77,6 +90,15 @@ const directionCellOf = async (page: Page, direction: string, width: ProductWidt
     .catch(() => undefined);
   if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return place.first();
   return round.last();
+};
+
+const FOUNDATION_EXAMPLE = 'et-foundation-example';
+
+const isFoundationSketch = (sketchDir: string) => {
+  const file = join(sketchDir, 'sketch.json');
+  if (!existsSync(file)) return false;
+  const { target } = JSON.parse(readFileSync(file, 'utf8')) as { target?: string };
+  return !!target?.startsWith('foundations/');
 };
 
 const OVERFLOW_NAMES = 3;
@@ -128,7 +150,8 @@ const overflowOf = (frame: Locator) =>
 /**
  * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
  * sketch the design root of the project Studio runs for) and saves it as a PNG. With `widths` (a pages sketch) it
- * pictures the direction's cell of each width and names the outermost elements wider than that frame.
+ * pictures the direction's cell of each width and names the outermost elements wider than that frame. A foundation's
+ * picture is its board: the drawing, or the example grid when the cell shows only that (icons).
  * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds one
  * cell may take to show.
  */
@@ -157,6 +180,7 @@ export const cellPicturesOf = async (
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
+  const foundation = isFoundationSketch(sketchDir);
   const browser = await timeStep('launch browser', async () => {
     const { chromium } = await import('playwright');
     return chromium.launch();
@@ -177,11 +201,15 @@ export const cellPicturesOf = async (
     for (const { direction, width } of cells) {
       const deadline = Date.now() + wait;
       const cellName = `${direction}${width ? ` ${width.name}` : ''}`;
-      const cell = await timeStep(`find cell ${cellName}`, () => directionCellOf(page, direction, width, wait), wait);
+      const cell = await timeStep(
+        `find cell ${cellName}`,
+        () => directionCellOf(page, direction, width, wait, foundation),
+        wait,
+      );
       const frame = cell.locator('[data-sk-frame]');
-      const rendered = frame
-        .locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])')
-        .first();
+      const drawn = frame.locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])');
+      const example = cell.locator(FOUNDATION_EXAMPLE);
+      const rendered = (foundation ? drawn.or(example.locator('[data-foundation-example]')) : drawn).first();
       const folded = page.locator('section[data-round] details[data-unchosen]:not([open]) > summary').filter({
         hasText: new RegExp(`^(?:[a-z], )*${direction}(?:, [a-z])* nicht gewählt$`, 'u'),
       });
@@ -189,7 +217,10 @@ export const cellPicturesOf = async (
       const selector = directionSelectorOf(product, sketch, direction);
       const blank = cell.filter({ has: page.locator(`[data-direction-root] > ${selector}:empty`) });
       const unavailable =
-        existsSync(entry) && readFileSync(entry, 'utf8') === emptyDirectionSource(selector) ? folded.or(blank) : folded;
+        existsSync(entry) &&
+        readFileSync(entry, 'utf8') === emptyDirectionSource(selector, undefined, buildsOnSdk(designRoot, product))
+          ? folded.or(blank)
+          : folded;
 
       const left = Math.max(1, deadline - Date.now());
       const shows = await timeStep(
@@ -214,7 +245,8 @@ export const cellPicturesOf = async (
       await page.evaluate('document.fonts.ready');
       await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       const crop = cell.locator('[data-part-crop]');
-      const shown = (await crop.count()) ? crop.first() : frame;
+      const board = foundation && !(await frame.isVisible()) ? example.first() : frame;
+      const shown = (await crop.count()) ? crop.first() : board;
       const hidden = await shown.evaluate((element) => {
         for (let node = element.parentElement; node; node = node.parentElement) {
           const overflowY = element.ownerDocument.defaultView?.getComputedStyle(node).overflowY;

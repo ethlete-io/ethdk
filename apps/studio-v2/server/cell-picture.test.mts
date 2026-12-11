@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -167,4 +167,84 @@ test('a cell that never finishes loading is named and the other cells still get 
     ['b'],
   );
   assert.deepEqual(unshown, [{ direction: 'a', width: null, reason: 'the cell did not finish loading within 1.5 s' }]);
+});
+
+const USER_PREVIEW = (width: string) => `
+  <et-direction-cell data-direction="a" data-width="${width}" style="display:block">
+    <div data-sk-frame><p data-cell-loading style="margin:0;width:240px;height:40px">Lädt …</p></div>
+  </et-direction-cell>`;
+
+const FOUNDATION_CELL = (attributes: string, board: string, example: string) => `
+  <et-direction-cell data-direction="a" ${attributes} style="display:block">
+    ${board}
+    <et-foundation-example style="display:block;width:fit-content">${example}</et-foundation-example>
+  </et-direction-cell>`;
+
+const ICON_GRID = '<section data-foundation-example data-foundation-icons style="width:400px;height:200px"></section>';
+
+const foundationSketch = (designRoot: string, part: string) => {
+  const sketchDir = join(designRoot, 'shop', 'sketches', part.replace('/', '-'));
+  mkdirSync(sketchDir, { recursive: true });
+  writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify({ target: part }));
+};
+
+const sizeOf = (file: string | undefined) => {
+  const png = readFileSync(file ?? '');
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+};
+
+test('the ready picture of the icon foundation is the icon grid of its nachher cell, not a user preview', async (t) => {
+  const hiddenFrame = '<div style="display:none"><div data-sk-frame><div data-direction-root></div></div></div>';
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-change-ready>
+      <et-change-cases><div data-change-slot>
+        ${FOUNDATION_CELL('', hiddenFrame, ICON_GRID)}${FOUNDATION_CELL('', hiddenFrame, ICON_GRID)}
+      </div></et-change-cases>
+      <div data-user-pair>${USER_PREVIEW('components/header')}</div>
+    </section>`,
+  );
+  foundationSketch(designRoot, 'foundations/icons');
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'shop',
+    'foundations-icons',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(sizeOf(pictures[0]?.file), { width: 400, height: 200 });
+});
+
+test('the ready picture of an unchanged foundation is the board of its nachher cell', async (t) => {
+  const board =
+    '<div data-sk-frame style="width:fit-content"><div data-direction-root><div style="width:320px;height:80px;background:#36c"></div></div></div>';
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0">
+      <section data-round>${USER_PREVIEW('components/header')}</section>
+      <section data-change-ready><et-change-cases>
+        ${FOUNDATION_CELL('data-change-unchanged', board, '<section data-foundation-example style="height:40px"></section>')}
+      </et-change-cases></section>`,
+  );
+  foundationSketch(designRoot, 'foundations/radius');
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'shop',
+    'foundations-radius',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(sizeOf(pictures[0]?.file), { width: 320, height: 80 });
 });
