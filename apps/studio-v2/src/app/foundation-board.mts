@@ -50,3 +50,42 @@ export const scaleBoardOf = (scale: Record<string, string>, rootPx: number, spac
       })),
   };
 };
+
+const FONT_ROLES: Record<string, string> = {
+  '--et-font-family': 'Fließtext',
+  '--et-font-family-heading': 'Überschriften',
+};
+
+const DEFAULT_WEIGHTS = ['400', '700'];
+
+const WEIGHT_KEYWORDS: Record<string, string> = { normal: '400', bold: '700' };
+
+const fontVarOf = (family: string | undefined) =>
+  /^var\(\s*(--et-font-family[\w-]*)/u.exec(family?.trim() ?? '')?.[1] ?? '--et-font-family';
+
+const firstFamilyOf = (stack: string) => (stack.split(',')[0] ?? '').trim().replace(/^(['"])(.*)\1$/u, '$2');
+
+/** One entry per `--et-font-family*` token: its role, first family, and the weights the type steps in that family use. */
+export const fontBoardOf = (
+  scale: Record<string, string>,
+  typeScale?: { steps: { style: Record<string, string> }[] } | null,
+) =>
+  Object.entries(scale)
+    .filter(([name]) => name.startsWith('--et-font-family'))
+    .map(([name, stack]) => {
+      const weights = [
+        ...new Set(
+          (typeScale?.steps ?? [])
+            .filter(({ style }) => fontVarOf(style['font-family']) === name)
+            .map(({ style }) => WEIGHT_KEYWORDS[style['font-weight'] ?? 'normal'] ?? style['font-weight'] ?? '400'),
+        ),
+      ].sort((a, b) => Number(a) - Number(b));
+
+      return {
+        name,
+        role: FONT_ROLES[name] ?? name,
+        family: firstFamilyOf(stack),
+        stack,
+        weights: weights.length ? weights : DEFAULT_WEIGHTS,
+      };
+    });

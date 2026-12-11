@@ -1352,6 +1352,48 @@ const checkThemeColour = async (page) => {
   );
   writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
   rmSync(radiusPart, { recursive: true, force: true });
+
+  const logoPart = join(design, 'tomflix', 'foundations', 'logo');
+  mkdirSync(logoPart, { recursive: true });
+  writeFileSync(
+    join(logoPart, 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-logo-dot', template: '', styles: `:host { display: block; inline-size: 1em; block-size: 1em; border-radius: 50%; background: currentColor; }` })\n" +
+      'export class LogoDot {}\n\n' +
+      "@Component({ selector: 'et-logo-board', imports: [LogoDot], template: '<et-logo-dot />' })\n" +
+      'export default class LogoBoardComponent {}\n',
+  );
+  writeFileSync(
+    join(design, 'tomflix', 'merged.json'),
+    JSON.stringify({
+      ...JSON.parse(mergedBeforeRadius),
+      'foundations/logo': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/logo · gemergt"]').click();
+  await board
+    .locator('[data-board-logo-render] et-logo-dot')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  const logoBoard = await board.locator('[data-board-logo-surface]').evaluateAll((surfaces) =>
+    surfaces.map((surface) => ({
+      type: surface.dataset.boardLogoSurface,
+      background: getComputedStyle(surface).backgroundColor,
+      sizes: [...surface.querySelectorAll('[data-board-logo-render] et-logo-dot')].map((dot) =>
+        Math.round(dot.getBoundingClientRect().width),
+      ),
+    })),
+  );
+  expect(
+    logoBoard.length >= 2 &&
+      new Set(logoBoard.map(({ type }) => type)).size === 2 &&
+      new Set(logoBoard.map(({ background }) => background)).size === logoBoard.length &&
+      logoBoard.every(({ sizes }) => sizes.join() === '16,32,64,128'),
+    `a logo board shows the logo's named piece at 16 to 128 px on every product surface, light and dark: ${JSON.stringify(logoBoard)}`,
+  );
+  writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
+  rmSync(logoPart, { recursive: true, force: true });
   await page.locator('nav button[aria-label="elements/header"]').click();
   await header.waitFor();
 
@@ -1501,6 +1543,27 @@ export default class BadgeComponent {
   expect(
     typographyExample.steps.join() === 'H2 24px,Eyebrow 12px',
     `a merged typography foundation shows each type step it defines by name, largest first: ${JSON.stringify(typographyExample.steps)}`,
+  );
+  await page
+    .locator('et-foundation-board [data-board-font]')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  const fontBoard = await page.locator('et-foundation-board [data-board-font]').evaluateAll((fonts) =>
+    fonts.map((font) => ({
+      name: font.querySelector('[data-board-font-name]').textContent.trim(),
+      specimen: getComputedStyle(font.querySelector('[data-board-font-specimen]')).fontFamily,
+      weights: [...font.querySelectorAll('[data-board-font-weight]')].map(
+        (weight) => getComputedStyle(weight).fontWeight,
+      ),
+    })),
+  );
+  expect(
+    fontBoard.length === 1 &&
+      fontBoard[0].name === 'Überschriften · Georgia' &&
+      fontBoard[0].specimen.startsWith('Georgia') &&
+      fontBoard[0].weights.join() === '400,700',
+    `a typography board shows each font it sets by role, in that font, at the weights its steps use: ${JSON.stringify(fontBoard)}`,
   );
   expect(
     typographyExample.title === 'Ein kurzer Artikel' && !PRODUCT_COPY.test(typographyExample.text),

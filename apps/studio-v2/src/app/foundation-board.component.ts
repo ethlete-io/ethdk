@@ -1,5 +1,20 @@
-import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, input, resource, ViewEncapsulation } from '@angular/core';
+import { DOCUMENT, NgComponentOutlet } from '@angular/common';
+import {
+  Component,
+  computed,
+  CSP_NONCE,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  resource,
+  Type,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
+import { injectRenderer, SurfaceTheme } from '@ethlete/core';
+import { cssThemeName } from '@ethlete/core/design/theme-css';
 import {
   AdjacentSurfaceLevels,
   adjacentSurfaceLevelsOf,
@@ -20,8 +35,17 @@ import {
   TEXT_RATIO,
   toneOf,
 } from '@ethlete/studio/theme-contrast';
-import { loadPartThemes } from './direction-themes';
-import { scaleBoardOf } from './foundation-board.mjs';
+import { lastChangeOf } from './direction-changes';
+import {
+  directionThemeInjector,
+  directionThemeStyles,
+  DirectionThemes,
+  loadCellThemes,
+  loadPartThemes,
+  timeOf,
+} from './direction-themes';
+import { fontBoardOf, scaleBoardOf } from './foundation-board.mjs';
+import { componentTypesOf } from './hosted-switches';
 import { PartSummary } from './sketch.types';
 
 const isFontVar = (name: string) => name.startsWith('--et-font-family');
@@ -30,9 +54,12 @@ const isFontVar = (name: string) => name.startsWith('--et-font-family');
 export const ownBoardScaleOf = (part: PartSummary) =>
   Object.fromEntries(Object.entries(part.ownScale ?? {}).filter(([name]) => !isFontVar(name)));
 
-/** True when a foundations part has tokens for a board: its own theme export or its own scale values. */
+const LOGO_PART = 'foundations/logo';
+
+/** True when a foundations part has tokens for a board (its own theme export, scale values or fonts), and for the logo. */
 export const hasFoundationBoard = (part: PartSummary) =>
-  part.part.startsWith('foundations/') && (!!ownThemeEntryOf(part) || !!Object.keys(ownBoardScaleOf(part)).length);
+  part.part.startsWith('foundations/') &&
+  (part.part === LOGO_PART || !!ownThemeEntryOf(part) || !!Object.keys(part.ownScale ?? {}).length);
 
 export const ownThemeEntryOf = (part: PartSummary) =>
   part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
@@ -223,8 +250,80 @@ export type FoundationBoardDirection = { kind: 'colours'; themes: ContrastThemes
         </section>
       }
     }
+    @if (fonts().length) {
+      <section class="flex flex-col gap-space-4" data-board-fonts>
+        <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Schriften</h3>
+        <div class="flex flex-wrap items-start gap-space-7">
+          @for (font of fonts(); track font.name) {
+            <figure
+              [attr.data-board-font]="font.name"
+              [style.font-family]="font.stack"
+              class="m-0 flex max-w-[56rem] min-w-0 flex-col gap-space-3 text-et-surface-text"
+            >
+              <figcaption class="flex flex-col font-ui text-ui-sm text-et-surface-text-muted">
+                <span class="text-ui-md font-ui-medium text-et-surface-text" data-board-font-name
+                  >{{ font.role }} · {{ font.family }}</span
+                >
+                <span class="font-code text-ui-xs">{{ font.name }}: {{ font.stack }}</span>
+              </figcaption>
+              <span class="text-[9.6rem] leading-none" data-board-font-specimen>Aa</span>
+              <span class="text-[2rem] leading-snug wrap-break-word">
+                ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 äöüß &amp;?!
+              </span>
+              @for (weight of font.weights; track weight) {
+                <span [style.font-weight]="weight" class="flex items-baseline gap-space-3" data-board-font-weight>
+                  <span class="w-12 shrink-0 font-ui text-ui-xs text-et-surface-text-muted tabular-nums">{{
+                    weight
+                  }}</span>
+                  <span class="text-[2.8rem] leading-tight">{{ FONT_SAMPLE }}</span>
+                </span>
+              }
+            </figure>
+          }
+        </div>
+      </section>
+    }
+    @if (logo(); as logo) {
+      <section #logoScope class="flex flex-col gap-space-4" data-board-logo>
+        <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Logo</h3>
+        @if (!logo.pieces.length) {
+          <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-board-logo-missing>
+            Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); Teile nutzen es über
+            &#64;design/foundations/logo.
+          </p>
+        }
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,56rem),1fr))] gap-space-4">
+          @for (surface of logo.surfaces; track surface.name) {
+            <div
+              [class]="surface.className"
+              [style.background-color]="surface.background"
+              [style.color]="surface.text"
+              [attr.data-board-logo-surface]="surface.type"
+              class="flex flex-col gap-space-3 rounded-control-md p-space-5"
+            >
+              <span [style.color]="surface.muted" class="text-ui-sm">{{ surface.label }}</span>
+              @for (piece of logo.pieces; track piece.name) {
+                <div class="flex flex-wrap items-end gap-space-7" data-board-logo-piece>
+                  @for (size of LOGO_SIZES; track size) {
+                    <figure class="m-0 flex flex-col items-start gap-space-2" data-board-logo-size>
+                      <div [style.font-size.px]="size" [style.line-height]="1" data-board-logo-render>
+                        <ng-container *ngComponentOutlet="piece.type; injector: logo.injector" />
+                      </div>
+                      <figcaption [style.color]="surface.muted" class="text-ui-xs whitespace-nowrap tabular-nums">
+                        {{ piece.name }} · {{ size }}px
+                      </figcaption>
+                    </figure>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    }
   `,
   encapsulation: ViewEncapsulation.None,
+  imports: [NgComponentOutlet],
   host: {
     class: 'mb-space-4 flex flex-col gap-space-7 [contain:inline-size]',
     'data-foundation-board': '',
@@ -232,9 +331,17 @@ export type FoundationBoardDirection = { kind: 'colours'; themes: ContrastThemes
 })
 export class FoundationBoardComponent {
   private document = inject(DOCUMENT);
+  private parentInjector = inject(Injector);
+  private renderer = injectRenderer();
+  private nonce = inject(CSP_NONCE, { optional: true });
 
   public part = input<PartSummary | null>(null);
   public direction = input<FoundationBoardDirection | null>(null);
+
+  private logoScope = viewChild<ElementRef<HTMLElement>>('logoScope');
+  protected readonly FONT_SAMPLE = 'Gute Schrift wird gelesen';
+
+  protected readonly LOGO_SIZES = [16, 32, 64, 128];
 
   private partThemes = resource({
     params: () => {
@@ -253,8 +360,8 @@ export class FoundationBoardComponent {
 
     return this.partThemes.hasValue() ? (this.partThemes.value() as ContrastThemes) : null;
   });
-
   private minDeltaE = computed(() => surfaceLevelMinDeltaEOf(this.part()?.surfaceLevelMinDeltaE));
+
   protected minDeltaLabel = computed(() => String(this.minDeltaE()).replace('.', ','));
 
   private onSdk = computed(() => !!this.direction() || (this.part()?.base ?? null) !== null);
@@ -275,8 +382,8 @@ export class FoundationBoardComponent {
         }))
       : [];
   });
-
   protected surfaceContrast = computed(() => this.contrast().filter(({ kind }) => kind === 'surface-text'));
+
   protected accentContrast = computed(() => this.contrast().filter(({ kind }) => kind !== 'surface-text'));
 
   protected scale = computed(() => {
@@ -291,7 +398,102 @@ export class FoundationBoardComponent {
         )
       : null;
   });
+
+  protected fonts = computed(() => {
+    const part = this.part();
+
+    return part && !this.direction() ? fontBoardOf(part.ownScale ?? {}, part.typeScale) : [];
+  });
+
+  private logoModule = resource({
+    params: () => {
+      const part = this.part();
+
+      return part?.part === LOGO_PART && !this.direction() ? part : undefined;
+    },
+    loader: ({ params }) => {
+      const version = Math.max(timeOf(params.changedAt), lastChangeOf(params.entry));
+
+      return Promise.all([
+        import(/* @vite-ignore */ `/@fs${params.entry}${version ? `?t=${version}` : ''}`) as Promise<
+          Record<string, unknown>
+        >,
+        loadCellThemes(params.themes),
+      ]).then(([module, themes]) => ({ module, themes: withInvertedSurface(themes) }));
+    },
+  });
+
+  protected logo = computed(() => {
+    const part = this.part();
+
+    if (!part || !this.logoModule.hasValue()) return null;
+
+    const { module, themes } = this.logoModule.value();
+    const components: unknown[] = componentTypesOf(module);
+
+    return {
+      pieces: Object.entries(module)
+        .filter(([name, value]) => name !== 'default' && value !== module['default'] && components.includes(value))
+        .map(([name, type]) => ({ name, type: type as Type<unknown> })),
+      surfaces: (themes.surfaceThemes ?? []).map(logoSurfaceOf),
+      injector: directionThemeInjector(themes, this.parentInjector),
+      styles: directionThemeStyles(themes, part.entry),
+    };
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      const element = this.logoScope()?.nativeElement;
+      const css = this.logo()?.styles;
+
+      if (!element || !css) return;
+
+      const style = this.renderer.createElement('style');
+
+      if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
+      this.renderer.setTextContent(style, css);
+      this.renderer.insertBefore(element, style, element.firstChild);
+      onCleanup(() => this.renderer.removeChild(element, style));
+    });
+  }
 }
+
+const SURFACE_TYPE_LABELS: Record<string, string> = { light: 'hell', dark: 'dunkel' };
+
+const INVERTED_SUFFIX = '-invertiert';
+
+/** The product's surfaces plus, when they are all light or all dark, its default surface with text and background swapped. */
+const withInvertedSurface = (themes: DirectionThemes): DirectionThemes => {
+  const surfaces = themes.surfaceThemes ?? [];
+  const base = surfaces.find(({ isDefault }) => isDefault) ?? surfaces[0];
+
+  if (!base || new Set(surfaces.map(({ type }) => type)).size > 1) return themes;
+
+  const inverted: SurfaceTheme = {
+    name: `${base.name}${INVERTED_SUFFIX}`,
+    type: base.type === 'dark' ? 'light' : 'dark',
+    elevation: base.elevation,
+    background: base.color,
+    color: base.background,
+    colorMuted: base.colorSubtle,
+    colorSubtle: base.colorSubtle,
+    border: base.border,
+  };
+
+  return { ...themes, surfaceThemes: [...surfaces, inverted] };
+};
+
+const logoSurfaceOf = (surface: SurfaceTheme) => ({
+  name: surface.name,
+  type: surface.type,
+  className: `et-surface--${cssThemeName(surface.name)}`,
+  background: cssColorOf(surface.background),
+  text: cssColorOf(surface.color),
+  muted: cssColorOf(surface.colorMuted),
+  label: surface.name.endsWith(INVERTED_SUFFIX)
+    ? `${surface.name.slice(0, -INVERTED_SUFFIX.length)} invertiert · ${SURFACE_TYPE_LABELS[surface.type] ?? surface.type}`
+    : `${surface.name} · ${SURFACE_TYPE_LABELS[surface.type] ?? surface.type}`,
+});
 
 const deltaOf = (deltaE: number) => deltaE.toFixed(2).replace('.', ',');
 

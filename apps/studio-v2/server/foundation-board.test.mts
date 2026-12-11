@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scaleBoardOf, spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
+import { fontBoardOf, scaleBoardOf, spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
+import { typeScaleOf } from '../src/app/foundation-example.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
 
 test('a scale board measures spacing bars and radius steps against the root font size', () => {
@@ -72,4 +73,31 @@ test('a spacing board follows the spacing tokens a part declares, past ×8', () 
 
   assert.deepEqual(spacingTokenFactorsOf(css), [1, 2, 12, 24]);
   assert.equal(spacingTokenFactorsOf(':host { --et-spacing: 4px; }'), undefined);
+});
+
+test('a type board names each font by role and the weights its type steps use', () => {
+  const css = `
+    :host {
+      --et-font-family: 'Inter', system-ui, sans-serif;
+      --et-font-family-heading: 'Outfit', system-ui, sans-serif;
+      font-family: var(--et-font-family);
+    }
+    h1 { font-family: var(--et-font-family-heading); font-size: 4rem; font-weight: 800; }
+    h3 { font-family: var(--et-font-family-heading); font-size: 2rem; font-weight: 600; }
+    p { font-size: 1.6rem; font-weight: 400; }
+    small { font-size: 1.3rem; }
+  `;
+  const scale = {
+    '--et-font-family': "'Inter', system-ui, sans-serif",
+    '--et-font-family-heading': "'Outfit', system-ui, sans-serif",
+  };
+
+  assert.deepEqual(
+    fontBoardOf(scale, typeScaleOf([css])).map(({ role, family, weights }) => [role, family, weights]),
+    [
+      ['Fließtext', 'Inter', ['400']],
+      ['Überschriften', 'Outfit', ['600', '800']],
+    ],
+  );
+  assert.deepEqual(fontBoardOf({ '--et-font-family-heading': 'Georgia, serif' })[0]?.weights, ['400', '700']);
 });
