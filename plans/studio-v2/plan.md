@@ -30,6 +30,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Sample vs fixed (Tom 11.12., Q2 ok): every asset and data source is either sample (comes from API/CMS in the real product: posters, Contentful FAQ, match card, bracket) or fixed (logo, own illustration, font). Samples live only in the product's sample data and reach a part as an input of a named shape; a part never imports a sample image directly. The assets view groups both; `et design task` names each shape as a data input of the app component and forbids copying samples. By construction, not a check. Row B1558.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - saitenatelier site-header, Mobil row (b1493 shot, 11.12.): the cell cuts the menu icon at its right edge.
+- A cell error in the desktop cell is scaled down with the cell and unreadable; its prefix "Error:" is English in the German UI (b1558-s2 shot, 11.12.).
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
