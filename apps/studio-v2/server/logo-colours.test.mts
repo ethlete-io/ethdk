@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coloursSeedOf, logoColoursOf, rgbOf, statusAwayFrom } from './logo-colours.mts';
+import { coloursSeedOf, logoColourGuidance, logoColoursOf, rgbOf, statusAwayFrom } from './logo-colours.mts';
 
 test('the colours seed starts from the logo colours and derives the other roles', () => {
   const colours = logoColoursOf(
@@ -61,4 +61,10 @@ test('a red logo does not get a red error theme', () => {
   assert.ok(seed.includes("name: 'brand-secondary'"));
   assert.ok(!seed.includes('flap'));
   assert.deepEqual(statusAwayFrom([46, 160, 96], [[214, 58, 72]]), [46, 160, 96]);
+});
+
+// A mark declared only on the drawing's :host renders black alone on the board (B1283 (25)).
+test('the logo guidance puts the colours on the exported mark, not the drawing', () => {
+  assert.match(logoColourGuidance, /:host of the exported mark/u);
+  assert.match(logoColourGuidance, /not of the drawing/u);
 });

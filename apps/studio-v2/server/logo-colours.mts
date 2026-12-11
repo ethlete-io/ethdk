@@ -10,7 +10,8 @@ const LOGO_COLOUR_DECLARATION = /--logo-[\w-]+\s*:[^;{}]*;?/gu;
 
 export const logoColourGuidance =
   'This product has no colours yet: each foundations/logo direction proposes its own colours and draws with them, ' +
-  'never with placeholders. Declare them on :host as --logo-background, --logo-text and --logo-accent ' +
+  'never with placeholders. Declare them on the :host of the exported mark (e.g. LogoMark), not of the drawing, ' +
+  'so the mark keeps them wherever it renders alone: --logo-background, --logo-text and --logo-accent ' +
   '(more --logo-<name> where the logo needs them), each a plain #rrggbb colour, and use only var(--logo-*) in its ' +
   'rules; the directions may differ in their colours. After the user picks a direction, wait prints the create ' +
   'command of foundations/colors, which starts from the picked colours.';
