@@ -1175,10 +1175,17 @@ export default class BadgeComponent {
     heading: getComputedStyle(cards[0].querySelector('article h4')).fontFamily,
     title: cards[0].querySelector('article h4').textContent.trim(),
     text: cards[0].querySelector('article').textContent,
+    steps: [...cards[0].querySelectorAll('[data-type-step]')].map(
+      (step) => `${step.dataset.typeStep} ${getComputedStyle(step).fontSize}`,
+    ),
   }));
   expect(
-    typographyExample.cards === 3 && typographyExample.heading.startsWith('Georgia'),
-    `a merged typography foundation shows an article per product surface in its heading font, under its drawing: ${JSON.stringify(typographyExample)}`,
+    typographyExample.cards === 1 && typographyExample.heading.startsWith('Georgia'),
+    `a merged typography foundation shows one article in its heading font, not one per surface, under its drawing: ${JSON.stringify(typographyExample)}`,
+  );
+  expect(
+    typographyExample.steps.join() === 'H2 24px,Eyebrow 12px',
+    `a merged typography foundation shows each type step it defines by name, largest first: ${JSON.stringify(typographyExample.steps)}`,
   );
   expect(
     typographyExample.title === 'Ein kurzer Artikel' && !PRODUCT_COPY.test(typographyExample.text),

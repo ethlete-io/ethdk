@@ -28,7 +28,13 @@ import {
 import { cssThemeName, themeCss } from '@ethlete/core/design/theme-css';
 import { DirectionThemes, loadCellThemes, loadPartThemes } from './direction-themes';
 import { scaleBoardOf, SPACING_FACTORS } from './foundation-board.mjs';
-import { clampedRadiusLabel, spacingExampleStepsOf, spacingMeasureLabel } from './foundation-example.mjs';
+import {
+  clampedRadiusLabel,
+  spacingExampleStepsOf,
+  spacingMeasureLabel,
+  TypeScale,
+  typeSizeLabel,
+} from './foundation-example.mjs';
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
@@ -40,6 +46,7 @@ export type FoundationDirectionExample = {
   ownScale: Record<string, string>;
   themes: DirectionThemes | null;
   icons?: { name: string; data: string }[];
+  typeScale?: TypeScale | null;
 };
 
 /** The example cards a merged foundations part gets, from the tokens it declares itself. */
@@ -71,11 +78,11 @@ export const FOUNDATION_EXAMPLE_COPY = {
     },
   },
   type: {
+    step: 'Gute Schrift wird gelesen',
     heading: 'Ein kurzer Artikel',
     text: 'Ein Absatz Fließtext zeigt, wie die Schrift über mehrere Zeilen läuft: Wortabstände, Zeilenhöhe und Grauwert. Erst im Zusammenhang wird sichtbar, ob sie sich angenehm liest.',
     subheading: 'Ein Zwischentitel',
-    quote: '„Gute Schrift fällt nicht auf, sie wird gelesen.“',
-    source: 'Beispieltext, Ausgabe 1',
+    more: 'Ein zweiter Absatz prüft den Rhythmus: Wie weit springt das Auge zur nächsten Zeile, wie ruhig steht die Spalte, wie deutlich heben sich Zwischentitel ab? Eine gute Lesebreite liegt bei sechzig bis siebzig Zeichen.',
   },
   scale: {
     items: ['Erster Eintrag', 'Zweiter Eintrag', 'Dritter Eintrag'],
@@ -104,24 +111,6 @@ export const FOUNDATION_EXAMPLE_COPY = {
           <et-banner [type]="banner.type" [heading]="banner.heading" [description]="banner.description" />
         }
       </div>
-    } @else if (kind() === 'type') {
-      <article class="flex flex-col gap-space-3 text-et-surface-text">
-        <h4
-          class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2.8rem] leading-tight font-semibold"
-        >
-          {{ COPY.type.heading }}
-        </h4>
-        <p class="m-0 text-[1.6rem] leading-normal">{{ COPY.type.text }}</p>
-        <h5
-          class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] leading-snug font-semibold"
-        >
-          {{ COPY.type.subheading }}
-        </h5>
-        <blockquote class="m-0 border-l-2 border-et-surface-border pl-space-3 text-[1.8rem] leading-normal italic">
-          {{ COPY.type.quote }}
-        </blockquote>
-        <p class="m-0 text-[1.4rem] leading-normal text-et-surface-text-muted">{{ COPY.type.source }}</p>
-      </article>
     }
   `,
   encapsulation: ViewEncapsulation.None,
@@ -137,6 +126,71 @@ export class FoundationExampleCardComponent {
     { type: BANNER_TYPES.WARNING, ...FOUNDATION_EXAMPLE_COPY.colours.banners.warning },
     { type: BANNER_TYPES.ERROR, ...FOUNDATION_EXAMPLE_COPY.colours.banners.error },
   ];
+}
+
+@Component({
+  selector: 'et-foundation-type-example',
+  template: `
+    @if (typeScale()?.steps?.length) {
+      <dl class="m-0 grid grid-cols-[minmax(8rem,max-content)_1fr] items-baseline gap-x-space-6 gap-y-space-4">
+        @for (step of typeScale()?.steps; track step.name) {
+          <dt class="m-0 text-ui-xs text-et-surface-text-muted" data-type-step-name>
+            <span class="block">{{ step.name }}</span>
+            <span class="block tabular-nums">{{ sizes()[step.name] }}</span>
+          </dt>
+          <dd #typeStep [attr.data-type-step]="step.name" [style]="step.style" class="m-0 min-w-0">
+            {{ COPY.step }}
+          </dd>
+        }
+      </dl>
+    }
+    <article
+      [style]="typeScale()?.base ?? null"
+      [class.border-t]="!!typeScale()?.steps?.length"
+      [class.pt-space-6]="!!typeScale()?.steps?.length"
+      class="flex max-w-[65ch] flex-col gap-space-3 border-et-surface-border text-[1.6rem] leading-normal text-et-surface-text"
+      data-type-reading
+    >
+      <h4
+        class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2.8rem] leading-tight font-semibold"
+      >
+        {{ COPY.heading }}
+      </h4>
+      <p class="m-0">{{ COPY.text }}</p>
+      <h5
+        class="m-0 font-(family-name:--et-font-family-heading,var(--et-font-family)) text-[2rem] leading-snug font-semibold"
+      >
+        {{ COPY.subheading }}
+      </h5>
+      <p class="m-0">{{ COPY.more }}</p>
+    </article>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  host: { class: 'flex flex-col gap-space-6' },
+})
+export class FoundationTypeExampleComponent {
+  public typeScale = input<TypeScale | null>(null);
+
+  private samples = viewChildren<ElementRef<HTMLElement>>('typeStep');
+
+  protected readonly COPY = FOUNDATION_EXAMPLE_COPY.type;
+  protected sizes = signal<Record<string, string>>({});
+
+  constructor() {
+    afterRenderEffect({
+      read: () => {
+        this.typeScale();
+        this.sizes.set(
+          Object.fromEntries(
+            this.samples().map(({ nativeElement }) => [
+              nativeElement.dataset['typeStep'],
+              typeSizeLabel(getComputedStyle(nativeElement).fontSize),
+            ]),
+          ),
+        );
+      },
+    });
+  }
 }
 
 @Component({
@@ -306,6 +360,17 @@ export class FoundationScaleExampleComponent {
             />
           </section>
         }
+        @if (typeExample(); as type) {
+          <section
+            [class]="scope.defaultSurface.className"
+            [style]="type.typeScale?.vars ?? null"
+            class="w-full max-w-[112rem] font-(family-name:--et-font-family) bg-et-surface-background p-space-6 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+            data-foundation-example
+            data-foundation-type
+          >
+            <ng-container *ngComponentOutlet="TYPE_CARD; inputs: type; injector: scope.injector" />
+          </section>
+        }
         @if (iconExample(); as icons) {
           <section
             [class]="scope.defaultSurface.className"
@@ -361,6 +426,7 @@ export class FoundationExampleComponent {
 
   protected readonly CARD = FoundationExampleCardComponent;
   protected readonly SCALE_CARD = FoundationScaleExampleComponent;
+  protected readonly TYPE_CARD = FoundationTypeExampleComponent;
   protected scale = computed(() => this.direction()?.scale ?? this.part()?.scale ?? {});
 
   private kinds = computed(() => {
@@ -373,7 +439,10 @@ export class FoundationExampleComponent {
   protected scaleExample = computed(() =>
     this.kinds().includes('scale') ? (this.direction()?.ownScale ?? this.part()?.ownScale ?? {}) : null,
   );
-  protected themedKinds = computed(() => this.kinds().filter((kind) => kind !== 'scale' && kind !== 'icons'));
+  protected themedKinds = computed(() => this.kinds().filter((kind) => kind === 'colours'));
+  protected typeExample = computed(() =>
+    this.kinds().includes('type') ? { typeScale: this.direction()?.typeScale ?? this.part()?.typeScale ?? null } : null,
+  );
   protected iconExample = computed(() => {
     const icons = this.kinds().includes('icons') ? (this.direction()?.icons ?? []) : [];
 

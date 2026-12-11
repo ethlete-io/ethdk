@@ -1,0 +1,173 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-saitenatelier-typography-board',
+  template: `
+    <div class="specimen">
+      <span class="eyebrow">Instrumentenwerkstatt · Heikendorf</span>
+      <h1>Deine Gitarre in <em>besten</em> Händen.</h1>
+      <p class="lead">
+        Saitenwechsel, Setup, Bundierung, Elektronik und Modding für Gitarre, Bass und Co. Mit Termin, damit
+        dein Instrument die Zeit bekommt, die es braucht.
+      </p>
+    </div>
+
+    <div class="cols">
+      <div class="col">
+        <h2>Preise &amp; Leistungen</h2>
+        <h3>Bünde &amp; Sattel</h3>
+        <p>
+          Die Preise dienen der Orientierung. Der endgültige Preis richtet sich nach Aufwand und Material. Auf
+          Wunsch gibt es vorab einen Kostenvoranschlag.
+        </p>
+        <ul class="prices">
+          <li><span>Sattel nachkerben</span><span class="dots"></span><span class="price">ab 40 €</span></li>
+          <li><span>Bünde abrichten inkl. Setup</span><span class="dots"></span><span class="price">ab 160 €</span></li>
+          <li><span>Neubundierung inkl. Setup</span><span class="dots"></span><span class="price">ab 240 €</span></li>
+        </ul>
+        <small>Alle Preise zzgl. Material.</small>
+      </div>
+
+      <div class="col scale">
+        <div class="row"><span class="tag">Display</span><span class="s-display">Saitenatelier</span></div>
+        <div class="row"><span class="tag">H2</span><span class="s-h2">Modding</span></div>
+        <div class="row"><span class="tag">H3</span><span class="s-h3">Humbucker Coil-Split</span></div>
+        <div class="row"><span class="tag">Lead</span><span class="s-lead">Mit Termin, ohne Wartezimmer.</span></div>
+        <div class="row"><span class="tag">Body</span><span class="s-body">Treble-Bleed für klare Höhen.</span></div>
+        <div class="row"><span class="tag">Small</span><span class="s-small">Mo–Fr 10–17 Uhr</span></div>
+        <div class="row"><span class="tag">Eyebrow</span><span class="eyebrow">Öffnungszeiten</span></div>
+      </div>
+    </div>
+  `,
+  styles: `
+    :host {
+      --et-font-family: 'Inter', system-ui, sans-serif;
+      --et-font-family-heading: 'Fraunces', Georgia, serif;
+      --display: 64px;
+      --h2: 38px;
+      --h3: 22px;
+      --lead: 20px;
+      --body: 16px;
+      --small: 14px;
+      --heading-weight: 600;
+      --heading-tracking: -0.01em;
+
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+      padding: 56px;
+      background: var(--et-surface-background-solid);
+      color: var(--et-surface-color-solid);
+      font-family: var(--et-font-family);
+      font-size: var(--body);
+      line-height: 1.6;
+    }
+    h1,
+    h2,
+    h3,
+    .s-display,
+    .s-h2,
+    .s-h3 {
+      margin: 0;
+      font-family: var(--et-font-family-heading);
+      font-weight: var(--heading-weight);
+      letter-spacing: var(--heading-tracking);
+      line-height: 1.1;
+    }
+    h1,
+    .s-display {
+      font-size: var(--display);
+    }
+    h1 em {
+      color: var(--et-theme-color-ink-solid);
+    }
+    h2,
+    .s-h2 {
+      font-size: var(--h2);
+    }
+    h3,
+    .s-h3 {
+      font-size: var(--h3);
+    }
+    p {
+      margin: 0;
+      max-width: 60ch;
+    }
+    .specimen {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 820px;
+    }
+    .eyebrow {
+      font-family: var(--et-font-family);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--et-theme-color-ink-solid);
+    }
+    .lead,
+    .s-lead {
+      font-size: var(--lead);
+      line-height: 1.5;
+      color: var(--et-surface-color-muted-solid);
+    }
+    .s-body {
+      font-size: var(--body);
+    }
+    small,
+    .s-small {
+      font-size: var(--small);
+      color: var(--et-surface-color-muted-solid);
+    }
+    .cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 64px;
+      padding-top: 40px;
+      border-top: 1px solid var(--et-surface-border-solid);
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .prices {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .prices li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .dots {
+      flex: 1;
+      border-bottom: 1px dotted var(--et-surface-border-solid);
+    }
+    .price {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--et-theme-color-ink-solid);
+    }
+    .scale {
+      gap: 14px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      align-items: baseline;
+      gap: 16px;
+    }
+    .tag {
+      font-size: 12px;
+      color: var(--et-surface-color-muted-solid);
+    }
+  `,
+})
+export default class DirectionComponent {}

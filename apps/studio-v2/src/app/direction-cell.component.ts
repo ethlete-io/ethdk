@@ -35,6 +35,7 @@ import {
   FoundationExampleComponent,
   FoundationExampleKind,
 } from './foundation-example.component';
+import { typeScaleOf } from './foundation-example.mjs';
 import {
   DirectionSwitches,
   inputsOnly,
@@ -648,7 +649,10 @@ export class DirectionCellComponent {
       Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
     );
 
-    return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons };
+    const typeScale =
+      kind === 'type' ? typeScaleOf((loaded.ownType as { ɵcmp?: { styles?: string[] } }).ɵcmp?.styles ?? []) : null;
+
+    return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons, typeScale };
   });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({

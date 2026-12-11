@@ -92,6 +92,8 @@ import { rebuildUsersOf } from './sketch-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
+import { cssOf } from './source-css.mts';
+import { typeScaleOf, type TypeScale } from '../src/app/foundation-example.mts';
 
 export const DIRECTION_ENTRY = 'direction.component.ts';
 
@@ -163,6 +165,7 @@ export type PartSummary = {
   /** The scale values a foundations part declares itself. */
   ownScale?: Record<string, string>;
   spacingFactors?: number[];
+  typeScale?: TypeScale;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
@@ -193,8 +196,9 @@ const foundationScaleOf = (entry: string) => {
   const ownScale = scaleVarsOfPart(entry);
   const spacingFactors =
     ownScale['--et-spacing'] !== undefined ? spacingFactorsOf(readFileSync(entry, 'utf8')) : undefined;
+  const typeScale = typeScaleOf(cssOf(readFileSync(entry, 'utf8')));
 
-  return { ownScale, spacingFactors };
+  return { ownScale, spacingFactors, ...(typeScale.steps.length ? { typeScale } : {}) };
 };
 
 const partsOf = (designRoot: string, product: string): PartSummary[] => {

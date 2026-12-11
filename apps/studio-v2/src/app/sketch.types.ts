@@ -1,4 +1,5 @@
 import { AxisPick } from './axis-rows.mjs';
+import { TypeScale } from './foundation-example.mjs';
 
 export type DirectionSummary = {
   key: string;
@@ -104,6 +105,7 @@ export type PartSummary = {
   scale?: Record<string, string>;
   ownScale?: Record<string, string>;
   spacingFactors?: number[];
+  typeScale?: TypeScale;
   notes: NoteSummary[];
   changedAt: string | null;
   discarded: { name: string; reason: string }[];
