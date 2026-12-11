@@ -1343,6 +1343,63 @@ export default class BadgeComponent {
   expect((await users.count()) === 1, `a click on a listed user shows one crop of it: ${await users.count()}`);
 };
 
+const checkPageGetsFilmList = async (page) => {
+  const films = ['1917', 'Dune', 'Heat'];
+  const assets = join(design, 'tomflix', 'assets');
+  mkdirSync(assets, { recursive: true });
+  for (const [index, film] of films.entries()) {
+    writeFileSync(
+      join(assets, `film-${index}.svg`),
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="#${index}a${index}a${index}a"/></svg>`,
+    );
+    const sampled = agent(
+      ...['sample', '--product', 'tomflix', '--records', 'films', '--shape', 'Film', '--name', `film${index}`],
+      ...['--field', `title=${film}`, '--media', `poster=film-${index}.svg`],
+      ...['--part', 'pages/films', '--input', 'films', '--as-list'],
+    );
+    if (sampled.status !== 0) throw new Error(sampled.stderr);
+  }
+  const partDir = join(design, 'tomflix', 'pages/films');
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-merged-films',
+  template: '<main><h1>{{ films().length }} Filme</h1>@for (film of [films()].flat(); track $index) {<img [src]="film.poster" [alt]="film.title" width="40" height="60" />}</main>',
+})
+export default class FilmsComponent {
+  readonly films = input.required<Film[]>();
+}
+`,
+  );
+  const mergedFile = join(design, 'tomflix', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'pages/films': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="pages/films · gemergt"]').click();
+  const cell = page.locator('[data-page-cell]');
+  await cell.locator('main').waitFor();
+  const posters = () =>
+    cell.locator('img').evaluateAll((images) => images.filter((image) => image.naturalWidth > 0).length);
+  await waitFor(async () => (await posters()) >= films.length, 'a page with a list input shows every film poster');
+  const text = (await cell.innerText()).replace(/\s+/gu, ' ');
+  expect(
+    (await cell.count()) === 1 && (await page.locator('[data-page-state]').count()) === 0,
+    'a list input is one case of the page, not one case per film',
+  );
+  expect(
+    !text.includes('undefined') && text.includes(`${films.length} Filme`),
+    `the film list reaches the page: ${text}`,
+  );
+};
+
 const checkIconBoard = async (page) => {
   expect(
     (await page.locator('nav button[data-product="tomflix"][aria-label^="foundations/icons"]').count()) === 0,
@@ -1632,6 +1689,7 @@ try {
   await checkAgentCreate(page);
   await checkThemeColour(page);
   await checkPageUserWidths(page);
+  await checkPageGetsFilmList(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });
