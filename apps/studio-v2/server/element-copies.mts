@@ -54,6 +54,19 @@ const textClassesOf = (source: string) =>
     ),
   );
 
+const interactiveClassesOf = (source: string) =>
+  new Set(
+    templatesOf(source).flatMap((template) =>
+      [...template.matchAll(/<([\w-]+)\b([^>]*)>/gu)]
+        .filter(([, tag = '']) => INTERACTIVE_TAG.test(tag))
+        .flatMap(([, , attributes = '']) =>
+          [...attributes.matchAll(/(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)')/gu)].flatMap(([, double, single]) =>
+            (double ?? single ?? '').split(/\s+/u),
+          ),
+        ),
+    ),
+  );
+
 const rulesOf = (source: string) => {
   const rules = new Map<string, Rule>();
   for (const css of cssOf(source))
@@ -83,27 +96,40 @@ const copiesLook = (copy: Rule, element: Rule) => {
 };
 
 /**
- * Lists the rules in merged parts that still carry a merged element's look: the copy holds every declaration of an
- * element rule except layout and inherited ones, conflicts with none, and sits on a text-only, non-interactive element.
+ * Lists the rules in merged parts that still carry a merged element's look. A part copies an element only when it
+ * copies every look rule of the element: each copy holds every declaration of its element rule except layout and
+ * inherited ones and conflicts with none, and sits on a text-only, non-interactive element unless the element rule
+ * styles a link or another control.
  */
 export const elementCopiesOf = (parts: readonly PartSource[]): ElementCopy[] => {
-  const usedRules = new Map(
+  const rulesByPart = new Map(
     parts.map(({ part, source }) => {
-      const used = part.startsWith('elements/') ? usedClassesOf(source) : textClassesOf(source);
-      return [part, rulesOf(source).filter(({ className }) => used.has(className))];
+      const used = usedClassesOf(source);
+      const text = textClassesOf(source);
+      const rules = rulesOf(source).filter(({ className }) => used.has(className));
+      return [part, { rules, textRules: rules.filter(({ className }) => text.has(className)) }];
     }),
   );
   return parts
     .filter(({ part }) => part.startsWith('elements/'))
-    .flatMap(({ part: element }) =>
-      parts
+    .flatMap(({ part: element, source }) => {
+      const interactive = interactiveClassesOf(source);
+      const looks = (rulesByPart.get(element)?.rules ?? [])
+        .filter((rule) => lookOf(rule).length >= MIN_LOOK_DECLARATIONS)
+        .map((rule) => ({ rule, textOnly: !interactive.has(rule.className) }));
+      if (!looks.length) return [];
+      return parts
         .filter(({ part }) => part !== element && !part.startsWith('foundations/'))
-        .flatMap(({ part }) =>
-          (usedRules.get(part) ?? [])
-            .filter((copy) => (usedRules.get(element) ?? []).some((rule) => copiesLook(copy, rule)))
-            .map(({ selector }) => ({ element, part, selector })),
-        ),
-    );
+        .flatMap(({ part }) => {
+          const candidates = rulesByPart.get(part);
+          const copies = looks.map(
+            ({ rule, textOnly }) =>
+              (textOnly ? candidates?.textRules : candidates?.rules)?.filter((copy) => copiesLook(copy, rule)) ?? [],
+          );
+          if (copies.some((found) => !found.length)) return [];
+          return [...new Set(copies.flat())].map(({ selector }) => ({ element, part, selector }));
+        });
+    });
 };
 
 /** Lists `[attr].x` restyles of a control, such as `[et-button].fine`, whose class no template of the part uses. */

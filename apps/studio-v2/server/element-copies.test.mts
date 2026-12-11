@@ -123,3 +123,45 @@ test('a control restyle two parts use with the same declarations is one shared s
     [{ selector: '[et-button].fine', parts: ['components/hero', 'components/card'] }],
   );
 });
+
+test('a part sharing only the eyebrow of a card element is no copy of the card (saitenatelier kontakt-karte)', () => {
+  const EYEBROW =
+    '.eyebrow { color: var(--et-theme-color-ink-solid); font-size: 13px; font-weight: 600; letter-spacing: 0.18em; ' +
+    'text-transform: uppercase; }';
+  const BIG_PHONE =
+    '.big-phone { color: var(--et-theme-color-ink-solid); font-family: var(--et-font-family-heading); ' +
+    'font-size: 104px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; text-decoration: none; ' +
+    'white-space: nowrap; }';
+  const card = componentOf(
+    `<header class="intro wrap">
+      <span class="eyebrow">Kontakt</span>
+      <h1>Ein Anruf genügt.</h1>
+      <a class="big-phone" href="tel:+491771727220">0177 1727220</a>
+      <p class="lead">Lieber schreiben?</p>
+    </header>`,
+    `.wrap { width: 100%; max-width: 1200px; margin-inline: auto; } ${EYEBROW} ` +
+      '.intro { display: flex; flex-direction: column; text-align: center; } ' +
+      `.lead { max-width: 60ch; color: var(--et-surface-color-muted-solid); font-size: 20px; } ${BIG_PHONE}`,
+  );
+
+  assert.deepEqual(
+    elementCopiesOf([
+      { part: 'elements/kontakt-karte', source: card },
+      {
+        part: 'components/hero',
+        source: componentOf('<div class="wrap"><span class="eyebrow">Instrumentenwerkstatt</span></div>', EYEBROW),
+      },
+      {
+        part: 'pages/kontakt',
+        source: componentOf(
+          '<span class="eyebrow">Kontakt</span><a class="big-phone" href="tel:1">0177</a>',
+          `${EYEBROW} ${BIG_PHONE}`,
+        ),
+      },
+    ]),
+    [
+      { element: 'elements/kontakt-karte', part: 'pages/kontakt', selector: '.eyebrow' },
+      { element: 'elements/kontakt-karte', part: 'pages/kontakt', selector: '.big-phone' },
+    ],
+  );
+});
