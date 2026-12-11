@@ -193,7 +193,7 @@ const sdkExportsOf = (/** @type {string} */ designRoot) => {
 };
 
 /** @param {string} designRoot @returns {string} */
-const sdkTypesOf = (designRoot) => {
+export const sdkTypesOf = (designRoot) => {
   try {
     const manifest = createRequire(join(projectRootOf(designRoot), 'package.json')).resolve(
       '@ethlete/components/package.json',

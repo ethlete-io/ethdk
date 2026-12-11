@@ -13,6 +13,7 @@ import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { ownWidthFramesOf } from './own-width-frames.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
+import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
 import {
   hardCodedColoursInCss,
   ownSpacingVarsOf,
@@ -51,6 +52,7 @@ export type PassFacts = {
   subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
   verbose?: boolean;
   phoneWidth?: number;
+  sdkHosts?: SdkHosts;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -322,6 +324,17 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         message: `Richtung ${key}: .${name} auf <${tag}> ist ein nachgemalter Button - nimm <button et-button> oder <a et-button>.`,
         severity: 'hint' as const,
       })),
+  },
+  {
+    id: 'sdk-host',
+    run: ({ key, source }, { sdkHosts }) =>
+      sdkHosts
+        ? unhostedSdkElementsOf(source, sdkHosts).map(
+            ({ tag, host }) =>
+              `Richtung ${key}: <${tag}> steht außerhalb von <${host}> - das SDK zeichnet Rahmen und Zustände dieses ` +
+              `Felds nur dort. Setze es hinein: <${host}><${tag} … /></${host}>.`,
+          )
+        : [],
   },
   {
     id: 'click-targets',

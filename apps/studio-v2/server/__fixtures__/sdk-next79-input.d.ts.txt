@@ -1,0 +1,48 @@
+declare abstract class TextShellControlDirective extends FieldStateControlDirective implements FormFieldControl {
+}
+export declare abstract class TextFieldControlDirective extends TextShellControlDirective {
+}
+export declare class InputDirective extends TextFieldControlDirective implements FormValueControl<string> {
+}
+export declare class InputComponent {
+  protected inputDir: InputDirective;
+  private nativeInput;
+  constructor();
+  focus(options?: FocusOptions): void;
+  static ɵfac: i0.ɵɵFactoryDeclaration<InputComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<InputComponent, "et-input", never, {}, {}, never, never, true, [{
+    directive: typeof InputDirective;
+    inputs: {
+      "type": "type";
+      "placeholder": "placeholder";
+      "autocomplete": "autocomplete";
+      "textAlign": "textAlign";
+      "value": "value";
+      "touched": "touched";
+      "mixed": "mixed";
+      "mixedLabel": "mixedLabel";
+      "disabled": "disabled";
+      "readonly": "readonly";
+      "hidden": "hidden";
+      "invalid": "invalid";
+      "errors": "errors";
+      "warnings": "warnings";
+      "required": "required";
+      "name": "name";
+      "maxLength": "maxLength";
+      "pending": "pending";
+      "aria-label": "aria-label";
+      "aria-labelledby": "aria-labelledby";
+    };
+    outputs: {
+      "valueChange": "valueChange";
+      "mixedChange": "mixedChange";
+      "touchedChange": "touchedChange";
+      "touch": "touch";
+    };
+  }, {
+    directive: typeof i1$1.ColorInteractiveDirective;
+    inputs: {};
+    outputs: {};
+  }]>;
+}

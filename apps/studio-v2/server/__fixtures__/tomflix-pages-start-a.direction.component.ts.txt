@@ -1,0 +1,141 @@
+import { Component, computed, input, signal } from '@angular/core';
+import { ButtonComponent, InputComponent } from '@ethlete/components';
+import { LogoMark } from '@design/foundations/logo';
+
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-variant-tomflix-pages-start-a',
+  imports: [ButtonComponent, InputComponent, LogoMark],
+  template: `
+    <header class="top">
+      <a class="word" href="/" aria-label="Tomflix Startseite">t<et-logo-mark class="o" />mflix</a>
+      <nav class="nav">
+        <a href="/" aria-current="page">Sammlung</a>
+        <a href="/merkliste">Merkliste</a>
+        <a href="/statistik">Statistik</a>
+      </nav>
+      <et-input class="search" placeholder="Titel, Regie oder Darsteller suchen" />
+    </header>
+
+    <section class="hero" [style.background-image]="'url(' + featured()?.backdrop + ')'">
+      <img class="hero-poster" [src]="featured()?.poster" [alt]="'Plakat: ' + featured()?.title" />
+      <div class="hero-text">
+        <span class="eyebrow">Zuletzt hinzugefügt · vor 3 Tagen</span>
+        <h1>{{ featured()?.title }}</h1>
+        <p class="meta">{{ featured()?.year }}</p>
+        <div class="actions">
+          <a et-button href="#" data-et-action="opens:pages/film">Details ansehen</a>
+          <button et-button variant="outline" type="button" (click)="shuffle()">Zufälliger Film</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="collection">
+      <div class="bar">
+        <div class="genres" role="toolbar" aria-label="Genre">
+          @for (g of genres; track g) {
+            <button et-button size="sm" [variant]="g === genre() ? 'filled' : 'tonal'" [pressed]="g === genre()" type="button" (click)="genre.set(g)">{{ g }}</button>
+          }
+        </div>
+        <div class="sort">
+          <span class="count">248 Filme</span>
+          <button et-button size="sm" variant="transparent" type="button" (click)="nextSort()">Sortieren: {{ sort() }}</button>
+        </div>
+      </div>
+
+      <ul class="grid">
+        @for (f of films(); track f.title) {
+          <li>
+            <a class="card" href="#" data-et-action="opens:pages/film">
+              <img class="poster" [src]="f.posterSmall" [alt]="'Plakat: ' + f.title" loading="lazy" />
+              <strong class="title">{{ f.title }}</strong>
+              <span class="small">{{ f.year }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <footer class="foot">
+      <span class="word small-word">t<et-logo-mark class="o" />mflix</span>
+      <span class="stats">248 Filme · 431 Stunden Laufzeit · 3 verliehen · 41 noch ungesehen</span>
+    </footer>
+  `,
+  styles: `
+    :host {
+      --s: var(--et-spacing);
+      display: block; container-type: inline-size;
+      font-family: var(--et-font-family);
+      background: var(--et-surface-background-solid);
+      color: var(--et-surface-color-solid);
+    }
+    a:not([et-button]) { color: inherit; text-decoration: none; }
+    h1 { font-family: var(--et-font-family-heading); font-size: 4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; margin: 0; }
+    .lead { font-size: 1.9rem; line-height: 1.5; margin: 0; color: var(--et-surface-color-muted-solid); }
+    .eyebrow { font-family: var(--et-font-family-heading); font-size: 1.2rem; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--et-theme-color-ink-solid); }
+    .meta, .small { color: var(--et-surface-color-muted-solid); margin: 0; }
+    .small { font-size: 1.3rem; }
+
+    .top { display: flex; align-items: center; gap: calc(var(--s) * 8); padding: calc(var(--s) * 4) calc(var(--s) * 10); border-bottom: 1px solid var(--et-surface-border-solid); }
+    .word { display: inline-flex; align-items: baseline; font-family: var(--et-font-family-heading); font-weight: 800; font-size: 3rem; letter-spacing: -0.04em; line-height: 1; }
+    .word .o { font-size: 0.56em; margin: 0 0.04em; transform: translateY(0.04em); color: var(--et-theme-color-primary-solid); --logo-cut: var(--et-surface-background-solid); }
+    .nav { display: flex; gap: calc(var(--s) * 6); font-size: 1.5rem; font-weight: 600; }
+    .nav a { color: var(--et-surface-color-muted-solid); padding-block: calc(var(--s) * 2); }
+    .nav a[aria-current] { color: var(--et-surface-color-solid); box-shadow: inset 0 -2px 0 var(--et-theme-color-primary-solid); }
+    .search { margin-left: auto; inline-size: 36rem; }
+
+    .hero { display: grid; grid-template-columns: 24rem 1fr; gap: calc(var(--s) * 10); align-items: center; margin: calc(var(--s) * 8) calc(var(--s) * 10); padding: calc(var(--s) * 8); border-radius: var(--et-radius-xl); background-color: var(--et-surface-background-solid); background-size: cover; background-position: center; box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--et-surface-background-solid) 72%, transparent); }
+    .hero-text { display: grid; gap: calc(var(--s) * 3); max-inline-size: 64rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 3); margin-top: calc(var(--s) * 3); }
+
+    .poster, .hero-poster { inline-size: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; border-radius: var(--et-radius-md); background: var(--et-surface-border-solid); }
+    .hero-poster { border-radius: var(--et-radius-lg); box-shadow: 0 2rem 4rem -1rem var(--et-surface-background-solid); }
+
+    .collection { padding: 0 calc(var(--s) * 10) calc(var(--s) * 10); }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--s) * 4); margin-bottom: calc(var(--s) * 6); }
+    .genres { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
+    .sort { display: flex; align-items: center; gap: calc(var(--s) * 3); }
+    .count { font-size: 1.3rem; color: var(--et-surface-color-muted-solid); }
+    .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--s) * 8) calc(var(--s) * 5); }
+    .card { display: grid; gap: calc(var(--s) * 1); border-radius: var(--et-radius-md); }
+    .card .poster { margin-bottom: calc(var(--s) * 2); }
+    .card:hover .poster { border-color: var(--et-theme-color-primary-solid); }
+    .title { font-size: 1.5rem; font-weight: 600; }
+    .tags { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1); margin-top: calc(var(--s) * 1); }
+    .more { display: flex; justify-content: center; margin-top: calc(var(--s) * 10); }
+
+    .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--s) * 4); padding: calc(var(--s) * 8) calc(var(--s) * 10); border-top: 1px solid var(--et-surface-border-solid); }
+    .small-word { font-size: 2.2rem; }
+    .stats { font-size: 1.3rem; color: var(--et-surface-color-muted-solid); }
+
+    @container (max-width: 720px) {
+      .top { flex-wrap: wrap; gap: calc(var(--s) * 3) calc(var(--s) * 5); padding: calc(var(--s) * 4); }
+      .nav { order: 3; inline-size: 100%; gap: calc(var(--s) * 5); }
+      .search { order: 2; inline-size: 100%; margin-left: 0; }
+      .hero { grid-template-columns: 11rem 1fr; gap: calc(var(--s) * 4); margin: calc(var(--s) * 4); padding: calc(var(--s) * 4); align-items: start; }
+      h1 { font-size: 2.8rem; }
+      .lead { display: none; }
+      .actions { grid-column: 1 / -1; }
+      .collection { padding: 0 calc(var(--s) * 4) calc(var(--s) * 8); }
+      .grid { grid-template-columns: repeat(2, 1fr); gap: calc(var(--s) * 6) calc(var(--s) * 4); }
+      .foot { padding: calc(var(--s) * 6) calc(var(--s) * 4); }
+    }
+  `,
+})
+export default class DirectionComponent {
+  private readonly sorts = ['Zuletzt hinzugefügt', 'Titel A–Z', 'Erscheinungsjahr', 'Laufzeit'];
+  protected readonly sort = signal(this.sorts[0]!);
+  protected nextSort() {
+    this.sort.update((s) => this.sorts[(this.sorts.indexOf(s) + 1) % this.sorts.length]!);
+  }
+  readonly films = input<Film[]>([]);
+  protected readonly featured = computed(() => this.films()[10] ?? this.films()[0]);
+  protected readonly genres = ['Alle', 'Drama', 'Komödie', 'Thriller', 'Krimi', 'Sci-Fi', 'Animation'];
+  protected readonly genre = signal('Alle');
+  protected shuffle() {
+    this.genre.set('Alle');
+  }
+}
+
+export const switches = {} as const;
