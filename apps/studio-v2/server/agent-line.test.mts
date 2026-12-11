@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { AGENT_LAUNCHER, agentLineOf, agentScriptOf, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
+import {
+  AGENT_LAUNCHER,
+  agentLineOf,
+  agentScriptOf,
+  launchedToolOf,
+  writeAgentLauncher,
+  writeAgentLine,
+} from './agent-line.mts';
 
 const projectOf = (context: TestContext) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-agent-line-'));
@@ -93,4 +100,78 @@ test('suggests a runnable launcher path from a nested project directory', (conte
 
   assert.equal(status, 0, stderr);
   assert.ok(stdout.includes(`node ${launcher} wait --product <p>`), stdout);
+});
+
+const checkoutsOf = (context: TestContext) => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v2-checkouts-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const toolOf = (name: string, scratch: boolean) => {
+    const tool = join(root, name, 'apps/studio-v2/agent/sketch-agent.mjs');
+    mkdirSync(join(root, name, 'apps/studio-v2/agent'), { recursive: true });
+    writeFileSync(tool, '');
+    if (scratch) writeFileSync(join(root, name, '.scratch-checkout'), '');
+
+    return tool;
+  };
+
+  return { user: toolOf('user', false), scratch: toolOf('scratch', true) };
+};
+
+const launchedOf = (root: string) => launchedToolOf(readFileSync(join(root, AGENT_LAUNCHER), 'utf8'));
+
+// The reported case: a scratch Studio started second must not take the project's designer over.
+test('a scratch Studio started after the user keeps the launcher on the user tool', (context) => {
+  const { root } = projectOf(context);
+  const { user, scratch } = checkoutsOf(context);
+
+  writeAgentLauncher(root, user);
+
+  assert.equal(writeAgentLauncher(root, scratch), false);
+  assert.equal(launchedOf(root), user);
+});
+
+// The other order ends the same way, so no start order wins.
+test('the user Studio started after a scratch one takes the launcher', (context) => {
+  const { root } = projectOf(context);
+  const { user, scratch } = checkoutsOf(context);
+
+  writeAgentLauncher(root, scratch);
+
+  assert.equal(writeAgentLauncher(root, user), true);
+  assert.equal(launchedOf(root), user);
+});
+
+// A project only a scratch Studio opens, such as a flow test copy, still gets a launcher.
+test('a scratch Studio writes the launcher a project lacks', (context) => {
+  const { root } = projectOf(context);
+  const { scratch } = checkoutsOf(context);
+
+  assert.equal(writeAgentLauncher(root, scratch), true);
+  assert.equal(launchedOf(root), scratch);
+});
+
+// A launcher whose checkout was deleted is broken, so a scratch Studio replaces it.
+test('a scratch Studio replaces a launcher whose tool is gone', (context) => {
+  const { root } = projectOf(context);
+  const { user, scratch } = checkoutsOf(context);
+  writeAgentLauncher(root, user);
+  rmSync(user);
+
+  assert.equal(writeAgentLauncher(root, scratch), true);
+  assert.equal(launchedOf(root), scratch);
+});
+
+// A scratch Studio that already owns the launcher keeps its SDK root current.
+test('a scratch Studio updates its own launcher', (context) => {
+  const { root } = projectOf(context);
+  const { scratch } = checkoutsOf(context);
+  writeAgentLauncher(root, scratch, '/sdk-a');
+
+  assert.equal(writeAgentLauncher(root, scratch, '/sdk-b'), true);
+  assert.match(readFileSync(join(root, AGENT_LAUNCHER), 'utf8'), /\/sdk-b/u);
+});
+
+// A launcher without a readable import counts as broken and is never kept.
+test('reads no tool from a launcher without an import line', () => {
+  assert.equal(launchedToolOf('console.log(1);\n'), null);
 });

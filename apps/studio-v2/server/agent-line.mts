@@ -38,14 +38,40 @@ export const launcherSourceOf = (script: string, sdkRoot: string | undefined) =>
     '',
   ].join('\n');
 
-/** Writes the machine-local launcher the AGENTS.md line runs; it points at this Studio's tool, so the line itself holds no path of this machine. */
+const SCRATCH_MARKER = '.scratch-checkout';
+
+const isScratchTool = (script: string) => existsSync(join(dirname(script), '..', '..', '..', SCRATCH_MARKER));
+
+export const launchedToolOf = (source: string) => {
+  const target = /^await import\((".*")\);$/mu.exec(source)?.[1];
+  if (!target) return null;
+
+  try {
+    return fileURLToPath(JSON.parse(target) as string);
+  } catch {
+    return null;
+  }
+};
+
+const keepsWorkingTool = (source: string, script: string) => {
+  const tool = launchedToolOf(source);
+
+  return !!tool && tool !== script && existsSync(tool);
+};
+
+/**
+ * Writes the machine-local launcher the AGENTS.md line runs; it points at this Studio's tool, so the line itself holds no
+ * path of this machine. A Studio started from a scratch copy never rewrites a launcher whose tool still exists.
+ */
 export const writeAgentLauncher = (projectRoot: string, script = agentScriptOf(), sdkRoot?: string) => {
   if (toolIsInside(projectRoot, script)) return false;
 
   const file = join(projectRoot, AGENT_LAUNCHER);
   const source = launcherSourceOf(script, sdkRoot);
+  const existing = existsSync(file) ? readFileSync(file, 'utf8') : null;
 
-  if (existsSync(file) && readFileSync(file, 'utf8') === source) return false;
+  if (existing === source) return false;
+  if (existing !== null && isScratchTool(script) && keepsWorkingTool(existing, script)) return false;
 
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, source);
