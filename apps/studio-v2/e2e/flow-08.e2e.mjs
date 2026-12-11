@@ -345,6 +345,8 @@ const playWaitsFor = async (base) => {
     await expect(waits, 'the note is in view on first paint, without scrolling').toBeInViewport({ ratio: 1 });
     await waits.locator('[data-page-waits-for-link]').click();
     await expect.poll(() => tab.evaluate(() => location.hash)).toBe(`#${product}%2Fcomponents-genre-chip`);
+    const discarded = await asTom('/api/discard', { sketch: 'components-genre-chip', reason: 'nur Test' });
+    assert.ok(discarded.ok, `the ${used} edit is discarded for the next cases: ${JSON.stringify(discarded)}`);
     console.log(`PASS ${waitsForCase}`);
   } finally {
     await browser.close();
