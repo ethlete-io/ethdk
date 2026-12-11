@@ -59,18 +59,18 @@ const KONTAKT = partOf(`<et-site-header active="kontakt" />
     <header class="intro wrap">
       <a class="big-phone" href="tel:+491771727220">0177 1727220</a>
     </header>
-    <et-saitenatelier-contact-channels />
-    <et-saitenatelier-visit-details />
-    <et-saitenatelier-map-consent />
-    <et-saitenatelier-review-cta />
+    <et-product-a-contact-channels />
+    <et-product-a-visit-details />
+    <et-product-a-map-consent />
+    <et-product-a-review-cta />
   </main>
-  <et-saitenatelier-site-footer />`);
+  <et-product-a-site-footer />`);
 
 const transformPart = (t: TestContext, { path, source, target }: { path: string; source: string; target?: string }) => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v2-state-targets-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
-  const product = join(root, '.ethlete', 'design', 'saitenatelier');
+  const product = join(root, '.ethlete', 'design', 'product-a');
   const file = join(product, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, source);

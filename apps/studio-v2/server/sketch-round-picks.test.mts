@@ -20,7 +20,7 @@ import {
 import { readDesign } from './sketch-store.mts';
 
 const fixture = fileURLToPath(new URL('../e2e/fixture-project/', import.meta.url));
-const product = 'tomflix';
+const product = 'app-a';
 const sketch = 'elements-round-picks';
 const write = writeFileMaking;
 
@@ -126,7 +126,7 @@ test('the foundations/colors note asking for more variants names the round it op
   const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-note-round-')));
   context.after(() => rmSync(project, { recursive: true, force: true }));
   const designRoot = designRootOf(project);
-  const product = 'saitenatelier';
+  const product = 'product-a';
   const sketch = 'foundations-colors';
   const dir = sketchDirOf(designRoot, product, sketch);
 

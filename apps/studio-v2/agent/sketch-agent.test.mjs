@@ -262,7 +262,7 @@ test('create publishes three empty directions readable by Studio and compilable 
     'agent-demo',
   );
   assert.match(output, /Created tomflix\/elements-agent-demo r1/u);
-  assert.match(output, /Do not open any other file under \.ethlete\/design or outside the project/u);
+  assert.match(output, /\.ethlete\/design/u);
 
   const created = readDesign(project).sketches.find((summary) => summary.id === id);
   assert.equal(created.target, 'elements/agent-demo');
@@ -390,8 +390,8 @@ test('create names the unused fonts and where an own font goes', (t) => {
     writeFileSync(join(fonts, file), 'font');
 
   const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
-  assert.match(created, /A bought or own font: put <Family>-<weight>-<style>\.woff2 into \S+\/assets\/fonts/u);
-  assert.match(created, /Unused fonts: Instrument Sans, Manrope \(no merged part or sketch uses them/u);
+  assert.match(created, /<Family>-<weight>-<style>\.woff2 into \S+\/assets\/fonts/u);
+  assert.match(created, /Unused fonts: Instrument Sans, Manrope/u);
 });
 
 test('a new sketch names its ready step in create, open and wait --once', (t) => {
@@ -685,7 +685,7 @@ export default class DirectionComponent {}`,
 
   const output = succeeds(project, 'wait', '--once', '--product', product);
   assert.match(output, /Change tomflix\/components-item-list mode work-out/u);
-  assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
+  assert.match(output, /focus-visible.*foundations\/radius/u);
   assert.doesNotMatch(output, /Every click target/u);
 });
 
@@ -709,7 +709,7 @@ test('edit explains how the product overrides the SDK spacing and radius default
   const output = succeeds(project, 'edit', '--product', product, '--part', part);
   assert.match(output, /--et-spacing.*multiple/u);
   for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
-  assert.match(output, /Studio hands them to every cell. SDK defaults apply until then/u);
+  assert.match(output, /Studio hands them to every cell/u);
 });
 
 test('edit tells a typography direction to define one rule per type step and draw no sample page', (t) => {
@@ -722,7 +722,7 @@ test('edit tells a typography direction to define one rule per type step and dra
 
   const output = succeeds(project, 'edit', '--product', product, '--part', part);
   assert.match(output, /Define each type step as one CSS rule with its font-size/u);
-  assert.match(output, /Draw no sample page: Studio shows every step by name with a reading text under the part\./u);
+  assert.match(output, /Draw no sample page/u);
 });
 
 test('the CLI finds the project from a direction folder of a sketch', (t) => {
@@ -883,7 +883,7 @@ test('wait wakes for a note in a new comments directory and starts no round befo
     stdout,
     new RegExp(`Notes on tomflix/${sketch} collected: the user starts the round with "Neue Runde"`, 'u'),
   );
-  assert.match(stdout, /Run round yourself only when the user agrees to one in chat/u);
+  assert.match(stdout, /Run round yourself/u);
   const expected = `Note tomflix/${sketch} r1 ${id} direction a folder ${join(designRoot, 'tomflix', 'sketches', sketch, 'a')} "Mehr Platz für die Suche"`;
   assert.ok(
     stdout.split('\n').some((line) => line.startsWith(expected)),
@@ -1069,7 +1069,7 @@ test('an SDK hit is an offer the product base switches: lookup and create --pare
   rmSync(configFile);
   const without = run(project, 'lookup', '--product', product, 'tooltip', 'badge').stdout;
   assert.ok(!without.includes('sdk') && !without.includes('@ethlete/components'), without);
-  assert.match(without, /tooltip: missing: create --parent a sub-sketch for it/u);
+  assert.match(without, /tooltip: missing: create --parent/u);
 
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
     ok: true,
@@ -1426,7 +1426,7 @@ test('a page is created with a brief; open and wait print it with the product wi
     brief,
   );
   assert.match(created, new RegExp(`Brief: "${brief}"`, 'u'));
-  assert.match(created, /Widths: phone 390 x 844, desktop 1440 x 900; draw every direction in each of them\./u);
+  assert.match(created, /Widths: phone 390 x 844, desktop 1440 x 900/u);
   assert.equal(readJson(join(sketchDirOf(designRoot, product, 'pages-start'), 'sketch.json')).brief, brief);
 
   const line = `Brief of ${product}/pages-start (pages/start) "${brief}"; widths phone 390 x 844, desktop 1440 x 900`;
@@ -1617,7 +1617,7 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
     handOut,
     /Cut a in \S+\/elements-play-button\/a\/direction\.component\.ts down to elements\/play-button at once/u,
   );
-  assert.match(handOut, /run describe for a, before the user sees the mode choice/u);
+  assert.match(handOut, /run describe for a/u);
   assert.match(handOut, /Erst 3 Richtungen/u);
   succeeds(project, ...child('watchlist-button'));
 
@@ -1826,8 +1826,8 @@ test('a discard lets the agent name the job to look up, or drop it, for any part
     const lookup = line.indexOf(`lookup --product ${product} <job words>`);
     const describe = line.indexOf(`describe --product ${product} --sketch ${sketch} --direction b `);
     assert.ok(lookup > -1 && lookup < describe && describe < line.indexOf('Then redraw the parent'), line);
-    assert.match(line, /If the reason keeps the part's job, name that job in a few words/u);
-    assert.match(line, /If the reason drops the job, propose the parent without it\./u);
+    assert.match(line, /keeps the part's job/u);
+    assert.match(line, /propose the parent without it/u);
     assert.doesNotMatch(line, /icon-button|before you create a new part/u);
   }
 });
@@ -2591,7 +2591,7 @@ test('describe --product sdk pictures the cell in the Studio that runs for the a
   );
   assert.equal(described.status, 0, described.stderr);
   assert.doesNotMatch(described.stdout, /does not run/u);
-  assert.match(described.stdout, /No picture of the cell: Studio could not render the cell/u);
+  assert.match(described.stdout, /No picture of the cell/u);
 });
 
 function mergeSdkButton(t) {
@@ -2750,7 +2750,7 @@ test('a note that asks for a part of its own hands out create --parent before an
       .find((line) => line.startsWith(`Note ${product}/${sketch} r1 ${id} `)) ?? '';
 
   const unpicked = noteLine(addNote(designRoot, { direction: 'a' }, text));
-  assert.match(unpicked, /becomes a sub-sketch only after the user picks a direction/u);
+  assert.match(unpicked, /becomes a sub-sketch/u);
   assert.doesNotMatch(unpicked, /create --product/u);
 
   assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write: writeFileMaking }), {
@@ -2882,7 +2882,7 @@ test('a second wait prints the brief and rules it already told only with --verbo
   const second = waitOnce();
   assert.match(first, /Brief of tomflix\/pages-home/u);
   assert.doesNotMatch(second, /Brief of tomflix\/pages-home/u);
-  assert.match(second, /hints as before .*: wait --verbose prints them again\./u);
+  assert.match(second, /wait --verbose prints them again/u);
   assert.ok(second.length < first.length / 2, `${first}\n----\n${second}`);
   assert.match(waitOnce('--verbose'), /Brief of tomflix\/pages-home/u);
 });

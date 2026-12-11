@@ -96,7 +96,7 @@ test('each cell of a contact sheet shows its own picture, sampled one pixel per 
   assert.deepEqual(JSON.parse(sampled ?? '[]'), Object.values(colours));
 });
 
-test('the phone cell of the saitenatelier leistungen page, 390 x 7775, fits on one sheet at half size or more', () => {
+test('the phone cell of the product-a leistungen page, 390 x 7775, fits on one sheet at half size or more', () => {
   const sheets = sheetLayoutsOf([{ label: 'a phone 390', width: 390, height: 7775 }]);
 
   assert.equal(sheets.length, 1);
@@ -117,7 +117,7 @@ test('a second ready of a page where only direction c changed puts only c on a s
     label: `${direction} phone 390`,
     file: join(folder, `${direction}.png`),
   }));
-  const prefix = join(folder, 'saitenatelier-pages-leistungen');
+  const prefix = join(folder, 'product-a-pages-leistungen');
   for (const direction of ['a', 'b', 'c']) await draw(direction, `Leistungen ${direction}`);
 
   const first = await contactSheetsOf(pictures, prefix);

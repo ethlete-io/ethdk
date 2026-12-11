@@ -10,14 +10,14 @@ import { readDesign } from './sketch-store.mts';
 
 test('directions drawn at the same time stay in the order a, b, c and are all current', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
 
   try {
     for (const key of ['a', 'b', 'c']) mkdirSync(join(sketchDir, key), { recursive: true });
     writeFileSync(sketchFile, JSON.stringify({ status: 'in progress', variantInfo: { a: {}, b: {}, c: {} } }));
     const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
 
     for (const key of ['a', 'b', 'c', 'b', 'c', 'a']) {
       const entry = join(sketchDir, key, 'direction.component.ts');
@@ -25,7 +25,7 @@ test('directions drawn at the same time stay in the order a, b, c and are all cu
       await progress.changed(entry);
     }
 
-    const { steps } = progress.stateOf('saitenatelier', 'foundations-colors');
+    const { steps } = progress.stateOf('product-a', 'foundations-colors');
     assert.deepEqual(steps, ['zeichnet a', 'zeichnet b', 'zeichnet c']);
     assert.deepEqual(currentStepsOf(steps), { earlier: [], current: steps });
   } finally {
@@ -74,7 +74,7 @@ test('after "Erst 3 Richtungen" a sub-sketch names only the new directions as dr
 
 test('a change that chooses three directions names a, b and c as drawn, the kept a included', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
-  const sketchDir = join(designRoot, 'tomflix', 'sketches', 'components-hero-banner');
+  const sketchDir = join(designRoot, 'app-a', 'sketches', 'components-hero-banner');
   const sketchFile = join(sketchDir, 'sketch.json');
   const sketchOf = (keys: string[], mode?: string) =>
     JSON.stringify({
@@ -87,7 +87,7 @@ test('a change that chooses three directions names a, b and c as drawn, the kept
     mkdirSync(join(sketchDir, 'a'), { recursive: true });
     writeFileSync(sketchFile, sketchOf(['a']));
     const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
-    progress.know('tomflix', 'components-hero-banner', sketchFile);
+    progress.know('app-a', 'components-hero-banner', sketchFile);
 
     writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
     await progress.changed(join(sketchDir, 'a', 'direction.component.ts'));
@@ -97,7 +97,7 @@ test('a change that chooses three directions names a, b and c as drawn, the kept
     writeFileSync(sketchFile, chosen);
     await progress.changed(sketchFile);
 
-    assert.deepEqual(progress.stateOf('tomflix', 'components-hero-banner').steps, [
+    assert.deepEqual(progress.stateOf('app-a', 'components-hero-banner').steps, [
       'zeichnet a',
       'zeichnet b',
       'zeichnet c',
@@ -110,7 +110,7 @@ test('a change that chooses three directions names a, b and c as drawn, the kept
 test('a direction written after ready shows the agent working again, not waiting', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
   const progressOf = () =>
     readDesign(projectRoot, progress).sketches.find(({ id }) => id === 'foundations-colors')?.progress;
@@ -122,7 +122,7 @@ test('a direction written after ready shows the agent working again, not waiting
     for (const key of ['a', 'c']) mkdirSync(join(sketchDir, key), { recursive: true });
     writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
     writeFileSync(sketchFile, sketch('in progress'));
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     writeFileSync(sketchFile, sketch('ready', '2026-12-09T10:00:00.000Z'));
     await progress.changed(sketchFile);
     assert.deepEqual(progressOf(), [DONE_STEP]);
@@ -142,7 +142,7 @@ test('a direction written after ready shows the agent working again, not waiting
 test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" until ready runs again', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
   const readyAt = new Date(Date.now() - 60_000).toISOString();
   const sketch = (description: string) =>
@@ -162,7 +162,7 @@ test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" 
     writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class A {}');
     utimesSync(join(sketchDir, 'a', 'direction.component.ts'), older, older);
     writeFileSync(sketchFile, sketch('Kühl'));
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     assert.deepEqual(progressIn(progress), [DONE_STEP]);
 
     writeFileSync(join(sketchDir, 'c', 'direction.component.ts'), 'export default class C {}');
@@ -172,7 +172,7 @@ test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" 
     assert.deepEqual(progressIn(progress), ['zeichnet c']);
 
     const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
-    restarted.know('saitenatelier', 'foundations-colors', sketchFile);
+    restarted.know('product-a', 'foundations-colors', sketchFile);
     assert.deepEqual(progressIn(restarted), ['zeichnet c']);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
@@ -181,7 +181,7 @@ test('a sketch.json write after a direction drawn past ready keeps "zeichnet c" 
 
 test('a direction the tool copies is red when it does not compile', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'components-card');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'components-card');
   const entry = join(sketchDir, 'd', 'direction.component.ts');
   const content = 'export default class D { broken: number = "a"; }';
   const progress = sketchProgress({ designRoot, compiles: (file) => Promise.resolve(file !== entry) });
@@ -192,7 +192,7 @@ test('a direction the tool copies is red when it does not compile', async () => 
     writeFileSync(entry, content);
     await progress.changed(entry);
 
-    assert.equal(progress.stateOf('saitenatelier', 'components-card').isRed('d'), true);
+    assert.equal(progress.stateOf('product-a', 'components-card').isRed('d'), true);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }
@@ -200,11 +200,11 @@ test('a direction the tool copies is red when it does not compile', async () => 
 
 test('a new sketch with the id of a removed one starts without its steps and red directions', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'components-card');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'components-card');
   const sketchFile = join(sketchDir, 'sketch.json');
   const entry = join(sketchDir, 'c', 'direction.component.ts');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(false) });
-  const stateOf = () => progress.stateOf('saitenatelier', 'components-card');
+  const stateOf = () => progress.stateOf('product-a', 'components-card');
 
   try {
     mkdirSync(join(sketchDir, 'c'), { recursive: true });
@@ -232,9 +232,9 @@ test('a new sketch with the id of a removed one starts without its steps and red
 test('an addressed note on a sketch that is not ready keeps the line off the done state', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
-  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const noteFile = join(designRoot, 'product-a', 'comments', 'n1.json');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
 
   try {
@@ -245,7 +245,7 @@ test('an addressed note on a sketch that is not ready keeps the line off the don
       sketchFile,
       JSON.stringify({ status: 'in progress', target: 'foundations/colors', variantInfo: { a: {} } }),
     );
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     writeFileSync(
       noteFile,
       JSON.stringify({
@@ -269,7 +269,7 @@ test('an addressed note on a sketch that is not ready keeps the line off the don
 test('a direction write the watcher reports only after ready, but made before it, is no drawing', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
   const entry = join(sketchDir, 'b', 'direction.component.ts');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
@@ -279,7 +279,7 @@ test('a direction write the watcher reports only after ready, but made before it
   try {
     mkdirSync(join(sketchDir, 'b'), { recursive: true });
     writeFileSync(sketchFile, sketch('in progress'));
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     writeFileSync(entry, 'export default class B {}');
     utimesSync(entry, new Date('2026-12-09T09:59:59.000Z'), new Date('2026-12-09T09:59:59.000Z'));
     writeFileSync(sketchFile, sketch('ready', '2026-12-09T10:00:00.000Z'));
@@ -298,7 +298,7 @@ test('a direction write the watcher reports only after ready, but made before it
 test('the import of a sub-sketch into the ready parent is no drawing, also after a restart', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketches = join(designRoot, 'saitenatelier', 'sketches');
+  const sketches = join(designRoot, 'product-a', 'sketches');
   const parentFile = join(sketches, 'pages-ueber-uns', 'sketch.json');
   const childFile = join(sketches, 'components-gallery', 'sketch.json');
   const readyAt = new Date(Date.now() - 60_000).toISOString();
@@ -317,7 +317,7 @@ test('the import of a sub-sketch into the ready parent is no drawing, also after
       parentFile,
       JSON.stringify({ status: 'ready', readyAt, target: 'pages/ueber-uns', variantInfo: { a: {}, c: {} } }),
     );
-    progress.know('saitenatelier', 'pages-ueber-uns', parentFile);
+    progress.know('product-a', 'pages-ueber-uns', parentFile);
     assert.deepEqual(progressIn(progress), [DONE_STEP]);
 
     writeFileSync(
@@ -335,8 +335,8 @@ test('the import of a sub-sketch into the ready parent is no drawing, also after
     assert.deepEqual(progressIn(progress), [DONE_STEP]);
 
     const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
-    restarted.know('saitenatelier', 'pages-ueber-uns', parentFile);
-    restarted.know('saitenatelier', 'components-gallery', childFile);
+    restarted.know('product-a', 'pages-ueber-uns', parentFile);
+    restarted.know('product-a', 'components-gallery', childFile);
     assert.deepEqual(progressIn(restarted), [DONE_STEP]);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
@@ -346,9 +346,9 @@ test('the import of a sub-sketch into the ready parent is no drawing, also after
 test('a note closed by hand on a sketch that is not ready leaves the line on the next step, not the last action', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
-  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const noteFile = join(designRoot, 'product-a', 'comments', 'n1.json');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
   const note = { text: 'Wärmer', createdAt: '2026-12-10T10:00:00.000Z', sketch: { target: 'foundations/colors' } };
   const progressOf = () =>
@@ -362,7 +362,7 @@ test('a note closed by hand on a sketch that is not ready leaves the line on the
       sketchFile,
       JSON.stringify({ status: 'in progress', target: 'foundations/colors', variantInfo: { a: {} } }),
     );
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     await progress.changed(join(sketchDir, 'a', 'direction.component.ts'));
     writeFileSync(noteFile, JSON.stringify(note));
     await progress.changed(noteFile);
@@ -385,9 +385,9 @@ test('a note closed by hand on a sketch that is not ready leaves the line on the
 test('a note closed by hand on a ready sketch keeps the line done', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'foundations-colors');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'foundations-colors');
   const sketchFile = join(sketchDir, 'sketch.json');
-  const noteFile = join(designRoot, 'saitenatelier', 'comments', 'n1.json');
+  const noteFile = join(designRoot, 'product-a', 'comments', 'n1.json');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
 
   try {
@@ -403,7 +403,7 @@ test('a note closed by hand on a ready sketch keeps the line done', async () => 
         variantInfo: { a: {} },
       }),
     );
-    progress.know('saitenatelier', 'foundations-colors', sketchFile);
+    progress.know('product-a', 'foundations-colors', sketchFile);
     writeFileSync(
       noteFile,
       JSON.stringify({
@@ -427,7 +427,7 @@ test('a note closed by hand on a ready sketch keeps the line done', async () => 
 test('a ready sketch that a merge sets checking shows the comparison, not its old drawing, also after a restart', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-ueber-uns');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'pages-ueber-uns');
   const sketchFile = join(sketchDir, 'sketch.json');
   const ready = {
     status: 'ready',
@@ -443,7 +443,7 @@ test('a ready sketch that a merge sets checking shows the comparison, not its ol
     mkdirSync(join(sketchDir, 'c'), { recursive: true });
     writeFileSync(join(sketchDir, 'c', 'direction.component.ts'), 'export default class C {}');
     writeFileSync(sketchFile, JSON.stringify(ready));
-    progress.know('saitenatelier', 'pages-ueber-uns', sketchFile);
+    progress.know('product-a', 'pages-ueber-uns', sketchFile);
     assert.deepEqual(progressIn(progress), ['zeichnet c']);
 
     writeFileSync(
@@ -458,7 +458,7 @@ test('a ready sketch that a merge sets checking shows the comparison, not its ol
     assert.deepEqual(progressIn(progress), ['Studio vergleicht']);
 
     const restarted = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
-    restarted.know('saitenatelier', 'pages-ueber-uns', sketchFile);
+    restarted.know('product-a', 'pages-ueber-uns', sketchFile);
     assert.deepEqual(progressIn(restarted), ['Studio vergleicht']);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
@@ -467,7 +467,7 @@ test('a ready sketch that a merge sets checking shows the comparison, not its ol
 
 test('a new round comes first, a copy waits until it is drawn, and a direction written before its round is not named', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-leistungen');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'pages-leistungen');
   const sketchFile = join(sketchDir, 'sketch.json');
   const entryOf = (key: string) => join(sketchDir, key, 'direction.component.ts');
   const write = (key: string, body: string) => {
@@ -479,11 +479,11 @@ test('a new round comes first, a copy waits until it is drawn, and a direction w
   try {
     mkdirSync(sketchDir, { recursive: true });
     writeFileSync(sketchFile, JSON.stringify({ status: 'in progress', variantInfo: { a: {}, b: {}, c: {} } }));
-    progress.know('saitenatelier', 'pages-leistungen', sketchFile);
+    progress.know('product-a', 'pages-leistungen', sketchFile);
 
     write('d', 'export default class A {}');
     await progress.changed(entryOf('d'));
-    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, []);
+    assert.deepEqual(progress.stateOf('product-a', 'pages-leistungen').steps, []);
     write('e', 'export default class A {}');
     write('f', 'export default class A {}');
     const copied = { round: 'r2', from: 'a' };
@@ -508,12 +508,12 @@ test('a new round comes first, a copy waits until it is drawn, and a direction w
     await progress.changed(sketchFile);
     await progress.changed(entryOf('e'));
     await progress.changed(entryOf('f'));
-    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, ['startet Runde 2']);
+    assert.deepEqual(progress.stateOf('product-a', 'pages-leistungen').steps, ['startet Runde 2']);
 
     write('e', 'export default class E {}');
     await progress.changed(entryOf('e'));
 
-    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, ['startet Runde 2', 'zeichnet e']);
+    assert.deepEqual(progress.stateOf('product-a', 'pages-leistungen').steps, ['startet Runde 2', 'zeichnet e']);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }
@@ -521,7 +521,7 @@ test('a new round comes first, a copy waits until it is drawn, and a direction w
 
 test('a direction file that lands before its sketch.json exists is no stroke', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
-  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-leistungen');
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'pages-leistungen');
   const entry = join(sketchDir, 'a', 'direction.component.ts');
   const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
 
@@ -530,7 +530,7 @@ test('a direction file that lands before its sketch.json exists is no stroke', a
     writeFileSync(entry, 'export default class A {}');
     await progress.changed(entry);
 
-    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, []);
+    assert.deepEqual(progress.stateOf('product-a', 'pages-leistungen').steps, []);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }

@@ -9,7 +9,7 @@ import {
 } from '../src/app/foundation-example.mts';
 import { cssOf } from './source-css.mts';
 
-test('saitenatelier uses distinct measured distances from its merged 4px ladder', () => {
+test('product-a uses distinct measured distances from its merged 4px ladder', () => {
   const steps = spacingExampleStepsOf([1, 2, 3, 4, 6, 8, 12, 16, 24, 32]);
 
   assert.deepEqual(steps, { padding: 4, entryGap: 2, fieldGap: 3 });
@@ -25,18 +25,18 @@ test('measurements use the resolved unit and available ladder steps', () => {
   assert.equal(spacingMeasureLabel('0px', '8px'), null);
 });
 
-test('saitenatelier’s full radius reports where the drawn arc is clamped', () => {
+test('product-a’s full radius reports where the drawn arc is clamped', () => {
   assert.equal(clampedRadiusLabel('12px', '80px'), null);
   assert.equal(clampedRadiusLabel('9999px', '80px'), '40px');
 });
 
-const saitenatelierTypography = readFileSync(
+const typographyFixture = readFileSync(
   new URL('./__fixtures__/saitenatelier-typography.direction.component.ts.txt', import.meta.url),
   'utf8',
 );
 
-test('saitenatelier’s typography example names every step its direction defines, largest first', () => {
-  const { steps, vars } = typeScaleOf(cssOf(saitenatelierTypography));
+test('product-a’s typography example names every step its direction defines, largest first', () => {
+  const { steps, vars } = typeScaleOf(cssOf(typographyFixture));
 
   assert.deepEqual(
     steps.map(({ name }) => name),

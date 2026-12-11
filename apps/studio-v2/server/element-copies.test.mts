@@ -29,7 +29,7 @@ test('a used class with every look declaration of an element, without its layout
   );
 });
 
-test('a class on a container or a link is no copy of a text element (saitenatelier site-header and site-footer)', () => {
+test('a class on a container or a link is no copy of a text element (product-a site-header and site-footer)', () => {
   const header = componentOf(
     `<header class="top">
       <nav class="caps" aria-label="Hauptnavigation">
@@ -124,7 +124,7 @@ test('a control restyle two parts use with the same declarations is one shared s
   );
 });
 
-test('a part sharing only the eyebrow of a card element is no copy of the card (saitenatelier kontakt-karte)', () => {
+test('a part sharing only the eyebrow of a card element is no copy of the card (product-a kontakt-karte)', () => {
   const EYEBROW =
     '.eyebrow { color: var(--et-theme-color-ink-solid); font-size: 13px; font-weight: 600; letter-spacing: 0.18em; ' +
     'text-transform: uppercase; }';
