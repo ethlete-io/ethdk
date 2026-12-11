@@ -141,6 +141,11 @@ const expectOtherEditsKeepCells = async (page, view) => {
     shown > 0 && fresh.length === 0,
     `${view}: an edit of another sketch keeps the ${shown} elements it shows, rebuilt: ${fresh.slice(0, 8).join(' ')}`,
   );
+  if (shots)
+    await page
+      .locator('main')
+      .last()
+      .screenshot({ path: `${shots}-other-edit-${view.replaceAll(' ', '-')}.png` });
   rmSync(sketchDir({ product: 'tomflix', sketch }), { recursive: true, force: true });
   await page.waitForTimeout(1500);
 };

@@ -1054,19 +1054,35 @@ export class AppComponent {
 
   private partUsers = httpResource<PartUsersReply>(() => this.partUsersUrl(), { equal: sameJson });
 
+  private pageUses = computed(
+    () => {
+      const part = this.selectedPart();
+      const reply = this.partUsers.hasValue() ? this.partUsers.value() : null;
+
+      return part && reply?.product === part.product && reply.part === part.part ? (reply.uses ?? []) : [];
+    },
+    { equal: sameJson },
+  );
+
+  private pagePending = computed(
+    () => {
+      const part = this.selectedPart();
+
+      return part ? pendingUsesOf(this.pageUses(), this.sketches(), part.product) : [];
+    },
+    { equal: sameJson },
+  );
+
   protected pageView = computed(() => {
     const part = this.selectedPart();
     if (!part || !isPage(part) || !this.casesKnown()) return null;
-
-    const reply = this.partUsers.hasValue() ? this.partUsers.value() : null;
-    const uses = reply?.product === part.product && reply.part === part.part ? (reply.uses ?? []) : [];
 
     return {
       part,
       direction: partDirectionOf(part),
       cases: this.selectedPartCases() ?? null,
-      uses,
-      pending: pendingUsesOf(uses, this.sketches(), part.product),
+      uses: this.pageUses(),
+      pending: this.pagePending(),
     };
   });
 
