@@ -151,7 +151,7 @@ test('lists sample media under its records with the parts that take them, apart 
           consumers: [{ part: 'components/film-card', input: 'film' }],
           media: [
             { path: 'media/1917-plakat.webp', kind: 'image', cases: ['1917'] },
-            { path: 'media/alien-plakat.webp', kind: 'image', cases: ['alien'] },
+            { path: 'media/alien-plakat.webp', kind: 'image', cases: ['Alien'] },
           ],
         },
         {
@@ -187,6 +187,30 @@ test('named and namespace media imports get their records like default imports',
         { path: 'media/a.webp', cases: ['one'] },
         { path: 'media/b.webp', cases: ['two'] },
         { path: 'media/c.webp', cases: ['three'] },
+      ],
+    );
+  }));
+
+test('a case is labelled by its record title and falls back to the key', () =>
+  withDesignRoot((designRoot) => {
+    const samples = join(designRoot, 'tomflix', 'sample-data');
+    for (const name of ['a', 'b']) write(join(samples, 'media', `${name}.webp`), 'webp');
+    write(
+      join(samples, 'films.ts'),
+      [
+        "import a from './media/a.webp';",
+        "import b from './media/b.webp';",
+        "export default { 'alien-das-unheimliche-wesen': { title: 'Alien – Das unheimliche Wesen', poster: a }, untitled: { poster: b } };",
+      ].join('\n'),
+    );
+
+    const { samples: groups } = getAssets(designRoot, 'tomflix');
+
+    assert.deepEqual(
+      groups?.[0]?.media.map(({ path, cases }) => ({ path, cases })),
+      [
+        { path: 'media/a.webp', cases: ['Alien – Das unheimliche Wesen'] },
+        { path: 'media/b.webp', cases: ['untitled'] },
       ],
     );
   }));
@@ -375,7 +399,7 @@ for (const folder of ['assets', 'sample-data'] as const)
             );
       assert.deepEqual(
         listed.map(({ path, sizes }) => [path, sizes?.map(({ width }) => width)]),
-        [['film-plakat.png', [200, 400, 800, 1200]]],
+        [['film-plakat.png', [200, 400, 800]]],
       );
 
       const before = filesWithTimesIn(dir);
@@ -438,8 +462,8 @@ test('two sources with one stem keep both size sets, and a ?w= import counts as 
         ({ path, sizes, users }) => [path, sizes?.map(({ width }) => width), users],
       ),
       [
-        ['a.jpg', [200, 300], []],
-        ['a.png', [200, 400], ['Skizze pages-overview, Richtung a']],
+        ['a.jpg', [200], []],
+        ['a.png', [200], ['Skizze pages-overview, Richtung a']],
       ],
     );
   } finally {

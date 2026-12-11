@@ -129,6 +129,7 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
     const path = relative(assetsDir, file).split(sep).join('/');
     const kind = kindOf(path);
     const stats = statSync(file);
+    const dimensions = kind === 'image' ? imageDimensionsOf(file) : null;
     const face = kind === 'font' && path.startsWith('fonts/') ? fontFaceOf(path.slice('fonts/'.length)) : null;
     const font = face ? { family: face.family, weight: face.weight, style: face.style } : null;
     const isIconOverride = /^icons\/[^/]+\.svg$/u.test(path);
@@ -144,13 +145,16 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
       kind,
       size: stats.size,
       url: urlOf(file, stats.mtimeMs),
-      dimensions: kind === 'image' ? imageDimensionsOf(file) : null,
-      sizes: kind === 'image' ? generatedSizesOf(assetsDir, path, urlOf) : null,
+      dimensions,
+      sizes: kind === 'image' ? distinctSizesOf(generatedSizesOf(assetsDir, path, urlOf), dimensions) : null,
       font,
       users: [...new Set(users)],
     };
   });
 };
+
+const distinctSizesOf = (sizes: GeneratedAssetSize[] | null, dimensions: AssetDimensions | null) =>
+  sizes?.filter((size) => size.width !== dimensions?.width || size.height !== dimensions.height) ?? null;
 
 const isInside = (dir: string, file: string) => file.startsWith(dir + sep);
 
@@ -167,6 +171,23 @@ const identifiersIn = (node: ts.Node, found = new Set<string>()) => {
   ts.forEachChild(node, (child) => void identifiersIn(child, found));
 
   return found;
+};
+
+const titleOf = (record: ts.ObjectLiteralElementLike) => {
+  if (!ts.isPropertyAssignment(record)) return null;
+
+  const value = unwrapped(record.initializer);
+  if (!ts.isObjectLiteralExpression(value)) return null;
+
+  for (const field of value.properties) {
+    if (!ts.isPropertyAssignment(field) || !field.name || caseNameOf(field.name) !== 'title') continue;
+
+    const title = unwrapped(field.initializer);
+
+    return ts.isStringLiteralLike(title) && title.text ? title.text : null;
+  }
+
+  return null;
 };
 
 /** The media files a records file imports from inside `sampleDir`, each with the record names that reference it. */
@@ -196,8 +217,10 @@ const recordsMediaOf = (recordsFile: string, sampleDir: string) => {
     if (!ts.isObjectLiteralExpression(records)) continue;
 
     for (const property of records.properties) {
-      const name = property.name ? caseNameOf(property.name) : null;
-      if (name === null) continue;
+      const key = property.name ? caseNameOf(property.name) : null;
+      if (key === null) continue;
+
+      const name = titleOf(property) ?? key;
 
       for (const identifier of identifiersIn(property)) {
         const file = bindings.get(identifier);
@@ -232,14 +255,15 @@ export const sampleMediaOf = (designRoot: string, product: string): SampleMediaG
     const stats = statSync(file);
 
     const kind = kindOf(path);
+    const dimensions = kind === 'image' ? imageDimensionsOf(file) : null;
 
     return {
       path,
       kind,
       size: stats.size,
       url: urlOf(file, stats.mtimeMs),
-      dimensions: kind === 'image' ? imageDimensionsOf(file) : null,
-      sizes: kind === 'image' ? generatedSizesOf(sampleDir, path, urlOf) : null,
+      dimensions,
+      sizes: kind === 'image' ? distinctSizesOf(generatedSizesOf(sampleDir, path, urlOf), dimensions) : null,
       cases,
     };
   };
