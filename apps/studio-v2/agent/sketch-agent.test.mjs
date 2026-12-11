@@ -560,7 +560,7 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   assert.deepEqual(notedParts(), [badge, logo]);
 });
 
-test('wait after a theme merge checks the contrast of every merged part, and names contrast when Studio is off', (t) => {
+test('wait after a theme merge starts no contrast pass, and contrast is no command', (t) => {
   const { project, designRoot } = copyProject(t);
   run(project, 'wait', '--once', '--product', product);
   const theme = join(designRoot, product, 'foundations', 'palette');
@@ -575,12 +575,12 @@ test('wait after a theme merge checks the contrast of every merged part, and nam
 
   const woke = run(project, 'wait', '--once', '--product', product);
   assert.equal(woke.status, 0, woke.stderr);
-  assert.match(woke.stdout, /^\d+\. node \S+ contrast --product tomflix$/mu);
-  assert.match(woke.stdout, /Contrast after the colour change of tomflix is unchecked: Studio v2 does not run/u);
+  assert.match(woke.stdout, /Merged tomflix\/foundations-palette/u);
+  assert.doesNotMatch(woke.stdout, /contrast/iu);
 
   const checked = run(project, 'contrast', '--product', product);
-  assert.equal(checked.status, 1, checked.stderr);
-  assert.match(checked.stdout, /Studio v2 does not run/u);
+  assert.notEqual(checked.status, 0);
+  assert.match(`${checked.stdout}${checked.stderr}`, /Unknown command contrast\./u);
 });
 
 test('create of the first page names what the product still lacks', (t) => {

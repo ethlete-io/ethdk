@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { contrastLabelOf, lowContrastOf, type Rgba } from '../src/app/text-contrast.mts';
 import { type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 
 const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): DirectionFacts => ({
@@ -428,6 +429,39 @@ test('shared-styles only hints', () => {
     {
       message: 'Richtung a: encapsulation ViewEncapsulation.None teilt Stile mit den anderen Richtungen - lass es weg.',
       severity: 'hint',
+    },
+  ]);
+});
+
+// B1355: typography left with light text on the paper after the colours went from dark to light.
+test('contrast blocks a typography direction with light text on the product paper after the colours turn light', () => {
+  const paper: Rgba = [250, 246, 238, 1];
+  const ink: Rgba = [30, 27, 24, 1];
+  const darkEraText: Rgba = [236, 232, 225, 1];
+  const measure = (label: string, text: Rgba, opacity: number) => {
+    const low = lowContrastOf({
+      text,
+      opacity,
+      backgrounds: [paper],
+      base: [255, 255, 255, 1],
+      fontPx: 12,
+      weight: 400,
+    });
+
+    return low ? [{ kind: 'contrast' as const, label: contrastLabelOf(label, low) }] : [];
+  };
+  const layout = [
+    ...measure('p "Instrumentenwerkstatt in Heikendorf"', darkEraText, 0.7),
+    ...measure('span "Display · Fraunces 600 · 56/60"', ink, 0.55),
+  ];
+
+  assert.deepEqual(runReadyChecks([directionOf('a', { layout })], PASS, checkOf('contrast')), [
+    {
+      message:
+        'Richtung a: Kontrast unter WCAG AA: p "Instrumentenwerkstatt in Heikendorf" 1:1 (braucht 4.5:1), ' +
+        'span "Display · Fraunces 600 · 56/60" 3.7:1 (braucht 4.5:1) - nimm eine Textfarbe aus den Flächen-Tokens ' +
+        'des Produkts (Text, gedämpft, dezent) statt eigener Farbe oder opacity.',
+      severity: 'block',
     },
   ]);
 });
