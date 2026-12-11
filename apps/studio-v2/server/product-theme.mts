@@ -15,16 +15,18 @@ const PART_ENTRY = 'direction.component.ts';
 /** A change sketch's folder and the merged part each of its directions rewrites. */
 export type ChangedParts = { sketchRoot: string; parts: { part: string; direction: string }[] };
 
+const changedPartFileOf = (part: string, file: string, changed?: ChangedParts) => {
+  const direction = changed?.parts.find((entry) => entry.part === part)?.direction;
+  const changedFile = changed && direction ? join(changed.sketchRoot, direction, PART_ENTRY) : null;
+
+  return changedFile && existsSync(changedFile) ? changedFile : file;
+};
+
 /** The product's theme part files; with `changed`, a theme part the change rewrites is read from its direction. */
 export const productThemeEntriesOf = (designRoot: string, product: string, changed?: ChangedParts): string[] =>
-  mergedNamesOf(designRoot, product).flatMap(({ part, file, isTheme }) => {
-    if (!isTheme) return [];
-
-    const direction = changed?.parts.find((entry) => entry.part === part)?.direction;
-    const changedFile = changed && direction ? join(changed.sketchRoot, direction, PART_ENTRY) : null;
-
-    return [changedFile && existsSync(changedFile) ? changedFile : file];
-  });
+  mergedNamesOf(designRoot, product).flatMap(({ part, file, isTheme }) =>
+    isTheme ? [changedPartFileOf(part, file, changed)] : [],
+  );
 
 /**
  * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
@@ -91,12 +93,21 @@ const scaleDeclarationsOf = (file: string) =>
 export const scaleVarsOfPart = (file: string): Record<string, string> =>
   existsSync(file) ? Object.fromEntries(scaleDeclarationsOf(file)) : {};
 
-/** The `--et-spacing`, `--et-radius-*` and `--et-font-family*` values the merged foundations parts declare; a later part wins. */
-export const productScaleVarsOf = (designRoot: string, product: string): Record<string, string> =>
+/**
+ * The `--et-spacing`, `--et-radius-*` and `--et-font-family*` values the merged foundations parts declare; a later part
+ * wins. With `changed`, a foundations part the change rewrites is read from its direction.
+ */
+export const productScaleVarsOf = (
+  designRoot: string,
+  product: string,
+  changed?: ChangedParts,
+): Record<string, string> =>
   Object.fromEntries(
     mergedNamesOf(designRoot, product)
-      .filter(({ part, file }) => part.startsWith('foundations/') && existsSync(file))
-      .flatMap(({ file }) => scaleDeclarationsOf(file)),
+      .filter(({ part }) => part.startsWith('foundations/'))
+      .map(({ part, file }) => changedPartFileOf(part, file, changed))
+      .filter((file) => existsSync(file))
+      .flatMap((file) => scaleDeclarationsOf(file)),
   );
 
 export type ThemeVars = { defined: ReadonlySet<string>; channels: ReadonlySet<string> };

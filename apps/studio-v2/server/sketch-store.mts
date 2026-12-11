@@ -193,7 +193,7 @@ type CellLook = { themes: string[]; scale: Record<string, string>; iconOverrides
 
 const cellLookOf = (designRoot: string, product: string, changed?: ChangedParts): CellLook => ({
   themes: productThemeImportsOf(designRoot, product, changed),
-  scale: productScaleVarsOf(designRoot, product),
+  scale: productScaleVarsOf(designRoot, product, changed),
   iconOverrides: iconOverridesOf(designRoot, product),
 });
 
