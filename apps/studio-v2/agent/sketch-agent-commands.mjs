@@ -39,6 +39,7 @@ import {
   parentFolderOf,
   parentHostOf,
   parentLookOf,
+  partHashOf,
   sketchFoldersOf,
   readJson,
   roundOf,
@@ -1391,7 +1392,7 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
     status: 'in progress',
     createdAt: addressedAt,
     rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
-    variantInfo: { a: { round: 'r1', note: '' } },
+    variantInfo: { a: { round: 'r1', note: '', copyHash: partHashOf(join(sketchDir, 'a')) } },
     change: { part, notes: notes.map(({ id }) => id), ...(containers.length ? { containers } : {}) },
   };
   await recordPlannedWork({ designRoot, product }, { sketch, json });

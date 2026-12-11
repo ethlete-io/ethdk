@@ -251,6 +251,7 @@ export const sketchProgress = (options: { designRoot: string; compiles: (file: s
 
       if (
         listed &&
+        existsSync(join(options.designRoot, product, area, id, 'sketch.json')) &&
         !isOwn(file) &&
         !isUntouchedCopy(product, area, id, inner) &&
         !(progress.isReady && hostsSubSketch(product, id, inner)) &&

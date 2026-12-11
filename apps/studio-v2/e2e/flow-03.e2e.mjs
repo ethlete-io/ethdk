@@ -550,15 +550,21 @@ const playThreeDirections = async (page) => {
     `three directions: wait hands out the mode ${work.stdout.trim()}`,
   );
 
-  describe('a');
-  for (const key of ['b', 'c']) {
+  const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  expect(
+    !(await stepsOf()).includes('zeichnet a'),
+    `three directions: an edit copy of a that was not drawn on yet is no "zeichnet a" (${await stepsOf()})`,
+  );
+  if (shots) await page.screenshot({ path: `${shots}-three-directions-untouched-header.png` });
+
+  for (const key of ['a', 'b', 'c']) {
     writeFileSync(
       join(dir, key, 'direction.component.ts'),
       cardSource(product, { after: true, selector: selectorOf(key) }),
     );
     describe(key);
   }
-  const stepsOf = async () => (await page.locator('[data-progress] li').allInnerTexts()).join(' | ');
   const drawing = 'zeichnet a | zeichnet b | zeichnet c';
   await settle(async () => (await stepsOf()) === drawing);
   const progress = await stepsOf();

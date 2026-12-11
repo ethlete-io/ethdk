@@ -518,3 +518,20 @@ test('a new round comes first, a copy waits until it is drawn, and a direction w
     rmSync(designRoot, { recursive: true, force: true });
   }
 });
+
+test('a direction file that lands before its sketch.json exists is no stroke', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
+  const sketchDir = join(designRoot, 'saitenatelier', 'sketches', 'pages-leistungen');
+  const entry = join(sketchDir, 'a', 'direction.component.ts');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(entry, 'export default class A {}');
+    await progress.changed(entry);
+
+    assert.deepEqual(progress.stateOf('saitenatelier', 'pages-leistungen').steps, []);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});

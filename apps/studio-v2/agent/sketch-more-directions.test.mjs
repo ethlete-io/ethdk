@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   designRootOf,
+  partHashOf,
   readJson,
   sketchDirOf,
   startRound,
@@ -15,6 +16,7 @@ import {
   writeNote,
   writePartNote,
 } from '../server/sketch-actions.mts';
+import { sketchProgress } from '../server/sketch-progress.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 
 process.env.STUDIO_V2_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'studio-more-directions-config-'));
@@ -150,4 +152,25 @@ test("wait does not wake for the agent's own edit of a part with a note", async 
 
   const [status] = await once(wait, 'close');
   assert.equal(status, 2, stderr);
+});
+
+test('edit leaves direction a an untouched copy: no "zeichnet a" until a real stroke', async (t) => {
+  const { project, designRoot, sketchFile } = colorsProject(t);
+  succeeds(project, 'edit', '--product', product, '--part', part);
+  const sketchDir = join(sketchFile, '..');
+  const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
+  assert.equal(readJson(sketchFile).variantInfo.a.copyHash, partHashOf(join(sketchDir, 'a')));
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+  progress.know(product, sketch, sketchFile);
+  const stepsOf = () => progress.stateOf(product, sketch).steps;
+
+  await progress.changed(entry);
+  assert.deepEqual(stepsOf(), []);
+
+  writeFileSync(
+    entry,
+    "@Component({ selector: 'et-colors', template: '<p>Dunkler</p>' })\nexport default class Colors {}\n",
+  );
+  await progress.changed(entry);
+  assert.deepEqual(stepsOf(), ['zeichnet a']);
 });
