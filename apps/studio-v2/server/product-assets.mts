@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import ts from 'typescript';
 import { ICON_FOUNDATION } from './icon-foundation.mts';
 import { fontFaceOf } from './product-fonts.mts';
+import { type PartsSampleConfig, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
 export type AssetKind = 'image' | 'svg' | 'font' | 'other';
 
@@ -12,6 +14,15 @@ export type ProductAsset = {
   url: string;
   font: { family: string; weight: number; style: 'normal' | 'italic' } | null;
   users: string[];
+};
+
+export type SampleMedia = { path: string; kind: AssetKind; size: number; url: string; cases: string[] };
+
+export type SampleMediaGroup = {
+  records: string | null;
+  shapes: string[];
+  consumers: { part: string; input: string }[];
+  media: SampleMedia[];
 };
 
 type Source = { user: string; code: string };
@@ -114,6 +125,110 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
 
     return { path, kind, size: stats.size, url: urlOf(file, stats.mtimeMs), font, users: [...new Set(users)] };
   });
+};
+
+const isInside = (dir: string, file: string) => file.startsWith(dir + sep);
+
+const unwrapped = (node: ts.Expression): ts.Expression =>
+  ts.isSatisfiesExpression(node) || ts.isAsExpression(node) || ts.isParenthesizedExpression(node)
+    ? unwrapped(node.expression)
+    : node;
+
+const caseNameOf = (name: ts.PropertyName) =>
+  ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) ? name.text : null;
+
+const identifiersIn = (node: ts.Node, found = new Set<string>()) => {
+  if (ts.isIdentifier(node)) found.add(node.text);
+  ts.forEachChild(node, (child) => void identifiersIn(child, found));
+
+  return found;
+};
+
+/** The media files a records file imports from inside `sampleDir`, each with the record names that reference it. */
+const recordsMediaOf = (recordsFile: string, sampleDir: string) => {
+  const source = ts.createSourceFile(recordsFile, readFileSync(recordsFile, 'utf8'), ts.ScriptTarget.Latest, true);
+  const media = new Map<string, Set<string>>();
+  const bindings = new Map<string, string>();
+
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteralLike(statement.moduleSpecifier)) {
+      const clause = statement.importClause;
+      const specifier = statement.moduleSpecifier.text.split('?')[0] ?? '';
+      const file = specifier.startsWith('.') ? resolve(dirname(recordsFile), specifier) : null;
+      if (!file || clause?.isTypeOnly || !isInside(sampleDir, file) || extname(file) === '.ts' || !extname(file))
+        continue;
+
+      media.set(file, media.get(file) ?? new Set());
+      if (clause?.name) bindings.set(clause.name.text, file);
+    }
+    if (!ts.isExportAssignment(statement) || statement.isExportEquals) continue;
+
+    const records = unwrapped(statement.expression);
+    if (!ts.isObjectLiteralExpression(records)) continue;
+
+    for (const property of records.properties) {
+      const name = property.name ? caseNameOf(property.name) : null;
+      if (name === null) continue;
+
+      for (const identifier of identifiersIn(property)) {
+        const file = bindings.get(identifier);
+        if (file) media.get(file)?.add(name);
+      }
+    }
+  }
+
+  return media;
+};
+
+const partsConfigOf = (sampleDir: string): PartsSampleConfig => {
+  try {
+    return JSON.parse(readFileSync(join(sampleDir, 'parts.json'), 'utf8')) as PartsSampleConfig;
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * The media in `<designRoot>/<product>/sample-data/`, grouped by the records file that imports it, with the shapes
+ * and part inputs `parts.json` declares for those records. Media no records file imports come last, under null.
+ */
+export const sampleMediaOf = (designRoot: string, product: string): SampleMediaGroup[] => {
+  const sampleDir = join(designRoot, product, SAMPLE_DATA_DIR);
+  const files = filesUnder(sampleDir);
+  const mediaFiles = files.filter((file) => extname(file) !== '.ts' && extname(file) !== '.json');
+  const parts = partsConfigOf(sampleDir);
+  const claimed = new Set<string>();
+  const mediaOf = (file: string, cases: string[]): SampleMedia => {
+    const path = relative(sampleDir, file).split(sep).join('/');
+    const stats = statSync(file);
+
+    return { path, kind: kindOf(path), size: stats.size, url: urlOf(file, stats.mtimeMs), cases };
+  };
+
+  const groups = files
+    .filter((file) => extname(file) === '.ts' && dirname(file) === sampleDir && !file.endsWith(sep + SAMPLE_SHAPES))
+    .map((file): SampleMediaGroup => {
+      const records = relative(sampleDir, file).slice(0, -'.ts'.length);
+      const inputs = Object.entries(parts).flatMap(([part, partInputs]) =>
+        Object.entries(partInputs ?? {})
+          .filter(([, config]) => config?.records === records)
+          .map(([input, config]) => ({ part, input, shape: config.shape })),
+      );
+      const media = [...recordsMediaOf(file, sampleDir)]
+        .filter(([mediaFile]) => existsSync(mediaFile))
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([mediaFile, cases]) => (claimed.add(mediaFile), mediaOf(mediaFile, [...cases])));
+
+      return {
+        records,
+        shapes: [...new Set(inputs.map(({ shape }) => shape))].sort(),
+        consumers: inputs.map(({ part, input }) => ({ part, input })),
+        media,
+      };
+    });
+  const loose = mediaFiles.filter((file) => !claimed.has(file)).map((file) => mediaOf(file, []));
+
+  return [...groups, ...(loose.length ? [{ records: null, shapes: [], consumers: [], media: loose }] : [])];
 };
 
 /** The font families in `assets/fonts` whose files no merged part or sketch direction uses, sorted. */

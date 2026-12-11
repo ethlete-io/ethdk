@@ -1,4 +1,5 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, concatMap, EMPTY, finalize, from, last, tap } from 'rxjs';
@@ -12,7 +13,14 @@ export type ProductAsset = {
   users: string[];
 };
 
-type AssetsReply = { assets: ProductAsset[] };
+export type SampleMediaGroup = {
+  records: string | null;
+  shapes: string[];
+  consumers: { part: string; input: string }[];
+  media: { path: string; kind: ProductAsset['kind']; size: number; url: string; cases: string[] }[];
+};
+
+type AssetsReply = { assets: ProductAsset[]; samples?: SampleMediaGroup[] };
 
 const FONT_FILE = /\.(woff2?|ttf|otf)$/iu;
 
@@ -35,9 +43,82 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
         {{ assets().length }} {{ assets().length === 1 ? 'Datei' : 'Dateien' }} in assets/
       </span>
     </div>
+    <ng-template #preview let-asset>
+      @if (asset.kind === 'other') {
+        <div class="flex h-32 items-center justify-center rounded-sm bg-et-surface-background">
+          <span class="font-code text-ui-sm text-et-surface-text-muted">{{ extensionOf(asset.path) }}</span>
+        </div>
+      } @else {
+        <div
+          class="grid h-32 grid-cols-2 overflow-hidden rounded-sm border border-et-surface-border"
+          data-asset-preview
+        >
+          <div class="flex min-w-0 items-center justify-center bg-et-surface-background p-space-2">
+            <img [src]="asset.url" [alt]="asset.path" class="max-h-full max-w-full object-contain" loading="lazy" />
+          </div>
+          <div class="flex min-w-0 items-center justify-center bg-et-surface-text p-space-2">
+            <img [src]="asset.url" class="max-h-full max-w-full object-contain" alt="" loading="lazy" />
+          </div>
+        </div>
+      }
+    </ng-template>
     @if (error()) {
       <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert" data-asset-error>{{ error() }}</p>
     }
+    @if (samples().length) {
+      <section class="flex flex-col gap-space-3" data-asset-section="sample">
+        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Beispiel</h3>
+        <p class="m-0 text-ui-xs text-et-surface-text-muted">
+          Aus sample-data/: Im echten Produkt kommen diese Inhalte aus API oder CMS.
+        </p>
+        @for (group of samples(); track group.records) {
+          <div [attr.data-sample-records]="group.records ?? ''" class="flex flex-col gap-space-2" data-sample-group>
+            <div class="flex flex-col text-ui-xs text-et-surface-text-muted">
+              @if (group.records) {
+                <span class="font-code text-ui-sm text-et-surface-text">
+                  {{ group.records }}.ts{{ group.shapes.length ? ' · ' + group.shapes.join(', ') : '' }}
+                </span>
+                <span data-sample-consumers>
+                  @if (group.consumers.length) {
+                    Eingabe von:
+                    @for (consumer of group.consumers; track consumer.part + consumer.input; let last = $last) {
+                      {{ consumer.part }} ({{ consumer.input }}){{ last ? '' : ', ' }}
+                    }
+                  } @else {
+                    Kein Teil nimmt diese Datensätze laut parts.json.
+                  }
+                </span>
+              } @else {
+                <span class="text-ui-sm text-et-surface-text">Von keinem Datensatz importiert</span>
+              }
+            </div>
+            <div class="grid max-w-240 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-space-4">
+              @for (media of group.media; track media.path) {
+                <article
+                  [attr.data-sample-path]="media.path"
+                  class="flex flex-col gap-space-2 rounded-md border border-et-surface-border p-space-3"
+                  data-sample-media
+                >
+                  <ng-container *ngTemplateOutlet="preview; context: { $implicit: media }" />
+                  <div class="flex items-baseline justify-between gap-space-2">
+                    <span [title]="media.path" class="min-w-0 font-code text-ui-xs text-et-surface-text">
+                      {{ BREAKABLE_NAME_OF(media.path) }}
+                    </span>
+                    <span class="shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums">
+                      {{ SIZE_OF(media.size) }}
+                    </span>
+                  </div>
+                  @if (media.cases.length) {
+                    <span class="text-ui-xs text-et-surface-text-muted">Datensatz: {{ media.cases.join(', ') }}</span>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    }
+    <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text" data-asset-section="fixed">Fest</h3>
     @if (list.hasValue() && !assets().length) {
       <p class="m-0 text-ui-sm text-et-surface-text-muted" data-asset-empty>Der assets-Ordner ist leer.</p>
     }
@@ -109,23 +190,7 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
           class="flex flex-col gap-space-2 rounded-md border border-et-surface-border p-space-3"
           data-asset
         >
-          @if (asset.kind === 'other') {
-            <div class="flex h-32 items-center justify-center rounded-sm bg-et-surface-background">
-              <span class="font-code text-ui-sm text-et-surface-text-muted">{{ extensionOf(asset.path) }}</span>
-            </div>
-          } @else {
-            <div
-              class="grid h-32 grid-cols-2 overflow-hidden rounded-sm border border-et-surface-border"
-              data-asset-preview
-            >
-              <div class="flex min-w-0 items-center justify-center bg-et-surface-background p-space-2">
-                <img [src]="asset.url" [alt]="asset.path" class="max-h-full max-w-full object-contain" loading="lazy" />
-              </div>
-              <div class="flex min-w-0 items-center justify-center bg-et-surface-text p-space-2">
-                <img [src]="asset.url" class="max-h-full max-w-full object-contain" alt="" loading="lazy" />
-              </div>
-            </div>
-          }
+          <ng-container *ngTemplateOutlet="preview; context: { $implicit: asset }" />
           <div class="flex items-baseline justify-between gap-space-2">
             <span [title]="asset.path" class="min-w-0 font-code text-ui-xs text-et-surface-text" data-asset-name>
               {{ BREAKABLE_NAME_OF(asset.path) }}
@@ -165,7 +230,7 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS],
+  imports: [BUTTON_IMPORTS, NgTemplateOutlet],
   host: {
     class: 'mb-space-4 flex flex-col gap-space-4',
     'data-asset-board': '',
@@ -191,6 +256,7 @@ export class AssetBoardComponent {
       files: [...files].sort((a, b) => (a.font?.weight ?? 0) - (b.font?.weight ?? 0) || a.path.localeCompare(b.path)),
     }));
   });
+  protected samples = computed(() => this.list.value()?.samples ?? []);
   protected otherAssets = computed(() => this.assets().filter((asset) => !asset.font));
 
   protected readonly SIZE_OF = sizeLabelOf;

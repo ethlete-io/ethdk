@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { assetRequestOf } from './product-assets-route.mts';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { assetRequestOf, productAssetsHandler } from './product-assets-route.mts';
 import { assetTargetOf, productAssetsOf, unusedFontFamiliesOf } from './product-assets.mts';
 
 const withDesignRoot = (run: (designRoot: string) => void) => {
@@ -79,6 +80,84 @@ test('names the font families no part or direction uses', () =>
 
     assert.deepEqual(unusedFontFamiliesOf(designRoot, 'shop'), ['Instrument Sans', 'Manrope']);
     assert.deepEqual(unusedFontFamiliesOf(designRoot, 'none'), []);
+  }));
+
+const getAssets = (designRoot: string, product: string) => {
+  let body = '';
+  const res = { writeHead: () => res, end: (text: string) => (body = text) } as unknown as ServerResponse;
+
+  productAssetsHandler(() => designRoot)(
+    { method: 'GET', url: `/?product=${product}`, headers: {} } as IncomingMessage,
+    res,
+    () => undefined,
+  );
+
+  return JSON.parse(body) as {
+    assets: { path: string }[];
+    samples?: {
+      records: string | null;
+      shapes: string[];
+      consumers: { part: string; input: string }[];
+      media: { path: string; kind: string; cases: string[]; url: string }[];
+    }[];
+  };
+};
+
+test('lists sample media under its records with the parts that take them, apart from the fixed assets', () =>
+  withDesignRoot((designRoot) => {
+    const tomflix = join(designRoot, 'tomflix');
+    const samples = join(tomflix, 'sample-data');
+    write(join(tomflix, 'assets', 'logo.svg'), '<svg/>');
+    write(join(samples, 'shapes.ts'), 'export type Film = { title: string; poster: string };');
+    write(join(samples, 'media', '1917-plakat.webp'), 'webp');
+    write(join(samples, 'media', 'alien-plakat.webp'), 'webp');
+    write(join(samples, 'media', 'loose.png'), 'png');
+    write(
+      join(samples, 'films.ts'),
+      [
+        "import type { Film } from './shapes';",
+        "import poster1917 from './media/1917-plakat.webp';",
+        "import alienPoster from './media/alien-plakat.webp?url';",
+        "export default { '1917': { title: '1917', poster: poster1917 }, alien: { title: 'Alien', poster: alienPoster } } satisfies Record<string, Film>;",
+      ].join('\n'),
+    );
+    write(
+      join(samples, 'parts.json'),
+      JSON.stringify({ 'components/film-card': { film: { shape: 'Film', records: 'films', cases: ['1917'] } } }),
+    );
+
+    const { assets, samples: groups } = getAssets(designRoot, 'tomflix');
+
+    assert.deepEqual(
+      assets.map(({ path }) => path),
+      ['logo.svg'],
+    );
+    assert.deepEqual(
+      groups?.map(({ records, shapes, consumers, media }) => ({
+        records,
+        shapes,
+        consumers,
+        media: media.map(({ path, kind, cases }) => ({ path, kind, cases })),
+      })),
+      [
+        {
+          records: 'films',
+          shapes: ['Film'],
+          consumers: [{ part: 'components/film-card', input: 'film' }],
+          media: [
+            { path: 'media/1917-plakat.webp', kind: 'image', cases: ['1917'] },
+            { path: 'media/alien-plakat.webp', kind: 'image', cases: ['alien'] },
+          ],
+        },
+        {
+          records: null,
+          shapes: [],
+          consumers: [],
+          media: [{ path: 'media/loose.png', kind: 'image', cases: [] }],
+        },
+      ],
+    );
+    assert.match(groups?.[0]?.media[0]?.url ?? '', /^\/@fs\/.+\/sample-data\/media\/1917-plakat\.webp\?v=\d+$/u);
   }));
 
 test('a product without an assets folder has no assets', () =>

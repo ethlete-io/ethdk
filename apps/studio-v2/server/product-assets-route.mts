@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { Plugin } from 'vite';
-import { assetTargetOf, productAssetsOf } from './product-assets.mts';
+import { assetTargetOf, productAssetsOf, sampleMediaOf } from './product-assets.mts';
 import { designRootOf, SDK_PRODUCT } from './sketch-actions.mts';
 import { sendJson } from './http.mts';
 
@@ -26,7 +26,7 @@ export const assetRequestOf = (url: string, designRootFor: (product: string) => 
   return target ? { product, designRoot, target } : null;
 };
 
-/** GET lists a product's assets with their users; PUT writes the body to `assets/<path>`, adding or replacing the file. */
+/** GET lists a product's fixed assets with their users and its sample media by records; PUT writes the body to `assets/<path>`, adding or replacing the file. */
 export const productAssetsHandler =
   (designRootFor: (product: string) => string) =>
   (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
@@ -36,7 +36,11 @@ export const productAssetsHandler =
     if (!request || (req.method === 'PUT') !== (request.target !== null))
       return sendJson(res, 400, { reason: 'Ungültige Anfrage.' });
 
-    const reply = () => sendJson(res, 200, { assets: productAssetsOf(request.designRoot, request.product) });
+    const reply = () =>
+      sendJson(res, 200, {
+        assets: productAssetsOf(request.designRoot, request.product),
+        samples: sampleMediaOf(request.designRoot, request.product),
+      });
     const { target } = request;
     if (target === null) return reply();
     if (Number(req.headers['content-length'] ?? 0) > MAX_UPLOAD_BYTES)
