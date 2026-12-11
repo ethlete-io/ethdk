@@ -4,7 +4,7 @@ import { join, sep } from 'node:path';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
-import { installedSdkComponentOf, sdkFoundationsOf } from './sdk-override.mts';
+import { installedSdkComponentOf, sdkFoundationsOf, themeableMarkupOf } from './sdk-override.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
@@ -46,11 +46,6 @@ const elementOf = (selector: string) => {
 
   return `<${[tag, ...attributes].join(' ')}></${tag}>`;
 };
-
-const THEME_PINNING_INPUT = /\s(?:color|variant)="[^"]*"/gu;
-
-const themeableMarkupOf = (markup: string) =>
-  markup.replace(/^<[^>]*>/u, (opening) => opening.replace(THEME_PINNING_INPUT, ''));
 
 const templateLiteralOf = (text: string) => text.replace(/[`\\]/gu, '\\$&').replace(/\$\{/gu, '\\${');
 

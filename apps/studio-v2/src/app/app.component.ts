@@ -1443,7 +1443,6 @@ export class AppComponent {
   }
 
   protected writePartNote(part: PartSummary, text: string) {
-    this.refusal.set(null);
     this.http
       .post<ActionReply>('/api/part-note', { product: part.product, part: part.part, text })
       .pipe(
@@ -1454,7 +1453,6 @@ export class AppComponent {
         catchError((error: HttpErrorResponse) => {
           const reason = (error.error as ActionReply | null)?.reason ?? 'Die Notiz ist fehlgeschlagen.';
 
-          this.refusal.set(reason);
           this.noteOutcome.report(reason);
 
           return EMPTY;

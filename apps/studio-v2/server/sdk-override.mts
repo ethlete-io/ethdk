@@ -156,6 +156,12 @@ const pieceNameOf = (name: string) =>
 
 const templateLiteralOf = (text: string) => text.replace(/[`\\]/gu, '\\$&').replace(/\$\{/gu, '\\${');
 
+const THEME_PINNING_INPUT = /\s(?:color|variant)="[^"]*"/gu;
+
+/** A user's SDK markup without the colour and variant it pins, so the cell's theme reaches the component. */
+export const themeableMarkupOf = (markup: string) =>
+  markup.replace(/^<[^>]*>/u, (opening) => opening.replace(THEME_PINNING_INPUT, ''));
+
 const overrideSourceOf = (options: {
   designRoot: string;
   product: string;
@@ -199,7 +205,7 @@ const overrideSourceOf = (options: {
     '',
     '@Component({',
     `  selector: '${directionSelectorOf(options.product, options.sketch, 'a')}',`,
-    `  template: \`${markup}\`,`,
+    `  template: \`${templateLiteralOf(themeableMarkupOf(markup))}\`,`,
     `  imports: [${shown.join(', ')}],`,
     '  styles: `:host { display: block; }`,',
     '})',

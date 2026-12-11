@@ -28,7 +28,10 @@ export { ButtonComponent, SpinnerComponent };
 
 const shop = () => {
   const project = sdkProject({
-    'elements/kopfleiste': partSource(['ButtonComponent'], '<button et-button>Suchen</button>'),
+    'elements/kopfleiste': partSource(
+      ['ButtonComponent'],
+      '<button et-button variant="transparent" color="surface">Suchen</button>',
+    ),
   });
   const root = join(project.designRoot, '..', '..');
   writeFileSync(
