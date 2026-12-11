@@ -32,15 +32,46 @@ const withDesignRoot = (run: (designRoot: string) => void) => {
   }
 };
 
+// Tom (11.12.): a product that uses no icon yet has no foundations/icons in the tree; it appears with the first used icon.
+test('an inherited icon foundation appears only once a part uses an icon', () =>
+  withDesignRoot((root) => {
+    const designRoot = join(root, '.ethlete', 'design');
+    const partDir = join(designRoot, 'shop', 'components', 'badge');
+    mkdirSync(partDir, { recursive: true });
+    writeFileSync(join(partDir, 'direction.component.ts'), 'export default class A {}');
+    writeFileSync(join(designRoot, 'shop', 'merged.json'), JSON.stringify({ 'components/badge': {} }));
+
+    const none = withIconFoundation([], { designRoot, product: 'shop', look });
+    assert.equal(
+      none.some(({ part }) => part === ICON_FOUNDATION),
+      false,
+    );
+
+    writeFileSync(
+      join(partDir, 'direction.component.ts'),
+      'export default class A { t = \'<i etIcon="et-star"></i>\'; }',
+    );
+    mkdirSync(join(root, 'node_modules', '@ethlete', 'components', 'fesm2022'), { recursive: true });
+    writeFileSync(
+      join(root, 'node_modules', '@ethlete', 'components', 'fesm2022', 'ethlete-components.mjs'),
+      'const STAR_ICON = {\n\tname: "et-star",\n\tdata: ``\n};',
+    );
+
+    const used = withIconFoundation([], { designRoot, product: 'shop', look });
+    assert.deepEqual(used.find(({ part }) => part === ICON_FOUNDATION)?.iconUse, ['et-star']);
+  }));
+
 test('a product without a drawn icon foundation inherits one', () =>
   withDesignRoot((designRoot) => {
+    mkdirSync(join(designRoot, 'shop', 'assets', 'icons'), { recursive: true });
+    writeFileSync(join(designRoot, 'shop', 'assets', 'icons', 'et-plus.svg'), '<svg/>');
     const parts = withIconFoundation([drawnPart('foundations/colors')], { designRoot, product: 'shop', look });
     const icons = parts.find(({ part }) => part === ICON_FOUNDATION);
 
     assert.equal(parts.length, 2);
     assert.equal(icons?.inherited, true);
     assert.deepEqual(icons?.themes, look.themes);
-    assert.deepEqual(icons?.iconOverrides, []);
+    assert.deepEqual(icons?.iconOverrides, [{ name: 'et-plus', svg: '<svg/>' }]);
   }));
 
 test('a drawn icon foundation stays the only one and carries the overrides', () =>

@@ -1344,10 +1344,35 @@ export default class BadgeComponent {
 };
 
 const checkIconBoard = async (page) => {
+  expect(
+    (await page.locator('nav button[data-product="tomflix"][aria-label^="foundations/icons"]').count()) === 0,
+    'a product whose parts use no icon has no foundations/icons in the tree',
+  );
+  mkdirSync(join(design, 'tomflix', 'components/icon-badge'), { recursive: true });
+  writeFileSync(
+    join(design, 'tomflix', 'components/icon-badge', 'direction.component.ts'),
+    `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-icon-badge', template: '<b data-icon="et-star">Neu</b>' })
+export default class IconBadgeComponent {}
+`,
+  );
+  const mergedFile = join(design, 'tomflix', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/icon-badge': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
   await page.locator('nav button[data-product="tomflix"][aria-label="foundations/icons · geerbt"]').click();
-  const icons = page.locator('[data-icon-board] [data-icon]');
-  await icons.first().waitFor();
-  expect((await icons.count()) > 0, `a product's foundations/icons shows the icon board: ${await icons.count()} icons`);
+  const lookup = page.locator('[data-icon-board] [data-icon-lookup-name]');
+  await page.locator('[data-icon-board] [data-icon-lookup]').waitFor();
+  const used = await page.locator('[data-icon-board] [data-icon-sizes] [data-icon]').count();
+  expect(
+    (await lookup.count()) > used && used === 1,
+    `a product's foundations/icons shows only the icons it uses beside the full lookup: ${used} of ${await lookup.count()}`,
+  );
 };
 
 const checkAssetBoard = async (page) => {

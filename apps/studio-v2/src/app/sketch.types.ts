@@ -119,6 +119,7 @@ export type PartSummary = {
   widths: SketchSummary['widths'];
   inherited?: boolean;
   iconOverrides?: { name: string; svg: string }[];
+  iconUse?: string[];
 };
 
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

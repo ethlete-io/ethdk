@@ -33,12 +33,25 @@ export const iconBoardOf = (
     return { name, svg, grid: gridOf(svg), stroke: strokeOf(svg), own: own.has(name) };
   });
   const names = new Set(sdk.map(({ name }) => name));
-  const strokes = icons.map((icon) => strokePxOf(icon)).filter((px) => px !== null);
-  const common = mostCommonOf(strokes);
 
   return {
     icons,
     unmatched: overrides.filter(({ name }) => !names.has(name)).map(({ name }) => name),
+    ...strokeSummaryOf(icons),
+  };
+};
+
+/** The icons the board shows: those the product's parts use and those it draws itself; the drawn ones get the details. */
+export const shownIconsOf = (icons: readonly BoardIcon[], used: readonly string[]) => ({
+  shown: icons.filter((icon) => icon.own || used.includes(icon.name)),
+  drawn: icons.filter((icon) => icon.own),
+});
+
+/** The most common stroke of `icons` in px, the ones that differ, and the filled ones without a stroke. */
+export const strokeSummaryOf = (icons: readonly BoardIcon[]) => {
+  const common = mostCommonOf(icons.map((icon) => strokePxOf(icon)).filter((px) => px !== null));
+
+  return {
     commonStroke: common,
     strokeOutliers: icons.filter((icon) => {
       const px = strokePxOf(icon);
