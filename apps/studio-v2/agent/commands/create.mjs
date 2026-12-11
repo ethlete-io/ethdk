@@ -6,6 +6,7 @@ import {
   emptyDirectionSource,
   parentFolderOf,
   parentLookOf,
+  partHashOf,
   sketchFoldersOf,
   SDK_PRODUCT,
   sketchDirOf,
@@ -166,7 +167,12 @@ export async function createSketch({ designRoot, project, product, layer, name, 
       ...(briefText ? { brief: briefText } : {}),
       ...(look ? { parent: { sketch: look.folder, direction: look.direction } } : {}),
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
-      variantInfo: Object.fromEntries(keys.map((key) => [key, { round: 'r1', note: '' }])),
+      variantInfo: Object.fromEntries(
+        keys.map((key) => [
+          key,
+          { round: 'r1', note: '', ...(look ? { copyHash: partHashOf(join(sketchDir, key)) } : {}) },
+        ]),
+      ),
     };
     await recordPlannedWork({ designRoot, product }, { sketch, json });
     writeJson(join(sketchDir, 'sketch.json'), json);

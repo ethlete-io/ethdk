@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { currentStepsOf } from '../src/app/progress/current-steps.mts';
+import { createSketch } from '../agent/commands/create.mjs';
 import { partHashOf } from './sketch-actions.mts';
 import { DONE_STEP, sketchProgress } from './sketch-progress.mts';
 import { readDesign } from './sketch-store.mts';
@@ -533,5 +534,53 @@ test('a direction file that lands before its sketch.json exists is no stroke', a
     assert.deepEqual(progress.stateOf('product-a', 'pages-leistungen').steps, []);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('a sub-sketch the agent just created shows no stroke while its direction a is still the untouched copy', async () => {
+  const projectRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
+  const designRoot = join(projectRoot, '.ethlete', 'design');
+  const productDir = join(designRoot, 'product-a');
+  const sketchDir = join(productDir, 'sketches', 'elements-badge');
+  const entryOf = (key: string) => join(sketchDir, key, 'direction.component.ts');
+  const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+  const merged = { variant: 'a', round: 'r1', decidedBy: 'user', at: '2026-01-01T00:00:00.000Z' };
+
+  try {
+    for (const part of ['foundations/typography', 'components/hero']) {
+      mkdirSync(join(productDir, part), { recursive: true });
+      writeFileSync(
+        join(productDir, part, 'direction.component.ts'),
+        "@Component({ selector: 'et-hero', template: '<h1>Hero</h1>', styles: `h1 { color: red; }` })\nexport default class Hero {}\n",
+      );
+    }
+    writeFileSync(
+      join(productDir, 'merged.json'),
+      JSON.stringify({
+        'foundations/typography': { ...merged, hash: 'x' },
+        'components/hero': { ...merged, hash: 'y' },
+      }),
+    );
+
+    mock.method(console, 'log', () => undefined);
+    await createSketch({
+      designRoot,
+      project: projectRoot,
+      product: 'product-a',
+      layer: 'elements',
+      name: 'badge',
+      parent: 'components-hero',
+    });
+    mock.restoreAll();
+
+    await progress.changed(join(sketchDir, 'sketch.json'));
+    await progress.changed(entryOf('a'));
+    assert.deepEqual(progress.stateOf('product-a', 'elements-badge').steps, []);
+
+    writeFileSync(entryOf('a'), 'export default class Badge {}');
+    await progress.changed(entryOf('a'));
+    assert.deepEqual(progress.stateOf('product-a', 'elements-badge').steps, ['zeichnet a']);
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
   }
 });
