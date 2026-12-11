@@ -275,7 +275,7 @@ const playCombined = async (page, base) => {
   await expect(combined.locator('[data-reason="no-note"]'), 'the button names the missing note').toHaveText(
     'Erst eine Notiz speichern',
   );
-  await page.screenshot({ path: process.env['B1533_SHOT_BEFORE'] ?? '/dev/null' });
+  if (process.env['B1533_SHOT_BEFORE']) await page.screenshot({ path: process.env['B1533_SHOT_BEFORE'] });
 
   const cell = page.locator('[data-round="r2"] et-direction-cell').first();
   await cell.getByRole('button', { name: 'Notiz zur Zelle' }).click();
@@ -283,7 +283,7 @@ const playCombined = async (page, base) => {
   await cell.getByRole('button', { name: 'Notiz speichern' }).click();
   await expect(again, 'a saved note frees Noch eine Runde').toBeEnabled();
   await expect(combined.locator('[data-reason]'), 'the free button shows no reason').toHaveCount(0);
-  await page.screenshot({ path: process.env['B1533_SHOT_AFTER'] ?? '/dev/null' });
+  if (process.env['B1533_SHOT_AFTER']) await page.screenshot({ path: process.env['B1533_SHOT_AFTER'] });
 };
 
 const inView = async (locator, message) => {
