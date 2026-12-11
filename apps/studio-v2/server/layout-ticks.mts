@@ -19,6 +19,7 @@ const COARSE_STEP = 32;
 const CONTAINER_VIEWPORT = { width: 2400, height: 1600 };
 const PAGE_VIEWPORT_HEIGHT = 900;
 const RENDER_TIMEOUT = 60000;
+const UNSCALED_FRAMES = ':has([data-sk-frame]) { scale: none !important; }';
 
 const rowCountsOf = (children: LayoutBox[]) => {
   const rows: number[] = [];
@@ -143,6 +144,7 @@ export const layoutTicksOf = async (
     const frame = page.locator(address.frame)[address.pick]();
     await frame.locator('[data-direction-root] > :not(style)').first().waitFor({ timeout: RENDER_TIMEOUT });
     await page.evaluate('document.fonts.ready');
+    await page.addStyleTag({ content: UNSCALED_FRAMES });
 
     const signatureAt = async (width: number) => {
       if (mode === 'page') await page.setViewportSize({ width, height: PAGE_VIEWPORT_HEIGHT });

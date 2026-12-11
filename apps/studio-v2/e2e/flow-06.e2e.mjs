@@ -8,12 +8,14 @@ import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { containerWidthsOf } from '../server/container-widths.mts';
+import { layoutTicksOf } from '../server/layout-ticks.mts';
 import { designRootOf, notesOf, partHashOf, readJson, sketchDirOf } from '../server/sketch-actions.mts';
 
 const widthsCase = 'each user of a merged part gives the width of the container it lives in';
 const gridCase = 'an edited shared part draws each direction in every container width, a note keeps its width';
 const unsizedCase = 'a user that sets no width gives an unknown container width';
-const cases = [widthsCase, gridCase, unsizedCase];
+const ticksCase = 'frei ticks mark each layout switch of a part and a page, none for a fluid part';
+const cases = [widthsCase, gridCase, unsizedCase, ticksCase];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (values.case && !cases.includes(values.case)) throw new Error(`Unknown Flow 06 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
@@ -117,6 +119,55 @@ export default class HostBoard {
   );
   seedSdk(project);
 };
+
+const cells = '<div class="cells"><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p><p>F</p></div>';
+const tickParts = {
+  'components/switch-card': {
+    template: cells,
+    styles: `.cells { display: grid; grid-template-columns: 1fr; }
+@container (min-width: 600px) { .cells { grid-template-columns: 1fr 1fr; } }
+@container (min-width: 1024px) { .cells { grid-template-columns: 1fr 1fr 1fr; } }`,
+  },
+  'components/fluid-card': {
+    template: '<article><h3>Die Nacht der Sterne</h3><p>8,5</p></article>',
+    styles: 'article { display: flex; flex-direction: column; padding: 5%; }',
+  },
+  'pages/switch-page': {
+    template: cells,
+    styles: `.cells { display: flex; flex-direction: column; }
+@media (min-width: 600px) { .cells { flex-direction: row; } }
+@container (min-width: 1024px) { .cells { display: grid; grid-template-columns: 1fr 1fr 1fr; } }`,
+  },
+};
+
+const seedTicks = (designRoot, project) => {
+  const merged = {};
+  for (const [name, { template, styles }] of Object.entries(tickParts)) {
+    const dir = join(designRoot, product, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-test-board', template: '${template}', styles: \`${styles}\` })
+export default class Board {}
+`,
+    );
+    merged[name] = { hash: partHashOf(dir), variant: 'a', decidedBy: 'user', at: '2026-12-09T00:00:00.000Z' };
+  }
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify(merged, null, 2));
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
+  seedSdk(project);
+};
+
+const near = (actual, expected) =>
+  assert.ok(
+    actual?.length === expected.length && actual.every((tick, index) => Math.abs(tick - expected[index]) <= 1),
+    `ticks ${JSON.stringify(actual)} are not ${JSON.stringify(expected)} +-1`,
+  );
 
 const seedUnsizedUsers = (designRoot, project) => {
   const badge = join(designRoot, product, 'components/rating-badge');
@@ -245,6 +296,7 @@ try {
     let server;
     try {
       if (name === unsizedCase) seedUnsizedUsers(designRoot, project);
+      else if (name === ticksCase) seedTicks(designRoot, project);
       else seed(designRoot, project, { withPage: name === widthsCase, withHiddenPage: name === gridCase });
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
@@ -264,7 +316,15 @@ try {
           { user: 'components/film-card', width: null },
           { user: 'components/hero-banner', width: null },
         ]);
-      else {
+      else if (name === ticksCase) {
+        const switchCard = await layoutTicksOf(designRoot, product, { part: 'components/switch-card' }, 'container');
+        assert.equal(switchCard?.from, 320);
+        assert.equal(switchCard?.to, 1920);
+        near(switchCard?.ticks, [600, 1024]);
+        const fluid = await layoutTicksOf(designRoot, product, { part: 'components/fluid-card' }, 'container');
+        near(fluid?.ticks, []);
+        near((await layoutTicksOf(designRoot, product, { part: 'pages/switch-page' }, 'page'))?.ticks, [600, 1024]);
+      } else {
         const page = await browser.newPage({ viewport: { width: 2400, height: 1200 }, locale: 'de-DE' });
         const errors = [];
         page.on('pageerror', (error) => errors.push(String(error)));
