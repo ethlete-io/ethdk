@@ -13,8 +13,9 @@ const oneWidthCase = 'a product with one width keeps the flat row';
 const freeCase = 'frei slider marks the measured tick and the frame follows it';
 const reviewCase = 'ready page shows every width in full with the line; merge leaves no sketch';
 const combinedCase = 'a combined round names why Noch eine Runde is disabled until a note is saved';
+const scrollCase = 'opening a sketch and starting a round scroll to the active round';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase].includes(values.case))
+if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase, scrollCase].includes(values.case))
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
 const widths = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -285,7 +286,39 @@ const playCombined = async (page, base) => {
   await page.screenshot({ path: process.env['B1533_SHOT_AFTER'] ?? '/dev/null' });
 };
 
+const inView = async (locator, message) => {
+  const box = await locator.boundingBox();
+  const height = locator.page().viewportSize()?.height ?? 0;
+  assert.ok(box && box.y >= 0 && box.y < height, `${message}: top at ${box?.y}, viewport ${height}`);
+};
+
+const playScroll = async (page, base) => {
+  await page.goto(base);
+  await page.locator('nav button[aria-label="pages/start"]').click();
+  const second = page.locator('[data-round="r2"]');
+  await second.locator('et-direction-cell').first().waitFor();
+  await expect
+    .poll(async () => (await second.boundingBox())?.y ?? -1, { message: 'round 2 is in view on open' })
+    .toBeLessThan(1200);
+  await inView(second, 'opening the sketch shows round 2');
+
+  const cell = second.locator('et-direction-cell').first();
+  await cell.getByRole('button', { name: 'Notiz zur Zelle' }).click();
+  await cell.locator('[data-note-field]').fill(note);
+  await cell.getByRole('button', { name: 'Notiz speichern' }).click();
+  await page.getByRole('button', { name: 'Noch eine Runde' }).click();
+  const third = page.locator('[data-round="r3"]');
+  await third.waitFor();
+  await expect
+    .poll(async () => (await third.boundingBox())?.y ?? -1, { message: 'round 3 is in view' })
+    .toBeLessThan(1200);
+  await inView(third, 'a new round shows itself');
+};
+
 const runs = [
+  ...(!values.case || values.case === scrollCase
+    ? [{ name: scrollCase, product: 'tomflix', presets: widths, play: playScroll, combined: true }]
+    : []),
   ...(!values.case || values.case === combinedCase
     ? [{ name: combinedCase, product: 'tomflix', presets: widths, play: playCombined, combined: true }]
     : []),

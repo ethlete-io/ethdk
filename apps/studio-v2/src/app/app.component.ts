@@ -1,18 +1,24 @@
 import { PlatformLocation } from '@angular/common';
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
+  Injector,
   linkedSignal,
   signal,
   viewChild,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { catchError, EMPTY, tap } from 'rxjs';
+import { signalElementDimensions } from '@ethlete/core';
+import { catchError, EMPTY, fromEvent, merge, take, tap, timer } from 'rxjs';
 import { userWidthsOf } from './user-widths.mjs';
 import { createActionGate } from './action-gate.mjs';
 import { pendingUsesOf } from './pending-uses.mjs';
@@ -191,11 +197,13 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
       <et-sdk-checkouts shellMainRailEnd />
       <et-sketch-tree [groups]="tree()" (activate)="select($event)" shellMainSide />
       <div
+        #scroller
         class="@container box-border size-full overflow-auto p-space-5 pl-[calc(var(--st-shell-inset-left,0px)+var(--space-5))]"
       >
-        <div class="w-max min-w-full">
+        <div #content class="w-max min-w-full">
           @if (selectedSketch(); as sketch) {
             <header
+              #header
               class="sticky -top-space-5 left-0 z-1 -mt-space-5 mb-space-4 flex w-[100cqw] flex-col gap-space-2 border-b border-et-surface-border bg-et-surface-background pt-space-5 pb-space-3"
             >
               <div class="flex items-center gap-space-3">
@@ -508,7 +516,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   (review || (before && after && sketch.status === 'ready' && sketch.mode !== 'three-directions'))
                 )
               ) {
-                <section [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
+                <section #roundElement [attr.data-round]="round.key" class="mb-space-5 flex flex-col gap-space-2">
                   <div class="sticky left-0 flex w-fit max-w-[100cqw] flex-col gap-space-2">
                     <h3 class="m-0 text-ui-sm text-et-surface-text-muted">{{ round.title ?? round.key }}</h3>
                     <et-note-box
@@ -866,9 +874,17 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
 export class AppComponent {
   private http = inject(HttpClient);
   private noteOutcome = inject(NoteOutcome);
+  private destroyRef = inject(DestroyRef);
 
   private location = inject(PlatformLocation);
   protected drawingSort = viewChild(DrawingSortListComponent);
+  private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private header = viewChild<ElementRef<HTMLElement>>('header');
+  private roundSections = viewChildren<ElementRef<HTMLElement>>('roundElement');
+  private content = viewChild<ElementRef<HTMLElement>>('content');
+  private contentSize = signalElementDimensions(this.content);
+  private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
+  private followingRound = signal(false);
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
   protected matrixTheme = signal<Partial<PartTheme>>({
@@ -1184,6 +1200,29 @@ export class AppComponent {
   protected keyOf = keyOf;
 
   constructor() {
+    const injector = inject(Injector);
+
+    effect(() => {
+      const sketch = this.selectedSketch();
+      const pending = this.pendingRoundScroll();
+
+      if (
+        !sketch ||
+        !pending ||
+        (pending.key !== null && pending.key !== keyOf(sketch)) ||
+        sketch.rounds.length < pending.minRounds
+      )
+        return;
+
+      this.pendingRoundScroll.set(null);
+      afterNextRender(() => this.followRound(), { injector });
+    });
+
+    effect(() => {
+      this.contentSize();
+      if (this.followingRound()) this.alignActiveRound();
+    });
+
     effect(() => {
       const key = this.selectedKey();
 
@@ -1234,6 +1273,7 @@ export class AppComponent {
       this.parts().find((part) => partKeyOf(part) === key)?.product;
     if (product && this.consumers().includes(product)) this.sdkConsumer.set(product);
     this.selectedKey.set(key);
+    this.pendingRoundScroll.set({ key, minRounds: 0 });
   }
 
   protected pickProduct(product: string) {
@@ -1526,7 +1566,11 @@ export class AppComponent {
   }
 
   protected startRound(sketch: SketchSummary) {
-    this.act({ url: '/api/round', sketch });
+    this.act({
+      url: '/api/round',
+      sketch,
+      done: () => this.pendingRoundScroll.set({ key: keyOf(sketch), minRounds: sketch.rounds.length + 1 }),
+    });
   }
 
   protected pick(sketch: SketchSummary, direction: string) {
@@ -1686,5 +1730,30 @@ export class AppComponent {
         }),
       )
       .subscribe();
+  }
+
+  private followRound() {
+    const scroller = this.scroller()?.nativeElement;
+    if (!scroller) return;
+
+    this.followingRound.set(true);
+    this.alignActiveRound();
+    merge(timer(2500), ...['wheel', 'pointerdown', 'keydown', 'touchstart'].map((type) => fromEvent(scroller, type)))
+      .pipe(
+        take(1),
+        tap(() => this.followingRound.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  private alignActiveRound() {
+    const scroller = this.scroller()?.nativeElement;
+    const round = this.roundSections().at(-1)?.nativeElement;
+    if (!scroller || !round) return;
+
+    const header = this.header()?.nativeElement.offsetHeight ?? 0;
+
+    scroller.scrollTop += round.getBoundingClientRect().top - scroller.getBoundingClientRect().top - header;
   }
 }
