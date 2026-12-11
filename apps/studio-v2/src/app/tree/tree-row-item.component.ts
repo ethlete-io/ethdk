@@ -1,5 +1,5 @@
 import { TOOLTIP_IMPORTS } from '@ethlete/components';
-import { Component, computed, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
 export type TreeRowStatus = 'in-progress' | 'ready' | 'checking';
@@ -42,7 +42,7 @@ const STATUS_CLASS: Record<TreeRowStatus, string> = {
 };
 
 const ROW_CLASS =
-  'relative flex h-6 items-center font-ui gap-space-1 rounded-control-sm pr-space-2 pl-[calc(var(--space-1)+var(--depth,0)*1.6rem)] text-ui-md whitespace-nowrap outline-none cursor-default [transition:var(--transition-state)] active:bg-state-press focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)]';
+  'relative flex min-h-6 items-center py-px font-ui gap-space-1 rounded-control-sm pr-space-2 pl-[calc(var(--space-1)+var(--depth,0)*1.6rem)] text-ui-md outline-none cursor-default [transition:var(--transition-state)] active:bg-state-press focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus-ring)]';
 
 const SELECTED_CLASS =
   'bg-et-tone-fill/20 text-et-tone-text hover:bg-state-hover-selected hover:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))] active:bg-[linear-gradient(color-mix(in_srgb,var(--et-tone-fill)_20%,transparent),color-mix(in_srgb,var(--et-tone-fill)_20%,transparent))]';
@@ -73,14 +73,12 @@ const SELECTED_CLASS =
         </svg>
       }
     </span>
-    <span
-      [etTooltip]="row.hint ?? row.label"
-      [anchor]="host.nativeElement"
-      class="min-w-0 flex-1 overflow-hidden text-ellipsis"
-      data-et-skip="TRUNCATED"
-      placement="right"
-      >{{ row.label }}</span
-    >
+    <span class="min-w-0 flex-1 wrap-break-word">
+      @for (piece of labelPieces(); track $index) {
+        <span>{{ piece }}</span
+        ><wbr />
+      }
+    </span>
     @if (row.layer) {
       @let layerIcon = row.layerKey ? LAYER_ICON[row.layerKey] : undefined;
       @if (layerIcon) {
@@ -190,7 +188,6 @@ const SELECTED_CLASS =
   },
 })
 export class TreeRowItemComponent {
-  protected host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected warningTheme = injectSemanticColorTheme('warning');
 
   public item = input.required<TreeRow>();
@@ -203,6 +200,13 @@ export class TreeRowItemComponent {
   protected readonly OPEN_COMMENTS_LABEL = openCommentsLabel;
 
   protected accentClass = computed(() => (this.item().selected ? 'text-et-tone-text' : 'text-et-surface-text-muted'));
+
+  protected labelPieces = computed(
+    () =>
+      this.item()
+        .label.match(/[^-/]*[-/]?/g)
+        ?.filter(Boolean) ?? [],
+  );
 
   protected hostClass = computed(() => {
     const { selected, kind } = this.item();
