@@ -769,7 +769,10 @@ function printFoundationTokenHint(part) {
   if (part === TYPOGRAPHY) {
     console.log(
       'Set the product’s fonts as --et-font-family (body text) and --et-font-family-heading (headings) on :host of this part, ' +
-        'and use them as var(--et-font-family) and var(--et-font-family-heading) in its rules. Studio hands them to every cell.',
+        'and use them as var(--et-font-family) and var(--et-font-family-heading) in its rules. Studio hands them to every cell. ' +
+        'Define each type step as one CSS rule with its font-size (h1, h2, h3, .lead, p, small, .eyebrow, or a size variable declared on :host such as font-size: var(--display)), ' +
+        'plus weight, letter-spacing, line-height and text-transform where they differ. ' +
+        'Draw no sample page: Studio shows every step by name with a reading text under the part.',
     );
     return;
   }

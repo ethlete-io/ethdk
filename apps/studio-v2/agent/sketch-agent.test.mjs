@@ -721,6 +721,19 @@ test('edit explains how the product overrides the SDK spacing and radius default
   assert.match(output, /Studio hands them to every cell. SDK defaults apply until then/u);
 });
 
+test('edit tells a typography direction to define one rule per type step and draw no sample page', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/typography';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(join(partDir, DIRECTION_ENTRY), 'export default class Typography {}\n');
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+
+  const output = succeeds(project, 'edit', '--product', product, '--part', part);
+  assert.match(output, /Define each type step as one CSS rule with its font-size/u);
+  assert.match(output, /Draw no sample page: Studio shows every step by name with a reading text under the part\./u);
+});
+
 test('the CLI finds the project from a direction folder of a sketch', (t) => {
   const { project, designRoot } = copyProject(t);
   const directionDir = join(designRoot, product, 'sketches', sketch, 'a');
