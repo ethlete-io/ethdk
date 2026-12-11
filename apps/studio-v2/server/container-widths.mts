@@ -3,6 +3,7 @@ import { importedPieceOf, mergedPartsOf, mergedPartUsersOf } from './merged-part
 import { pageDrawingsOf } from './page-drawings.mts';
 import { productWidthsOf } from './product-widths.mts';
 import { type RunningStudio, runningStudioOf } from './running-studio.mts';
+import { timeStep } from './step-times.mts';
 
 export type ContainerWidth = { user: string; width: number | null };
 
@@ -58,7 +59,7 @@ const measureIn = async (
   seen: ReadonlySet<string>,
   measuredParts: Map<string, Promise<ContainerWidth[]>>,
 ): Promise<ContainerWidth[]> => {
-  const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
+  const users = timeStep(`find users of ${part}`, () => mergedPartUsersOf(designRoot, product).get(part) ?? []);
   if (!users.length) return [];
 
   const selectors = childSelectorsOf(designRoot, product, part, users);
@@ -75,109 +76,130 @@ const measureIn = async (
   };
   const userWidths = new Map<string, number[]>();
   for (const user of rendering) {
-    const own = await caseWidthsOf(designRoot, product, user);
+    const own = await timeStep(`case widths ${user}`, () => caseWidthsOf(designRoot, product, user));
     userWidths.set(
       user,
       own.length || seen.has(user)
         ? own
-        : distinct((await usersOf(user)).flatMap(({ width }) => (width === null ? [] : [width]))),
+        : distinct(
+            (await timeStep(`measure users of ${user}`, () => usersOf(user))).flatMap(({ width }) =>
+              width === null ? [] : [width],
+            ),
+          ),
     );
   }
 
   const page = await browser.newPage({ viewport: VIEWPORT, locale: 'de-DE' });
   const measured: ContainerWidth[] = [];
   try {
-    await page.goto(`${running.url}/#${encodeURIComponent(`${product}:${part}`)}`);
+    await timeStep(`open ${part} in Studio`, () =>
+      page.goto(`${running.url}/#${encodeURIComponent(`${product}:${part}`)}`),
+    );
 
     for (const user of users) {
       const selector = selectors.get(user);
       const frame = page.locator(`[data-part-user] [data-sk-frame][data-sk-sketch="${product}:${user}"]`).first();
       const rendered =
         selector &&
-        (await page
-          .getByRole('button', { name: user, exact: true })
-          .and(page.locator('button[data-part-user-open]'))
-          .click({ timeout: RENDER_TIMEOUT })
-          .then(() =>
-            frame
-              .locator('[data-direction-root] > :not(style), [role="alert"], :scope > p:not([data-cell-loading])')
-              .first()
-              .waitFor({ state: 'attached', timeout: RENDER_TIMEOUT }),
-          )
-          .then(() => frame.locator(`[data-direction-root] ${selector}`).first().waitFor({ timeout: CHILD_TIMEOUT }))
-          .then(
-            () => true,
-            () => false,
-          ));
+        (await timeStep(`render ${user}`, async () => {
+          await timeStep(
+            'open user',
+            () =>
+              page
+                .getByRole('button', { name: user, exact: true })
+                .and(page.locator('button[data-part-user-open]'))
+                .click({ timeout: RENDER_TIMEOUT }),
+            RENDER_TIMEOUT,
+          );
+          await timeStep(
+            'compile and render user',
+            () =>
+              frame
+                .locator('[data-direction-root] > :not(style), [role="alert"], :scope > p:not([data-cell-loading])')
+                .first()
+                .waitFor({ state: 'attached', timeout: RENDER_TIMEOUT }),
+            RENDER_TIMEOUT,
+          );
+          await timeStep(
+            `show ${part}`,
+            () => frame.locator(`[data-direction-root] ${selector}`).first().waitFor({ timeout: CHILD_TIMEOUT }),
+            CHILD_TIMEOUT,
+          );
+        }).then(
+          () => true,
+          () => false,
+        ));
       if (!rendered) {
         measured.push({ user, width: null });
         continue;
       }
 
-      await page.evaluate('document.fonts.ready');
-      await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-
       const widths = userWidths.get(user) ?? [];
       const found: (number | null)[] = [];
-      for (const width of widths.length ? widths : [null]) {
-        if (width !== null) await page.setViewportSize({ width, height: VIEWPORT.height });
-        found.push(
-          await frame.evaluate(
-            (element, { childSelector, userWidth }) => {
-              const frameElement = element as unknown as Box;
-              const root = frameElement.querySelector('[data-direction-root]');
-              const child = root?.querySelector(childSelector);
-              const view = frameElement.ownerDocument.defaultView;
-              if (!root || !child || !view) return null;
+      await timeStep(`measure ${user}`, async () => {
+        await page.evaluate('document.fonts.ready');
+        await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
 
-              const blockAncestors: Box[] = [];
-              for (let node = child.parentElement; node && node !== root; node = node.parentElement) {
-                const display = view.getComputedStyle(node).display;
-                if (display !== 'inline' && display !== 'contents') blockAncestors.push(node);
-              }
+        for (const width of widths.length ? widths : [null]) {
+          if (width !== null) await page.setViewportSize({ width, height: VIEWPORT.height });
+          found.push(
+            await frame.evaluate(
+              (element, { childSelector, userWidth }) => {
+                const frameElement = element as unknown as Box;
+                const root = frameElement.querySelector('[data-direction-root]');
+                const child = root?.querySelector(childSelector);
+                const view = frameElement.ownerDocument.defaultView;
+                if (!root || !child || !view) return null;
 
-              const containerWidth = () => {
-                const shown = blockAncestors.map((node) => node.clientWidth);
-                const childDisplay = child.style.display;
-                child.style.display = 'none';
-                const container = blockAncestors.find((node, index) => node.clientWidth === shown[index]);
-                child.style.display = childDisplay;
-                if (!container) return null;
+                const blockAncestors: Box[] = [];
+                for (let node = child.parentElement; node && node !== root; node = node.parentElement) {
+                  const display = view.getComputedStyle(node).display;
+                  if (display !== 'inline' && display !== 'contents') blockAncestors.push(node);
+                }
 
-                const style = view.getComputedStyle(container);
-                return Math.round(
-                  container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-                );
-              };
+                const containerWidth = () => {
+                  const shown = blockAncestors.map((node) => node.clientWidth);
+                  const childDisplay = child.style.display;
+                  child.style.display = 'none';
+                  const container = blockAncestors.find((node, index) => node.clientWidth === shown[index]);
+                  child.style.display = childDisplay;
+                  if (!container) return null;
 
-              const set = (target: Box, property: string, value: string) => {
-                const before = target.style.getPropertyValue(property);
-                target.style.setProperty(property, value);
-                return () => target.style.setProperty(property, before);
-              };
+                  const style = view.getComputedStyle(container);
+                  return Math.round(
+                    container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                  );
+                };
 
-              if (userWidth !== null) {
-                const restore = [
-                  set(frameElement, 'width', `${userWidth}px`),
-                  set(frameElement, 'container-type', 'inline-size'),
-                ];
+                const set = (target: Box, property: string, value: string) => {
+                  const before = target.style.getPropertyValue(property);
+                  target.style.setProperty(property, value);
+                  return () => target.style.setProperty(property, before);
+                };
+
+                if (userWidth !== null) {
+                  const restore = [
+                    set(frameElement, 'width', `${userWidth}px`),
+                    set(frameElement, 'container-type', 'inline-size'),
+                  ];
+                  const width = containerWidth();
+                  restore.forEach((undo) => undo());
+                  return width;
+                }
+
                 const width = containerWidth();
-                restore.forEach((undo) => undo());
-                return width;
-              }
+                const restore = set(root, 'width', `${root.clientWidth + 397}px`);
+                const widerWidth = containerWidth();
+                restore();
 
-              const width = containerWidth();
-              const restore = set(root, 'width', `${root.clientWidth + 397}px`);
-              const widerWidth = containerWidth();
-              restore();
-
-              return width === widerWidth ? width : null;
-            },
-            { childSelector: selector, userWidth: width },
-          ),
-        );
-      }
-      await page.setViewportSize(VIEWPORT);
+                return width === widerWidth ? width : null;
+              },
+              { childSelector: selector, userWidth: width },
+            ),
+          );
+        }
+        await page.setViewportSize(VIEWPORT);
+      });
 
       const known = distinct(found.flatMap((width) => (width === null ? [] : [width])));
       measured.push(...(known.length ? known.map((width) => ({ user, width })) : [{ user, width: null }]));
@@ -202,12 +224,14 @@ export const containerWidthsOf = async (
   product: string,
   part: string,
 ): Promise<ContainerWidth[]> => {
-  const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
-  const running = users.length ? runningStudioOf(designRoot) : null;
+  const users = timeStep('find users', () => mergedPartUsersOf(designRoot, product).get(part) ?? []);
+  const running = users.length ? timeStep('find running Studio', () => runningStudioOf(designRoot)) : null;
   if (!running) return users.map((user) => ({ user, width: null }));
 
-  const { chromium } = await import('playwright');
-  const browser = await chromium.launch();
+  const browser = await timeStep('launch browser', async () => {
+    const { chromium } = await import('playwright');
+    return chromium.launch();
+  });
 
   try {
     return await measureIn(browser, running, designRoot, product, part, new Set(), new Map());

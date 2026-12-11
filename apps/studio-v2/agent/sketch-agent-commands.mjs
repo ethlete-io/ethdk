@@ -7,6 +7,7 @@ import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.m
 import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
+import { finishStepTimes, startStepTimes, stepTimesFileOf, timeStep } from '../server/step-times.mts';
 import { buildsOnSdk, hasSdkComponents, lookupOutputOf, lookupPart } from './part-lookup.mjs';
 import {
   dropRestyles,
@@ -182,6 +183,9 @@ const commandOptions = {
   'rebuild-round': ['product', 'part', 'note'],
 };
 
+/** @type {string | null} */
+let stepTimesFile = null;
+
 /** @param {string[]} argv */
 async function main(argv) {
   const [command, ...args] = argv;
@@ -254,6 +258,7 @@ async function main(argv) {
   ) {
     requireName('product', flags.product);
   }
+  if (command !== 'wait' || flags.once) stepTimesFile = stepTimesFileOf(options.designRoot);
   if (flags.product && !existsSync(join(options.designRoot, flags.product))) {
     const configFile = join(options.designRoot, 'config.json');
     const products = productsOf(options.designRoot);
@@ -274,7 +279,9 @@ async function main(argv) {
     requireSketch(options.designRoot, flags.product ?? '', flags.sketch ?? '');
   }
 
-  const before = OWN_WORK_COMMANDS.has(command) ? new Set((await openWork(options)).keys()) : null;
+  const before = OWN_WORK_COMMANDS.has(command)
+    ? new Set((await timeStep('open work before', () => openWork(options))).keys())
+    : null;
   switch (command) {
     case 'create':
       await createSketch(/** @type {CreateOptions} */ (options));
@@ -405,7 +412,7 @@ async function main(argv) {
       break;
   }
   if (before) {
-    const after = await openWork(options);
+    const after = await timeStep('open work after', () => openWork(options));
     await recordToldWork(
       options,
       [...after.keys()].filter((key) => !before.has(key) && !key.startsWith('note ')),
@@ -413,11 +420,15 @@ async function main(argv) {
   }
 }
 
+const argv = process.argv.slice(2);
+startStepTimes(argv[0] ?? '', argv.slice(1));
 try {
-  await main(process.argv.slice(2));
+  await main(argv);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   const parseError = error instanceof TypeError && String(Reflect.get(error, 'code')).startsWith('ERR_PARSE_ARGS');
   if (error instanceof UsageError || parseError) console.error('Next: run with --help to check the command.');
   process.exitCode = 1;
+} finally {
+  finishStepTimes({ file: stepTimesFile, exitCode: Number(process.exitCode ?? 0) });
 }

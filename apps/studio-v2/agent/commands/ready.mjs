@@ -17,11 +17,12 @@ import { liveSiteHintLinesOf } from '../../server/live-site.mts';
 import { themeCssModuleOf, themeVarsOf } from '../../server/product-theme.mts';
 import { layoutOf, switchFailuresOf } from '../../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../../server/sketch-ready.mts';
-import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../../server/sketch-typecheck.mts';
+import { startTypeErrorsOf, templateCheckOf } from '../../server/sketch-typecheck.mts';
 import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
 import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
 import { contactSheetsOf, shownFileOf } from '../../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
+import { timeStep } from '../../server/step-times.mts';
 import { productWidthsOf, standsAtProductWidths } from '../../server/product-widths.mts';
 import {
   COST_MAX,
@@ -240,6 +241,13 @@ async function recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketc
   console.log(`Studio folds ${unchanged.length} users that look the same before and after: ${unchanged.join(', ')}.`);
 }
 
+/** @param {string[]} files */
+const timedTypeCheckOf = (files) => {
+  const collect = timeStep('start type check', () => startTypeErrorsOf(files));
+
+  return () => timeStep('wait for type check', collect);
+};
+
 /** @param {ReadyOptions} options */
 export async function markSketchReady({ designRoot, project, product, sketch, blocks, verbose }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
@@ -255,7 +263,10 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
 
     if (!existsSync(entry)) return null;
 
-    return transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors[0]?.message ?? null;
+    return timeStep(
+      `compile ${direction}`,
+      () => transformAngularFileSync(readFileSync(entry, 'utf8'), entry).errors[0]?.message ?? null,
+    );
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
@@ -267,34 +278,39 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const isChecked = (/** @type {string[]} */ files) =>
     files.length === checkedFiles.length && files.every((file, index) => file === checkedFiles[index]);
   const startedTemplateCheck = checkedFiles.length ? startTemplateCheckOf(checkedFiles) : null;
-  const collectStartedTypeErrors = checkedFiles.length ? startTypeErrorsOf(checkedFiles) : null;
+  const collectStartedTypeErrors = checkedFiles.length ? timedTypeCheckOf(checkedFiles) : null;
   const picturedAt = Date.now();
   const { pictures, lines } = json
-    ? await cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true })
+    ? await timeStep('cell pictures', () =>
+        cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
+      )
     : { pictures: [], lines: [] };
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
-  const templateCheck = await startedTemplateCheck;
+  const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);
   // Last await before markReady: the theme import queues node's MODULE_TYPELESS_PACKAGE_JSON warning, and any later
   // await lets it print ahead of ready's refusal on stderr.
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
-  const result = markReady({
-    designRoot,
-    product,
-    sketch,
-    verbose: verbose ?? false,
-    compileErrorOf,
-    layoutOf: (/** @type {string} */ direction) => layoutOf(designRoot, product, sketch, direction, picturedAt),
-    switchFailuresOf: (/** @type {string} */ direction) =>
-      switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
-    typeErrorsOf,
-    startTypeErrorsOf: (/** @type {string[]} */ files) =>
-      collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : startTypeErrorsOf(files),
-    templateCheckOf: (/** @type {string[]} */ files) =>
-      templateCheck && isChecked(files) ? templateCheck : templateCheckOf(files),
-    themeVars,
-    write: writeText,
-  });
+  const result = timeStep('ready checks', () =>
+    markReady({
+      designRoot,
+      product,
+      sketch,
+      verbose: verbose ?? false,
+      compileErrorOf,
+      layoutOf: (/** @type {string} */ direction) =>
+        timeStep(`layout ${direction}`, () => layoutOf(designRoot, product, sketch, direction, picturedAt)),
+      switchFailuresOf: (/** @type {string} */ direction) =>
+        timeStep(`switches ${direction}`, () => switchFailuresOf(designRoot, product, sketch, direction, picturedAt)),
+      typeErrorsOf: (/** @type {string[]} */ files) => timedTypeCheckOf(files)(),
+      startTypeErrorsOf: (/** @type {string[]} */ files) =>
+        collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : timedTypeCheckOf(files),
+      templateCheckOf: (/** @type {string[]} */ files) =>
+        templateCheck && isChecked(files) ? templateCheck : timeStep('template check', () => templateCheckOf(files)),
+      themeVars,
+      write: writeText,
+    }),
+  );
 
   if (!result.ok) {
     await sheets?.unseen();
@@ -304,14 +320,11 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   console.log(`Marked ${product}/${sketch} ready.`);
   if (isPage) for (const line of liveSiteHintLinesOf(designRoot, product, agentCommand, sketch)) console.log(line);
   if (json?.change?.part)
-    await recordUnchangedUsers(
-      sketchFile,
-      json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot,
-      product,
-      sketch,
+    await timeStep('unchanged users', () =>
+      recordUnchangedUsers(sketchFile, json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot, product, sketch),
     );
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
-  const printed = await printSheets(sheets);
+  const printed = await timeStep('contact sheets', () => printSheets(sheets));
   if (printed.sheets)
     console.log(
       'Open every contact sheet above and check each cell on it before you tell the user the sketch is ready.',

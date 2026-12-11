@@ -10,6 +10,7 @@ import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
+import { timeStep } from './step-times.mts';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
 const PICTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -155,8 +156,10 @@ export const cellPicturesOf = async (
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  const { chromium } = await import('playwright');
-  const browser = await chromium.launch();
+  const browser = await timeStep('launch browser', async () => {
+    const { chromium } = await import('playwright');
+    return chromium.launch();
+  });
   const pictures: CellPicture[] = [];
   const unshown: UnshownCell[] = [];
   const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
@@ -165,12 +168,15 @@ export const cellPicturesOf = async (
 
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
-    await page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`);
+    await timeStep(`open ${sketch} in Studio`, () =>
+      page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`),
+    );
     const folder = preparePictureFolder(designRoot);
 
     for (const { direction, width } of cells) {
       const deadline = Date.now() + wait;
-      const cell = await directionCellOf(page, direction, width, wait);
+      const cellName = `${direction}${width ? ` ${width.name}` : ''}`;
+      const cell = await timeStep(`find cell ${cellName}`, () => directionCellOf(page, direction, width, wait), wait);
       const frame = cell.locator('[data-sk-frame]');
       const rendered = frame
         .locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])')
@@ -184,14 +190,15 @@ export const cellPicturesOf = async (
       const unavailable =
         existsSync(entry) && readFileSync(entry, 'utf8') === emptyDirectionSource(selector) ? folded.or(blank) : folded;
 
-      const shows = await rendered
-        .or(unavailable)
-        .first()
-        .waitFor({ timeout: Math.max(1, deadline - Date.now()) })
-        .then(
-          () => true,
-          () => false,
-        );
+      const left = Math.max(1, deadline - Date.now());
+      const shows = await timeStep(
+        `compile and render cell ${cellName}`,
+        () => rendered.or(unavailable).first().waitFor({ timeout: left }),
+        left,
+      ).then(
+        () => true,
+        () => false,
+      );
       if (!shows) {
         const loading = await frame.locator('p[data-cell-loading]').count();
         const reason = loading ? 'the cell did not finish loading' : 'the cell did not show';
@@ -222,7 +229,7 @@ export const cellPicturesOf = async (
         await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       }
       const file = join(folder, `${product}-${sketch}-${direction}${width ? `-${width.name}` : ''}.png`);
-      await shown.screenshot({ path: file, timeout: 15000 });
+      await timeStep(`picture ${cellName}`, () => shown.screenshot({ path: file, timeout: 15000 }), 15000);
       const written = new Date();
       utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });

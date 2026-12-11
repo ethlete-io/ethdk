@@ -59,6 +59,7 @@ import {
 import { rebuildVerdictsOf } from '../../server/cell-picture.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { containerWidthsOf } from '../../server/container-widths.mts';
+import { timeStep } from '../../server/step-times.mts';
 import { noThemeHintOf, printFoundationTokenHint, printNamedPieceRule } from './create.mjs';
 import { sortStepOf } from './round.mjs';
 import {
@@ -470,7 +471,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (stillDiscarded.length !== discardedChangesOf(designRoot, product).length)
     writeJson(discardedChangesFileOf(designRoot, product), stillDiscarded);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
-  const containers = await containerWidthsOf(designRoot, product, part);
+  const containers = await timeStep('measure container widths', () => containerWidthsOf(designRoot, product, part));
 
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
@@ -493,20 +494,20 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
     variantInfo: { a: { round: 'r1', note: '', copyHash: partHashOf(join(sketchDir, 'a')) } },
     change: { part, notes: notes.map(({ id }) => id), ...(containers.length ? { containers } : {}) },
   };
-  await recordPlannedWork({ designRoot, product }, { sketch, json });
+  await timeStep('record planned work', () => recordPlannedWork({ designRoot, product }, { sketch, json }));
   writeJson(join(sketchDir, 'sketch.json'), json);
 
   console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
   const containerText = changeContainerTextOf(containers);
   if (containerText) console.log(containerText);
-  const sdkHint = sdkChangeHintOf(designRoot, product, part);
+  const sdkHint = timeStep('sdk hint', () => sdkChangeHintOf(designRoot, product, part));
   if (sdkHint) console.log(`${sdkHint}.`);
   printFoundationTokenHint(part);
   if (!isTheme) printNamedPieceRule(layer);
-  printMergedParts(designRoot, product, { ownPart: part });
+  timeStep('print merged parts', () => printMergedParts(designRoot, product, { ownPart: part }));
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
-  const sortStep = await sortStepOf(designRoot, product, sketch, json);
+  const sortStep = await timeStep('sort step', () => sortStepOf(designRoot, product, sketch, json));
   if (sortStep) console.log(sortStep);
   const directions = way === 'directions';
   if ((notes.length || directions) && !readJson(join(sketchDir, 'sketch.json')).mode) {
