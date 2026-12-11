@@ -33,6 +33,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Assets view (b1558-s3 shot, 11.12.): an opaque raster sample (poster) shows twice on the dark/light backdrop that only transparent assets need; a sample tile's long file name wraps into 7 hyphen-broken lines, the record ("1917") would be the better title.
 - `et design task` on a V2 product (B1558 s4, 11.12.): no wiring files and no compare section; an open, unmerged sketch is refused.
 - Inherited SDK view (B1557 s2, 11.12.): every theme grid cell loads the part entry with its own `t=`, so each component class loads once per cell (more NG0912); an open SDK view does not refresh when a user part changes, a reload does.
+- Suspect (11.12.): flow-03 "second sketch: ready passes" failed once with "Richtung a: im Studio abgeschnitten: span Merken", then green on four commits; fits the null-width user squeeze (B1463 s5).
 - A cell error in the desktop cell is scaled down with the cell and unreadable; its prefix "Error:" is English in the German UI (b1558-s2 shot, 11.12.).
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
