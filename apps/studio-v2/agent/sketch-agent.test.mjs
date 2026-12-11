@@ -866,6 +866,16 @@ test('wait wakes for a note in a new comments directory and starts no round befo
   );
 });
 
+test('wait prints Do now only with a step: collected notes alone print none', (t) => {
+  const { project, designRoot } = copyProject(t);
+  for (const other of ['components-filmkarte', 'foundations-farben'])
+    rmSync(join(designRoot, product, 'sketches', other), { recursive: true });
+  addNote(designRoot, { direction: 'a' }, 'Mehr Platz für die Suche');
+  const { stdout } = run(project, 'wait', '--once', '--product', product);
+  assert.match(stdout, /Notes on tomflix\/.* collected/u);
+  assert.doesNotMatch(stdout, /Do now:/u);
+});
+
 test('wait wakes for a new round request without repeating the preexisting note', async (t) => {
   const { project, designRoot } = copyProject(t);
   const id = addNote(designRoot, { direction: 'a' }, 'Mehr Platz');
@@ -902,14 +912,12 @@ test('wait wakes for a new round request without repeating the preexisting note'
   ]);
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /^Note /mu);
 
-  const merge = backgroundWait(t, project);
-  await merge.watching;
   const identity = { designRoot, product, sketch, write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'd' }), { ok: true });
   markReady(identity);
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
-  const merged = await merge.closed;
+  const merged = run(project, 'wait', '--once', '--product', product);
   assert.equal(merged.status, 0, merged.stderr || merged.stdout);
   assert.ok(merged.stdout.split('\n').includes('Merged tomflix/elements-header from direction d (r2)'), merged.stdout);
   assert.match(
@@ -930,13 +938,48 @@ test('a merge while no wait runs is printed by the next wait, and only once', as
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
   const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
 
-  const { closed } = backgroundWait(t, project);
-  const first = await closed;
+  const first = run(project, 'wait', '--once', '--product', product);
   assert.equal(first.status, 0, first.stderr || first.stdout);
   assert.ok(first.stdout.split('\n').includes(mergedLine), first.stdout);
 
   const again = run(project, 'wait', '--once', '--product', product);
   assert.ok(!again.stdout.includes(mergedLine), again.stdout);
+});
+
+test('a merge of a part no open sketch uses keeps wait waiting and orders no lookup', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  succeeds(project, 'open', '--product', product);
+  const identity = { designRoot, product, sketch, write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
+  markReady(identity);
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
+
+  const waited = await closed;
+  assert.equal(waited.status, 2, waited.stdout);
+  assert.doesNotMatch(waited.stdout, /lookup --product/u);
+
+  const printed = run(project, 'wait', '--once', '--product', product);
+  assert.match(printed.stdout, /^Merged tomflix\/elements-header from direction a \(r1\)$/mu);
+  assert.doesNotMatch(printed.stdout, /lookup --product/u);
+});
+
+test('a merge of a part an open sketch is the parent of wakes wait with its lookup', async (t) => {
+  const { project, designRoot } = copyProject(t);
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...(existsSync(mergedFile) ? JSON.parse(readFileSync(mergedFile, 'utf8')) : {}),
+      'elements/header': { variant: 'a', round: 'r1', at: '2026-12-10T10:00:00.000Z', parent: 'elements/header' },
+    }),
+  );
+  const waited = await closed;
+  assert.equal(waited.status, 0, waited.stderr || waited.stdout);
+  assert.match(waited.stdout, new RegExp(`^1\\. .* lookup --product ${product} elements/header`, 'mu'));
 });
 
 test('wait --once prints a merge no earlier wait or open printed', (t) => {
@@ -1750,6 +1793,31 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   const open = succeeds(project, 'open', '--product', product);
   assert.match(open, /Discarded elements\/play-button of tomflix\/elements-kopfleiste: "Doch nicht\."/u);
   assert.match(open, /Parent tomflix\/elements-kopfleiste mode work-out: every sub-sketch is merged or discarded\./u);
+});
+
+test('a discarded change leaves the merged part as it is and reaches wait', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  const part = 'foundations/typography';
+  const changeSketch = 'foundations-typography';
+  const before = readFileSync(join(designRoot, product, part, 'direction.component.ts'), 'utf8');
+  succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'fix');
+  assert.ok(existsSync(join(designRoot, product, 'sketches', changeSketch)));
+
+  assert.deepEqual(
+    discardSketch({ designRoot, product, sketch: changeSketch, reason: 'Doch keine neue Schrift.', write }),
+    {
+      ok: true,
+    },
+  );
+
+  assert.equal(existsSync(join(designRoot, product, 'sketches', changeSketch)), false);
+  assert.equal(readFileSync(join(designRoot, product, part, 'direction.component.ts'), 'utf8'), before);
+  const once = run(project, 'wait', '--once', '--product', product);
+  assert.match(
+    once.stdout,
+    /discarded the change of the merged part tomflix\/foundations\/typography: "Doch keine neue Schrift\."/u,
+  );
 });
 
 test('a discard lets the agent name the job to look up, or drop it, for any part', (t) => {

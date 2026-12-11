@@ -31,6 +31,8 @@ import {
   notesDirOf,
   notesOf,
   awaitedBlocksOf,
+  discardedChangesFileOf,
+  discardedChangesOf,
   openChildrenOf,
   openNotesOf,
   openPartNotesOf,
@@ -1382,6 +1384,9 @@ async function editPart({ designRoot, product, part, way = 'fix' }) {
   const sketch = `${layer}-${name}`;
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const oldNotes = moveOldLayoutSketch(designRoot, product, sketch);
+  const stillDiscarded = discardedChangesOf(designRoot, product).filter((entry) => entry.part !== part);
+  if (stillDiscarded.length !== discardedChangesOf(designRoot, product).length)
+    writeJson(discardedChangesFileOf(designRoot, product), stillDiscarded);
   if (existsSync(sketchDir)) throw new Error(`Sketch ${product}/${sketch} already exists: finish it first.`);
   const containers = await containerWidthsOf(designRoot, product, part);
 
@@ -1786,6 +1791,15 @@ async function openWork(options) {
         });
       }
     }
+
+    for (const { part, reason, at } of discardedChangesOf(designRoot, name))
+      work.set(`discarded change ${name} ${part} ${at}`, {
+        next: `lookup --product ${name} ${part}`,
+        detail:
+          `The user discarded the change of the merged part ${name}/${part}: ${JSON.stringify(reason)}. ` +
+          'The part is unchanged. Do not redraw it; if the reason names a different change, ' +
+          `run ${agentCommand} edit --product ${name} --part ${part} for it.`,
+      });
 
     for (const sketch of subdirectories(join(designRoot, name, 'sketches')))
       await addSketchWork(work, { designRoot, product: name, sketch, verbose: options.verbose });
@@ -2233,6 +2247,28 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
 }
 
 /**
+ * True when an open sketch of the product is the parent of the merged part or draws a tag named like it, so its
+ * agent needs the part's import line.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ * @param {string | undefined} parent
+ */
+function openSketchUsesPart(designRoot, product, part, parent) {
+  const leaf = part.split('/').pop() ?? part;
+  const tag = new RegExp(`(?<![\\w-])${leaf}(?![\\w-])`, 'u');
+  return openSketchesOf(designRoot, product).some(({ sketch, target }) => {
+    if (parent && target === parent) return true;
+    const dir = sketchDirOf(designRoot, product, sketch);
+    const json = /** @type {SketchJson} */ (readJson(join(dir, 'sketch.json')));
+    return directionKeysOf(dir, json).some((key) => {
+      const entry = join(dir, key, DIRECTION_ENTRY);
+      return existsSync(entry) && tag.test(readFileSync(entry, 'utf8'));
+    });
+  });
+}
+
+/**
  * One line per merged part of the product (every product without one), keyed by its merge time, so `wait` wakes on
  * a new merge or a re-merge.
  * @param {WorkOptions} options
@@ -2240,11 +2276,13 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
 function mergesOf({ designRoot, product }) {
   return new Map(
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, isTheme }) => [
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, isTheme, parent }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
         {
           ...(isTheme ? { themeOf: name } : {}),
-          next: `lookup --product ${name} ${part}`,
+          ...(openSketchUsesPart(designRoot, name, part, parent)
+            ? { next: `lookup --product ${name} ${part}` }
+            : { own: true }),
           detail:
             `Merged ${name}/${part.replace('/', '-')}` +
             (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
@@ -3137,7 +3175,7 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
   const project = options.project && resolve(options.project);
   const projectArg =
     project && project !== projectRootAbove(process.cwd()) ? ` --project ${shellArgumentOf(project)}` : '';
-  console.log('Do now:');
+  if (commands.length) console.log('Do now:');
   for (const [index, command] of commands.entries())
     console.log(
       typeof command === 'string'
