@@ -29,22 +29,22 @@ const INPUT_CLASS =
     </button>
     <dialog
       #dialog
-      class="m-auto box-border w-120 max-w-[90vw] flex-col gap-space-3 rounded-control-sm border border-et-surface-border bg-et-surface-background p-space-4 text-et-surface-text open:flex"
+      class="m-auto box-border w-120 max-w-[90vw] flex-col gap-space-3 rounded-control-sm border border-et-surface-border bg-et-surface-background p-space-4 text-et-surface-text open:flex backdrop:bg-et-surface-background/80"
       aria-labelledby="et-new-product-title"
       data-new-product-dialog
     >
       <h3 id="et-new-product-title" class="m-0 font-ui-strong text-ui-md">Neues Produkt</h3>
-      <div class="flex">
+      <label class="flex flex-col gap-space-1">
+        <span class="font-ui-strong text-ui-sm">Name</span>
         <input
           #field
           [value]="name()"
           [class]="INPUT_CLASS"
           (input)="name.set(field.value)"
-          placeholder="Name des Produkts"
-          aria-label="Name des Produkts"
+          placeholder="z. B. shop"
           data-new-product-name
         />
-      </div>
+      </label>
       <fieldset class="m-0 flex flex-col gap-space-2 border-0 p-0">
         <legend class="mb-space-1 p-0 font-ui-strong text-ui-sm">Base</legend>
         <label class="flex items-start gap-space-2 text-ui-sm">
