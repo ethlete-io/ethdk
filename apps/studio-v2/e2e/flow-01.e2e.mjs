@@ -1412,6 +1412,67 @@ const checkThemeColour = async (page) => {
   expect(fonts.shell.includes('Studio Sans'), `the Studio shell keeps its UI font: ${fonts.shell}`);
 };
 
+const checkSurfaceLevels = async (page) => {
+  const sketch = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit');
+  const file = join(sketch, 'c', 'direction.component.ts');
+  const original = readFileSync(file, 'utf8');
+  const config = join(design, 'config.json');
+  const closeLevels = `${readFileSync(
+    join(workspace, 'apps/studio-v2/server/fixtures/tomflix-colors-direction-c.fixture.mts'),
+    'utf8',
+  )}`;
+  const farLevels = closeLevels
+    .replace('[6, 9, 17]', '[0, 0, 0]')
+    .replace('[21, 28, 44]', '[30, 40, 62]')
+    .replace('[33, 42, 63]', '[52, 66, 96]');
+  const levelLines = (output) => output.split('\n').filter((line) => line.includes('Richtung c: dark surface levels'));
+  const cellDeltas = async () => {
+    const deltas = page.locator('et-direction-cell[data-direction="c"] [data-board-level-delta]');
+    await deltas.first().waitFor();
+
+    return (await deltas.allInnerTexts()).join(' | ');
+  };
+  for (const key of ['a', 'b', 'c'])
+    agent(
+      ...['describe', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit', '--direction', key],
+      ...['--description', 'Farben', '--cost', 'klein'],
+    );
+  writeFileSync(config, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
+  try {
+    await page.locator('nav button[aria-label="foundations-farben-zweit · foundations/colors"]').click();
+    writeFileSync(file, farLevels);
+    const far = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
+    expect(
+      !levelLines(far.stderr).length,
+      `ready on a colours direction whose surface levels are far enough apart names no level pair ${far.stderr}`,
+    );
+    writeFileSync(file, `${farLevels}\nexport default ColorsBoard;\n`);
+    const farDeltas = await cellDeltas();
+    expect(
+      /ΔE/u.test(farDeltas) && !farDeltas.includes('zu ähnlich'),
+      `a colours direction cell whose surface levels are far enough apart shows their ΔE and no "zu ähnlich": ${farDeltas}`,
+    );
+    writeFileSync(file, closeLevels);
+    const close = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
+    const lines = levelLines(close.stderr);
+    expect(
+      close.status === 1 &&
+        lines.length === 3 &&
+        lines[0].startsWith('Richtung c: dark surface levels dark-sunken (elevation -1) and dark (elevation 0)') &&
+        readJson(join(sketch, 'sketch.json')).status === 'in progress',
+      `ready on a colours direction with surface levels under ΔE 5 refuses and names each pair ${close.stderr}`,
+    );
+    writeFileSync(file, `${closeLevels}\nexport default ColorsBoard;\n`);
+    await waitFor(
+      async () => (await cellDeltas()).includes('zu ähnlich'),
+      'a cell with close surface levels says "zu ähnlich"',
+    );
+  } finally {
+    writeFileSync(file, original);
+    rmSync(config, { force: true });
+  }
+};
+
 const checkPageUserWidths = async (page) => {
   const sources = {
     'elements/tag': `import { Component } from '@angular/core';
@@ -1726,11 +1787,61 @@ export default class FilmsComponent {
     !text.includes('undefined') && text.includes(`${films.length} Filme`),
     `the film list reaches the page: ${text}`,
   );
+
+  const wired = agent(
+    ...['sample', '--product', 'tomflix', '--records', 'films', '--shape', 'Film', '--name', 'film0'],
+    ...['--part', 'components/film-poster', '--input', 'film'],
+  );
+  if (wired.status !== 0) throw new Error(wired.stderr);
+  const cardDir = join(design, 'tomflix', 'components/film-poster');
+  mkdirSync(cardDir, { recursive: true });
+  writeFileSync(
+    join(cardDir, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-merged-film-poster',
+  template: '<article><img [src]="film().poster" [alt]="film().title" width="40" height="60" /><h3>{{ film().title }}</h3></article>',
+})
+export default class FilmPosterComponent {
+  readonly film = input.required<Film>();
+}
+`,
+  );
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/film-poster': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="components/film-poster · gemergt"]').click();
+  const card = page.locator('[data-part-grid] et-direction-cell').first();
+  await card.locator('article img').first().waitFor();
+  const poster = () =>
+    card
+      .locator('article img')
+      .first()
+      .evaluate((image) => ({ width: image.naturalWidth, src: image.getAttribute('src') }));
+  await waitFor(async () => (await poster()).width > 0, 'a film card wired from sample records shows its poster');
+  const shown = await poster();
+  expect(
+    shown.width > 0 && Boolean(shown.src) && !shown.src.includes('undefined'),
+    `a film card wired from sample records shows a real poster: ${JSON.stringify(shown)}`,
+  );
 };
 
 const checkSampleImportCell = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'pages', '--name', 'startseite');
   if (created.status !== 0) throw new Error(created.stderr);
+  expect(
+    created.stdout.includes('holds 3 Film records with 3 images (poster)') &&
+      created.stdout.includes(
+        'sample --product tomflix --records films --shape Film --name film0 --part <layer>/<name>',
+      ),
+    `create names the sample records with images and how to wire them: ${created.stdout}`,
+  );
   writeFileSync(
     join(sketchDir({ product: 'tomflix', sketch: 'pages-startseite' }), 'a', 'direction.component.ts'),
     `import { Component } from '@angular/core';
@@ -2056,6 +2167,7 @@ try {
   await checkAgentCreate(page);
   await checkLogoColours();
   await checkThemeColour(page);
+  await checkSurfaceLevels(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);
   await checkSampleImportCell(page);
