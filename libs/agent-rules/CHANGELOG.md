@@ -1,5 +1,14 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.67
+
+### Patch Changes
+
+- Agent sessions use role names for tmux windows and update the window name when a restart changes roles.
+- The comments, styling, subagent-model and lint rules are shorter; the comment delete list, the subagent cost rules and the component CSS details moved into the new `comment-rules`, `subagent-delegation` and `component-css` skills.
+- `ethlete-agents sync` again recognises a Studio v2 project by the launcher line Studio writes today, so it no longer adds the design-exploration skill and the `ethlete-design` MCP server back to it.
+- `agent-sessions restart` checks for unanswered ❓ questions again right before it types the clear, and accepts a handoff's "Open questions" heading as well as "Open for the human".
+
 ## 0.1.0-next.66
 
 ### Patch Changes
