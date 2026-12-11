@@ -290,6 +290,10 @@ tomflix rating-badge, used in film-card and in at least one more merged part. Th
 
 Out of scope (Scope gate): the background checker with "Zeigen" from the prototype's step 4.
 
+Case element copies (B1413, Tom 10.12., named here 11.12.): after an element merges, one change replaces its copied
+rule in every merged part (`use-element`), drops part restyles of an SDK button (`drop-restyles`) and keeps a
+product-wide button style in one part (`share-style`); Tom sees one merge with the before/after of each user.
+
 Build slices (Codex slice plan 08.12.; users scan and lookup "Used by" done in 9946556982, 86df20b034; seed 7643231dde):
 A the merged part view shows the part inside each user first, then note, wait, lookup, edit. B a shared part's change
 offers 3 directions first. C round grid: one row per direction, one column per user (C1 render). D the pick works out
