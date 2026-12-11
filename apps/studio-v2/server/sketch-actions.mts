@@ -151,7 +151,21 @@ export const directionSelectorOf = (product: string, sketch: string, key: string
 export const partBoardSelectorOf = (product: string, part: string) =>
   `et-${product}-${basename(part)}-board`.replace(/[^a-z0-9-]/giu, '-').toLowerCase();
 
-export const emptyDirectionSource = (selector: string, styles = '') => `import { Component } from '@angular/core';
+const CLICK_TARGET = ":is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-'])";
+
+const DIRECTION_BASE_STYLES = `
+    :host { display: block; container-type: inline-size; }
+    ${CLICK_TARGET}:hover { filter: brightness(0.92); }
+    ${CLICK_TARGET}:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    ${CLICK_TARGET}:active { filter: brightness(0.84); }
+  `;
+
+const SWITCHES_STUB = 'export const switches = {} as const;';
+
+export const emptyDirectionSource = (
+  selector: string,
+  styles = DIRECTION_BASE_STYLES,
+) => `import { Component } from '@angular/core';
 import { ButtonComponent, InputComponent } from '@ethlete/components';
 
 @Component({
@@ -161,6 +175,8 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
   styles: \`${styles}\`,
 })
 export default class DirectionComponent {}
+
+${SWITCHES_STUB}
 `;
 
 export const sketchFoldersOf = (designRoot: string, product: string) =>

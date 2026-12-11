@@ -145,17 +145,24 @@ export const subPartsOf = (sort: DrawingSort, drawings: PageDrawing[] = []): Sub
     };
   });
 
-/** `source` with its `export const switches` literal set to `switches`, appended when it declares none. */
-export const withSwitchesExport = (source: string, switches: Record<string, unknown[]>): string => {
-  const literal = `export const switches = ${JSON.stringify(switches)} as const;`;
+const switchesStatementOf = (source: string) => {
   const file = ts.createSourceFile('direction.component.ts', source, ts.ScriptTarget.Latest, true);
-  const existing = file.statements.find(
+  return file.statements.find(
     (statement) =>
       ts.isVariableStatement(statement) &&
       statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) &&
       statement.declarationList.declarations.some(({ name }) => ts.isIdentifier(name) && name.text === 'switches'),
   );
+};
+
+/** `source` with its `export const switches` literal set to `switches`, appended when it declares none. */
+export const withSwitchesExport = (source: string, switches: Record<string, unknown[]>): string => {
+  const literal = `export const switches = ${JSON.stringify(switches)} as const;`;
+  const existing = switchesStatementOf(source);
   return existing
     ? `${source.slice(0, existing.getStart())}${literal}${source.slice(existing.getEnd())}`
     : `${source.trimEnd()}\n\n${literal}\n`;
 };
+
+export const withSwitchesStub = (source: string): string =>
+  switchesStatementOf(source) ? source : withSwitchesExport(source, {});

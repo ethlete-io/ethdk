@@ -90,7 +90,13 @@ import {
 } from '../server/merged-parts.mts';
 import { writeNamedPiece } from '../server/named-piece.mts';
 import { DESTINATION_USAGE, destinationTextOf, parseDestination } from '../server/drawing-destination.mts';
-import { readDrawingSort, sortDrawing, subPartsOf, withSwitchesExport } from '../server/drawing-sort.mts';
+import {
+  readDrawingSort,
+  sortDrawing,
+  subPartsOf,
+  withSwitchesExport,
+  withSwitchesStub,
+} from '../server/drawing-sort.mts';
 import { newCaseHomeOf, pageDrawingsOf, switchesOfSource } from '../server/page-drawings.mts';
 import { caseContextOf, caseTextOf, isSameProject, sdkCaseNotesFor } from '../server/part-cases.mts';
 import {
@@ -144,38 +150,18 @@ const DESCRIPTION_MAX = 200;
 const COST_MAX = 100;
 const DESCRIBE_PICTURE_WAIT = 10000;
 
-const SWITCHES_EXPORT_TEXT =
-  "`export const switches = { variant: ['filled', 'tonal'], disabled: [false, true] } as const` " +
-  '(keys are its real inputs; colour is never a switch, it comes from the theme). ' +
-  'States are switches, never a gallery: the board draws the part once with each switch bound to its input.';
-
 const PIECE_IMPORT_TEXT =
   'import its named piece by name and use the tag of that piece, never copy its markup; ' +
   'a board only presents a part and is never imported.';
-
-const CONTAINER_QUERY_TEXT =
-  'Studio draws each direction at each width: use @container queries in the part, never @media and never an input or switch for width differences. ' +
-  'The part is its own container: `:host { display: block; container-type: inline-size; }` (never `display: contents`), ' +
-  'and the @container rules style the elements inside the host, so each user gives the width of the slot it puts the part in.';
 
 const NEW_STATE_SWITCH_TEXT =
   'A non-width state the change brings (pressed, rated, on) is an input of the part plus ' +
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
   'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
 
-const INTERACTION_STATES_TEXT =
-  'Every click target (a, button, routerLink, (click)) gets :hover, :focus-visible and :active styles. ' +
-  'Studio forces each state on the one click target of a part that draws exactly one itself: add no interaction ' +
-  'input, switch or data-et-force for it. A part with more click targets shows their states in its sub-parts: ' +
-  'ready names the candidates.';
-
 const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 
 const UNREADY = 'unready ';
-
-const LIGHT_BY_DEFAULT_TEXT =
-  'Keep the product light: draw a dark surface, a dark section or a dark mode only when the user asks for it ' +
-  'or the site the user names has one. Directions differ in hue, type and layout, never by turning a section dark.';
 
 /** @param {string} entry */
 const clickTargetTextOf = (entry) => {
@@ -253,7 +239,7 @@ function changeContainerTextOf(containers) {
   const widths = (containers ?? []).flatMap(({ user, width }) => (width === null ? [] : [`${user} ${width} px`]));
   if (!widths.length) return '';
 
-  return `Container widths: ${widths.join(', ')}, where ${CONTAINER_QUERY_TEXT}`;
+  return `Container widths: ${widths.join(', ')}; style them with @container rules in the part.`;
 }
 
 /** @param {string[]} texts */
@@ -630,7 +616,7 @@ async function createSketch({ designRoot, project, product, layer, name, directi
           ? emptyDirectionSource(directionSelectorOf(product, sketch, key))
           : pageSwitches
             ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
-            : subSketchPieceSource(look, product, sketch, key, target),
+            : withSwitchesStub(subSketchPieceSource(look, product, sketch, key, target)),
       );
     }
 
@@ -654,7 +640,6 @@ async function createSketch({ designRoot, project, product, layer, name, directi
   carryOldLayoutNotes(designRoot, product, sketch, oldNotes);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
-  if (widths) console.log(CONTAINER_QUERY_TEXT);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, openSketches);
   if (!printMergedParts(designRoot, product, { ownPart: target, parentPart: look?.target }))
@@ -664,7 +649,6 @@ async function createSketch({ designRoot, project, product, layer, name, directi
       ? `Theme tokens:\n${themeLines.join('\n')}`
       : `Theme tokens: ${noThemeHintOf(designRoot, product)}`,
   );
-  console.log(LIGHT_BY_DEFAULT_TEXT);
   printFoundationTokenHint(target);
   printWebFonts(designRoot, product);
   if (!look) {
@@ -909,10 +893,8 @@ function missingLinesOf({ designRoot, product, verbose = true, waiting = false }
   for (const [name, parts] of hints) {
     lines.push(
       `Parts of ${name} with a click target but no :hover or :focus-visible (a hint, nothing blocks on it): ` +
-        `${parts.join(', ')}. Next: ${agentCommand} edit --product ${name} --part <part> for each.` +
-        (verbose ? ` ${INTERACTION_STATES_TEXT}` : ''),
+        `${parts.join(', ')}. Next: ${agentCommand} edit --product ${name} --part <part> for each.`,
     );
-    if (!verbose) lines.push(INTERACTION_STATES_TEXT);
   }
   return lines;
 }
@@ -2039,7 +2021,6 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
                   `(each starts as the merged ${json.change.part}) and run describe for each. `) +
           (containerText ? `${containerText} ` : '') +
           `Keep every input and switch the part has. ${asked ? `${newControlTextOf(name, [asked])} ` : ''}${NEW_STATE_SWITCH_TEXT} ` +
-          `${json.mode === 'work-out' ? `${INTERACTION_STATES_TEXT} ` : ''}` +
           `${newCaseHome ? `${newCaseHome} ` : ''}${pageAxes ? `${pageAxes} ` : ''}Studio ` +
           'shows the merged part before and the direction after side by side, and on ready lists only the ' +
           `switch cases whose render changes. ${readyStepOf(dir, json, name, sketch)}` +
@@ -2067,7 +2048,6 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
       detail:
         `${finishTextOf(name, sketch)} Page ${label} mode work-out: work out only the combined direction ${picked} in ${join(dir, picked)}, ` +
         'one page for every width with container queries; draw no other direction. ' +
-        `${INTERACTION_STATES_TEXT} ` +
         readyStepOf(dir, json, name, sketch),
     });
   } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
@@ -2102,7 +2082,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
           `in ${join(dir, picked)}: replace each inline drawing of a merged part by an import of it, ` +
           'declare `export const switches` only for states the part itself has as inputs, never for a state ' +
           'of a part it imports (colour is never a switch); a part with no state of its own declares no ' +
-          `switches. ${INTERACTION_STATES_TEXT} ${readyStepOf(dir, json, name, sketch)}` +
+          `switches. ${readyStepOf(dir, json, name, sketch)}` +
           (imports.length ? ` Merged parts:${imports.map((line) => `\n  ${line}`).join('')}` : ''),
       });
   } else if (json.mode && json.status !== 'ready') {
@@ -2121,10 +2101,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
             `(${start}). Export the part as a named ` +
             'component class, the piece the parent imports; the default export is the board and shows the ' +
             'piece through its tag. Give the piece every state it can have as input()s, pass them through ' +
-            'the board, and declare them next to the board as ' +
-            `${SWITCHES_EXPORT_TEXT} ` +
-            'Studio shows one switch per key; ready refuses while a combination fails to render. ' +
-            `${INTERACTION_STATES_TEXT} ` +
+            'the board, and list each one with its values in the `export const switches` stub ' +
+            '(colour is never a switch). Studio shows one switch per key; ready refuses while a combination fails to render. ' +
             readyStepOf(dir, json, name, sketch)
           : `Sub-sketch ${label} mode three-directions: draw ${keys.filter((key) => key !== 'a').join(', ')} as clearly ` +
             `different directions, each in its folder in ${dir}, in the parent's look (each starts as a copy of a; ` +
@@ -3160,25 +3138,14 @@ async function printWork({ options, work, stillOpen = [], timedOut = false, wait
   const printOnce = (/** @type {string} */ text) => {
     if (!quiet || isNew(text)) console.log(text);
   };
-  const printDetail = (/** @type {string} */ detail) => {
-    if (!waiting) {
-      console.log(detail);
-      return;
-    }
-    let text = detail;
-    for (const paragraph of [INTERACTION_STATES_TEXT, CONTAINER_QUERY_TEXT])
-      if (text.includes(paragraph) && !isNew(paragraph))
-        text = text.replaceAll(text === paragraph ? paragraph : ` ${paragraph}`, '').replaceAll(paragraph, '');
-    if (text) console.log(text);
-  };
-  for (const { detail } of stillOpen) if (!quiet || isNew(detail)) printDetail(detail);
-  for (const { detail } of work) if (detail) printDetail(detail);
+  for (const { detail } of stillOpen) if (!quiet || isNew(detail)) console.log(detail);
+  for (const { detail } of work) if (detail) console.log(detail);
   if (!work.length) console.log(timedOut ? 'Timed out waiting for new work.' : 'No open round requests or notes.');
   else printMergedParts(options.designRoot, options.product, { verbose: options.verbose ?? false });
   for (const line of briefLinesOf(options)) printOnce(line);
   for (const line of await sortLinesOf(options)) console.log(line);
   for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false), waiting }))
-    if (!quiet || isNew(line)) printDetail(line);
+    if (!quiet || isNew(line)) console.log(line);
   if (waiting) {
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))

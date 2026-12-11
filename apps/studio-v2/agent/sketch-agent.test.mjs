@@ -34,6 +34,7 @@ import {
   writePartNote,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import { switchesOfSource } from '../server/page-drawings.mts';
 import { tokenProblemsOf } from '../server/sketch-ready.mts';
 import { sketchProgress } from '../server/sketch-progress.mts';
 import { DIRECTION_ENTRY, readDesign } from '../server/sketch-store.mts';
@@ -296,7 +297,6 @@ test('create publishes three empty directions readable by Studio and compilable 
   for (const { entry } of created.directions) {
     const source = readFileSync(entry, 'utf8');
     assert.match(source, /template: ``/u);
-    assert.match(source, /styles: ``/u);
     assert.doesNotMatch(source, /encapsulation/u);
     assert.match(source, /export default class/u);
     assert.doesNotMatch(source, /standalone:/u);
@@ -308,6 +308,47 @@ test('create publishes three empty directions readable by Studio and compilable 
     assert.deepEqual(compiled.errors, []);
     assert.deepEqual(compiled.warnings, []);
     assert.match(compiled.code, /ɵɵdefineComponent/u);
+  }
+});
+
+const createdSourceOf = (t, layer, name) => {
+  const { project, designRoot } = copyProject(t);
+  const output = succeeds(project, 'create', '--product', product, '--layer', layer, '--name', name);
+  const source = readFileSync(join(sketchDirOf(designRoot, product, `${layer}-${name}`), 'a', DIRECTION_ENTRY), 'utf8');
+  return { output, source, styles: /styles: `([^`]*)`/u.exec(source)?.[1] ?? '' };
+};
+
+// The generated direction host is its own inline-size container, so @container rules work in every cell.
+test('create gives each direction a host that is its own size container', (t) => {
+  const { output, styles } = createdSourceOf(t, 'elements', 'agent-demo');
+  assert.match(styles, /^\s*:host \{ display: block; container-type: inline-size; \}$/mu);
+  assert.doesNotMatch(output, /container-type/u);
+});
+
+// The generated direction styles :hover, :focus-visible and :active of every click target that is no SDK component.
+test('create gives every click target of a direction its interaction states', (t) => {
+  const { output, styles } = createdSourceOf(t, 'elements', 'agent-demo');
+  for (const state of ['hover', 'focus-visible', 'active'])
+    assert.match(styles, new RegExp(`^\\s*:is\\(a, button, summary, .*\\):${state} \\{`, 'mu'));
+  assert.match(styles, /:not\(\[class\^='et-'\], \[class\*=' et-'\]\):hover/u);
+  assert.doesNotMatch(output, /Every click target/u);
+});
+
+// The generated direction declares an empty switches export that the agent fills with the part's inputs.
+test('create gives each direction an empty switches export', (t) => {
+  const { source } = createdSourceOf(t, 'elements', 'agent-demo');
+  assert.deepEqual(switchesOfSource(source), {});
+});
+
+// Tom 11.12. (B1518): light or dark is the project's choice, so the generated base sets no colour and create no rule.
+test('create neither prints a light rule nor colours the generated direction', (t) => {
+  for (const [layer, name] of [
+    ['foundations', 'elevation'],
+    ['pages', 'start'],
+  ]) {
+    const { output, styles } = createdSourceOf(t, layer, name);
+    assert.doesNotMatch(output, /Keep the product light|dark section/u);
+    assert.doesNotMatch(styles, /(?:^|[\s;{])(?:color|background(?:-color)?)\s*:/u);
   }
 });
 
@@ -623,7 +664,7 @@ test('copy writes a into empty directions with only the selector renamed and ref
   assert.match(again.stderr, /c of tomflix\/pages-start already drawn/u);
 });
 
-test('the mod-list work and the radius hint share one interaction paragraph in wait', (t) => {
+test('the mod-list work and the radius hint print no interaction rule in wait', (t) => {
   const { project, designRoot } = copyProject(t);
   const part = 'components/mod-list';
   const radius = 'foundations/radius';
@@ -654,7 +695,7 @@ export default class DirectionComponent {}`,
   const output = succeeds(project, 'wait', '--once', '--product', product);
   assert.match(output, /Change tomflix\/components-mod-list mode work-out/u);
   assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
-  assert.equal(output.split('Every click target').length - 1, 1, output);
+  assert.doesNotMatch(output, /Every click target/u);
 });
 
 test('create derives the spacing foundation target and explains the SDK spacing and radius tokens', (t) => {
@@ -738,21 +779,6 @@ test('create refuses an unknown product beside others, --new-product starts it, 
   writeFileSync(configFile, JSON.stringify({ products: {} }));
   succeeds(project, 'create', '--new-product', '--product', 'shop', '--layer', 'foundations', '--name', 'typography');
   assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')).products.shop, { base: '@ethlete/components' });
-});
-
-// Tom 09.12. (B1345): every saitenatelier colour direction had dark sections he never asked for.
-test('create keeps the product light unless the user asks for dark', (t) => {
-  const { project } = copyProject(t);
-  for (const [layer, name] of [
-    ['foundations', 'elevation'],
-    ['pages', 'start'],
-  ]) {
-    const output = succeeds(project, 'create', '--product', product, '--layer', layer, '--name', name);
-    assert.match(
-      output,
-      /^Keep the product light: draw a dark surface, a dark section or a dark mode only when the user asks/mu,
-    );
-  }
 });
 
 test('create refuses --sketch, --target, an unknown layer and a bad name', (t) => {
@@ -1648,6 +1674,7 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   assert.deepEqual(json('elements-play-button').parent, { sketch, direction: 'b' });
   assert.equal(json('elements-play-button').mode, undefined);
   assert.deepEqual(Object.keys(json('elements-play-button').variantInfo), ['a']);
+  // A sub-sketch direction starts with the switches stub too, which its work-out fills with the piece's inputs.
   assert.equal(
     entry('elements-play-button', 'a'),
     `${parentSource
@@ -1661,6 +1688,8 @@ test('a sub-sketch starts in the look of the parent pick; Tom chooses its mode o
   imports: [PlayButton],
 })
 export default class DirectionComponent {}
+
+export const switches = {} as const;
 `,
   );
 
@@ -1695,7 +1724,8 @@ export default class DirectionComponent {}
   assert.doesNotMatch(work, /flow 01/u);
   assert.match(work, /leave a as it is/u);
   assert.match(work, /tomflix\/elements-watchlist-button mode work-out: work out direction a/u);
-  assert.match(work, /watchlist-button mode work-out:.*:hover, :focus-visible and :active.*data-et-force/u);
+  assert.match(work, /watchlist-button mode work-out:.*the `export const switches` stub/u);
+  assert.doesNotMatch(work, /Every click target/u);
   assert.doesNotMatch(work, /cut it down/u);
 });
 
