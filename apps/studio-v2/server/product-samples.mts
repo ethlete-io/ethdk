@@ -15,8 +15,9 @@ import { isFolderName, sendJson } from './http.mts';
  *   Film>`) and imports its media relatively, e.g. from `./media/`.
  * - `parts.json` maps a part's input to records: `{ "components/film-card": { "film": { "shape": "Film", "records":
  *   "films", "cases": ["1917", "alien"] } } }`. Each named record is one case; without `cases`, every record is one.
+ *   With `"list": true` the input is the array of the records (`Film[]`) and the part has one case.
  */
-export type SampleInputConfig = { shape: string; records: string; cases?: string[] };
+export type SampleInputConfig = { shape: string; records: string; cases?: string[]; list?: boolean };
 export type PartsSampleConfig = Record<string, Record<string, SampleInputConfig>>;
 
 export const SAMPLE_DATA_DIR = 'sample-data';
@@ -34,6 +35,9 @@ const inputProblemsOf = (input: string, config: Partial<SampleInputConfig>) => [
   ...(typeof config.shape === 'string' && config.shape ? [] : [`${input}: „shape“ fehlt.`]),
   ...(typeof config.records === 'string' && isFolderName(config.records) ? [] : [`${input}: „records“ fehlt.`]),
   ...(config.cases === undefined || isStringList(config.cases) ? [] : [`${input}: „cases“ ist keine Namensliste.`]),
+  ...(config.list === undefined || typeof config.list === 'boolean'
+    ? []
+    : [`${input}: „list“ ist kein Wahrheitswert.`]),
 ];
 
 export const partSamplesOf = (designRoot: string, product: string, part: string): PartSamplesReply => {
@@ -65,6 +69,7 @@ export const partSamplesOf = (designRoot: string, product: string, part: string)
       entry,
       version: Math.round(statSync(entry).mtimeMs),
       cases: config.cases ?? null,
+      list: config.list === true,
     });
   }
 

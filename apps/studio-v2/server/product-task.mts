@@ -204,7 +204,7 @@ export const productTaskOf = (options: {
     lines.push('Data inputs: none. The part takes no sample data; build it from its design alone.');
   } else {
     lines.push('Data inputs (the app wires each one from its API or CMS):');
-    for (const { input, shape } of inputs) lines.push(`  ${input}: ${shape}`);
+    for (const { input, shape, list } of inputs) lines.push(`  ${input}: ${list ? `${shape}[]` : shape}`);
 
     lines.push('', 'Shapes (the fields the app must supply):');
     for (const shape of [...new Set(inputs.map((input) => input.shape))]) {

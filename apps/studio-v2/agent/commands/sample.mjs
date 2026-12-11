@@ -21,6 +21,7 @@ import { UsageError, agentCommand } from './shared.mjs';
  *   part?: string;
  *   input?: string;
  *   list?: boolean;
+ *   'as-list'?: boolean;
  * }} SampleOptions
  */
 
@@ -190,7 +191,8 @@ export const recordsCodeOf = (code, shape, name, values, imports) => {
 };
 
 /**
- * shapes.ts with `export type <shape>` added when missing; null when the type is already declared.
+ * shapes.ts with `export type <shape>` added, or its declared literal type extended by the keys it lacks; null when
+ * nothing changes.
  *
  * @param {string} code
  * @param {string} shape
@@ -198,15 +200,39 @@ export const recordsCodeOf = (code, shape, name, values, imports) => {
  */
 export const shapesCodeOf = (code, shape, keys) => {
   const source = ts.createSourceFile(SAMPLE_SHAPES, code, ts.ScriptTarget.Latest, true);
-  const declared = source.statements.some(
+  const declaration = source.statements.find(
     (statement) =>
       (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) && statement.name.text === shape,
   );
-  if (declared) return null;
+  if (!declaration) {
+    const fields = keys.map((key) => `${keyOf(key)}: string`).join('; ');
 
-  const fields = keys.map((key) => `${keyOf(key)}: string`).join('; ');
+    return `${code.trimEnd()}${code.trim() ? '\n\n' : ''}export type ${shape} = { ${fields} };\n`;
+  }
 
-  return `${code.trimEnd()}${code.trim() ? '\n\n' : ''}export type ${shape} = { ${fields} };\n`;
+  const literal = ts.isInterfaceDeclaration(declaration)
+    ? declaration
+    : ts.isTypeLiteralNode(declaration.type)
+      ? declaration.type
+      : null;
+  if (!literal) return null;
+
+  const known = new Set(literal.members.map((member) => (member.name ? propertyNameOf(member.name) : null)));
+  const missing = keys.filter((key) => !known.has(key));
+  if (!missing.length) return null;
+
+  const last = literal.members.at(-1);
+  const multiline = literal.getText(source).includes('\n');
+  const added = missing.map((key) => `${keyOf(key)}: string`);
+  const separated = last ? /[;,]$/u.test(last.getText(source)) : true;
+  const at = last ? last.end : literal.end - 1;
+  const text = !last
+    ? ` ${added.join('; ')} `
+    : multiline
+      ? `${separated ? '' : ';'}${added.map((field) => `\n  ${field};`).join('')}`
+      : `${separated ? '' : ';'} ${added.join('; ')}${separated ? ';' : ''}`;
+
+  return code.slice(0, at) + text + code.slice(at);
 };
 
 /**
@@ -216,15 +242,19 @@ export const shapesCodeOf = (code, shape, keys) => {
  * @param {string} shape
  * @param {string} records
  * @param {string} name
+ * @param {boolean} [list]
  */
-export const partsWithInput = (parts, part, input, shape, records, name) => {
+export const partsWithInput = (parts, part, input, shape, records, name, list) => {
   const current = parts[part]?.[input];
   const cases =
     current?.records === records && current.cases
       ? { cases: current.cases.includes(name) ? current.cases : [...current.cases, name] }
       : {};
 
-  return { ...parts, [part]: { ...parts[part], [input]: { shape, records, ...cases } } };
+  return {
+    ...parts,
+    [part]: { ...parts[part], [input]: { shape, records, ...cases, ...(list || current?.list ? { list: true } : {}) } },
+  };
 };
 
 /**
@@ -250,12 +280,14 @@ export const printSampleCandidates = (designRoot, product) => {
 /** @param {SampleOptions} options */
 export async function sampleCommand(options) {
   const { designRoot, product, records = '', shape = '', name = '', part, input } = options;
+  const asList = options['as-list'] === true;
   if (options.list) return printSampleCandidates(designRoot, product);
   if (!isFolderName(records)) throw new UsageError('sample needs --records <file name>, e.g. --records films.');
   if (!IDENTIFIER.test(shape)) throw new UsageError('sample needs --shape <TypeName>, e.g. --shape Film.');
   if (!name) throw new UsageError('sample needs --name <record name>, e.g. --name 1917.');
   if ((part === undefined) !== (input === undefined))
     throw new UsageError('Pass --part <layer>/<name> and --input <name> together.');
+  if (asList && part === undefined) throw new UsageError('--as-list needs --part <layer>/<name> and --input <name>.');
   if (input !== undefined && !IDENTIFIER.test(input)) throw new UsageError('--input needs an input name, e.g. film.');
 
   const fields = pairsOf('field', options.field);
@@ -327,18 +359,23 @@ export async function sampleCommand(options) {
   if (part && input) {
     /** @type {PartsSampleConfig} */
     const parts = existsSync(partsFile) ? JSON.parse(readFileSync(partsFile, 'utf8')) : {};
-    writeFileSync(partsFile, JSON.stringify(partsWithInput(parts, part, input, shape, records, name), null, 2) + '\n');
+    writeFileSync(
+      partsFile,
+      JSON.stringify(partsWithInput(parts, part, input, shape, records, name, asList), null, 2) + '\n',
+    );
   }
 
   for (const file of moved) console.log(`Moved assets/${file} to ${SAMPLE_DATA_DIR}/${MEDIA_DIR}/${file}.`);
   console.log(`Wrote record ${name} in ${SAMPLE_DATA_DIR}/${records}.ts (shape ${shape}).`);
   if (shapes !== null)
-    console.log(`Added type ${shape} to ${SAMPLE_DATA_DIR}/${SAMPLE_SHAPES}; edit its field types there.`);
-  if (part && input) console.log(`Wired ${part} input ${input} to the ${records} records.`);
+    console.log(`Added fields of ${shape} in ${SAMPLE_DATA_DIR}/${SAMPLE_SHAPES}; edit their types there.`);
+  if (part && input)
+    console.log(`Wired ${part} input ${input} to the ${records} records${asList ? ' as one list' : ''}.`);
   console.log(
     part && input
-      ? `Next: in ${part}, declare ${input} = input.required<${shape}>() with import type { ${shape} } from '@samples'; ` +
-          'Studio shows one case per record.'
+      ? `Next: in ${part}, declare ${input} = input.required<${asList ? `${shape}[]` : shape}>() ` +
+          `with import type { ${shape} } from '@samples'; ` +
+          (asList ? 'Studio shows one case holding every record.' : 'Studio shows one case per record.')
       : `Next: run ${agentCommand} sample again for the next record, or wire the records to a part with ` +
           `--part <layer>/<name> --input <name>.`,
   );

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { sampleCasesOf } from '../src/app/sample-cases.mts';
 import { entryPartOf, entrySamplesOf, partSamplesOf, sampleShapesFileOf } from './product-samples.mts';
 
 const withDesignRoot = (run: (designRoot: string) => void) => {
@@ -43,7 +44,16 @@ test('feeds a part input the named records of its shape, in case order', () =>
     assert.deepEqual(problems, []);
     assert.deepEqual(
       inputs.map(({ version, ...input }) => (assert.ok(version > 0), input)),
-      [{ input: 'film', shape: 'Film', records: 'films', entry: join(samples, 'films.ts'), cases: ['b', 'a'] }],
+      [
+        {
+          input: 'film',
+          shape: 'Film',
+          records: 'films',
+          entry: join(samples, 'films.ts'),
+          cases: ['b', 'a'],
+          list: false,
+        },
+      ],
     );
     assert.deepEqual(partSamplesOf(designRoot, 'shop', 'components/other'), { inputs: [], problems: [] });
   }));
@@ -114,3 +124,12 @@ test('resolves @samples to the shapes of the importing product only', () =>
     assert.equal(sampleShapesFileOf(designRoot, '@samples/films', importer), null);
     assert.equal(sampleShapesFileOf(designRoot, '@samples', join(designRoot, 'blog', 'x.ts')), null);
   }));
+
+test('a list input is one case holding every record as an array', () => {
+  const sample = { input: 'films', shape: 'Film', records: 'films', entry: '', version: 1, cases: null, list: true };
+  const module = { default: { a: { title: 'A' }, b: { title: 'B' } } };
+
+  assert.deepEqual(sampleCasesOf(sample, module), [[{ title: 'A' }, { title: 'B' }]]);
+  assert.deepEqual(sampleCasesOf({ ...sample, list: false }, module), [{ title: 'A' }, { title: 'B' }]);
+  assert.deepEqual(sampleCasesOf({ ...sample, cases: ['b'] }, module), [[{ title: 'B' }]]);
+});

@@ -93,8 +93,10 @@ The project defaults to the current directory. A product is a folder under
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
   sample --product <p> --records <file> --shape <Type> --name <record> [--field key=value]... [--media key=<assets file>]...
-         [--part <layer>/<name> --input <name>]   (a sample record in sample-data/: values that come from an API or CMS in
-         the real product; --media moves the image out of assets/, --part wires the records to the part's input)
+         [--part <layer>/<name> --input <name> [--as-list]]   (a sample record in sample-data/: values that come from an
+         API or CMS in the real product; --media moves the image out of assets/, --part wires the records to the part's
+         input: one case per record, with --as-list one case whose input is the array of all records, e.g. a start page
+         that shows the whole film list, declared as input.required<Film[]>())
   sample --product <p> --list   (the images in assets/ that --media can move)
 
 Pass each argument quoted on the command line; a command kept in a zsh variable ($S) is not split into words, write it out or use an array.
@@ -205,7 +207,7 @@ const commandOptions = {
   'share-style': ['product', 'selector'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
-  sample: ['product', 'records', 'shape', 'name', 'field', 'media', 'part', 'input', 'list'],
+  sample: ['product', 'records', 'shape', 'name', 'field', 'media', 'part', 'input', 'list', 'as-list'],
 };
 
 /** @type {string | null} */
@@ -238,7 +240,7 @@ async function main(argv) {
             name === 'once' ||
             name === 'verbose' ||
             name === 'new-product' ||
-            (command === 'sample' && name === 'list') ||
+            (command === 'sample' && (name === 'list' || name === 'as-list')) ||
             (command === 'round' && name === 'directions')
               ? 'boolean'
               : 'string',

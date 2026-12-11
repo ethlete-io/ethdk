@@ -1,4 +1,5 @@
-import { SAMPLE_LABELS, sampleLabelOf } from './axis-rows.mjs';
+import { sampleLabelOf } from './axis-rows.mjs';
+import { sampleCasesOf } from './sample-cases.mts';
 
 /**
  * One part input Studio feeds from the product's sample data. `entry` is the records file, `cases` the record names
@@ -11,6 +12,7 @@ export type SampleInput = {
   entry: string;
   version: number;
   cases: string[] | null;
+  list: boolean;
 };
 export type PartSamplesReply = { inputs: SampleInput[]; problems: string[] };
 export type SampleSwitches = Record<string, unknown[]>;
@@ -19,22 +21,6 @@ export const switchValueLabelOf = (value: unknown) => sampleLabelOf(value) ?? St
 
 export const sampleStartOf = (samples: SampleSwitches) =>
   Object.fromEntries(Object.entries(samples).flatMap(([input, values]) => (values.length ? [[input, values[0]]] : [])));
-
-const recordsOf = (sample: SampleInput, module: { default?: unknown }) => {
-  const all = (module.default ?? {}) as Record<string, unknown>;
-  const names = sample.cases ?? Object.keys(all);
-  const missing = names.filter((name) => !(name in all));
-
-  if (missing.length)
-    throw new Error(`Beispieldaten: ${missing.join(', ')} fehlt in sample-data/${sample.records}.ts.`);
-
-  return names.map((name) => {
-    const value = all[name];
-    if (typeof value === 'object' && value !== null) SAMPLE_LABELS.set(value, name);
-
-    return value;
-  });
-};
 
 export const loadSampleSwitches = (entry: string): Promise<SampleSwitches> =>
   fetch(`/api/product-samples?entry=${encodeURIComponent(entry)}`)
@@ -49,7 +35,7 @@ export const loadSampleSwitches = (entry: string): Promise<SampleSwitches> =>
       return Promise.all(
         inputs.map((sample) =>
           (import(/* @vite-ignore */ `/@fs${sample.entry}?t=${sample.version}`) as Promise<{ default?: unknown }>).then(
-            (module) => [sample.input, recordsOf(sample, module)] as const,
+            (module) => [sample.input, sampleCasesOf(sample, module)] as const,
           ),
         ),
       );

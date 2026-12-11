@@ -172,3 +172,53 @@ test('partsWithInput adds the record to explicit cases of the same records only'
     item: { shape: 'Item', records: 'other' },
   });
 });
+
+test('shapesCodeOf adds the fields a declared shape lacks', () => {
+  assert.equal(
+    shapesCodeOf('export type Film = { title: string; year: string };\n', 'Film', ['title', 'genre', 'format']),
+    'export type Film = { title: string; year: string; genre: string; format: string };\n',
+  );
+  assert.equal(
+    shapesCodeOf('export type Film = {\n  title: string;\n};\n', 'Film', ['title', 'genre']),
+    'export type Film = {\n  title: string;\n  genre: string;\n};\n',
+  );
+  assert.equal(shapesCodeOf('export type Film = { title: string };\n', 'Film', ['title']), null);
+});
+
+test('partsWithInput marks an input as one list and keeps it for the next record', () => {
+  const listed = partsWithInput({}, 'pages/start', 'films', 'Film', 'films', 'a', true);
+
+  assert.deepEqual(listed['pages/start'], { films: { shape: 'Film', records: 'films', list: true } });
+  assert.deepEqual(partsWithInput(listed, 'pages/start', 'films', 'Film', 'films', 'b')['pages/start'], {
+    films: { shape: 'Film', records: 'films', list: true },
+  });
+});
+
+test('sample --as-list wires every record as one list and the shape holds every field', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-agent-list-'));
+  const samples = join(project, '.ethlete/design/shop/sample-data');
+  mkdirSync(samples, { recursive: true });
+  writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
+  writeFileSync(join(samples, 'shapes.ts'), 'export type Film = { title: string; year: string };\n');
+  writeFileSync(
+    join(samples, 'films.ts'),
+    "import type { Film } from './shapes';\n\nexport default {\n  a: { title: 'A', year: '2019' },\n} satisfies Record<string, Film>;\n",
+  );
+  try {
+    const run = agent(project, [
+      ...['--records', 'films', '--shape', 'Film', '--name', 'b', '--field', 'title=B', '--field', 'genre=Drama'],
+      ...['--field', 'status=seen', '--part', 'pages/start', '--input', 'films', '--as-list'],
+    ]);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /input\.required<Film\[\]>\(\)/u);
+    assert.equal(
+      readFileSync(join(samples, 'shapes.ts'), 'utf8'),
+      'export type Film = { title: string; year: string; genre: string; status: string };\n',
+    );
+
+    const { inputs } = partSamplesOf(join(project, '.ethlete/design'), 'shop', 'pages/start');
+    assert.equal(inputs[0]?.list, true);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
