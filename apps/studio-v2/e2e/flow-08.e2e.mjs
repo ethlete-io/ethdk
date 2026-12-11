@@ -327,7 +327,7 @@ const playFan = async (url) => {
 const playWaitsFor = async (base) => {
   const browser = await chromium.launch();
   try {
-    const tab = await browser.newPage({ viewport: { width: 2600, height: 1200 }, locale: 'de-DE' });
+    const tab = await browser.newPage({ viewport: { width: 2600, height: 700 }, locale: 'de-DE' });
     await tab.goto(base);
     await tab.locator(`nav button[aria-label^="${page} · "]`).click();
     await tab.locator('[data-page-use]').first().waitFor();
@@ -342,6 +342,7 @@ const playWaitsFor = async (base) => {
     const waits = tab.locator('[data-page-waits-for]');
     await expect(waits).toHaveCount(1);
     await expect(waits).toContainText('Wartet auf components-genre-chip');
+    await expect(waits, 'the note is in view on first paint, without scrolling').toBeInViewport({ ratio: 1 });
     await waits.locator('[data-page-waits-for-link]').click();
     await expect.poll(() => tab.evaluate(() => location.hash)).toBe(`#${product}%2Fcomponents-genre-chip`);
     console.log(`PASS ${waitsForCase}`);

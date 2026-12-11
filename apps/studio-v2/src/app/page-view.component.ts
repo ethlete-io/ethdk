@@ -18,6 +18,19 @@ export type PageCaseNote = DirectionNote & { caseId: string; theme: PartTheme };
 @Component({
   selector: 'et-page-view',
   template: `
+    @for (pending of pendingUses(); track pending.part) {
+      <p class="mb-space-3 mt-0 flex items-center gap-space-2 text-ui-sm text-et-surface-text" data-page-waits-for>
+        Wartet auf
+        <a
+          [href]="'#' + sketchKeyOf(pending)"
+          (click)="$event.preventDefault(); openSketch.emit(sketchKeyOf(pending))"
+          class="text-et-surface-text underline"
+          data-page-waits-for-link
+        >
+          {{ pending.sketch }}
+        </a>
+      </p>
+    }
     <div class="mb-space-3 flex flex-wrap items-center gap-space-4" data-page-controls>
       <div class="flex items-center gap-space-1" role="group" aria-label="Breite">
         @for (width of widths(); track width.name) {
@@ -103,19 +116,6 @@ export type PageCaseNote = DirectionNote & { caseId: string; theme: PartTheme };
         />
       }
     </div>
-    @for (pending of pendingUses(); track pending.part) {
-      <p class="mt-space-3 mb-0 flex items-center gap-space-2 text-ui-sm text-et-surface-text" data-page-waits-for>
-        Wartet auf
-        <a
-          [href]="'#' + sketchKeyOf(pending)"
-          (click)="$event.preventDefault(); openSketch.emit(sketchKeyOf(pending))"
-          class="text-et-surface-text underline"
-          data-page-waits-for-link
-        >
-          {{ pending.sketch }}
-        </a>
-      </p>
-    }
     @if (uses().length) {
       <section class="mt-space-4 flex flex-col gap-space-2" aria-label="Besteht aus" data-page-uses>
         <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Besteht aus:</h3>
