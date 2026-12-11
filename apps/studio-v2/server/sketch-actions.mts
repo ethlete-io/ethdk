@@ -24,6 +24,7 @@ import {
 import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
+import { SDK_BASE } from './sdk-base.mts';
 import { lookupPart } from '../agent/part-lookup.mjs';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
@@ -166,13 +167,12 @@ const SWITCHES_STUB = 'export const switches = {} as const;';
 export const emptyDirectionSource = (
   selector: string,
   styles = DIRECTION_BASE_STYLES,
+  sdk = true,
 ) => `import { Component } from '@angular/core';
-import { ButtonComponent, InputComponent } from '@ethlete/components';
-
+${sdk ? `import { ButtonComponent, InputComponent } from '${SDK_BASE}';\n` : ''}
 @Component({
   selector: '${selector}',
-  template: \`\`,
-  imports: [ButtonComponent, InputComponent],
+  template: \`\`,${sdk ? '\n  imports: [ButtonComponent, InputComponent],' : ''}
   styles: \`${styles}\`,
 })
 export default class DirectionComponent {}
@@ -241,10 +241,11 @@ export const subSketchDirectionSource = (
   product: string,
   sketch: string,
   key: string,
+  sdk = true,
 ) => {
   const selector = directionSelectorOf(product, sketch, key);
 
-  if (!look.selector) return emptyDirectionSource(selector, look.styles);
+  if (!look.selector) return emptyDirectionSource(selector, look.styles, sdk);
 
   const encapsulation =
     /^[ \t]*encapsulation\s*:\s*ViewEncapsulation\.(\w+)\s*,?[ \t]*\r?\n/mu.exec(look.source) ??

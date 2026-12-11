@@ -38,7 +38,7 @@ import { importLineOf, mergedNamesOf, mergedPartsOf, openEditSketchOf } from '..
 import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../../server/part-cases.mts';
 import { buildsOnSdk, sdkComponentsOf } from '../part-lookup.mjs';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
-import { colourPlaceholderGuidance, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
+import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -969,7 +969,8 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
   if (waiting) {
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))
-      if (!productThemeEntriesOf(designRoot, name).length) printOnce(`${name}: ${colourPlaceholderGuidance}`);
+      if (!productThemeEntriesOf(designRoot, name).length)
+        printOnce(`${name}: ${colourGuidanceOf(buildsOnSdk(designRoot, name), name)}`);
   }
   if (!quiet) return;
   recordReportedLines(options.designRoot, currentLines);

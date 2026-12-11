@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path';
 import { hasSdkComponents } from '../agent/part-lookup.mjs';
 import { isFolderName } from './http.mts';
+import { SDK_BASE } from './sdk-base.mts';
 import { designRootOf } from './sketch-actions.mts';
 
 export type ProductBase = 'sdk' | null;
@@ -9,8 +10,6 @@ export type ProductBase = 'sdk' | null;
 export type ProductCreateBody = { name: string; base: ProductBase };
 
 export type ProductBases = { bases: Record<string, ProductBase>; sdkAvailable: boolean };
-
-const SDK_BASE_VALUE = '@ethlete/components';
 
 type Config = { products?: Record<string, { base?: string }> } & Record<string, unknown>;
 
@@ -34,9 +33,7 @@ export const productBasesOf = (projectRoot: string): ProductBases => {
   const names = [...new Set([...folders, ...Object.keys(config.products ?? {})])];
 
   return {
-    bases: Object.fromEntries(
-      names.map((name) => [name, config.products?.[name]?.base === SDK_BASE_VALUE ? 'sdk' : null]),
-    ),
+    bases: Object.fromEntries(names.map((name) => [name, config.products?.[name]?.base === SDK_BASE ? 'sdk' : null])),
     sdkAvailable: hasSdkComponents(designRoot),
   };
 };
@@ -55,10 +52,10 @@ export const createProduct = (projectRoot: string, body: ProductCreateBody): Pro
   if (name in productBasesOf(projectRoot).bases || name === 'sdk')
     throw new Error(`Das Produkt ${name} gibt es schon.`);
   if (body.base === 'sdk' && !hasSdkComponents(designRoot))
-    throw new Error('@ethlete/components ist nicht installiert. Installiere es mit: yarn add @ethlete/components');
+    throw new Error(`${SDK_BASE} ist nicht installiert. Installiere es mit: yarn add ${SDK_BASE}`);
 
   const config = readConfig(designRoot);
-  config.products = { ...config.products, [name]: body.base === 'sdk' ? { base: SDK_BASE_VALUE } : {} };
+  config.products = { ...config.products, [name]: body.base === 'sdk' ? { base: SDK_BASE } : {} };
 
   mkdirSync(join(designRoot, name), { recursive: true });
   const file = configFileOf(designRoot);

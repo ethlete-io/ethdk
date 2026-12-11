@@ -21,7 +21,7 @@ import { productThemeTokenLines, themeCssModuleOf } from '../../server/product-t
 import { mergedNamesOf, mergedPartsOf } from '../../server/merged-parts.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
 import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart } from '../part-lookup.mjs';
-import { colourPlaceholderGuidance } from '../../server/colour-placeholders.mts';
+import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { clickTargetKindsOf } from '../../server/click-targets.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -153,7 +153,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
       writeFileSync(
         join(dir, DIRECTION_ENTRY),
         !look
-          ? emptyDirectionSource(directionSelectorOf(product, sketch, key))
+          ? emptyDirectionSource(directionSelectorOf(product, sketch, key), undefined, buildsOnSdk(designRoot, product))
           : pageSwitches
             ? withSwitchesExport(subSketchPieceSource(look, product, sketch, key, target), pageSwitches)
             : withSwitchesStub(subSketchPieceSource(look, product, sketch, key, target)),
@@ -196,6 +196,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   );
   printFoundationTokenHint(target);
   printWebFonts(designRoot, product);
+  if (buildsOnSdk(designRoot, product)) console.log('The shells have et-button and et-input available.');
   if (!look) {
     console.log(
       `Look up each part before you draw it: ${agentCommand} lookup --product ${product} <part>...; ` +
@@ -287,17 +288,20 @@ export async function createSketch({ designRoot, project, product, layer, name, 
 export function noThemeHintOf(designRoot, product) {
   const merged = mergedNamesOf(designRoot, product);
   if (merged.some(({ isTheme }) => isTheme)) return 'none available.';
-  const exportsLine =
-    'export colorThemes: ColorTheme[] and surfaceThemes: SurfaceTheme[] (types from @ethlete/core), ' +
-    'or export const themes = { colorThemes, surfaceThemes }; name each surface theme after its type and level: ' +
-    '<type> at elevation 0, <type>-elevated at 1, <type>-elevated-<n> from 2, <type>-sunken at -1 ' +
-    '(light, light-elevated, light-elevated-2)';
+  const sdk = buildsOnSdk(designRoot, product);
+  const exportsLine = !sdk
+    ? `declare its colours as plain --${product}-* custom properties in its styles`
+    : 'export colorThemes: ColorTheme[] and surfaceThemes: SurfaceTheme[] (types from @ethlete/core), ' +
+      'or export const themes = { colorThemes, surfaceThemes }; name each surface theme after its type and level: ' +
+      '<type> at elevation 0, <type>-elevated at 1, <type>-elevated-<n> from 2, <type>-sunken at -1 ' +
+      '(light, light-elevated, light-elevated-2)';
+  const guidance = colourGuidanceOf(sdk, product);
   const colors = 'foundations/colors';
 
   return merged.some(({ part }) => part === colors)
-    ? `${colourPlaceholderGuidance} No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
+    ? `${guidance} No merged part exports themes: run edit --product ${product} --part ${colors} and ` +
         `${exportsLine}; the user merges it, then tokens appear.`
-    : `${colourPlaceholderGuidance} No merged part exports themes: create ${colors} and ${exportsLine}; ` +
+    : `${guidance} No merged part exports themes: create ${colors} and ${exportsLine}; ` +
         'the user merges it, then tokens appear.';
 }
 

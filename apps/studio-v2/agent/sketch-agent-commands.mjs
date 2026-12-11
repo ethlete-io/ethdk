@@ -106,8 +106,7 @@ files directly.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    Use the product's theme tokens listed by role in the create output.
-   The shells have et-button and et-input available. Each direction has its own
-   style scope: style the host with :host and use any class name.
+   Each direction has its own style scope: style the host with :host and use any class name.
    A merged part is reused by import, never by copying its markup: create and wait --verbose
    print each merged part with its line, e.g. import FoundationsLogoPart from
    '@design/foundations/logo'; imports: [FoundationsLogoPart]; <its selector />.

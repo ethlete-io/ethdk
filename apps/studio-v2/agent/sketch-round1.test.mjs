@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rebuildRoundSketchOf } from '../server/part-rebuild.mts';
+import { emptyDirectionSource } from '../server/sketch-actions.mts';
 
 const rest = { surface: null, color: null };
 /** @type {import('../server/part-rebuild.mts').PublishedRebuild} */
@@ -67,4 +68,14 @@ test('the scope keeps the theme the rebuild maps the noted case to over the them
 
   assert.deepEqual(json.scope?.theme, { surface: 'raised', color: 'error' });
   assert.deepEqual(json.scope?.touches, ['interaction:rest', 'surface:raised', 'color:error']);
+});
+
+test('the empty direction shell imports the SDK buttons only with the SDK base', () => {
+  const sdk = emptyDirectionSource('et-a', undefined, true);
+  const none = emptyDirectionSource('et-a', undefined, false);
+
+  assert.match(sdk, /import \{ ButtonComponent, InputComponent \} from '@ethlete\/components';/u);
+  assert.match(sdk, /imports: \[ButtonComponent, InputComponent\]/u);
+  assert.doesNotMatch(none, /@ethlete|ButtonComponent|imports:/u);
+  assert.match(none, /selector: 'et-a'/u);
 });

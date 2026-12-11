@@ -59,6 +59,12 @@ function copyProject(t) {
   return { project, designRoot, sketchFile };
 }
 
+const withSdkBase = (designRoot) =>
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }),
+  );
+
 const markReady = ({ designRoot, product, sketch }) => {
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   writeFileMaking(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), status: 'ready' }));
@@ -245,6 +251,7 @@ test('--help describes the complete agent loop, the describe limits and fetching
 
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
   const { project, designRoot } = copyProject(t);
+  withSdkBase(designRoot);
   const id = 'elements-agent-demo';
   const output = succeeds(
     tmpdir(),
@@ -545,7 +552,8 @@ test('wait skips a merged SDK button as click target and names changed native ta
 });
 
 test('create and wait name the SDK neutral placeholders before a theme is merged', (t) => {
-  const { project } = copyProject(t);
+  const { project, designRoot } = copyProject(t);
+  withSdkBase(designRoot);
   const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
   const waited = run(project, 'wait', '--once', '--product', product).stdout;
 
@@ -554,6 +562,31 @@ test('create and wait name the SDK neutral placeholders before a theme is merged
     assert.match(output, /var\(--studio-placeholder-background, var\(--et-surface-background\)\)/u);
     assert.match(output, /var\(--studio-placeholder-text, var\(--et-surface-text\)\)/u);
   }
+});
+
+test('a product with the SDK base gets the et-button line and the SDK shell import at create', (t) => {
+  const { project, designRoot } = copyProject(t);
+  withSdkBase(designRoot);
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+
+  assert.match(created, /The shells have et-button and et-input available\./u);
+  assert.match(
+    readFileSync(join(designRoot, product, 'sketches', 'foundations-logo', 'a', DIRECTION_ENTRY), 'utf8'),
+    /from '@ethlete\/components'/u,
+  );
+});
+
+test('a product without a base gets no et-button line, no SDK colour text and no SDK shell import', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  const waited = run(project, 'wait', '--once', '--product', product).stdout;
+
+  for (const output of [created, waited]) {
+    assert.doesNotMatch(output, /et-button|--et-surface|SDK neutral|@ethlete\/core/u);
+    assert.match(output, /--tomflix-\* custom properties/u);
+  }
+  const shell = readFileSync(join(designRoot, product, 'sketches', 'foundations-logo', 'a', DIRECTION_ENTRY), 'utf8');
+  assert.doesNotMatch(shell, /@ethlete\/components|ButtonComponent/u);
 });
 
 test('wait opens and notes an edit for a merged placeholder part when colours merge', (t) => {

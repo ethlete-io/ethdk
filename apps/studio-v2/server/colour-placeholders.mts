@@ -26,10 +26,16 @@ const placeholders = [
 const referenceTo = (token: string) => `var\\(\\s*${token}\\s*(?=[,)])`;
 const placeholderValueOf = ({ token, neutral }: (typeof placeholders)[number]) => `var(${token}, var(${neutral}))`;
 
-export const colourPlaceholderGuidance =
+const colourPlaceholderGuidance =
   'Use SDK neutral surface placeholders until the product colours merge. ' +
   placeholders.map((placeholder) => `${placeholder.role}: ${placeholderValueOf(placeholder)}`).join('; ') +
   '.';
+
+export const colourGuidanceOf = (sdk: boolean, product: string) =>
+  sdk
+    ? colourPlaceholderGuidance
+    : `This product has no base: colours come from the product's foundations/colors part as plain --${product}-* custom properties ` +
+      '(for example background, text, border); the user merges it, then tokens appear.';
 
 export const colourPlaceholdersOf = (css: string) =>
   placeholders.filter(({ token }) => hasReference(withoutComments(css), token));
