@@ -4,6 +4,7 @@ export type LayoutReportInput = {
   frameWidth: number | null;
   elements: { kind: string; label: string }[];
   values?: Record<string, unknown> | null;
+  host?: { entry: string; query: string; parent?: boolean } | null;
 };
 
 const CHANGE_CASE = ':nachher';
@@ -16,7 +17,9 @@ const shortHashOf = (text: string) => {
   return (hash >>> 0).toString(36);
 };
 
-export const layoutReportOf = ({ sketchKey, direction, frameWidth, elements, values }: LayoutReportInput) => {
+export const layoutReportOf = ({ sketchKey, direction, frameWidth, elements, values, host }: LayoutReportInput) => {
+  if (host && !host.parent) return null;
+
   const changeCase = sketchKey.endsWith(CHANGE_CASE);
   const key = changeCase ? sketchKey.slice(0, -CHANGE_CASE.length) : sketchKey;
 

@@ -4,7 +4,7 @@ import { OwnPartBox } from './crop-box.mjs';
 export const ownPartSelectorOf = (types: Type<unknown>[], icons: string[]) =>
   [
     ...types.map((type) => reflectComponentType(type)?.selector ?? ''),
-    ...icons.map((name) => `[etIcon="${CSS.escape(name)}"]`),
+    ...icons.map((name) => `.et-icon--${CSS.escape(name)}`),
   ]
     .filter(Boolean)
     .join(',');

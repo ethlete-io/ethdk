@@ -43,3 +43,23 @@ test('a change case reports its layout under the change sketch, one cell per wid
 test('a user change pair cell reports nothing', () => {
   assert.equal(layoutReportOf(input('saitenatelier:components-site-header')), null);
 });
+
+test('a user page that hosts the changed part reports nothing under the change sketch', () => {
+  const hero = {
+    ...input('saitenatelier/foundations-icons'),
+    frameWidth: null,
+    elements: [{ kind: 'cut', label: 'span "Instrumentenwerkstatt in Heikendorf"' }],
+    host: { entry: 'components/hero/direction.component.ts', query: 'child=foundations-icons%3Aa&lang.ts' },
+  };
+
+  assert.equal(layoutReportOf(hero), null);
+});
+
+test('a change drawn in its parent page reports under the change sketch', () => {
+  const inParent = {
+    ...input('saitenatelier/foundations-icons'),
+    host: { entry: 'pages/kontakt/direction.component.ts', query: 'child=foundations-icons%3Aa&lang.ts', parent: true },
+  };
+
+  assert.equal(layoutReportOf(inParent)?.sketch, 'foundations-icons');
+});

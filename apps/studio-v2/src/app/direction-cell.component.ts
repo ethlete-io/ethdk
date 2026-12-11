@@ -838,6 +838,7 @@ export class DirectionCellComponent {
       const sketchKey = this.sketchKey();
       const frameWidth = this.frameWidth();
       const values = this.fixedValues();
+      const host = this.host();
 
       if (!this.measuredLayout()) return;
 
@@ -848,6 +849,7 @@ export class DirectionCellComponent {
           frameWidth,
           elements,
           values,
+          host,
         });
 
         if (!layoutReport) return;
