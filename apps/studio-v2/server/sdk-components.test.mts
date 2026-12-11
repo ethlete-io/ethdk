@@ -135,3 +135,39 @@ test("the view module renders the first user's markup with the real SDK classes"
     remove();
   }
 });
+
+test('an inherited component view drops the colour and variant its user pinned, so each theme cell shows the theme', () => {
+  const { designRoot, remove } = project({
+    'elements/kopfleiste': partSource(
+      ['ButtonComponent'],
+      '<a et-button href="/" size="xs" variant="transparent" color="surface">Start</a>',
+    ),
+  });
+
+  try {
+    onSdk(designRoot);
+    const source = sdkComponentModuleOf(designRoot, '\0studio-sdk:shop/components/button?lang.ts') ?? '';
+
+    assert.match(source, /template: `<a et-button href="\/" size="xs">Start<\/a>`/u);
+  } finally {
+    remove();
+  }
+});
+
+test('an inherited component view takes a self-closing usage as it is', () => {
+  const { designRoot, remove } = project({
+    'elements/kopfleiste': partSource(
+      ['SelectComponent', 'ButtonComponent'],
+      '<header><et-select placeholder="Suchen" /><a et-button>Los</a></header>',
+    ),
+  });
+
+  try {
+    onSdk(designRoot);
+    const source = sdkComponentModuleOf(designRoot, '\0studio-sdk:shop/components/select?lang.ts') ?? '';
+
+    assert.match(source, /template: `<et-select placeholder="Suchen" \/>`/u);
+  } finally {
+    remove();
+  }
+});

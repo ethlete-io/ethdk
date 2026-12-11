@@ -44,6 +44,11 @@ const elementOf = (selector: string) => {
   return `<${[tag, ...attributes].join(' ')}></${tag}>`;
 };
 
+const THEME_PINNING_INPUT = /\s(?:color|variant)="[^"]*"/gu;
+
+const themeableMarkupOf = (markup: string) =>
+  markup.replace(/^<[^>]*>/u, (opening) => opening.replace(THEME_PINNING_INPUT, ''));
+
 const templateLiteralOf = (text: string) => text.replace(/[`\\]/gu, '\\$&').replace(/\$\{/gu, '\\${');
 
 /**
@@ -79,7 +84,7 @@ export const sdkComponentModuleOf = (designRoot: string, id: string) => {
     '@Component({',
     `  selector: 'studio-sdk-${name}',`,
     `  imports: [${imports.join(', ')}],`,
-    `  template: \`${templateLiteralOf(markup)}\`,`,
+    `  template: \`${templateLiteralOf(themeableMarkupOf(markup))}\`,`,
     "  styles: ':host { display: block; }',",
     '})',
     `export default class StudioSdkUse {}`,

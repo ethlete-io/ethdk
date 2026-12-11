@@ -267,9 +267,13 @@ export const sdkComponentsOf = (designRoot, product, part) => {
  */
 export const sdkUsageMarkupOf = (source, name) => {
   const tag = `et-${name}`;
-  const element =
-    new RegExp(`<(${tag})\\b[^>]*>[\\s\\S]*?</${tag}>`, 'u').exec(source) ??
-    new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\s${tag}\\b[^>]*>[\\s\\S]*?</\\1>`, 'u').exec(source);
+  const element = [
+    new RegExp(`<(${tag})\\b[^>]*(?<!\\/)>[\\s\\S]*?</${tag}>`, 'u').exec(source),
+    new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\s${tag}\\b[^>]*(?<!\\/)>[\\s\\S]*?</\\1>`, 'u').exec(source),
+    new RegExp(`<(${tag})\\b[^>]*/>`, 'u').exec(source),
+  ]
+    .flatMap((match) => (match ? [match] : []))
+    .sort((a, b) => a.index - b.index)[0];
   return element
     ? element[0]
         .replace(/\s[[(][^\s=>]+="[^"]*"/gu, '')
@@ -335,7 +339,7 @@ export const sdkTemplateOf = (sdkRoot, className) => {
   const names = (SOURCE_IMPORTS.exec(decorator)?.[1] ?? '')
     .split(',')
     .map((entry) => entry.trim())
-    .filter(Boolean);
+    .flatMap((match) => (match ? [match] : []));
   const modules = new Map();
   for (const [, clause = '', from = ''] of source.matchAll(NAMED_IMPORT))
     for (const imported of clause.split(',').map(
