@@ -263,14 +263,30 @@ const playRebuild = async (page, base) => {
   await expect(page.locator('[data-round]')).toHaveCount(0);
   assert.deepEqual(subdirectories(join(dir, 'sketches')), sketches);
 
+  const partCases = /\/api\/part-cases\?/u;
+  const loaded = () => page.waitForResponse(partCases, { timeout: 60_000 });
+  await page.route(partCases, async (route) => {
+    const response = await route.fetch();
+    await new Promise((settle) => setTimeout(settle, 1500));
+    await route.fulfill({ response });
+  });
+  const reloading = page.waitForRequest(partCases);
+  write(join(dir, 'merged-v2', toggle), 'cases.json', legacyCases);
+  await reloading;
+  const firstLoad = loaded();
+  // The ghost lands while that reload is still in flight.
   write(join(dir, 'merged-v2', toggle), 'cases.json', [
     ...legacyCases,
     { id: 'ghost-rest', row: 'ghost', column: 'rest md', inputs: { label: 'ghost' }, interaction: 'rest', theme },
   ]);
+  await firstLoad;
+  await loaded();
   const ghost = page.locator('[data-rebuild-case="ghost-rest"]');
   await expect(ghost).toHaveAttribute('data-verdict', 'unknown');
   await expect(ghost.locator('[data-rebuild-problem]')).toHaveCount(1);
   await expect(pairs).toHaveCount(legacyCases.length + 1);
+  if (process.env['STUDIO_V2_FLOW07_REBUILD_SHOT'])
+    await ghost.screenshot({ path: process.env['STUDIO_V2_FLOW07_REBUILD_SHOT'] });
 };
 
 const playAxes = async (page, base) => {

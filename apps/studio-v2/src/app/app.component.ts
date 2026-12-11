@@ -38,6 +38,7 @@ import {
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteOutcome } from './notes/note-outcome';
 import { NoteBoxComponent } from './notes/note-box.component';
+import { injectReloadAfterLoad } from './reload-after-load';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
 import { PageViewComponent } from './page-view.component';
 import { PartMatrixComponent } from './part-matrix.component';
@@ -1182,12 +1183,14 @@ export class AppComponent {
 
     const events = new EventSource('/api/events');
 
+    const reload = injectReloadAfterLoad();
+
     events.onmessage = () => {
-      this.design.reload();
-      this.partUsers.reload();
-      this.partCatalogue.reload();
-      this.partCases.reload();
-      this.drawingSort()?.reply.reload();
+      reload(this.design);
+      reload(this.partUsers);
+      reload(this.partCatalogue);
+      reload(this.partCases);
+      reload(this.drawingSort()?.reply);
     };
     inject(DestroyRef).onDestroy(() => events.close());
   }
