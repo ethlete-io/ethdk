@@ -980,7 +980,9 @@ const playSdkChange = async (page) => {
   await waits.locator('[data-waits-for-link]').click();
   await page.locator('h2', { hasText: 'components/button' }).waitFor();
   const selectorOf = (key) =>
-    /selector: '([^']+)'/u.exec(readFileSync(join(sdkDir, key, 'direction.component.ts'), 'utf8'))?.[1];
+    /selector: '([^']+)'[^@]*export default class/u.exec(
+      readFileSync(join(sdkDir, key, 'direction.component.ts'), 'utf8'),
+    )?.[1];
   for (const key of ['a', 'b', 'c']) {
     writeFileSync(join(sdkDir, key, 'direction.component.ts'), sdkDirectionSource(selectorOf(key), key));
     agent(
