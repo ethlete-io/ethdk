@@ -1123,6 +1123,52 @@ const checkAgentCreate = async (page) => {
   expect(true, 'after the agent session ends, "zeichnet" disappears');
 };
 
+const checkRadiusCellBoard = async (page) => {
+  const created = agent(
+    'create',
+    '--product',
+    'tomflix',
+    '--layer',
+    'foundations',
+    '--name',
+    'radius',
+    '--directions',
+    'a',
+  );
+  expect(created.status === 0, `create starts a tomflix radius sketch ${created.stderr}`);
+  const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-radius' });
+  writeFileSync(
+    join(dir, 'a', 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-radius-cell', template: '<div class=\"tile\">Ecken</div>', " +
+      'styles: `:host { display: block; --et-radius-sm: 4px; --et-radius-md: 12px; } ' +
+      '.tile { block-size: 80px; border-radius: var(--et-radius-md); background: #888; }` })\n' +
+      'export default class RadiusCellComponent {}\n',
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/radius"]').click();
+  await page.locator('h2', { hasText: 'foundations/radius' }).waitFor();
+  const cell = page.locator('et-direction-cell[data-direction="a"]').first();
+  await cell
+    .locator('et-foundation-board [data-board-radius-step]')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  const cellBoard = await cell.evaluate((element) => ({
+    drawingBottom: element.querySelector('[data-direction-root]')?.getBoundingClientRect().bottom ?? null,
+    boardTop: element.querySelector('et-foundation-board')?.getBoundingClientRect().top ?? null,
+    steps: [...element.querySelectorAll('et-foundation-board [data-board-radius-step] figcaption')].map((caption) =>
+      caption.textContent.trim(),
+    ),
+  }));
+  expect(
+    cellBoard.steps.join() === 'sm · 4px,md · 12px' &&
+      cellBoard.drawingBottom !== null &&
+      cellBoard.boardTop >= cellBoard.drawingBottom,
+    `a radius direction cell shows its drawing and below it Studio's board before the merge ${JSON.stringify(cellBoard)}`,
+  );
+  rmSync(dir, { recursive: true, force: true });
+};
+
 const checkThemeColour = async (page) => {
   const entry = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit', 'a', 'direction.component.ts');
 
@@ -2167,6 +2213,7 @@ try {
   await checkAgentCreate(page);
   await checkLogoColours();
   await checkThemeColour(page);
+  await checkRadiusCellBoard(page);
   await checkSurfaceLevels(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);
