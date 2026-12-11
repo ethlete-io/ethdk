@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
+import { SDK_BASE, baseOf } from '../server/sdk-base.mts';
 import { agentCommandOf } from '../server/agent-line.mts';
 import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
@@ -340,7 +341,7 @@ export const sdkTemplateOf = (sdkRoot, className) => {
   };
 };
 
-export const SDK_BASE = '@ethlete/components';
+export { SDK_BASE };
 
 /**
  * Whether the product builds on the SDK: its `base` in `.ethlete/design/config.json` is `@ethlete/components`.
@@ -353,7 +354,7 @@ export const buildsOnSdk = (designRoot, product) => {
   const config = /** @type {{ products?: Record<string, { base?: string }> }} */ (
     JSON.parse(readFileSync(file, 'utf8'))
   );
-  return config.products?.[product]?.base === SDK_BASE;
+  return baseOf(config.products?.[product]) === 'sdk';
 };
 
 /** @param {string} designRoot */

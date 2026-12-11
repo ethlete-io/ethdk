@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { SDK_BASE, baseOf } from './sdk-base.mts';
 import type { PartCase, PartCaseNoteBody, PartTheme, PartThemeChoices } from '../src/app/part-cases.types.ts';
 import { productThemeEntriesOf, productThemeImportsOf, themeExportsOf } from './product-theme.mts';
 import { mergedThemesOf } from '../src/app/theme-exports.mts';
@@ -34,7 +35,6 @@ export const rebuildDirOf = (designRoot: string, owner: string, note: string) =>
   join(designRoot, owner, 'rebuilds', note);
 
 const DEFAULT_THEME: PartTheme = { surface: null, color: null };
-const SDK_BASE = '@ethlete/components';
 const identifier = (value: string) => /^[\w.-]+$/u.test(value) && value !== '.' && value !== '..';
 const partName = (value: string) => value.split('/').length === 2 && value.split('/').every(identifier);
 const jsonIfPresent = <T,>(file: string): T | undefined => (existsSync(file) ? readJson<T>(file) : undefined);
@@ -74,7 +74,7 @@ const hasLegacyGrid = (file: string) => existsSync(file) && /\bgrid\s*[:,}]/u.te
 export const partCatalogueOf = ({ project, sdk }: PartRoots) => {
   const designRoot = designRootOf(project);
   const products = productsOf(project);
-  const consumers = Object.keys(products).filter((product) => products[product]?.base === SDK_BASE);
+  const consumers = Object.keys(products).filter((product) => baseOf(products[product]) === 'sdk');
   const parts: PartSummary[] = [];
   for (const [product, root] of [
     ...Object.keys(products).map((name) => [name, designRoot] as const),
