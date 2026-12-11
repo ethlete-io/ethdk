@@ -228,6 +228,7 @@ test('share-style moves a button restyle that two parts share into one new eleme
     { part: 'elements/fine-button', direction: 'c', created: true },
   ]);
   assert.match(readFileSync(join(dir, 'c', 'direction.component.ts'), 'utf8'), /\[et-button\]\.fine:hover/u);
+  assert.doesNotMatch(readFileSync(join(dir, 'c', 'direction.component.ts'), 'utf8'), /@ethlete\/components/u);
 
   readyChange(product, 'shares-fine-button', (source) =>
     source.includes('et-button].fine')

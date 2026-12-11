@@ -312,7 +312,11 @@ function createPartsChange({ designRoot, product, sketch, title, parts, transfor
     mkdirSync(join(sketchDir, direction), { recursive: true });
     writeText(
       join(sketchDir, direction, DIRECTION_ENTRY),
-      emptyDirectionSource(directionSelectorOf(product, sketch, direction), created.styles),
+      emptyDirectionSource(
+        directionSelectorOf(product, sketch, direction),
+        created.styles,
+        buildsOnSdk(designRoot, product),
+      ),
     );
     changed.push({ part: created.part, direction, created: true });
   }
