@@ -75,6 +75,9 @@ export const pickedLogoOf = (designRoot: string, product: string): PickedLogo | 
   return colours.length ? { ...logo, colours } : null;
 };
 
+const BRAND_TONE_NAMES = ['brand-secondary', 'brand-tertiary', 'brand-quaternary'];
+const brandToneName = (at: number) => BRAND_TONE_NAMES[at] ?? `brand-${at + 2}`;
+
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 const STATUS: readonly { name: string; rgb: Rgb }[] = [
@@ -82,6 +85,91 @@ const STATUS: readonly { name: string; rgb: Rgb }[] = [
   { name: 'warning', rgb: [222, 160, 40] },
   { name: 'error', rgb: [214, 58, 72] },
 ];
+
+const toLinear = (channel: number) => {
+  const share = channel / 255;
+  return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+};
+const fromLinear = (share: number) => {
+  const encoded = share <= 0.0031308 ? share * 12.92 : 1.055 * share ** (1 / 2.4) - 0.055;
+  return encoded * 255;
+};
+export type Oklch = { l: number; c: number; h: number };
+const oklchOf = ([r, g, b]: Rgb): Oklch => {
+  const [lr, lg, lb] = [toLinear(r), toLinear(g), toLinear(b)];
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  const lab = [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ] as const;
+
+  return { l: lab[0], c: Math.hypot(lab[1], lab[2]), h: ((Math.atan2(lab[2], lab[1]) * 180) / Math.PI + 360) % 360 };
+};
+const rgbOfOklch = ({ l, c, h }: Oklch): Rgb | null => {
+  const a = c * Math.cos((h * Math.PI) / 180);
+  const b = c * Math.sin((h * Math.PI) / 180);
+  const lc = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const mc = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const sc = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+    -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+    -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc,
+  ];
+  if (linear.some((channel) => channel < -0.002 || channel > 1.002)) return null;
+
+  return linear.map((channel) =>
+    Math.round(Math.min(255, Math.max(0, fromLinear(Math.min(1, Math.max(0, channel)))))),
+  ) as unknown as Rgb;
+};
+const hueDistance = (from: number, to: number) => {
+  const gap = Math.abs(from - to) % 360;
+  return gap > 180 ? 360 - gap : gap;
+};
+const deltaE = (from: Oklch, to: Oklch) => {
+  const point = ({ l, c, h }: Oklch) =>
+    [l, c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)] as const;
+  const [fl, fa, fb] = point(from);
+  const [tl, ta, tb] = point(to);
+
+  return Math.hypot(fl - tl, fa - ta, fb - tb);
+};
+
+/** A status colour counts as the brand's twin below this hue gap (degrees) while both are chromatic. */
+export const STATUS_MIN_HUE_GAP = 40;
+/** ...and below this OKLab distance, so a dark or pale brand of the same hue still counts as distinct. */
+export const STATUS_MIN_DELTA_E = 0.12;
+const MIN_CHROMA = 0.04;
+const MAX_HUE_SHIFT = 60;
+
+const tooClose = (status: Oklch, other: Oklch) =>
+  other.c >= MIN_CHROMA &&
+  hueDistance(status.h, other.h) < STATUS_MIN_HUE_GAP &&
+  deltaE(status, other) < STATUS_MIN_DELTA_E;
+
+/**
+ * Moves a status colour away from the colours it must not be mistaken for: the smallest hue rotation (same lightness
+ * and chroma, within the sRGB gamut) that leaves it distinct from each of them; unchanged when it already is.
+ */
+export const statusAwayFrom = (status: Rgb, others: readonly Rgb[]): Rgb => {
+  const from = oklchOf(status);
+  const against = others.map(oklchOf);
+  if (!against.some((other) => tooClose(from, other))) return status;
+  const nearest = against.filter((other) => tooClose(from, other))[0]!;
+  const sign = ((from.h - nearest.h + 540) % 360) - 180 >= 0 ? 1 : -1;
+  for (let shift = 5; shift <= MAX_HUE_SHIFT; shift += 5) {
+    for (const direction of [sign, -sign]) {
+      const candidate = { ...from, h: (from.h + direction * shift + 360) % 360 };
+      const rgb = rgbOfOklch(candidate);
+      if (rgb && !against.some((other) => tooClose(candidate, other))) return rgb;
+    }
+  }
+
+  return status;
+};
 
 const mixChannel = (from: number, to: number, share: number) => Math.round(from + (to - from) * share);
 const mix = ([r, g, b]: Rgb, [toR, toG, toB]: Rgb, share: number): Rgb => [
@@ -128,10 +216,26 @@ export const coloursSeedOf = (selector: string, colours: readonly LogoColour[]) 
   const extra = colours.filter(
     ({ name, rgb }) => rgb && !['background', 'text', 'accent'].includes(name),
   ) as (LogoColour & { rgb: Rgb })[];
+  const brandColours = [accent, ...extra.map(({ rgb }) => rgb)];
+  const separated = STATUS.reduce<{ name: string; rgb: Rgb }[]>(
+    (done, { name, rgb }) => [
+      ...done,
+      {
+        name,
+        rgb: statusAwayFrom(rgb, [
+          ...brandColours,
+          ...done.filter((item) => item.name !== 'success').map((item) => item.rgb),
+        ]),
+      },
+    ],
+    [],
+  );
   const themes = [
     `  { name: 'brand', isDefault: true, primary: ${swatchOf(accent, background)} },`,
-    ...extra.map(({ name, rgb }) => `  { name: '${name}', primary: ${swatchOf(rgb, background)} },`),
-    ...STATUS.map(({ name, rgb }) => `  { name: '${name}', type: '${name}', primary: ${swatchOf(rgb, background)} },`),
+    ...extra.map(({ rgb }, at) => `  { name: '${brandToneName(at)}', primary: ${swatchOf(rgb, background)} },`),
+    ...separated.map(
+      ({ name, rgb }) => `  { name: '${name}', type: '${name}', primary: ${swatchOf(rgb, background)} },`,
+    ),
   ];
 
   return `import { Component } from '@angular/core';

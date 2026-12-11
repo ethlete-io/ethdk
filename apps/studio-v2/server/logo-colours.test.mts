@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coloursSeedOf, logoColoursOf } from './logo-colours.mts';
+import { coloursSeedOf, logoColoursOf, rgbOf, statusAwayFrom } from './logo-colours.mts';
 
 test('the colours seed starts from the logo colours and derives the other roles', () => {
   const colours = logoColoursOf(
@@ -21,7 +21,7 @@ test('the colours seed starts from the logo colours and derives the other roles'
     "{ name: 'dark', type: 'dark', elevation: 0, isDefault: true, background: '16 36 26', color: '242 245 238'",
     "name: 'dark-elevated', type: 'dark', elevation: 1",
     "{ name: 'brand', isDefault: true, primary: { color: { default: '111 191 74'",
-    "{ name: 'leaf', primary: { color: { default: '40 90 30'",
+    "{ name: 'brand-secondary', primary: { color: { default: '40 90 30'",
     "{ name: 'error', type: 'error'",
   ])
     assert.ok(seed.includes(part), part);
@@ -35,4 +35,30 @@ test('the colours seed puts the text colour with the higher contrast on each the
 
   assert.match(brandOf('#e5384f') ?? '', /onColor: \{ default: '0 0 0' \}/u);
   assert.match(brandOf('#1b3f80') ?? '', /onColor: \{ default: '255 255 255' \}/u);
+});
+
+const themeRgbOf = (seed: string, name: string) => {
+  const line = seed.split('\n').find((item) => item.includes(`{ name: '${name}'`));
+  const channels = /color: \{ default: '(\d+) (\d+) (\d+)'/u
+    .exec(line ?? '')
+    ?.slice(1, 4)
+    .map(Number);
+
+  return channels?.length === 3 ? channels : null;
+};
+
+test('a red logo does not get a red error theme', () => {
+  const seed = coloursSeedOf(
+    'et-seed',
+    logoColoursOf(
+      ':host { --logo-background: #fbf8ef; --logo-text: #1d2b20; --logo-accent: #d63a48; --logo-flap: #b02a37; }',
+    ),
+  );
+  const error = themeRgbOf(seed, 'error');
+
+  assert.ok(error);
+  assert.notDeepEqual(error, [214, 58, 72]);
+  assert.ok(seed.includes("name: 'brand-secondary'"));
+  assert.ok(!seed.includes('flap'));
+  assert.deepEqual(statusAwayFrom([46, 160, 96], [[214, 58, 72]]), [46, 160, 96]);
 });
