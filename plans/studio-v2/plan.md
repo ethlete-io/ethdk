@@ -33,7 +33,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
-- Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
@@ -47,8 +46,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
-- Flow 07 B2 pair view (f7b2, 09.12.): the vorher and nachher columns do not line up; each picture repeats the same case caption under vorher and nachher; `rebuild --publish` captures 65 pairs in about 3 min in the foreground; recordStudioUrl now writes localhost for a ::1 server, with no bite.
-- Headless runs (f9v, 09.12.): a live agent ran a blocking `wait` after `wait --once` and stalled the run 27 min. CLI help and the agent prompt could say `wait --once` for headless runs; for now each run brief says it.
+- Flow 07 B2 pair view (f7b2, 09.12.): the vorher and nachher columns do not line up; each picture repeats the same case caption under vorher and nachher; recordStudioUrl now writes localhost for a ::1 server, with no bite.
 - Flow 09 run (f9w, 09.12.): the agent CLI fails from a direction folder ("No product tomflix in <dir>/.ethlete/design"), only the project root works; the merged logo has no size input, so ready refused the header as cut off and the agent used `zoom: 0.17`; the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
 - fd1 run (09.12.): after a failed vite dependency scan, every direction cell rendered empty, with no message in the cell. Tom would see blank cells and no reason.
 - New product from zero (blog, 09.12.): no product-create step, so config.json, package.json and install are by hand; a product in config.json alone is no product (the agent says "Products: none" until the folder `.ethlete/design/<p>` exists); an empty Studio shows only "SDK" in the rail and no hint what to do first; `ethlete-agents sync` installs the old ethlete-design MCP and the ethlete-design-exploration skill, Studio strips the MCP but the skill stays and contradicts the tool line.
