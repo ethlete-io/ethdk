@@ -786,7 +786,7 @@ export class DirectionCellComponent {
       const request = requestAnimationFrame(() => {
         this.layout.set(layoutFactsOf(scope, frame));
         this.measuredLayout.set(true);
-        this.blank.set(!this.renderError() && drawsNothing(scope));
+        this.blank.set(!this.renderError() && !this.examplesOnly() && drawsNothing(scope));
       });
 
       onCleanup(() => cancelAnimationFrame(request));

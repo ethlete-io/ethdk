@@ -451,6 +451,7 @@ export default class BlankComponent {}
 `,
     );
     await cellE.locator('[data-direction-blank]').waitFor();
+    if (shots) await cellE.screenshot({ path: `${shots}-blank-${product}.png` });
     expect(
       (await cellD.locator('[data-direction-blank]').count()) === 0,
       `${product}: a cell whose direction renders nothing says so instead of a blank frame`,
@@ -1375,6 +1376,31 @@ const checkMutedColorChange = async (page) => {
   }
 };
 
+const checkIconsChange = async (page) => {
+  const icon = (width) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="${width}" fill="none"/></svg>`;
+  await openFixtureChange(page, {
+    part: 'foundations/icons',
+    source: `import { Component } from '@angular/core';
+
+export const icons = [{ name: 'et-check', data: '${icon(2)}' }];
+
+@Component({ selector: 'et-fixture-icons', template: '' })
+export default class Icons {}
+`,
+    update: (copy) => copy.replace('stroke-width="2"', 'stroke-width="1.5"'),
+  });
+  const cells = page.locator('et-direction-cell');
+  await cells.locator('[data-foundation-icons] [data-icon]').nth(1).waitFor();
+  await page.waitForTimeout(500);
+  const blanks = await cells.locator('[data-direction-blank]').count();
+  expect(
+    blanks === 0,
+    `foundations/icons: a change whose cells draw the icon grid says no direction is empty (${blanks} notices)`,
+  );
+  if (shots) await page.screenshot({ path: `${shots}-icons-change.png` });
+};
+
 cpSync(fixture, scratch, { recursive: true });
 cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
   recursive: true,
@@ -1464,6 +1490,7 @@ try {
   );
   await checkInteractionChange(page);
   await checkMutedColorChange(page);
+  await checkIconsChange(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);
