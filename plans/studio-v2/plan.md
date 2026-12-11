@@ -26,15 +26,12 @@ copy. The doc session deletes a step here when it is done and starts the next on
 Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1297–B1303 group the function items; look items stay out of the queue (Tom 09.12.), unless one hides a state Tom must see. New checks are allowed now (the Scope gate condition "every flow runs on tomflix" holds). Device simulation stays later; a "Suspect" stays until it is seen again.
 
 - Foundations (Tom 09.12.): on create, a product sets typography (family = a web font, plus a size and weight scale), spacing and radius, the same way it sets colors. With the SDK as base, the product inherits colors and surfaces (SDK theming; the product registers its themes), elevation, icons and the focus ring; inherited values are defaults, never fixed, and the product may override any one of them (own theme, radius, icon). Motion (duration, easing) comes last. The logo is always product-owned. SDK side: B1293. Like Tailwind 4 (Tom 09.12.): spacing is one base `--et-spacing` that every value multiplies; radius is named steps.
-- blog run (Tom 09.12., watch, may still come): after two pages and eight merged parts there is no spacing foundation and no logo (only foundations/typography and colors), and no interactive element has hover, active or focus states. Against the Foundations line above: create does not yet ask for spacing or a logo. Check again at the end of the blog run.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
-- A sketch whose cells use a part with an open edit sketch does not say so (Tom 09.12., saitenatelier pages-preise: the site-header fix waited unmerged in components-site-header, "mega hidden"). The page cell should name the pending sketch of its child part and link to it. UI topic for later, after the flows.
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
-- D4: a new sub-sketch says "zeichnet a" while a is the parent's copy and the agent waits for Tom.
 - Old Studio data (tomflix-clean film card) uses undefined tokens (`--et-surface-text`, `--et-surface-next-background`, `--et-surface-text-muted`), so its sub-sketch copy needs an agent fix before the first ready; ready could name the old token and its theme replacement (S4, 08.12.).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The round row scrolls under the tree panel: a wide direction a sits behind it (`s2final-11`).
@@ -43,15 +40,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - The round row starts at x=624 while the sticky header starts at x=344: the left inset seems counted twice (s5ab, 08.12.).
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
-- Flow 09 step 6: after a merge, the discard reason goes into the part's description (prototype small text).
 - tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
-- The page agent's editor shows "Cannot find module" for the three `@design/*` imports; ready does not complain (f5dv, 09.12.; maybe the same cause as the missing `@design-system` path in sketch-typecheck.mts, f7c4).
 - At 1600 px the wide "nachher" board of a page change sits mid-canvas, and the case and sort rows sit left of the header (f8replay-step4-ready, 09.12.).
-- A board frame stays empty for about 1.2 s until its dynamic import loads; a loading line while `component.isLoading()` would show the state (f8e, 09.12.).
-- Flow 05 E (f5e, 09.12.): "Noch eine Runde" stays disabled with no hint that it needs a note first.
-- Flow 07 F (f7fr, 09.12.): after a merge, user code names the merged part by its sketch selector (`et-variant-sdk-components-button-b`), not by a stable part tag.
-- Flow 05 G (f5gf, 09.12.): `cell-picture.mts:98` looks up a direction only in `section[data-round]`, so a cell picture of the worked direction in the ready review finds nothing.
-- Flow 05 E (f5ev, 09.12.): nothing scrolls to the active round; round 2 d of pages/start sits about 7900 px down.
 - Rebuild round grid: each direction's text and "Aufwand" repeat in every scope row; once per column would do (f7c4 shot, 09.12.).
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
