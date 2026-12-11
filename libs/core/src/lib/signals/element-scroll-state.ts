@@ -1,4 +1,15 @@
-import { DestroyRef, ElementRef, NgZone, Signal, computed, effect, inject, linkedSignal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import {
+  DestroyRef,
+  PLATFORM_ID,
+  ElementRef,
+  NgZone,
+  Signal,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+} from '@angular/core';
 import { equal } from '../utils/comparison';
 import { SignalElementBindingType, buildElementSignal, firstElementSignal } from './element';
 import { NullableElementDimensions, createElementDimensions, observeElementResize } from './element-dimensions';
@@ -30,6 +41,7 @@ export type ElementScrollState = {
 
 export const signalElementScrollState = (el: SignalElementBindingType, options?: SignalElementScrollStateOptions) => {
   const zone = inject(NgZone);
+  const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   const elements = buildElementSignal(el);
   const observedEl = firstElementSignal(elements);
   const elementMutations = signalElementMutations(elements, options?.mutations ?? DEFAULT_SCROLL_STATE_MUTATIONS);
@@ -37,13 +49,13 @@ export const signalElementScrollState = (el: SignalElementBindingType, options?:
   const emptyDimensions = createElementDimensions(null);
   const dimensions = linkedSignal({
     source: () => (isRendered() ? observedEl().currentElement : null),
-    computation: (element) => (element ? createElementDimensions(element) : emptyDimensions),
+    computation: (element) => (element && isBrowser ? createElementDimensions(element) : emptyDimensions),
     equal: (a, b) => equal(a.client, b.client) && equal(a.scroll, b.scroll) && equal(a.offset, b.offset),
   });
 
   let frame: number | undefined;
   const scheduleMeasurement = () => {
-    if (frame !== undefined || typeof requestAnimationFrame === 'undefined') return;
+    if (!isBrowser || frame !== undefined || typeof requestAnimationFrame === 'undefined') return;
 
     frame = requestAnimationFrame(() => {
       frame = undefined;

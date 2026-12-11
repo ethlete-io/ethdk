@@ -1,4 +1,5 @@
-import { Component, DestroyRef, computed, inject, ViewEncapsulation } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, DestroyRef, PLATFORM_ID, computed, inject, ViewEncapsulation } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
 import { EMPTY, animationFrameScheduler, auditTime, fromEvent, merge, switchMap, tap } from 'rxjs';
@@ -33,7 +34,7 @@ export class ScrollableMasksComponent {
     this.scrollable.masksDirective.set(this);
     inject(DestroyRef).onDestroy(() => this.scrollable.masksDirective.set(null));
 
-    if (typeof requestAnimationFrame === 'undefined') return;
+    if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
 
     const geometry = computed(() => ({
       container: this.scrollable.scrollableDimensions(),

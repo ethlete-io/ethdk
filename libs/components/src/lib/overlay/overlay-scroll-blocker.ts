@@ -1,4 +1,5 @@
-import { DOCUMENT, DestroyRef, computed, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, DestroyRef, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   createDocumentElementSignal,
@@ -16,6 +17,7 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
   () => {
     const overlayManager = injectOverlayManager();
     const document = inject(DOCUMENT);
+    const isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
     const renderer = injectRenderer();
     const documentScrollState = signalElementScrollState(createDocumentElementSignal());
 
@@ -87,6 +89,8 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
     inject(DestroyRef).onDestroy(() => [...savedOffsets.keys()].forEach(unlock));
 
     const reconcile = () => {
+      if (!isBrowser) return;
+
       const blocked = blockedDocuments();
 
       for (const target of [...savedOffsets.keys()]) {
