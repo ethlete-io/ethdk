@@ -562,6 +562,50 @@ export default class ForcedComponent {}
       `import { Component } from '@angular/core';
 
 @Component({
+  selector: 'et-variant-contained-e',
+  template: '<div class="board"><span class="badge">Neu im Atelier</span><p class="note">Saitenwechsel ab 25 Euro</p><p class="quiet">Leise</p></div>',
+  styles: ':host { display: block; container-type: inline-size; padding: 12px; font: 14px/20px sans-serif; } .board { display: grid; gap: 8px; } .badge { justify-self: start; padding: 4px 8px; } .note, .quiet { margin: 0; } .quiet { opacity: 0.5; }',
+})
+export default class ContainedComponent {}
+`,
+    );
+    await cellE.locator('[data-direction-root] et-variant-contained-e').waitFor({ state: 'attached' });
+    await page.waitForTimeout(1000);
+    const contained = await cellE.evaluate((cell) => {
+      const host = cell.querySelector('et-variant-contained-e');
+      const line = (selector) => {
+        const element = host.querySelector(selector);
+        return Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
+      };
+      return { host: host.offsetWidth, badgeLines: line('.badge'), noteLines: line('.note') };
+    });
+    if (shots) await cellE.screenshot({ path: `${shots}-contained-host.png` });
+    expect(
+      contained.host > 0 &&
+        contained.badgeLines === 1 &&
+        contained.noteLines === 1 &&
+        (await clippedNotice(cellE).count()) === 0,
+      `${product}: a part with container-type on its host keeps its content width in a sketch cell ${JSON.stringify(contained)}`,
+    );
+    const plainFrame = await cellD.locator('[data-sk-frame]').evaluate((frame) => ({
+      fit: frame.classList.contains('w-fit'),
+      width: frame.style.width,
+    }));
+    expect(
+      plainFrame.fit && plainFrame.width === '',
+      `${product}: a cell whose host has no container-type keeps its fit-content frame ${JSON.stringify(plainFrame)}`,
+    );
+    const containedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
+    expect(
+      containedReady.stderr.includes('Richtung e: Text per opacity gedämpft: p "Leise"') &&
+        !containedReady.stderr.includes('im Studio abgeschnitten'),
+      `${product}: ready runs its layout checks on a container host and does not call it clipped ${containedReady.stderr}`,
+    );
+    writeFileSync(
+      join(dir, 'e', 'direction.component.ts'),
+      `import { Component } from '@angular/core';
+
+@Component({
   selector: 'et-variant-shortened-e',
   template: '<p class="title">Ein sehr langer Titel, der nicht in die Zeile passt</p>',
   styles: ':host { display: block; width: 120px; font: 14px sans-serif; } .title { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',

@@ -106,6 +106,25 @@ const widthLeftIn = ({
   return contentEnd - cellStart - parseFloat(cellStyle.paddingRight);
 };
 
+const sizeContainedWidthOf = (
+  { root, frame }: { root: HTMLElement; frame: HTMLElement },
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>,
+) => {
+  if (getComputedStyle(root).containerType === 'normal') return null;
+
+  const measured = [
+    [root, 'container-type', 'normal'],
+    [frame, 'container-type', 'normal'],
+    [frame, 'width', 'fit-content'],
+  ] as const;
+  const shown = measured.map(([element, name]) => element.style.getPropertyValue(name) || null);
+  for (const [element, name, value] of measured) renderer.setCssProperty(element, name, value);
+  const width = parseFloat(getComputedStyle(frame).width);
+  measured.forEach(([element, name], index) => renderer.setCssProperty(element, name, shown[index] ?? null));
+
+  return Math.ceil(width);
+};
+
 const FAILED_IMPORT =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
 
@@ -263,9 +282,9 @@ const FOUNDATION_EXAMPLE_VARS = [
             [style.translate]="cropBox() ? -cropBox()!.left + 'px ' + -cropBox()!.top + 'px' : null"
             [attr.data-sk-sdk]="usesProductSdk() ? 'product' : null"
             [attr.data-sk-sketch]="sketchKey()"
-            [class.w-fit]="frameWidth() === null"
-            [style.container-type]="frameWidth() === null ? null : 'inline-size'"
-            [style.width.px]="frameWidth()"
+            [class.w-fit]="shownFrameWidth() === null"
+            [style.container-type]="shownFrameWidth() === null ? null : 'inline-size'"
+            [style.width.px]="shownFrameWidth()"
             [style.min-height.px]="frameHeight()"
             class="relative contain-layout self-start bg-et-surface-background"
             data-sk-frame
@@ -454,6 +473,9 @@ export class DirectionCellComponent {
   private screen = viewChild<ElementRef<HTMLElement>>('screen');
   private exampleHost = viewChild(FoundationExampleComponent, { read: ElementRef<HTMLElement> });
   private scopeResizes = signal(0);
+  private renderedRoot = signal<HTMLElement | null>(null);
+  private containedWidth = signal<number | null>(null);
+  protected shownFrameWidth = computed(() => this.frameWidth() ?? this.containedWidth());
   private scopeMutations = signalElementMutations(this.themeScope, {
     subtree: true,
     childList: true,
@@ -688,11 +710,23 @@ export class DirectionCellComponent {
       for (const name of themeClasses) if (created) this.renderer.addClass(created.location.nativeElement, name);
 
       if (exampleKind && created) this.foundationBoard.set(created.location.nativeElement);
+      this.renderedRoot.set(created?.location.nativeElement ?? null);
 
       onCleanup(() => {
         if (exampleKind) this.foundationBoard.set(null);
+        this.renderedRoot.set(null);
         created?.destroy();
       });
+    });
+
+    effect(() => {
+      const root = this.renderedRoot();
+      const frame = this.frame()?.nativeElement;
+      this.scopeResizes();
+      const width =
+        root && frame && this.frameWidth() === null ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
+
+      untracked(() => this.containedWidth.set(width));
     });
 
     effect((onCleanup) => {
