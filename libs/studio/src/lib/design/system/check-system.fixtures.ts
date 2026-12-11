@@ -66,6 +66,7 @@ export const withoutOpenPoints = (lines: string[]) =>
   lines.filter(
     (line) =>
       !line.startsWith('OPEN POINTS ') &&
+      !/ of base product \S+ - they do not block this product;/u.test(line) &&
       !line.startsWith('cli: runs the build at ') &&
       !/^\[\d+\/\d+\] /.test(line) &&
       !line.startsWith('UNLINKED ') &&

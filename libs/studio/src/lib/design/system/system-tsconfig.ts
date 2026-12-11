@@ -47,20 +47,28 @@ const productTypecheckOf = (options: { target: string; product: ResolvedProduct 
 
 type ProductTypecheck = { target: string; product: ResolvedProduct & SharedDirs };
 
+const overridesBasePart = (product: ResolvedProduct) => product.parts.some((part) => part.origin === 'overridden');
+
 const installedBaseOf = (options: ProductTypecheck, diagnostics: string[]) => {
   const base = diagnostics.some(isInstalledDiagnostic) ? baseProductOf(options.product) : null;
 
   return base && { target: options.target, product: base };
 };
 
+const withoutInstalled = (diagnostics: string[]) =>
+  diagnostics.filter((diagnostic) => !isInstalledDiagnostic(diagnostic));
+
 /**
  * The one typecheck of a product, shared by `design check` and every sketch variant. An error in an installed base
- * that the base shows on its own, without the product, does not fail it: the product cannot fix it.
+ * that the base shows on its own, without the product, does not fail it: the product cannot fix it. Without an
+ * overridden part no base part resolves to product code, so every installed error is the base's own.
  */
 export const typecheckProduct = (options: ProductTypecheck): TypecheckResult =>
   typecheck({
     ...productTypecheckOf(options),
     keep: (diagnostics) => {
+      if (options.product.base && !overridesBasePart(options.product)) return withoutInstalled(diagnostics);
+
       const base = installedBaseOf(options, diagnostics);
       let baseOwn: string[] = [];
 
@@ -114,7 +122,8 @@ export const withMergeTypecheckState = <T>(options: { target: string; copy: stri
 
 /** `typecheckProduct` that does not block the event loop. */
 export const typecheckProductAsync = async (options: ProductTypecheck) => {
-  const baseProduct = baseProductOf(options.product);
+  const skipsBase = Boolean(options.product.base) && !overridesBasePart(options.product);
+  const baseProduct = skipsBase ? null : baseProductOf(options.product);
   let baseOwn: string[] = [];
   const baseRun = baseProduct
     ? typecheckAsync({
@@ -129,6 +138,7 @@ export const typecheckProductAsync = async (options: ProductTypecheck) => {
     return await typecheckAsync({
       ...productTypecheckOf(options),
       keep: async (diagnostics) => {
+        if (skipsBase) return withoutInstalled(diagnostics);
         if (!baseRun || !diagnostics.some(isInstalledDiagnostic)) return diagnostics;
 
         await baseRun;

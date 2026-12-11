@@ -4,7 +4,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'fs';
@@ -13,6 +15,7 @@ import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DESIGN_DIR, readConfig } from '../design-config';
 import { entryOf } from '../render-packages';
+import { workRootOf } from '../work-root';
 import { createTestDesignServer } from '../design-server.fixtures';
 import { resolveProduct } from './resolve-product';
 import { typecheckProduct, writeEditorTsconfig, writeSystemTsconfig } from './system-tsconfig';
@@ -137,6 +140,20 @@ describe('a base installed in node_modules', () => {
     },
     30_000,
   );
+
+  it('skips the base typecheck when no product part overrides a base part, and passes on the base own error', () => {
+    const target = consumer();
+
+    for (const layer of readdirSync(join(target, BASE), { withFileTypes: true }).filter((entry) => entry.isDirectory()))
+      for (const part of readdirSync(join(target, BASE, layer.name)))
+        rmSync(join(target, DESIGN_DIR, 'app', layer.name, part), { recursive: true, force: true });
+
+    appendFileSync(join(target, BASE, 'components/card/card.ts'), 'export const broken: number = "x";\n');
+
+    expect(appOf(target).parts.filter((part) => part.origin === 'overridden')).toEqual([]);
+    expect(typecheckProduct({ target, product: appOf(target) })).toEqual({ kind: 'ok', skipped: 1 });
+    expect(existsSync(join(workRootOf(target), 'system-app.base.tsconfig.json'))).toBe(false);
+  }, 30_000);
 
   it.each([false, true])('resolves @system/* inside a base part to the product, linked: %s', async (linked) => {
     const target = consumer({ linked });

@@ -124,12 +124,17 @@ describe('design check shows what design ready refuses', () => {
         stateful: ['components/card'],
       }).failed,
     ).toEqual(['components/card: it threw while drawing']);
-    expect(lines).toContain(
-      'CANNOT DRAW acme components/card: it threw while drawing - et design ready refuses the part until it draws',
-    );
+    expect(lines.filter((line) => line.startsWith('CANNOT DRAW acme '))).toEqual([]);
     expect(lines.filter((line) => line.startsWith('  elements/hero'))).toEqual([
       expect.stringMatching(/: 1 missing state \(cta\)(;|$)/),
     ]);
+
+    lines.length = 0;
+    await checkSystemRendered({ target, config, products: ['acme-base'] });
+
+    expect(lines).toContain(
+      'CANNOT DRAW acme-base components/card: it threw while drawing - et design ready refuses the part until it draws',
+    );
   }, 120_000);
 
   it('refuses ready on a state that did not draw, and check names it as a part ready refuses', async () => {

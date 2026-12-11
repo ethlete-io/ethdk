@@ -45,7 +45,6 @@ describe('checkDesign', () => {
         `PART acme elements/hero: 1 problem (HARD-CODED-COLOUR), ${drawn ? '1 warning, ' : ''}1 open point, actions not checked: `,
       ),
       expect.stringMatching(/^PART acme pages\/home: actions not checked: no-harness:/u),
-      'PART acme components/card: 1 open point',
       'PARTS acme: 0 of 4 clean',
     ]);
     expect(lines).toContain('ACTION-FAILED not checked for 4 parts');

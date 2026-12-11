@@ -585,8 +585,6 @@ const reportSystemSteps = function* (
       return { code: 1, fatal: true };
     }
 
-    if (result.skipped) console.log(`${name} base: ${result.skipped} own tsc errors, skipped`);
-
     if (result.kind === 'failed' && !options.embedder)
       report({ rule: 'TYPE-ERROR', file: product.dir, message: `\n${result.output}` }, product);
 
@@ -642,8 +640,24 @@ const countCannotDraw = (options: CheckOptions & { product: ResolvedProduct; why
 
 type Completeness = ReturnType<typeof partsCompletenessOf>;
 
+const printBaseOpenPoints = (product: ResolvedProduct, points: PartOpenPoints[]) => {
+  const total = points.reduce((sum, part) => sum + part.points.length, 0);
+
+  if (total === 0 || !product.base) return;
+
+  console.log(
+    `${countText(total, 'open point')} in ${countText(points.length, 'part')} of base product ${product.base.name} - they do not block this product; run et design check --product ${product.base.name} for the base's own`,
+  );
+};
+
+const checkedPartsOf = (product: ResolvedProduct, part: string | undefined) => {
+  if (part) return [part];
+
+  return product.base ? product.parts.filter((candidate) => candidate.origin !== 'base').map(partKeyOf) : null;
+};
+
 const completenessOf = (options: CheckOptions & { product: ResolvedProduct }): Completeness | null => {
-  const stateful = statefulPartsOf(options.product, options.part ? [options.part] : null);
+  const stateful = statefulPartsOf(options.product, checkedPartsOf(options.product, options.part));
 
   return stateful.length > 0 ? partsCompletenessOf({ ...options, parts: stateful, cached: true }) : null;
 };
@@ -658,7 +672,7 @@ const drawnFindingsFor = async (
   },
 ): Promise<DrawnFindings> => {
   const { product, rendered, busy, boxes } = options;
-  const stateful = statefulPartsOf(product, options.part ? [options.part] : null);
+  const stateful = statefulPartsOf(product, checkedPartsOf(product, options.part));
   let gaps: Map<string, CompletenessGap[] | string> | null = null;
   const completeness = options.completeness === undefined ? completenessOf(options) : options.completeness;
 
@@ -738,7 +752,9 @@ const printProductOpenPoints = async (
   if (rendered === null && options.notDrawn) countCannotDraw({ ...options, product, why: options.notDrawn });
 
   const allPoints = timedPhase('open-points read', () => readOpenPoints(product, findings));
-  const points = allPoints.filter(({ part }) => !options.part || part === options.part);
+  const checked = checkedPartsOf(product, options.part);
+  const points = allPoints.filter(({ part }) => !checked || checked.includes(part));
+  const basePoints = options.part ? [] : allPoints.filter((point) => !points.includes(point));
 
   for (const { part, points: ofPart } of points) {
     const counted = tallyOf(options.tally, { product: name, part });
@@ -747,6 +763,7 @@ const printProductOpenPoints = async (
   }
 
   openPointsText(name, points).forEach((line) => console.log(line));
+  printBaseOpenPoints(product, basePoints);
 
   if (product.config.harness === undefined) console.log(noHarnessLine(name));
 
@@ -1100,29 +1117,39 @@ const renderSystem = async (
     }),
   );
 
-  const rendered = await timedPhase('render-inspect', () =>
-    renderIssuesOf({
-      ...options,
-      cached: true,
-      onProgress: (line) => console.log(line),
-      jobs: options.products.map((product) => {
-        const states = options.part ? options.states?.[product] : undefined;
-
-        return {
-          product,
-          sketch: null,
-          parts: options.part ? [options.part] : null,
-          ...(options.part && states ? { only: { [options.part]: states } } : {}),
-        };
-      }),
-    }),
-  );
-
   const resolved = options.products.flatMap((name) => {
     const entry = options.config.products?.[name];
 
     return entry ? [resolveProduct({ target: options.target, name, config: entry })] : [];
   });
+  const drawnPartsOf = (name: string) => {
+    const product = resolved.find((candidate) => candidate.name === name);
+
+    return product ? checkedPartsOf(product, options.part) : options.part ? [options.part] : null;
+  };
+
+  const rendered = await timedPhase('render-inspect', () =>
+    renderIssuesOf({
+      ...options,
+      cached: true,
+      onProgress: (line) => console.log(line),
+      jobs: options.products.flatMap((product) => {
+        const states = options.part ? options.states?.[product] : undefined;
+        const parts = drawnPartsOf(product);
+
+        if (parts?.length === 0) return [];
+
+        return [
+          {
+            product,
+            sketch: null,
+            parts,
+            ...(options.part && states ? { only: { [options.part]: states } } : {}),
+          },
+        ];
+      }),
+    }),
+  );
 
   if ('unavailable' in rendered) {
     const ci = Boolean(process.env['CI']);

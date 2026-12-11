@@ -48,12 +48,18 @@ describe('checkDesign', () => {
 
     expect(await checkDesign({ target, argv: ['--product', 'acme'], invocation: 'et design' })).toBe(0);
     expect(
-      lines.filter((line) => line.startsWith('OPEN POINTS ') || line.startsWith('UNLINKED ') || line.startsWith('  ')),
+      lines.filter(
+        (line) =>
+          line.startsWith('OPEN POINTS ') ||
+          line.startsWith('UNLINKED ') ||
+          line.startsWith('  ') ||
+          line.includes(' of base product '),
+      ),
     ).toEqual([
-      'OPEN POINTS acme: 4 in 3 parts',
+      'OPEN POINTS acme: 3 in 2 parts',
       '  components/button: no controls declared; 1 open comment (c-1)',
-      '  components/card: no controls declared',
       '  elements/hero: no controls declared',
+      "1 open point in 1 part of base product acme-base - they do not block this product; run et design check --product acme-base for the base's own",
       'UNLINKED acme: components/button, pages/home',
     ]);
     expect(lines).toContain('ok');
@@ -125,7 +131,7 @@ describe('checkDesign', () => {
     ]);
   }, 120_000);
 
-  it('counts what the render finds in a base component on the product part that draws it', async (context) => {
+  it('counts what the render finds in a base component on the product part that draws it, not on the base', async (context) => {
     const target = acme();
     const lines = output();
     const card = join(target, DESIGN_DIR, 'acme-base/components/card/card.ts');
@@ -144,11 +150,7 @@ describe('checkDesign', () => {
 
     expect(code).toBe(1);
     expect(lines).toContainEqual(expect.stringMatching(/^CLIPPED acme pages\/home /));
-    expect(lines).toContainEqual(
-      expect.stringMatching(
-        /^\d+ findings? in base product acme-base \(CLIPPED \d+\) - they do not block this product;/,
-      ),
-    );
+    expect(lines.filter((line) => /in base product acme-base \(CLIPPED/.test(line))).toEqual([]);
     expect(await checkDesign({ target, argv: ['--product', 'acme-base'], invocation: 'et design' })).toBe(1);
   }, 120_000);
 });
