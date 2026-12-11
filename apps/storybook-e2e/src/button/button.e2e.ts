@@ -100,6 +100,31 @@ const FAB_STORY_ID = 'components-actions-button-fab--default';
 const WINDOW_CONTROL_STORY_ID = 'components-actions-button-window-control--default';
 const CHECKBOX_STORY_ID = 'components-forms-checkbox--default';
 
+test.describe('fab / right to left', () => {
+  for (const [alignment, gapSide, flushSide] of [
+    ['start', 'paddingLeft', 'paddingRight'],
+    ['end', 'paddingRight', 'paddingLeft'],
+  ] as const) {
+    test(`an extended fab with icon at ${alignment} keeps the label gap on the far side of the icon`, async ({
+      page,
+    }) => {
+      const root = await openStory(page, FAB_STORY_ID);
+      const contents = root.locator(`button[et-fab][data-rtl-fab="${alignment}"] .et-fab-contents`);
+
+      await settle(page, 500);
+
+      const padding = await contents.evaluate((el) => {
+        const style = getComputedStyle(el);
+
+        return { paddingLeft: parseFloat(style.paddingLeft), paddingRight: parseFloat(style.paddingRight) };
+      });
+
+      expect(padding[gapSide]).toBeGreaterThan(0);
+      expect(padding[flushSide]).toBe(0);
+    });
+  }
+});
+
 test('filled icon buttons have a round shape and inset themed edge', async ({ page }) => {
   const root = await openStory(page, ICON_STORY_ID);
   const button = root.locator('button[et-icon-button][data-variant="filled"]').first();

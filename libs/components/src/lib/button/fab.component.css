@@ -30,7 +30,7 @@
     --_et-fab-collapse-easing: cubic-bezier(0.4, 0, 0.2, 1);
     --_et-fab-label-fade-duration: 180ms;
     --_et-fab-label-fade-expand-delay: 40ms;
-    --_et-fab-contents-padding: 0 var(--et-fab-contents-gap) 0 0;
+    --_et-fab-contents-padding-inline: 0 var(--et-fab-contents-gap);
 
     --et-button-shadow:
       0 0.3rem 0.8rem color-mix(in srgb, var(--et-shadow-color, rgb(0 0 0)) 20%, transparent),
@@ -190,7 +190,7 @@
     }
 
     &[data-icon-alignment='end'] {
-      --_et-fab-contents-padding: 0 0 0 var(--et-fab-contents-gap);
+      --_et-fab-contents-padding-inline: var(--et-fab-contents-gap) 0;
     }
 
     .et-fab-icon {
@@ -211,7 +211,8 @@
     .et-fab-contents {
       display: inline-grid;
       grid-template-columns: 1fr;
-      padding: var(--_et-fab-contents-padding);
+      padding-block: 0;
+      padding-inline: var(--_et-fab-contents-padding-inline);
       transition:
         opacity 120ms ease,
         grid-template-columns var(--_et-fab-expand-duration) var(--_et-fab-expand-easing),

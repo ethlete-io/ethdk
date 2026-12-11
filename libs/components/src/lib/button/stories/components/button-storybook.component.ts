@@ -290,6 +290,28 @@ export class ButtonIconStorybookComponent {
           }
         </div>
       </div>
+
+      <section class="flex flex-col gap-3" dir="rtl">
+        <p class="m-0 text-xs font-semibold uppercase tracking-widest">Right to left (extended)</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <button [color]="color()" [disabled]="disabled()" data-rtl-fab="start" et-fab expanded type="button">
+            <i etIcon="et-plus"></i>
+            إنشاء مشروع
+          </button>
+          <button
+            [color]="color()"
+            [disabled]="disabled()"
+            data-rtl-fab="end"
+            et-fab
+            expanded
+            iconAlignment="end"
+            type="button"
+          >
+            <i etIcon="et-plus"></i>
+            إنشاء مشروع
+          </button>
+        </div>
+      </section>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
