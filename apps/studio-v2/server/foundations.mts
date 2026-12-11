@@ -23,7 +23,7 @@ export const REQUIRED_FOUNDATIONS: readonly RequiredFoundation[] = [
   { part: 'foundations/typography', neededBeforeOtherLayers: true, fontTokens: true, tokensHint: TYPE_TOKENS_HINT },
   { part: 'foundations/spacing', createdWithFirst: true, listedWhenMissing: true, tokensHint: SCALE_TOKENS_HINT },
   { part: 'foundations/radius', createdWithFirst: true, listedWhenMissing: true, tokensHint: SCALE_TOKENS_HINT },
-  { part: 'foundations/logo', listedWhenMissing: true },
+  { part: 'foundations/logo', createdWithFirst: true, listedWhenMissing: true },
 ];
 
 export const requiredFoundationOf = (part: string) => REQUIRED_FOUNDATIONS.find((entry) => entry.part === part);

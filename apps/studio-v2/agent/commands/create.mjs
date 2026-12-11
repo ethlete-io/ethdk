@@ -267,7 +267,9 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   for (const { part } of REQUIRED_FOUNDATIONS.filter(
     ({ part, createdWithFirst }) => createdWithFirst && !settled.has(part),
   )) {
-    console.log(`A new product sets spacing and radius with its typography: creating ${part} too, with one direction.`);
+    console.log(
+      `A new product sets spacing, radius and logo with its typography: creating ${part} too, with one direction.`,
+    );
     await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
   }
 }

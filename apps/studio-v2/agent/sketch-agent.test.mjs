@@ -424,18 +424,20 @@ test('create refuses a non-foundations part until the product has a merged or op
 });
 
 // Tom 09.12. (B1323): a new product sets spacing and radius with its typography.
-test('create of the first typography of a product also creates spacing and radius', (t) => {
+test('create of the first typography of a product also creates spacing, radius and logo', (t) => {
   const { project, designRoot } = copyProject(t);
   rmSync(join(designRoot, product, 'merged.json'));
 
   const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
   assert.match(output, /creating foundations\/spacing too/u);
-  for (const name of ['typography', 'spacing', 'radius'])
+  assert.match(output, /creating foundations\/logo too/u);
+  for (const name of ['typography', 'spacing', 'radius', 'logo'])
     assert.ok(existsSync(join(sketchDirOf(designRoot, product, `foundations-${name}`), 'sketch.json')), name);
   for (const [name, folders] of [
     ['typography', ['a', 'b', 'c']],
     ['spacing', ['a']],
     ['radius', ['a']],
+    ['logo', ['a']],
   ]) {
     const dir = sketchDirOf(designRoot, product, `foundations-${name}`);
     for (const folder of ['a', 'b', 'c'])
