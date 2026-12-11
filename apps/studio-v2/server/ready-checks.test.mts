@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -153,7 +153,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 20);
+  assert.equal(ids.length, 21);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -488,4 +488,24 @@ test('a component fixed at a desktop width blocks ready with its place and a pho
       '(width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder repeat(auto-fit, minmax(…, 1fr))).',
   ]);
   assert.deepEqual(blocksOf('foundations/colors', 390), []);
+});
+
+test('a direction that draws its part in its own Desktop and Mobil frames blocks ready with both places', () => {
+  const source = readFileSync(
+    new URL('./__fixtures__/site-header.direction.component.ts.txt', import.meta.url),
+    'utf8',
+  );
+  const pass = { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null };
+  const ownWidthsOf = (part: string) =>
+    runReadyChecks([directionOf('a', { source })], { ...pass, part, isSdk: true })
+      .filter(({ severity, message }) => severity === 'block' && message.includes('eigenen Rahmen'))
+      .map(({ message }) => message);
+
+  assert.deepEqual(ownWidthsOf('components/site-header'), [
+    'Richtung a: zeichnet <et-site-header> 2-mal in eigenen Rahmen für verschiedene Breiten ' +
+      '(sketch/a/direction.component.ts:168 „Desktop“ 1280px, sketch/a/direction.component.ts:170 „Mobil“ 390px). ' +
+      'Eine Richtung rendert ihr Teil genau einmal; Studio zeigt es selbst in Phone- und Desktop-Breite. Zeichne das ' +
+      'Teil einmal, mit Umbruch über @container oder @media, und lösche die eigenen Rahmen und Beschriftungen.',
+  ]);
+  assert.deepEqual(ownWidthsOf('foundations/logo'), []);
 });

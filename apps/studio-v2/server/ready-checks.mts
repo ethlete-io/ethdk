@@ -8,6 +8,7 @@ import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
+import { ownWidthFramesOf } from './own-width-frames.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
 import {
   hardCodedColoursInCss,
@@ -173,6 +174,26 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
               'Breite aus dem Platz (width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder ' +
               'repeat(auto-fit, minmax(…, 1fr))).',
           )
+        : [],
+  },
+  {
+    id: 'own-width-frames',
+    run: ({ key, where, source }, { part }) =>
+      ACTION_LAYERS.has(part?.split('/')[0] ?? '')
+        ? ownWidthFramesOf(source).map(({ tag, copies }) => {
+            const places = copies
+              .map(({ line, label, width }) =>
+                [`${where}:${line}`, label && `„${label}“`, width && `${width}px`].filter(Boolean).join(' '),
+              )
+              .join(', ');
+
+            return (
+              `Richtung ${key}: zeichnet <${tag}> ${copies.length}-mal in eigenen Rahmen für verschiedene Breiten ` +
+              `(${places}). Eine Richtung rendert ihr Teil genau einmal; Studio zeigt es selbst in Phone- und ` +
+              'Desktop-Breite. Zeichne das Teil einmal, mit Umbruch über @container oder @media, und lösche die ' +
+              'eigenen Rahmen und Beschriftungen.'
+            );
+          })
         : [],
   },
   {

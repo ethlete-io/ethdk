@@ -36,7 +36,11 @@ const passOf = (part: string, overrides: Partial<PassFacts> = {}): PassFacts => 
 });
 
 const blocksOf = (source: string, part: string, overrides: Partial<PassFacts> = {}) =>
-  runReadyChecks([directionOf(source)], passOf(part, overrides), READY_CHECKS)
+  runReadyChecks(
+    [directionOf(source)],
+    passOf(part, overrides),
+    READY_CHECKS.filter(({ id }) => id === 'dead-control'),
+  )
     .filter(({ severity }) => severity === 'block')
     .map(({ message }) => message);
 
