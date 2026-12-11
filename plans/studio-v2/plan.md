@@ -33,6 +33,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Assets view (b1558-s3 shot, 11.12.): an opaque raster sample (poster) shows twice on the dark/light backdrop that only transparent assets need; a sample tile's long file name wraps into 7 hyphen-broken lines, the record ("1917") would be the better title.
 - Suspect (11.12.): flow-03 "second sketch: ready passes" failed once with "Richtung a: im Studio abgeschnitten: span Merken", then green on four commits; fits the null-width user squeeze (B1463 s5).
 - Assets view (b1572 shot, 11.12.): a small poster without generated sizes says "Quelle + 0 Größen"; the count line repeats what the empty list shows.
+- Suspect (B1574, 11.12.): an override scaffold differs from vorher only when a user is listed but `sdkUsageMarkupOf` returns null (`elementOf` gives `<button et-button>`, `overrideSourceOf` gives `<et-${name} />`); no tomflix data reaches it.
 - A cell error in the desktop cell is scaled down with the cell and unreadable; its prefix "Error:" is English in the German UI (b1558-s2 shot, 11.12.).
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
