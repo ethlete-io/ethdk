@@ -25,7 +25,7 @@ import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
 import { SDK_BASE } from './sdk-base.mts';
-import { inheritedSdkComponentOf, overrideSdkComponent } from './sdk-override.mts';
+import { inheritedSdkComponentOf, overrideSdkComponent, type SdkOverride } from './sdk-override.mts';
 import { lookupPart } from '../agent/part-lookup.mjs';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
@@ -1166,7 +1166,9 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
   const mergedFile = join(productDir, sdkFor ? `${SDK_MERGED_DIR}.json` : 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
   const at = new Date().toISOString();
-  const previous = merged[part] as { discarded?: DiscardedPart[]; parent?: string } | string | undefined;
+  const previous = merged[part] as
+    { discarded?: DiscardedPart[]; parent?: string; override?: SdkOverride } | string | undefined;
+  const override = json.change?.override ?? (typeof previous === 'object' ? previous.override : undefined);
   const parentPart = json.parent
     ? parentPartOf(options.designRoot, options.product, json.parent.sketch)
     : typeof previous === 'object'
@@ -1237,6 +1239,7 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
         ...(json.change ? { changedAt: at } : {}),
         ...(discarded.length ? { discarded } : {}),
         ...(parentPart ? { parent: parentPart } : {}),
+        ...(override ? { override } : {}),
       },
     }),
   );

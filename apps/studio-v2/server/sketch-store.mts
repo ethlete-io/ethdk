@@ -191,6 +191,8 @@ export type PartSummary = {
   iconOverrides?: { name: string; svg: string }[];
   /** The SDK component an inherited `components/<name>` shows, with the merged parts that use it. */
   sdk?: { className: string; selector: string; users: string[] };
+  /** A merged override of an SDK class: its reason and `-`/`+` lines against the installed SDK, null when unreadable. */
+  override?: { className: string; reason: string; diff: string[] | null };
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 

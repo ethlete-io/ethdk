@@ -8,7 +8,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { openWork } from '../agent/commands/work.mjs';
+import { themeVarsFromCss } from './product-theme.mts';
 import { installedSdkComponentOf, sdkFoundationsOf } from './sdk-override.mts';
+import { withSdkComponents } from './sdk-components.mts';
+import { mergeSketch } from './sketch-actions.mts';
+import { markReady } from './sketch-ready.mts';
+import type { PartSummary } from './sketch-store.mts';
 import { partSource, sdkProject } from './sdk-use.fixture.mts';
 import { sketchStore } from './sketch-store.mts';
 
@@ -21,7 +26,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", ngImport: i0, type: Button
 			selector: "[et-button]",
 			template: \`<div class="et-button-contents"><ng-content /></div>\`,
 			imports: [NgTemplateOutlet, SpinnerComponent],
-			styles: ["@layer components{.et-button{background:rgb(var(--et-theme-color-primary-rgb));gap:var(--et-button-gap)}}"]
+			styles: ["@layer components{@property --et-button-gap{syntax:'*';inherits:false;initial-value:0}.et-button{--et-theme-color-primary-rgb: var( --et-color-primary-hover, var(--et-color-primary) );background:rgb(var(--et-theme-color-primary-rgb));gap:var(--et-button-gap);font-size:var(--et-button-icon-size, 1em)}}"]
 		}] }] });
 export { ButtonComponent, SpinnerComponent };
 `;
@@ -29,9 +34,10 @@ export { ButtonComponent, SpinnerComponent };
 const shop = () => {
   const project = sdkProject({
     'elements/kopfleiste': partSource(
-      ['ButtonComponent'],
-      '<button et-button variant="transparent" color="surface">Suchen</button>',
+      ['ButtonComponent', 'SelectComponent'],
+      '<et-select /><button et-button variant="transparent" color="surface" data-et-action="opens:pages/suche">Suchen</button>',
     ),
+    'foundations/colors': 'export const themes = { colorThemes: [] };',
   });
   const root = join(project.designRoot, '..', '..');
   writeFileSync(
@@ -109,7 +115,8 @@ test('POST /api/part-note on an inherited SDK component refuses an empty note an
     const source = readFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'utf8');
     assert.match(source, /export class SdkButton extends ButtonComponent \{\}/u);
     assert.match(source, /import \{ NgTemplateOutlet \} from '@angular\/common';/u);
-    assert.match(source, /<button et-button>Suchen<\/button>/u);
+    assert.match(source, /<button et-button data-et-action="opens:pages\/suche">Suchen<\/button>/u);
+    assert.doesNotMatch(source, /SelectComponent/u, 'the scaffold imports only the SDK classes its markup uses');
 
     const work = [...(await openWork({ designRoot, product: 'shop' })).values()].map(({ detail }) => detail);
     assert.ok(
@@ -192,6 +199,82 @@ test('the installed SDK component brings its template, imports and styles, and n
     ]);
     assert.deepEqual(sdkFoundationsOf(copied?.styles ?? '', 'button'), ['foundations/colors', 'foundations/tokens']);
     assert.equal(installedSdkComponentOf(root, 'SelectComponent'), null);
+  } finally {
+    remove();
+  }
+});
+
+const readyOf = (designRoot: string) =>
+  markReady({
+    designRoot,
+    product: 'shop',
+    sketch: 'components-button',
+    compileErrorOf: () => null,
+    layoutOf: () => [],
+    switchFailuresOf: () => [],
+    typeErrorsOf: () => new Map<string, string>(),
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
+    themeVars: themeVarsFromCss(
+      ':root { --et-color-primary: 0 0 0; --et-color-primary-hover: var(--et-color-primary); ' +
+        '--et-theme-color-primary-rgb: var(--et-color-primary); }',
+    ),
+    write: writeFileSync,
+  });
+
+// B1557: every override scaffold was refused on the SDK styles it copies from the installed bundle.
+test('ready takes the untouched override scaffold, refuses an own undefined token, and the merge shows the SDK diff', async () => {
+  const { designRoot, root, sketchDir, remove } = shop();
+
+  try {
+    assert.equal((await postPartNote(root, 'Kantiger')).status, 200);
+    const sketchFile = join(sketchDir, 'sketch.json');
+    const sketchJson = readFileSync(sketchFile, 'utf8');
+    const directionFile = join(sketchDir, 'a', 'direction.component.ts');
+    const scaffold = readFileSync(directionFile, 'utf8');
+
+    const untouched = readyOf(designRoot);
+    assert.equal(untouched.ok, true, 'reason' in untouched ? untouched.reason : '');
+
+    writeFileSync(sketchFile, sketchJson);
+    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'gap:var(--et-button-nope)'));
+    const nope = readyOf(designRoot);
+    assert.equal(nope.ok, false);
+    assert.match(
+      'reason' in nope ? nope.reason : '',
+      /--et-button-nope in .* ist im Theme des Produkts nicht definiert/u,
+    );
+
+    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'color:var(--et-color-primary)'));
+    const misread = readyOf(designRoot);
+    assert.match('reason' in misread ? misread.reason : '', /--et-color-primary in .* sind Farbkanäle/u);
+
+    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'gap:0'));
+    assert.equal(readyOf(designRoot).ok, true);
+    assert.deepEqual(
+      mergeSketch({
+        designRoot,
+        product: 'shop',
+        sketch: 'components-button',
+        isRed: () => false,
+        write: writeFileSync,
+      }),
+      { ok: true },
+    );
+    assert.equal(
+      JSON.parse(readFileSync(join(designRoot, 'shop', 'merged.json'), 'utf8'))['components/button'].override.className,
+      'ButtonComponent',
+    );
+
+    const [button] = withSdkComponents([{ part: 'components/button' } as PartSummary], {
+      designRoot,
+      product: 'shop',
+      look: { themes: [], scale: {} },
+    });
+    assert.deepEqual(button?.override, {
+      className: 'ButtonComponent',
+      reason: 'Kantiger',
+      diff: ['- .et-button { gap: var(--et-button-gap) }', '+ .et-button { gap: 0 }'],
+    });
   } finally {
     remove();
   }

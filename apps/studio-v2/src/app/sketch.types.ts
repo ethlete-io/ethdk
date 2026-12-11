@@ -122,6 +122,7 @@ export type PartSummary = {
   iconOverrides?: { name: string; svg: string }[];
   iconUse?: string[];
   sdk?: { className: string; selector: string; users: string[]; foundations: string[] };
+  override?: { className: string; reason: string; diff: string[] | null };
 };
 
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };

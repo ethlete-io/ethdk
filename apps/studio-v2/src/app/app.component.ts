@@ -687,6 +687,23 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 {{ MERGED_FROM_OF(part) }}
               }
             </p>
+            @if (part.override; as override) {
+              <section class="mb-space-4 flex max-w-2xl flex-col gap-space-2" data-sdk-diff>
+                <p class="m-0 text-ui-sm text-et-surface-text-muted">
+                  Überschreibt {{ override.className }} aus dem SDK: {{ override.reason }}
+                </p>
+                @if (override.diff === null) {
+                  <p class="m-0 text-ui-xs text-et-surface-text-muted">Der Unterschied zum SDK ist nicht lesbar.</p>
+                } @else if (override.diff.length) {
+                  <pre
+                    class="m-0 overflow-x-auto rounded-sm border border-et-surface-border p-space-3 font-mono text-ui-xs text-et-surface-text"
+                  ><code>{{ override.diff.join('
+') }}</code></pre>
+                } @else {
+                  <p class="m-0 text-ui-xs text-et-surface-text-muted">Kein Unterschied zum SDK.</p>
+                }
+              </section>
+            }
             @if (part.sdk; as sdk) {
               <section class="mb-space-4 flex max-w-2xl flex-col gap-space-2" data-sdk-users>
                 <p class="m-0 text-ui-sm text-et-surface-text-muted">
@@ -1271,7 +1288,7 @@ export class AppComponent {
             return {
               key: change ? keyOf(change) : partKeyOf(entry.part),
               label: entry.part.part,
-              tag: entry.part.inherited ? 'geerbt' : 'gemergt',
+              tag: entry.part.inherited ? 'geerbt' : entry.part.override ? 'überschrieben' : 'gemergt',
               status: TREE_STATUS[change?.status ?? ''],
               selected: partKeyOf(entry.part) === this.shownKey() || (!!change && change === this.selectedSketch()),
               depth: entry.depth,

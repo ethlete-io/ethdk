@@ -20,6 +20,7 @@ import {
   type ThemeVars,
 } from './product-theme.mts';
 import { baseOf } from './sdk-base.mts';
+import { installedSdkVarsOf } from './sdk-override.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
@@ -241,9 +242,13 @@ export const markReady = (options: {
     base === null ? { defined: productDeclaredVarsOf(options.designRoot, options.product), channels: new Set() } : null;
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
   const productHasSpacing = '--et-spacing' in productScaleVarsOf(themeOwner.designRoot, themeOwner.product);
-  const scaleVars = [...SDK_SCALE_VARS, ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product))];
+  const baseVars = [
+    ...SDK_SCALE_VARS,
+    ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product)),
+    ...(base === 'sdk' ? installedSdkVarsOf(join(themeOwner.designRoot, '..', '..')) : []),
+  ];
   const withScale = (theme: ThemeVars | null): ThemeVars => ({
-    defined: new Set([...(theme?.defined ?? []), ...scaleVars]),
+    defined: new Set([...(theme?.defined ?? []), ...baseVars]),
     channels: theme?.channels ?? new Set(),
   });
   const ownPart = json.target?.split('@')[0];

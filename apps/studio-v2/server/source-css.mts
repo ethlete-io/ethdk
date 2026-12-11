@@ -168,6 +168,31 @@ export const closestTokenOf = (token: string, defined: ReadonlySet<string>): str
   return best?.name ?? null;
 };
 
+const CHANNEL_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla']);
+
+/**
+ * Whether the `var(` at `index` reads a colour channel where channels belong: inside rgb()/hsl(), or as a custom
+ * property's value, either directly or as the fallback of enclosing var()s.
+ */
+const isChannelPlace = (css: string, index: number) => {
+  let depth = 0;
+
+  for (let at = index - 1; at >= 0; at--) {
+    const char = css[at];
+
+    if (char === ')') depth++;
+    else if (char === '(' && depth) depth--;
+    else if (char === '(') {
+      const name = /[\w-]*$/u.exec(css.slice(Math.max(0, at - 16), at))?.[0] ?? '';
+      if (name !== 'var') return CHANNEL_FUNCTIONS.has(name);
+    } else if (!depth && (char === ':' || char === ';' || char === '{' || char === '}')) {
+      return char === ':' && /(?:^|[\s;{])--[\w-]+\s*$/u.test(css.slice(Math.max(0, at - 120), at));
+    }
+  }
+
+  return false;
+};
+
 export const tokenProblemsInCss = (
   cssBlocks: readonly string[],
   theme: ThemeVars | null,
@@ -184,7 +209,7 @@ export const tokenProblemsInCss = (
     if (own.has(name)) continue;
     if (!theme?.defined.has(name)) {
       (unchangedLines.has(lineAt(css, index)) ? copiedUndefinedVars : undefinedVars).add(name);
-    } else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
+    } else if (theme.channels.has(name) && !isChannelPlace(css, index)) channelVars.add(name);
   }
 
   const replacements = Object.fromEntries(

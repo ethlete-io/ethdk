@@ -1,10 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import postcss, { type ChildNode } from 'postcss';
+import ts from 'typescript';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
-import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
+import { partSdkUsesOf, sdkClassesInMarkupOf, sdkUseOf } from './sdk-use.mts';
 import {
   type ActionResult,
   directionSelectorOf,
@@ -45,6 +47,29 @@ const installedSdkOf = (projectRoot: string): InstalledSdk | null => {
   installedCache.set(file, { mtime, sdk });
 
   return sdk;
+};
+
+const sdkVarsCache = new WeakMap<InstalledSdk, ReadonlySet<string>>();
+
+/**
+ * The `--et-*` tokens the installed SDK defines: the ones it registers with `@property`, declares, or reads with its own
+ * fallback value. Empty when the project has no installed SDK.
+ */
+export const installedSdkVarsOf = (projectRoot: string): ReadonlySet<string> => {
+  const sdk = installedSdkOf(projectRoot);
+  if (!sdk) return new Set();
+
+  const cached = sdkVarsCache.get(sdk);
+  if (cached) return cached;
+
+  const vars = new Set([
+    ...[...sdk.text.matchAll(/@property\s+(--et-[\w-]+)/gu)].map(([, name = '']) => name),
+    ...[...sdk.text.matchAll(/[\s;{"`(](--et-[\w-]+)\s*:/gu)].map(([, name = '']) => name),
+    ...[...sdk.text.matchAll(/var\(\s*(--et-[\w-]+)\s*,\s*[^\s)v]/gu)].map(([, name = '']) => name),
+  ]);
+  sdkVarsCache.set(sdk, vars);
+
+  return vars;
 };
 
 const METADATA = 'ɵɵngDeclareClassMetadata(';
@@ -124,6 +149,114 @@ export const installedSdkComponentOf = (projectRoot: string, className: string) 
   };
 };
 
+type OverrideCopy = { template: string; styles: string };
+
+const literalTextOf = (node: ts.Expression | undefined): string | null =>
+  node && (ts.isNoSubstitutionTemplateLiteral(node) || ts.isStringLiteral(node)) ? node.text : null;
+
+const overrideCopyOf = (source: string, className: string): OverrideCopy | null => {
+  const file = ts.createSourceFile('override.ts', source, ts.ScriptTarget.Latest, true);
+
+  for (const statement of file.statements) {
+    if (!ts.isClassDeclaration(statement)) continue;
+    const extendsSdk = statement.heritageClauses?.some((clause) =>
+      clause.types.some(({ expression }) => ts.isIdentifier(expression) && expression.text === className),
+    );
+    const call = ts.getDecorators(statement)?.[0]?.expression;
+    const config = call && ts.isCallExpression(call) ? call.arguments[0] : undefined;
+    if (!extendsSdk || !config || !ts.isObjectLiteralExpression(config)) continue;
+
+    const valueOf = (name: string) =>
+      config.properties.find(
+        (property): property is ts.PropertyAssignment =>
+          ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === name,
+      )?.initializer;
+    const styles = valueOf('styles');
+    const styleList =
+      styles && ts.isArrayLiteralExpression(styles) ? [...styles.elements].map(literalTextOf) : [literalTextOf(styles)];
+
+    const template = valueOf('template');
+
+    return {
+      template: template && ts.isNoSubstitutionTemplateLiteral(template) ? template.getText().slice(1, -1) : '',
+      styles: styleList.filter(Boolean).join('\n'),
+    };
+  }
+
+  return null;
+};
+
+const contextOf = (node: ChildNode) => {
+  const chain: string[] = [];
+  for (let parent = node.parent as postcss.Node | undefined; parent; parent = parent.parent as postcss.Node | undefined)
+    if (parent.type === 'rule') chain.unshift((parent as postcss.Rule).selector);
+    else if (parent.type === 'atrule')
+      chain.unshift(`@${(parent as postcss.AtRule).name} ${(parent as postcss.AtRule).params}`);
+
+  return chain;
+};
+
+const declarationsByPlaceOf = (styles: string) => {
+  const declarations = new Map<string, { shown: string; prop: string; value: string }>();
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(styles);
+  } catch {
+    return declarations;
+  }
+
+  root.walkDecls((declaration) => {
+    const chain = contextOf(declaration);
+    const shown = chain.filter((step) => !step.startsWith('@layer ')).join(' ');
+    declarations.set(`${chain.join(' | ')} | ${declaration.prop}`, {
+      shown,
+      prop: declaration.prop,
+      value: declaration.value.replace(/\s+/gu, ' ').trim(),
+    });
+  });
+
+  return declarations;
+};
+
+const lineOf = (sign: '-' | '+', { shown, prop, value }: { shown: string; prop: string; value: string }) =>
+  `${sign} ${shown} { ${prop}: ${value} }`;
+
+/**
+ * The difference of a merged override to the installed SDK class it extends: `-`/`+` lines for each changed, removed
+ * or added style declaration and template line. Null when the override or the SDK class cannot be read.
+ */
+export const sdkOverrideDiffOf = (projectRoot: string, className: string, source: string): string[] | null => {
+  const sdk = installedSdkComponentOf(projectRoot, className);
+  const own = overrideCopyOf(source, className);
+  if (!sdk || !own) return null;
+
+  const before = declarationsByPlaceOf(sdk.styles);
+  const after = declarationsByPlaceOf(own.styles);
+  const styleLines = [
+    ...[...before].flatMap(([key, declaration]) => {
+      const changed = after.get(key);
+      if (changed?.value === declaration.value) return [];
+
+      return changed ? [lineOf('-', declaration), lineOf('+', changed)] : [lineOf('-', declaration)];
+    }),
+    ...[...after].flatMap(([key, declaration]) => (before.has(key) ? [] : [lineOf('+', declaration)])),
+  ];
+
+  const linesOf = (template: string) =>
+    template
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const sdkLines = linesOf(sdk.template);
+  const ownLines = linesOf(own.template);
+  const templateLines = [
+    ...sdkLines.filter((line) => !ownLines.includes(line)).map((line) => `- ${line}`),
+    ...ownLines.filter((line) => !sdkLines.includes(line)).map((line) => `+ ${line}`),
+  ];
+
+  return [...styleLines, ...templateLines];
+};
+
 /** The foundations an SDK component's styles read: theme colour tokens from colors, its own properties from tokens. */
 export const sdkFoundationsOf = (styles: string, name: string) => {
   const read = new Set([...styles.matchAll(/var\((--et-[\w-]+)/gu)].map(([, token = '']) => token));
@@ -177,7 +310,9 @@ const overrideSourceOf = (options: {
   const user = options.users[0] ?? '';
   const file = mergedPartsOf(options.designRoot, options.product).find(({ part }) => part === user)?.file;
   const markup = (file && sdkUsageMarkupOf(readFileSync(file, 'utf8'), options.name)) ?? `<et-${options.name} />`;
-  const userClasses = partSdkUsesOf(options.designRoot, options.product).uses.get(user)?.classes ?? [];
+  const { bundle, uses } = partSdkUsesOf(options.designRoot, options.product);
+  const used = uses.get(user)?.classes ?? [];
+  const userClasses = bundle ? sdkClassesInMarkupOf(markup, used, bundle) : used;
   const sdkNames = new Set([options.className, ...userClasses]);
   const otherLines: string[] = [];
 

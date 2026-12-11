@@ -4,7 +4,13 @@ import { join, sep } from 'node:path';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
-import { installedSdkComponentOf, sdkFoundationsOf, themeableMarkupOf } from './sdk-override.mts';
+import {
+  installedSdkComponentOf,
+  type SdkOverride,
+  sdkFoundationsOf,
+  sdkOverrideDiffOf,
+  themeableMarkupOf,
+} from './sdk-override.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
@@ -101,6 +107,27 @@ export const withSdkComponents = (
   if (baseOfProduct(options.designRoot, options.product) !== 'sdk') return parts;
 
   const own = new Set(parts.map(({ part }) => part));
+  const projectRoot = join(options.designRoot, '..', '..');
+  const mergedFile = join(options.designRoot, options.product, 'merged.json');
+  const overrides = existsSync(mergedFile)
+    ? (JSON.parse(readFileSync(mergedFile, 'utf8')) as Record<string, { override?: SdkOverride } | string>)
+    : {};
+  const files = new Map(mergedPartsOf(options.designRoot, options.product).map(({ part, file }) => [part, file]));
+  const withOverrides = parts.map((summary): PartSummary => {
+    const entry = overrides[summary.part];
+    const override = typeof entry === 'object' ? entry.override : undefined;
+    const file = files.get(summary.part);
+    if (!override || !file) return summary;
+
+    return {
+      ...summary,
+      override: {
+        className: override.className,
+        reason: override.reason,
+        diff: sdkOverrideDiffOf(projectRoot, override.className, readFileSync(file, 'utf8')),
+      },
+    };
+  });
   const inherited = [...sdkUseOf(options.designRoot, options.product)]
     .filter(([, use]) => use.kind === 'component' && !own.has(`${COMPONENTS_LAYER}/${use.name}`))
     .sort(([, a], [, b]) => a.name.localeCompare(b.name))
@@ -121,12 +148,9 @@ export const withSdkComponents = (
         className,
         selector,
         users: [...users].sort(),
-        foundations: sdkFoundationsOf(
-          installedSdkComponentOf(join(options.designRoot, '..', '..'), className)?.styles ?? '',
-          name,
-        ),
+        foundations: sdkFoundationsOf(installedSdkComponentOf(projectRoot, className)?.styles ?? '', name),
       },
     }));
 
-  return [...parts, ...inherited];
+  return [...withOverrides, ...inherited];
 };

@@ -312,6 +312,17 @@ const templateUseOf = (template: string, matcher: SelectorMatcher<string>) => {
   return use;
 };
 
+/** The SDK classes of `candidates` whose selector matches an element of `markup`. */
+export const sdkClassesInMarkupOf = (markup: string, candidates: Iterable<string>, bundle: SdkBundle) => {
+  const matcher = new SelectorMatcher<string>();
+  for (const className of candidates) {
+    const selector = bundle.declarations.get(className)?.selector;
+    if (selector) matcher.addSelectables(CssSelector.parse(selector), className);
+  }
+
+  return [...templateUseOf(markup, matcher).classes];
+};
+
 /**
  * What the part's TypeScript sources use of the SDK, by construction: an SDK class counts only when a component imports
  * it from `@ethlete/components` and its selector matches an element of that component's template; an icon counts by a
