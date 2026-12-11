@@ -56,8 +56,6 @@ const colors = 'foundations/colors';
 const rgb = '0 0 0';
 const ink = '240 240 240';
 const swatch = { color: { default: rgb }, onColor: { default: rgb } };
-const brandRgb = '200 40 40';
-const brandSwatch = { color: { default: brandRgb }, onColor: { default: brandRgb } };
 const themePart = `export const surfaceThemes = ${JSON.stringify([
   {
     name: surface,
@@ -85,14 +83,8 @@ const themePart = `export const surfaceThemes = ${JSON.stringify([
 ])};
 export const colorThemes = ${JSON.stringify([
   {
-    name: 'brand',
-    isDefault: true,
-    primary: { ...brandSwatch, inkColor: { default: brandRgb } },
-    secondary: brandSwatch,
-    tertiary: brandSwatch,
-  },
-  {
     name: 'error',
+    isDefault: true,
     primary: { ...swatch, inkColor: { default: rgb } },
     secondary: swatch,
     tertiary: swatch,
@@ -223,13 +215,14 @@ const publishPartRebuild = async (page, base, { part, caseId, after, map }) => {
 const publishToggleRebuild = async (page, base) => {
   const changed = 'tonal-rest-md';
   const danger = 'danger-rest-md';
+  const pressed = 'filled-pressed-md';
   const map = Object.fromEntries(
     legacyCases.map(({ id, row, inputs, interaction }) => [
       id,
       {
         inputs: { variant: row, label: id === changed ? 'tonal, neu gebaut' : inputs.label },
         interaction,
-        theme: id === danger ? { surface, color: 'error' } : theme,
+        theme: id === danger ? { surface, color: 'error' } : id === pressed ? { surface: raised, color: null } : theme,
       },
     ]),
   );
@@ -301,11 +294,6 @@ const playAxes = async (page, base) => {
   const { dir, note } = await publishRebuild(page, base);
   await runAgent('rebuild-round', '--product', 'sdk', '--part', toggle, '--note', note);
   const sketch = 'components-toggle';
-  const directionB = join(dir, 'sketches', sketch, 'b', 'direction.component.ts');
-  const plain = "template: '<span>{{ label() }}</span>'";
-  const source = readFileSync(directionB, 'utf8');
-  assert.ok(source.includes(plain), source);
-  writeFileSync(directionB, source.replace(plain, `${plain}, styles: 'span { color: var(--et-tone-fill); }'`));
   await runAgent(
     'describe',
     '--product',
@@ -365,9 +353,7 @@ const playAxes = async (page, base) => {
     .toEqual({ rows: '@theme', columns: 'variant' });
   await page.reload();
   await expect(heads).toHaveText(themeRows);
-  await expect(grid.locator('et-direction-cell:not([data-look-probes] *)')).toHaveCount(
-    themeRows.length * variantRows.length,
-  );
+  await expect(grid.locator('et-direction-cell')).toHaveCount(themeRows.length * variantRows.length);
 };
 
 const playRebuildUsers = async (page, base) => {

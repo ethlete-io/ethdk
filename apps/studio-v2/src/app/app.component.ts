@@ -171,6 +171,7 @@ const partDirectionOf = (part: PartSummary): DirectionSummary => ({
   entry: part.entry,
   revision: 0,
   themes: part.themes,
+  themeUse: part.themeUse,
   scale: part.scale,
   iconOverrides: part.iconOverrides,
   changedAt: part.changedAt,

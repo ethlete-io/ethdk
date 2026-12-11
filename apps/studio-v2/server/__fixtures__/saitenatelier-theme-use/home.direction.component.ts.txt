@@ -1,0 +1,26 @@
+import { Component } from '@angular/core';
+import { SiteHeader } from '@design/components/site-header';
+import { Hero } from '@design/components/hero';
+import { ServiceList } from '@design/components/service-list';
+import { Gallery } from '@design/components/gallery';
+import { Faq } from '@design/components/faq';
+import { ContactCta } from '@design/components/contact-cta';
+import { SiteFooter } from '@design/components/site-footer';
+
+@Component({
+  selector: 'et-saitenatelier-home-board',
+  template: `
+    <et-saitenatelier-site-header />
+    <et-saitenatelier-hero />
+    <et-saitenatelier-service-list />
+    <et-saitenatelier-gallery />
+    <et-saitenatelier-faq />
+    <et-saitenatelier-contact-cta />
+    <et-saitenatelier-site-footer />
+  `,
+  imports: [SiteHeader, Hero, ServiceList, Gallery, Faq, ContactCta, SiteFooter],
+  styles: `
+    :host { display: block; container-type: inline-size; background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); }
+  `,
+})
+export default class DirectionComponent {}

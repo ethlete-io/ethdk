@@ -5,7 +5,6 @@ import {
   inject,
   Injector,
   input,
-  linkedSignal,
   model,
   resource,
   signal,
@@ -21,9 +20,6 @@ import {
   defaultAxesOf,
   partAxesOf,
   STATE_INPUT,
-  THEME_AXIS,
-  themeValuesOf,
-  WIDTH_AXIS,
 } from './axis-rows.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
 import { SwitchValues } from './direction-switches';
@@ -57,7 +53,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
       </div>
       @if (loaded.error(); as error) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ error }}</p>
-      } @else if (!loaded.hasValue() || looksPending()) {
+      } @else if (!loaded.hasValue()) {
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-loading>Lädt…</p>
       } @else if (partView() && !pick()) {
         <et-direction-cell
@@ -123,29 +119,12 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [attr.data-width]="cell.fixedWidthName"
                 [fixedInteraction]="interaction()"
                 [fitToStage]="cell.fitsStage"
-                [class]="CELL_CLASS"
+                class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
                 headless
               />
             }
           </ng-template>
         </et-round-grid>
-      }
-      @if (loaded.hasValue()) {
-        <div class="invisible fixed top-0 -left-[100000px]" aria-hidden="true" inert data-look-probes>
-          @for (probe of probes(); track $index) {
-            <et-direction-cell
-              [direction]="cellDirection()"
-              [sketchKey]="sketchKey()"
-              [fixedValues]="probe.values"
-              [frameWidth]="probe.width"
-              [fixedInteraction]="interaction()"
-              [lookThemes]="lookThemes()"
-              [class]="CELL_CLASS"
-              (looks)="reportLooks($index, $event)"
-              headless
-            />
-          }
-        </div>
       }
     </div>
   `,
@@ -180,8 +159,6 @@ export class AxisGridComponent {
   public axes = model<AxisPick | null>(null);
 
   protected readonly STATE_INPUT = STATE_INPUT;
-  protected readonly CELL_CLASS =
-    '[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3';
   protected cellDirection = computed(() => ({ ...this.direction(), description: null, cost: null }));
 
   private source = computed(
@@ -205,57 +182,26 @@ export class AxisGridComponent {
 
     return scope ? scopeInteractionOf(scope) : null;
   });
-  protected lookThemes = computed(
-    () => {
-      const loaded = this.loaded.hasValue() ? this.loaded.value() : null;
-
-      return themeValuesOf(productThemesOf(loaded?.themes ?? null)).map(({ theme }) => theme);
-    },
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
-
   protected stateValues = computed(() => {
     const values = this.partView() && this.loaded.hasValue() ? this.loaded.value()?.switches?.[STATE_INPUT] : null;
 
     return values?.length ? values.map(String) : null;
   });
-  protected probes = computed(
-    () => {
-      if (this.frame() || this.lookThemes().length < 2) return [];
+  protected choices = computed(() => {
+    const loaded = this.loaded.hasValue() ? this.loaded.value() : null;
 
-      const widths = this.widths();
-      const narrowest = widths.reduce<AxisWidth | null>(
-        (min, width) => (min && min.width <= width.width ? min : width),
-        null,
-      );
-      const inputs = this.choicesWith(null).filter(({ key }) => key !== THEME_AXIS && key !== WIDTH_AXIS);
-      const values: SwitchValues[] = [
-        {},
-        ...inputs.flatMap((choice) => choice.values.map((value) => value.values)),
-        ...(this.stateValues() ?? []).map((state) => ({ [STATE_INPUT]: state })),
-      ];
+    const switches = loaded?.switches ?? null;
 
-      return [
-        ...values.map((probe) => ({ values: probe, width: narrowest?.width ?? null })),
-        ...widths.filter((width) => width !== narrowest).map((width) => ({ values: {}, width: width.width })),
-      ];
-    },
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
-  private probedLooks = linkedSignal<unknown, (string[] | undefined)[]>({
-    source: this.probes,
-    computation: () => [],
+    return axisChoicesOf(
+      switches && this.partView()
+        ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
+        : switches,
+      productThemesOf(loaded?.themes ?? null),
+      this.scope()?.forms.map(({ inputs }) => inputs),
+      this.widths(),
+      this.direction().themeUse ?? { surfaces: [], colors: [] },
+    );
   });
-  private themeLooks = computed(() => {
-    const probes = this.probes();
-    const looks = this.probedLooks();
-
-    if (!probes.length) return null;
-
-    return probes.every((_, index) => looks[index]) ? (looks as string[][]) : undefined;
-  });
-  protected looksPending = computed(() => this.themeLooks() === undefined);
-  protected choices = computed(() => this.choicesWith(this.themeLooks() ?? null));
   protected pick = computed<AxisPick | null>(
     () => this.axes() ?? (this.frame() ? null : (this.partView() ? partAxesOf : defaultAxesOf)(this.choices())),
   );
@@ -282,12 +228,9 @@ export class AxisGridComponent {
 
     return state ? { ...fixed, [STATE_INPUT]: state } : fixed;
   }
+
   protected cellOf(rowKey: string, columnKey: string) {
     return this.cells().get(`${rowKey}|${columnKey}`) ?? null;
-  }
-
-  protected reportLooks(index: number, looks: string[]) {
-    this.probedLooks.update((all) => Object.assign([...all], { [index]: looks }));
   }
 
   protected choose(side: keyof AxisPick, value: unknown) {
@@ -296,21 +239,5 @@ export class AxisGridComponent {
     if (typeof value !== 'string' || !pick) return;
 
     this.axes.set(axisPickAfter(pick, side, value));
-  }
-
-  private choicesWith(themeLooks: string[][] | null) {
-    const loaded = this.loaded.hasValue() ? this.loaded.value() : null;
-
-    const switches = loaded?.switches ?? null;
-
-    return axisChoicesOf(
-      switches && this.partView()
-        ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
-        : switches,
-      productThemesOf(loaded?.themes ?? null),
-      this.scope()?.forms.map(({ inputs }) => inputs),
-      this.widths(),
-      themeLooks,
-    );
   }
 }

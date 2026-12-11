@@ -45,8 +45,7 @@ const valueLabelOf = (value: unknown) => {
   return text.length > 40 || text.includes('\n') ? '…' : text;
 };
 
-/** One axis value per surface theme, then per colour theme of `themes`. */
-export const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | null): AxisValue[] => [
+const themeValuesOf = (themes: ThemeSet<{ name: string }, { name: string }> | null): AxisValue[] => [
   ...(themes?.surfaceThemes ?? []).map(({ name }) => ({
     label: name,
     values: {},
@@ -91,25 +90,50 @@ const widthChoiceOf = (widths: AxisWidth[]): AxisChoice => ({
   baseForms: 0,
 });
 
+/** A surface a part sits on: the named one (`null`: the base), `raise` elevation steps higher within its type. */
+export type SurfaceUse = { name: string | null; raise: number };
+
 /**
- * The theme values whose look differs from every earlier one kept: `looks` holds, per probed case of the part, one
- * fingerprint per theme value in order. Without looks every value stays.
+ * The themes a part is used in, or every theme of the kind. `colorTypes` are the `type`s of the semantic colour themes
+ * the part injects.
  */
-export const shownThemeValuesOf = (values: AxisValue[], looks: readonly (readonly string[])[] | null) => {
-  if (!looks) return values;
+export type ThemeUse = { surfaces: SurfaceUse[] | 'all'; colors: string[] | 'all'; colorTypes?: string[] };
 
-  const lookOf = (index: number) => JSON.stringify(looks.map((probe) => probe[index] ?? null));
-  const kept: AxisValue[] = [];
-  const keptLooks = new Set<string>();
+type NamedTheme = { name: string; isDefault?: boolean; type?: string; elevation?: number };
 
-  values.forEach((value, index) => {
-    const look = lookOf(index);
+const usedThemeValuesOf = (themes: ThemeSet<NamedTheme, NamedTheme> | null, use: ThemeUse | null) => {
+  if (!use) return themeValuesOf(themes);
 
-    if (keptLooks.has(look)) return;
+  const surfaces = themes?.surfaceThemes ?? [];
+  const colors = themes?.colorThemes ?? [];
+  const base = (surfaces.find(({ isDefault }) => isDefault) ?? surfaces[0])?.name ?? null;
+  const surfaceOf = ({ name, raise }: SurfaceUse) => {
+    const theme = surfaces.find((entry) => entry.name === (name ?? base));
+    const raised =
+      raise && theme?.elevation !== undefined
+        ? surfaces.find((entry) => entry.type === theme.type && entry.elevation === (theme.elevation ?? 0) + raise)
+        : theme;
 
-    keptLooks.add(look);
-    kept.push(value);
-  });
+    return (raised ?? theme)?.name ?? null;
+  };
+  const usedSurfaces =
+    use.surfaces === 'all' ? surfaces.map(({ name }) => name) : [...new Set(use.surfaces.map(surfaceOf))];
+  const pickedColors = new Set([
+    ...(use.colors === 'all' ? colors.map(({ name }) => name) : use.colors),
+    ...colors.filter(({ type }) => !!type && use.colorTypes?.includes(type)).map(({ name }) => name),
+  ]);
+  const accent = colors.find(({ isDefault }) => isDefault)?.name;
+  if (pickedColors.size && accent) pickedColors.add(accent);
+
+  const colorSurface = usedSurfaces.find((name) => name !== base) ?? base;
+  const kept = [
+    ...surfaces
+      .filter(({ name }) => name === base || usedSurfaces.includes(name))
+      .map(({ name }): AxisValue => ({ label: name, values: {}, theme: { surface: name, color: null } })),
+    ...colors
+      .filter(({ name }) => pickedColors.has(name))
+      .map(({ name }): AxisValue => ({ label: name, values: {}, theme: { surface: colorSurface, color: name } })),
+  ];
 
   return kept.length > 1 ? kept : [];
 };
@@ -117,16 +141,16 @@ export const shownThemeValuesOf = (values: AxisValue[], looks: readonly (readonl
 /**
  * Every input of the part's `switches`, every input whose value differs between the base `forms`, when the
  * product has themes, the theme, and with two or more page `widths`, the width, as axes for rows or columns.
- * With `themeLooks` (see `shownThemeValuesOf`), only themes that look different stay, and none when all look alike.
+ * With `use`, the theme holds the base surface and the themes the part is used in, and is left out when that is one.
  */
 export const axisChoicesOf = (
   switches: DirectionSwitches | null,
-  themes: ThemeSet<{ name: string }, { name: string }> | null,
+  themes: ThemeSet<NamedTheme, NamedTheme> | null,
   forms: SwitchValues[] = [],
   widths: AxisWidth[] = [],
-  themeLooks: readonly (readonly string[])[] | null = null,
+  use: ThemeUse | null = null,
 ): AxisChoice[] => {
-  const themeValues = shownThemeValuesOf(themeValuesOf(themes), themeLooks);
+  const themeValues = usedThemeValuesOf(themes, use);
   const switchEntries = Object.entries(switches ?? {});
 
   return [

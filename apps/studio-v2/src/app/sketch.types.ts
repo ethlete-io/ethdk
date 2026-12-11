@@ -1,4 +1,4 @@
-import { AxisPick } from './axis-rows.mjs';
+import { AxisPick, ThemeUse } from './axis-rows.mjs';
 import { TypeScale } from './foundation-example.mjs';
 
 export type DirectionSummary = {
@@ -14,6 +14,7 @@ export type DirectionSummary = {
   piece?: string | null;
   revision: number;
   themes: string[];
+  themeUse?: ThemeUse;
   scale?: Record<string, string>;
   iconOverrides?: { name: string; svg: string }[];
   changedAt?: string | null;
@@ -103,6 +104,7 @@ export type PartSummary = {
   round?: string;
   entry: string;
   themes: string[];
+  themeUse?: ThemeUse;
   scale?: Record<string, string>;
   ownScale?: Record<string, string>;
   spacingFactors?: number[];

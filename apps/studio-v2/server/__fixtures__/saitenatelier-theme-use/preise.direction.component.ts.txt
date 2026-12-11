@@ -1,0 +1,82 @@
+import { Component } from '@angular/core';
+import { ButtonComponent, InputComponent } from '@ethlete/components';
+import { SiteHeader } from '@design/components/site-header';
+import { ContactCta } from '@design/components/contact-cta';
+import { SiteFooter } from '@design/components/site-footer';
+import { Eyebrow } from '@design/elements/eyebrow';
+import { Ornament } from '@design/elements/ornament';
+import { PriceList } from '@design/components/price-list';
+import { Bundles } from '@design/components/bundles';
+
+@Component({
+  selector: 'et-saitenatelier-preise-board',
+  template: `
+    <et-saitenatelier-site-header current="preise" [withLogo]="true" />
+    <section class="intro">
+      <et-saitenatelier-eyebrow>Preise</et-saitenatelier-eyebrow>
+      <h1>Richtpreise</h1>
+      <p>Die Preise dienen der Orientierung. Der endgültige Preis ergibt sich aus Zeitaufwand und Material – ich nenne ihn dir vor Beginn der Arbeit.</p>
+    </section>
+    <et-saitenatelier-price-list />
+    <et-saitenatelier-ornament />
+    <et-saitenatelier-bundles />
+    <p class="fineprint center">* zuzüglich Materialkosten · ** wenn Saiten gewechselt werden</p>
+    <et-saitenatelier-ornament />
+    <et-saitenatelier-contact-cta />
+    <et-saitenatelier-site-footer />
+  `,
+  imports: [ButtonComponent, InputComponent, SiteHeader, ContactCta, SiteFooter, Eyebrow, Ornament, PriceList, Bundles],
+  styles: `
+    :host {
+      --s: 0.6rem;
+      --hair: 1px solid var(--et-surface-border-solid);
+      display: block;
+      container-type: inline-size;
+      background: var(--et-surface-background-solid);
+      color: var(--et-surface-color-solid);
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 1.6rem;
+      line-height: 2.7rem;
+    }
+    h1, h2, h3 { margin: 0; font-family: 'Fraunces', serif; font-weight: 300; letter-spacing: -0.01em; }
+    h1 { font-size: 4rem; line-height: 4.6rem; }
+    h2 { font-size: 2.8rem; line-height: 3.4rem; }
+    h3 { font-size: 2.4rem; line-height: 3rem; font-weight: 400; }
+    p { margin: 0; }
+    a:not([et-button]) { color: var(--et-theme-color-ink-solid); text-decoration: none; }
+    a:not([et-button]):hover { text-decoration: underline; text-underline-offset: 0.3em; }
+    a:not([et-button]):active { opacity: 0.7; }
+    a:focus-visible { outline: 1px solid var(--et-theme-color-primary-solid); outline-offset: 4px; }
+    .intro { display: grid; justify-items: center; text-align: center; gap: calc(var(--s) * 3); padding: calc(var(--s) * 10) calc(var(--s) * 4) 0; }
+    .intro p { max-width: 52ch; color: var(--et-surface-color-muted-solid); }
+    .row { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: calc(var(--s) * 2); }
+    .name { font-family: 'Fraunces', serif; font-size: 1.9rem; line-height: 2.6rem; }
+    .leader { border-bottom: 1px dotted var(--et-surface-color-subtle-solid); transform: translateY(-0.4rem); min-width: calc(var(--s) * 3); }
+    .price { position: relative; font-family: 'Fraunces', serif; font-style: italic; font-size: 1.9rem; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; }
+    .note { grid-column: 1 / -1; font-size: 1.4rem; line-height: 2rem; color: var(--et-surface-color-muted-solid); }
+    .row { padding-right: 1.2rem; }
+    .star { position: absolute; left: 100%; top: 0; padding-left: 0.2rem; color: var(--et-surface-color-muted-solid); }
+    .fineprint { font-size: 1.35rem; line-height: 2rem; font-style: italic; color: var(--et-surface-color-muted-solid); }
+    .bundle { display: grid; gap: calc(var(--s) * 2); padding: calc(var(--s) * 6) calc(var(--s) * 4); border: var(--hair); outline: var(--hair); outline-offset: -0.8rem; text-align: center; justify-items: center; }
+    .bundle .for { font-size: 1.4rem; color: var(--et-surface-color-muted-solid); }
+    .bundle .big { font-family: 'Fraunces', serif; font-style: italic; font-size: 3.2rem; line-height: 3.6rem; }
+    .bundle ul { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--s) * 1); color: var(--et-surface-color-muted-solid); font-size: 1.5rem; line-height: 2.3rem; }
+    .card { display: grid; gap: calc(var(--s) * 7); margin: calc(var(--s) * 8) calc(var(--s) * 4) 0; padding: calc(var(--s) * 7) calc(var(--s) * 4); border: var(--hair); outline: var(--hair); outline-offset: -0.8rem; }
+    .group, .surcharges { display: grid; gap: calc(var(--s) * 2.5); justify-items: center; }
+    .group .row, .surcharges .row { width: 100%; }
+    .small { font-size: 1.6rem; }
+    .bundles { display: grid; justify-items: center; text-align: center; gap: calc(var(--s) * 3); padding-inline: calc(var(--s) * 4); }
+    .lead { max-width: 46ch; color: var(--et-surface-color-muted-solid); }
+    .pair { display: grid; gap: calc(var(--s) * 4); width: 100%; margin-top: calc(var(--s) * 3); }
+    .center { text-align: center; padding: calc(var(--s) * 6) calc(var(--s) * 4) 0; }
+    @container (min-width: 900px) {
+      h1 { font-size: 6.4rem; line-height: 7rem; }
+      h2 { font-size: 4.2rem; line-height: 4.8rem; }
+      .intro { padding-top: calc(var(--s) * 16); }
+      .card { max-width: 76rem; margin: calc(var(--s) * 12) auto 0; padding: calc(var(--s) * 12) calc(var(--s) * 12); }
+      .pair { grid-template-columns: 1fr 1fr; gap: calc(var(--s) * 8); max-width: 112rem; }
+      .bundles { padding-inline: calc(var(--s) * 16); }
+    }
+  `,
+})
+export default class DirectionComponent {}

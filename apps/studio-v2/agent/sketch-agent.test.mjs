@@ -279,6 +279,7 @@ test('create publishes three empty directions readable by Studio and compilable 
       themes: [],
       iconOverrides: [],
       scale: { '--et-font-family-heading': 'Georgia, serif' },
+      themeUse: { surfaces: [{ name: null, raise: 0 }], colors: [], colorTypes: [] },
     })),
   );
 

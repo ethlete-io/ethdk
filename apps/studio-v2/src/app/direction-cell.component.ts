@@ -58,7 +58,6 @@ import {
 } from './direction-themes';
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
-import { themeLooksOf } from './theme-looks';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
 import { layoutHintOf } from './layout-hint.mjs';
@@ -456,8 +455,6 @@ export class DirectionCellComponent {
   public discarded = input<{ name: string }[]>([]);
   /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
   public sharedValues = input<SwitchValues | null>(null);
-  /** Themes to measure the rendered part in; `looks` then reports one fingerprint per theme, equal when alike. */
-  public lookThemes = input<(PartTheme | null)[] | null>(null);
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
@@ -469,7 +466,6 @@ export class DirectionCellComponent {
   public note = output<DirectionNote>();
   /** The cell's switches and current values, while `sharedValues` is set. */
   public switchesShown = output<{ switches: DirectionSwitches; values: SwitchValues }>();
-  public looks = output<string[]>();
 
   private themeScope = viewChild<ElementRef<HTMLElement>>('themeScope');
   private frame = viewChild<ElementRef<HTMLElement>>('frame');
@@ -723,24 +719,6 @@ export class DirectionCellComponent {
         this.renderedRoot.set(null);
         created?.destroy();
       });
-    });
-
-    effect((onCleanup) => {
-      const themes = this.lookThemes();
-      const root = this.renderedRoot();
-      const ownIds = this.loaded()?.ownIds ?? [];
-      const failed = !!this.loadError() || !!this.renderError();
-      if (!themes || (!root && !failed)) return;
-
-      const request = requestAnimationFrame(() =>
-        this.looks.emit(
-          root && !failed
-            ? themeLooksOf({ root, ownIds, renderer: this.renderer.renderer }, themes)
-            : themes.map((_, index) => String(index)),
-        ),
-      );
-
-      onCleanup(() => cancelAnimationFrame(request));
     });
 
     effect(() => {

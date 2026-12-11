@@ -1,0 +1,100 @@
+import { Component, input } from '@angular/core';
+import { ButtonComponent, InputComponent } from '@ethlete/components';
+import { LogoMark } from '@design/foundations/logo';
+
+@Component({
+  selector: 'et-saitenatelier-site-header',
+  template: `
+    <header class="top" [class.with-logo]="withLogo()">
+      @if (withLogo()) {
+        <a class="logo" href="#" aria-label="Saitenatelier – Startseite" [attr.data-et-force]="interaction()"><et-logo-mark height="5.2rem" /></a>
+      }
+      <nav class="caps" aria-label="Hauptnavigation">
+        @for (item of items; track item.key) {
+          <a href="#" [class.current]="current() === item.key" [attr.aria-current]="current() === item.key ? 'page' : null" [attr.data-et-force]="interaction()">{{ item.label }}</a>
+        }
+      </nav>
+      <a class="caps phone" href="#" [attr.data-et-force]="interaction()">0177 1727220</a>
+    </header>
+  `,
+  imports: [ButtonComponent, LogoMark],
+  styles: `
+    :host {
+      --s: 0.6rem;
+      --hair: 1px solid var(--et-surface-border-solid);
+      display: block;
+      container-type: inline-size;
+      color: var(--et-surface-color-solid);
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 1.6rem;
+      line-height: 2.7rem;
+    }
+    h1, h2 { margin: 0; font-family: 'Fraunces', serif; font-weight: 300; letter-spacing: -0.01em; }
+    h2 { font-size: 3rem; line-height: 3.6rem; }
+    em { font-style: italic; }
+    p { margin: 0; }
+    a:not([et-button]) { color: inherit; text-decoration: none; transition: color 150ms; }
+    a:not([et-button]):hover { color: var(--et-theme-color-ink-solid); }
+    a:not([et-button]):active { opacity: 0.7; }
+    a:focus-visible { outline: 1px solid var(--et-theme-color-primary-solid); outline-offset: 4px; }
+    .caps { font-size: 1.15rem; line-height: 1.6rem; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; }
+    .label { color: var(--et-theme-color-ink-solid); }
+    [et-button].fine { border-radius: 0; font-size: 1.15rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; padding-inline: calc(var(--s) * 4); }
+    .ornament { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 3); padding: calc(var(--s) * 10) calc(var(--s) * 4); }
+    .ornament span { flex: 0 1 16rem; border-top: var(--hair); }
+    .ornament img { height: 1.8rem; width: auto; }
+
+    .top { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--s) * 3); padding: calc(var(--s) * 3) calc(var(--s) * 4); border-bottom: var(--hair); }
+    .top nav { display: flex; gap: calc(var(--s) * 3); }
+    .top nav a { position: relative; padding-block: calc(var(--s) * 1); }
+    .top nav a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; border-bottom: 1px solid currentColor; transform: scaleX(0); transition: transform 200ms; }
+    .top nav a:hover::after, .top nav a[data-et-force='hover']::after, .top nav a.current::after { transform: scaleX(1); }
+    .top nav a.current { color: var(--et-theme-color-ink-solid); }
+    a[data-et-force='hover']:not(.logo) { color: var(--et-theme-color-ink-solid); }
+    a[data-et-force='focus-visible'] { outline: 1px solid var(--et-theme-color-primary-solid); outline-offset: 4px; }
+    a[data-et-force='active'] { opacity: 0.7; }
+    .logo { display: inline-flex; transition: opacity 150ms; }
+    .logo:hover { opacity: 0.8; }
+    .with-logo { flex-wrap: wrap; justify-content: center; row-gap: calc(var(--s) * 2); }
+    .with-logo nav { order: 3; width: 100%; justify-content: center; padding-top: calc(var(--s) * 2); border-top: var(--hair); }
+    .with-logo nav a:nth-child(1) { display: none; }
+    .phone { display: none; }
+    @container (min-width: 900px) {
+      .top { padding-inline: calc(var(--s) * 16); }
+      .top nav { gap: calc(var(--s) * 6); }
+      .phone { display: inline; }
+      .with-logo { flex-wrap: nowrap; justify-content: space-between; }
+      .with-logo nav { order: 0; width: auto; margin-left: auto; padding-top: 0; border-top: 0; }
+      .with-logo nav a:nth-child(1) { display: inline; }
+      .with-logo .phone { margin-left: calc(var(--s) * 6); }
+    }
+  `,
+})
+export class SiteHeader {
+  current = input<'start' | 'preise' | 'modding' | 'kontakt' | 'keine'>('start');
+  withLogo = input(false);
+  interaction = input<'rest' | 'hover' | 'focus-visible' | 'active'>('rest');
+  protected items = [
+    { key: 'start', label: 'Start' },
+    { key: 'preise', label: 'Preise' },
+    { key: 'modding', label: 'Modding' },
+    { key: 'kontakt', label: 'Kontakt' },
+  ] as const;
+}
+
+export const switches = {
+  current: ['start', 'preise', 'modding', 'kontakt', 'keine'],
+  withLogo: [false, true],
+  interaction: ['rest', 'hover', 'focus-visible', 'active'],
+} as const;
+
+@Component({
+  selector: 'et-saitenatelier-site-header-board',
+  template: `<et-saitenatelier-site-header [current]="current()" [withLogo]="withLogo()" [interaction]="interaction()" />`,
+  imports: [SiteHeader, InputComponent],
+})
+export default class DirectionComponent {
+  current = input<'start' | 'preise' | 'modding' | 'kontakt' | 'keine'>('start');
+  withLogo = input(false);
+  interaction = input<'rest' | 'hover' | 'focus-visible' | 'active'>('rest');
+}

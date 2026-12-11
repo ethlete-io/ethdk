@@ -45,7 +45,9 @@ import {
   type ActionResult,
   mergedDirectionOf,
 } from './sketch-actions.mts';
+import type { ThemeUse } from '../src/app/axis-rows.mts';
 import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
+import { placedThemesOf, scopedThemeUseOf, themeUseOf } from './theme-use.mts';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
@@ -111,6 +113,7 @@ export type DirectionSummary = {
   piece?: string | null;
   revision: number;
   themes: string[];
+  themeUse?: ThemeUse;
   scale: Record<string, string>;
   iconOverrides?: IconOverride[];
 };
@@ -165,6 +168,7 @@ export type PartSummary = {
   round?: string;
   entry: string;
   themes: string[];
+  themeUse?: ThemeUse;
   scale: Record<string, string>;
   /** The scale values a foundations part declares itself. */
   ownScale?: Record<string, string>;
@@ -230,6 +234,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
     new Map(merged.map(([part, value]) => [part, typeof value === 'string' ? null : (value.parent ?? null)])),
     mergedPartUsersOf(designRoot, product),
   );
+  const placedOf = placedThemesOf(designRoot, product);
 
   return merged.flatMap(([part, value]) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
@@ -252,6 +257,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
             ...(typeof value !== 'string' && value.round ? { round: value.round } : {}),
             entry,
             themes,
+            themeUse: themeUseOf(placedOf(part), readFileSync(entry, 'utf8')),
             scale,
             iconOverrides,
             notes,
@@ -401,6 +407,19 @@ const sketchesOf = (
 ) => {
   let usersByPart: Map<string, string[]> | null = null;
   const usersOf = () => (usersByPart ??= mergedPartUsersOf(designRoot, product));
+  let placedByPart: ReturnType<typeof placedThemesOf> | null = null;
+  const placedOf = (part: string | undefined) => {
+    placedByPart ??= placedThemesOf(designRoot, product);
+
+    return part ? placedByPart(part) : placedByPart('');
+  };
+  const themeUseIn = (json: SketchJson, entry: string) => {
+    const source = existsSync(entry) ? readFileSync(entry, 'utf8') : '';
+
+    return json.scope
+      ? scopedThemeUseOf([json.scope.theme, ...json.scope.forms.map(({ theme }) => theme)], source)
+      : themeUseOf(placedOf(json.change?.part ?? json.target ?? undefined), source);
+  };
 
   return sketchIdsOf(designRoot, product).map((id): SketchSummary => {
     const sketchRoot = sketchDirOf(designRoot, product, id);
@@ -455,6 +474,7 @@ const sketchesOf = (
               : {}),
           revision: state?.revisionOf(key) ?? 0,
           ...look,
+          themeUse: themeUseIn(json, entry),
         };
       }),
       widths:
