@@ -46,6 +46,8 @@ How the doc session and the builder work. A process change edits this page; a ne
 
 ## Decisions
 
+- Studio v2 has no users yet (Tom 11.12.): change its formats, commands and folders directly; no migration, compat path, fallback for old files or `et update` step for it.
+
 - A new check or safeguard exists only if all hold (Tom 09.12.): (1) it holds for every product and Studio user, with no doc session or builder; (2) it catches a defect class the user sees or that breaks the app, not one past slip; (3) construction cannot prevent it instead; (4) it is deterministic, needs no model call and is fast from its first version: checks run in parallel, hot ones in Rust/Wasm where sensible, Electron's native and worker options are fair game, no pile of JS passes; (5) it has almost no false hits and names the place and the fix; (6) it replaces or merges an overlapping rule. Anything else is a tool hint that blocks nothing.
 - A decision of the human becomes a test with a one-sentence comment, or a tool (a live check, or a generator for the base of a sketch). No ADRs.
 - Before a goal, a question or a brief, search the commits (`git log --grep`), the tests and this page, and name the earlier decisions on the topic in it; a repeated question or a goal against a past decision is a defect. Every question has a recommendation.
