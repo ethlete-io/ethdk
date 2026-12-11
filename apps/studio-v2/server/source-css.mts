@@ -142,6 +142,32 @@ const lineAt = (text: string, index: number) => {
   return text.slice(text.lastIndexOf('\n', index) + 1, end === -1 ? undefined : end).trim();
 };
 
+const RENAMED_WORDS: Record<string, string> = { text: 'color' };
+
+const wordsOf = (token: string) =>
+  new Set(
+    token
+      .replace(/^--(?:color-)?et-/u, '')
+      .split('-')
+      .map((word) => RENAMED_WORDS[word] ?? word),
+  );
+
+/** The defined token whose name holds every word of an undefined one (`text` reads as `color`), shortest first. */
+export const closestTokenOf = (token: string, defined: ReadonlySet<string>): string | null => {
+  const words = wordsOf(token);
+  let best: { name: string; extra: number } | null = null;
+
+  for (const name of defined) {
+    if (name.startsWith('--color-et-')) continue;
+    const other = wordsOf(name);
+    const extra = other.size - words.size;
+    if (words.size >= 2 && [...words].every((word) => other.has(word)) && (!best || extra < best.extra))
+      best = { name, extra };
+  }
+
+  return best?.name ?? null;
+};
+
 export const tokenProblemsInCss = (
   cssBlocks: readonly string[],
   theme: ThemeVars | null,
@@ -159,7 +185,15 @@ export const tokenProblemsInCss = (
     } else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
   }
 
-  return { undefinedVars: [...undefinedVars], channelVars: [...channelVars] };
+  const replacements = Object.fromEntries(
+    [...undefinedVars].flatMap((name) => {
+      const closest = theme ? closestTokenOf(name, theme.defined) : null;
+
+      return closest ? [[name, closest]] : [];
+    }),
+  );
+
+  return { undefinedVars: [...undefinedVars], channelVars: [...channelVars], replacements };
 };
 
 const OWN_SPACING_PROPERTY = /^(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[\w-]+)?$/u;

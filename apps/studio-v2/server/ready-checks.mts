@@ -30,7 +30,8 @@ export type DirectionFacts = {
   layout: LayoutEntry[];
   switchFailures: string[];
   switchKeys: string[];
-  tokens: ReturnType<typeof tokenProblemsInCss>;
+  tokens: Omit<ReturnType<typeof tokenProblemsInCss>, 'replacements'> &
+    Partial<Pick<ReturnType<typeof tokenProblemsInCss>, 'replacements'>>;
 };
 
 export type PassFacts = {
@@ -384,7 +385,11 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         ...placeholders,
         ...(undefinedVars.length
           ? [
-              `Richtung ${key}: ${undefinedVars.join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
+              `Richtung ${key}: ${undefinedVars
+                .map((token) =>
+                  tokens.replacements?.[token] ? `${token} (Ersatz: ${tokens.replacements[token]})` : token,
+                )
+                .join(', ')} in ${where} ist im Theme des Produkts nicht definiert` +
                 (productHasTheme
                   ? '.'
                   : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +

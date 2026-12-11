@@ -86,6 +86,24 @@ test('a neutral placeholder is valid before colours merge and blocks ready after
   assert.match(runReadyChecks([bare], pass)[0]?.message ?? '', /--et-surface-text.*nicht definiert/u);
 });
 
+test('an undefined token is named with the closest defined token as its replacement', () => {
+  const css = ['span { color: var(--et-surface-text-muted); border-color: var(--et-surface-bogus); }'];
+  const tokens = {
+    undefinedVars: ['--et-surface-text-muted', '--et-surface-bogus'],
+    channelVars: [],
+    replacements: { '--et-surface-text-muted': '--et-surface-color-muted' },
+  };
+  const message = runReadyChecks([directionOf('a', { css, tokens })], {
+    mergedParts: [],
+    productHasSpacing: false,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+  })[0]?.message;
+
+  assert.match(message ?? '', /--et-surface-text-muted \(Ersatz: --et-surface-color-muted\), --et-surface-bogus in /u);
+});
+
 test('the mod-list clipping refusal shows three labels unless ready is verbose', () => {
   const labels = ['img', 'span', 'span', 'a "Preise"', 'a "Modding"', 'a "Kontakt"', 'span "Modding"'];
   const directions = [directionOf('a', { layout: labels.map((label) => ({ kind: 'cut', label })) })];

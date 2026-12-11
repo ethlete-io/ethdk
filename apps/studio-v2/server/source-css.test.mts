@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { themeVarsFromCss } from './product-theme.mts';
+import { closestTokenOf, tokenProblemsInCss } from './source-css.mts';
+
+const theme = themeVarsFromCss(
+  ':root { --et-surface-background: red; --et-surface-color: red; --et-surface-color-muted: red; ' +
+    '--et-surface-color-muted-rgb: 0 0 0; --et-surface-border: red; --et-tone-fill-rest: red; }',
+);
+
+test('an old surface text token names its renamed color token', () => {
+  const css = ['a { color: var(--et-surface-text); } b { color: var(--et-surface-text-muted); }'];
+
+  assert.deepEqual(tokenProblemsInCss(css, theme), {
+    undefinedVars: ['--et-surface-text', '--et-surface-text-muted'],
+    channelVars: [],
+    replacements: {
+      '--et-surface-text': '--et-surface-color',
+      '--et-surface-text-muted': '--et-surface-color-muted',
+    },
+  });
+});
+
+test('a token only defined in the theme gets no replacement and a partial name match is no match', () => {
+  assert.equal(closestTokenOf('--et-surface-bogus', theme.defined), null);
+  assert.deepEqual(tokenProblemsInCss(['a { color: var(--et-surface-color); }'], theme).replacements, {});
+});
