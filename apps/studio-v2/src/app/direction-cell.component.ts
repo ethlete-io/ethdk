@@ -36,6 +36,7 @@ import {
   FoundationExampleKind,
 } from './foundation-example.component';
 import { typeScaleOf } from './foundation-example.mjs';
+import { FoundationBoardComponent, FoundationBoardDirection } from './foundation-board.component';
 import {
   DirectionSwitches,
   inputsOnly,
@@ -390,6 +391,9 @@ const FOUNDATION_EXAMPLE_VARS = [
         </div>
       </div>
     </div>
+    @if (boardDirection(); as board) {
+      <et-foundation-board [direction]="board" />
+    }
     @if (foundationExample(); as example) {
       <et-foundation-example [direction]="example" />
     }
@@ -408,7 +412,7 @@ const FOUNDATION_EXAMPLE_VARS = [
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FoundationExampleComponent, NoteBoxComponent],
+  imports: [BUTTON_IMPORTS, FoundationBoardComponent, FoundationExampleComponent, NoteBoxComponent],
   host: {
     class:
       'flex shrink-0 flex-col gap-space-5 [contain:paint] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
@@ -662,6 +666,13 @@ export class DirectionCellComponent {
     },
     { equal: sameFoundationExample },
   );
+  protected boardDirection = computed<FoundationBoardDirection | null>(() => {
+    const example = this.foundationExample();
+
+    return example?.kind === 'colours'
+      ? { kind: 'colours', themes: example.themes as FoundationBoardDirection['themes'] }
+      : null;
+  });
   private switches = computed(() => this.loaded()?.switches ?? null);
   private switchSource = computed(() => ({
     loaded: this.loaded(),

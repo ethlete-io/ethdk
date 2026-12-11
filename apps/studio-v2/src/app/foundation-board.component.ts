@@ -1,19 +1,24 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, input, resource, ViewEncapsulation } from '@angular/core';
 import {
+  AdjacentSurfaceLevels,
   adjacentSurfaceLevelsOf,
-  CloseSurfaceLevels,
-  closeSurfaceLevelsOf,
   SurfaceLevel,
   surfaceLevelMinDeltaEOf,
 } from '@ethlete/studio/surface-levels';
 import {
-  BOARD_ROLE_LABELS,
-  colourBoardOf,
+  ContrastColorTheme,
   ContrastFinding,
   contrastFindingsOf,
+  contrastOf,
+  ContrastSurfaceTheme,
   ContrastThemes,
+  BOARD_ROLE_LABELS,
+  colourBoardOf,
   cssColorOf,
+  MARK_RATIO,
+  TEXT_RATIO,
+  toneOf,
 } from '@ethlete/studio/theme-contrast';
 import { loadPartThemes } from './direction-themes';
 import { scaleBoardOf } from './foundation-board.mjs';
@@ -32,96 +37,144 @@ export const hasFoundationBoard = (part: PartSummary) =>
 export const ownThemeEntryOf = (part: PartSummary) =>
   part.themes.find((entry) => entry.split('?')[0] === part.entry) ?? null;
 
+/** The tokens of a colours direction that is not merged yet, for its board in a sketch cell. */
+export type FoundationBoardDirection = { kind: 'colours'; themes: ContrastThemes | null };
+
 @Component({
   selector: 'et-foundation-board',
   template: `
-    <ng-template #pairRow let-pair>
-      <div class="flex items-center gap-space-3" data-board-pair>
-        <div
-          [style.background-color]="pair.background"
-          [style.color]="pair.text"
-          class="flex h-12 w-56 items-center rounded-sm px-space-3 text-ui-md shadow-[0_0_0_1px_var(--et-surface-border)]"
-        >
-          {{ pair.label }}
-        </div>
-        <span class="w-28 shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums" data-board-ratio>
-          @if (pair.ratio === null) {
-            keine Kontrastzahl
-          } @else {
-            {{ pair.ratio }} : 1{{ pair.note ? ' · ' + pair.note : '' }}
-          }
-        </span>
-      </div>
-    </ng-template>
-
-    @if (closeLevels().length) {
-      <section class="col-span-full flex flex-col gap-space-2" role="status" data-board-surface-levels>
-        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Flächenstufen zu ähnlich</h3>
-        @for (close of closeLevels(); track close.lower.name) {
-          <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-surface-level>{{ close.line }}</p>
+    @if (colours(); as board) {
+      <section class="flex flex-col gap-space-4" data-board-surfaces>
+        <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Flächen</h3>
+        @if (surfaceContrast().length) {
+          <div class="flex max-w-[96rem] flex-col gap-space-1" role="status" data-board-contrast>
+            <h4 class="m-0 text-ui-md font-ui-medium text-et-surface-text">Text unter WCAG AA</h4>
+            @for (finding of surfaceContrast(); track finding.line) {
+              <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-contrast-finding>{{ finding.line }}</p>
+            }
+          </div>
         }
-      </section>
-    }
-    @if (contrast().length) {
-      <section class="col-span-full flex flex-col gap-space-2" role="status" data-board-contrast>
-        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Kontrast unter WCAG AA</h3>
-        @for (finding of contrast(); track finding.line) {
-          <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-contrast-finding>{{ finding.line }}</p>
-        }
-      </section>
-    }
-    @for (group of levels(); track group.type) {
-      <section class="flex shrink-0 flex-col gap-space-2" data-board-levels>
-        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">
-          Stufen {{ group.type }} · Schwelle ΔE {{ group.minDeltaE }}
-        </h3>
-        @for (pair of group.pairs; track pair.upper.name) {
-          <div class="flex items-center gap-space-3" data-board-level-pair>
-            <div
-              [style.background-color]="pair.lower.background"
-              [style.border-color]="pair.lower.border"
-              [style.color]="pair.lower.text"
-              class="flex w-56 flex-col gap-space-2 rounded-sm border border-solid border-transparent p-space-3 text-ui-xs"
-            >
-              {{ pair.lower.name }}
-              <div
-                [style.background-color]="pair.upper.background"
-                [style.border-color]="pair.upper.border"
-                [style.color]="pair.upper.text"
-                class="flex h-10 items-center rounded-sm border border-solid border-transparent px-space-3 text-ui-sm"
-                data-board-level-upper
-              >
-                {{ pair.upper.name }}
-              </div>
+        @for (group of board.surfaces; track group.type) {
+          <div class="flex flex-col gap-space-2" data-board-levels>
+            @if (group.type) {
+              <span class="text-ui-sm text-et-surface-text-muted">
+                Stufen {{ group.type }} · Schwelle ΔE {{ minDeltaLabel() }}
+              </span>
+            }
+            <div class="flex flex-wrap items-stretch gap-y-space-4">
+              @for (step of group.steps; track step.name; let first = $first) {
+                @if (!first) {
+                  <span
+                    [class.text-et-surface-text]="step.delta?.fix"
+                    [class.font-ui-medium]="step.delta?.fix"
+                    [attr.title]="step.delta?.fix"
+                    [attr.role]="step.delta?.fix ? 'status' : null"
+                    class="flex w-24 shrink-0 flex-col items-center justify-center text-center text-ui-xs text-et-surface-text-muted tabular-nums"
+                    data-board-level-delta
+                  >
+                    @if (step.delta; as delta) {
+                      <span>ΔE {{ delta.value }}</span>
+                      @if (delta.fix) {
+                        <span>zu ähnlich</span>
+                      }
+                    }
+                  </span>
+                }
+                <div
+                  [style.background-color]="step.background"
+                  [style.border-color]="step.border"
+                  class="flex w-56 shrink-0 flex-col gap-space-2 rounded-control-md border border-solid border-transparent p-space-4"
+                  data-board-surface
+                >
+                  <span [style.color]="step.pairs[0]?.text" class="text-ui-md font-ui-medium">{{ step.name }}</span>
+                  @if (step.elevation !== null) {
+                    <span [style.color]="step.pairs[1]?.text" class="text-ui-xs">Stufe {{ step.elevation }}</span>
+                  }
+                  <span [style.color]="step.pairs[0]?.text" class="text-[3.2rem] leading-none font-ui-medium">Aa</span>
+                  @for (pair of step.pairs; track pair.label) {
+                    <span
+                      [style.color]="pair.text"
+                      class="flex justify-between gap-space-2 text-ui-sm tabular-nums"
+                      data-board-pair
+                    >
+                      <span>{{ pair.label }}</span>
+                      <span data-board-ratio>{{ pair.ratio }}{{ pair.note ? ' · ' + pair.note : '' }}</span>
+                    </span>
+                  }
+                </div>
+              }
             </div>
-            <span
-              [class.text-et-surface-text]="pair.close"
-              [class.font-ui-medium]="pair.close"
-              class="w-28 shrink-0 text-ui-xs text-et-surface-text-muted tabular-nums"
-              data-board-level-delta
-            >
-              ΔE {{ pair.delta }}{{ pair.close ? ' · zu ähnlich' : '' }}
-            </span>
           </div>
         }
       </section>
-    }
-    @if (colours(); as board) {
-      @for (surface of board.surfaces; track surface.name) {
-        <section class="flex shrink-0 flex-col gap-space-2" data-board-surface>
-          <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">{{ surface.name }}</h3>
-          @for (pair of surface.pairs; track pair.label) {
-            <ng-container *ngTemplateOutlet="pairRow; context: { $implicit: pair }" />
+      @if (board.accents.length) {
+        <section class="flex flex-col gap-space-4" data-board-accents>
+          <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Akzente</h3>
+          @if (accentContrast().length) {
+            <div class="flex max-w-[96rem] flex-col gap-space-1" role="status" data-board-accent-contrast>
+              <h4 class="m-0 text-ui-md font-ui-medium text-et-surface-text">Akzente unter WCAG AA</h4>
+              @for (finding of accentContrast(); track finding.line) {
+                <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-contrast-finding>{{ finding.line }}</p>
+              }
+            </div>
           }
-        </section>
-      }
-      @for (accent of board.accents; track accent.name) {
-        <section class="flex shrink-0 flex-col gap-space-2" data-board-accent>
-          <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Akzent {{ accent.name }}</h3>
-          <ng-container *ngTemplateOutlet="pairRow; context: { $implicit: accent.fill }" />
-          @for (pair of accent.asText; track pair.label) {
-            <ng-container *ngTemplateOutlet="pairRow; context: { $implicit: pair }" />
-          }
+          <div class="max-w-full overflow-x-auto">
+            <table class="border-separate border-spacing-space-2 text-left">
+              <thead>
+                <tr>
+                  <th class="p-0 text-ui-xs font-ui-regular text-et-surface-text-muted">Ton</th>
+                  @for (surface of board.surfaceNames; track surface) {
+                    <th class="p-0 text-ui-xs font-ui-regular text-et-surface-text-muted">auf {{ surface }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (accent of board.accents; track accent.name) {
+                  <tr data-board-accent>
+                    <th class="p-0 align-top">
+                      <div
+                        [style.background-color]="accent.fill.background"
+                        [style.color]="accent.fill.text"
+                        class="flex w-44 flex-col gap-space-1 rounded-control-md p-space-3"
+                        data-board-accent-fill
+                      >
+                        <span class="text-ui-md font-ui-medium">{{ accent.name }}</span>
+                        <span class="text-ui-sm tabular-nums" data-board-ratio>
+                          Text {{ accent.fill.ratio }}{{ accent.fill.note ? ' · ' + accent.fill.note : '' }}
+                        </span>
+                      </div>
+                    </th>
+                    @for (place of accent.places; track place.surface) {
+                      <td class="p-0 align-top">
+                        <div
+                          [style.background-color]="place.background"
+                          [style.border-color]="place.border"
+                          class="flex w-44 flex-col gap-space-2 rounded-control-md border border-solid border-transparent p-space-3"
+                          data-board-accent-place
+                        >
+                          <span class="flex items-center gap-space-2">
+                            <span
+                              [style.background-color]="accent.fill.background"
+                              class="block size-6 shrink-0 rounded-full"
+                            ></span>
+                            <span [style.color]="place.muted" class="text-ui-xs tabular-nums">
+                              Fläche {{ place.fill.ratio }}{{ place.fill.note ? ' · ' + place.fill.note : '' }}
+                            </span>
+                          </span>
+                          <span [style.color]="place.tone.text" class="text-ui-md font-ui-medium">{{
+                            accent.name
+                          }}</span>
+                          <span [style.color]="place.tone.text" class="text-ui-xs tabular-nums" data-board-ratio>
+                            Text {{ place.tone.ratio }}{{ place.tone.note ? ' · ' + place.tone.note : '' }}
+                          </span>
+                        </div>
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </section>
       }
     }
@@ -141,67 +194,65 @@ export const ownThemeEntryOf = (part: PartSummary) =>
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgTemplateOutlet],
   host: {
-    class: 'mb-space-4 grid grid-cols-[repeat(3,max-content)] items-start gap-x-space-8 gap-y-space-6',
+    class: 'mb-space-4 flex flex-col gap-space-7 [contain:inline-size]',
     'data-foundation-board': '',
   },
 })
 export class FoundationBoardComponent {
   private document = inject(DOCUMENT);
 
-  public part = input.required<PartSummary>();
+  public part = input<PartSummary | null>(null);
+  public direction = input<FoundationBoardDirection | null>(null);
 
-  private themes = resource({
+  private partThemes = resource({
     params: () => {
-      const entry = ownThemeEntryOf(this.part());
+      const part = this.part();
+      const entry = part && !this.direction() ? ownThemeEntryOf(part) : null;
 
       return entry ? [entry] : undefined;
     },
     loader: ({ params }) => loadPartThemes(params),
   });
 
-  protected colours = computed(() => {
-    const themes = this.themes.hasValue() ? this.themes.value() : null;
+  private themes = computed<ContrastThemes | null>(() => {
+    const direction = this.direction();
 
-    return themes ? colourBoardOf(themes as ContrastThemes) : null;
+    if (direction) return direction.themes;
+
+    return this.partThemes.hasValue() ? (this.partThemes.value() as ContrastThemes) : null;
   });
 
-  private onSdk = computed(() => this.part().base !== null);
+  private minDeltaE = computed(() => surfaceLevelMinDeltaEOf(this.part()?.surfaceLevelMinDeltaE));
+  protected minDeltaLabel = computed(() => String(this.minDeltaE()).replace('.', ','));
 
-  protected contrast = computed(() => {
-    const themes = this.themes.hasValue() ? this.themes.value() : null;
+  private onSdk = computed(() => !!this.direction() || (this.part()?.base ?? null) !== null);
+
+  protected colours = computed(() => {
+    const themes = this.themes();
+
+    return themes?.surfaceThemes?.length ? colourSectionsOf(themes, this.onSdk() ? this.minDeltaE() : null) : null;
+  });
+
+  private contrast = computed(() => {
+    const themes = this.themes();
 
     return themes && this.onSdk()
-      ? contrastFindingsOf(themes as ContrastThemes, { placed: this.part().placedColorPairs ?? [] }).map((finding) => ({
+      ? contrastFindingsOf(themes, { placed: this.part()?.placedColorPairs ?? [] }).map((finding) => ({
           ...finding,
           line: contrastLineOf(finding),
         }))
       : [];
   });
 
-  private surfaceLevels = computed(() => {
-    const themes = this.themes.hasValue() ? this.themes.value() : null;
-
-    return this.onSdk() ? ((themes as { surfaceThemes?: BoardSurfaceLevel[] } | null)?.surfaceThemes ?? []) : [];
-  });
-
-  private minDeltaE = computed(() => surfaceLevelMinDeltaEOf(this.part().surfaceLevelMinDeltaE));
-
-  protected closeLevels = computed(() =>
-    closeSurfaceLevelsOf(this.surfaceLevels(), this.minDeltaE()).map((close) => ({
-      ...close,
-      line: closeLevelLineOf(close),
-    })),
-  );
-
-  protected levels = computed(() => levelBoardOf(this.surfaceLevels(), this.minDeltaE()));
+  protected surfaceContrast = computed(() => this.contrast().filter(({ kind }) => kind === 'surface-text'));
+  protected accentContrast = computed(() => this.contrast().filter(({ kind }) => kind !== 'surface-text'));
 
   protected scale = computed(() => {
     const part = this.part();
-    const own = ownBoardScaleOf(part);
+    const own = part && !this.direction() ? ownBoardScaleOf(part) : {};
 
-    return Object.keys(own).length
+    return part && Object.keys(own).length
       ? scaleBoardOf(
           own,
           Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16,
@@ -213,44 +264,106 @@ export class FoundationBoardComponent {
 
 const deltaOf = (deltaE: number) => deltaE.toFixed(2).replace('.', ',');
 
-type BoardSurfaceLevel = SurfaceLevel & { color?: string };
+const ratioOf = (ratio: number) => `${ratio.toFixed(1).replace('.', ',')} : 1`;
 
-const levelLookOf = ({ name, background, border, color }: BoardSurfaceLevel) => ({
-  name,
-  background: cssColorOf(background),
-  border: border === undefined ? null : cssColorOf(border),
-  text: color === undefined ? null : cssColorOf(color),
-});
+type BoardSurfaceLevel = ContrastSurfaceTheme & { border?: string };
 
-const levelBoardOf = (surfaceThemes: BoardSurfaceLevel[], minDeltaE: number) => {
-  const pairs = adjacentSurfaceLevelsOf(surfaceThemes);
+type Tone = ContrastColorTheme['primary'];
 
-  return [...new Set(pairs.map(({ type }) => type))].map((type) => ({
-    type,
-    minDeltaE: String(minDeltaE).replace('.', ','),
-    pairs: pairs
-      .filter((pair) => pair.type === type)
-      .map(({ lower, upper, deltaE }) => ({
-        lower: levelLookOf(lower),
-        upper: levelLookOf(upper),
-        delta: deltaOf(deltaE),
-        close: deltaE < minDeltaE,
-      })),
-  }));
+type BoardColorTheme = ContrastColorTheme & { secondary?: Tone; tertiary?: Tone };
+
+const TONES = ['primary', 'secondary', 'tertiary'] as const;
+
+const tonesOf = (theme: BoardColorTheme) =>
+  TONES.flatMap((tone) => {
+    const swatch = theme[tone];
+
+    return swatch ? [{ name: tone === 'primary' ? theme.name : `${theme.name} · ${tone}`, swatch }] : [];
+  });
+
+const labelledPairOf = (colours: { text: string | undefined; background: string; threshold: number; note: string }) => {
+  const ratio = contrastOf(colours.text, colours.background);
+
+  return {
+    text: colours.text === undefined ? null : cssColorOf(colours.text),
+    background: cssColorOf(colours.background),
+    ratio: ratio === null ? 'keine Kontrastzahl' : ratioOf(ratio),
+    note: ratio !== null && ratio < colours.threshold ? colours.note : null,
+  };
 };
 
-const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE, minDeltaE }: CloseSurfaceLevels) =>
-  `${upper.name} (Stufe ${upper.elevation}) auf ${lower.name} (Stufe ${lower.elevation}, ${type}): Hintergrund ` +
-  (deltaE === 0 ? 'gleich (ΔE 0)' : `ΔE ${deltaOf(deltaE)}`) +
-  (borderDeltaE === null
-    ? ''
-    : borderDeltaE === 0
-      ? ', Rahmen gleich'
-      : `, Rahmen eigen (ΔE ${deltaOf(borderDeltaE)})`) +
-  `, unter ${String(minDeltaE).replace('.', ',')}. Hintergründe weiter auseinander legen oder Rahmen/Text von ${upper.name} ` +
-  'überschreiben.';
+const closeFixOf = ({ lower, upper }: AdjacentSurfaceLevels, minDeltaE: number) =>
+  `${upper.name} liegt unter ΔE ${String(minDeltaE).replace('.', ',')} zu ${lower.name}: Hintergründe weiter ` +
+  `auseinander legen oder Rahmen/Text von ${upper.name} überschreiben.`;
 
-const ratioOf = (ratio: number) => `${ratio.toFixed(1).replace('.', ',')} : 1`;
+/** Surfaces grouped by type in elevation order, each with its text roles and its ΔE to the step below; every declared accent tone as fill and on each surface. A null `minDeltaE` flags no step as too close. */
+const colourSectionsOf = (themes: ContrastThemes, minDeltaE: number | null) => {
+  const surfaces = (themes.surfaceThemes ?? []) as BoardSurfaceLevel[];
+  const colorThemes = (themes.colorThemes ?? []) as BoardColorTheme[];
+  const roles = colourBoardOf(themes).surfaces;
+  const adjacent = adjacentSurfaceLevelsOf(
+    surfaces.filter((surface): surface is BoardSurfaceLevel & SurfaceLevel => surface.type !== undefined),
+  );
+  const types = [...new Set(surfaces.map(({ type }) => type ?? ''))];
+
+  return {
+    surfaces: types.map((type) => ({
+      type,
+      steps: surfaces
+        .filter((surface) => (surface.type ?? '') === type)
+        .sort((a, b) => (a.elevation ?? 0) - (b.elevation ?? 0))
+        .map((surface) => {
+          const below = adjacent.find(({ upper }) => upper.name === surface.name);
+
+          return {
+            name: surface.name,
+            elevation: surface.elevation ?? null,
+            background: cssColorOf(surface.background),
+            border: surface.border === undefined ? null : cssColorOf(surface.border),
+            pairs: (roles.find(({ name }) => name === surface.name)?.pairs ?? []).map((pair) => ({
+              label: pair.label,
+              text: pair.text,
+              ratio: pair.ratio === null ? 'keine Kontrastzahl' : ratioOf(pair.ratio),
+              note: pair.note,
+            })),
+            delta: below
+              ? {
+                  value: deltaOf(below.deltaE),
+                  fix: minDeltaE !== null && below.deltaE < minDeltaE ? closeFixOf(below, minDeltaE) : null,
+                }
+              : null,
+          };
+        }),
+    })),
+    surfaceNames: surfaces.map(({ name }) => name),
+    accents: colorThemes.flatMap(tonesOf).map(({ name, swatch }) => {
+      const { fill, onFill, text } = toneOf(swatch);
+
+      return {
+        name,
+        fill: labelledPairOf({ text: onFill.rest, background: fill.rest, threshold: TEXT_RATIO, note: 'unter AA' }),
+        places: surfaces.map((surface) => ({
+          surface: surface.name,
+          background: cssColorOf(surface.background),
+          border: surface.border === undefined ? null : cssColorOf(surface.border),
+          muted: cssColorOf(surface.colorMuted),
+          fill: labelledPairOf({
+            text: fill.rest,
+            background: surface.background,
+            threshold: MARK_RATIO,
+            note: 'hebt sich kaum ab',
+          }),
+          tone: labelledPairOf({
+            text: text.rest,
+            background: surface.background,
+            threshold: TEXT_RATIO,
+            note: 'hier nicht nutzbar',
+          }),
+        })),
+      };
+    }),
+  };
+};
 
 const STATE_LABELS = { rest: 'Ruhe', hover: 'Hover', focus: 'Fokus', active: 'gedrückt' } as const;
 

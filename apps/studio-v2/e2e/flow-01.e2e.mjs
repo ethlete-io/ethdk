@@ -518,6 +518,21 @@ export default class ClippedComponent {}
       `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
+    await cellD
+      .locator('et-foundation-board [data-board-surface]')
+      .first()
+      .waitFor({ timeout: 15000 })
+      .catch(() => undefined);
+    const cellBoard = await cellD.evaluate((cell) => ({
+      drawingBottom: cell.querySelector('[data-direction-root]').getBoundingClientRect().bottom,
+      boardTop: cell.querySelector('et-foundation-board')?.getBoundingClientRect().top ?? null,
+      surfaces: cell.querySelectorAll('et-foundation-board [data-board-surface]').length,
+      accents: cell.querySelectorAll('et-foundation-board [data-board-accent]').length,
+    }));
+    expect(
+      cellBoard.surfaces > 0 && cellBoard.accents > 0 && cellBoard.boardTop >= cellBoard.drawingBottom,
+      `${product}: a colours direction cell shows Studio's board below its drawing before the merge ${JSON.stringify(cellBoard)}`,
+    );
     await page.mouse.move(0, 0);
     const cutMarks = await cellE.evaluate((cell) => {
       const notice = cell.querySelector('[data-direction-clipped]');
@@ -1103,11 +1118,20 @@ const checkThemeColour = async (page) => {
   const paletteBoard = {
     ratios: await board.locator('[data-board-ratio]').count(),
     grid: await page.locator('[data-part-grid]').count(),
+    below: await page.evaluate(() => {
+      const board = document.querySelector('et-foundation-board');
+      const grid = document.querySelector('[data-part-grid]');
+
+      return !!board && !!grid && board.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom;
+    }),
     spacing: (await spacingBoard()).slice(0, 2),
   };
   expect(
-    paletteBoard.ratios > 0 && paletteBoard.grid === 0 && paletteBoard.spacing.join() === '×1,6px',
-    `a merged foundation shows a board computed from its tokens, not its drawing: ${JSON.stringify(paletteBoard)}`,
+    paletteBoard.ratios > 0 &&
+      paletteBoard.grid === 1 &&
+      paletteBoard.below &&
+      paletteBoard.spacing.join() === '×1,6px',
+    `a merged foundation shows its drawing and below it a board computed from its tokens: ${JSON.stringify(paletteBoard)}`,
   );
   await examples.first().locator('[data-spacing-measure]').getByText('24px · ×4').first().waitFor();
   const spacingExample = await examples.first().evaluate((card) => ({

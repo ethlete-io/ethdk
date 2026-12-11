@@ -743,9 +743,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 (save)="element.cases && writeCaseNote(element.cases, $event)"
               />
             }
-            @if (foundationBoardPart(); as board) {
-              <et-foundation-board [part]="board" />
-            }
             @if (iconBoardPart(); as board) {
               <et-icon-board [part]="board" />
             }
@@ -759,6 +756,9 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 data-part-grid
                 partView
               />
+            }
+            @if (foundationBoardPart(); as board) {
+              <et-foundation-board [part]="board" />
             }
             @if (foundationExamplePart(); as foundation) {
               <et-foundation-example [part]="foundation" />
@@ -1235,7 +1235,6 @@ export class AppComponent {
       (!part.inherited || part.sdk) &&
       !isPage(part) &&
       !isElement(part) &&
-      !hasFoundationBoard(part) &&
       this.casesKnown() &&
       !this.matrix()
       ? partDirectionOf(part)
