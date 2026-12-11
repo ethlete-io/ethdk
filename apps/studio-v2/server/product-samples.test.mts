@@ -129,7 +129,7 @@ test('a list input is one case holding every record as an array', () => {
   const sample = { input: 'films', shape: 'Film', records: 'films', entry: '', version: 1, cases: null, list: true };
   const module = { default: { a: { title: 'A' }, b: { title: 'B' } } };
 
-  assert.deepEqual(sampleCasesOf(sample, module), [[{ title: 'A' }, { title: 'B' }]]);
-  assert.deepEqual(sampleCasesOf({ ...sample, list: false }, module), [{ title: 'A' }, { title: 'B' }]);
-  assert.deepEqual(sampleCasesOf({ ...sample, cases: ['b'] }, module), [[{ title: 'B' }]]);
+  assert.deepEqual(sampleCasesOf(sample, module, new WeakMap()), [[{ title: 'A' }, { title: 'B' }]]);
+  assert.deepEqual(sampleCasesOf({ ...sample, list: false }, module, new WeakMap()), [{ title: 'A' }, { title: 'B' }]);
+  assert.deepEqual(sampleCasesOf({ ...sample, cases: ['b'] }, module, new WeakMap()), [[{ title: 'B' }]]);
 });

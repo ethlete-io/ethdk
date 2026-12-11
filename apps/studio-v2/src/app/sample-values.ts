@@ -1,5 +1,5 @@
-import { sampleLabelOf } from './axis-rows.mjs';
-import { sampleCasesOf } from './sample-cases.mts';
+import { SAMPLE_LABELS, sampleLabelOf } from './axis-rows.mjs';
+import { sampleCasesOf } from './sample-cases.mjs';
 
 /**
  * One part input Studio feeds from the product's sample data. `entry` is the records file, `cases` the record names
@@ -35,7 +35,7 @@ export const loadSampleSwitches = (entry: string): Promise<SampleSwitches> =>
       return Promise.all(
         inputs.map((sample) =>
           (import(/* @vite-ignore */ `/@fs${sample.entry}?t=${sample.version}`) as Promise<{ default?: unknown }>).then(
-            (module) => [sample.input, sampleCasesOf(sample, module)] as const,
+            (module) => [sample.input, sampleCasesOf(sample, module, SAMPLE_LABELS)] as const,
           ),
         ),
       );

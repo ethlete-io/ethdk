@@ -200,10 +200,12 @@ export const recordsCodeOf = (code, shape, name, values, imports) => {
  */
 export const shapesCodeOf = (code, shape, keys) => {
   const source = ts.createSourceFile(SAMPLE_SHAPES, code, ts.ScriptTarget.Latest, true);
-  const declaration = source.statements.find(
-    (statement) =>
-      (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) && statement.name.text === shape,
-  );
+  const declaration = source.statements
+    .filter(
+      /** @returns {statement is ts.TypeAliasDeclaration | ts.InterfaceDeclaration} */
+      (statement) => ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement),
+    )
+    .find((statement) => statement.name.text === shape);
   if (!declaration) {
     const fields = keys.map((key) => `${keyOf(key)}: string`).join('; ');
 

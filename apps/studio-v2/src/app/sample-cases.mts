@@ -1,7 +1,6 @@
-import { SAMPLE_LABELS } from './axis-rows.mts';
 import type { SampleInput } from './sample-values.ts';
 
-export const sampleCasesOf = (sample: SampleInput, module: { default?: unknown }) => {
+export const sampleCasesOf = (sample: SampleInput, module: { default?: unknown }, labels: WeakMap<object, string>) => {
   const all = (module.default ?? {}) as Record<string, unknown>;
   const names = sample.cases ?? Object.keys(all);
   const missing = names.filter((name) => !(name in all));
@@ -11,13 +10,13 @@ export const sampleCasesOf = (sample: SampleInput, module: { default?: unknown }
 
   const records = names.map((name) => {
     const value = all[name];
-    if (typeof value === 'object' && value !== null) SAMPLE_LABELS.set(value, name);
+    if (typeof value === 'object' && value !== null) labels.set(value, name);
 
     return value;
   });
   if (!sample.list) return records;
 
-  SAMPLE_LABELS.set(records, `alle ${sample.records}`);
+  labels.set(records, `alle ${sample.records}`);
 
   return [records];
 };
