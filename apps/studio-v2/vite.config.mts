@@ -15,6 +15,7 @@ import { ownComponentIds } from './server/own-component-ids.mts';
 import { stateTargets } from './server/click-targets.mts';
 import { productAssetsRoute } from './server/product-assets-route.mts';
 import { productFonts } from './server/product-fonts.mts';
+import { productSamples } from './server/product-samples.mts';
 import { projectAssets } from './server/project-assets.mts';
 import { sdkCheckoutsRoute } from './server/sdk-checkouts-route.mts';
 import { productCreateRoute } from './server/product-create-route.mts';
@@ -138,6 +139,7 @@ export default defineConfig({
   plugins: [
     projectSdk(),
     projectAssets(),
+    productSamples(projectRoot),
     productFonts(projectRoot),
     sketchPartHosts(projectRoot, sdkRoot),
     withoutDesignReloads(angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot }), projectRoot, sdkRoot),

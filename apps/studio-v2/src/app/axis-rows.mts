@@ -37,8 +37,16 @@ export type AxisCell = {
 
 export type AxisGrid = { rows: AxisGridRow[]; columns: AxisGridColumn[]; cells: AxisCell[]; problem: string | null };
 
+export const SAMPLE_LABELS = new WeakMap<object, string>();
+
+export const sampleLabelOf = (value: unknown) =>
+  typeof value === 'object' && value !== null ? SAMPLE_LABELS.get(value) : undefined;
+
 const valueLabelOf = (value: unknown) => {
   if (value === undefined) return 'unbekannt';
+
+  const sample = sampleLabelOf(value);
+  if (sample !== undefined) return sample;
 
   const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
 

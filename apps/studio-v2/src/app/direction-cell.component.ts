@@ -47,6 +47,7 @@ import {
   SwitchValues,
 } from './direction-switches';
 import { STATE_INPUT } from './axis-rows.mjs';
+import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
   directionThemeStyles,
@@ -194,10 +195,10 @@ const FOUNDATION_EXAMPLE_VARS = [
               role="group"
             >
               <span class="min-w-16 text-ui-xs text-et-surface-text-muted">{{ toggle.key }}</span>
-              @for (value of toggle.values; track $index) {
+              @for (option of toggle.options; track $index) {
                 <button
-                  [pressed]="switchValues()[toggle.key] === value"
-                  (click)="flip(toggle.key, value)"
+                  [pressed]="switchValues()[toggle.key] === option.value"
+                  (click)="flip(toggle.key, option.value)"
                   et-button
                   type="button"
                   size="sm"
@@ -205,7 +206,7 @@ const FOUNDATION_EXAMPLE_VARS = [
                   color="surface"
                   pressedColor="brand"
                 >
-                  {{ value }}
+                  {{ option.label }}
                 </button>
               }
             </div>
@@ -677,7 +678,10 @@ export class DirectionCellComponent {
   protected switchEntries = computed(() =>
     Object.entries(this.fixedValues() || this.sharedValues() ? {} : (this.switches() ?? {})).map(([key, values]) => ({
       key,
-      values: Array.isArray(values) ? values : [],
+      options: (Array.isArray(values) ? values : []).map((value: unknown) => ({
+        value,
+        label: switchValueLabelOf(value),
+      })),
     })),
   );
 
@@ -1025,7 +1029,12 @@ export class DirectionCellComponent {
     if (loaded?.switchTypes && this.host()?.parent)
       return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
     if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
-    if (loaded && fixed) return { ...inputsOnly(loaded.type, fixedValues), ...this.stateOf(loaded, fixedValues) };
+    if (loaded && fixed)
+      return {
+        ...sampleStartOf(loaded.samples),
+        ...inputsOnly(loaded.type, fixedValues),
+        ...this.stateOf(loaded, fixedValues),
+      };
 
     return loaded?.switches ? startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded)) : {};
   }

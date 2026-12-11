@@ -13,6 +13,7 @@ import {
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf, iconsOf } from './own-part';
+import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
 import { NEUTRAL_INK_THEME } from '../themes';
@@ -112,6 +113,9 @@ const withIconOverrides = (icons: IconOverrides, parent: Injector) => {
     : parent;
 };
 
+const withSamples = (switches: DirectionSwitches | null, samples: SampleSwitches) =>
+  Object.keys(samples).length ? { ...switches, ...samples } : switches;
+
 export const loadDirection = (
   params: {
     entry: string;
@@ -134,7 +138,8 @@ export const loadDirection = (
       DirectionModule<Type<unknown>>
     >,
     importThemeParts(params.productThemes),
-  ]).then(([module, themeParts]) => {
+    loadSampleSwitches(params.entry),
+  ]).then(([module, themeParts, samples]) => {
     const own = (host && module.ɵhostedChild) || module;
     const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
     const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
@@ -148,7 +153,8 @@ export const loadDirection = (
       type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
       themes,
       themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
-      switches: withStateSwitch(own.switches ?? null, stateTarget),
+      switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
+      samples,
       stateTarget,
       stateOwners: stateTarget ? componentTypesOf(own) : [],
       switchTypes: switchTypes as Type<unknown>[] | null,

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { sketchPartPathsOf } from './merged-parts.mts';
 import { assetFileOf } from './project-assets.mts';
+import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 import { designRootOf, SDK_MERGED_DIR, SDK_PRODUCT, sdkRootOf } from './sketch-actions.mts';
 
 const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -57,6 +58,7 @@ const pathsOf = (productDir: string | null) => ({
     ? {
         ...sketchPartPathsOf(productDir),
         '@design/*': [join(productDir, '*', 'direction.component.ts')],
+        '@samples': [join(productDir, SAMPLE_DATA_DIR, SAMPLE_SHAPES)],
       }
     : {}),
   ...sdkMergedPaths(),
