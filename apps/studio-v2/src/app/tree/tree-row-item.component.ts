@@ -1,5 +1,5 @@
 import { TOOLTIP_IMPORTS } from '@ethlete/components';
-import { Component, computed, input, output, ViewEncapsulation } from '@angular/core';
+import { Component, computed, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
 export type TreeRowStatus = 'in-progress' | 'ready' | 'checking';
@@ -73,7 +73,12 @@ const SELECTED_CLASS =
         </svg>
       }
     </span>
-    <span class="min-w-0 flex-1 wrap-break-word">
+    <span
+      [etTooltip]="row.hint ?? row.label"
+      [anchor]="host.nativeElement"
+      class="min-w-0 flex-1 wrap-break-word"
+      placement="right"
+    >
       @for (piece of labelPieces(); track $index) {
         <span class="inline-block max-w-full">{{ piece }}</span
         ><wbr />
@@ -188,6 +193,7 @@ const SELECTED_CLASS =
   },
 })
 export class TreeRowItemComponent {
+  protected host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected warningTheme = injectSemanticColorTheme('warning');
 
   public item = input.required<TreeRow>();
