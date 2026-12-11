@@ -1,0 +1,68 @@
+import { Component } from '@angular/core';
+import { ButtonComponent, IconDirective } from '@ethlete/components';
+import { ProvideSurfaceDirective } from '@ethlete/core';
+import { provideAppIcons } from '@design/foundations/icons';
+
+@Component({
+  selector: 'et-app-a-consent-card',
+  template: `
+    <section class="wrap">
+      <div class="embed" etProvideSurface="card">
+        <span class="embed-pin" aria-hidden="true"><i etIcon="et-location"></i></span>
+        <h3>Load the embedded content?</h3>
+        <p>The content comes from a third party. It loads only after you agree.</p>
+        <button class="pill" et-button variant="outline" size="md" type="button">Load content</button>
+      </div>
+    </section>
+  `,
+  imports: [ButtonComponent, IconDirective, ProvideSurfaceDirective],
+  providers: [provideAppIcons()],
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      color: var(--et-surface-color-solid);
+      font-family: var(--et-font-family);
+    }
+    .wrap {
+      max-width: 1200px;
+      margin-inline: auto;
+      padding-inline: calc(var(--et-spacing) * 10);
+    }
+    .embed {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: calc(var(--et-spacing) * 3);
+      padding: calc(var(--et-spacing) * 16) calc(var(--et-spacing) * 8);
+      border: 1px dashed var(--et-surface-border-solid);
+      border-radius: var(--et-radius-xl);
+      background: var(--et-surface-background-solid);
+    }
+    .embed-pin {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border-radius: var(--et-radius-full);
+    }
+    .pill {
+      --et-button-border-radius: var(--et-radius-full);
+    }
+  `,
+})
+export class ConsentCard {}
+
+@Component({
+  selector: 'et-app-a-consent-card-board',
+  template: `<et-app-a-consent-card />`,
+  imports: [ConsentCard],
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      padding-block: calc(var(--et-spacing) * 12);
+    }
+  `,
+})
+export default class DirectionComponent {}

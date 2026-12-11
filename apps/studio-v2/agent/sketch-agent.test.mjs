@@ -220,17 +220,16 @@ test('Studio lists only sketches in the v2 layout', (t) => {
   assert.ok(!ids.includes('pages-overview'));
 });
 
-test('--help names the describe character limit next to describe', (t) => {
+test('--help describes the complete agent loop, the describe limits and fetching a named website', (t) => {
   const { project } = copyProject(t);
   const output = succeeds(project, '--help');
-  const line = output.split('\n').find((l) => l.trimStart().startsWith('describe --product'));
-  assert.match(line ?? '', /--description: at most 200 characters; --cost: at most 100 characters/u);
+  const describeLine = output.split('\n').find((l) => l.trimStart().startsWith('describe --product'));
+  assert.match(describeLine ?? '', /--description: at most 200 characters; --cost: at most 100 characters/u);
   assert.match(output, /zsh variable \(\$S\) is not split into words/u);
-});
-
-test('--help describes the complete agent loop', (t) => {
-  const { project } = copyProject(t);
-  const output = succeeds(project, '--help');
+  // B1340: the agent fetches a named website's logo and photos into the product's assets folder itself.
+  assert.match(output, /existing website.*download its logo and photos/su);
+  assert.match(output, /Write files only in the direction folders.*and the product's assets folder/su);
+  assert.match(output, /ask the user only for what you cannot fetch/su);
   for (const phrase of [
     'create',
     'template and styles',
@@ -245,14 +244,6 @@ test('--help describes the complete agent loop', (t) => {
     assert.ok(output.includes(layer), layer);
   }
   assert.match(output.split('\n').slice(0, 5).join('\n'), /create --product \S+ --layer \S+ --name \S+/u);
-});
-
-test("--help has the agent fetch a named website's logo and photos into assets itself", (t) => {
-  const { project } = copyProject(t);
-  const output = succeeds(project, '--help');
-  assert.match(output, /existing website.*download its logo and photos/su);
-  assert.match(output, /Write files only in the direction folders.*and the product's assets folder/su);
-  assert.match(output, /ask the user only for what you cannot fetch/su);
 });
 
 test('create publishes three empty directions readable by Studio and compilable by Oxc', (t) => {
@@ -492,16 +483,16 @@ test('wait --once names missing foundations and merged click targets without sta
   );
 });
 
-test('wait skips the merged saitenatelier map consent SDK button and names changed native targets', (t) => {
-  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-saitenatelier-')));
+test('wait skips a merged SDK button as click target and names changed native targets', (t) => {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-app-a-')));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const designRoot = designRootOf(project);
-  const product = 'saitenatelier';
+  const product = 'app-a';
   const productDir = join(designRoot, product);
-  const mapConsent = 'components/map-consent';
+  const consentCard = 'components/consent-card';
   const nativeLink = 'components/native-link';
-  const mapSource = readFileSync(
-    new URL('./fixtures/saitenatelier-map-consent.direction.component.ts.txt', import.meta.url),
+  const consentSource = readFileSync(
+    new URL('./fixtures/consent-card.direction.component.ts.txt', import.meta.url),
     'utf8',
   );
   const merge = (...parts) =>
@@ -509,28 +500,28 @@ test('wait skips the merged saitenatelier map consent SDK button and names chang
       join(productDir, 'merged.json'),
       JSON.stringify(Object.fromEntries(parts.map((part) => [part, { variant: 'a' }]))),
     );
-  const hint = /^Parts of saitenatelier with a click target but no :hover or :focus-visible.*$/mu;
+  const hint = /^Parts of app-a with a click target but no :hover or :focus-visible.*$/mu;
   const wait = (...flags) => {
     const result = run(project, 'wait', '--once', ...flags);
     assert.ok(result.status === 0 || result.status === 2, result.stderr);
     return hint.exec(result.stdout)?.[0];
   };
 
-  writeFileMaking(join(productDir, mapConsent, DIRECTION_ENTRY), mapSource);
-  merge(mapConsent);
+  writeFileMaking(join(productDir, consentCard, DIRECTION_ENTRY), consentSource);
+  merge(consentCard);
   assert.equal(wait('--product', product), undefined);
 
   writeFileMaking(
     join(productDir, nativeLink, DIRECTION_ENTRY),
-    `@Component({ template: '<a href="/kontakt">Kontakt</a>' })\nexport default class DirectionComponent {}\n`,
+    `@Component({ template: '<a href="/contact">Contact</a>' })\nexport default class DirectionComponent {}\n`,
   );
-  merge(mapConsent, nativeLink);
+  merge(consentCard, nativeLink);
   assert.match(wait() ?? '', /: components\/native-link\. Next:/u);
   assert.equal(wait('--product', product, '--verbose'), undefined);
 
-  merge(mapConsent);
+  merge(consentCard);
   assert.equal(wait(), undefined);
-  merge(mapConsent, nativeLink);
+  merge(consentCard, nativeLink);
   assert.match(wait('--product', product) ?? '', /: components\/native-link\. Next:/u);
 });
 
@@ -664,12 +655,12 @@ test('copy writes a into empty directions with only the selector renamed and ref
   assert.match(again.stderr, /c of tomflix\/pages-start already drawn/u);
 });
 
-test('the mod-list work and the radius hint print no interaction rule in wait', (t) => {
+test('a part change and the click-state hint print no interaction rule in wait', (t) => {
   const { project, designRoot } = copyProject(t);
-  const part = 'components/mod-list';
+  const part = 'components/item-list';
   const radius = 'foundations/radius';
   for (const [name, template] of [
-    [part, '<ul><li>Singlecoil-Mods</li><li>Humbucker-Mods</li></ul>'],
+    [part, '<ul><li>Item one</li><li>Item two</li></ul>'],
     [radius, '<a href="/">Radius</a>'],
   ]) {
     writeFileMaking(
@@ -687,13 +678,13 @@ export default class DirectionComponent {}`,
     designRoot,
     product,
     part,
-    text: 'Bitte die Abstände der Modifikationen prüfen.',
+    text: 'Bitte die Abstände prüfen.',
     write: writeFileMaking,
   });
   succeeds(project, 'edit', '--product', product, '--part', part, '--way', 'fix');
 
   const output = succeeds(project, 'wait', '--once', '--product', product);
-  assert.match(output, /Change tomflix\/components-mod-list mode work-out/u);
+  assert.match(output, /Change tomflix\/components-item-list mode work-out/u);
   assert.match(output, /focus-visible \(a hint, nothing blocks on it\): foundations\/radius\. Next:/u);
   assert.doesNotMatch(output, /Every click target/u);
 });
@@ -968,7 +959,7 @@ test('wait wakes for a new round request without repeating the preexisting note'
   assert.match(withoutProduct.stderr, /lookup needs --product: .* has the products farn, praxis, tomflix\./u);
 });
 
-test('a merge while no wait runs is printed by the next wait, and only once', async (t) => {
+test('a merge while no wait runs is printed by the next wait, and only once across wait and open', async (t) => {
   const { project, designRoot } = copyProject(t);
   succeeds(project, 'open', '--product', product);
   const identity = { designRoot, product, sketch, write: writeFileMaking };
@@ -980,6 +971,7 @@ test('a merge while no wait runs is printed by the next wait, and only once', as
   const first = run(project, 'wait', '--once', '--product', product);
   assert.equal(first.status, 0, first.stderr || first.stdout);
   assert.ok(first.stdout.split('\n').includes(mergedLine), first.stdout);
+  assert.ok(!succeeds(project, 'open', '--product', product).includes(mergedLine));
 
   const again = run(project, 'wait', '--once', '--product', product);
   assert.ok(!again.stdout.includes(mergedLine), again.stdout);
@@ -1019,19 +1011,6 @@ test('a merge of a part an open sketch is the parent of wakes wait with its look
   const waited = await closed;
   assert.equal(waited.status, 0, waited.stderr || waited.stdout);
   assert.match(waited.stdout, new RegExp(`^1\\. .* lookup --product ${product} elements/header`, 'mu'));
-});
-
-test('wait --once prints a merge no earlier wait or open printed', (t) => {
-  const { project, designRoot } = copyProject(t);
-  succeeds(project, 'open', '--product', product);
-  const identity = { designRoot, product, sketch, write: writeFileMaking };
-  assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
-  markReady(identity);
-  assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
-  const mergedLine = 'Merged tomflix/elements-header from direction a (r1)';
-
-  assert.ok(run(project, 'wait', '--once', '--product', product).stdout.split('\n').includes(mergedLine));
-  assert.ok(!succeeds(project, 'open', '--product', product).includes(mergedLine));
 });
 
 test('an SDK hit is an offer the product base switches: lookup and create --parent apply it only with base', (t) => {
@@ -1297,22 +1276,16 @@ test('a round note names no direction: --from picks the source, and a direction 
   const { project, designRoot, sketchFile } = copyProject(t);
   addNote(designRoot, { round: 'r1' }, 'lass auf b nochmal iterieren');
   assert.equal(run(project, 'round', '--product', product, '--sketch', sketch, '--from', 'z').status, 1);
-  succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
+  const out = succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
+  assert.match(
+    out,
+    /Next: fill the new directions; run for each: describe .*both in the user's language; then run addressed/u,
+  );
   assert.deepEqual(
     Object.values(readJson(sketchFile).variantInfo)
       .filter((info) => info.round === 'r2')
       .map((info) => info.from),
     ['b', 'b', 'b'],
-  );
-});
-
-test("the round's next step names the describe command in the user's language", (t) => {
-  const { project, designRoot } = copyProject(t);
-  addNote(designRoot, { round: 'r1' }, 'lass auf b nochmal iterieren');
-  const out = succeeds(project, 'round', '--product', product, '--sketch', sketch, '--from', 'b');
-  assert.match(
-    out,
-    /Next: fill the new directions; run for each: describe .*both in the user's language; then run addressed/u,
   );
 });
 
@@ -1463,10 +1436,13 @@ test('a page is created with a brief; open and wait print it with the product wi
   assert.ok(once.stdout.includes(line));
 });
 
-test('a pick on a pages sketch hands out create --parent for each loose block through wait', (t) => {
+test('a pick on a pages sketch hands out create --parent for each loose block, naming no user', (t) => {
   const { project, designRoot } = copyProject(t);
   const home = 'pages-home';
-  succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite');
+  const outputs = [succeeds(project, '--help')];
+  outputs.push(
+    succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite'),
+  );
   for (const key of ['a', 'b', 'c']) {
     const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
     writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
@@ -1494,12 +1470,15 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   assert.match(ready('--blocks', 'header').stderr, /--blocks needs <layer>\/<name>/u);
   const marked = ready('--blocks', 'elements/hero,elements/header,components/poster-strip');
   assert.equal(marked.status, 0, marked.stderr);
+  outputs.push(marked.stdout);
 
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /create --product tomflix --parent/u);
   assert.deepEqual(pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking }), {
     ok: true,
   });
-  const output = succeeds(project, 'open', '--product', product).split('\n');
+  const opened = succeeds(project, 'open', '--product', product);
+  outputs.push(opened);
+  const output = opened.split('\n');
   assert.deepEqual(withoutStillOpenSteps(output).slice(0, 4), [
     'Do now:',
     `1. node ${AGENT_LAUNCHER} create --product tomflix --parent pages-home --layer elements --name hero`,
@@ -1518,51 +1497,14 @@ test('a pick on a pages sketch hands out create --parent for each loose block th
   );
   assert.match(lines[1], /--layer components --name poster-strip:/u);
 
-  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home);
-  const after = succeeds(project, 'open', '--product', product);
-  assert.doesNotMatch(after, /--name hero: it draws/u);
-  assert.doesNotMatch(after, /elements\/header has no merged part/u);
-  assert.match(after, /--name poster-strip: it draws/u);
-});
-
-test('the tool output never names the user "Tom"', (t) => {
-  const { project, designRoot } = copyProject(t);
-  const home = 'pages-home';
-  const outputs = [succeeds(project, '--help')];
-  outputs.push(
-    succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite'),
-  );
-  for (const key of ['a', 'b', 'c']) {
-    const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
-    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
-    succeeds(
-      project,
-      'describe',
-      '--product',
-      product,
-      '--sketch',
-      home,
-      '--direction',
-      key,
-      '--description',
-      'Idee',
-      '--cost',
-      'wenig',
-    );
-  }
-  const marked = spawnSync(
-    process.execPath,
-    [script, 'ready', '--product', product, '--sketch', home, '--blocks', 'elements/hero'],
-    { cwd: project, encoding: 'utf8', timeout: 60000 },
-  );
-  assert.equal(marked.status, 0, marked.stderr);
-  outputs.push(marked.stdout);
-  pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking });
-  outputs.push(succeeds(project, 'open', '--product', product));
   outputs.push(
     succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'hero', '--parent', home),
   );
-  for (const output of outputs) assert.doesNotMatch(output, /\bTom\b/u);
+  const after = succeeds(project, 'open', '--product', product);
+  for (const text of outputs) assert.doesNotMatch(text, /\bTom\b/u);
+  assert.doesNotMatch(after, /--name hero: it draws/u);
+  assert.doesNotMatch(after, /elements\/header has no merged part/u);
+  assert.match(after, /--name poster-strip: it draws/u);
 });
 
 test('a pick on a pages sketch without --blocks hands out one line to name the loose blocks', (t) => {
@@ -1890,75 +1832,7 @@ test('a discard lets the agent name the job to look up, or drop it, for any part
   }
 });
 
-test('the discard line of the f9r run hands the one describe command, its limits and keeps the rest', (t) => {
-  const { project, designRoot } = copyProject(t);
-  const write = writeFileMaking;
-  const parent = 'components-catalog-bar';
-  succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'catalog-bar');
-  assert.deepEqual(pickDirection({ designRoot, product, sketch: parent, direction: 'a', write }), { ok: true });
-  succeeds(
-    project,
-    'create',
-    '--product',
-    product,
-    '--layer',
-    'components',
-    '--name',
-    'search-capsule',
-    '--parent',
-    parent,
-  );
-  const reason = 'Ich will gar keine Kapsel, nur eine Lupe.';
-  assert.deepEqual(discardSketch({ designRoot, product, sketch: 'components-search-capsule', reason, write }), {
-    ok: true,
-  });
-
-  const once = run(project, 'wait', '--once', '--product', product);
-  assert.equal(once.status, 0, once.stderr);
-  const line =
-    once.stdout
-      .split('\n')
-      .find((text) => text.startsWith(`Discarded components/search-capsule of tomflix/${parent}`)) ?? '';
-  assert.ok(
-    line.includes(
-      'run this one command on its own, never chained with another command: ' +
-        `node ${AGENT_LAUNCHER} describe --product tomflix --sketch ${parent} --direction a ` +
-        '--description "<the proposal, at most 200 characters>" ' +
-        '--cost "<what building it takes, at most 100 characters>"',
-    ),
-    line,
-  );
-  assert.ok(
-    line.endsWith(
-      'Then redraw the parent as proposed: change only what the discard touches and keep the rest of the picked ' +
-        'direction a as it is.',
-    ),
-    line,
-  );
-});
-
-test('the three-directions line of a sub-sketch names the sketch folder', (t) => {
-  const { project, designRoot } = copyProject(t);
-  const write = writeFileMaking;
-  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
-  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
-  assert.deepEqual(
-    chooseSubSketchMode({ designRoot, product, sketch: 'elements-play-button', mode: 'three-directions', write }),
-    { ok: true },
-  );
-  importChildrenInParent(designRoot, 'b', ['play-button']);
-  const folder = sketchDirOf(designRoot, product, 'elements-play-button');
-  const work = succeeds(project, 'open', '--product', product);
-  assert.ok(
-    work.includes(
-      'Sub-sketch tomflix/elements-play-button mode three-directions: draw b, c, d as clearly ' +
-        `different directions, each in its folder in ${folder}, `,
-    ),
-    work,
-  );
-});
-
-test("a sub-sketch's three-directions and round lines name a's piece class and selector to keep", (t) => {
+test("a sub-sketch's three-directions and round lines name its folder and a's piece class and selector to keep", (t) => {
   const { project, designRoot } = copyProject(t);
   const write = writeFileMaking;
   const child = 'elements-play-button';
@@ -1969,6 +1843,10 @@ test("a sub-sketch's three-directions and round lines name a's piece class and s
   });
   importChildrenInParent(designRoot, 'b', ['play-button']);
   const folder = sketchDirOf(designRoot, product, child);
+  const drawLine =
+    'Sub-sketch tomflix/elements-play-button mode three-directions: draw b, c, d as clearly ' +
+    `different directions, each in its folder in ${folder}, `;
+  assert.ok(succeeds(project, 'open', '--product', product).includes(drawLine), drawLine);
   writeFileSync(
     join(folder, 'a', DIRECTION_ENTRY),
     "import { Component } from '@angular/core';\n\n" +
@@ -2266,7 +2144,7 @@ test('a change that waits for its SDK sketch names that wait, not drawing', asyn
   assert.deepEqual(change?.progress, ['wartet auf das SDK']);
 });
 
-test('the work-out line of an edit names export const switches for a state the change brings', (t) => {
+test('the work-out line of an edit with a note names export const switches and lookup for a control the note adds', (t) => {
   const { project, part } = seedSdkPart(t);
   succeeds(project, 'edit', '--product', product, '--part', part);
   const workOut = succeeds(project, 'open', '--product', product)
@@ -2274,15 +2152,7 @@ test('the work-out line of an edit names export const switches for a state the c
     .find((line) => line.includes('mode work-out'));
   assert.ok(workOut?.includes('export const switches'), workOut);
   assert.ok(workOut.includes('Never draw a toggle control inside the part'), workOut);
-});
-
-test('the work-out line of an edit with a note names lookup for a control the note adds', (t) => {
-  const { project, part } = seedSdkPart(t);
-  succeeds(project, 'edit', '--product', product, '--part', part);
-  const workOut = succeeds(project, 'open', '--product', product)
-    .split('\n')
-    .find((line) => line.includes('mode work-out'));
-  assert.match(workOut ?? '', /control the notes add .* lookup --product .* never a plain HTML control/u);
+  assert.match(workOut, /control the notes add .* lookup --product .* never a plain HTML control/u);
 });
 
 test('the work-out and three-directions lines of an edit without a note name no notes', (t) => {

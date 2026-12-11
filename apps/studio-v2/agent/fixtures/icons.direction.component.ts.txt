@@ -1,0 +1,71 @@
+import { Component } from '@angular/core';
+import { ARROW_RIGHT_ICON, CLOCK_ICON, IconDirective, LOCATION_ICON, provideIcons } from '@ethlete/components';
+
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+export const PHONE_ICON = {
+  name: 'app-phone',
+  data: svg('<path d="M4 2h4l2 5-3 2a11 11 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2"/>'),
+};
+export const MAIL_ICON = {
+  name: 'app-mail',
+  data: svg('<path d="m22 7-10 6L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>'),
+};
+export const MENU_ICON = {
+  name: 'app-menu',
+  data: svg('<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>'),
+};
+export const SEARCH_ICON = {
+  name: 'app-search',
+  data: svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/>'),
+};
+export const PLAY_ICON = {
+  name: 'app-play',
+  data: svg('<path d="M6 4v16l14-8z"/>'),
+};
+
+export const APP_ICONS = [
+  PHONE_ICON,
+  MAIL_ICON,
+  MENU_ICON,
+  CLOCK_ICON,
+  LOCATION_ICON,
+  ARROW_RIGHT_ICON,
+  SEARCH_ICON,
+  PLAY_ICON,
+];
+
+export const provideAppIcons = () => provideIcons(...APP_ICONS);
+
+@Component({
+  selector: 'et-app-a-icons-board',
+  template: `
+    @for (icon of icons; track icon.name) {
+      <figure>
+        <i [etIcon]="icon.name"></i>
+        <figcaption>{{ icon.name }}</figcaption>
+      </figure>
+    }
+  `,
+  imports: [IconDirective],
+  providers: [provideAppIcons()],
+  styles: `
+    :host {
+      display: flex;
+      flex-wrap: wrap;
+      gap: calc(var(--et-spacing) * 6);
+      padding: calc(var(--et-spacing) * 12);
+    }
+    figure {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: calc(var(--et-spacing) * 3);
+      margin: 0;
+    }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly icons = APP_ICONS;
+}

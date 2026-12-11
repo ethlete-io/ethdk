@@ -9,7 +9,7 @@ import { lookupOutputOf, lookupPart } from './part-lookup.mjs';
 const mergedPart = (t, part) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
   t.after(() => rmSync(designRoot, { recursive: true, force: true }));
-  const product = 'saitenatelier';
+  const product = 'app-a';
   const productRoot = join(designRoot, product);
   const partRoot = join(productRoot, part);
   mkdirSync(partRoot, { recursive: true });
@@ -20,16 +20,15 @@ const mergedPart = (t, part) => {
   };
 };
 
-test('lookup lists the exports of the merged saitenatelier icons foundation', (t) => {
+test('lookup lists the exports of a merged icons foundation', (t) => {
   const { direction, lookup } = mergedPart(t, 'foundations/icons');
-  copyFileSync(new URL('./fixtures/saitenatelier-icons.direction.component.ts.txt', import.meta.url), direction);
+  copyFileSync(new URL('./fixtures/icons.direction.component.ts.txt', import.meta.url), direction);
 
   const output = lookup();
-  assert.ok(output.includes("import { provideSiteIcons, SITE_ICONS } from '@design/foundations/icons'"), output);
+  assert.ok(output.includes("import { provideAppIcons, APP_ICONS } from '@design/foundations/icons'"), output);
   assert.ok(
     output.includes(
-      'import { PHONE_ICON, CHAT_ICON, MAIL_ICON, MENU_ICON, WRENCH_ICON, PACKAGE_ICON, SLIDERS_ICON, ' +
-        "SINGLECOIL_ICON, HUMBUCKER_ICON } from '@design/foundations/icons'",
+      "import { PHONE_ICON, MAIL_ICON, MENU_ICON, SEARCH_ICON, PLAY_ICON } from '@design/foundations/icons'",
     ),
     output,
   );
@@ -37,11 +36,11 @@ test('lookup lists the exports of the merged saitenatelier icons foundation', (t
 });
 
 test('lookup of a merged page without a piece gives no advice to create one', (t) => {
-  const { direction, lookup } = mergedPart(t, 'pages/leistungen');
+  const { direction, lookup } = mergedPart(t, 'pages/services');
   writeFileSync(direction, 'export default class DirectionComponent {}');
 
   const output = lookup();
-  assert.match(output, /^pages\/leistungen: merged pages\/leistungen \(from direction a, r1\)/u);
-  assert.match(output, /^pages\/leistungen widths:/mu);
+  assert.match(output, /^pages\/services: merged pages\/services \(from direction a, r1\)/u);
+  assert.match(output, /^pages\/services widths:/mu);
   assert.doesNotMatch(output, /no piece to import|give it inputs|Next: edit/u);
 });
