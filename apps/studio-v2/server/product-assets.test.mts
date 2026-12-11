@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import sharp from 'sharp';
 import { assetRequestOf, productAssetsHandler } from './product-assets-route.mts';
 import { assetTargetOf, productAssetsOf, unusedFontFamiliesOf } from './product-assets.mts';
 
@@ -221,6 +224,7 @@ test('a request names a valid product and, for an upload, a valid path', () => {
   assert.deepEqual(assetRequestOf('/?product=shop', designRootFor), {
     product: 'shop',
     designRoot: '/design',
+    dir: '/design/shop/assets',
     target: null,
   });
   assert.equal(assetRequestOf('/?product=shop&path=a.png', designRootFor)?.target, '/design/shop/assets/a.png');
@@ -281,3 +285,121 @@ test('the assets reply groups images that are sizes of one image by file name, w
       height: 300,
     });
   }));
+
+const putAsset = (designRoot: string, query: string, bytes: Buffer) =>
+  new Promise<{ status: number; body: Record<string, unknown> }>((done, fail) => {
+    const request = Object.assign(Readable.from([bytes]), {
+      method: 'PUT',
+      url: `/?product=shop&${query}`,
+      headers: { 'content-length': String(bytes.length) },
+    }) as unknown as IncomingMessage;
+    let status = 0;
+    const res = {
+      writeHead: (code: number) => ((status = code), res),
+      end: (text: string) => done({ status, body: JSON.parse(text) as Record<string, unknown> }),
+    } as unknown as ServerResponse;
+
+    productAssetsHandler(() => designRoot)(request, res, fail);
+  });
+
+const posterOf = (width: number, height: number, background = '#3b82f6') =>
+  sharp({ create: { width, height, channels: 3, background } })
+    .png()
+    .toBuffer();
+
+const filesWithTimesIn = (dir: string): Record<string, number> =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = join(entry.parentPath, entry.name);
+
+        return [relative(dir, file), statSync(file).mtimeMs];
+      }),
+  );
+
+for (const folder of ['assets', 'sample-data'] as const)
+  test(`a dropped image source in ${folder} is stored once with its generated sizes and a hash sidecar`, async () => {
+    const designRoot = mkdtempSync(join(tmpdir(), 'product-assets-'));
+    const query = `path=film-plakat.png${folder === 'sample-data' ? '&in=sample-data' : ''}`;
+    const dir = join(designRoot, 'shop', folder);
+    const generated = join(dir, '.generated');
+
+    try {
+      const source = await posterOf(1200, 1800);
+      const first = await putAsset(designRoot, query, source);
+
+      assert.equal(first.status, 200);
+      assert.deepEqual(readFileSync(join(dir, 'film-plakat.png')), source);
+      assert.deepEqual(readdirSync(generated).sort(), [
+        'film-plakat-1200.webp',
+        'film-plakat-200.webp',
+        'film-plakat-400.webp',
+        'film-plakat-800.webp',
+        'film-plakat.json',
+      ]);
+      for (const [width, height] of [
+        [200, 300],
+        [400, 600],
+        [800, 1200],
+        [1200, 1800],
+      ]) {
+        const meta = await sharp(join(generated, `film-plakat-${width}.webp`)).metadata();
+        assert.deepEqual([meta.format, meta.width, meta.height], ['webp', width, height]);
+      }
+      const sidecar = JSON.parse(readFileSync(join(generated, 'film-plakat.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(sidecar['source'], 'film-plakat.png');
+      assert.equal(sidecar['hash'], createHash('sha256').update(source).digest('hex'));
+      assert.deepEqual(sidecar['dimensions'], { width: 1200, height: 1800 });
+      assert.deepEqual(sidecar['widths'], [200, 400, 800, 1200, 1600]);
+      assert.deepEqual(first.body['group'], {
+        name: 'film-plakat',
+        derived: false,
+        paths: [
+          'film-plakat.png',
+          '.generated/film-plakat-200.webp',
+          '.generated/film-plakat-400.webp',
+          '.generated/film-plakat-800.webp',
+          '.generated/film-plakat-1200.webp',
+        ],
+      });
+
+      const listed =
+        folder === 'assets'
+          ? (first.body['assets'] as { path: string; sizes: { width: number }[] | null }[])
+          : (first.body['samples'] as { media: { path: string; sizes: { width: number }[] | null }[] }[]).flatMap(
+              ({ media }) => media,
+            );
+      assert.deepEqual(
+        listed.map(({ path, sizes }) => [path, sizes?.map(({ width }) => width)]),
+        [['film-plakat.png', [200, 400, 800, 1200]]],
+      );
+
+      const before = filesWithTimesIn(dir);
+      await new Promise((wait) => setTimeout(wait, 20));
+      const second = await putAsset(designRoot, query, source);
+      assert.equal(second.status, 200);
+      assert.deepEqual(filesWithTimesIn(dir), before);
+
+      await putAsset(designRoot, query, await posterOf(300, 450, '#ef4444'));
+      assert.deepEqual(readdirSync(generated).sort(), [
+        'film-plakat-200.webp',
+        'film-plakat-300.webp',
+        'film-plakat.json',
+      ]);
+    } finally {
+      rmSync(designRoot, { recursive: true, force: true });
+    }
+  });
+
+test('an upload never writes into a generated folder nor sample-data records', () => {
+  const designRootFor = () => '/design';
+
+  assert.equal(assetRequestOf('/?product=shop&path=.generated%2Fa.webp', designRootFor), null);
+  assert.equal(assetRequestOf('/?product=shop&path=films.ts&in=sample-data', designRootFor), null);
+  assert.equal(assetRequestOf('/?product=shop&path=parts.json&in=sample-data', designRootFor), null);
+  assert.equal(
+    assetRequestOf('/?product=shop&path=a.png&in=sample-data', designRootFor)?.target,
+    '/design/shop/sample-data/a.png',
+  );
+});

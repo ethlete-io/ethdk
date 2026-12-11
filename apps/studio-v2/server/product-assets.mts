@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { ICON_FOUNDATION } from './icon-foundation.mts';
 import { imageDimensionsOf } from './image-size.mts';
 import type { AssetDimensions } from './asset-groups.mts';
+import { type GeneratedAssetSize, generatedSizesOf, isGeneratedPath } from './asset-sources.mts';
 import { fontFaceOf } from './product-fonts.mts';
 import { type PartsSampleConfig, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
@@ -15,11 +16,20 @@ export type ProductAsset = {
   size: number;
   url: string;
   dimensions: AssetDimensions | null;
+  sizes: GeneratedAssetSize[] | null;
   font: { family: string; weight: number; style: 'normal' | 'italic' } | null;
   users: string[];
 };
 
-export type SampleMedia = { path: string; kind: AssetKind; size: number; url: string; cases: string[] };
+export type SampleMedia = {
+  path: string;
+  kind: AssetKind;
+  size: number;
+  url: string;
+  dimensions: AssetDimensions | null;
+  sizes: GeneratedAssetSize[] | null;
+  cases: string[];
+};
 
 export type SampleMediaGroup = {
   records: string | null;
@@ -51,6 +61,9 @@ const filesUnder = (dir: string): string[] =>
           entry.isDirectory() ? filesUnder(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : [],
         )
     : [];
+
+const mediaFilesUnder = (dir: string) =>
+  filesUnder(dir).filter((file) => !isGeneratedPath(relative(dir, file).split(sep).join('/')));
 
 const subdirsOf = (dir: string) =>
   existsSync(dir)
@@ -112,7 +125,7 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
     imports: importedAssetsOf(source.code),
   }));
 
-  return filesUnder(assetsDir).map((file) => {
+  return mediaFilesUnder(assetsDir).map((file) => {
     const path = relative(assetsDir, file).split(sep).join('/');
     const kind = kindOf(path);
     const stats = statSync(file);
@@ -132,6 +145,7 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
       size: stats.size,
       url: urlOf(file, stats.mtimeMs),
       dimensions: kind === 'image' ? imageDimensionsOf(file) : null,
+      sizes: kind === 'image' ? generatedSizesOf(assetsDir, path, urlOf) : null,
       font,
       users: [...new Set(users)],
     };
@@ -209,7 +223,7 @@ const partsConfigOf = (sampleDir: string): PartsSampleConfig => {
  */
 export const sampleMediaOf = (designRoot: string, product: string): SampleMediaGroup[] => {
   const sampleDir = join(designRoot, product, SAMPLE_DATA_DIR);
-  const files = filesUnder(sampleDir);
+  const files = mediaFilesUnder(sampleDir);
   const mediaFiles = files.filter((file) => extname(file) !== '.ts' && extname(file) !== '.json');
   const parts = partsConfigOf(sampleDir);
   const claimed = new Set<string>();
@@ -217,7 +231,17 @@ export const sampleMediaOf = (designRoot: string, product: string): SampleMediaG
     const path = relative(sampleDir, file).split(sep).join('/');
     const stats = statSync(file);
 
-    return { path, kind: kindOf(path), size: stats.size, url: urlOf(file, stats.mtimeMs), cases };
+    const kind = kindOf(path);
+
+    return {
+      path,
+      kind,
+      size: stats.size,
+      url: urlOf(file, stats.mtimeMs),
+      dimensions: kind === 'image' ? imageDimensionsOf(file) : null,
+      sizes: kind === 'image' ? generatedSizesOf(sampleDir, path, urlOf) : null,
+      cases,
+    };
   };
 
   const groups = files
