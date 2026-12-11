@@ -28,7 +28,13 @@ test('a live holder makes the hook wait until it ends', { timeout: 15_000 }, asy
   const file = lockFile(t, { pid: holder.pid });
   const lines = [];
   const startedAt = Date.now();
-  const free = await heavyWaitBeforeTasks({ env: {}, file, ...quiet, log: (line) => lines.push(line) });
+  const free = await heavyWaitBeforeTasks({
+    env: {},
+    file,
+    ...quiet,
+    maxWaitMs: 10_000,
+    log: (line) => lines.push(line),
+  });
   assert.equal(free.ok, true);
   assert.ok(Date.now() - startedAt >= 400, 'the hook returned only after the holder ended');
   assert.deepEqual(lines, [lines[0]]);
