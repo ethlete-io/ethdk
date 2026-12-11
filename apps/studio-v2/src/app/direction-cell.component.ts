@@ -549,7 +549,6 @@ export class DirectionCellComponent {
   private reportedLayout: string | null = null;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
-  private createdAt = Date.now();
   private entry = computed(() => this.direction().entry);
   private host = computed(() => this.direction().host ?? null, {
     equal: (a, b) => a?.entry === b?.entry && a?.query === b?.query && a?.parent === b?.parent,
@@ -588,7 +587,7 @@ export class DirectionCellComponent {
   protected component = resource({
     params: () => {
       const entry = this.entry();
-      const changedAt = this.changedAt() || this.mergedAt() || (this.fixedValues() ? this.createdAt : 0);
+      const changedAt = this.changedAt() || this.mergedAt();
 
       return entry
         ? {
@@ -697,9 +696,8 @@ export class DirectionCellComponent {
       )
       .subscribe();
 
-    onDirectionChange((folder) => {
-      if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`)))
-        this.changedAt.set(Date.now());
+    onDirectionChange((folder, at) => {
+      if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`))) this.changedAt.set(at);
     });
 
     effect((onCleanup) => {

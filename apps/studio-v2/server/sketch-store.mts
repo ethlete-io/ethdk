@@ -78,7 +78,12 @@ import {
 } from './merged-parts.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
-import { sdkComponentIdOf, sdkComponentModuleOf, withSdkComponents } from './sdk-components.mts';
+import {
+  sdkComponentIdOf,
+  sdkComponentModuleOf,
+  sdkComponentViewsReading,
+  withSdkComponents,
+} from './sdk-components.mts';
 import { isFolderName, sendJson } from './http.mts';
 
 type IconOverride = { name: string; svg: string };
@@ -842,6 +847,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
           ? []
           : importersOfMovedSketchPart(designRoot, file, this.environment.moduleGraph.idToModuleMap.values())),
       ]);
+      const sdkViews = sdkComponentViewsReading(designRoot, file);
+      const sdkViewModules = sdkViews
+        ? [...this.environment.moduleGraph.idToModuleMap.values()].filter(({ id }) => !!id && sdkViews.owns(id))
+        : [];
       const deletedFolder = deleted ? directionFolderOf(designRoot, file) : null;
       // A deleted direction gets no event: its cell would fetch it again and get a 404. Its importers re-import.
       const folders = new Set(
@@ -852,9 +861,11 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         }),
       );
 
+      if (sdkViews && sdkViewModules.length) folders.add(sdkViews.folder);
       if (!folders.size) return [];
 
-      for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+      for (const module of [...changed, ...sdkViewModules])
+        this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
       for (const folder of folders)
         this.environment.hot.send({ type: 'custom', event: DIRECTION_CHANGED_EVENT, data: { folder } });
 

@@ -13,13 +13,14 @@ import.meta.hot?.on(DIRECTION_CHANGED_EVENT, ({ folder }: { folder: string }) =>
 export const lastChangeOf = (entry: string) =>
   Math.max(0, ...[...lastChanges].flatMap(([folder, at]) => (entry.startsWith(`${folder}/`) ? [at] : [])));
 
-/** Calls `listener` with the folder of each direction whose files the dev server saw change. */
-export const onDirectionChange = (listener: (folder: string) => void) => {
+/** Calls `listener` with the folder of each direction whose files the dev server saw change, and the page's time of it. */
+export const onDirectionChange = (listener: (folder: string, at: number) => void) => {
   const hot = import.meta.hot;
 
   if (!hot) return;
 
-  const handle = ({ folder }: { folder: string }) => listener(folder);
+  // The module-level handler above runs first and records the time every listener of the event shares.
+  const handle = ({ folder }: { folder: string }) => listener(folder, lastChanges.get(folder) ?? Date.now());
 
   hot.on(DIRECTION_CHANGED_EVENT, handle);
   inject(DestroyRef).onDestroy(() => hot.off(DIRECTION_CHANGED_EVENT, handle));

@@ -3,7 +3,13 @@ import { test } from 'node:test';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ICON_FOUNDATION, withIconFoundation } from './icon-foundation.mts';
-import { sdkComponentEntryOf, sdkComponentIdOf, sdkComponentModuleOf, withSdkComponents } from './sdk-components.mts';
+import {
+  sdkComponentEntryOf,
+  sdkComponentIdOf,
+  sdkComponentModuleOf,
+  sdkComponentViewsReading,
+  withSdkComponents,
+} from './sdk-components.mts';
 import { partSource, sdkProject } from './sdk-use.fixture.mts';
 
 const look = { themes: ['/theme.ts'], scale: {} };
@@ -170,4 +176,20 @@ test('an inherited component view takes a self-closing usage as it is', () => {
   } finally {
     remove();
   }
+});
+
+test("a merged part's change reaches its product's SDK component views, a sketch's change does not", () => {
+  const designRoot = '/p/.ethlete/design';
+  const views = sdkComponentViewsReading(designRoot, `${designRoot}/shop/components/kopfleiste/direction.component.ts`);
+  const view = sdkComponentIdOf(designRoot, sdkComponentEntryOf(designRoot, 'shop', 'button'));
+
+  assert.equal(views?.folder, `${designRoot}/shop/.studio-sdk/components`);
+  assert.ok(view && views?.owns(view));
+  assert.equal(
+    views?.owns(sdkComponentIdOf(designRoot, sdkComponentEntryOf(designRoot, 'other', 'button')) ?? ''),
+    false,
+  );
+  assert.ok(sdkComponentViewsReading(designRoot, `${designRoot}/shop/merged.json`));
+  assert.equal(sdkComponentViewsReading(designRoot, `${designRoot}/shop/sketches/x/a/direction.component.ts`), null);
+  assert.equal(sdkComponentViewsReading(designRoot, `${designRoot}/config.json`), null);
 });

@@ -15,8 +15,12 @@ const pageViewCase = 'a merged page shows one live page at a picked width and st
 const fanCase = 'a page change work-out fans one axis, the product width by default';
 const waitsForCase = 'a page names the open edit sketch of a part it uses and links to it';
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
+const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase].includes(values.case))
+if (
+  values.case &&
+  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase].includes(values.case)
+)
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -431,6 +435,79 @@ const playLinks = async (base) => {
   }
 };
 
+const merkButton = (label) => `import { Component } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+
+@Component({
+  selector: 'et-test-merk-button',
+  imports: [ButtonComponent],
+  template: '<button et-button type="button">${label}</button>',
+})
+export default class MerkButton {}
+`;
+
+const playSdkView = async (base) => {
+  const user = join(designRoot, product, 'components/merk-button');
+  mkdirSync(user, { recursive: true });
+  writeFileSync(join(user, 'direction.component.ts'), merkButton('Merken'));
+  const mergedFile = join(designRoot, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({ 'components/merk-button': { variant: 'a', decidedBy: 'user' }, ...readJson(mergedFile) }),
+  );
+  writeFileSync(
+    join(project, 'node_modules', '@ethlete', 'components', 'fesm2022', 'ethlete-components.mjs'),
+    'i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", type: ButtonComponent, selector: "[et-button]" });\n',
+  );
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 2000, height: 1200 }, locale: 'de-DE' });
+    const loads = [];
+    const collisions = [];
+    tab.on(
+      'request',
+      (request) => request.url().includes('/.studio-sdk/components/button.ts') && loads.push(request.url()),
+    );
+    tab.on('console', (message) => message.text().includes('NG0912') && collisions.push(message.text()));
+    await tab.goto(base);
+    await tab.locator(`nav button[data-product="${product}"][aria-label="components/button · geerbt"]`).click();
+    const cells = tab.locator('[data-axis-grid] et-direction-cell');
+    const buttons = cells.locator('[data-direction-root] button[et-button]');
+    const labels = () => buttons.allInnerTexts();
+    await expect
+      .poll(async () => (await cells.count()) > 1 && (await buttons.count()) === (await cells.count()), {
+        message: 'every theme cell of the SDK view renders the button',
+      })
+      .toBe(true);
+    const cellCount = await cells.count();
+    await tab.waitForTimeout(500);
+    console.log(`sdk view: ${cellCount} cells, ${new Set(loads).size} entry loads`);
+    assert.equal(
+      new Set(loads).size,
+      1,
+      `the SDK view loads the button class once for ${cellCount} cells: ${loads.join(' ')}`,
+    );
+    assert.deepEqual(await labels(), Array(cellCount).fill('Merken'));
+    assert.deepEqual(collisions, [], 'no component ID collision');
+
+    await tab.evaluate(() => Object.assign(window, { stayed: true }));
+    const loadsBefore = new Set(loads).size;
+    writeFileSync(join(user, 'direction.component.ts'), merkButton('Gemerkt'));
+    await expect
+      .poll(labels, { message: 'the open SDK view shows the changed user part', timeout: 20000 })
+      .toEqual(Array(cellCount).fill('Gemerkt'));
+    assert.equal(await tab.evaluate(() => window.stayed), true, 'the Studio did not reload');
+    await tab.waitForTimeout(500);
+    console.log(`sdk view after the change: ${new Set(loads).size - loadsBefore} entry loads`);
+    assert.equal(new Set(loads).size - loadsBefore, 1, 'the changed view loads the button class once');
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-sdk-view.png` });
+    console.log(`PASS ${sdkViewCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
@@ -529,6 +606,7 @@ try {
     );
     await playFan(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
   }
+  if (runs(sdkViewCase)) await playSdkView(`http://127.0.0.1:${port}/`);
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

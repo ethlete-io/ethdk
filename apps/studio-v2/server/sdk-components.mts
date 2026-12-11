@@ -1,6 +1,6 @@
 import { CssSelector } from '@angular/compiler';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
@@ -38,6 +38,20 @@ export const sdkComponentIdOf = (designRoot: string, id: string) => {
   return product && dir === SDK_COMPONENT_DIR && layer === COMPONENTS_LAYER && file && !rest.length
     ? `${MODULE_PREFIX}${product}/${COMPONENTS_LAYER}/${file.slice(0, -'.ts'.length)}${MODULE_QUERY}`
     : null;
+};
+
+/**
+ * The folder of a product's inherited SDK component views whose source reads `file`, and a test for their module ids;
+ * null for a sketch file or a file outside a product.
+ */
+export const sdkComponentViewsReading = (designRoot: string, file: string) => {
+  const [product, area] = relative(designRoot, file).split(sep);
+  if (!product || product === '..' || !area || area === 'sketches' || area === SDK_COMPONENT_DIR) return null;
+
+  return {
+    folder: join(designRoot, product, SDK_COMPONENT_DIR, COMPONENTS_LAYER),
+    owns: (id: string) => id.startsWith(`${MODULE_PREFIX}${product}/`),
+  };
 };
 
 const elementOf = (selector: string) => {
