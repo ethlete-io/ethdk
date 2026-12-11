@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scaleBoardOf } from '../src/app/foundation-board.mts';
+import { scaleBoardOf, spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
 
 test('a scale board measures spacing bars and radius steps against the root font size', () => {
@@ -56,4 +56,20 @@ test('a spacing board follows the numeric steps of the loop that draws the bars'
     scaleBoardOf(scale, 10).spacing?.bars.map(({ factor }) => factor),
     [1, 2, 3, 4, 6, 8],
   );
+});
+
+test('a spacing board follows the spacing tokens a part declares, past ×8', () => {
+  const css = `
+    :host {
+      --et-spacing: 0.4rem;
+      --space-1: calc(var(--et-spacing) * 1);
+      --space-24: calc(var(--et-spacing) * 24);
+      --space-12: calc(12 * var(--et-spacing));
+      --space-2: calc(var(--et-spacing) * 2);
+      --gap: 3rem;
+    }
+  `;
+
+  assert.deepEqual(spacingTokenFactorsOf(css), [1, 2, 12, 24]);
+  assert.equal(spacingTokenFactorsOf(':host { --et-spacing: 4px; }'), undefined);
 });

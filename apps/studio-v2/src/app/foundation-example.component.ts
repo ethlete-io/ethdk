@@ -1,4 +1,4 @@
-import { DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   afterRenderEffect,
   Component,
@@ -17,7 +17,15 @@ import {
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { DomSanitizer } from '@angular/platform-browser';
-import { BANNER_TYPES, BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+import {
+  AVATAR_IMPORTS,
+  BANNER_TYPES,
+  BannerComponent,
+  ButtonComponent,
+  CARD_IMPORTS,
+  FORM_FIELD_IMPORTS,
+  INPUT_IMPORTS,
+} from '@ethlete/components';
 import {
   injectColorThemes,
   injectRenderer,
@@ -27,14 +35,8 @@ import {
 } from '@ethlete/core';
 import { cssThemeName, themeCss } from '@ethlete/core/design/theme-css';
 import { DirectionThemes, loadCellThemes, loadPartThemes } from './direction-themes';
-import { scaleBoardOf, SPACING_FACTORS } from './foundation-board.mjs';
-import {
-  clampedRadiusLabel,
-  spacingExampleStepsOf,
-  spacingMeasureLabel,
-  TypeScale,
-  typeSizeLabel,
-} from './foundation-example.mjs';
+import { SPACING_FACTORS } from './foundation-board.mjs';
+import { spacingExampleStepsOf, spacingMeasureLabel, TypeScale, typeSizeLabel } from './foundation-example.mjs';
 import { ownThemeEntryOf } from './foundation-board.component';
 import { PartSummary } from './sketch.types';
 
@@ -247,51 +249,53 @@ export class FoundationTypeExampleComponent {
         }
       </div>
     </ng-template>
-    @if (radii().length) {
-      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-space-4">
-        @for (radius of radii(); track radius.step) {
-          <figure [attr.data-radius-measure]="radius.step" class="m-0 flex flex-col items-center gap-space-2">
-            <div
-              [style.--et-example-radius]="radius.value"
-              class="relative aspect-square w-full max-w-28 [--et-example-circle:min(100%,calc(var(--et-example-radius)*2))]"
-              aria-hidden="true"
-            >
-              <div class="absolute inset-0 rounded-(--et-example-radius) bg-et-surface-border"></div>
-              <div
-                class="absolute top-0 left-0 aspect-square w-(--et-example-circle) rounded-full border border-dashed border-et-tone-fill"
-              >
-                <span class="absolute top-0 left-1/2 h-1/2 border-l border-et-tone-fill"></span>
-              </div>
-              <div
-                #radiusSample
-                [attr.data-radius-step]="radius.step"
-                class="absolute inset-0 rounded-(--et-example-radius) border border-et-tone-fill"
-              ></div>
-            </div>
-            <figcaption class="text-center text-ui-xs text-et-surface-text-muted tabular-nums">
-              {{ radius.step }} · {{ radius.px ?? radius.value }}
-              @if (clampedRadii()[radius.step]; as usedRadius) {
-                <span class="block">r = {{ usedRadius }}</span>
-              }
-            </figcaption>
-          </figure>
-        }
+    @if (hasRadius()) {
+      <div class="flex flex-wrap items-end gap-space-6" data-radius-parts>
+        <figure class="m-0 flex flex-col gap-space-2" data-radius-part="button">
+          <button et-button type="button">{{ COPY.action }}</button>
+          <figcaption class="text-ui-xs text-et-surface-text-muted">Knopf</figcaption>
+        </figure>
+        <figure class="m-0 flex w-64 flex-col gap-space-2" data-radius-part="field">
+          <et-form-field>
+            <et-label>{{ COPY.label }}</et-label>
+            <et-input [formField]="exampleForm.name" />
+          </et-form-field>
+          <figcaption class="text-ui-xs text-et-surface-text-muted">Feld</figcaption>
+        </figure>
+        <figure class="m-0 flex w-64 flex-col gap-space-2" data-radius-part="card">
+          <et-card>
+            <p class="m-0 text-ui-sm">{{ COPY.items[0] }}</p>
+          </et-card>
+          <figcaption class="text-ui-xs text-et-surface-text-muted">Karte</figcaption>
+        </figure>
+        <figure class="m-0 flex flex-col gap-space-2" data-radius-part="avatar">
+          <span class="flex gap-space-2">
+            <et-avatar name="Ada Lovelace" size="lg" />
+            <et-avatar name="Ada Lovelace" size="lg" shape="square" />
+          </span>
+          <figcaption class="text-ui-xs text-et-surface-text-muted">Avatar</figcaption>
+        </figure>
       </div>
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, FormField, NgTemplateOutlet],
+  imports: [
+    AVATAR_IMPORTS,
+    ButtonComponent,
+    CARD_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    INPUT_IMPORTS,
+    FormField,
+    NgTemplateOutlet,
+  ],
   host: { class: 'flex flex-col gap-space-6' },
 })
 export class FoundationScaleExampleComponent {
-  private document = inject(DOCUMENT);
   public scale = input.required<Record<string, string>>();
   public spacingFactors = input<number[]>();
 
   private spacingUnit = viewChild<ElementRef<HTMLElement>>('spacingUnit');
   private spacingMeasures = viewChildren<ElementRef<HTMLElement>>('spacingMeasure');
-  private radiusSamples = viewChildren<ElementRef<HTMLElement>>('radiusSample');
-  private rootPx = signal(16);
   private dimensions = signalHostElementDimensions();
 
   protected readonly COPY = FOUNDATION_EXAMPLE_COPY.scale;
@@ -300,8 +304,7 @@ export class FoundationScaleExampleComponent {
     spacingExampleStepsOf(this.spacingFactors() ?? SPACING_FACTORS),
   );
   protected spacingLabels = signal<Record<string, string | null>>({});
-  protected radii = computed(() => scaleBoardOf(this.scale(), this.rootPx()).radius);
-  protected clampedRadii = signal<Record<string, string | null>>({});
+  protected hasRadius = computed(() => Object.keys(this.scale()).some((name) => name.startsWith('--et-radius-')));
 
   constructor() {
     afterRenderEffect({
@@ -311,8 +314,6 @@ export class FoundationScaleExampleComponent {
         this.spacingSteps();
         const unit = this.spacingUnit()?.nativeElement;
         const measures = this.spacingMeasures();
-        const root = getComputedStyle(this.document.documentElement).fontSize;
-        this.rootPx.set(Number.parseFloat(root) || 16);
 
         if (unit) {
           const width = getComputedStyle(unit).width;
@@ -325,16 +326,6 @@ export class FoundationScaleExampleComponent {
             ),
           );
         }
-
-        this.clampedRadii.set(
-          Object.fromEntries(
-            this.radiusSamples().map(({ nativeElement }) => {
-              const { borderTopLeftRadius, width } = getComputedStyle(nativeElement);
-
-              return [nativeElement.dataset['radiusStep'], clampedRadiusLabel(borderTopLeftRadius, width)];
-            }),
-          ),
-        );
       },
     });
   }

@@ -180,15 +180,46 @@ export type FoundationBoardDirection = { kind: 'colours'; themes: ContrastThemes
     }
     @if (scale(); as board) {
       @if (board.spacing; as spacing) {
-        <section class="flex shrink-0 flex-col gap-space-2" data-board-spacing>
-          <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Abstand · {{ spacing.value }}</h3>
-          @for (bar of spacing.bars; track $index) {
-            <div class="flex items-center gap-space-3">
-              <span class="w-8 text-ui-xs text-et-surface-text-muted tabular-nums">×{{ bar.factor }}</span>
-              <div [style.width]="bar.length" class="h-2 shrink-0 rounded-full bg-et-surface-text-muted"></div>
-              <span class="text-ui-xs text-et-surface-text-muted tabular-nums">{{ bar.px ?? bar.length }}</span>
-            </div>
-          }
+        <section class="flex flex-col gap-space-4" data-board-spacing>
+          <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">
+            Abstand · {{ spacing.value
+            }}{{ spacing.unitPx && spacing.unitPx !== spacing.value ? ' = ' + spacing.unitPx : '' }}
+          </h3>
+          <div class="flex flex-wrap items-end gap-x-space-6 gap-y-space-4">
+            @for (bar of spacing.bars; track $index) {
+              <figure class="m-0 flex flex-col items-center gap-space-2" data-board-spacing-step>
+                <div
+                  [style.width]="bar.length"
+                  [style.height]="bar.length"
+                  class="shrink-0 rounded-[0.2rem] bg-et-tone-fill"
+                  data-board-spacing-square
+                ></div>
+                <figcaption class="flex flex-col items-center text-ui-xs text-et-surface-text-muted tabular-nums">
+                  <span>×{{ bar.factor }}</span>
+                  <span>{{ bar.px ?? bar.length }}</span>
+                </figcaption>
+              </figure>
+            }
+          </div>
+        </section>
+      }
+      @if (board.radius.length) {
+        <section class="flex flex-col gap-space-4" data-board-radius>
+          <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Radius</h3>
+          <div class="flex flex-wrap items-start gap-space-6">
+            @for (radius of board.radius; track radius.step) {
+              <figure class="m-0 flex flex-col gap-space-2" data-board-radius-step>
+                <div
+                  [style.border-radius]="radius.value"
+                  class="h-32 w-48 border-2 border-solid border-et-surface-text-muted bg-et-surface-background"
+                  data-board-radius-tile
+                ></div>
+                <figcaption class="text-ui-sm text-et-surface-text-muted tabular-nums">
+                  {{ radius.step }} · {{ radius.px ?? radius.value }}
+                </figcaption>
+              </figure>
+            }
+          </div>
         </section>
       }
     }

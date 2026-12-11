@@ -1135,7 +1135,9 @@ const checkThemeColour = async (page) => {
   writeFileSync(
     join(spacingPart, 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
-      "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; }` })\n" +
+      "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; " +
+      [1, 2, 3, 4, 6, 8, 12, 16, 24].map((n) => `--space-${n}: calc(var(--et-spacing) * ${n});`).join(' ') +
+      ' }` })\n' +
       'export default class SpacingScaleComponent {}\n',
   );
   writeFileSync(
@@ -1237,6 +1239,83 @@ const checkThemeColour = async (page) => {
       spacingExample.background !== spacingExample.studio,
     `a merged spacing foundation shows one measured SDK example card on the merged --et-spacing: ${JSON.stringify(spacingExample)}`,
   );
+  const spacingSteps = await board.locator('[data-board-spacing-step]').evaluateAll((steps) =>
+    steps.map((step) => {
+      const square = step.querySelector('[data-board-spacing-square]').getBoundingClientRect();
+
+      return { label: step.innerText.replace(/\s+/gu, ' '), width: square.width, bottom: Math.round(square.bottom) };
+    }),
+  );
+  expect(
+    spacingSteps.map(({ label }) => label).join() ===
+      '×1 6px,×2 12px,×3 18px,×4 24px,×6 36px,×8 48px,×12 72px,×16 96px,×24 144px' &&
+      spacingSteps.every(({ width }, index) => Math.abs(width - [1, 2, 3, 4, 6, 8, 12, 16, 24][index] * 6) < 0.5) &&
+      new Set(spacingSteps.map(({ bottom }) => bottom)).size === 1,
+    `a spacing board shows every declared spacing token side by side at real size: ${JSON.stringify(spacingSteps)}`,
+  );
+
+  const radiusPart = join(design, 'tomflix', 'foundations', 'radius');
+  const mergedBeforeRadius = readFileSync(join(design, 'tomflix', 'merged.json'), 'utf8');
+  mkdirSync(radiusPart, { recursive: true });
+  writeFileSync(
+    join(radiusPart, 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-radius-scale', template: '', styles: `:host { --et-radius-md: 1rem; --et-radius-full: 999px; }` })\n" +
+      'export default class RadiusScaleComponent {}\n',
+  );
+  writeFileSync(
+    join(design, 'tomflix', 'merged.json'),
+    JSON.stringify({
+      ...JSON.parse(mergedBeforeRadius),
+      'foundations/radius': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/radius · gemergt"]').click();
+  await board
+    .locator('[data-board-radius-step]')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  await examples
+    .first()
+    .locator('[data-radius-part="avatar"] et-avatar')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  const radiusBoard = {
+    tiles: await board.locator('[data-board-radius-step]').evaluateAll((steps) =>
+      steps.map((step) => {
+        const tile = getComputedStyle(step.querySelector('[data-board-radius-tile]'));
+        const pixel = document.createElement('canvas').getContext('2d');
+        pixel.fillStyle = tile.backgroundColor;
+        pixel.fillRect(0, 0, 1, 1);
+
+        return {
+          label: step.innerText.trim(),
+          radius: tile.borderTopLeftRadius,
+          solid: pixel.getImageData(0, 0, 1, 1).data[3] === 255,
+        };
+      }),
+    ),
+    parts: await examples
+      .first()
+      .evaluate((card) =>
+        [...card.querySelectorAll('[data-radius-part]')].map(
+          (part) =>
+            `${part.dataset.radiusPart}:${part.querySelectorAll('[et-button], et-form-field et-input, et-card, et-avatar').length}`,
+        ),
+      )
+      .catch(() => []),
+  };
+  expect(
+    radiusBoard.tiles.map(({ label }) => label).join() === 'md · 10px,full · 999px' &&
+      radiusBoard.tiles[0]?.radius === '10px' &&
+      radiusBoard.tiles.every(({ solid }) => solid) &&
+      radiusBoard.parts.join() === 'button:1,field:1,card:1,avatar:2',
+    `a radius board shows one solid tile per radius step and real SDK parts on the merged radii: ${JSON.stringify(radiusBoard)}`,
+  );
+  writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
+  rmSync(radiusPart, { recursive: true, force: true });
   await page.locator('nav button[aria-label="elements/header"]').click();
   await header.waitFor();
 

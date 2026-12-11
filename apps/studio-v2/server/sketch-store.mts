@@ -109,6 +109,7 @@ import { spacingFactorsOf } from './spacing-factors.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 import { cssOf } from './source-css.mts';
+import { spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
 import { typeScaleOf, type TypeScale } from '../src/app/foundation-example.mts';
 import { appendViewLog, viewLogFileOf } from './view-log.mts';
 
@@ -221,9 +222,13 @@ const sketchIdsOf = (designRoot: string, product: string) => {
 
 const foundationScaleOf = (entry: string) => {
   const ownScale = scaleVarsOfPart(entry);
+  const source = readFileSync(entry, 'utf8');
+  const css = cssOf(source);
   const spacingFactors =
-    ownScale['--et-spacing'] !== undefined ? spacingFactorsOf(readFileSync(entry, 'utf8')) : undefined;
-  const typeScale = typeScaleOf(cssOf(readFileSync(entry, 'utf8')));
+    ownScale['--et-spacing'] !== undefined
+      ? (spacingTokenFactorsOf(css.join('\n')) ?? spacingFactorsOf(source))
+      : undefined;
+  const typeScale = typeScaleOf(css);
 
   return { ownScale, spacingFactors, ...(typeScale.steps.length ? { typeScale } : {}) };
 };
