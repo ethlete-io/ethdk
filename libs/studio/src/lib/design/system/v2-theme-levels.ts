@@ -4,13 +4,24 @@ import { resolve } from 'path';
 import ts from 'typescript';
 import { Problem } from './problem';
 import { closeSurfaceLevelsMessageOf, closeSurfaceLevelsOf, SurfaceLevel } from './surface-levels';
+import {
+  ContrastColorTheme,
+  contrastFindingMessageOf,
+  contrastFindingsOf,
+  ContrastSurfaceTheme,
+} from './theme-contrast';
 
 export const SURFACE_LEVELS_RULE = 'SURFACE-LEVELS';
+export const CONTRAST_RULE = 'CONTRAST';
 
 const PART_ENTRY = 'direction.component.ts';
-const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes)\b/u;
+const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
 
-type ThemeModule = { themes?: { surfaceThemes?: SurfaceLevel[] }; surfaceThemes?: SurfaceLevel[] };
+type ProductThemes = {
+  surfaceThemes?: (SurfaceLevel & ContrastSurfaceTheme)[];
+  colorThemes?: ContrastColorTheme[];
+};
+type ThemeModule = ProductThemes & { themes?: ProductThemes };
 
 const withoutComponents = (file: string) => {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -21,14 +32,17 @@ const withoutComponents = (file: string) => {
     .join('');
 };
 
-const surfaceThemesOf = (file: string) => {
+const themesOf = (file: string) => {
   const { outputText } = ts.transpileModule(withoutComponents(file), {
     fileName: file,
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   });
   const exports = createJiti(file).evalModule(outputText, { filename: file }) as ThemeModule;
 
-  return exports.themes?.surfaceThemes ?? exports.surfaceThemes ?? [];
+  return {
+    surfaceThemes: exports.themes?.surfaceThemes ?? exports.surfaceThemes ?? [],
+    colorThemes: exports.themes?.colorThemes ?? exports.colorThemes ?? [],
+  };
 };
 
 /** The merged parts of a Studio v2 product whose drawing exports its surface themes. */
@@ -46,10 +60,21 @@ const themePartFilesOf = (productDir: string) => {
 /** One `SURFACE-LEVELS` per pair of adjacent surface levels whose backgrounds barely differ, once per product theme. */
 export const surfaceLevelProblemsOf = (productDir: string): Problem[] =>
   themePartFilesOf(productDir).flatMap((file) =>
-    closeSurfaceLevelsOf(surfaceThemesOf(file)).map((close) => ({
+    closeSurfaceLevelsOf(themesOf(file).surfaceThemes).map((close) => ({
       rule: SURFACE_LEVELS_RULE,
       file,
       at: `${close.type}:${close.lower.elevation}`,
       message: closeSurfaceLevelsMessageOf(close),
+    })),
+  );
+
+/** One `CONTRAST` per text role, colour theme on-fill or accent tone text under its WCAG threshold, once per product theme. */
+export const contrastProblemsOf = (productDir: string): Problem[] =>
+  themePartFilesOf(productDir).flatMap((file) =>
+    contrastFindingsOf(themesOf(file)).map((finding) => ({
+      rule: CONTRAST_RULE,
+      file,
+      at: finding.kind === 'surface-text' ? `${finding.kind}:${finding.role}` : `${finding.kind}:${finding.theme}`,
+      message: contrastFindingMessageOf(finding),
     })),
   );

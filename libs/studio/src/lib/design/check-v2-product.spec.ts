@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
@@ -72,6 +72,47 @@ describe('checkDesign on a Studio v2 product', () => {
     const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier', '--part', 'foundations/colors']);
 
     expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
+  });
+
+  const themeFile = (target: string) =>
+    join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
+
+  it('reports no contrast finding for saitenatelier, whose text and tones all reach their threshold', async () => {
+    const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
+
+    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([]);
+  });
+
+  it('reports one contrast finding for too light muted text and one for a weak on-fill, once per theme', async () => {
+    const target = saitenatelier();
+    const file = themeFile(target);
+
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8')
+        .replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'")
+        .replace("swatch('154 205 205', '17 40 90'", "swatch('154 205 205', '236 244 244'"),
+    );
+    const { code, lines } = await run(target, ['--product', 'saitenatelier']);
+    const at = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+
+    expect(code).toBe(1);
+    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([
+      `CONTRAST ${at}: surface muted text (colorMuted) under 4.5:1 on its background: page 2.4:1, card 2.6:1, ` +
+        'raised 2.6:1. Darken or lighten colorMuted on these levels.',
+      `CONTRAST ${at}: colour theme accent: on-fill under 4.5:1 on the fill: rest 1.5:1, hover 2.0:1, ` +
+        'focus 2.0:1, active 2.5:1. Move onColor or color of its primary swatch apart.',
+    ]);
+  });
+
+  it('reports nothing from the contrast rule for a part check', async () => {
+    const target = saitenatelier();
+    const file = themeFile(target);
+
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'"));
+    const { lines } = await run(target, ['--product', 'saitenatelier', '--part', 'foundations/colors']);
+
+    expect(lines.some((line) => line.includes('CONTRAST'))).toBe(false);
   });
 
   it('reports nothing for a theme whose levels stand clearly apart', async () => {

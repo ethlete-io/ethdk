@@ -6,8 +6,15 @@ import {
   SURFACE_LEVEL_MIN_DELTA_E,
   SurfaceLevel,
 } from '@ethlete/studio/surface-levels';
+import {
+  BOARD_ROLE_LABELS,
+  colourBoardOf,
+  ContrastFinding,
+  contrastFindingsOf,
+  ContrastThemes,
+} from '@ethlete/studio/theme-contrast';
 import { loadPartThemes } from './direction-themes';
-import { AA_RATIO, BoardColorTheme, BoardSurfaceTheme, colourBoardOf, scaleBoardOf } from './foundation-board.mjs';
+import { scaleBoardOf } from './foundation-board.mjs';
 import { PartSummary } from './sketch.types';
 
 const isFontVar = (name: string) => name.startsWith('--et-font-family');
@@ -39,7 +46,7 @@ export const ownThemeEntryOf = (part: PartSummary) =>
           @if (pair.ratio === null) {
             keine Kontrastzahl
           } @else {
-            {{ pair.ratio }} : 1{{ pair.ratio < AA_RATIO ? ' · unter AA' : '' }}
+            {{ pair.ratio }} : 1{{ pair.below ? ' · unter AA' : '' }}
           }
         </span>
       </div>
@@ -50,6 +57,14 @@ export const ownThemeEntryOf = (part: PartSummary) =>
         <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Flächenstufen zu ähnlich</h3>
         @for (close of closeLevels(); track close.lower.name) {
           <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-surface-level>{{ close.line }}</p>
+        }
+      </section>
+    }
+    @if (contrast().length) {
+      <section class="col-span-full flex flex-col gap-space-2" role="status" data-board-contrast>
+        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Kontrast unter WCAG AA</h3>
+        @for (finding of contrast(); track finding.line) {
+          <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-contrast-finding>{{ finding.line }}</p>
         }
       </section>
     }
@@ -98,7 +113,6 @@ export class FoundationBoardComponent {
   private document = inject(DOCUMENT);
 
   public part = input.required<PartSummary>();
-  protected readonly AA_RATIO = AA_RATIO;
 
   private themes = resource({
     params: () => {
@@ -112,9 +126,15 @@ export class FoundationBoardComponent {
   protected colours = computed(() => {
     const themes = this.themes.hasValue() ? this.themes.value() : null;
 
+    return themes ? colourBoardOf(themes as ContrastThemes) : null;
+  });
+
+  protected contrast = computed(() => {
+    const themes = this.themes.hasValue() ? this.themes.value() : null;
+
     return themes
-      ? colourBoardOf(themes as { surfaceThemes: BoardSurfaceTheme[]; colorThemes: BoardColorTheme[] })
-      : null;
+      ? contrastFindingsOf(themes as ContrastThemes).map((finding) => ({ ...finding, line: contrastLineOf(finding) }))
+      : [];
   });
 
   protected closeLevels = computed(() => {
@@ -151,3 +171,37 @@ const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE }: CloseSur
       : `, Rahmen eigen (ΔE ${deltaOf(borderDeltaE)})`) +
   `, unter ${SURFACE_LEVEL_MIN_DELTA_E}. Hintergründe weiter auseinander legen oder Rahmen/Text von ${upper.name} ` +
   'überschreiben.';
+
+const ratioOf = (ratio: number) => `${ratio.toFixed(1).replace('.', ',')} : 1`;
+
+const STATE_LABELS = { rest: 'Ruhe', hover: 'Hover', focus: 'Fokus', active: 'gedrückt' } as const;
+
+const statesOf = (states: { state: keyof typeof STATE_LABELS; ratio: number }[]) =>
+  states.map(({ state, ratio }) => `${STATE_LABELS[state]} ${ratioOf(ratio)}`).join(', ');
+
+const contrastLineOf = (finding: ContrastFinding) => {
+  if (finding.kind === 'surface-text') {
+    const levels = finding.levels.map(({ surface, ratio }) => `${surface} ${ratioOf(ratio)}`).join(', ');
+
+    return `${BOARD_ROLE_LABELS[finding.role]} unter ${ratioOf(finding.threshold)} auf: ${levels}. ${finding.role} dieser Stufen anpassen.`;
+  }
+
+  if (finding.kind === 'on-fill') {
+    return (
+      `Akzent ${finding.theme}: Text auf Füllung unter ${ratioOf(finding.threshold)}: ${statesOf(finding.states)}. ` +
+      'onColor oder color weiter auseinander legen.'
+    );
+  }
+
+  const surfaces = [...new Set(finding.places.map(({ surface }) => surface))].map((surface) => {
+    const places = finding.places.filter((place) => place.surface === surface);
+    const drawn = places[0]?.drawn;
+
+    return `${surface}${drawn === finding.theme ? '' : ` (als ${drawn})`} ${statesOf(places)}`;
+  });
+
+  return (
+    `Akzent ${finding.theme}: Tönungstext unter ${ratioOf(finding.threshold)} auf ${surfaces.join('; ')}. ` +
+    'inkColor anpassen oder auf diesen Flächen per colorThemeVariants eine Variante einsetzen.'
+  );
+};

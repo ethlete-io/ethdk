@@ -22,7 +22,8 @@ const hslToRgb = ([h, s, l]: readonly [number, number, number]) => {
   return [f(0), f(8), f(4)] as const;
 };
 
-const rgbOf = (value: string): readonly [number, number, number] | null => {
+/** The sRGB channels of a theme colour, `r g b` or `h s% l%`; null for any other form. */
+export const rgbOf = (value: string): readonly [number, number, number] | null => {
   const parts = value.trim().split(/\s+/u);
   if (parts.length !== 3) return null;
 
