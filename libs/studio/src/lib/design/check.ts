@@ -24,6 +24,7 @@ import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
 import { callTopLevelAwaitsOf } from './system/rules/top-level-await';
 import { isStudioV2Product, productDirOf } from './system/product';
+import { surfaceLevelProblemsOf } from './system/v2-theme-levels';
 import { partKeyOf, resolveProduct } from './system/resolve-product';
 import { typecheckVariant } from './system/sketch/check-sketches';
 import { listSketches, Sketch } from './system/sketch/sketch';
@@ -592,6 +593,23 @@ const checkAppClasses = (options: { target: string; config: DesignConfig; produc
   return lines.length === 0 ? 0 : 1;
 };
 
+const checkV2Theme = (options: { target: string; product: string }) => {
+  const { target, product } = options;
+  const lines = surfaceLevelProblemsOf(productDirOf({ target, product })).map(
+    (problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`,
+  );
+
+  for (const line of lines) console.log(line);
+
+  console.log(
+    lines.length === 0
+      ? `${product}: the surface levels of its theme stand apart; the other checks of a Studio v2 product run in Studio.`
+      : `${lines.length} finding(s); the other checks of a Studio v2 product run in Studio.`,
+  );
+
+  return lines.length === 0 ? 0 : 1;
+};
+
 const checkLive = async (options: { target: string; config: DesignConfig; products: string[] }) => {
   const { target, config } = options;
   let failed = 0;
@@ -786,11 +804,15 @@ const checkWithStatus = async (options: {
 
   const v2Product = products?.find((product) => isStudioV2Product(productDirOf({ target, product })));
 
-  if (v2Product) {
+  const themeOnly = !part && !appClasses && !rules && !live && base === undefined && products?.length === 1;
+
+  if (v2Product && !themeOnly) {
     console.error(`${v2Product} is a Studio v2 product: checks run in Studio.`);
 
     return 2;
   }
+
+  if (v2Product) return checkV2Theme({ target, product: v2Product });
 
   if (products) {
     if (appClasses && fix) return fixAppClasses({ target, config: readConfig(target) ?? {}, products });

@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { checkDesign } from './check';
 
@@ -18,12 +18,76 @@ describe('checkDesign on a Studio v2 product', () => {
     writeFileSync(join(product, 'components', 'film-card', 'direction.component.ts'), 'export default class {}\n');
     writeFileSync(join(target, '.ethlete', 'design', 'config.json'), '{ "products": { "tomflix": {} } }\n');
 
-    await expect(checkDesign({ target, argv: ['--product', 'tomflix'], invocation: 'et design' })).resolves.toBe(2);
+    await expect(
+      checkDesign({
+        target,
+        argv: ['--product', 'tomflix', '--part', 'components/film-card'],
+        invocation: 'et design',
+      }),
+    ).resolves.toBe(2);
     expect(errors.mock.calls.map((call) => call.join(' '))).toEqual([
       'tomflix is a Studio v2 product: checks run in Studio.',
     ]);
     expect(logs).not.toHaveBeenCalled();
     errors.mockRestore();
     logs.mockRestore();
+  });
+
+  const saitenatelier = () => {
+    const target = checkout();
+
+    cpSync(resolve(__dirname, '__fixtures__', 'b1543-saitenatelier'), target, { recursive: true });
+
+    return target;
+  };
+
+  const run = async (target: string, argv: string[]) => {
+    const logs = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const code = await checkDesign({ target, argv, invocation: 'et design' });
+    const lines = [...logs.mock.calls, ...errors.mock.calls].map((call) => call.join(' '));
+
+    logs.mockRestore();
+    errors.mockRestore();
+
+    return { code, lines };
+  };
+
+  it('reports the surface levels of the saitenatelier theme whose backgrounds barely differ, once per theme', async () => {
+    const { code, lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
+    const file = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+
+    expect(code).toBe(1);
+    expect(lines.filter((line) => line.startsWith('SURFACE-LEVELS'))).toEqual([
+      `SURFACE-LEVELS ${file}: light surface levels page (elevation 0) and card (elevation 1): background ΔE 2.86, ` +
+        'own border (ΔE 2.05), under 5: a surface on card barely shows on page. Move the backgrounds apart, ' +
+        'or override border or text of card.',
+      `SURFACE-LEVELS ${file}: light surface levels card (elevation 1) and raised (elevation 2): same background ` +
+        '(ΔE 0), own border (ΔE 3.65), under 5: a surface on raised barely shows on card. Move the backgrounds ' +
+        'apart, or override border or text of raised.',
+    ]);
+  });
+
+  it('reports nothing from the surface level rule for a part check', async () => {
+    const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier', '--part', 'foundations/colors']);
+
+    expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
+  });
+
+  it('reports nothing for a theme whose levels stand clearly apart', async () => {
+    const target = saitenatelier();
+    const file = join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
+    const level = (name: string, elevation: number, background: string) =>
+      `{ name: '${name}', type: 'light', elevation: ${elevation}, background: '${background}', border: '${background}' }`;
+
+    writeFileSync(
+      file,
+      `export const surfaceThemes = [${level('page', 0, '255 255 255')}, ${level('card', 1, '228 228 231')}, ` +
+        `${level('raised', 2, '200 200 205')}];\n`,
+    );
+    const { code, lines } = await run(target, ['--product', 'saitenatelier']);
+
+    expect(code).toBe(0);
+    expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
   });
 });

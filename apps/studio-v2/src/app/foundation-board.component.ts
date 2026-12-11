@@ -1,5 +1,11 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, resource, ViewEncapsulation } from '@angular/core';
+import {
+  CloseSurfaceLevels,
+  closeSurfaceLevelsOf,
+  SURFACE_LEVEL_MIN_DELTA_E,
+  SurfaceLevel,
+} from '@ethlete/studio/surface-levels';
 import { loadPartThemes } from './direction-themes';
 import { AA_RATIO, BoardColorTheme, BoardSurfaceTheme, colourBoardOf, scaleBoardOf } from './foundation-board.mjs';
 import { PartSummary } from './sketch.types';
@@ -39,6 +45,14 @@ export const ownThemeEntryOf = (part: PartSummary) =>
       </div>
     </ng-template>
 
+    @if (closeLevels().length) {
+      <section class="col-span-full flex flex-col gap-space-2" role="status" data-board-surface-levels>
+        <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Flächenstufen zu ähnlich</h3>
+        @for (close of closeLevels(); track close.lower.name) {
+          <p class="m-0 text-ui-sm text-et-surface-text-muted" data-board-surface-level>{{ close.line }}</p>
+        }
+      </section>
+    }
     @if (colours(); as board) {
       @for (surface of board.surfaces; track surface.name) {
         <section class="flex shrink-0 flex-col gap-space-2" data-board-surface>
@@ -103,6 +117,14 @@ export class FoundationBoardComponent {
       : null;
   });
 
+  protected closeLevels = computed(() => {
+    const themes = this.themes.hasValue() ? this.themes.value() : null;
+
+    return closeSurfaceLevelsOf((themes as { surfaceThemes?: SurfaceLevel[] } | null)?.surfaceThemes ?? []).map(
+      (close) => ({ ...close, line: closeLevelLineOf(close) }),
+    );
+  });
+
   protected scale = computed(() => {
     const part = this.part();
     const own = ownBoardScaleOf(part);
@@ -116,3 +138,16 @@ export class FoundationBoardComponent {
       : null;
   });
 }
+
+const deltaOf = (deltaE: number) => deltaE.toFixed(2).replace('.', ',');
+
+const closeLevelLineOf = ({ type, lower, upper, deltaE, borderDeltaE }: CloseSurfaceLevels) =>
+  `${upper.name} (Stufe ${upper.elevation}) auf ${lower.name} (Stufe ${lower.elevation}, ${type}): Hintergrund ` +
+  (deltaE === 0 ? 'gleich (ΔE 0)' : `ΔE ${deltaOf(deltaE)}`) +
+  (borderDeltaE === null
+    ? ''
+    : borderDeltaE === 0
+      ? ', Rahmen gleich'
+      : `, Rahmen eigen (ΔE ${deltaOf(borderDeltaE)})`) +
+  `, unter ${SURFACE_LEVEL_MIN_DELTA_E}. Hintergründe weiter auseinander legen oder Rahmen/Text von ${upper.name} ` +
+  'überschreiben.';

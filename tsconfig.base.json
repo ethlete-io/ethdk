@@ -30,6 +30,7 @@
       "@ethlete/eslint-plugin": ["libs/eslint-plugin/src/index.js"],
       "@ethlete/cli": ["libs/cli/src/index.ts"],
       "@ethlete/studio/force-interactions": ["libs/studio/src/lib/design/force-interactions.ts"],
+      "@ethlete/studio/surface-levels": ["libs/studio/src/lib/design/system/surface-levels.ts"],
       "@ethlete/studio/open-point": ["libs/studio/src/lib/design/system/open-point.ts"],
       "@ethlete/studio/sketch-frames": ["libs/studio/src/lib/design/sketch-frame-set.ts"],
       "@ethlete/cli-core/*": ["libs/cli-core/src/lib/*"],
