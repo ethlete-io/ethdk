@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import sharp from 'sharp';
 import { createServer } from 'vite';
-import { projectAssets } from './project-assets.mts';
+import { storeSource } from './asset-sources.mts';
+import { assetFileOf, projectAssets } from './project-assets.mts';
 
 const POSTER = '../../../sample-data/media/1917.webp';
 
@@ -39,7 +41,7 @@ const productFixture = async (context: TestContext, files: Record<string, string
     rmSync(root, { recursive: true, force: true });
   });
 
-  return { transform: (path: string) => server.transformRequest(`/@fs${join(product, path)}`) };
+  return { product, transform: (path: string) => server.transformRequest(`/@fs${join(product, path)}`) };
 };
 
 const DIRECTION = 'sketches/card/a/direction.component.ts';
@@ -89,4 +91,34 @@ test('fixed assets, shape types and the records file keep resolving', async (con
 
   assert.match((await transform(DIRECTION))?.code ?? '', /logo\.svg/u);
   assert.match((await transform('sample-data/films.ts'))?.code ?? '', /1917\.webp/u);
+});
+
+test('an @assets import with ?w= resolves to the generated size of that width, else the nearest larger', async (context) => {
+  const { product, transform } = await productFixture(context, {
+    [DIRECTION]: "import poster from '@assets/films/poster.png?w=300';\nexport const url = poster;\n",
+    'assets/hand.png': 'x',
+  });
+  const source = join(product, 'assets/films/poster.png');
+  const generated = (width: number) => join(product, 'assets/films/.generated', `poster.png-${width}.webp`);
+  const importer = join(product, DIRECTION);
+
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, '');
+  await storeSource(
+    source,
+    await sharp({ create: { width: 600, height: 900, channels: 3, background: '#3b82f6' } })
+      .png()
+      .toBuffer(),
+  );
+
+  assert.equal(assetFileOf('@assets/films/poster.png?w=200', importer), generated(200));
+  assert.equal(assetFileOf('@assets/films/poster.png?w=300', importer), generated(400));
+  assert.equal(assetFileOf('@assets/films/poster.png?w=1600', importer), generated(600));
+  assert.equal(assetFileOf('@assets/films/poster.png', importer), source);
+  assert.equal(assetFileOf('@assets/hand.png?w=200', importer), join(product, 'assets/hand.png'));
+  assert.equal(assetFileOf('@assets/logo.svg?w=200', importer), join(product, 'assets/logo.svg'));
+  assert.match((await transform(DIRECTION))?.code ?? '', /films\/\.generated\/poster\.png-400\.webp\?import"/u);
+
+  writeFileSync(source, readFileSync(join(product, 'assets/hand.png')));
+  assert.equal(assetFileOf('@assets/films/poster.png?w=200', importer), source);
 });

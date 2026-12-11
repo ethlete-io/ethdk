@@ -25,9 +25,7 @@ export type StoredSource = { written: string[]; sizes: SourceSidecar['sizes'] | 
 
 const hashOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-const stemOf = (file: string) => basename(file, extname(file));
-
-const sidecarFileOf = (target: string) => join(dirname(target), GENERATED_DIR, stemOf(target) + '.json');
+const sidecarFileOf = (target: string) => join(dirname(target), GENERATED_DIR, basename(target) + '.json');
 
 /** True for a path (relative, `/`-separated) inside a `.generated` folder, which only the size generator writes. */
 export const isGeneratedPath = (path: string) => path.split('/').includes(GENERATED_DIR);
@@ -53,7 +51,8 @@ const isCurrent = (target: string, hash: string, sidecar: SourceSidecar | null) 
 
 /**
  * Stores `bytes` at `target` once. A raster image source also gets its sizes as webp in a `.generated` folder next to
- * it, with a `<stem>.json` sidecar keyed by the source's content hash; identical bytes write nothing.
+ * it, named after the full file name (`a.png-200.webp`, sidecar `a.png.json`) and keyed by the source's content
+ * hash; identical bytes write nothing.
  */
 export const storeSource = async (
   target: string,
@@ -73,7 +72,7 @@ export const storeSource = async (
   if (!generated) return { written: [target], sizes: null };
 
   const [{ width = 0, height = 0 }, generatedSizes] = generated;
-  const sizes = generatedSizes.map((size) => ({ ...size, file: `${stemOf(target)}-${size.width}.webp` }));
+  const sizes = generatedSizes.map((size) => ({ ...size, file: `${basename(target)}-${size.width}.webp` }));
   const sidecar: SourceSidecar = {
     source: basename(target),
     hash,
@@ -98,6 +97,27 @@ export const storeSource = async (
   };
 };
 
+const currentSidecarOf = (target: string) => {
+  if (!isSizeSource(target) || !existsSync(target)) return null;
+
+  const sidecar = readSidecar(target);
+
+  return sidecar && sidecar.hash === hashOf(readFileSync(target)) ? sidecar : null;
+};
+
+/**
+ * The generated size file of the source `target` for a requested width: that width, else the nearest larger one, else
+ * the largest; null when the source has no current sidecar.
+ */
+export const generatedSizeFileOf = (target: string, width: number) => {
+  const sizes = (currentSidecarOf(target)?.sizes ?? [])
+    .map((size) => ({ ...size, file: join(dirname(target), GENERATED_DIR, size.file) }))
+    .filter(({ file }) => existsSync(file))
+    .sort((a, b) => a.width - b.width);
+
+  return (sizes.find((size) => size.width >= width) ?? sizes.at(-1))?.file ?? null;
+};
+
 /**
  * The generated sizes of the source at `<dir>/<path>`, smallest first, with paths relative to `dir`; null when the
  * file has no sidecar whose hash matches its bytes.
@@ -108,10 +128,8 @@ export const generatedSizesOf = (
   urlOf: (file: string, mtimeMs: number) => string,
 ): GeneratedAssetSize[] | null => {
   const target = join(dir, path);
-  if (!isSizeSource(path)) return null;
-
-  const sidecar = readSidecar(target);
-  if (!sidecar || sidecar.hash !== hashOf(readFileSync(target))) return null;
+  const sidecar = currentSidecarOf(target);
+  if (!sidecar) return null;
 
   return sidecar.sizes
     .map(({ file, width, height }) => ({ file: join(dirname(target), GENERATED_DIR, file), width, height }))

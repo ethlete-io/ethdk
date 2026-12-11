@@ -332,11 +332,11 @@ for (const folder of ['assets', 'sample-data'] as const)
       assert.equal(first.status, 200);
       assert.deepEqual(readFileSync(join(dir, 'film-plakat.png')), source);
       assert.deepEqual(readdirSync(generated).sort(), [
-        'film-plakat-1200.webp',
-        'film-plakat-200.webp',
-        'film-plakat-400.webp',
-        'film-plakat-800.webp',
-        'film-plakat.json',
+        'film-plakat.png-1200.webp',
+        'film-plakat.png-200.webp',
+        'film-plakat.png-400.webp',
+        'film-plakat.png-800.webp',
+        'film-plakat.png.json',
       ]);
       for (const [width, height] of [
         [200, 300],
@@ -344,10 +344,13 @@ for (const folder of ['assets', 'sample-data'] as const)
         [800, 1200],
         [1200, 1800],
       ]) {
-        const meta = await sharp(join(generated, `film-plakat-${width}.webp`)).metadata();
+        const meta = await sharp(join(generated, `film-plakat.png-${width}.webp`)).metadata();
         assert.deepEqual([meta.format, meta.width, meta.height], ['webp', width, height]);
       }
-      const sidecar = JSON.parse(readFileSync(join(generated, 'film-plakat.json'), 'utf8')) as Record<string, unknown>;
+      const sidecar = JSON.parse(readFileSync(join(generated, 'film-plakat.png.json'), 'utf8')) as Record<
+        string,
+        unknown
+      >;
       assert.equal(sidecar['source'], 'film-plakat.png');
       assert.equal(sidecar['hash'], createHash('sha256').update(source).digest('hex'));
       assert.deepEqual(sidecar['dimensions'], { width: 1200, height: 1800 });
@@ -357,10 +360,10 @@ for (const folder of ['assets', 'sample-data'] as const)
         derived: false,
         paths: [
           'film-plakat.png',
-          '.generated/film-plakat-200.webp',
-          '.generated/film-plakat-400.webp',
-          '.generated/film-plakat-800.webp',
-          '.generated/film-plakat-1200.webp',
+          '.generated/film-plakat.png-200.webp',
+          '.generated/film-plakat.png-400.webp',
+          '.generated/film-plakat.png-800.webp',
+          '.generated/film-plakat.png-1200.webp',
         ],
       });
 
@@ -383,9 +386,9 @@ for (const folder of ['assets', 'sample-data'] as const)
 
       await putAsset(designRoot, query, await posterOf(300, 450, '#ef4444'));
       assert.deepEqual(readdirSync(generated).sort(), [
-        'film-plakat-200.webp',
-        'film-plakat-300.webp',
-        'film-plakat.json',
+        'film-plakat.png-200.webp',
+        'film-plakat.png-300.webp',
+        'film-plakat.png.json',
       ]);
     } finally {
       rmSync(designRoot, { recursive: true, force: true });
@@ -402,4 +405,44 @@ test('an upload never writes into a generated folder nor sample-data records', (
     assetRequestOf('/?product=shop&path=a.png&in=sample-data', designRootFor)?.target,
     '/design/shop/sample-data/a.png',
   );
+});
+
+test('two sources with one stem keep both size sets, and a ?w= import counts as a user of its source', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'product-assets-'));
+  const generated = join(designRoot, 'shop', 'assets', '.generated');
+
+  try {
+    write(
+      join(designRoot, 'shop', 'sketches', 'pages-overview', 'a', 'art.ts'),
+      "import poster from '@assets/a.png?w=200';\nexport default poster;\n",
+    );
+    await putAsset(designRoot, 'path=a.png', await posterOf(400, 600));
+    const reply = await putAsset(
+      designRoot,
+      'path=a.jpg',
+      await sharp({ create: { width: 300, height: 450, channels: 3, background: '#ef4444' } })
+        .jpeg()
+        .toBuffer(),
+    );
+
+    assert.deepEqual(readdirSync(generated).sort(), [
+      'a.jpg-200.webp',
+      'a.jpg-300.webp',
+      'a.jpg.json',
+      'a.png-200.webp',
+      'a.png-400.webp',
+      'a.png.json',
+    ]);
+    assert.deepEqual(
+      (reply.body['assets'] as { path: string; sizes: { width: number }[] | null; users: string[] }[]).map(
+        ({ path, sizes, users }) => [path, sizes?.map(({ width }) => width), users],
+      ),
+      [
+        ['a.jpg', [200, 300], []],
+        ['a.png', [200, 400], ['Skizze pages-overview, Richtung a']],
+      ],
+    );
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
 });

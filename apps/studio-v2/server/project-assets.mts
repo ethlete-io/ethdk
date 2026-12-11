@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import type { Plugin } from 'vite';
+import { generatedSizeFileOf } from './asset-sources.mts';
 import { sendJson } from './http.mts';
 import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
@@ -24,14 +25,30 @@ export const productAssetsDirOf = (file: string) => {
   return product ? join(product, 'assets') : null;
 };
 
-/** The file an `@assets/*` import points to, or null when the specifier is no asset import or the file is missing. */
-export const assetFileOf = (specifier: string, importer: string) => {
-  const name = ASSET_IMPORT.exec(specifier)?.[1];
+const WIDTH_PARAM = /^w=/u;
+
+const assetImportOf = (specifier: string, importer: string) => {
+  const [, name, search = ''] = ASSET_IMPORT.exec(specifier) ?? [];
   const dir = productAssetsDirOf(importer);
   const file = name && dir ? join(dir, name) : null;
+  if (!file || !dir || !isInside(dir, file) || !existsSync(file)) return null;
 
-  return file && dir && isInside(dir, file) && existsSync(file) ? file : null;
+  const params = search.slice(1).split('&');
+  const widthParam = params.find((param) => WIDTH_PARAM.test(param));
+  if (widthParam === undefined) return { file, query: search };
+
+  const width = Number(widthParam.slice(2));
+  const rest = params.filter((param) => param && !WIDTH_PARAM.test(param)).join('&');
+  const sized = Number.isInteger(width) && width > 0 ? generatedSizeFileOf(file, width) : null;
+
+  return { file: sized ?? file, query: rest ? `?${rest}` : '' };
 };
+
+/**
+ * The file an `@assets/*` import points to, or null when the specifier is no asset import or the file is missing.
+ * `?w=<n>` on a source with generated sizes picks the size of that width, else the nearest larger, else the largest.
+ */
+export const assetFileOf = (specifier: string, importer: string) => assetImportOf(specifier, importer)?.file ?? null;
 
 const importedPathOf = (specifier: string, importer: string) => {
   const path = specifier.split('?')[0] ?? '';
@@ -153,11 +170,9 @@ export const projectAssets = (): Plugin => ({
     if (from && refused) throw sampleImportErrorOf(id, from);
     if (!importer || !id.startsWith('@assets/')) return null;
 
-    const file = assetFileOf(id, importer);
+    const asset = assetImportOf(id, importer);
 
-    return file
-      ? this.resolve(file + (ASSET_IMPORT.exec(id)?.[2] ?? ''), importer, { ...options, skipSelf: true })
-      : null;
+    return asset ? this.resolve(asset.file + asset.query, importer, { ...options, skipSelf: true }) : null;
   },
   configureServer(server) {
     server.middlewares.use('/api/sample-import', (req, res, next) => {
