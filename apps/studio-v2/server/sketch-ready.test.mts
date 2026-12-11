@@ -78,6 +78,19 @@ test('refuses fixed colours in CSS declarations and lists each affected directio
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
+test('names the hints of a direction under the blocks when it refuses', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ styles: `.icon { color: #e50914; }` })');
+  writeDirection('b', '@Component({ styles: `::ng-deep .kopf { color: var(--x); }` })');
+
+  assert.deepEqual(markReady(options), {
+    ok: false,
+    reason: 'Richtung a: feste Farben #e50914 - nimm Theme-Tokens.',
+    hints: ['Richtung b: ::ng-deep teilt Stile mit den anderen Richtungen - lass es weg.'],
+  });
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
 test('hints a direction whose styles leave its own scope and still marks it ready', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ encapsulation: ViewEncapsulation.None, styles: `.kopf { color: var(--x); }` })');

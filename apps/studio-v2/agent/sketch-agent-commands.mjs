@@ -3266,7 +3266,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
 
   if (!result.ok) {
     await sheets?.unseen();
-    throw new Error(result.reason);
+    throw new Error([result.reason, ...(result.hints ?? []).map((hint) => `Hinweis: ${hint}`)].join('\n'));
   }
 
   console.log(`Marked ${product}/${sketch} ready.`);

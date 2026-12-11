@@ -127,7 +127,8 @@ const userStepOf = (json: SketchJson) =>
   JSON.stringify([json.rounds?.length, json.roundRequest, json.mode, json.direction, json.status]);
 
 /** A ready refusal, or the hints the ready pass found without blocking. */
-export type ReadyResult = { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string };
+export type ReadyResult =
+  { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string; hints?: string[] };
 
 const openChangeHintsOf = (
   options: { designRoot: string; product: string },
@@ -282,7 +283,16 @@ export const markReady = (options: {
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
-  if (blocks.length) return { ok: false, reason: blocks.join('\n') };
+  if (blocks.length) {
+    const refusedHints = [
+      ...new Set([
+        ...findings.filter(({ severity }) => severity !== 'block').map(({ message }) => message),
+        ...openChangeHintsOf(options, directions, ownPart),
+      ]),
+    ];
+
+    return { ok: false, reason: blocks.join('\n'), ...(refusedHints.length ? { hints: refusedHints } : {}) };
+  }
 
   const current = readJson<SketchJson & { readyHints?: string[] }>(file);
 
