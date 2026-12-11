@@ -20,7 +20,7 @@ import {
   type ThemeVars,
 } from './product-theme.mts';
 import { baseOf } from './sdk-base.mts';
-import { installedSdkVarsOf } from './sdk-override.mts';
+import { installedSdkVarsOf, shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
@@ -161,6 +161,22 @@ const openChangeHintsOf = (
         `der Nutzer merged ${sketch} vor dieser Skizze, wann er will. Dräng ihn nicht zum Merge.`,
     ),
   );
+
+const shadowedOverrideFindingsOf = (designRoot: string, sketchDir: string, json: SketchJson): ReadyFinding[] => {
+  const className = json.change?.override?.className;
+  if (!className) return [];
+
+  return readyKeysOf(sketchDir, json).flatMap((key) =>
+    shadowedOverrideDeclarationsOf(
+      join(designRoot, '..', '..'),
+      className,
+      readFileSync(join(sketchDir, key, 'direction.component.ts'), 'utf8'),
+    ).map(({ shown, own, winner }) => ({
+      severity: 'block' as const,
+      message: `Richtung ${key}: \`${own}\` in ${shown} wirkt nicht, weil weiter unten in derselben Regel \`${winner}\` steht. Ändere diese Deklaration, statt eine davor einzufügen.`,
+    })),
+  );
+};
 
 export const markReady = (options: {
   designRoot: string;
@@ -308,6 +324,7 @@ export const markReady = (options: {
       phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
+    ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 

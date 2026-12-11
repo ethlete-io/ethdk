@@ -236,7 +236,7 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
     assert.equal(untouched.ok, true, 'reason' in untouched ? untouched.reason : '');
 
     writeFileSync(sketchFile, sketchJson);
-    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'gap:var(--et-button-nope)'));
+    writeFileSync(directionFile, scaffold.replace('gap: var(--et-button-gap)', 'gap:var(--et-button-nope)'));
     const nope = readyOf(designRoot);
     assert.equal(nope.ok, false);
     assert.match(
@@ -244,11 +244,11 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
       /--et-button-nope in .* ist im Theme des Produkts nicht definiert/u,
     );
 
-    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'color:var(--et-color-primary)'));
+    writeFileSync(directionFile, scaffold.replace('gap: var(--et-button-gap)', 'color:var(--et-color-primary)'));
     const misread = readyOf(designRoot);
     assert.match('reason' in misread ? misread.reason : '', /--et-color-primary in .* sind Farbkanäle/u);
 
-    writeFileSync(directionFile, scaffold.replace('gap:var(--et-button-gap)', 'gap:0'));
+    writeFileSync(directionFile, scaffold.replace('gap: var(--et-button-gap)', 'gap:0'));
     assert.equal(readyOf(designRoot).ok, true);
     assert.deepEqual(
       mergeSketch({
@@ -280,6 +280,33 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
   }
 });
 
+test('the override scaffold has one declaration per line, and ready refuses an added declaration a later one overrides', async () => {
+  const { designRoot, root, sketchDir, remove } = shop();
+
+  try {
+    assert.equal((await postPartNote(root, 'Kantiger')).status, 200);
+    const directionFile = join(sketchDir, 'a', 'direction.component.ts');
+    const scaffold = readFileSync(directionFile, 'utf8');
+    assert.match(
+      scaffold,
+      /^ {2}\.et-button \{\n {4}--et-theme-color-primary-rgb: .*;\n {4}background: .*;\n {4}gap: var\(--et-button-gap\);$/mu,
+    );
+
+    writeFileSync(
+      directionFile,
+      scaffold.replace('--et-theme-color-primary-rgb:', 'gap: 0;\n    --et-theme-color-primary-rgb:'),
+    );
+    const shadowed = readyOf(designRoot);
+    assert.equal(shadowed.ok, false);
+    assert.match(
+      'reason' in shadowed ? shadowed.reason : '',
+      /^Richtung a: `gap: 0` in \.et-button wirkt nicht, weil weiter unten in derselben Regel `gap: var\(--et-button-gap\)` steht\./mu,
+    );
+  } finally {
+    remove();
+  }
+});
+
 const agentRun = (root: string, args: string[]) =>
   spawnSync(process.execPath, [AGENT, ...args, '--project', root, '--product', 'shop'], { encoding: 'utf8' });
 
@@ -293,8 +320,8 @@ test('the override merge rewires every merged user to the override, never to bot
     writeFileSync(
       directionFile,
       readFileSync(directionFile, 'utf8').replace(
-        'gap:var(--et-button-gap)',
-        'gap:var(--et-button-gap);border-radius:0',
+        'gap: var(--et-button-gap);',
+        'gap: var(--et-button-gap);\n    border-radius: 0;',
       ),
     );
     assert.equal(readyOf(designRoot).ok, true);
@@ -321,7 +348,7 @@ test('the override merge rewires every merged user to the override, never to bot
     const rendered = resolveId('@design/components/button', userFile, { scan: true }) ?? '';
     assert.equal(rendered, join(designRoot, 'shop', 'components', 'button', 'direction.component.ts'));
     const override = readFileSync(rendered, 'utf8');
-    assert.match(override, /\.et-button\{[^}]*border-radius:0/u);
+    assert.match(override, /\.et-button \{[^}]*border-radius: 0/u);
     assert.match(override, /export class SdkButton extends ButtonComponent \{\}/u);
   } finally {
     remove();

@@ -218,6 +218,79 @@ const declarationsByPlaceOf = (styles: string) => {
   return declarations;
 };
 
+const shadowedDeclarationsOf = (styles: string) => {
+  const shadowed: { shown: string; own: string; winner: string }[] = [];
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(styles);
+  } catch {
+    return shadowed;
+  }
+
+  root.walkRules((rule) => {
+    const declarations = (rule.nodes ?? []).filter((node): node is postcss.Declaration => node.type === 'decl');
+    declarations.forEach((declaration, at) => {
+      const winner = declarations
+        .slice(at + 1)
+        .reverse()
+        .find(({ prop }) => prop === declaration.prop);
+      if (winner && winner.value.trim() !== declaration.value.trim())
+        shadowed.push({
+          shown: [...contextOf(declaration).filter((step) => !step.startsWith('@layer '))].join(' '),
+          own: `${declaration.prop}: ${declaration.value.trim()}`,
+          winner: `${winner.prop}: ${winner.value.trim()}`,
+        });
+    });
+  });
+
+  return shadowed;
+};
+
+/**
+ * The declarations an override direction adds that a later declaration of the same property in the same rule
+ * overrides, so they never apply; duplicates the installed SDK class already has do not count.
+ */
+export const shadowedOverrideDeclarationsOf = (projectRoot: string, className: string, source: string) => {
+  const own = overrideCopyOf(source, className);
+  if (!own) return [];
+
+  const keyOf = ({ shown, own: declaration, winner }: { shown: string; own: string; winner: string }) =>
+    `${shown} | ${declaration} | ${winner}`;
+  const sdk = new Set(shadowedDeclarationsOf(installedSdkComponentOf(projectRoot, className)?.styles ?? '').map(keyOf));
+
+  return shadowedDeclarationsOf(own.styles).filter((entry) => !sdk.has(keyOf(entry)));
+};
+
+/** `styles` with one declaration per line and one rule after another, so an edit can change a single declaration. */
+export const readableStylesOf = (styles: string) => {
+  let root: postcss.Root;
+  try {
+    root = postcss.parse(styles);
+  } catch {
+    return styles;
+  }
+
+  root.walk((node) => {
+    let depth = 0;
+    for (
+      let parent = node.parent as postcss.Node | undefined;
+      parent && parent.type !== 'root';
+      parent = parent.parent as postcss.Node | undefined
+    )
+      depth += 1;
+    const indent = '  '.repeat(depth);
+    node.raws.before = node === root.first ? '' : `\n${node.type === 'decl' ? '' : depth === 0 ? '\n' : ''}${indent}`;
+    if (node.type === 'decl') node.raws.between = ': ';
+    if (node.type === 'rule' || node.type === 'atrule') {
+      node.raws.between = ' ';
+      node.raws.after = `\n${indent}`;
+      node.raws.semicolon = true;
+    }
+  });
+
+  return root.toString();
+};
+
 const lineOf = (sign: '-' | '+', { shown, prop, value }: { shown: string; prop: string; value: string }) =>
   `${sign} ${shown} { ${prop}: ${value} }`;
 
@@ -333,7 +406,7 @@ const overrideSourceOf = (options: {
     `  selector: '${options.selector}',`,
     `  template: \`${copied?.template ?? '<ng-content />'}\`,`,
     `  imports: [${copied?.names.join(', ') ?? ''}],`,
-    ...(copied?.styles ? [`  styles: \`${templateLiteralOf(copied.styles)}\`,`] : []),
+    ...(copied?.styles ? [`  styles: \`${templateLiteralOf(readableStylesOf(copied.styles))}\`,`] : []),
     '  encapsulation: ViewEncapsulation.None,',
     '})',
     `export class ${piece} extends ${options.className} {}`,
