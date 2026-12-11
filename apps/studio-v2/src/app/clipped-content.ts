@@ -54,17 +54,49 @@ const labelOf = (element: Element) => {
   return text ? `${element.localName} "${text.slice(0, 40)}"` : element.localName;
 };
 
+const scrollsOn = (element: Element) => {
+  const { overflowX, overflowY } = getComputedStyle(element);
+  const scrolls = (value: string) => value === 'auto' || value === 'scroll';
+
+  return { x: scrolls(overflowX), y: scrolls(overflowY) };
+};
+
+const withinScroller = (box: DOMRect, scroller: Element) => {
+  const { x, y } = scrollsOn(scroller);
+
+  if (!x && !y) return box;
+
+  const area = scroller.getBoundingClientRect();
+  const within = (value: number, [low, high]: [number, number]) => Math.min(Math.max(value, low), high);
+  const left = x ? within(box.left, [area.left, area.right]) : box.left;
+  const top = y ? within(box.top, [area.top, area.bottom]) : box.top;
+  const right = x ? within(box.right, [area.left, area.right]) : box.right;
+  const bottom = y ? within(box.bottom, [area.top, area.bottom]) : box.bottom;
+
+  return new DOMRect(left, top, right - left, bottom - top);
+};
+
 const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; scale: number }) => {
   const box = layoutBoxOf(element, scale);
   const rootBox = root.getBoundingClientRect();
+  const parents: Element[] = [];
 
-  if (isCut(box, rootBox)) return { box, clip: rootBox, clipper: root as Element };
+  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement)
+    parents.push(parent);
 
-  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
+  const reachable = parents.reduce(withinScroller, box);
+
+  if (isCut(reachable, rootBox)) return { box: reachable, clip: rootBox, clipper: root as Element };
+
+  let inside = box;
+
+  for (const parent of parents) {
     const parentBox = parent.getBoundingClientRect();
 
-    if (clipsOverflow(parent) && isCut(box, parentBox) && !isCroppedByFrame(element, parent))
-      return { box, clip: parentBox, clipper: parent as Element };
+    if (clipsOverflow(parent) && isCut(withinScroller(inside, parent), parentBox) && !isCroppedByFrame(element, parent))
+      return { box: inside, clip: parentBox, clipper: parent };
+
+    inside = withinScroller(inside, parent);
   }
 
   return null;
