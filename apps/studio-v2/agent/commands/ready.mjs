@@ -110,7 +110,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     everyWidth && json && (json.target?.startsWith('pages/') || standsAtProductWidths(json))
       ? productWidthsOf(designRoot, product)
       : [];
-  const { pictures, unshown, missing } = await cellPicturesOf(
+  const { pictures, unshown, problems, missing } = await cellPicturesOf(
     designRoot,
     product,
     sketch,
@@ -134,9 +134,11 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
     lines.push({ text: `No picture of cell ${cell}: ${reason}. Check it in Studio, then run ready again.` });
   }
+  for (const { direction, problem } of problems)
+    lines.push({ text: `Problem in cell ${direction}: ${problem}. Fix it in the direction, ready refuses it.` });
   if (missing) lines.push({ text: `No picture of the cell: ${missing}.` });
 
-  return { pictures, lines };
+  return { pictures, problems, lines };
 }
 
 /**
@@ -280,11 +282,11 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const startedTemplateCheck = checkedFiles.length ? startTemplateCheckOf(checkedFiles) : null;
   const collectStartedTypeErrors = checkedFiles.length ? timedTypeCheckOf(checkedFiles) : null;
   const picturedAt = Date.now();
-  const { pictures, lines } = json
+  const { pictures, problems, lines } = json
     ? await timeStep('cell pictures', () =>
         cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
       )
-    : { pictures: [], lines: [] };
+    : { pictures: [], problems: [], lines: [] };
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
   const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);
@@ -300,8 +302,12 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
       compileErrorOf,
       layoutOf: (/** @type {string} */ direction) =>
         timeStep(`layout ${direction}`, () => layoutOf(designRoot, product, sketch, direction, picturedAt)),
-      switchFailuresOf: (/** @type {string} */ direction) =>
-        timeStep(`switches ${direction}`, () => switchFailuresOf(designRoot, product, sketch, direction, picturedAt)),
+      switchFailuresOf: (/** @type {string} */ direction) => [
+        ...timeStep(`switches ${direction}`, () =>
+          switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
+        ),
+        ...problems.filter((problem) => problem.direction === direction).map(({ problem }) => problem),
+      ],
       typeErrorsOf: (/** @type {string[]} */ files) => timedTypeCheckOf(files)(),
       startTypeErrorsOf: (/** @type {string[]} */ files) =>
         collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : timedTypeCheckOf(files),

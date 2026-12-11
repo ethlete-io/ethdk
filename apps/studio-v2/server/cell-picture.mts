@@ -57,7 +57,13 @@ export const forgetStudioUrl = (designRoot: string) => {
 
 export type CellPicture = { direction: string; width: ProductWidth | null; file: string; overflow: string[] };
 export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
-type CellPictures = { pictures: CellPicture[]; unshown: UnshownCell[]; missing: string | null };
+export type CellProblem = { direction: string; problem: string };
+type CellPictures = {
+  pictures: CellPicture[];
+  unshown: UnshownCell[];
+  problems: CellProblem[];
+  missing: string | null;
+};
 
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
@@ -102,6 +108,112 @@ const isFoundationSketch = (sketchDir: string) => {
 };
 
 const OVERFLOW_NAMES = 3;
+const PROBLEMS_PER_KIND = 5;
+const PROBLEM_TEXT_MAX = 400;
+
+type LoggedMessage = { level: 'error' | 'warn'; text: string; stack: string };
+
+type ConsoleWindow = {
+  __etCellLog?: LoggedMessage[];
+  addEventListener: (
+    type: string,
+    listener: (event: { error?: unknown; message?: string; reason?: unknown }) => void,
+  ) => void;
+};
+
+/** Keeps every console error and warning of the page with the stack that logged it, so each finds its direction. */
+const logConsole = () => {
+  const target = globalThis as unknown as ConsoleWindow;
+  const log: LoggedMessage[] = (target.__etCellLog = []);
+  const textOf = (value: unknown) => {
+    if (value instanceof Error) return value.message;
+    if (typeof value === 'string') return value;
+    try {
+      return JSON.stringify(value) ?? String(value);
+    } catch {
+      return String(value);
+    }
+  };
+  const push = (level: LoggedMessage['level'], values: unknown[]) => {
+    const stacks = [
+      new Error().stack ?? '',
+      ...values.map((value) => (value instanceof Error ? (value.stack ?? '') : '')),
+    ];
+    log.push({ level, text: values.map(textOf).join(' '), stack: stacks.join('\n') });
+  };
+
+  Error.stackTraceLimit = 100;
+  for (const level of ['error', 'warn'] as const) {
+    const original = console[level].bind(console);
+    console[level] = (...values: unknown[]) => {
+      push(level, values);
+      original(...values);
+    };
+  }
+  target.addEventListener('error', (event) => push('error', [event.error ?? event.message]));
+  target.addEventListener('unhandledrejection', (event) => push('error', [event.reason]));
+};
+
+const ANGULAR_WARNING = /\bNG0\d{3}\b/u;
+const shortProblemOf = (text: string) => {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+  return flat.length > PROBLEM_TEXT_MAX ? `${flat.slice(0, PROBLEM_TEXT_MAX)} …` : flat;
+};
+
+const consoleProblemsOf = (log: LoggedMessage[], directionPath: string) => {
+  const paths = [directionPath, encodeURI(directionPath)];
+  return log
+    .filter(({ level, text }) => level === 'error' || ANGULAR_WARNING.test(text))
+    .filter(({ text, stack }) => paths.some((path) => stack.includes(path) || text.includes(path)))
+    .map(({ level, text }) => `Browser-Konsole (${level === 'error' ? 'Fehler' : 'Warnung'}): ${shortProblemOf(text)}`);
+};
+
+type DrawnNode = {
+  localName: string;
+  innerText?: string;
+  complete?: boolean;
+  naturalWidth?: number;
+  getAttribute: (name: string) => string | null;
+  querySelector: (selector: string) => DrawnNode | null;
+  querySelectorAll: (selector: string) => Iterable<DrawnNode>;
+};
+
+/** The broken images and the visible "undefined", "NaN", "[object Object]" or bare "null" a cell's drawing shows. */
+const drawnProblemsOf = (frame: Locator) =>
+  frame.evaluate((element, most) => {
+    const root = (element as unknown as DrawnNode).querySelector('[data-direction-root]');
+    if (!root) return [];
+    const broken = /\bundefined\b|\bNaN\b|\[object Object\]|^null$|:\s*null$/u;
+    const brokenImages = new Set<DrawnNode>();
+    const images = [...root.querySelectorAll('img')].flatMap((image) => {
+      const source = image.getAttribute('src') ?? '';
+      const named = `<img alt="${image.getAttribute('alt') ?? ''}">`;
+      const problem =
+        !source.trim() || broken.test(source)
+          ? `kaputtes Bild ${named}: src ist „${source}“`
+          : image.complete && !image.naturalWidth
+            ? `kaputtes Bild ${named}: ${source} lädt nicht`
+            : null;
+      if (problem) brokenImages.add(image);
+      return problem ? [problem] : [];
+    });
+    const lines = (root.innerText ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => broken.test(line))
+      .map((line) => `sichtbarer Text „${line}“`);
+    const attributes = [...root.querySelectorAll('[alt], [title], [aria-label], [placeholder]')].flatMap((node) =>
+      ['alt', 'title', 'aria-label', 'placeholder'].flatMap((name) => {
+        if (name === 'alt' && brokenImages.has(node)) return [];
+        const value = node.getAttribute(name)?.trim() ?? '';
+        return value && broken.test(value) ? [`${name}="${value}" an <${node.localName}>`] : [];
+      }),
+    );
+    return [images, lines, attributes].flatMap((kind) => {
+      const unique = [...new Set(kind)];
+      return unique.length > most ? [...unique.slice(0, most), `und ${unique.length - most} weitere`] : unique;
+    });
+  }, PROBLEMS_PER_KIND);
 
 type Box = { left: number; right: number; width: number };
 type Node = {
@@ -165,7 +277,7 @@ export const cellPicturesOf = async (
   wait = 60000,
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
-  if (!running) return { pictures: [], unshown: [], missing: 'Studio v2 does not run for this project' };
+  if (!running) return { pictures: [], unshown: [], problems: [], missing: 'Studio v2 does not run for this project' };
 
   const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
     () => null,
@@ -175,6 +287,7 @@ export const cellPicturesOf = async (
     return {
       pictures: [],
       unshown: [],
+      problems: [],
       missing: `Studio could not render the cell (${running.url} does not answer: ${silent})`,
     };
   }
@@ -187,12 +300,19 @@ export const cellPicturesOf = async (
   });
   const pictures: CellPicture[] = [];
   const unshown: UnshownCell[] = [];
+  const problems: CellProblem[] = [];
+  const drawnProblems = new Map<string, Set<string>>();
+  const failedRequests: string[] = [];
   const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
     widths.length ? widths.map((width) => ({ direction, width })) : [{ direction, width: null }],
   );
 
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
+    await page.addInitScript(logConsole);
+    page.on('response', (response) => {
+      if (response.status() >= 400) failedRequests.push(`Vite antwortet ${response.status()} für ${response.url()}`);
+    });
     await timeStep(`open ${sketch} in Studio`, () =>
       page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`),
     );
@@ -268,18 +388,36 @@ export const cellPicturesOf = async (
       const written = new Date();
       utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
+      const seen = drawnProblems.get(direction) ?? new Set();
+      for (const problem of await drawnProblemsOf(frame)) seen.add(problem);
+      drawnProblems.set(direction, seen);
     }
+    const log = await page.evaluate(() => (globalThis as unknown as ConsoleWindow).__etCellLog ?? []);
+    problems.push(
+      ...directions.flatMap((direction) => {
+        const directionPath = `${join(sketchDir, direction)}/`;
+        const found = new Set([
+          ...consoleProblemsOf(log, directionPath),
+          ...failedRequests.filter(
+            (request) => request.includes(directionPath) || request.includes(encodeURI(directionPath)),
+          ),
+          ...(drawnProblems.get(direction) ?? []),
+        ]);
+        return [...found].map((problem) => ({ direction, problem }));
+      }),
+    );
   } catch (error) {
     return {
       pictures,
       unshown,
+      problems,
       missing: `Studio could not render the cell (${error instanceof Error ? error.message.split('\n')[0] : error})`,
     };
   } finally {
     await browser.close();
   }
 
-  return { pictures, unshown, missing: null };
+  return { pictures, unshown, problems, missing: null };
 };
 
 const FOCUS_ROOM = 4;
