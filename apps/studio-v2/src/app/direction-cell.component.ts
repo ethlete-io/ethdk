@@ -63,6 +63,7 @@ import { layoutHintOf } from './layout-hint.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
+import { fitScaleOf, MIN_STAGE_FIT } from './stage-scale.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
 declare const STUDIO_V2_SDK_SCOPE: SdkScope;
@@ -81,9 +82,6 @@ const scrollerOf = (element: HTMLElement) => {
 };
 
 /** The px from `cell`'s content start to the end of `scroller`'s content box, whatever is scrolled. */
-/** Below this much width left beside a cell, a cell not fitted to its row keeps its size and the stage scrolls. */
-const MIN_STAGE_FIT = 320;
-
 const widthLeftIn = ({
   scroller,
   cell,
@@ -538,7 +536,7 @@ export class DirectionCellComponent {
     if (!width || height === undefined) return null;
 
     const stage = this.stageWidth() ?? width;
-    const scale = !this.fitToRow() && stage < MIN_STAGE_FIT ? 1 : Math.min(1, stage / width);
+    const scale = !this.fitToRow() && stage < MIN_STAGE_FIT ? 1 : fitScaleOf(stage, width);
     if (!box && (!this.fits() || scale === 1)) return null;
 
     return { scale, outerWidth: width * scale, outerHeight: height * scale };
