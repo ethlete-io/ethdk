@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, ut
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Locator, Page } from 'playwright';
+import type { Browser, Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
 import { type Pixels, pixelsOfPng, samePixels } from './picture-compare.mts';
 import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
@@ -10,6 +10,7 @@ import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
+import { mapPool } from './bounded-pool.mts';
 import { timeStep } from './step-times.mts';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
@@ -372,6 +373,25 @@ const pairVerdictOf = async (page: Page, id: string): Promise<RebuildVerdictEntr
     : { verdict: 'changed', reason: null };
 };
 
+const PAIR_LANES = 4;
+const PAIRS_PER_LANE = 8;
+
+const openRebuildPage = async (browser: Browser, url: string, revision: number, pairCount: number) => {
+  const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
+  await page.goto(url);
+  await page.locator(`[data-rebuild-pairs][data-revision="${revision}"]`).waitFor({ timeout: 60000 });
+  await page
+    .waitForFunction(
+      `document.querySelectorAll('[data-rebuild-side] [data-sk-frame]').length >= ${pairCount * 2}`,
+      undefined,
+      { timeout: 120000 },
+    )
+    .catch(() => undefined);
+  await page.evaluate('document.fonts.ready');
+
+  return page;
+};
+
 /**
  * Renders every before/after pair of a published rebuild in the running Studio for `studioDesignRoot` (the consumer's
  * design root) and compares their pixels. Each case is unchanged, changed or unknown with the reason it could not be
@@ -387,26 +407,18 @@ export const rebuildVerdictsOf = async (
   if (!running) return unknownFor(ids, 'Studio v2 läuft für dieses Projekt nicht.');
 
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch();
+  const browser = await timeStep('launch browser', () => chromium.launch());
   const verdicts: Record<string, RebuildVerdictEntry> = {};
 
   try {
-    const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     const query = new URLSearchParams({ consumer: address.consumer });
-    await page.goto(`${running.url}/?${query}#${encodeURIComponent(`${address.owner}:${address.part}`)}`);
-    await page.locator(`[data-rebuild-pairs][data-revision="${revision}"]`).waitFor({ timeout: 60000 });
-    await page
-      .waitForFunction(
-        `document.querySelectorAll('[data-rebuild-side] [data-sk-frame]').length >= ${ids.length * 2}`,
-        undefined,
-        {
-          timeout: 120000,
-        },
-      )
-      .catch(() => undefined);
-    await page.evaluate('document.fonts.ready');
+    const url = `${running.url}/?${query}#${encodeURIComponent(`${address.owner}:${address.part}`)}`;
+    const lanes = Math.min(PAIR_LANES, Math.ceil(ids.length / PAIRS_PER_LANE));
+    const pages = await timeStep(`open rebuild in Studio (${lanes} pages)`, () =>
+      Promise.all(Array.from({ length: lanes }, () => openRebuildPage(browser, url, revision, ids.length))),
+    );
 
-    const verdictOf = (id: string) =>
+    const verdictOf = (page: Page, id: string) =>
       pairVerdictOf(page, id)
         .catch(() => pairVerdictOf(page, id))
         .catch((error: unknown) => ({
@@ -414,7 +426,12 @@ export const rebuildVerdictsOf = async (
           reason: `Vergleich fehlgeschlagen (${firstLineOf(error)})`,
         }));
 
-    for (const id of ids) verdicts[id] = await verdictOf(id);
+    const compared = await mapPool(ids, lanes, (id, lane) =>
+      timeStep(`compare ${id}`, () => verdictOf(pages[lane] as Page, id)),
+    );
+    ids.forEach((id, index) => {
+      verdicts[id] = compared[index] as RebuildVerdictEntry;
+    });
   } catch (error) {
     return { ...unknownFor(ids, `Studio konnte den Neuaufbau nicht zeigen (${firstLineOf(error)})`), ...verdicts };
   } finally {
