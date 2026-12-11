@@ -176,24 +176,30 @@ export const tokenProblemsInCss = (
   const css = cssBlocks.join('\n');
   const own = declaredVarsOf(css);
   const undefinedVars = new Set<string>();
+  const copiedUndefinedVars = new Set<string>();
   const channelVars = new Set<string>();
 
   for (const { 1: name = '', index } of css.matchAll(/var\(\s*(--et-[\w-]+)/gu)) {
     if (own.has(name)) continue;
     if (!theme?.defined.has(name)) {
-      if (!unchangedLines.has(lineAt(css, index))) undefinedVars.add(name);
+      (unchangedLines.has(lineAt(css, index)) ? copiedUndefinedVars : undefinedVars).add(name);
     } else if (theme.channels.has(name) && !/(?:rgba?|hsla?)\(\s*$/u.test(css.slice(0, index))) channelVars.add(name);
   }
 
   const replacements = Object.fromEntries(
-    [...undefinedVars].flatMap((name) => {
+    [...undefinedVars, ...copiedUndefinedVars].flatMap((name) => {
       const closest = theme ? closestTokenOf(name, theme.defined) : null;
 
       return closest ? [[name, closest]] : [];
     }),
   );
 
-  return { undefinedVars: [...undefinedVars], channelVars: [...channelVars], replacements };
+  return {
+    undefinedVars: [...undefinedVars],
+    copiedUndefinedVars: [...copiedUndefinedVars].filter((name) => !undefinedVars.has(name)),
+    channelVars: [...channelVars],
+    replacements,
+  };
 };
 
 const OWN_SPACING_PROPERTY = /^(?:padding|margin|gap|row-gap|column-gap|inset)(?:-[\w-]+)?$/u;

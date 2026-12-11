@@ -30,8 +30,8 @@ export type DirectionFacts = {
   layout: LayoutEntry[];
   switchFailures: string[];
   switchKeys: string[];
-  tokens: Omit<ReturnType<typeof tokenProblemsInCss>, 'replacements'> &
-    Partial<Pick<ReturnType<typeof tokenProblemsInCss>, 'replacements'>>;
+  tokens: Omit<ReturnType<typeof tokenProblemsInCss>, 'replacements' | 'copiedUndefinedVars'> &
+    Partial<Pick<ReturnType<typeof tokenProblemsInCss>, 'replacements' | 'copiedUndefinedVars'>>;
 };
 
 export type PassFacts = {
@@ -380,6 +380,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const channelVars = tokens.channelVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
 
+      const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
+        (token) => !isOnlyPlaceholderFallback(styles, token),
+      );
+
       return [
         ...(colours.length ? [`Richtung ${key}: feste Farben ${colours.join(', ')} - nimm Theme-Tokens.`] : []),
         ...placeholders,
@@ -394,6 +398,20 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
                   ? '.'
                   : ' - kein gemergter Teil exportiert Themes (colorThemes: ColorTheme[] und surfaceThemes: SurfaceTheme[] ' +
                     'aus @ethlete/core, oder export const themes).'),
+            ]
+          : []),
+        ...(copiedVars.length
+          ? [
+              {
+                message:
+                  `Richtung ${key}: ${copiedVars
+                    .map((token) =>
+                      tokens.replacements?.[token] ? `${token} (Ersatz: ${tokens.replacements[token]})` : token,
+                    )
+                    .join(', ')} in ${where} ist im Theme des Produkts nicht definiert ` +
+                  '(aus dem Parent oder gemergten Teil kopiert, die Zeile zeichnet still falsch).',
+                severity: 'hint' as const,
+              },
             ]
           : []),
         ...(channelVars.length

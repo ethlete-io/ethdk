@@ -104,6 +104,28 @@ test('an undefined token is named with the closest defined token as its replacem
   assert.match(message ?? '', /--et-surface-text-muted \(Ersatz: --et-surface-color-muted\), --et-surface-bogus in /u);
 });
 
+test('an undefined token in a copied line is a hint that names its replacement', () => {
+  const tokens = {
+    undefinedVars: [],
+    copiedUndefinedVars: ['--et-surface-text-muted'],
+    channelVars: [],
+    replacements: { '--et-surface-text-muted': '--et-surface-color-muted' },
+  };
+  const findings = runReadyChecks([directionOf('a', { tokens })], {
+    mergedParts: [],
+    productHasSpacing: false,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+  });
+
+  assert.equal(findings[0]?.severity, 'hint');
+  assert.match(
+    findings[0]?.message ?? '',
+    /--et-surface-text-muted \(Ersatz: --et-surface-color-muted\) in .*kopiert/u,
+  );
+});
+
 test('the mod-list clipping refusal shows three labels unless ready is verbose', () => {
   const labels = ['img', 'span', 'span', 'a "Preise"', 'a "Modding"', 'a "Kontakt"', 'span "Modding"'];
   const directions = [directionOf('a', { layout: labels.map((label) => ({ kind: 'cut', label })) })];
