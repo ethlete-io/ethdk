@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'fs';
 import { createJiti } from 'jiti';
 import { resolve } from 'path';
 import ts from 'typescript';
+import { placedColorPairsOf } from './placed-color-pairs';
 import { Problem } from './problem';
 import { closeSurfaceLevelsMessageOf, closeSurfaceLevelsOf, SurfaceLevel } from './surface-levels';
 import { surfaceRenameMessageOf, surfaceRenamesOf } from './surface-names';
@@ -81,13 +82,19 @@ export const surfaceNameProblemsOf = (productDir: string): Problem[] =>
     })),
   );
 
-/** One `CONTRAST` per text role, colour theme on-fill or accent tone text under its WCAG threshold, once per product theme. */
-export const contrastProblemsOf = (productDir: string): Problem[] =>
-  themePartFilesOf(productDir).flatMap((file) =>
-    contrastFindingsOf(themesOf(file)).map((finding) => ({
+/**
+ * One `CONTRAST` per text role, colour theme on-fill, or default or placed colour theme's tone text under its WCAG
+ * threshold, once per product theme.
+ */
+export const contrastProblemsOf = async (productDir: string): Promise<Problem[]> => {
+  const placed = await placedColorPairsOf(productDir);
+
+  return themePartFilesOf(productDir).flatMap((file) =>
+    contrastFindingsOf(themesOf(file), { placed }).map((finding) => ({
       rule: CONTRAST_RULE,
       file,
       at: finding.kind === 'surface-text' ? `${finding.kind}:${finding.role}` : `${finding.kind}:${finding.theme}`,
       message: contrastFindingMessageOf(finding),
     })),
   );
+};

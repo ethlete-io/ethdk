@@ -1,5 +1,6 @@
 import { AxisPick, ThemeUse } from './axis-rows.mjs';
 import { TypeScale } from './foundation-example.mjs';
+import { PlacedColorPair } from '@ethlete/studio/theme-contrast';
 
 export type DirectionSummary = {
   key: string;
@@ -107,6 +108,7 @@ export type PartSummary = {
   themeUse?: ThemeUse;
   scale?: Record<string, string>;
   ownScale?: Record<string, string>;
+  placedColorPairs?: PlacedColorPair[];
   spacingFactors?: number[];
   typeScale?: TypeScale;
   notes: NoteSummary[];

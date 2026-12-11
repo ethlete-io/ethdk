@@ -133,7 +133,10 @@ export class FoundationBoardComponent {
     const themes = this.themes.hasValue() ? this.themes.value() : null;
 
     return themes
-      ? contrastFindingsOf(themes as ContrastThemes).map((finding) => ({ ...finding, line: contrastLineOf(finding) }))
+      ? contrastFindingsOf(themes as ContrastThemes, { placed: this.part().placedColorPairs ?? [] }).map((finding) => ({
+          ...finding,
+          line: contrastLineOf(finding),
+        }))
       : [];
   });
 
@@ -204,5 +207,7 @@ const contrastLineOf = (finding: ContrastFinding) => {
     return `${surface}${drawn === finding.theme ? '' : ` (als ${drawn})`} ${statesOf(places)} (Abhilfe: ${fix})`;
   });
 
-  return `Standard-Akzent ${finding.theme}: Tönungstext unter ${ratioOf(finding.threshold)} auf ${surfaces.join('; ')}.`;
+  const owner = finding.placed ? `Akzent ${finding.theme} (gesetzt)` : `Standard-Akzent ${finding.theme}`;
+
+  return `${owner}: Tönungstext unter ${ratioOf(finding.threshold)} auf ${surfaces.join('; ')}.`;
 };

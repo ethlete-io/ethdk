@@ -89,6 +89,7 @@ describe('checkDesign on a Studio v2 product', () => {
     expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
   });
 
+  const themeAt = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
   const themeFile = (target: string) =>
     join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
 
@@ -124,6 +125,60 @@ describe('checkDesign on a Studio v2 product', () => {
       `CONTRAST ${at}: colour theme accent: on-fill under 4.5:1 on the fill: rest 1.5:1, hover 2.0:1, ` +
         'focus 2.0:1, active 2.5:1. Fill with another tint theme of the product whose on-fill reads.',
     ]);
+  });
+
+  const withNoteOnHome = (target: string, wrapper: string) => {
+    const product = join(target, '.ethlete/design/saitenatelier');
+    const file = themeFile(target);
+    const parts = {
+      'components/note': [
+        "import { Component } from '@angular/core';",
+        "@Component({ selector: 'et-shop-note', template: '<p>Geöffnet</p>' })",
+        'export class Note {}',
+        "@Component({ selector: 'et-shop-note-board', template: '<et-shop-note />', imports: [Note] })",
+        'export default class DirectionComponent {}',
+      ],
+      'pages/home': [
+        "import { Component } from '@angular/core';",
+        "import { Note } from '@design/components/note';",
+        `@Component({ selector: 'et-shop-home-board', template: \`${wrapper}\`, imports: [Note] })`,
+        'export default class DirectionComponent {}',
+      ],
+    };
+
+    for (const [part, lines] of Object.entries(parts)) {
+      mkdirSync(join(product, part), { recursive: true });
+      writeFileSync(join(product, part, 'direction.component.ts'), lines.join('\n'));
+    }
+    const merged = JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      join(product, 'merged.json'),
+      JSON.stringify({ ...merged, 'components/note': { variant: 'a' }, 'pages/home': { variant: 'a' } }),
+    );
+    writeFileSync(file, readFileSync(file, 'utf8').replace("'17 40 90', '22 108 110'", "'17 40 90', '170 215 215'"));
+
+    return target;
+  };
+
+  it('reports one tone-text finding for a non-default tint a user places on a surface it does not read on', async () => {
+    const target = withNoteOnHome(
+      saitenatelier(),
+      '<section etProvideSurface="card" etProvideColor="accent"><et-shop-note /></section>',
+    );
+    const { lines } = await run(target, ['--product', 'saitenatelier']);
+
+    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([
+      `CONTRAST ${themeAt}: colour theme accent (placed): tone text under 4.5:1 on surface levels it shows on: ` +
+        "card rest 1.5:1, hover 2.1:1, focus 2.1:1, active 1.5:1 (fix: colorThemeVariants { accent: 'brand' } " +
+        'on card, or use brand or success or warning or error there).',
+    ]);
+  });
+
+  it('reports no tone-text finding for the same tint while no user places it', async () => {
+    const target = withNoteOnHome(saitenatelier(), '<section etProvideSurface="card"><et-shop-note /></section>');
+    const { lines } = await run(target, ['--product', 'saitenatelier']);
+
+    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([]);
   });
 
   it('reports nothing from the contrast rule for a part check', async () => {

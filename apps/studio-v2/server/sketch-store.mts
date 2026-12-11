@@ -48,6 +48,8 @@ import {
 import type { ThemeUse } from '../src/app/axis-rows.mts';
 import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
 import { placedThemesOf, scopedThemeUseOf, themeUseOf } from './theme-use.mts';
+import { placedColorPairsOf } from './placed-color-pairs.mts';
+import type { PlacedColorPair } from '@ethlete/studio/theme-contrast';
 import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
 import { removeOldDesignTools } from './project-cleanup.mts';
 import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
@@ -235,6 +237,7 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
     mergedPartUsersOf(designRoot, product),
   );
   const placedOf = placedThemesOf(designRoot, product);
+  let colorPairs: PlacedColorPair[] | undefined;
 
   return merged.flatMap(([part, value]) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
@@ -266,7 +269,12 @@ const partsOf = (designRoot: string, product: string): PartSummary[] => {
               typeof value === 'string' ? [] : (value.discarded ?? []).map(({ name, reason }) => ({ name, reason })),
             parent: parents.get(part) ?? null,
             widths: part.startsWith('pages/') ? productWidthsOf(designRoot, product) : [],
-            ...(part.startsWith('foundations/') ? foundationScaleOf(entry) : {}),
+            ...(part.startsWith('foundations/')
+              ? {
+                  ...foundationScaleOf(entry),
+                  placedColorPairs: (colorPairs ??= placedColorPairsOf(designRoot, product)),
+                }
+              : {}),
           },
         ]
       : [];

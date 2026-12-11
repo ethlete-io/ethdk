@@ -6,6 +6,9 @@ type Swatch = { color: Channel; onColor: Channel; inkColor?: Channel };
 export type ContrastColorTheme = { name: string; isDefault?: boolean; primary: Swatch };
 export type ContrastSurfaceTheme = {
   name: string;
+  isDefault?: boolean;
+  type?: string;
+  elevation?: number;
   background: string;
   color: string;
   colorMuted: string;
@@ -13,6 +16,12 @@ export type ContrastSurfaceTheme = {
   colorThemeVariants?: Partial<Record<string, string>>;
 };
 export type ContrastThemes = { surfaceThemes?: ContrastSurfaceTheme[]; colorThemes?: ContrastColorTheme[] };
+
+/**
+ * A colour theme a user places a part in, on the surface it sits on there: `surface` null is the base surface,
+ * `raise` the elevation steps above it within its type.
+ */
+export type PlacedColorPair = { color: string; surface: string | null; raise: number };
 
 /** WCAG AA for text (1.4.3). */
 export const TEXT_RATIO = 4.5;
@@ -107,6 +116,7 @@ export type ContrastFinding =
   | {
       kind: 'tone-text';
       theme: string;
+      placed: boolean;
       threshold: number;
       places: { surface: string; drawn: string; state: ToneState; ratio: number; readable: string[] }[];
     };
@@ -123,12 +133,27 @@ const readableTintsOf = (surface: ContrastSurfaceTheme, colorThemes: ContrastCol
 
 const isBelow = (ratio: number | null, threshold: number): ratio is number => ratio !== null && ratio < threshold;
 
+/** The surface level a placed pair sits on: its named surface, else the default one, raised within its type. */
+const placedSurfaceOf = ({ surface, raise }: PlacedColorPair, surfaces: ContrastSurfaceTheme[]) => {
+  const base = surfaces.find(({ isDefault }) => isDefault) ?? surfaces[0];
+  const named = surface === null ? base : surfaces.find(({ name }) => name === surface);
+  if (!named || !raise || named.elevation === undefined) return named;
+
+  const elevation = named.elevation + raise;
+
+  return surfaces.find((entry) => entry.type === named.type && entry.elevation === elevation) ?? named;
+};
+
 /**
  * The contrast findings of one product theme: per surface text role the levels whose background it misses its
- * threshold on, per colour theme the states whose on-fill misses it on the fill, and per chosen accent the
- * surface levels and states whose tone text (after the surface's swap) misses it on the background.
+ * threshold on, per colour theme the states whose on-fill misses it on the fill, and per default accent, or per
+ * colour theme a user places on a surface (`placed`), the surface levels and states whose tone text (after the
+ * surface's swap) misses it on the background.
  */
-export const contrastFindingsOf = (themes: ContrastThemes): ContrastFinding[] => {
+export const contrastFindingsOf = (
+  themes: ContrastThemes,
+  options: { placed?: readonly PlacedColorPair[] } = {},
+): ContrastFinding[] => {
   const surfaceThemes = themes.surfaceThemes ?? [];
   const colorThemes = themes.colorThemes ?? [];
 
@@ -153,34 +178,47 @@ export const contrastFindingsOf = (themes: ContrastThemes): ContrastFinding[] =>
     return states.length ? [{ kind: 'on-fill', theme: theme.name, threshold: TEXT_RATIO, states }] : [];
   });
 
-  const toneText = colorThemes
-    .filter((theme) => theme.isDefault)
-    .flatMap((chosen): ContrastFinding[] => {
-      const places = surfaceThemes.flatMap((surface) => {
-        const drawn = drawnThemeOf(surface, { chosen, themes: colorThemes });
-        if (!drawn) return [];
+  const toneTextOf = (chosen: ContrastColorTheme, where: { surfaces: ContrastSurfaceTheme[]; placed: boolean }) => {
+    const { surfaces, placed } = where;
+    const places = surfaces.flatMap((surface) => {
+      const drawn = drawnThemeOf(surface, { chosen, themes: colorThemes });
+      if (!drawn) return [];
 
-        const { text } = toneOf(drawn.primary);
+      const { text } = toneOf(drawn.primary);
 
-        return TONE_STATES.flatMap((state) => {
-          const ratio = contrastOf(text[state], surface.background);
+      return TONE_STATES.flatMap((state) => {
+        const ratio = contrastOf(text[state], surface.background);
 
-          return isBelow(ratio, TEXT_RATIO)
-            ? [
-                {
-                  surface: surface.name,
-                  drawn: drawn.name,
-                  state,
-                  ratio,
-                  readable: readableTintsOf(surface, colorThemes),
-                },
-              ]
-            : [];
-        });
+        return isBelow(ratio, TEXT_RATIO)
+          ? [
+              {
+                surface: surface.name,
+                drawn: drawn.name,
+                state,
+                ratio,
+                readable: readableTintsOf(surface, colorThemes),
+              },
+            ]
+          : [];
       });
-
-      return places.length ? [{ kind: 'tone-text', theme: chosen.name, threshold: TEXT_RATIO, places }] : [];
     });
+
+    return places.length
+      ? [{ kind: 'tone-text' as const, theme: chosen.name, placed, threshold: TEXT_RATIO, places }]
+      : [];
+  };
+
+  const toneText = colorThemes.flatMap((theme): ContrastFinding[] => {
+    if (theme.isDefault) return toneTextOf(theme, { surfaces: surfaceThemes, placed: false });
+
+    const surfaces = (options.placed ?? []).flatMap((pair) => {
+      const surface = pair.color === theme.name ? placedSurfaceOf(pair, surfaceThemes) : undefined;
+
+      return surface ? [surface] : [];
+    });
+
+    return toneTextOf(theme, { surfaces: [...new Set(surfaces)], placed: true });
+  });
 
   return [...surfaceText, ...onFill, ...toneText];
 };
@@ -222,10 +260,9 @@ export const contrastFindingMessageOf = (finding: ContrastFinding) => {
     })
     .join('; ');
 
-  return (
-    `default colour theme ${finding.theme}: tone text under ${ratioOf(finding.threshold)} on surface levels it ` +
-    `shows on: ${surfaces}.`
-  );
+  const owner = finding.placed ? `colour theme ${finding.theme} (placed)` : `default colour theme ${finding.theme}`;
+
+  return `${owner}: tone text under ${ratioOf(finding.threshold)} on surface levels it ` + `shows on: ${surfaces}.`;
 };
 
 /** The board labels of the surface text roles. */

@@ -5,6 +5,7 @@ import {
   contrastFindingsOf,
   contrastOf,
   ContrastSurfaceTheme,
+  TONE_STATES,
 } from './theme-contrast';
 
 const surface = (
@@ -68,6 +69,7 @@ describe('theme contrast', () => {
     expect(unswapped.filter((finding) => finding.kind === 'tone-text' && finding.theme === 'brand')).toEqual([
       {
         kind: 'tone-text',
+        placed: false,
         theme: 'brand',
         threshold: 4.5,
         places: ['rest', 'hover', 'focus', 'active'].map((state) => ({
@@ -100,6 +102,7 @@ describe('theme contrast', () => {
     expect(findings).toEqual([
       {
         kind: 'tone-text',
+        placed: false,
         theme: 'mint',
         threshold: 4.5,
         places: [
@@ -117,6 +120,36 @@ describe('theme contrast', () => {
     });
 
     expect(findings).toEqual([]);
+  });
+
+  it('checks a placed tint on the level it is placed on, the base level raised within its type', () => {
+    const surfaceThemes = [
+      surface('page', '255 255 255', { type: 'light', elevation: 0, isDefault: true }),
+      surface('night', '20 20 20', { type: 'dark', elevation: 0 }),
+      surface('night-elevated', '30 30 30', { type: 'dark', elevation: 1 }),
+    ];
+    const colorThemes = [accent('navy', '20 40 120', '255 255 255'), accent('sky', '120 200 250', '0 0 0')];
+
+    expect(
+      contrastFindingsOf({ surfaceThemes, colorThemes }, { placed: [{ color: 'navy', surface: null, raise: 0 }] }),
+    ).toEqual([]);
+    expect(
+      contrastFindingsOf({ surfaceThemes, colorThemes }, { placed: [{ color: 'navy', surface: 'night', raise: 1 }] }),
+    ).toEqual([
+      {
+        kind: 'tone-text',
+        placed: true,
+        theme: 'navy',
+        threshold: 4.5,
+        places: TONE_STATES.map((state) => ({
+          surface: 'night-elevated',
+          drawn: 'navy',
+          state,
+          ratio: 1.2,
+          readable: ['sky'],
+        })),
+      },
+    ]);
   });
 
   it('pairs each surface with its text roles and each tint as fill and as text on every level, marking unusable ones', () => {

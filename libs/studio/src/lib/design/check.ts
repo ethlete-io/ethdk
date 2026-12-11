@@ -593,13 +593,13 @@ const checkAppClasses = (options: { target: string; config: DesignConfig; produc
   return lines.length === 0 ? 0 : 1;
 };
 
-const checkV2Theme = (options: { target: string; product: string }) => {
+const checkV2Theme = async (options: { target: string; product: string }) => {
   const { target, product } = options;
   const productDir = productDirOf({ target, product });
   const lines = [
     ...surfaceNameProblemsOf(productDir),
     ...surfaceLevelProblemsOf(productDir),
-    ...contrastProblemsOf(productDir),
+    ...(await contrastProblemsOf(productDir)),
   ].map((problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`);
 
   for (const line of lines) console.log(line);
