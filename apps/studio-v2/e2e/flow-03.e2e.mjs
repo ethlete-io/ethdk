@@ -998,13 +998,16 @@ const playSdkChange = async (page) => {
   const ready = agent('ready', '--product', 'sdk', '--sketch', sdkSketch);
   expect(ready.status === 0, `sdk: ready passes on the SDK sketch ${ready.stderr.trim()}`);
   const cellOf = (key) =>
-    page.locator(`[data-round] et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
+    page.locator(
+      `[data-round] et-direction-cell[data-direction="${key}"][data-width="desktop"]:not([data-change-before])`,
+    );
+  const headOf = (key) => page.locator(`[data-round] [data-grid-row="${key}"] [data-grid-row-head]`);
   await waitFor(
     async () => (await cellOf('b').locator('[data-direction-root] .sdk-look-b').count()) === 1,
     'sdk: the SDK sketch shows direction b',
   );
-  await cellOf('b').getByRole('button', { name: 'Auswählen' }).click();
-  await waitFor(async () => (await cellOf('b').locator('[data-picked]').count()) === 1, 'sdk: b is picked');
+  await headOf('b').getByRole('button', { name: 'Auswählen' }).click();
+  await waitFor(async () => (await headOf('b').locator('[data-picked]').count()) === 1, 'sdk: b is picked');
   const merge = page.getByRole('button', { name: 'Mergen' });
   await waitFor(async () => !(await merge.isDisabled()), 'sdk: Mergen opens on the ready SDK sketch');
   await merge.click();

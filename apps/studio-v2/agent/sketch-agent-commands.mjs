@@ -134,7 +134,7 @@ import { contactSheetsOf, shownFileOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { clickTargetHintOf, clickTargetKindsOf } from '../server/click-targets.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
-import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
+import { productWidthsLineOf, productWidthsOf, standsAtProductWidths } from '../server/product-widths.mts';
 
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
@@ -2917,7 +2917,10 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
-  const widths = everyWidth && json?.target?.startsWith('pages/') ? productWidthsOf(designRoot, product) : [];
+  const widths =
+    everyWidth && json && (json.target?.startsWith('pages/') || standsAtProductWidths(json))
+      ? productWidthsOf(designRoot, product)
+      : [];
   const { pictures, unshown, missing } = await cellPicturesOf(
     designRoot,
     product,

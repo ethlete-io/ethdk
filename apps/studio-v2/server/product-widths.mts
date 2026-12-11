@@ -39,5 +39,12 @@ export const productWidthsOf = (designRoot: string, product: string): ProductWid
   });
 };
 
+/**
+ * Whether a sketch is drawn in the product widths of its own: a component or element sketch that is no change and no
+ * sub-sketch, as its merged part is.
+ */
+export const standsAtProductWidths = (json: { target?: string | null; change?: unknown; parent?: unknown }) =>
+  !json.change && !json.parent && /^(components|elements)\//u.test(json.target ?? '');
+
 export const productWidthsLineOf = (widths: readonly ProductWidth[]) =>
   widths.map(({ name, width, height }) => `${name} ${width} x ${height}`).join(', ');

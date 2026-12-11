@@ -16,7 +16,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
     <et-round-grid [rows]="rows()" [columns]="headerColumns()">
       <ng-template let-row etGridRowHead>
         @let direction = directionOf(row.key);
-        <div class="flex w-72 flex-col gap-space-2 p-space-3">
+        <div class="flex w-72 flex-col gap-space-2 p-space-3" data-grid-row-head>
           <div class="flex items-center gap-space-2">
             <h3
               class="m-0 rounded-full px-space-2 py-0.5 font-ui-medium text-ui-xs text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
@@ -61,6 +61,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
               <et-direction-cell
                 [direction]="bare(direction)"
                 [sketchKey]="sketchKey()"
+                [discarded]="discarded()"
                 [piece]="direction.piece ?? null"
                 [frameWidth]="width"
                 [attr.data-width]="'allein ' + width + 'px'"
@@ -79,6 +80,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
           <et-direction-cell
             [direction]="bare(direction)"
             [sketchKey]="sketchKey()"
+            [discarded]="discarded()"
             [picked]="picked() === row.key"
             [frameWidth]="column.width"
             [attr.data-width]="column.key"
@@ -90,6 +92,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
           <et-direction-cell
             [direction]="inHost(direction, column.host)"
             [sketchKey]="sketchKey()"
+            [discarded]="discarded()"
             [label]="column.host"
             [picked]="picked() === row.key"
             [frameWidth]="column.width"
@@ -104,6 +107,7 @@ export const FREE_COLUMN: GridColumn = { key: 'frei', label: 'frei', width: null
           <et-direction-cell
             [direction]="bare(direction)"
             [sketchKey]="sketchKey()"
+            [discarded]="discarded()"
             [piece]="direction.piece ?? null"
             [everyInstance]="!!direction.piece"
             [frameWidth]="column.width"
@@ -149,6 +153,7 @@ export class DirectionGridComponent {
   public freeDirection = input<string | null>(null);
   /** The widths a part is drawn at alone when it has no page or container user to take its slot width from. */
   public productWidths = input<number[]>([]);
+  public discarded = input<{ name: string }[]>([]);
   public choose = output<string>();
   public chooseWidth = output<{ key: string; width: string }>();
   public note = output<{ key: string; width: string | null; note: DirectionNote }>();

@@ -308,7 +308,7 @@ export const switches = { variant: ['filled', 'tonal'] } as const;
   selector: 'et-variant-${product}-parent-a',
   imports: [${name}],
   template: '<p class="${LOOK}">Eltern ${product}</p><${selector} [variant]="variant()" />',
-  styles: \`.${LOOK} { padding: 12px; } :host { display: block; } @media (min-width: 900px) { :host { width: 1800px; } }\`,
+  styles: \`.${LOOK} { padding: 12px; } :host { display: block; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -351,7 +351,7 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   );
 
   writeFileSync(join(dir, 'a', 'direction.component.ts'), workedParentDirection(product, importLine ?? ''));
-  const cell = page.locator('et-direction-cell[data-direction="a"]');
+  const cell = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"]');
   const look = cell.locator('[data-direction-root] .switch-look');
   await waitFor(
     async () => (await cell.locator('[data-switch="variant"] button').count()) === 2,
@@ -369,7 +369,7 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   const mergeBox = await mergeButton().boundingBox();
   expect(
     !!mergeBox && mergeBox.x >= 0 && mergeBox.x + mergeBox.width <= page.viewportSize().width,
-    `${product}: Mergen stays in view after the wide parent's switch click (x ${mergeBox?.x})`,
+    `${product}: Mergen stays in view after the parent's switch click (x ${mergeBox?.x})`,
   );
 
   for (const direction of ['a', 'b', 'c'])
@@ -454,9 +454,9 @@ const playCase = async (page, { product, parent, children }, index) => {
   );
 
   await openSketch(page, parentTarget);
-  const cellA = page.locator('et-direction-cell[data-direction="a"]');
-  await cellA.getByRole('button', { name: 'Auswählen' }).click();
-  await cellA.locator('[data-picked]').waitFor();
+  const headA = page.locator('[data-grid-row="a"] [data-grid-row-head]');
+  await headA.getByRole('button', { name: 'Auswählen' }).click();
+  await headA.locator('[data-picked]').waitFor();
   if (index === 0) await pickPage(page, product);
 
   const withoutBase = agent('lookup', '--product', product, 'button', 'fixture-chip');

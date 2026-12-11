@@ -539,6 +539,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                       "
                       [freeDirection]="grid.free"
                       [productWidths]="sketch.productWidths"
+                      [discarded]="sketch.discarded"
                       [pickable]="
                         last &&
                         (!sketch.change || sketch.mode === 'three-directions') &&
@@ -1463,7 +1464,10 @@ export class AppComponent {
 
     const direction = sketch.directions.find((item) => item.key === sketch.merges && item.entry);
 
-    return direction ? { status: sketch.status, direction, widths: sketch.widths.map(({ width }) => width) } : null;
+    // A later change sketch of a component lists its cases without widths; kept cases must use the same keys.
+    const caseWidths = sketch.change || sketch.parent || isPage({ part: sketch.target ?? '' }) ? sketch.widths : [];
+
+    return direction ? { status: sketch.status, direction, widths: caseWidths.map(({ width }) => width) } : null;
   }
 
   protected pageReviewOf(sketch: SketchSummary) {

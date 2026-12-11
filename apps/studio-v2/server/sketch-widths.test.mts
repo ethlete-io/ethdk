@@ -25,7 +25,7 @@ const projectWith = (context: { after: (fn: () => void) => void }, sketch: strin
 const summaryOf = (project: string, sketch: string) =>
   readDesign(project).sketches.find((entry) => entry.product === product && entry.id === sketch);
 
-test('a page sketch lists both widths of a product with two presets; a component sketch none', (context) => {
+test('a page sketch and an element sketch list both widths of a product with two presets', (context) => {
   const { project, designRoot } = projectWith(context, 'pages-start', {
     target: 'pages/start',
     status: 'in progress',
@@ -45,7 +45,22 @@ test('a page sketch lists both widths of a product with two presets; a component
     { name: 'tablet', width: 768, height: 1024 },
     { name: 'wide', width: 1920, height: 1080 },
   ]);
-  assert.deepEqual(summaryOf(project, 'elements-kopfleiste')?.widths, []);
+  assert.deepEqual(summaryOf(project, 'elements-kopfleiste')?.widths, summaryOf(project, 'pages-start')?.widths);
+  assert.deepEqual(summaryOf(project, 'foundations-farben')?.widths, []);
+});
+
+test('a component sketch lists the phone and desktop widths its merged part is shown in', (context) => {
+  const { project } = projectWith(context, 'components-price-list', {
+    target: 'components/price-list',
+    status: 'in progress',
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  });
+
+  assert.deepEqual(
+    summaryOf(project, 'components-price-list')?.widths.map(({ name, width }) => `${name} ${width}`),
+    ['phone 390', 'desktop 1440'],
+  );
 });
 
 test('a sub-sketch of a page lists the widths of the product, since its cell shows the page', (context) => {

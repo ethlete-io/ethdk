@@ -161,9 +161,9 @@ const playFlow = async (page) => {
     writeFileSync(join(sketchDir(parentSketch), key, 'direction.component.ts'), parentDirection(key));
 
   await openSketch(page, parentTarget);
-  const cellA = page.locator('et-direction-cell[data-direction="a"]');
-  await cellA.getByRole('button', { name: 'Auswählen' }).click();
-  await cellA.locator('[data-picked]').waitFor();
+  const headA = page.locator('[data-grid-row="a"] [data-grid-row-head]');
+  await headA.getByRole('button', { name: 'Auswählen' }).click();
+  await headA.locator('[data-picked]').waitFor();
 
   const created = agent(
     'create',
@@ -264,7 +264,7 @@ const playFlow = async (page) => {
   );
 
   const parentCellRenders = async (key) => {
-    const root = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+    const root = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"] [data-direction-root]');
     const rendered = () =>
       Promise.all([
         root.locator(`header.catalog-bar ${childSelector(key)} .search-capsule`).count(),
@@ -283,7 +283,10 @@ const playFlow = async (page) => {
   await childCellB.locator('[data-picked]').waitFor();
   await openSketch(page, parentTarget);
   await parentCellRenders('b');
-  if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-picked.png` });
+  if (shots)
+    await page
+      .locator('et-direction-cell[data-direction="a"][data-width="desktop"]')
+      .screenshot({ path: `${shots}-picked.png` });
   await openSketch(page, childTarget);
   await page.getByRole('button', { name: 'Neue Runde' }).click();
   await page.locator('[data-round="r2"] et-direction-cell').first().waitFor();
@@ -297,7 +300,7 @@ const playFlow = async (page) => {
   expect(keptPick, `after Neue Runde, round 1 of ${childTarget} still shows b gewählt`);
   if (shots) await page.screenshot({ path: `${shots}-new-round.png` });
 
-  const parentCell = page.locator('et-direction-cell[data-direction="a"]');
+  const parentCell = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"]');
   const parentCapsule = parentCell.locator('[data-direction-root] header.catalog-bar .search-capsule');
   await page.reload();
   await openSketch(page, parentTarget);
@@ -420,14 +423,17 @@ const playFlow = async (page) => {
   await merge.click();
   await waitFor(() => !existsSync(sketchDir(child)), `the merge removes ${child}`);
   await openSketch(page, parentTarget);
-  const mergedRoot = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+  const mergedRoot = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"] [data-direction-root]');
   const fixedTag = `et-${product}-${childTarget.split('/').at(-1)}-board`;
   const mounted = () => mergedRoot.locator(`header.catalog-bar ${fixedTag} .search-capsule`).innerText();
   const merged = await waitFor(async () => (await mounted().catch(() => '')) === 'Suche b', 'merged b mounts').catch(
     () => false,
   );
   expect(merged, `the parent's cell a mounts the merged b of ${childTarget} under the fixed part tag ${fixedTag}`);
-  if (shots) await page.locator('et-direction-cell[data-direction="a"]').screenshot({ path: `${shots}-merged.png` });
+  if (shots)
+    await page
+      .locator('et-direction-cell[data-direction="a"][data-width="desktop"]')
+      .screenshot({ path: `${shots}-merged.png` });
 };
 
 let server = null;
