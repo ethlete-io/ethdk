@@ -16,6 +16,7 @@ import {
   partParentsOf,
   partsInPageOrderOf,
   sketchPartPathsOf,
+  usedPieceOf,
   withSketchPartTags,
 } from './merged-parts.mts';
 
@@ -352,4 +353,41 @@ test('lists the parts a page imports in the order their tags first appear in it'
     'components/rating-badge',
     'foundations/logo',
   ]);
+});
+
+test('a piece with a required input that the part board renders itself is not the standalone piece', (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-used-piece-'));
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const part = 'components/offer-list';
+  const board = (tag: string) =>
+    [
+      "@Component({ selector: 'et-offer-card', template: '' })",
+      'export class OfferCard {',
+      '  readonly offer = input.required<string>();',
+      '}',
+      "@Component({ selector: 'et-offer-list', template: '' })",
+      'export class OfferList {}',
+      `@Component({ selector: 'et-app-a-offer-list-board', template: \`${tag}<et-offer-list />\` })`,
+      'export default class DirectionComponent {}',
+    ].join('\n');
+  const writeApp = (tag: string) => {
+    const files: Record<string, string> = {
+      [part]: board(tag),
+      'pages/start': `import { OfferCard, OfferList } from '@design/${part}';`,
+    };
+    for (const [name, source] of Object.entries(files)) {
+      mkdirSync(join(designRoot, 'app-a', name), { recursive: true });
+      writeFileSync(join(designRoot, 'app-a', name, 'direction.component.ts'), source);
+    }
+    writeFileSync(join(designRoot, 'app-a', 'merged.json'), JSON.stringify({ [part]: {}, 'pages/start': {} }));
+  };
+
+  writeApp('<et-offer-card [offer]="offer" />');
+  assert.equal(usedPieceOf(designRoot, 'app-a', part), 'OfferList');
+
+  writeApp('');
+  assert.equal(usedPieceOf(designRoot, 'app-a', part), 'OfferCard');
+
+  writeApp('<et-offer-card />');
+  assert.equal(usedPieceOf(designRoot, 'app-a', part), 'OfferCard');
 });

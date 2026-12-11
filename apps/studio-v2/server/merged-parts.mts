@@ -125,12 +125,21 @@ export const exportsThemes = (source: string) => THEMES_EXPORT.test(source);
 export const pieceInputsOf = (source: string, piece: string) =>
   exportsOf(source, '').find((entry) => !entry.isDefault && entry.name === piece)?.inputs ?? [];
 
+export const partSourceOf = (designRoot: string, product: string, part: string) => {
+  const file = join(designRoot, product, part, PART_ENTRY);
+
+  return existsSync(file) ? readFileSync(file, 'utf8') : '';
+};
+
 /** The first export a merged user of `part` imports by name from it: the piece the "allein" cell renders. */
 export const usedPieceOf = (designRoot: string, product: string, part: string) =>
   (mergedPartUsersOf(designRoot, product).get(part) ?? [])
     .map((user) => join(designRoot, product, user, PART_ENTRY))
     .filter((entry) => existsSync(entry))
-    .reduce<string | null>((found, entry) => found ?? importedPieceOf(entry, part), null);
+    .reduce<string | null>(
+      (found, entry) => found ?? importedPieceOf(entry, part, partSourceOf(designRoot, product, part)),
+      null,
+    );
 
 /** True when the merged part declares no `switches` export and lists at most one case, so its base case is its only case. */
 export const hasOnlyBaseCase = (designRoot: string, product: string, part: string) => {
@@ -308,28 +317,54 @@ export const partParentsOf = (
 export const changeSkipsModeChoice = (designRoot: string, product: string, part: string) =>
   hasOnlyBaseCase(designRoot, product, part) && !mergedPartUsersOf(designRoot, product).get(part)?.length;
 
-/** The first export `file` imports by name as a value from `@design/<part>`; null without such an import. */
-export const importedPieceOf = (file: string, part: string) => {
+/** The exports `file` imports by name as values from `@design/<part>`, in import order. */
+export const importedPiecesOf = (file: string, part: string) => {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
 
-  for (const statement of source.statements) {
+  return source.statements.flatMap((statement) => {
     if (
       !ts.isImportDeclaration(statement) ||
       !ts.isStringLiteral(statement.moduleSpecifier) ||
       statement.moduleSpecifier.text !== partImportPathOf(part) ||
       statement.importClause?.isTypeOnly
     )
-      continue;
+      return [];
 
     const bindings = statement.importClause?.namedBindings;
-    const element =
-      bindings && ts.isNamedImports(bindings) ? bindings.elements.find((entry) => !entry.isTypeOnly) : undefined;
 
-    if (element) return (element.propertyName ?? element.name).text;
-  }
-
-  return null;
+    return bindings && ts.isNamedImports(bindings)
+      ? bindings.elements.filter((entry) => !entry.isTypeOnly).map((entry) => (entry.propertyName ?? entry.name).text)
+      : [];
+  });
 };
+
+/**
+ * True when `piece` has required inputs and the board of the part `source` renders it itself, binding every one: the
+ * piece then shows inside the part, and rendered alone it would fail on the inputs only the board sets.
+ */
+export const boardRendersPiece = (source: string, piece: string) => {
+  const exported = exportsOf(source, '');
+  const entry = exported.find((candidate) => !candidate.isDefault && candidate.name === piece);
+  const board = exported.find((candidate) => candidate.isDefault);
+
+  if (!entry?.selector || !board) return false;
+
+  const tag = new RegExp(`<${entry.selector}(?![\\w-])([^>]*)>`, 'u').exec(board.componentSource);
+  const required = (entry.inputs ?? []).filter((input) => input.isRequired);
+
+  return (
+    Boolean(tag) &&
+    required.length > 0 &&
+    required.every((input) => new RegExp(`(?:\\[\\(?|\\s)${input.name}\\b`, 'u').test(tag?.[1] ?? ''))
+  );
+};
+
+/**
+ * The piece the standalone cell renders for a change of `part`: the first export `file` imports by name that is not a
+ * required-input piece the part's own board already renders. Null when there is none.
+ */
+export const importedPieceOf = (file: string, part: string, partSource = '') =>
+  importedPiecesOf(file, part).find((piece) => !partSource || !boardRendersPiece(partSource, piece)) ?? null;
 
 /** The lines that tell an agent how to use a part export: the import, the `imports` entry and the tag. */
 export const importLineOf = (part: MergedPart, { name, isDefault, selector, inputs = [] }: PartExport) =>

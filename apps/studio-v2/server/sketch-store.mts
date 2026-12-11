@@ -61,6 +61,7 @@ import {
   hostedChildExportOf,
   mergedPartFileOf,
   importedPieceOf,
+  partSourceOf,
   mergedPartUsersOf,
   namedPieceIn,
   partParentsOf,
@@ -311,8 +312,8 @@ const summaryOfNote = ({ id, note }: { id: string; note: NoteFile }): NoteSummar
   addressed: note.addressed ? { by: note.addressed.by, reason: note.addressed.reason } : null,
 });
 
-const pieceOf = (users: { entry: string }[], part: string) =>
-  users.reduce<string | null>((found, user) => found ?? importedPieceOf(user.entry, part), null);
+const pieceOf = (users: { entry: string }[], part: string, partSource: string) =>
+  users.reduce<string | null>((found, user) => found ?? importedPieceOf(user.entry, part, partSource), null);
 
 const changeOf = (designRoot: string, product: string, change: NonNullable<SketchJson['change']>) => {
   const entry = join(designRoot, product, change.part, DIRECTION_ENTRY);
@@ -406,7 +407,10 @@ const sketchesOf = (
     const rebuildUsers = rebuildPairsOf(designRoot, product, id, json, look);
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
-    const piece = json.change && users.length ? pieceOf(users, json.change.part) : null;
+    const piece =
+      json.change && users.length
+        ? pieceOf(users, json.change.part, partSourceOf(designRoot, product, json.change.part))
+        : null;
     const done = json.status === 'ready' && !state?.drawsAfterReady;
     const drawing = json.status === 'ready' && state?.drawsAfterReady ? drawnDirectionsOf(state.steps) : [];
     const merges = mergedDirectionOf(sketchRoot, json) ?? null;
