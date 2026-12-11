@@ -191,6 +191,25 @@ describe('checkDesign on a Studio v2 product', () => {
     expect(lines.some((line) => line.includes('CONTRAST'))).toBe(false);
   });
 
+  it('reports a dead page link as a hint that does not fail the check', async () => {
+    const target = saitenatelier();
+    cpSync(resolve(__dirname, '__fixtures__', 'b1547-saitenatelier'), target, { recursive: true });
+    const start = join(target, '.ethlete/design/saitenatelier/pages/start/direction.component.ts');
+    writeFileSync(start, readFileSync(start, 'utf8').replace('<main>', '<main><a href="/werkstatt">Werkstatt</a>'));
+
+    const { lines } = await run(target, ['--product', 'saitenatelier']);
+    const failing = lines.filter((line) => /^(SURFACE-|CONTRAST)/u.test(line));
+
+    expect(lines.filter((line) => line.startsWith('DEAD-LINK'))).toEqual([
+      'DEAD-LINK .ethlete/design/saitenatelier/pages/start/direction.component.ts: link /werkstatt opens no ' +
+        'page; set on pages/start. Draw the page it leads to (pages/<name> for /<name>), or point the link at ' +
+        'an existing page.',
+    ]);
+    expect(lines.at(-1)).toBe(
+      `${failing.length} finding(s) and 1 hint; the other checks of a Studio v2 product run in Studio.`,
+    );
+  });
+
   it('reports nothing for a theme whose levels stand clearly apart', async () => {
     const target = saitenatelier();
     const file = join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');

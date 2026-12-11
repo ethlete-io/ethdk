@@ -19,6 +19,8 @@ import { checkRules, checkSystemRendered } from './system/check-system';
 import { CheckRenderFindings } from './system/render-check';
 import { derivedLinksOf, writeDerivedLinks } from './system/derived-links';
 import { pagePropTakerOf } from './system/dropped-props';
+import { deadPageLinkProblemsOf } from './system/dead-page-links';
+import { Problem } from './system/problem';
 import { liveUncoveredOf, uncoveredFindingLineOf } from './system/live-uncovered';
 import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
@@ -596,18 +598,22 @@ const checkAppClasses = (options: { target: string; config: DesignConfig; produc
 const checkV2Theme = async (options: { target: string; product: string }) => {
   const { target, product } = options;
   const productDir = productDirOf({ target, product });
+  const lineOf = (problem: Problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
   const lines = [
     ...surfaceNameProblemsOf(productDir),
     ...surfaceLevelProblemsOf(productDir),
     ...(await contrastProblemsOf(productDir)),
-  ].map((problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`);
+  ].map(lineOf);
+  const hints = deadPageLinkProblemsOf(productDir).map(lineOf);
 
-  for (const line of lines) console.log(line);
+  for (const line of [...lines, ...hints]) console.log(line);
+
+  const hinted = hints.length === 0 ? '' : ` and ${hints.length} hint${hints.length === 1 ? '' : 's'}`;
 
   console.log(
-    lines.length === 0
-      ? `${product}: its surface themes follow the SDK names, their levels stand apart and its contrast holds; the other checks of a Studio v2 product run in Studio.`
-      : `${lines.length} finding(s); the other checks of a Studio v2 product run in Studio.`,
+    lines.length === 0 && hints.length === 0
+      ? `${product}: its surface themes follow the SDK names, their levels stand apart, its contrast holds and every page link opens a page; the other checks of a Studio v2 product run in Studio.`
+      : `${lines.length} finding(s)${hinted}; the other checks of a Studio v2 product run in Studio.`,
   );
 
   return lines.length === 0 ? 0 : 1;
