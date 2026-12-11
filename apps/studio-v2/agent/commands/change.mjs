@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createJiti } from 'jiti';
 import { join, resolve } from 'node:path';
 import {
   chooseSubSketchMode,
@@ -413,6 +414,49 @@ export function dropRestyles({ designRoot, product }) {
   for (const { part, direction } of kept)
     console.log(`  ${direction}: ${part} still holds ${selectorsOf(part).join(', ')}: remove the rule by hand.`);
   console.log(`Next: ${partsChangeNextOf(product, sketch)}`);
+}
+
+/** @param {{ designRoot: string; product: string }} options */
+export async function surfaceNames({ designRoot, product }) {
+  // Workaround: libs/studio is "type": "commonjs", so Node cannot load its ESM-syntax .ts files directly.
+  /** @type {typeof import('../../../../libs/studio/src/lib/design/system/surface-names.ts')} */
+  const { literalSurfaceThemesOf, surfaceRenamesOf, withSurfaceNames } = await createJiti(import.meta.url).import(
+    '../../../../libs/studio/src/lib/design/system/surface-names.ts',
+  );
+  const merged = mergedNamesOf(designRoot, product).filter(({ file }) => existsSync(file));
+  const themeParts = merged.filter(({ isTheme }) => isTheme);
+  const renames = themeParts.flatMap(({ file }) =>
+    surfaceRenamesOf(literalSurfaceThemesOf(readFileSync(file, 'utf8'))),
+  );
+  if (!renames.length)
+    throw new Error(
+      `Every surface theme of ${product} is named after its type and level (or declares its name, type or ` +
+        'elevation by a value this command cannot read).',
+    );
+  const users = merged
+    .filter(({ isTheme }) => !isTheme)
+    .filter(({ file }) => {
+      const source = readFileSync(file, 'utf8');
+      return withSurfaceNames(source, renames) !== source;
+    });
+  const sketch = 'surface-names';
+  const { sketchDir, changed } = createPartsChange({
+    designRoot,
+    product,
+    sketch,
+    title: 'Flächen-Themen nach Typ und Stufe benennen',
+    parts: [...themeParts, ...users].map(({ part }) => part),
+    transform: (_, source) => withSurfaceNames(source, renames),
+  });
+
+  console.log(`Created change ${product}/${sketch}: each surface theme takes the SDK name of its level.`);
+  for (const { name, to } of renames) console.log(`  ${name} -> ${to}`);
+  for (const { part, direction } of changed)
+    console.log(`  ${direction}: ${part}${themeParts.some((entry) => entry.part === part) ? ', the themes' : ''}`);
+  console.log(
+    `Next: check each direction in ${sketchDir} still draws as merged; a name this command could not read stays ` +
+      `as it is, rename it by hand. Then ${partsChangeNextOf(product, sketch)}`,
+  );
 }
 
 /** @param {{ designRoot: string; product: string; selector?: string }} options */

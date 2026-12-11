@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import ts from 'typescript';
 import { Problem } from './problem';
 import { closeSurfaceLevelsMessageOf, closeSurfaceLevelsOf, SurfaceLevel } from './surface-levels';
+import { surfaceRenameMessageOf, surfaceRenamesOf } from './surface-names';
 import {
   ContrastColorTheme,
   contrastFindingMessageOf,
@@ -13,6 +14,7 @@ import {
 
 export const SURFACE_LEVELS_RULE = 'SURFACE-LEVELS';
 export const CONTRAST_RULE = 'CONTRAST';
+export const SURFACE_NAMES_RULE = 'SURFACE-NAMES';
 
 const PART_ENTRY = 'direction.component.ts';
 const THEMES_EXPORT = /\bexport\s+const\s+(?:themes|surfaceThemes|colorThemes)\b/u;
@@ -65,6 +67,17 @@ export const surfaceLevelProblemsOf = (productDir: string): Problem[] =>
       file,
       at: `${close.type}:${close.lower.elevation}`,
       message: closeSurfaceLevelsMessageOf(close),
+    })),
+  );
+
+/** One `SURFACE-NAMES` per surface theme not named after its type and level, once per product theme. */
+export const surfaceNameProblemsOf = (productDir: string): Problem[] =>
+  themePartFilesOf(productDir).flatMap((file) =>
+    surfaceRenamesOf(themesOf(file).surfaceThemes).map((rename) => ({
+      rule: SURFACE_NAMES_RULE,
+      file,
+      at: rename.name,
+      message: surfaceRenameMessageOf(rename),
     })),
   );
 

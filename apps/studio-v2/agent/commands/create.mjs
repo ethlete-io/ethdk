@@ -289,7 +289,9 @@ export function noThemeHintOf(designRoot, product) {
   if (merged.some(({ isTheme }) => isTheme)) return 'none available.';
   const exportsLine =
     'export colorThemes: ColorTheme[] and surfaceThemes: SurfaceTheme[] (types from @ethlete/core), ' +
-    'or export const themes = { colorThemes, surfaceThemes }';
+    'or export const themes = { colorThemes, surfaceThemes }; name each surface theme after its type and level: ' +
+    '<type> at elevation 0, <type>-elevated at 1, <type>-elevated-<n> from 2, <type>-sunken at -1 ' +
+    '(light, light-elevated, light-elevated-2)';
   const colors = 'foundations/colors';
 
   return merged.some(({ part }) => part === colors)

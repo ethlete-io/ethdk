@@ -68,6 +68,21 @@ describe('checkDesign on a Studio v2 product', () => {
     ]);
   });
 
+  it('reports each saitenatelier surface theme off the SDK names with its new name, once per theme', async () => {
+    const { code, lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
+    const file = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+    const scheme =
+      'in the SDK scheme (<type> at 0, <type>-elevated, <type>-elevated-<n>, <type>-sunken below 0). Rename it ' +
+      "with the sketch tool's surface-names command: one change renames every surface theme and each use of it.";
+
+    expect(code).toBe(1);
+    expect(lines.filter((line) => line.startsWith('SURFACE-NAMES'))).toEqual([
+      `SURFACE-NAMES ${file}: surface theme page (light, elevation 0) is named light ${scheme}`,
+      `SURFACE-NAMES ${file}: surface theme card (light, elevation 1) is named light-elevated ${scheme}`,
+      `SURFACE-NAMES ${file}: surface theme raised (light, elevation 2) is named light-elevated-2 ${scheme}`,
+    ]);
+  });
+
   it('reports nothing from the surface level rule for a part check', async () => {
     const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier', '--part', 'foundations/colors']);
 
@@ -129,12 +144,12 @@ describe('checkDesign on a Studio v2 product', () => {
 
     writeFileSync(
       file,
-      `export const surfaceThemes = [${level('page', 0, '255 255 255')}, ${level('card', 1, '228 228 231')}, ` +
-        `${level('raised', 2, '200 200 205')}];\n`,
+      `export const surfaceThemes = [${level('light', 0, '255 255 255')}, ` +
+        `${level('light-elevated', 1, '228 228 231')}, ${level('light-elevated-2', 2, '200 200 205')}];\n`,
     );
     const { code, lines } = await run(target, ['--product', 'saitenatelier']);
 
     expect(code).toBe(0);
-    expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
+    expect(lines.some((line) => line.includes('SURFACE-LEVELS') || line.includes('SURFACE-NAMES'))).toBe(false);
   });
 });

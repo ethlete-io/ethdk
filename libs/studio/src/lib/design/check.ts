@@ -24,7 +24,7 @@ import { appComponentsOf } from './system/slot-hosts';
 import { appCanonicalClassesOf, fixAppCanonicalClassesOf, fixCanonicalClassesOf } from './system/rules/canonical-class';
 import { callTopLevelAwaitsOf } from './system/rules/top-level-await';
 import { isStudioV2Product, productDirOf } from './system/product';
-import { contrastProblemsOf, surfaceLevelProblemsOf } from './system/v2-theme-levels';
+import { contrastProblemsOf, surfaceLevelProblemsOf, surfaceNameProblemsOf } from './system/v2-theme-levels';
 import { partKeyOf, resolveProduct } from './system/resolve-product';
 import { typecheckVariant } from './system/sketch/check-sketches';
 import { listSketches, Sketch } from './system/sketch/sketch';
@@ -596,15 +596,17 @@ const checkAppClasses = (options: { target: string; config: DesignConfig; produc
 const checkV2Theme = (options: { target: string; product: string }) => {
   const { target, product } = options;
   const productDir = productDirOf({ target, product });
-  const lines = [...surfaceLevelProblemsOf(productDir), ...contrastProblemsOf(productDir)].map(
-    (problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`,
-  );
+  const lines = [
+    ...surfaceNameProblemsOf(productDir),
+    ...surfaceLevelProblemsOf(productDir),
+    ...contrastProblemsOf(productDir),
+  ].map((problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`);
 
   for (const line of lines) console.log(line);
 
   console.log(
     lines.length === 0
-      ? `${product}: the surface levels of its theme stand apart and its contrast holds; the other checks of a Studio v2 product run in Studio.`
+      ? `${product}: its surface themes follow the SDK names, their levels stand apart and its contrast holds; the other checks of a Studio v2 product run in Studio.`
       : `${lines.length} finding(s); the other checks of a Studio v2 product run in Studio.`,
   );
 
