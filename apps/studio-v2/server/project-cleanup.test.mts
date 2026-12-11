@@ -66,3 +66,25 @@ test('never touches the checkout that holds the tool', (context) => {
   assert.equal(existsSync(join(root, '.mcp.json')), true);
   assert.equal(existsSync(join(root, '.agents', 'skills', 'ethlete-design-exploration')), true);
 });
+
+test('keeps the design skill that ethlete-agents sync maintains, still removes the design server', (context) => {
+  const root = projectOf(context);
+  withOldTools(root, { 'ethlete-design': { command: 'yarn' }, other: { command: 'x' } });
+  writeFileSync(join(root, 'ethlete-agents.config.json'), '{"targets":["claude"],"exclude":["story-styling"]}');
+
+  removeOldDesignTools(root, script);
+
+  assert.equal(existsSync(join(root, '.agents', 'skills', 'ethlete-design-exploration')), true);
+  assert.equal(existsSync(join(root, '.claude', 'skills', 'ethlete-design-exploration')), true);
+  assert.equal(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers['ethlete-design'], undefined);
+});
+
+test('removes the design skill when the sync config excludes it', (context) => {
+  const root = projectOf(context);
+  withOldTools(root, {});
+  writeFileSync(join(root, 'ethlete-agents.config.json'), '{"exclude":["design-exploration"]}');
+
+  removeOldDesignTools(root, script);
+
+  assert.equal(existsSync(join(root, '.agents', 'skills', 'ethlete-design-exploration')), false);
+});

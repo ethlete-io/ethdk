@@ -4,6 +4,22 @@ import { agentScriptOf, toolIsInside } from './agent-line.mts';
 
 const DESIGN_SERVER = 'ethlete-design';
 const DESIGN_SKILL = 'ethlete-design-exploration';
+const SYNC_CONFIG = 'ethlete-agents.config.json';
+const SYNC_SKILL_NAME = 'design-exploration';
+
+const syncMaintainsDesignSkill = (projectRoot: string) => {
+  const file = join(projectRoot, SYNC_CONFIG);
+
+  if (!existsSync(file)) return false;
+
+  try {
+    const exclude = (JSON.parse(readFileSync(file, 'utf8')) as { exclude?: unknown }).exclude;
+
+    return !Array.isArray(exclude) || !exclude.includes(SYNC_SKILL_NAME);
+  } catch {
+    return false;
+  }
+};
 
 const removeDesignServer = (projectRoot: string) => {
   const file = join(projectRoot, '.mcp.json');
@@ -35,11 +51,13 @@ const removeDesignServer = (projectRoot: string) => {
 };
 
 const removeDesignSkill = (projectRoot: string) => {
+  if (syncMaintainsDesignSkill(projectRoot)) return;
+
   rmSync(join(projectRoot, '.claude', 'skills', DESIGN_SKILL), { recursive: true, force: true });
   rmSync(join(projectRoot, '.agents', 'skills', DESIGN_SKILL), { recursive: true, force: true });
 };
 
-/** Removes the old Studio's `ethlete-design` MCP server and `ethlete-design-exploration` skill from a project Studio v2 opens; the checkout that holds the tool is never touched. */
+/** Removes the old Studio's `ethlete-design` MCP server and `ethlete-design-exploration` skill (unless `ethlete-agents sync` maintains it) from a project Studio v2 opens; the checkout that holds the tool is never touched. */
 export const removeOldDesignTools = (projectRoot: string, script = agentScriptOf()) => {
   if (toolIsInside(projectRoot, script)) return;
 
