@@ -1275,6 +1275,51 @@ const parentImportsMergedChildren = (options: {
  * list; the sketch's open notes count as addressed by the discard. Without open sub-sketches left the parent is
  * worked out, as after the merge of its last one.
  */
+const discardChange = (
+  options: { designRoot: string; product: string; sketch: string; reason: string; write: OwnWrite },
+  found: { json: SketchJson },
+): ActionResult => {
+  const { json } = found;
+  const reason = options.reason.trim();
+
+  if (!reason) return refuse('Der Grund fehlt.');
+
+  const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
+  if (openChildren.length) return refuse(`Erst die Teile verwerfen oder mergen: ${openChildren.join(', ')}.`);
+
+  const at = new Date().toISOString();
+  const part = json.change?.part ?? json.target?.split('@')[0] ?? options.sketch;
+
+  options.write(
+    discardedChangesFileOf(options.designRoot, options.product),
+    jsonText([
+      ...discardedChangesOf(options.designRoot, options.product).filter((entry) => entry.part !== part),
+      { part, reason, at },
+    ]),
+  );
+
+  for (const { id, note } of openNotesOf(options.designRoot, options.product, json))
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${id}.json`),
+      jsonText({ ...note, addressed: { by: 'user', reason: 'discard', addressedAt: at } }),
+    );
+
+  rmSync(sketchDirOf(options.designRoot, options.product, options.sketch), { recursive: true, force: true });
+
+  return { ok: true };
+};
+
+export const discardedChangesFileOf = (designRoot: string, product: string) =>
+  join(designRoot, product, 'discarded-changes.json');
+
+export type DiscardedChange = { part: string; reason: string; at: string };
+
+export const discardedChangesOf = (designRoot: string, product: string) => {
+  const file = discardedChangesFileOf(designRoot, product);
+
+  return existsSync(file) ? readJson<DiscardedChange[]>(file) : [];
+};
+
 export const discardSketch = (options: {
   designRoot: string;
   product: string;
@@ -1289,6 +1334,8 @@ export const discardSketch = (options: {
   const { json } = found;
   const parentSketch = json.parent?.sketch;
   const parent = parentSketch ? sketchJsonOf(options.designRoot, options.product, parentSketch) : null;
+
+  if (json.change && !json.parent) return discardChange(options, found);
 
   if (!parentSketch || !parent || !isChildOfOpenSketch(json, parent.json))
     return refuse('Nur ein Teil eines offenen Sketches lässt sich verwerfen.');

@@ -246,7 +246,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     {{ reason.text }}
                   </p>
                 }
-                @if (sketch.parent?.ofOpenSketch) {
+                @if (sketch.parent?.ofOpenSketch || sketch.change) {
                   <et-discard-dialog
                     [name]="sketch.target?.split('@')?.[0] ?? sketch.id"
                     [lastNote]="openRoundNotes()[sketch.product + '/' + sketch.id]?.trim() || sketch.lastNote"
