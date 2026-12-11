@@ -15,6 +15,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, EMPTY, tap } from 'rxjs';
 import { userWidthsOf } from './user-widths.mjs';
 import { createActionGate } from './action-gate.mjs';
+import { pendingUsesOf } from './pending-uses.mjs';
 import { AxisGridComponent } from './axis-grid.component';
 import { AxisPick } from './axis-rows.mjs';
 import { CaseKeeperComponent } from './change/case-keeper.component';
@@ -705,6 +706,8 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 [cases]="view.cases"
                 [productWidths]="view.part.widths"
                 [uses]="view.uses"
+                [pendingUses]="view.pending"
+                (openSketch)="select($event)"
                 (save)="view.cases && writeCaseNote(view.cases, $event)"
                 (openPart)="select(view.part.product + ':' + $event)"
               />
@@ -1025,7 +1028,13 @@ export class AppComponent {
     const reply = this.partUsers.hasValue() ? this.partUsers.value() : null;
     const uses = reply?.product === part.product && reply.part === part.part ? (reply.uses ?? []) : [];
 
-    return { part, direction: partDirectionOf(part), cases: this.selectedPartCases() ?? null, uses };
+    return {
+      part,
+      direction: partDirectionOf(part),
+      cases: this.selectedPartCases() ?? null,
+      uses,
+      pending: pendingUsesOf(uses, this.sketches(), part.product),
+    };
   });
 
   private selectedPartUsers = computed(() => {

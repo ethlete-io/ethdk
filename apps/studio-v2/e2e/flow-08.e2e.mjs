@@ -13,8 +13,9 @@ import { designRootOf, readJson } from '../server/sketch-actions.mts';
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
 const pageViewCase = 'a merged page shows one live page at a picked width and state, and the parts it is made of';
 const fanCase = 'a page change work-out fans one axis, the product width by default';
+const waitsForCase = 'a page names the open edit sketch of a part it uses and links to it';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![leavesFirstCase, pageViewCase, fanCase].includes(values.case))
+if (values.case && ![leavesFirstCase, pageViewCase, fanCase, waitsForCase].includes(values.case))
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const presets = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -163,6 +164,7 @@ const playPageView = async (base) => {
         .map((id) => id.replace(/-(phone|desktop)$/u, '')),
     );
     await expect(tab.locator('[data-page-use]')).toHaveText(['components/genre-chip', 'components/rating-badge']);
+    await expect(tab.locator('[data-page-waits-for]'), 'no open sketch of a used part, no note').toHaveCount(0);
 
     await tab.locator(`[data-page-width="${presets.phone.width}"]`).click();
     await expect(cell).toHaveAttribute('data-width', String(presets.phone.width));
@@ -322,6 +324,32 @@ const playFan = async (url) => {
   }
 };
 
+const playWaitsFor = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 2600, height: 1200 }, locale: 'de-DE' });
+    await tab.goto(base);
+    await tab.locator(`nav button[aria-label^="${page} · "]`).click();
+    await tab.locator('[data-page-use]').first().waitFor();
+    await expect(tab.locator('[data-page-waits-for]')).toHaveCount(0);
+
+    const used = 'components/genre-chip';
+    const noted = await asTom('/api/part-note', { part: used, text: 'Das Chip braucht mehr Luft' });
+    assert.ok(noted.ok, `Tom's note on ${used}: ${JSON.stringify(noted)}`);
+    agent('wait', '--once', '--product', product);
+    agent('edit', '--product', product, '--part', used);
+
+    const waits = tab.locator('[data-page-waits-for]');
+    await expect(waits).toHaveCount(1);
+    await expect(waits).toContainText('Wartet auf components-genre-chip');
+    await waits.locator('[data-page-waits-for-link]').click();
+    await expect.poll(() => tab.evaluate(() => location.hash)).toBe(`#${product}%2Fcomponents-genre-chip`);
+    console.log(`PASS ${waitsForCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
@@ -333,6 +361,7 @@ try {
   await server.listen();
 
   if (runs(pageViewCase)) await playPageView(`http://127.0.0.1:${port}/`);
+  if (runs(waitsForCase)) await playWaitsFor(`http://127.0.0.1:${port}/`);
   if (runs(leavesFirstCase)) {
     const noted = await asTom('/api/part-note', { part: page, text: 'Das muss lesbar werden' });
     assert.ok(noted.ok, `Tom's note on ${page}: ${JSON.stringify(noted)}`);

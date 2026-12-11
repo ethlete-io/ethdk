@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal, ViewEncapsulation } from '@
 import { ButtonComponent, SLIDER_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { FREE_WIDTH_FROM, FREE_WIDTH_TO, freeWidthOf } from './free-width.mjs';
+import { PendingUse } from './pending-uses.mjs';
 import { PartCase, PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
 import { DirectionSummary, SketchSummary } from './sketch.types';
 
@@ -102,6 +103,19 @@ export type PageCaseNote = DirectionNote & { caseId: string; theme: PartTheme };
         />
       }
     </div>
+    @for (pending of pendingUses(); track pending.part) {
+      <p class="mt-space-3 mb-0 flex items-center gap-space-2 text-ui-sm text-et-surface-text" data-page-waits-for>
+        Wartet auf
+        <a
+          [href]="'#' + sketchKeyOf(pending)"
+          (click)="$event.preventDefault(); openSketch.emit(sketchKeyOf(pending))"
+          class="text-et-surface-text underline"
+          data-page-waits-for-link
+        >
+          {{ pending.sketch }}
+        </a>
+      </p>
+    }
     @if (uses().length) {
       <section class="mt-space-4 flex flex-col gap-space-2" aria-label="Besteht aus" data-page-uses>
         <h3 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Besteht aus:</h3>
@@ -133,9 +147,11 @@ export class PageViewComponent {
   public cases = input.required<PartCasesReply | null>();
   public productWidths = input.required<SketchSummary['widths']>();
   public uses = input<string[]>([]);
+  public pendingUses = input<PendingUse[]>([]);
 
   public save = output<PageCaseNote>();
   public openPart = output<string>();
+  public openSketch = output<string>();
 
   protected readonly FREE = FREE;
   protected readonly FROM = FREE_WIDTH_FROM;
@@ -196,5 +212,9 @@ export class PageViewComponent {
 
   protected noteCase(view: ReturnType<typeof this.preview>, note: DirectionNote) {
     if (view.caseId) this.save.emit({ ...note, caseId: view.caseId, theme: view.theme });
+  }
+
+  protected sketchKeyOf(pending: PendingUse) {
+    return (this.cases()?.product ?? '') + '/' + pending.sketch;
   }
 }
