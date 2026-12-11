@@ -813,7 +813,10 @@ test('a direction judges only the token lines it changed against the merged part
 
 test("a sub-sketch copy judges only the token lines it changed against its parent's direction", (context) => {
   const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
-  const themeVars = themeVarsFromCss(':root { --et-surface-color-solid: red; }');
+  const themeVars = themeVarsFromCss(
+    ':root { --et-surface-color-solid: red; --et-surface-text: red; --et-surface-next-background: red; ' +
+      '--et-surface-text-muted: red; }',
+  );
   const card = (selector: string, extra = '') =>
     `@Component({ selector: '${selector}', styles: \`\n    :host {\n      color: var(--et-surface-text);\n` +
     '      background: var(--et-surface-next-background);\n' +

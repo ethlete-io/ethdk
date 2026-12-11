@@ -89,10 +89,8 @@ test('theme token guidance groups the colors emitted by the merged theme', async
     'Accent: --et-tone-fill, --et-tone-on-fill, --et-tone-text',
   ]);
   const colorMix = 'styles: `:host { background: color-mix(in srgb, var(--et-surface-tint) 12%, transparent); }`';
-  assert.deepEqual(tokenProblemsOf(colorMix, await themeVarsOf(themeCssModule)), {
-    undefinedVars: [],
-    channelVars: [],
-  });
+  const { undefinedVars, channelVars } = tokenProblemsOf(colorMix, await themeVarsOf(themeCssModule));
+  assert.deepEqual({ undefinedVars, channelVars }, { undefinedVars: [], channelVars: [] });
 });
 
 test('every theme token create lists passes ready, for the workspace and a published core', async (t) => {
@@ -121,15 +119,14 @@ test('every theme token create lists passes ready, for the workspace and a publi
       ['Background', 'Text', 'Border'],
       themeCssModule,
     );
-    for (const token of listed)
+    for (const token of listed) {
+      const { undefinedVars, channelVars } = tokenProblemsOf(`styles: \`:host { color: var(${token}); }\``, accepted);
       assert.deepEqual(
-        tokenProblemsOf(`styles: \`:host { color: var(${token}); }\``, accepted),
-        {
-          undefinedVars: [],
-          channelVars: [],
-        },
+        { undefinedVars, channelVars },
+        { undefinedVars: [], channelVars: [] },
         `${token} from ${themeCssModule}`,
       );
+    }
   }
 });
 
