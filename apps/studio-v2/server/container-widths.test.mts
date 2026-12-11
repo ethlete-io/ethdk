@@ -128,3 +128,34 @@ test('container measurements skip users that render no piece of the part and mea
     'example:components/shelf',
   ]);
 });
+
+test('a foundation gives every user its own stored width, never null', async (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-container-widths-'));
+  const product = 'example';
+  const writePart = (name: string, source: string) =>
+    writeFileMaking(join(designRoot, product, name, 'direction.component.ts'), source);
+
+  context.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const parts = ['foundations/icons', 'components/hero', 'pages/home'];
+  writeFileMaking(
+    join(designRoot, product, 'merged.json'),
+    JSON.stringify(Object.fromEntries(parts.map((p) => [p, 'a']))),
+  );
+  writePart('foundations/icons', 'export const icons = [];\n');
+  writePart(
+    'components/hero',
+    "import { icons } from '@design/foundations/icons';\n@Component({ selector: 'et-test-hero' })\nexport class hero {}\n",
+  );
+  writePart(
+    'pages/home',
+    "import { icons } from '@design/foundations/icons';\nimport { hero } from '@design/components/hero';\n@Component({ selector: 'et-test-home' })\nexport class home {}\n",
+  );
+
+  const widths = await containerWidthsOf(designRoot, product, 'foundations/icons');
+  assert.deepEqual(widths.map(({ user, width }) => `${user} ${width}`).sort(), [
+    'components/hero 1440',
+    'components/hero 390',
+    'pages/home 1440',
+    'pages/home 390',
+  ]);
+});

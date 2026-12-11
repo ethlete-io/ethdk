@@ -50,6 +50,36 @@ const caseWidthsOf = async (designRoot: string, product: string, part: string) =
   return distinct(drawings?.drawings.flatMap(({ width }) => (width ? [width.width] : [])) ?? []);
 };
 
+const isFoundation = (part: string) => part.startsWith('foundations/');
+
+const storedWidthsOf = async (
+  designRoot: string,
+  product: string,
+  user: string,
+  seen: ReadonlySet<string> = new Set(),
+): Promise<number[]> => {
+  const own = await caseWidthsOf(designRoot, product, user);
+  if (own.length || seen.has(user)) return own;
+
+  const next = new Set([...seen, user]);
+  const inherited = await Promise.all(
+    (mergedPartUsersOf(designRoot, product).get(user) ?? []).map((outer) =>
+      storedWidthsOf(designRoot, product, outer, next),
+    ),
+  );
+  return distinct(inherited.flat());
+};
+
+const foundationWidthsOf = async (designRoot: string, product: string, part: string): Promise<ContainerWidth[]> => {
+  const users = mergedPartUsersOf(designRoot, product).get(part) ?? [];
+  const perUser = await Promise.all(users.map((user) => storedWidthsOf(designRoot, product, user)));
+
+  return users.flatMap((user, index): ContainerWidth[] => {
+    const widths = perUser[index] ?? [];
+    return widths.length ? widths.map((width) => ({ user, width })) : [{ user, width: null }];
+  });
+};
+
 const measureIn = async (
   browser: Browser,
   running: RunningStudio,
@@ -218,12 +248,17 @@ const measureIn = async (
  * name, otherwise at the container widths of its own users; a user gives one entry per distinct width. A width is
  * null when Studio does not run, the user does not render the part, the render fails, or the user has no width of
  * its own and its container follows the width of Studio's preview cell.
+ * A foundation has no element to measure: each of its users gets its own stored widths, or those of the pages around
+ * it, without a browser.
  */
 export const containerWidthsOf = async (
   designRoot: string,
   product: string,
   part: string,
 ): Promise<ContainerWidth[]> => {
+  if (isFoundation(part))
+    return timeStep('stored widths of users', () => foundationWidthsOf(designRoot, product, part));
+
   const users = timeStep('find users', () => mergedPartUsersOf(designRoot, product).get(part) ?? []);
   const running = users.length ? timeStep('find running Studio', () => runningStudioOf(designRoot)) : null;
   if (!running) return users.map((user) => ({ user, width: null }));
