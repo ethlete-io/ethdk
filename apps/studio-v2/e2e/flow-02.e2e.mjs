@@ -65,7 +65,12 @@ export default class DirectionComponent {}
 
 const BROKEN = 'variant=tonal, disabled=true';
 
-const switchDirection = (product, child, broken) => `import { Component, computed, input, output } from '@angular/core';
+const switchDirection = (
+  product,
+  child,
+  broken,
+  wide = false,
+) => `import { Component, computed, input, output } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 
 export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
@@ -87,7 +92,7 @@ export class SwitchPiece {
 @Component({
   selector: 'et-variant-${product}-elements-${child}-a',
   imports: [ButtonComponent, SwitchPiece],
-  template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs" (click)="press.emit()">x</button><button et-button type="button" size="sm" (click)="press.emit()">x</button><button et-button type="button" size="md" (click)="press.emit()">x</button><button et-button type="button" size="lg" (click)="press.emit()">x</button><button et-button type="button" size="xl" (click)="press.emit()">x</button></div>',
+  template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs" (click)="press.emit()">x</button><button et-button type="button" size="sm" (click)="press.emit()">x</button><button et-button type="button" size="md" (click)="press.emit()">x</button><button et-button type="button" size="lg" (click)="press.emit()">x</button><button et-button type="button" size="xl" (click)="press.emit()">x</button></div>${wide ? '<div style="width: 1800px; height: 1px"></div>' : ''}',
   styles: \`et-variant-${product}-elements-${child}-a { display: block; }\`,
 })
 export default class DirectionComponent {
@@ -290,6 +295,22 @@ const workOutSwitches = async (page, { product, child }, index) => {
   await waitFor(
     async () => (await cell.locator('[data-switch-failures]').count()) === 0,
     `${product} ${sketch}: the failure goes away after the fix`,
+  );
+  writeFileSync(file, switchDirection(product, child, false, true));
+  await waitFor(
+    async () => (await cell.boundingBox())?.width > page.viewportSize().width,
+    `${product} ${sketch}: the cell is wider than the window`,
+  );
+  await cell.evaluate((element) => element.scrollIntoView({ inline: 'end', block: 'nearest' }));
+  const mergeBox = await page.getByRole('button', { name: 'Mergen' }).boundingBox();
+  expect(
+    !!mergeBox && mergeBox.x >= 0 && mergeBox.x + mergeBox.width <= page.viewportSize().width,
+    `${product} ${sketch}: Mergen stays in view beside a wide cell (x ${mergeBox?.x})`,
+  );
+  writeFileSync(file, switchDirection(product, child, false));
+  await waitFor(
+    async () => (await cell.boundingBox())?.width <= page.viewportSize().width,
+    `${product} ${sketch}: the cell is narrow again`,
   );
   const passed = ready();
   expect(passed.status === 0, `${product} ${sketch}: ready passes after the fix ${passed.stderr.trim()}`);
