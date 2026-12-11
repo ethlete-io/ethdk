@@ -12,8 +12,9 @@ const gridCase = 'a page round shows every direction in every product width, a n
 const oneWidthCase = 'a product with one width keeps the flat row';
 const freeCase = 'frei slider marks the measured tick and the frame follows it';
 const reviewCase = 'ready page shows every width in full with the line; merge leaves no sketch';
+const combinedCase = 'a combined round names why Noch eine Runde is disabled until a note is saved';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase].includes(values.case))
+if (values.case && ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase].includes(values.case))
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
 const widths = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
@@ -39,7 +40,7 @@ const flexAt800 = (product, key) => `import { Component } from '@angular/core';
 export default class StartPage {}
 `;
 
-const seedPage = (designRoot, product, workedOut, ready) => {
+const seedPage = (designRoot, product, workedOut, ready, combined) => {
   const sketch = 'pages-start';
   const dir = sketchDirOf(designRoot, product, sketch);
   mkdirSync(dir, { recursive: true });
@@ -48,13 +49,23 @@ const seedPage = (designRoot, product, workedOut, ready) => {
     JSON.stringify({
       target: 'pages/start',
       status: ready ? 'ready' : 'in progress',
-      rounds: [{ key: 'r1', title: 'Runde 1' }],
-      variantInfo: { a: { round: 'r1' }, b: { round: 'r1' }, c: { round: 'r1' } },
+      rounds: combined
+        ? [
+            { key: 'r1', title: 'Runde 1' },
+            { key: 'r2', title: 'Runde 2', widths: { phone: 'b', desktop: 'b' } },
+          ]
+        : [{ key: 'r1', title: 'Runde 1' }],
+      variantInfo: {
+        a: { round: 'r1' },
+        b: { round: 'r1' },
+        c: { round: 'r1' },
+        ...(combined ? { d: { round: 'r2' } } : {}),
+      },
       ...(workedOut ? { mode: 'work-out', direction: { variant: 'b' }, blocks: [] } : {}),
       ...(ready ? { widthPicks: { phone: 'b', desktop: 'b' } } : {}),
     }),
   );
-  for (const key of ['a', 'b', 'c']) {
+  for (const key of combined ? ['a', 'b', 'c', 'd'] : ['a', 'b', 'c']) {
     mkdirSync(join(dir, key), { recursive: true });
     writeFileSync(
       join(dir, key, 'direction.component.ts'),
@@ -63,9 +74,9 @@ const seedPage = (designRoot, product, workedOut, ready) => {
   }
 };
 
-const seed = (project, product, presets, workedOut, ready) => {
+const seed = (project, product, presets, workedOut, ready, combined) => {
   const designRoot = designRootOf(project);
-  seedPage(designRoot, product, workedOut, ready);
+  seedPage(designRoot, product, workedOut, ready, combined);
   writeFileSync(
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
@@ -254,7 +265,30 @@ const playReview = async (page, base, designRoot) => {
   }
 };
 
+const playCombined = async (page, base) => {
+  await page.goto(base);
+  await page.locator('nav button[aria-label="pages/start"]').click();
+  const combined = page.locator('[data-combined]');
+  const again = combined.getByRole('button', { name: 'Noch eine Runde' });
+  await expect(again, 'a combined sketch without a note disables Noch eine Runde').toBeDisabled();
+  await expect(combined.locator('[data-reason="no-note"]'), 'the button names the missing note').toHaveText(
+    'Erst eine Notiz speichern',
+  );
+  await page.screenshot({ path: process.env['B1533_SHOT_BEFORE'] ?? '/dev/null' });
+
+  const cell = page.locator('[data-round="r2"] et-direction-cell').first();
+  await cell.getByRole('button', { name: 'Notiz zur Zelle' }).click();
+  await cell.locator('[data-note-field]').fill(note);
+  await cell.getByRole('button', { name: 'Notiz speichern' }).click();
+  await expect(again, 'a saved note frees Noch eine Runde').toBeEnabled();
+  await expect(combined.locator('[data-reason]'), 'the free button shows no reason').toHaveCount(0);
+  await page.screenshot({ path: process.env['B1533_SHOT_AFTER'] ?? '/dev/null' });
+};
+
 const runs = [
+  ...(!values.case || values.case === combinedCase
+    ? [{ name: combinedCase, product: 'tomflix', presets: widths, play: playCombined, combined: true }]
+    : []),
   ...(!values.case || values.case === gridCase
     ? [{ name: gridCase, product: 'tomflix', presets: widths, play: playGrid }]
     : []),
@@ -277,7 +311,7 @@ try {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow05-'));
     let server;
     try {
-      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready);
+      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready, run.combined);
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),

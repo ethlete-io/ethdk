@@ -48,7 +48,13 @@ import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
-import { HeaderState, headerReasonsOf, mergeBlockOf, roundBlockOf } from './progress/blocked-reason.mjs';
+import {
+  HeaderState,
+  combinedRoundBlockOf,
+  headerReasonsOf,
+  mergeBlockOf,
+  roundBlockOf,
+} from './progress/blocked-reason.mjs';
 import { DesignSummary, DirectionSummary, NotePoint, PartSummary, SketchSummary } from './sketch.types';
 import { SketchTreeComponent, SketchTreeGroup } from './tree/sketch-tree.component';
 import { TreeRowStatus } from './tree/tree-row-item.component';
@@ -274,8 +280,10 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   >
                     So ausarbeiten
                   </button>
+                  @let combinedBlock = combinedRoundBlock(sketch);
                   <button
-                    [disabled]="sketch.roundOpen || !sketch.notes.length"
+                    [disabled]="!!combinedBlock"
+                    [attr.aria-describedby]="combinedBlock ? 'combined-round-reason' : null"
                     (click)="startRound(sketch)"
                     et-button
                     type="button"
@@ -285,6 +293,15 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   >
                     Noch eine Runde
                   </button>
+                  @if (combinedBlock; as reason) {
+                    <p
+                      [attr.data-reason]="reason.kind"
+                      id="combined-round-reason"
+                      class="m-0 text-ui-sm text-et-surface-text-muted"
+                    >
+                      {{ reason.text }}
+                    </p>
+                  }
                 </div>
               }
               @if (sketch.parent; as parent) {
@@ -1306,6 +1323,10 @@ export class AppComponent {
 
   protected roundBlock(sketch: SketchSummary) {
     return roundBlockOf(this.headerStateOf(sketch));
+  }
+
+  protected combinedRoundBlock(sketch: SketchSummary) {
+    return combinedRoundBlockOf(this.headerStateOf(sketch));
   }
 
   protected headerReasons(sketch: SketchSummary) {

@@ -84,6 +84,14 @@ export const roundBlockOf = (state: HeaderState): BlockReason | null => {
   return null;
 };
 
+/** Why "Noch eine Runde" on a combined sketch is disabled, or null when it is enabled. */
+export const combinedRoundBlockOf = (state: HeaderState): BlockReason | null => {
+  if (state.roundOpen) return { kind: 'round-open', text: 'Die Runde läuft noch' };
+  if (!state.hasNotes) return { kind: 'no-note', text: 'Erst eine Notiz speichern' };
+
+  return null;
+};
+
 const toldByProgressLine: readonly BlockReason['kind'][] = ['not-ready', 'round-open'];
 
 export type HeaderReasons = { round: BlockReason | null; merge: BlockReason | null; info: BlockReason | null };

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type HeaderState, headerReasonsOf, mergeBlockOf, roundBlockOf } from '../src/app/progress/blocked-reason.mts';
+import {
+  combinedRoundBlockOf,
+  type HeaderState,
+  headerReasonsOf,
+  mergeBlockOf,
+  roundBlockOf,
+} from '../src/app/progress/blocked-reason.mts';
 
 const readyThreeDirections: HeaderState = {
   isChange: false,
@@ -84,4 +90,13 @@ test('a ready sketch the agent draws again names the drawing at Mergen, not the 
 
   assert.deepEqual(headerReasonsOf(state).merge, { kind: 'drawing', text: 'zeichnet a' });
   assert.deepEqual(mergeBlockOf({ ...state, isChange: true }), { kind: 'drawing', text: 'zeichnet a' });
+});
+
+test('a combined sketch names why Noch eine Runde is disabled, and is free with a saved note', () => {
+  assert.deepEqual(combinedRoundBlockOf({ ...readyThreeDirections, hasNotes: false }), {
+    kind: 'no-note',
+    text: 'Erst eine Notiz speichern',
+  });
+  assert.equal(combinedRoundBlockOf({ ...readyThreeDirections, roundOpen: true })?.kind, 'round-open');
+  assert.equal(combinedRoundBlockOf(readyThreeDirections), null);
 });
