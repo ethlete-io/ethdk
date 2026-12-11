@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
@@ -13,7 +14,7 @@ import {
   sharedStylesInSource,
   type tokenProblemsInCss,
 } from './source-css.mts';
-import { ownSectionsOf, subSketchCandidatesOf } from './sub-sketch-candidates.mts';
+import { ownSectionsOf, repeatedItemHintsOf, subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
 export type DirectionFacts = {
   key: string;
@@ -63,7 +64,10 @@ const ACTION_LAYERS = new Set(['components', 'elements', 'pages']);
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
 
-const subSketchHintsOf = (directions: readonly DirectionFacts[], { subSketch }: PassFacts): ReadyFinding[] => {
+const subSketchHintsOf = (
+  directions: readonly DirectionFacts[],
+  { subSketch, mergedParts, part }: PassFacts,
+): ReadyFinding[] => {
   if (!subSketch) return [];
 
   const candidates = new Map<string, string[]>();
@@ -79,7 +83,15 @@ const subSketchHintsOf = (directions: readonly DirectionFacts[], { subSketch }: 
     ? [{ message: `Kandidaten für Unterskizzen: ${classes.join(', ')}`, severity: 'hint' }]
     : [];
 
-  return [...repeats, ...ownSectionHintsOf(directions, subSketch, candidates)];
+  const items = repeatedItemHintsOf(directions, {
+    known: new Set([...subSketch.known, ...candidates.keys()]),
+    createSub: subSketch.createSub,
+    others: mergedParts
+      .filter((merged) => merged.part !== part)
+      .map((merged) => ({ part: merged.part, source: readFileSync(merged.file, 'utf8') })),
+  }).map((message) => ({ message, severity: 'hint' as const }));
+
+  return [...repeats, ...items, ...ownSectionHintsOf(directions, subSketch, candidates)];
 };
 
 const ownSectionHintsOf = (
