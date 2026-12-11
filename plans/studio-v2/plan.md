@@ -34,7 +34,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - `et design task` on a V2 product (B1558 s4, 11.12.): no wiring files and no compare section; an open, unmerged sketch is refused.
 - Inherited SDK view (B1557 s2, 11.12.): every theme grid cell loads the part entry with its own `t=`, so each component class loads once per cell (more NG0912); an open SDK view does not refresh when a user part changes, a reload does.
 - Suspect (11.12.): flow-03 "second sketch: ready passes" failed once with "Richtung a: im Studio abgeschnitten: span Merken", then green on four commits; fits the null-width user squeeze (B1463 s5).
-- Assets view on tomflix (b1558-s6 shot, 11.12.): the ~78 old poster files under assets/ that legacy sketches import directly show as "Fest"; only a move to sample-data/ makes them "Beispiel" (no migration decided, B1558).
+- Assets view on tomflix (b1558-s6 shot, 11.12.): the ~78 old poster files under assets/ that legacy sketches import directly show as "Fest"; only a move to sample-data/ makes them "Beispiel". Tom 11.12. Q1: the tomflix session moves them to sample-data/ directly and feeds parts through an input; a missing tool becomes a row.
 - A cell error in the desktop cell is scaled down with the cell and unreadable; its prefix "Error:" is English in the German UI (b1558-s2 shot, 11.12.).
 - Override scaffold (B1557 s4c, 11.12.): a user file without a usage of the SDK component renders vorher as `<button et-button>` but the scaffold as `<et-button />`; not on tomflix.
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
