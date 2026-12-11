@@ -75,7 +75,7 @@ const SELECTED_CLASS =
     </span>
     <span class="min-w-0 flex-1 wrap-break-word">
       @for (piece of labelPieces(); track $index) {
-        <span>{{ piece }}</span
+        <span class="inline-block max-w-full">{{ piece }}</span
         ><wbr />
       }
     </span>
@@ -204,7 +204,7 @@ export class TreeRowItemComponent {
   protected labelPieces = computed(
     () =>
       this.item()
-        .label.match(/[^-/]*[-/]?/g)
+        .label.match(/[^/]*\/?/g)
         ?.filter(Boolean) ?? [],
   );
 

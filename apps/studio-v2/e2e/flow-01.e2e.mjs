@@ -863,6 +863,40 @@ const checkTree = async (page) => {
   expect(covered.length === 0, `a row tooltip covers no other row: ${covered.join(' | ') || 'none'}`);
 };
 
+const checkLongPartName = async (page) => {
+  const measured = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Sketches"]');
+    const buttons = [...nav.querySelectorAll('button[data-product="tomflix"]')];
+    const long = buttons.find((button) => button.textContent.includes('mengenrabatt'));
+    const label = long.querySelector('span.min-w-0');
+    const lines = [...label.querySelectorAll(':scope > span')].map((piece) => piece.getBoundingClientRect().top);
+
+    return {
+      shortHeights: buttons
+        .filter((button) => button.getAttribute('aria-label').length <= 32)
+        .map((button) => button.getBoundingClientRect().height),
+      longHeight: long.getBoundingClientRect().height,
+      navWidth: nav.getBoundingClientRect().width,
+      navScroll: nav.scrollWidth,
+      clipped: label.scrollWidth > label.clientWidth + 1,
+      text: label.textContent.replace(/\s+/g, ''),
+      aria: long.getAttribute('aria-label'),
+      slashBreak: lines.length > 1 && lines[1] > lines[0],
+    };
+  });
+
+  expect(!measured.clipped, 'the long part name is not clipped');
+  expect(measured.text.includes('preisliste-mit-staffelpreisen-und-mengenrabatt'), 'the full long name is in the row');
+  expect(measured.longHeight > 24, 'the long name wraps to more lines');
+  expect(
+    measured.shortHeights.every((h) => h === 24),
+    `short names keep the 24px row (${[...new Set(measured.shortHeights)]})`,
+  );
+  expect(measured.navScroll <= measured.navWidth + 1, 'the tree does not grow wider than its column');
+  expect(measured.aria.includes(LONG_PART), 'the long row keeps its full accessible name');
+  expect(measured.slashBreak, 'the long name breaks at the "/" first');
+};
+
 const checkMergeGuard = async (page, { sketch, why }) => {
   const dir = join(design, 'tomflix', 'sketches', sketch);
   const target = readJson(join(dir, 'sketch.json')).target;
@@ -1524,6 +1558,16 @@ writeFileSync(
   JSON.stringify({ ...readJson(filmCard), direction: { variant: 'z', decidedAt: new Date().toISOString() } }, null, 2),
 );
 
+const LONG_PART = 'components/preisliste-mit-staffelpreisen-und-mengenrabatt';
+const longMergedFile = join(design, 'tomflix', 'merged.json');
+const longMerged = readJson(longMergedFile);
+writeFileSync(longMergedFile, JSON.stringify({ ...longMerged, [LONG_PART]: Object.values(longMerged)[0] }, null, 2));
+mkdirSync(join(design, 'tomflix', LONG_PART), { recursive: true });
+writeFileSync(
+  join(design, 'tomflix', LONG_PART, 'direction.component.ts'),
+  "import { Component } from '@angular/core';\n\n@Component({ selector: 'et-long', template: '<p>Lang</p>' })\nexport default class LongComponent {}\n",
+);
+
 let server = null;
 let browser = null;
 let page = null;
@@ -1550,6 +1594,7 @@ try {
     .evaluateAll((rows) => rows.map((row) => `${row.dataset.product}: ${row.getAttribute('aria-label')}`));
   expect(new Set(labels).size === labels.length, `tree rows are distinct per product: ${labels.join(' | ')}`);
   await checkTree(page);
+  await checkLongPartName(page);
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
   await checkIconBoard(page);
   await checkAssetBoard(page);
