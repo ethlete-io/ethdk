@@ -28,6 +28,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Foundations (Tom 09.12.): on create, a product sets typography (family = a web font, plus a size and weight scale), spacing and radius, the same way it sets colors. With the SDK as base, the product inherits colors and surfaces (SDK theming; the product registers its themes), elevation, icons and the focus ring; inherited values are defaults, never fixed, and the product may override any one of them (own theme, radius, icon). Motion (duration, easing) comes last. The logo is always product-owned. SDK side: B1293. Like Tailwind 4 (Tom 09.12.): spacing is one base `--et-spacing` that every value multiplies; radius is named steps.
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - F15 long merged names are cut in the tree.
+- saitenatelier site-header, Mobil row (b1493 shot, 11.12.): the cell cuts the menu icon at its right edge.
 - The merged part view shows a label chip with the part name right under the same name as title (f10m-06, 09.12.).
 - F3: the play-button cell says "Abgeschnitten: 3 Elemente". Suspect, not reproduced on tomflix-review (09.12.): on tomflix-s2c the et-button contents sit inside the root.
 - tomflix rating-badge large: "/10 · 12.481 Stimmen" is near-invisible on the accent fill (s6f2-5 shot).
