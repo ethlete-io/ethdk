@@ -328,6 +328,7 @@ export const markReady = (options: {
       verbose: options.verbose,
       phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
       sdkHosts: base === 'sdk' ? sdkHostsOf(options.designRoot) : undefined,
+      product: options.product,
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
     ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),

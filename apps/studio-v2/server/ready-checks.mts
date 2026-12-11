@@ -12,6 +12,7 @@ import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { ownWidthFramesOf } from './own-width-frames.mts';
+import { partRecoloursOf } from './part-recolours.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
 import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
 import {
@@ -53,6 +54,7 @@ export type PassFacts = {
   verbose?: boolean;
   phoneWidth?: number;
   sdkHosts?: SdkHosts;
+  product?: string;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -335,6 +337,16 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
               `Felds nur dort. Setze es hinein: <${host}><${tag} … /></${host}>.`,
           )
         : [],
+  },
+  {
+    id: 'part-recolour',
+    run: ({ key, source, css }, { mergedParts, product = '<product>' }) =>
+      partRecoloursOf(source, css, mergedParts).map(
+        ({ part, where }) =>
+          `Richtung ${key}: färbt den gemergten Teil ${part} um (${where.join('; ')}) - das Aussehen eines Teils gehört ` +
+          'in den Teil, hier nur platzieren und skalieren. Nimm das Umfärben zurück; soll der Teil anders aussehen: ' +
+          `Änderungs-Skizze von ${part} (edit --product ${product} --part ${part}).`,
+      ),
   },
   {
     id: 'click-targets',
