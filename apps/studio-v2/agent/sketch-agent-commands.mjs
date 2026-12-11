@@ -160,7 +160,9 @@ const PIECE_IMPORT_TEXT =
 const NEW_STATE_SWITCH_TEXT =
   'A non-width state the change brings (pressed, rated, on) is an input of the part plus ' +
   '`export const switches = { rated: [false, true] } as const` (keys are its real inputs); Studio shows one ' +
-  'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it.';
+  'switch per key and the after cell starts at the input default. Never draw a toggle control inside the part for it. ' +
+  'Every button or link gets a target (href, a click that sets a state the template reads, an output, or ' +
+  'data-et-action="opens:<part>"); a control that loads or sends draws loading, loaded and error as switch values.';
 
 const FOUNDATIONS_EVERY_PRODUCT_SETS = ['foundations/spacing', 'foundations/radius', 'foundations/logo'];
 

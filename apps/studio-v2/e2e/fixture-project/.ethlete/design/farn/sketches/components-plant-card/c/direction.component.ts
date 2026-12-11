@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, output } from '@angular/core';
 import { ButtonComponent, CardComponent } from '@ethlete/components';
 
 @Component({
@@ -8,7 +8,7 @@ import { ButtonComponent, CardComponent } from '@ethlete/components';
       <div class="photo"></div>
       <h3>Ficus lyrata</h3>
       <p>Geigenfeige, 80 cm · 49,00 €</p>
-      <button et-button type="button">In den Warenkorb</button>
+      <button (click)="addToCart.emit()" et-button type="button">In den Warenkorb</button>
     </et-card>
   `,
   imports: [CardComponent, ButtonComponent],
@@ -23,4 +23,6 @@ import { ButtonComponent, CardComponent } from '@ethlete/components';
     }
   `,
 })
-export default class PlantCardCComponent {}
+export default class PlantCardCComponent {
+  public addToCart = output();
+}

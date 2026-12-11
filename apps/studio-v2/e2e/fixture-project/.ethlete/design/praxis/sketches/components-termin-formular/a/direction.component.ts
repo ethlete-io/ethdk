@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, output } from '@angular/core';
 import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 
 @Component({
@@ -23,7 +23,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
         <et-input placeholder="z. B. AOK Nordost" />
       </et-form-field>
     </div>
-    <button et-button type="button">Termin anfragen</button>
+    <button (click)="request.emit()" et-button type="button">Termin anfragen</button>
   `,
   imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
   styles: `
@@ -49,4 +49,6 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     }
   `,
 })
-export default class TerminFormularAComponent {}
+export default class TerminFormularAComponent {
+  public request = output();
+}

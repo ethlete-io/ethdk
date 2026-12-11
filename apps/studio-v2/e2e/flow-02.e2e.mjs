@@ -65,7 +65,7 @@ export default class DirectionComponent {}
 
 const BROKEN = 'variant=tonal, disabled=true';
 
-const switchDirection = (product, child, broken) => `import { Component, computed, input } from '@angular/core';
+const switchDirection = (product, child, broken) => `import { Component, computed, input, output } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 
 export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] } as const;
@@ -87,12 +87,13 @@ export class SwitchPiece {
 @Component({
   selector: 'et-variant-${product}-elements-${child}-a',
   imports: [ButtonComponent, SwitchPiece],
-  template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs">x</button><button et-button type="button" size="sm">x</button><button et-button type="button" size="md">x</button><button et-button type="button" size="lg">x</button><button et-button type="button" size="xl">x</button></div>',
+  template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs" (click)="press.emit()">x</button><button et-button type="button" size="sm" (click)="press.emit()">x</button><button et-button type="button" size="md" (click)="press.emit()">x</button><button et-button type="button" size="lg" (click)="press.emit()">x</button><button et-button type="button" size="xl" (click)="press.emit()">x</button></div>',
   styles: \`et-variant-${product}-elements-${child}-a { display: block; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
   readonly disabled = input(false);
+  public press = output();
 }
 `;
 

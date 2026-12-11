@@ -28,6 +28,7 @@ import {
   mergedPartOfSketch,
   readJson,
   roundOf,
+  SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
@@ -271,6 +272,7 @@ export const markReady = (options: {
       productHasSpacing,
       piece,
       part: ownPart,
+      isSdk: options.product === SDK_PRODUCT,
       subSketch,
       verbose: options.verbose,
     }),

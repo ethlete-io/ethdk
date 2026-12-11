@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, output, signal } from '@angular/core';
 import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 
 @Component({
@@ -10,10 +10,46 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
       <et-input placeholder="TT.MM.JJJJ" />
     </et-form-field>
     <div class="slots" role="group" aria-label="Uhrzeit">
-      <button et-button type="button" variant="outline" size="sm">08:30</button>
-      <button et-button type="button" variant="outline" size="sm">09:15</button>
-      <button et-button type="button" variant="outline" size="sm">10:00</button>
-      <button et-button type="button" variant="outline" size="sm">11:45</button>
+      <button
+        [pressed]="slot() === '08:30'"
+        (click)="slot.set('08:30')"
+        et-button
+        type="button"
+        variant="outline"
+        size="sm"
+      >
+        08:30
+      </button>
+      <button
+        [pressed]="slot() === '09:15'"
+        (click)="slot.set('09:15')"
+        et-button
+        type="button"
+        variant="outline"
+        size="sm"
+      >
+        09:15
+      </button>
+      <button
+        [pressed]="slot() === '10:00'"
+        (click)="slot.set('10:00')"
+        et-button
+        type="button"
+        variant="outline"
+        size="sm"
+      >
+        10:00
+      </button>
+      <button
+        [pressed]="slot() === '11:45'"
+        (click)="slot.set('11:45')"
+        et-button
+        type="button"
+        variant="outline"
+        size="sm"
+      >
+        11:45
+      </button>
     </div>
     <div class="grid">
       <et-form-field>
@@ -21,7 +57,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
         <et-input autocomplete="name" />
       </et-form-field>
     </div>
-    <button et-button type="button">Termin anfragen</button>
+    <button (click)="request.emit()" et-button type="button">Termin anfragen</button>
   `,
   imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
   styles: `
@@ -53,4 +89,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     }
   `,
 })
-export default class TerminFormularCComponent {}
+export default class TerminFormularCComponent {
+  public request = output();
+  protected slot = signal<string | null>(null);
+}

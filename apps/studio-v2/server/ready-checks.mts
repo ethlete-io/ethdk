@@ -1,5 +1,6 @@
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
+import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
@@ -34,6 +35,7 @@ export type PassFacts = {
   productHasSpacing: boolean;
   piece: string | null;
   part?: string;
+  isSdk?: boolean;
   subSketch: { isPage: boolean; known: ReadonlySet<string>; createSub: string } | null;
   verbose?: boolean;
 };
@@ -55,6 +57,8 @@ const LAYOUT_HINTS = {
 const CLIPPED_LABEL_LIMIT = 3;
 
 const FONT_TOKENS = ['--et-font-family', '--et-font-family-heading'];
+
+const ACTION_LAYERS = new Set(['components', 'elements', 'pages']);
 
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
@@ -278,6 +282,13 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           ]
         : [];
     },
+  },
+  {
+    id: 'dead-control',
+    run: ({ key, source }, { part, isSdk }) =>
+      !isSdk && ACTION_LAYERS.has(part?.split('/')[0] ?? '')
+        ? deadControlsOf(source).map((control) => deadControlMessageOf(key, control))
+        : [],
   },
   {
     id: 'bare-tag-hits-sdk',
