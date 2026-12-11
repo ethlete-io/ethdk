@@ -603,3 +603,50 @@ test('--hotfix reads the pushed range from git', (t) => {
   assert.equal(originRef(origin, 'refs/heads/next') === sha, false);
   assert.match(lines.at(-1), /touches libs\/studio\/x\.ts/);
 });
+
+test('--sha pushes a gated ancestor of HEAD while later commits stay local', (t) => {
+  const { origin, mac, sha, mirror } = setup(t);
+  run(mac, 'commit', '-q', '--allow-empty', '-m', 'later');
+  const head = run(mac, 'rev-parse', 'HEAD');
+  writeVerdict(mirror, head, 'green');
+  const suited = [];
+
+  const code = pushNext({
+    cwd: mac,
+    holder: 'mac',
+    log: () => undefined,
+    rev: sha,
+    suite: ({ sha: gated }) => {
+      suited.push(gated);
+      return 0;
+    },
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(suited, [sha]);
+  assert.equal(originRef(origin, 'refs/heads/next'), sha);
+  assert.equal(readFileSync(suiteStampPath(mac), 'utf8').trim(), sha);
+});
+
+test('--sha is refused for a sha that is not an ancestor of HEAD or does not descend from origin next', (t) => {
+  const { origin, mac, sha } = setup(t);
+  const seed = run(mac, 'rev-parse', `${sha}~1`);
+  run(mac, 'checkout', '-q', '--detach', seed);
+  run(mac, 'commit', '-q', '--allow-empty', '-m', 'side');
+  const side = run(mac, 'rev-parse', 'HEAD');
+  run(mac, 'checkout', '-q', '-B', 'next', sha);
+  const lines = [];
+  const options = { cwd: mac, holder: 'mac', suite: () => 0, log: (l) => lines.push(l) };
+
+  assert.equal(pushNext({ ...options, rev: side }), 1);
+  assert.match(lines.at(-1), /not an ancestor of HEAD/);
+
+  run(mac, 'push', '-q', 'origin', `${sha}:next`);
+  run(mac, 'fetch', '-q', 'origin');
+  run(mac, 'commit', '-q', '--allow-empty', '-m', 'after');
+  assert.equal(pushNext({ ...options, rev: seed }), 1);
+  assert.match(lines.at(-1), /does not descend from origin\/next/);
+  assert.equal(pushNext({ ...options, rev: 'nonexistent' }), 1);
+  assert.match(lines.at(-1), /is not a commit/);
+  assert.equal(originRef(origin, 'refs/heads/next'), sha);
+});

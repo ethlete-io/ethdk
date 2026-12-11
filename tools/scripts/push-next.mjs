@@ -245,7 +245,7 @@ export const suiteStampPath = (cwd) =>
     spawnSync('git', ['rev-parse', '--git-path', 'pre-push-suite-ok'], { cwd, encoding: 'utf8' }).stdout.trim(),
   );
 
-/** Takes the push slot, pushes HEAD to `next`, then releases the slot. Returns the exit code. */
+/** Takes the push slot, pushes `rev` (default HEAD; an ancestor of HEAD descending from `remote/branch`) to `next`, then releases the slot. Returns the exit code. */
 export const pushNext = ({
   cwd,
   remote = 'origin',
@@ -262,8 +262,25 @@ export const pushNext = ({
   fixesRed,
   hotfix,
   changedPaths = defaultChangedPaths,
+  rev,
 }) => {
-  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).stdout.trim();
+  const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const sha = git('rev-parse', '--verify', '-q', `${rev ?? 'HEAD'}^{commit}`).stdout.trim();
+  if (!sha) {
+    log(`push-next: --sha ${rev} is not a commit; nothing pushed.`);
+    return 1;
+  }
+  if (rev !== undefined) {
+    if (git('merge-base', '--is-ancestor', sha, 'HEAD').status !== 0) {
+      log(`push-next: --sha ${rev} is not an ancestor of HEAD; nothing pushed.`);
+      return 1;
+    }
+    const remoteHead = git('rev-parse', '--verify', '-q', `refs/remotes/${remote}/${branch}`).stdout.trim();
+    if (remoteHead && git('merge-base', '--is-ancestor', remoteHead, sha).status !== 0) {
+      log(`push-next: --sha ${rev} does not descend from ${remote}/${branch}; nothing pushed.`);
+      return 1;
+    }
+  }
   for (const line of uncommittedDesignRecordLines({ cwd })) log(line);
   const verdict = mirrorStatus(sha, mirror);
   if (verdict === 'red') {
@@ -345,6 +362,17 @@ const fixesRedArg = (argv) => {
   return id;
 };
 
+const shaArg = (argv) => {
+  const at = argv.indexOf('--sha');
+  if (at === -1) return undefined;
+  const rev = argv[at + 1];
+  if (!rev || rev.startsWith('--')) {
+    console.error('push-next: --sha needs a revision');
+    process.exit(2);
+  }
+  return rev;
+};
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exit(
     pushNext({
@@ -353,6 +381,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       wait: process.argv.includes('--wait'),
       fixesRed: fixesRedArg(process.argv),
       hotfix: hotfixArg(process.argv),
+      rev: shaArg(process.argv),
     }),
   );
 }
