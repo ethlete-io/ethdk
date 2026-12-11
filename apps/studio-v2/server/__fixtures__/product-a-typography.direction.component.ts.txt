@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 
 @Component({
-  selector: 'et-saitenatelier-typography-board',
+  selector: 'et-product-a-typography-board',
   template: `
     <div class="specimen">
       <span class="eyebrow">Instrumentenwerkstatt · Heikendorf</span>
@@ -29,7 +29,7 @@ import { Component } from '@angular/core';
       </div>
 
       <div class="col scale">
-        <div class="row"><span class="tag">Display</span><span class="s-display">Saitenatelier</span></div>
+        <div class="row"><span class="tag">Display</span><span class="s-display">Product A</span></div>
         <div class="row"><span class="tag">H2</span><span class="s-h2">Modding</span></div>
         <div class="row"><span class="tag">H3</span><span class="s-h3">Humbucker Coil-Split</span></div>
         <div class="row"><span class="tag">Lead</span><span class="s-lead">Mit Termin, ohne Wartezimmer.</span></div>

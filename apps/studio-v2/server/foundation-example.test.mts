@@ -31,7 +31,7 @@ test('product-a’s full radius reports where the drawn arc is clamped', () => {
 });
 
 const typographyFixture = readFileSync(
-  new URL('./__fixtures__/saitenatelier-typography.direction.component.ts.txt', import.meta.url),
+  new URL('./__fixtures__/product-a-typography.direction.component.ts.txt', import.meta.url),
   'utf8',
 );
 

@@ -453,7 +453,7 @@ const headerMarkup = ({ phone, whatsapp, clock }: typeof contactIcons) => `
     <span class="quick"><a href="tel:123">${phone} Anrufen</a><a href="/chat">${whatsapp} WhatsApp</a></span>
   </div>
   <div class="bar">
-    <a class="brand" href="/">Saitenatelier</a>
+    <a class="brand" href="/">Product A</a>
     <nav aria-label="Hauptnavigation"><a href="/">Start</a><a href="/kontakt">Kontakt</a></nav>
   </div>
 `;

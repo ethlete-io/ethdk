@@ -255,13 +255,13 @@ test('a split page names its own section with headline and phone link as a part 
       subSketch: {
         isPage,
         known: new Set(['kontakt']),
-        createSub: 'create --product saitenatelier --parent pages-kontakt --layer components',
+        createSub: 'create --product product-a --parent pages-kontakt --layer components',
       },
     }).map(({ message }) => message);
 
   assert.deepEqual(messagesOf(true), [
     'Eigenes Markup der Seite außerhalb ihrer Teile: .intro (a: h1 „Ein Anruf genügt.“, a „0177 1727220“) - ' +
-      'Kandidat für ein eigenes Teil: create --product saitenatelier --parent pages-kontakt --layer components ' +
+      'Kandidat für ein eigenes Teil: create --product product-a --parent pages-kontakt --layer components ' +
       '--name intro; passende Teile gehören dort als Unterteile hinein.',
   ]);
   assert.deepEqual(messagesOf(false), []);
