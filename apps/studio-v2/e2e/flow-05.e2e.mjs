@@ -90,9 +90,10 @@ const openPage = async (page, base) => {
 const playGrid = async (page, base, designRoot) => {
   await openPage(page, base);
   const grid = page.locator('[data-round="r1"] [data-round-grid]');
-  await expect(grid.locator('[data-grid-col]'), 'one header row with both widths').toHaveText([
+  await expect(grid.locator('[data-grid-col]'), 'one header row with both widths and the 320 check column').toHaveText([
     'phone 390 x 844',
     'desktop 1440 x 900',
+    /^320 x 844/,
   ]);
   const rows = grid.locator('[data-grid-row]');
   await expect(rows, 'one row per direction').toHaveCount(3);
@@ -157,9 +158,10 @@ const playFree = async (page, base, designRoot) => {
   page.on('request', (request) => request.url().includes('/api/layout-ticks') && tickRequests.push(request.url()));
   await openPage(page, base);
   const grid = page.locator('[data-round="r1"] [data-round-grid]');
-  await expect(grid.locator('[data-grid-col]'), 'both widths and the frei column').toHaveText([
+  await expect(grid.locator('[data-grid-col]'), 'both widths, the 320 check column and the frei column').toHaveText([
     'phone 390 x 844',
     'desktop 1440 x 900',
+    /^320 x 844/,
     'frei',
   ]);
   await expect(grid.locator('[data-free-width]'), 'only the worked direction b gets a frei cell').toHaveCount(1);
@@ -197,11 +199,10 @@ const playReview = async (page, base, designRoot) => {
   await page.goto(base);
   await page.locator('nav button[aria-label="pages/start"]').click();
   const review = page.locator('[data-page-review]');
-  await expect(review.locator('[data-grid-col]'), 'every product width and the frei column').toHaveText([
-    'phone 390 x 844',
-    'desktop 1440 x 900',
-    'frei',
-  ]);
+  await expect(
+    review.locator('[data-grid-col]'),
+    'every product width, the 320 check column and the frei column',
+  ).toHaveText(['phone 390 x 844', 'desktop 1440 x 900', /^320 x 844/, 'frei']);
   await expect(review.locator('[data-grid-row]'), 'only the worked direction').toHaveCount(1);
   const free = review.locator('[data-grid-row="b"] [data-free-width]');
   await expect(free, 'the worked direction has a frei cell').toHaveCount(1);
