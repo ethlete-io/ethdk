@@ -8,20 +8,17 @@ vars: [lintCommand, lintFixCommand, formatCommand]
 
 ## Linting & formatting
 
-Run lint with `--fix` — most styleguide rules in `@ethlete/eslint-plugin` ship auto-fixers,
-so let them do the work before correcting anything by hand:
+Run lint with `--fix` first; most `@ethlete/eslint-plugin` rules ship auto-fixers:
 
 ```bash
 {%lintFixCommand%}   # auto-fixes first (case, ordering, metadata, …); rename to the $ suffix by hand
 {%lintCommand%}      # then re-run to see what needs a manual fix
 ```
 
-For judgment calls lint cannot enforce, load the repository's focused guidance for the
-code you are changing.
+For judgment calls lint cannot enforce, load the repository's focused guidance.
 
 Format every edited Prettier-supported source file before wrapping up, in one call over all of
-them, not one call per file. Do not send binary,
-generated, or unsupported files to this command:
+them. Never send binary, generated or unsupported files:
 
 ```bash
 {%formatCommand%}
