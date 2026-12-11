@@ -687,18 +687,21 @@ function openSketchUsesPart(designRoot, product, part, parent) {
 
 /**
  * One line per merged part of the product (every product without one), keyed by its merge time, so `wait` wakes on
- * a new merge or a re-merge.
+ * a new merge or a re-merge: of a part an open sketch uses, or of the product colours.
  * @param {WorkOptions} options
+ * @returns {Map<string, WorkEntry>}
  */
 function mergesOf({ designRoot, product }) {
   return new Map(
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent }) => [
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent, isTheme }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
         {
           ...(openSketchUsesPart(designRoot, name, part, parent)
             ? { next: `lookup --product ${name} ${part}` }
-            : { own: true }),
+            : isTheme
+              ? {}
+              : { own: true }),
           detail:
             `Merged ${name}/${part.replace('/', '-')}` +
             (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
