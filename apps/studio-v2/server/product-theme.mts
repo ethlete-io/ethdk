@@ -135,7 +135,7 @@ export const themeVarsOf = async (
 ): Promise<ThemeVars> => {
   if (!themeCssModule) return { defined: new Set(), channels: new Set() };
 
-  const { themeCss } = (await import(pathToFileURL(themeCssModule).href)) as { themeCss: ThemeCss };
+  const { themeCss } = (await import(/* @vite-ignore */ pathToFileURL(themeCssModule).href)) as { themeCss: ThemeCss };
 
   return themeVarsFromCss(themeCss(themes));
 };

@@ -5,6 +5,7 @@ import { constants } from 'node:os';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { isPortTaken, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
@@ -16,6 +17,8 @@ if (
   );
   process.exit(1);
 }
+
+for (const [name, value] of gpuSwitchesOf(process.env, process.argv)) app.commandLine.appendSwitch(name, value);
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));

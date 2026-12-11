@@ -18,7 +18,7 @@ export type PageDrawingsSource = 'legacy-board' | 'cases' | 'switches' | 'base';
 export type PageDrawings = { product: string; part: string; source: PageDrawingsSource; drawings: PageDrawing[] };
 export type BoardLoader = (entry: string) => Promise<{ default?: Partial<LegacyBoard> }>;
 
-const nativeImport: BoardLoader = (entry) => import(pathToFileURL(entry).href);
+const nativeImport: BoardLoader = (entry) => import(/* @vite-ignore */ pathToFileURL(entry).href);
 
 const literalOf = (node: ts.Expression): unknown => {
   if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node) || ts.isSatisfiesExpression(node))

@@ -40,7 +40,7 @@
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node --test 'apps/studio-v2/server/**/*.test.mts' 'apps/studio-v2/agent/**/*.test.mjs'",
+        "command": "node --test 'apps/studio-v2/server/**/*.test.mts' 'apps/studio-v2/agent/**/*.test.mjs' 'apps/studio-v2/electron/*.test.mjs'",
         "forwardAllArgs": false
       }
     }
