@@ -31,11 +31,9 @@ import { subPartSwitchesOf } from './round.mjs';
 import {
   PIECE_IMPORT_TEXT,
   agentCommand,
-  carryOldLayoutNotes,
   describedText,
   layers,
-  moveOldLayoutSketch,
-  oldLayoutReasonOf,
+  deleteOldLayoutSketch,
   openSketchesOf,
   pieceOfDirection,
   piecedLayers,
@@ -120,9 +118,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
         `--layer foundations --name ${FIRST_FOUNDATION.split('/')[1]} (family as a web font via the font command, ` +
         'plus a size and weight scale); its open sketch is enough to go on.',
     );
-  const isOld = (/** @type {{ sketch: string }} */ open) =>
-    Boolean(oldLayoutReasonOf(sketchDirOf(designRoot, product, open.sketch)));
-  const sameTarget = openSketches.find((open) => open.target === target && !isOld(open));
+  const sameTarget = openSketches.find((open) => open.target === target);
   if (sameTarget)
     throw new Error(
       `Sketch ${product}/${sameTarget.sketch} already exists and is open for ${target}: continue it, do not start a second one.`,
@@ -135,9 +131,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     product,
     themeCssModule: themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot),
   });
-  const oldNotes = openSketches
-    .filter((open) => (open.target === target || open.sketch === sketch) && isOld(open))
-    .flatMap((open) => moveOldLayoutSketch(designRoot, product, open.sketch));
+  deleteOldLayoutSketch(designRoot, product, sketch);
   mkdirSync(dirname(sketchDir), { recursive: true });
   try {
     mkdirSync(sketchDir);
@@ -202,7 +196,6 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
-  carryOldLayoutNotes(designRoot, product, sketch, oldNotes);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
   printNamedPieceRule(layer, !!look);

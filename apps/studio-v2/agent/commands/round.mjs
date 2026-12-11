@@ -26,13 +26,10 @@ import {
   changeContainerTextOf,
   describeThenOf,
   keptPieceLineOf,
-  oldLayoutReasonOf,
   openSketchesOf,
   readyStepOf,
-  replaceOldLayoutCommandOf,
   writeJson,
 } from './shared.mjs';
-import { oldLayoutTextOf } from './work.mjs';
 
 /** @import { AddressedOptions, SketchJson, SortOptions, WorkEntry, WorkOptions } from './shared.mjs' */
 
@@ -65,15 +62,6 @@ function roundRefusalNextOf({ designRoot, product, sketch, reason }) {
 /** @param {{ designRoot: string; product: string; sketch: string; from?: string; note?: string; directions?: boolean }} options */
 export function requestRound({ designRoot, product, sketch, from, note, directions }) {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  const oldReason = oldLayoutReasonOf(sketchDir);
-  if (oldReason) {
-    const { target = '' } = /** @type {SketchJson} */ (readJson(join(sketchDir, 'sketch.json')));
-    throw new Error(
-      `${oldLayoutTextOf(`${product}/${sketch}`, oldReason)}\nNext: run ${agentCommand} ` +
-        `${replaceOldLayoutCommandOf(designRoot, product, target)}: it moves the old sketch to old-sketches/ and ` +
-        `starts a sketch of ${target} the user sees in Studio, carrying the open notes.`,
-    );
-  }
   const result = startRound({
     designRoot,
     product,

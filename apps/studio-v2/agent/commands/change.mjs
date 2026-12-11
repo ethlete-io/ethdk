@@ -71,8 +71,8 @@ import {
   agentCommand,
   changeContainerTextOf,
   describeCommandOf,
+  deleteOldLayoutSketch,
   describeThenOf,
-  moveOldLayoutSketch,
   newControlTextOf,
   openSketchesOf,
   partsChangeNextOf,
@@ -536,7 +536,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   const [layer = '', name = ''] = part.split('/');
   const sketch = `${layer}-${name}`;
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  const oldNotes = moveOldLayoutSketch(designRoot, product, sketch);
+  deleteOldLayoutSketch(designRoot, product, sketch);
   const stillDiscarded = discardedChangesOf(designRoot, product).filter((entry) => entry.part !== part);
   if (stillDiscarded.length !== discardedChangesOf(designRoot, product).length)
     writeJson(discardedChangesFileOf(designRoot, product), stillDiscarded);
@@ -547,8 +547,6 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
   const source = readFileSync(entry, 'utf8');
   writeText(entry, withBoardSelector(source, editSelectorOf(product, sketch, source)));
-  for (const { id, note } of oldNotes)
-    writeJson(join(notesDirOf(designRoot, product), `${id}.json`), { ...note, part, sketch: undefined });
   const notes = openPartNotesOf(designRoot, product, part);
   const addressedAt = new Date().toISOString();
   for (const { id, note } of notes)

@@ -1,19 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommandOf } from '../../server/agent-line.mts';
 import { isFolderName } from '../../server/http.mts';
 import {
   designRootOf,
-  lastRoundOf,
-  notesDirOf,
-  openNotesOf,
+  isOldLayoutSketch,
   readJson,
   sketchDirOf,
   subdirectories,
 } from '../../server/sketch-actions.mts';
-import { mergedNamesOf, namedPieceIn } from '../../server/merged-parts.mts';
+import { namedPieceIn } from '../../server/merged-parts.mts';
 import { readyKeysOf } from '../../server/sketch-ready.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { clickTargetHintOf } from '../../server/click-targets.mts';
@@ -128,66 +126,18 @@ export const workspaceRoot = fileURLToPath(new URL('../../../..', import.meta.ur
 
 export const layers = ['foundations', 'components', 'elements', 'pages'];
 
-/** @param {string} dir */
-export const oldLayoutReasonOf = (dir) =>
-  existsSync(join(dir, 'shared'))
-    ? 'shared/ folder'
-    : existsSync(join(dir, 'sketch.json')) && 'baseline' in readJson(join(dir, 'sketch.json'))
-      ? 'baseline in sketch.json'
-      : null;
-
 /**
- * The command that starts a new sketch of an old-layout sketch's part: it moves the old sketch out of `sketches/`.
- * @param {string} designRoot
- * @param {string} product
- * @param {string} target
- */
-export const replaceOldLayoutCommandOf = (designRoot, product, target) => {
-  const part = target.split('@')[0] ?? target;
-  const [layer = '', name = ''] = part.split('/');
-
-  return mergedNamesOf(designRoot, product).some((entry) => entry.part === part)
-    ? `edit --product ${product} --part ${part} --way fix`
-    : `create --product ${product} --layer ${layer} --name ${name}`;
-};
-
-/**
- * Moves an old-layout sketch, which Studio does not show, to `old-sketches/` so a new sketch of its part can start,
- * and returns its open notes for the new sketch to carry.
+ * Deletes a Studio v1 sketch folder that holds the name a new sketch needs; Studio v2 never reads it.
  * @param {string} designRoot
  * @param {string} product
  * @param {string} sketch
  */
-export function moveOldLayoutSketch(designRoot, product, sketch) {
+export function deleteOldLayoutSketch(designRoot, product, sketch) {
   const dir = sketchDirOf(designRoot, product, sketch);
-  if (!oldLayoutReasonOf(dir)) return [];
+  if (!isOldLayoutSketch(dir)) return;
 
-  const notes = openNotesOf(designRoot, product, /** @type {SketchJson} */ (readJson(join(dir, 'sketch.json'))));
-  const home = join(designRoot, product, 'old-sketches', sketch);
-  const destination = existsSync(home) ? `${home}-${Date.now()}` : home;
-  mkdirSync(dirname(destination), { recursive: true });
-  renameSync(dir, destination);
-  console.log(`Moved the old-layout sketch ${product}/${sketch} to ${destination}.`);
-
-  return notes;
-}
-
-/**
- * @param {string} designRoot
- * @param {string} product
- * @param {string} sketch
- * @param {{ id: string, note: NoteFile }[]} notes
- */
-export function carryOldLayoutNotes(designRoot, product, sketch, notes) {
-  if (!notes.length) return;
-
-  const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
-  for (const { id, note } of notes)
-    writeJson(join(notesDirOf(designRoot, product), `${id}.json`), {
-      ...note,
-      sketch: { target: json.target, variant: 'a', createdAt: json.createdAt, whole: true, round: lastRoundOf(json) },
-    });
-  console.log(`Carried the open notes ${notes.map(({ id }) => id).join(', ')} into ${product}/${sketch}.`);
+  rmSync(dir, { recursive: true, force: true });
+  console.log(`Deleted the Studio v1 sketch folder ${product}/${sketch}: Studio v2 does not read it.`);
 }
 
 export const piecedLayers = ['foundations', 'elements'];
@@ -244,7 +194,7 @@ export function projectRootAbove(start) {
 export function openSketchesOf(designRoot, product) {
   return subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
     const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-    if (!existsSync(file)) return [];
+    if (!existsSync(file) || isOldLayoutSketch(sketchDirOf(designRoot, product, sketch))) return [];
     const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
 
     return target ? [{ sketch, target }] : [];

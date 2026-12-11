@@ -70,14 +70,12 @@ import {
   keptPieceLineOf,
   namedControlsOf,
   newControlTextOf,
-  oldLayoutReasonOf,
   openSketchesOf,
   ownPartTextOf,
   pieceOfDirection,
   projectRootAbove,
   readyCommandOf,
   readyStepOf,
-  replaceOldLayoutCommandOf,
   shellArgumentOf,
   undescribedKeysOf,
 } from './shared.mjs';
@@ -328,38 +326,6 @@ function adaptTextOf(label, dir, json) {
 
 /**
  * @param {Map<string, WorkEntry>} work
- * @param {{ designRoot: string, product: string, sketch: string, reason: string }} options
- */
-function addOldLayoutWork(work, { designRoot, product, sketch, reason }) {
-  const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
-  if (json.status === 'ready' || !json.target) return;
-
-  const label = `${product}/${sketch}`;
-  const notes = openNotesOf(designRoot, product, json);
-  const request = json.roundRequest;
-  const next = replaceOldLayoutCommandOf(designRoot, product, json.target);
-  work.set(`old layout ${label} ${notes.map(({ id }) => id).join(' ')} ${request?.requestedAt ?? ''}`.trimEnd(), {
-    next,
-    detail:
-      `${oldLayoutTextOf(label, reason)}` +
-      (notes.length
-        ? ` Open notes ${notes.map(({ id, note }) => `${id} ${JSON.stringify(note.text)}`).join(', ')}.`
-        : '') +
-      (request ? ` Round request ${lastRoundOf(json)} with notes ${request.comments.join(', ')}.` : '') +
-      ` Next: run ${agentCommand} ${next}: it moves the old sketch to old-sketches/ and starts a sketch of ` +
-      `${json.target} the user sees in Studio${notes.length ? ', carrying the open notes' : ''}.`,
-  });
-}
-
-/**
- * @param {string} label
- * @param {string} reason
- */
-export const oldLayoutTextOf = (label, reason) =>
-  `Sketch ${label} uses the old layout (${reason}): Studio does not show it and no round runs in it.`;
-
-/**
- * @param {Map<string, WorkEntry>} work
  * @param {{ designRoot: string, product: string, sketch: string, verbose?: boolean, planned?: PlannedSketch }} options
  */
 async function addSketchWork(work, { designRoot, product: name, sketch, verbose, planned }) {
@@ -368,8 +334,6 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
   const isPlanned = planned?.sketch === sketch;
   if (!isPlanned) {
     if (!existsSync(file)) return;
-    const oldReason = oldLayoutReasonOf(dir);
-    if (oldReason) return addOldLayoutWork(work, { designRoot, product: name, sketch, reason: oldReason });
     if (!isLayoutV2Sketch(dir)) return;
   }
 
