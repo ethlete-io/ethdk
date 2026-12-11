@@ -31,14 +31,30 @@ const elementsOf = (source: string): TmplAstElement[] => {
 const isSdkButton = (element: TmplAstElement) =>
   element.attributes.some(({ name }) => BUTTON_ATTRIBUTES.includes(name));
 
-/** `span`, `div` and `a` elements styled as a button by a `cta`, `btn` or `button` class instead of `et-button`. */
+const holdsSdkButton = (element: TmplAstElement): boolean => {
+  const visit = (nodes: TmplAstNode[]): boolean =>
+    nodes.some((node) => (node instanceof TmplAstElement && isSdkButton(node)) || visit(nestedOf(node)));
+
+  return visit(element.children);
+};
+
+/**
+ * `span`, `div` and `a` elements styled as a button by a `cta`, `btn` or `button` class instead of `et-button`.
+ * A wrapper that holds real SDK buttons is a button row, not a drawn button.
+ */
 export const drawnButtonsOf = (source: string): DrawnButton[] => {
   const found = new Map<string, DrawnButton>();
 
   for (const element of elementsOf(source)) {
     const name = classOf(element);
 
-    if (name && ['span', 'div', 'a'].includes(element.name) && !isSdkButton(element) && BUTTON_CLASS.test(name)) {
+    if (
+      name &&
+      ['span', 'div', 'a'].includes(element.name) &&
+      !isSdkButton(element) &&
+      BUTTON_CLASS.test(name) &&
+      !holdsSdkButton(element)
+    ) {
       found.set(`${name}/${element.name}`, { name, tag: element.name });
     }
   }
