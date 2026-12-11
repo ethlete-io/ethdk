@@ -179,7 +179,7 @@ test('reads no tool from a launcher without an import line', () => {
 test('sync detects a Studio v2 project by the launcher line Studio writes', () => {
   const syncSource = readFileSync(new URL('../../../libs/agent-rules/src/lib/targets/mcp.ts', import.meta.url), 'utf8');
   const tools = [...(syncSource.match(/STUDIO_V2_SKETCH_TOOLS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
-    ([, tool]) => tool,
+    ([, tool]) => tool ?? '',
   );
 
   assert.ok(
