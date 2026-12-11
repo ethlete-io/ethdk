@@ -95,3 +95,41 @@ test('each cell of a contact sheet shows its own picture, sampled one pixel per 
   assert.equal(sheets.length, 1);
   assert.deepEqual(JSON.parse(sampled ?? '[]'), Object.values(colours));
 });
+
+test('the phone cell of the saitenatelier leistungen page, 390 x 7775, fits on one sheet at half size or more', () => {
+  const sheets = sheetLayoutsOf([{ label: 'a phone 390', width: 390, height: 7775 }]);
+
+  assert.equal(sheets.length, 1);
+  for (const item of sheets.flatMap((sheet) => sheet.items)) assert.ok(item.scale >= MIN_SCALE, item.label);
+});
+
+test('a second ready of a page where only direction c changed puts only c on a sheet', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'contact-sheet-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 600 } });
+  const draw = async (direction: string, heading: string) => {
+    await page.setContent(`<body style="margin:0"><h1>${heading}</h1></body>`);
+    await page.screenshot({ path: join(folder, `${direction}.png`) });
+  };
+  const pictures = ['a', 'b', 'c'].map((direction) => ({
+    label: `${direction} phone 390`,
+    file: join(folder, `${direction}.png`),
+  }));
+  const prefix = join(folder, 'saitenatelier-pages-leistungen');
+  for (const direction of ['a', 'b', 'c']) await draw(direction, `Leistungen ${direction}`);
+
+  const first = await contactSheetsOf(pictures, prefix);
+  await draw('c', 'Leistungen c in Kiel');
+  const second = await contactSheetsOf(pictures, prefix);
+
+  assert.deepEqual(
+    first.flatMap((sheet) => sheet.labels),
+    ['a phone 390', 'b phone 390', 'c phone 390'],
+  );
+  assert.deepEqual(
+    second.flatMap((sheet) => sheet.labels),
+    ['c phone 390'],
+  );
+});

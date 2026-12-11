@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 export const SHEET_SIZE = 1600;
 export const MIN_SCALE = 0.5;
@@ -23,12 +24,13 @@ export type ContactSheet = { file: string; labels: string[] };
 
 /**
  * Packs pictures into sheets of at most `SHEET_SIZE` px a side, each picture at `MIN_SCALE` or more. A picture taller
- * than a sheet is cut into strips laid out next to each other, so no strip has to shrink below that scale.
+ * than a sheet shrinks towards that scale, and what still does not fit is cut into strips laid out next to each other.
  */
 export const sheetLayoutsOf = (sizes: Size[]): SheetLayout[] => {
   const tallest = SHEET_SIZE - 2 * GAP - LABEL;
   const strips = sizes.flatMap((size, picture) => {
-    const scale = Math.min(1, Math.max(MIN_SCALE, COLUMN / size.width));
+    const fits = Math.min(1, Math.max(MIN_SCALE, COLUMN / size.width));
+    const scale = Math.max(MIN_SCALE, Math.min(fits, tallest / size.height));
     const width = Math.round(size.width * scale);
     const height = Math.round(size.height * scale);
     const count = Math.ceil(height / tallest);
@@ -72,6 +74,8 @@ export const sheetLayoutsOf = (sizes: Size[]): SheetLayout[] => {
   return sheets;
 };
 
+export const shownFileOf = (prefix: string) => `${prefix}-shown.json`;
+
 const pngSizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
 const sheetHtmlOf = (layout: SheetLayout, pictures: { url: string; width: number; height: number }[]) => {
@@ -94,9 +98,18 @@ const sheetHtmlOf = (layout: SheetLayout, pictures: { url: string; width: number
 
 /**
  * Renders the pictures as contact sheets (see `sheetLayoutsOf`) and saves sheet n as `<prefix>-sheet-<n>.png`.
- * `labels` names the pictures each sheet shows.
+ * `labels` names the pictures each sheet shows. A picture whose label and pixels match one an earlier call for the same
+ * prefix put on a sheet gets none; delete `shownFileOf(prefix)` when those sheets were never shown.
  */
-export const contactSheetsOf = async (pictures: SheetPicture[], prefix: string): Promise<ContactSheet[]> => {
+export const contactSheetsOf = async (allPictures: SheetPicture[], prefix: string): Promise<ContactSheet[]> => {
+  const shownFile = shownFileOf(prefix);
+  const shown: Record<string, string> = existsSync(shownFile) ? JSON.parse(readFileSync(shownFile, 'utf8')) : {};
+  const hashes = new Map(
+    allPictures.map(({ label, file }) => [label, createHash('sha256').update(readFileSync(file)).digest('hex')]),
+  );
+  const pictures = allPictures.filter(({ label }) => shown[label] !== hashes.get(label));
+  if (!pictures.length) return [];
+
   const loaded = pictures.map(({ file }) => {
     const png = readFileSync(file);
 
@@ -125,6 +138,7 @@ export const contactSheetsOf = async (pictures: SheetPicture[], prefix: string):
   } finally {
     await browser.close();
   }
+  writeFileSync(shownFile, JSON.stringify({ ...shown, ...Object.fromEntries(hashes) }));
 
   return sheets;
 };

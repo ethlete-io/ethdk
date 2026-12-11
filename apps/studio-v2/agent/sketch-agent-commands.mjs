@@ -122,7 +122,7 @@ import { cellPicturesOf, rebuildVerdictsOf, unchangedUsersOf } from '../server/c
 import { mergedContrastOf } from '../server/merged-contrast.mts';
 import { colourPlaceholderGuidance, colourPlaceholdersOf } from '../server/colour-placeholders.mts';
 import { cssOf } from '../server/source-css.mts';
-import { contactSheetsOf } from '../server/contact-sheet.mts';
+import { contactSheetsOf, shownFileOf } from '../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { clickTargetHintOf, clickTargetKindsOf } from '../server/click-targets.mts';
 import { containerWidthsOf } from '../server/container-widths.mts';
@@ -3021,22 +3021,37 @@ function startContactSheets(product, sketch, pictures) {
     label: width ? `${direction} ${width.name} ${width.width}` : direction,
     file,
   }));
-  const sheets = contactSheetsOf(labelled, join(dirname(first.file), `${product}-${sketch}`));
+  const prefix = join(dirname(first.file), `${product}-${sketch}`);
+  const shownFile = shownFileOf(prefix);
+  const shownBefore = existsSync(shownFile) ? readFileSync(shownFile) : null;
+  const sheets = contactSheetsOf(labelled, prefix);
   sheets.catch(() => undefined);
-  return sheets;
+  return {
+    sheets,
+    labels: labelled.map(({ label }) => label),
+    unseen: async () => {
+      await sheets.catch(() => undefined);
+      if (shownBefore) writeFileSync(shownFile, shownBefore);
+      else rmSync(shownFile, { force: true });
+    },
+  };
 }
 
 /** @param {ReturnType<typeof startContactSheets>} started */
 async function printSheets(started) {
-  if (!started) return false;
+  if (!started) return { sheets: 0, covered: false };
   try {
-    const sheets = await started;
+    const sheets = await started.sheets;
     for (const [index, { file, labels }] of sheets.entries())
       console.log(`Contact sheet ${index + 1} of ${sheets.length} (${labels.join(', ')}): ${file}`);
-    return sheets.length > 0;
+    const onSheets = new Set(sheets.flatMap(({ labels }) => labels));
+    const unchanged = started.labels.filter((label) => !onSheets.has(label));
+    if (unchanged.length)
+      console.log(`No new contact sheet for cells unchanged since their last sheet: ${unchanged.join(', ')}.`);
+    return { sheets: sheets.length, covered: true };
   } catch (error) {
     console.log(`No contact sheet: ${error instanceof Error ? error.message.split('\n')[0] : error}.`);
-    return false;
+    return { sheets: 0, covered: false };
   }
 }
 
@@ -3317,7 +3332,10 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
     write: writeText,
   });
 
-  if (!result.ok) throw new Error(result.reason);
+  if (!result.ok) {
+    await sheets?.unseen();
+    throw new Error(result.reason);
+  }
 
   console.log(`Marked ${product}/${sketch} ready.`);
   if (json?.change?.part)
@@ -3328,12 +3346,12 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
       sketch,
     );
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
-  const hasSheets = await printSheets(sheets);
-  if (hasSheets)
+  const printed = await printSheets(sheets);
+  if (printed.sheets)
     console.log(
       'Open every contact sheet above and check each cell on it before you tell the user the sketch is ready.',
     );
-  for (const { text, picture } of lines) if (verbose || !hasSheets || !picture) console.log(text);
+  for (const { text, picture } of lines) if (verbose || !printed.covered || !picture) console.log(text);
   const knownHints = new Set(result.knownHints);
   for (const hint of result.hints) if (verbose || !knownHints.has(hint)) console.log(`Hinweis: ${hint}`);
   if (!verbose && knownHints.size) console.log(`${knownHints.size} bekannte Hinweise: ready --verbose`);
