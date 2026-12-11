@@ -159,7 +159,13 @@ describe('agent-sessions', () => {
     let agent: string;
     let scoped: string;
 
-    const restartWith = (lines: string, openForHuman: string) => {
+    const restartWith = (
+      lines: string,
+      openForHuman: string,
+      heading = 'Open for the human',
+      flags: string[] = [],
+      waitMs = '1000',
+    ) => {
       const sessions = join(dir, 'claude/sessions');
       const project = join(dir, 'claude/projects/-tmp-repo');
       const handoffs = join(dir, '.claude/handoffs');
@@ -171,11 +177,11 @@ describe('agent-sessions', () => {
       writeFileSync(join(project, 'fixture-session.jsonl'), lines);
       writeFileSync(
         join(handoffs, 'doc-agent-a.md'),
-        `# Handoff\n\n## Open for the human\n\n${openForHuman}\n\n## Next\n\nGo on.\n`,
+        `# Handoff\n\n## ${heading}\n\n${openForHuman}\n\n## Next\n\nGo on.\n`,
       );
-      return run(['restart', agent, '--after', '0', '/handoff', 'resume', 'doc-agent-a'], undefined, {
+      return run(['restart', agent, '--after', '0', ...flags, '/handoff', 'resume', 'doc-agent-a'], undefined, {
         TMUX_PANE: paneOf(scoped),
-        AGENT_RESTART_WAIT_MS: '1000',
+        AGENT_RESTART_WAIT_MS: waitMs,
       });
     };
 
@@ -203,6 +209,26 @@ describe('agent-sessions', () => {
 
       expect(result.stderr).toBe('');
       expect(result.stdout).toContain('Restarting');
+    });
+
+    it('restarts when the handoff records the question under Open questions', () => {
+      const result = restartWith(transcript, `- ${question}`, 'Open questions');
+
+      expect(result.stderr).toBe('');
+      expect(result.stdout).toContain('Restarting');
+    });
+
+    it('refuses at the clear when the question came up after the request was accepted', () => {
+      const log = join(dir, 'pane.log');
+      spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      spawnSync('tmux', ['new-session', '-d', '-s', scoped, `cat > ${log}`]);
+
+      restartWith(transcript, 'none', 'Open for the human', ['--now'], '10000');
+
+      expect(existsSync(log) ? readFileSync(log, 'utf8') : '').not.toContain('/clear');
+      expect(readFileSync(join(dir, 'restart.log'), 'utf8')).toContain(
+        `restart of ${scoped} refused, a ❓ question came up`,
+      );
     });
 
     it('restarts when a human message follows the question', () => {

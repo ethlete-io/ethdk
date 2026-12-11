@@ -451,7 +451,7 @@ const openForHumanOf = (prompt) => {
   const path = name && join(root, '.claude/handoffs', name.endsWith('.md') ? name : `${name}.md`);
   if (!path || !existsSync(path)) return null;
   const lines = readFileSync(path, 'utf8').split('\n');
-  const start = lines.findIndex((line) => /open for the human/i.test(line));
+  const start = lines.findIndex((line) => /open for the human|^#+\s*open questions\b/i.test(line));
   if (start < 0) return '';
   const end = lines.findIndex((line, index) => index > start && /^#/.test(line));
   return normalize(lines.slice(start, end < 0 ? undefined : end).join('\n'));
@@ -1239,7 +1239,7 @@ if (command === 'stop-own') {
     process.exitCode = 1;
   } else if (dropped.length) {
     process.stderr.write(
-      `Refused: ${session} asked the human a ❓ question that no later human message answers, and the handoff does not name it. Put each question verbatim under "Open for the human" in the handoff the prompt resumes (/handoff resume <name>), then restart again:\n${dropped.map((question) => `❓ ${question}`).join('\n')}\n`,
+      `Refused: ${session} asked the human a ❓ question that no later human message answers, and the handoff does not name it. Put each question verbatim under "Open for the human" or "Open questions" in the handoff the prompt resumes (/handoff resume <name>), then restart again:\n${dropped.map((question) => `❓ ${question}`).join('\n')}\n`,
     );
     process.exitCode = 1;
   } else if (now) {
@@ -1249,6 +1249,11 @@ if (command === 'stop-own') {
     sleep(Number(afterSeconds ?? RESTART_AFTER_SECONDS) * 1000);
     if (!waitForQuiet(session)) {
       restartNotice(`restart of ${session} gave up after ${RESTART_WAIT_MS / 1000}s, reason in restart.log`);
+      process.exitCode = 1;
+    } else if (droppedQuestions(session, own, words.join(' ')).length) {
+      restartNotice(
+        `restart of ${session} refused, a ❓ question came up while it waited for quiet and no handoff names it. Record it under "Open questions" in the handoff, then restart again`,
+      );
       process.exitCode = 1;
     } else if (!leavePanel(session)) {
       restartNotice(
