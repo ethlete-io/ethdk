@@ -172,7 +172,7 @@ const shadowedOverrideFindingsOf = (designRoot: string, sketchDir: string, json:
       className,
       readFileSync(join(sketchDir, key, 'direction.component.ts'), 'utf8'),
     ).map(({ shown, own, winner }) => ({
-      severity: 'block' as const,
+      severity: 'hint' as const,
       message: `Richtung ${key}: \`${own}\` in ${shown} wirkt nicht, weil weiter unten in derselben Regel \`${winner}\` steht. Ändere diese Deklaration, statt eine davor einzufügen.`,
     })),
   );

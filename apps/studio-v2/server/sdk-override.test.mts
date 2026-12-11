@@ -280,7 +280,7 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
   }
 });
 
-test('the override scaffold has one declaration per line, and ready refuses an added declaration a later one overrides', async () => {
+test('the override scaffold has one declaration per line, and ready hints at an added declaration a later one overrides', async () => {
   const { designRoot, root, sketchDir, remove } = shop();
 
   try {
@@ -297,9 +297,9 @@ test('the override scaffold has one declaration per line, and ready refuses an a
       scaffold.replace('--et-theme-color-primary-rgb:', 'gap: 0;\n    --et-theme-color-primary-rgb:'),
     );
     const shadowed = readyOf(designRoot);
-    assert.equal(shadowed.ok, false);
+    assert.equal(shadowed.ok, true);
     assert.match(
-      'reason' in shadowed ? shadowed.reason : '',
+      ('hints' in shadowed ? shadowed.hints : [])?.join('\n') ?? '',
       /^Richtung a: `gap: 0` in \.et-button wirkt nicht, weil weiter unten in derselben Regel `gap: var\(--et-button-gap\)` steht\./mu,
     );
   } finally {
