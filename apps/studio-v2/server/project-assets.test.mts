@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -11,7 +11,7 @@ import { assetFileOf, projectAssets } from './project-assets.mts';
 const POSTER = '../../../sample-data/media/1917.webp';
 
 const productFixture = async (context: TestContext, files: Record<string, string>) => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-v2-sample-media-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-sample-media-')));
   const product = join(root, '.ethlete', 'design', 'app');
   const all: Record<string, string> = {
     'assets/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
