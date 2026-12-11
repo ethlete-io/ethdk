@@ -477,8 +477,9 @@ export const unchangedUsersOf = async (
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     await page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`);
+    await page.locator('[data-change-ready]').first().waitFor({ timeout: 60000 });
     const pairs = page.locator('[data-user-pair]');
-    await pairs.first().waitFor({ timeout: 60000 });
+    if (!(await pairs.count())) return [];
     await page.evaluate('document.fonts.ready');
 
     for (const pair of await pairs.all()) {
