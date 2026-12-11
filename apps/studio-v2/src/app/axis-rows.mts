@@ -90,17 +90,33 @@ const widthChoiceOf = (widths: AxisWidth[]): AxisChoice => ({
   baseForms: 0,
 });
 
+const HOST_SELECTORS = ['[_nghost-%COMP%]', ':host'];
+const PAINTED_BACKGROUND = /(?:^|;)\s*background(?:-color)?\s*:\s*(?!\s*(?:none|transparent)\s*(?:;|$))[^;]+/u;
+
+const paintsHostOf = (styles: readonly string[]) =>
+  [...styles.join('\n').matchAll(/([^{}]+)\{([^{}]*)\}/gu)].some(
+    ([, selector = '', declarations = '']) =>
+      selector.split(',').every((part) => HOST_SELECTORS.includes(part.trim())) &&
+      PAINTED_BACKGROUND.test(declarations),
+  );
+
+const setsOwnSurface = (ownStyles: readonly (readonly string[])[]) =>
+  ownStyles.length > 0 && ownStyles.every(paintsHostOf);
+
 /**
  * Every input of the part's `switches`, every input whose value differs between the base `forms`, when the
  * product has themes, the theme, and with two or more page `widths`, the width, as axes for rows or columns.
+ * `ownStyles` holds the compiled styles of each of the part's own components; when every one paints its host's
+ * background, the part is a surface of its own and gets no theme axis.
  */
 export const axisChoicesOf = (
   switches: DirectionSwitches | null,
   themes: ThemeSet<{ name: string }, { name: string }> | null,
   forms: SwitchValues[] = [],
   widths: AxisWidth[] = [],
+  ownStyles: readonly (readonly string[])[] = [],
 ): AxisChoice[] => {
-  const themeValues = themeValuesOf(themes);
+  const themeValues = setsOwnSurface(ownStyles) ? [] : themeValuesOf(themes);
   const switchEntries = Object.entries(switches ?? {});
 
   return [

@@ -200,3 +200,53 @@ test('a merged part starts with its first input as rows and the width as columns
   assert.deepEqual(partAxesOf(axisChoicesOf(null, null, [], widths)), { rows: WIDTH_AXIS });
   assert.equal(partAxesOf(axisChoicesOf(null, null)), null);
 });
+
+const siteHeaderStyles = [
+  `[_nghost-%COMP%] {
+      display: block;
+      container-type: inline-size;
+      background: var(--et-surface-background-solid);
+      color: var(--et-surface-color-solid);
+      font-family: var(--et-font-family);
+      border-bottom: 1px solid var(--et-surface-border-solid);
+    }
+    .strip[_ngcontent-%COMP%] {
+      display: flex;
+      border-bottom: 1px solid var(--et-surface-border-solid);
+      color: var(--et-surface-color-muted-solid);
+    }
+    @container (max-width: 760px) {
+      .bar[_ngcontent-%COMP%] {
+        padding: calc(var(--et-spacing) * 3) calc(var(--et-spacing) * 4);
+      }
+    }`,
+];
+const priceListStyles = [
+  `[_nghost-%COMP%] {
+      display: grid;
+      color: var(--et-surface-color-solid);
+      font-family: var(--et-font-family);
+    }
+    .group[_ngcontent-%COMP%] { background: var(--et-surface-background-muted-solid); }`,
+];
+const priceBundleStyles = [
+  `[_nghost-%COMP%] {
+      border: 1px solid var(--et-surface-border-solid);
+      background: var(--et-surface-background-solid);
+    }`,
+];
+const themeKeysOf = (ownStyles: string[][]) =>
+  axisChoicesOf(null, themes, [], [], ownStyles)
+    .map(({ key }) => key)
+    .filter((key) => key === THEME_AXIS);
+
+test('a part whose own component paints its host background (saitenatelier site-header) gets no theme axis', () => {
+  assert.deepEqual(themeKeysOf([siteHeaderStyles]), []);
+});
+
+test('a part that sits on the surrounding surface keeps the theme axis, also beside a card that paints its own', () => {
+  assert.deepEqual(themeKeysOf([priceListStyles]), [THEME_AXIS]);
+  assert.deepEqual(themeKeysOf([priceListStyles, priceBundleStyles]), [THEME_AXIS]);
+  assert.deepEqual(themeKeysOf([[`[_nghost-%COMP%] { background: transparent; }`]]), [THEME_AXIS]);
+  assert.deepEqual(themeKeysOf([]), [THEME_AXIS]);
+});

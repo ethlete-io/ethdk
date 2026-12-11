@@ -194,6 +194,7 @@ export class AxisGridComponent {
       productThemesOf(loaded?.themes ?? null),
       this.scope()?.forms.map(({ inputs }) => inputs),
       this.widths(),
+      loaded?.ownStyles,
     );
   });
   protected pick = computed<AxisPick | null>(
