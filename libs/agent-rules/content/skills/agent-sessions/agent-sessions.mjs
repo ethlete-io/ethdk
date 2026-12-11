@@ -613,6 +613,7 @@ const waitForFirstTurn = (session) => {
   const end = Date.now() + RESTART_RESUME_WAIT_MS;
   while (Date.now() < end && sessionExists(session) && busyLine(session) === null) sleep(RESTART_POLL_MS / 4);
 };
+const resumeShown = (session) => paneLines(session).some((line) => plain(line).includes(RESTART_MARKER.trim()));
 
 /**
  * Waits until the agent ended its turn and nobody types in its prompt, twice in a row; `false` after the time limit,
@@ -1341,6 +1342,11 @@ if (command === 'stop-own') {
       nameRestartWindow(session, words.join(' '));
       restartLog(`${session} started a new process: ${base}`);
       waitForFirstTurn(session);
+      if (sessionExists(session) && busyLine(session) === null && !resumeShown(session)) {
+        restartLog(`${session} shows no resume prompt after the new process started, types it`);
+        if (typeResume(session, restartPrompt(words))) restartLog(`${session} resume typed after the new process`);
+        else restartNotice(`restart of ${session} started a new process but could not type the resume prompt`);
+      }
     } else {
       const background = backgroundWorkOf(paneLines(session));
       if (background !== null)
