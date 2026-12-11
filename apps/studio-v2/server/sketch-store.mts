@@ -56,6 +56,7 @@ import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracke
 import {
   productScaleVarsOf,
   productThemeImportsOf,
+  type ChangedParts,
   scaleVarsOfPart,
   themeCssModuleOf,
   themeVarsOf,
@@ -188,8 +189,8 @@ export type DesignSummary = { products: string[]; sketches: SketchSummary[]; par
 
 type CellLook = { themes: string[]; scale: Record<string, string>; iconOverrides: IconOverride[] };
 
-const cellLookOf = (designRoot: string, product: string): CellLook => ({
-  themes: productThemeImportsOf(designRoot, product),
+const cellLookOf = (designRoot: string, product: string, changed?: ChangedParts): CellLook => ({
+  themes: productThemeImportsOf(designRoot, product, changed),
   scale: productScaleVarsOf(designRoot, product),
   iconOverrides: iconOverridesOf(designRoot, product),
 });
@@ -410,7 +411,7 @@ const waitsForChoice = (json: SketchJson) =>
 const sketchesOf = (
   designRoot: string,
   product: string,
-  lookOf: (json: SketchJson) => CellLook,
+  lookOf: (json: SketchJson, sketchRoot: string) => CellLook,
   progress?: SketchProgressTracker,
 ) => {
   let usersByPart: Map<string, string[]> | null = null;
@@ -435,7 +436,7 @@ const sketchesOf = (
     const state = progress?.stateOf(product, id);
 
     const notes = openNotesOf(designRoot, product, json);
-    const look = lookOf(json);
+    const look = lookOf(json, sketchRoot);
     const rebuildUsers = rebuildPairsOf(designRoot, product, id, json, look);
     const hostEntry = hostEntryOf(designRoot, product, json);
     const users = changeUsersOf(designRoot, product, json, usersOf);
@@ -570,7 +571,13 @@ export const readDesign = (
     products: [...new Set([...products, ...configured])].filter((product) => !sdkRoot || product !== SDK_PRODUCT),
     sketches: [
       ...products.flatMap((product) =>
-        sketchesOf(designRoot, product, () => cellLookOf(designRoot, product), progress),
+        sketchesOf(
+          designRoot,
+          product,
+          (json, sketchRoot) =>
+            cellLookOf(designRoot, product, json.change?.parts ? { sketchRoot, parts: json.change.parts } : undefined),
+          progress,
+        ),
       ),
       ...sdkSketches,
     ],

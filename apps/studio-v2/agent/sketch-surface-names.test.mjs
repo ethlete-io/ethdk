@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { themeExportsOf } from '../server/product-theme.mts';
 import { mergeSketch, writeFileMaking } from '../server/sketch-actions.mts';
+import { readDesign } from '../server/sketch-store.mts';
+import { cellThemesOf } from '../src/app/theme-exports.mts';
 
 process.env.STUDIO_V2_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'studio-b1546-config-'));
 const script = fileURLToPath(new URL('./sketch-agent.mjs', import.meta.url));
@@ -88,4 +91,22 @@ test('surface-names renames page, card and raised with every use in one change t
   const again = run('surface-names', '--product', 'saitenatelier');
   assert.notEqual(again.status, 0);
   assert.match(again.stderr, /Every surface theme of saitenatelier is named after its type and level/u);
+});
+
+test('every direction of a surface-names change draws its users with the renamed themes of its colors direction', async (t) => {
+  const { designRoot, product, run } = seed(t);
+  const created = run('surface-names', '--product', 'saitenatelier');
+  assert.equal(created.status, 0, created.stderr);
+
+  const sketch = readDesign(join(designRoot, '..', '..')).sketches.find(({ id }) => id === 'surface-names');
+  const visitInfo = sketch?.directions.find(({ key }) => key === 'b');
+  assert.match(readFileSync(visitInfo?.entry ?? '', 'utf8'), /etProvideSurface="light-elevated"/u);
+  const parts = await Promise.all((visitInfo?.themes ?? []).map((entry) => themeExportsOf(entry.split('?')[0])));
+  const { surfaceThemes } = cellThemesOf({}, parts, { surface: null, color: null });
+  assert.equal(surfaceThemes.find(({ name }) => name === 'light-elevated')?.background, '255 255 255');
+  for (const direction of sketch?.directions ?? [])
+    assert.deepEqual(
+      direction.themes.map((entry) => entry.split('?')[0]),
+      [join(product, 'sketches', 'surface-names', 'a', 'direction.component.ts')],
+    );
 });

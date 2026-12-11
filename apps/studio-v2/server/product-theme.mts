@@ -10,15 +10,28 @@ import { cssOf } from './source-css.mts';
 
 export { exportsThemes } from './merged-parts.mts';
 
-export const productThemeEntriesOf = (designRoot: string, product: string): string[] =>
-  mergedNamesOf(designRoot, product).flatMap(({ file, isTheme }) => (isTheme ? [file] : []));
+const PART_ENTRY = 'direction.component.ts';
+
+/** A change sketch's folder and the merged part each of its directions rewrites. */
+export type ChangedParts = { sketchRoot: string; parts: { part: string; direction: string }[] };
+
+/** The product's theme part files; with `changed`, a theme part the change rewrites is read from its direction. */
+export const productThemeEntriesOf = (designRoot: string, product: string, changed?: ChangedParts): string[] =>
+  mergedNamesOf(designRoot, product).flatMap(({ part, file, isTheme }) => {
+    if (!isTheme) return [];
+
+    const direction = changed?.parts.find((entry) => entry.part === part)?.direction;
+    const changedFile = changed && direction ? join(changed.sketchRoot, direction, PART_ENTRY) : null;
+
+    return [changedFile && existsSync(changedFile) ? changedFile : file];
+  });
 
 /**
  * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
  * the page's lifetime, so an unchanged URL would keep the theme of before a merge.
  */
-export const productThemeImportsOf = (designRoot: string, product: string): string[] =>
-  productThemeEntriesOf(designRoot, product).map((file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`);
+export const productThemeImportsOf = (designRoot: string, product: string, changed?: ChangedParts): string[] =>
+  productThemeEntriesOf(designRoot, product, changed).map((file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`);
 
 type Themes = { surfaceThemes: unknown[]; colorThemes: unknown[] };
 type ThemeCss = (themes: Themes) => string;
