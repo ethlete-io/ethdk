@@ -96,39 +96,21 @@ export const answerLiveBlock = (site: LiveSite, id: string, answer: LiveBlockAns
 
 export const unansweredBlocksOf = (site: LiveSite | null) => site?.blocks.filter((block) => !block.answer) ?? [];
 
-export const openPointsOf = (site: LiveSite | null) =>
-  site?.blocks.flatMap((block) =>
-    block.answer && 'open' in block.answer ? [{ block, open: block.answer.open }] : [],
-  ) ?? [];
-
 export const liveBlockLineOf = ({ id, kind, label, text, pages }: LiveBlock) =>
   `${id}: ${kind} "${label}"${text && text !== label ? ` (${JSON.stringify(text)})` : ''} on ${pages.join(', ')}`;
 
 /**
- * The refusal of a pages sketch's ready while a block of the product's live site has neither a part nor an open point;
- * null when the product has no live site or every block is answered.
+ * The lines `ready` prints for a pages sketch: each block of the product's live site that no part or open point
+ * answers yet, for the agent to tell the user. Never blocks; empty when the product has no live site.
  */
-export const liveSiteRefusalOf = (designRoot: string, product: string, agentCommand: string): string | null => {
+export const liveSiteHintLinesOf = (designRoot: string, product: string, agentCommand: string): string[] => {
   const site = liveSiteOf(designRoot, product);
   const unanswered = unansweredBlocksOf(site);
-  if (!site || !unanswered.length) return null;
+  if (!site || !unanswered.length) return [];
   return [
-    `The live site ${site.url} has ${unanswered.length} block${unanswered.length === 1 ? '' : 's'} the draft does not answer yet:`,
+    `Open points: the live site ${site.url} has ${unanswered.length} block${unanswered.length === 1 ? '' : 's'} this draft does not answer (tell the user each one):`,
     ...unanswered.map((block) => `  ${liveBlockLineOf(block)}`),
-    'Name each one before the pages are ready: the part that draws it, or an open point for the user when the draft leaves it out:',
-    `  ${agentCommand} live-site --product ${product} --block <id>[,<id>...] --part <layer>/<name>`,
-    `  ${agentCommand} live-site --product ${product} --block <id> --open "<what is open, in the user's language>"`,
-  ].join('\n');
-};
-
-/** The open points of the live site, for the agent to tell the user. */
-export const liveSiteOpenPointLinesOf = (designRoot: string, product: string): string[] => {
-  const site = liveSiteOf(designRoot, product);
-  const points = openPointsOf(site);
-  if (!site || !points.length) return [];
-  return [
-    `Open points from the live site ${site.url} (tell the user each one):`,
-    ...points.map(({ block, open }) => `  ${block.id} (${block.kind} "${block.label}"): ${open}`),
+    `Once a block is drawn or told to the user: ${agentCommand} live-site --product ${product} --block <id>[,<id>...] (--part <layer>/<name> | --open "<text>")`,
   ];
 };
 

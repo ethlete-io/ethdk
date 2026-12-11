@@ -69,8 +69,8 @@ function printBlocks(site, product, agentCommand) {
   }
   if (!unansweredBlocksOf(site).length) return;
   console.log(
-    'Answer each block before the pages are ready: the part of the draft that draws it, or an open point for the user ' +
-      'when the draft leaves it out (a pages sketch is not ready while a block is unanswered):\n' +
+    'ready of a pages sketch names each unanswered block as an open point for the user (it never blocks); answer one ' +
+      'with the part that draws it or an open point:\n' +
       `  ${agentCommand} live-site --product ${product} --block <id>[,<id>...] --part <layer>/<name>\n` +
       `  ${agentCommand} live-site --product ${product} --block <id> --open "<what is open, in the user's language>"`,
   );

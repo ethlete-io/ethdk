@@ -9,8 +9,7 @@ import {
   answerLiveBlock,
   liveSiteFromScan,
   liveSiteOf,
-  liveSiteOpenPointLinesOf,
-  liveSiteRefusalOf,
+  liveSiteHintLinesOf,
   scanLiveSite,
   writeLiveSite,
 } from './live-site.mts';
@@ -97,31 +96,28 @@ const siteWithBanner = () =>
     '2026-12-11T00:00:00.000Z',
   );
 
-test('a pages sketch is refused while a block of the live site has neither a part nor an open point', (t) => {
+test('the hint names each block of the live site no part or open point answers, and never refuses', (t) => {
   const designRoot = designRootOf(t);
-  writeLiveSite(designRoot, 'app-a', siteWithBanner());
-
-  const refusal = liveSiteRefusalOf(designRoot, 'app-a', 'sketch-agent');
-
-  assert.match(refusal ?? '', /2 blocks the draft does not answer yet/u);
-  assert.match(
-    refusal ?? '',
-    /overlay-consent-banner: overlay "consent-banner" \("Diese Seite verwendet Cookies\."\) on \//u,
+  writeLiveSite(
+    designRoot,
+    'app-a',
+    answerLiveBlock(siteWithBanner(), 'header-header', { part: 'components/site-header' }),
   );
-  assert.match(refusal ?? '', /sketch-agent live-site --product app-a --block <id> --open/u);
+
+  const lines = liveSiteHintLinesOf(designRoot, 'app-a', 'sketch-agent');
+
+  assert.match(lines[0] ?? '', /has 1 block this draft does not answer/u);
+  assert.equal(lines[1], '  overlay-consent-banner: overlay "consent-banner" ("Diese Seite verwendet Cookies.") on /');
+  assert.equal(lines.length, 3);
 });
 
-test('an answered live site passes and names its open points for the user', (t) => {
+test('an answered block is not printed', (t) => {
   const designRoot = designRootOf(t);
   let site = answerLiveBlock(siteWithBanner(), 'header-header', { part: 'components/site-header' });
   site = answerLiveBlock(site, 'overlay-consent-banner', { open: 'Cookie-Banner fehlt im Entwurf' });
   writeLiveSite(designRoot, 'app-a', site);
 
-  assert.equal(liveSiteRefusalOf(designRoot, 'app-a', 'sketch-agent'), null);
-  assert.deepEqual(liveSiteOpenPointLinesOf(designRoot, 'app-a'), [
-    'Open points from the live site http://127.0.0.1/ (tell the user each one):',
-    '  overlay-consent-banner (overlay "consent-banner"): Cookie-Banner fehlt im Entwurf',
-  ]);
+  assert.deepEqual(liveSiteHintLinesOf(designRoot, 'app-a', 'sketch-agent'), []);
 });
 
 test('a rescan keeps the answers of blocks it finds again', (t) => {
@@ -138,8 +134,8 @@ test('a rescan keeps the answers of blocks it finds again', (t) => {
   assert.equal(rescanned.blocks.find(({ id }) => id === 'header-header')?.answer, undefined);
 });
 
-test('a product without a live site is never refused', (t) => {
-  assert.equal(liveSiteRefusalOf(designRootOf(t), 'app-a', 'sketch-agent'), null);
+test('a product without a live site has no hint', (t) => {
+  assert.deepEqual(liveSiteHintLinesOf(designRootOf(t), 'app-a', 'sketch-agent'), []);
 });
 
 test('an answer needs a known block and a <layer>/<name> part', () => {

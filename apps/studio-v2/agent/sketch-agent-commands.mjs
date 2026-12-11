@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { agentCommandOf } from '../server/agent-line.mts';
+import { liveSiteCommand } from './live-site-command.mjs';
 import {
   chooseSubSketchMode,
   combinesWidths,
@@ -62,6 +63,7 @@ import {
   unusedRestylesOf,
   withoutRestyles,
 } from '../server/element-copies.mts';
+import { liveSiteHintLinesOf } from '../server/live-site.mts';
 import { unusedFontFamiliesOf } from '../server/product-assets.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import {
@@ -361,6 +363,8 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters; --cost: at most ${COST_MAX} characters)
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none] [--verbose]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
+  live-site --product <p> --url <url>   (the product replaces an existing website: lists its blocks, e.g. a cookie banner)
+  live-site --product <p> --block <id>[,<id>...] (--part <layer>/<name> | --open "<text>")   (the part that draws the block, or an open point)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
@@ -410,6 +414,8 @@ files directly.
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
    When the user names an existing website, download its logo and photos into that
    assets folder yourself before drawing; ask the user only for what you cannot fetch.
+   Also run live-site --url with it: ready of a pages sketch names each block of the live
+   site the draft leaves out (e.g. a cookie banner); tell the user each one.
    Ready refuses an unknown file.
    Icons come from the SDK: foundations/icons shows the ones the product inherits. To replace
    one, save assets/icons/<SDK icon name>.svg (e.g. assets/icons/et-check.svg); every cell
@@ -464,6 +470,7 @@ const commandOptions = {
   edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
+  'live-site': ['product', 'url', 'block', 'part', 'open'],
   'sdk-change': ['product', 'part', 'component'],
   'use-element': ['product', 'element'],
   'drop-restyles': ['product'],
@@ -3204,6 +3211,11 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   requireDescriptions(sketchDir, product, sketch);
   recordBlocks(sketchDir, product, sketch, blocks);
+  const sketchJsonFile = join(sketchDir, 'sketch.json');
+  const pageTarget = existsSync(sketchJsonFile)
+    ? /** @type {SketchJson} */ (readJson(sketchJsonFile)).target
+    : undefined;
+  const isPage = (pageTarget ?? '').startsWith('pages/');
   const compileErrorOf = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 
@@ -3256,6 +3268,7 @@ async function markSketchReady({ designRoot, project, product, sketch, blocks, v
   }
 
   console.log(`Marked ${product}/${sketch} ready.`);
+  if (isPage) for (const line of liveSiteHintLinesOf(designRoot, product, agentCommand)) console.log(line);
   if (json?.change?.part)
     await recordUnchangedUsers(
       sketchFile,
@@ -3342,6 +3355,7 @@ async function main(argv) {
     command === 'sort' ||
     command === 'rebuild' ||
     command === 'rebuild-round' ||
+    command === 'live-site' ||
     flags.product !== undefined
   ) {
     requireName('product', flags.product);
@@ -3469,6 +3483,14 @@ async function main(argv) {
       printUnusedFonts(options.designRoot, flags.product ?? '', family);
       break;
     }
+    case 'live-site':
+      await liveSiteCommand({
+        .../** @type {{ url?: string; block?: string; part?: string; open?: string }} */ (values),
+        designRoot: options.designRoot,
+        product: flags.product ?? '',
+        agentCommand,
+      });
+      break;
     case 'copy':
       copyDirection(/** @type {CopyOptions} */ (options));
       break;
