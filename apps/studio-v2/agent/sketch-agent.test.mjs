@@ -1818,6 +1818,10 @@ test('a discarded change leaves the merged part as it is and reaches wait', (t) 
     once.stdout,
     /discarded the change of the merged part tomflix\/foundations\/typography: "Doch keine neue Schrift\."/u,
   );
+
+  const again = run(project, 'wait', '--once', '--product', product);
+  assert.doesNotMatch(again.stdout, /discarded the change|lookup --product tomflix foundations\/typography/u);
+  assert.match(readFileSync(join(designRoot, product, 'discarded-changes.json'), 'utf8'), /Doch keine neue Schrift/u);
 });
 
 test('a discard lets the agent name the job to look up, or drop it, for any part', (t) => {

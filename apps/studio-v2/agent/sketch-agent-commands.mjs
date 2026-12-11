@@ -131,7 +131,7 @@ import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.m
 /** @typedef {import('../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {import('../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
-/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean; themeOf?: string }} WorkEntry */
+/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean; once?: boolean; themeOf?: string }} WorkEntry */
 /** @typedef {{ sketch: string; json: SketchJson }} PlannedSketch */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */
@@ -1794,6 +1794,7 @@ async function openWork(options) {
 
     for (const { part, reason, at } of discardedChangesOf(designRoot, name))
       work.set(`discarded change ${name} ${part} ${at}`, {
+        once: true,
         next: `lookup --product ${name} ${part}`,
         detail:
           `The user discarded the change of the merged part ${name}/${part}: ${JSON.stringify(reason)}. ` +
@@ -3481,9 +3482,11 @@ async function main(argv) {
     case 'wait': {
       const placeholders = await placeholderEditsOf(options);
       if (flags.once) {
+        const told = toldWorkOf(options.designRoot);
         const open = await openWork(options);
         await recordToldWork(options, open.keys());
-        const fresh = [...reportedWorkOf(open), ...unreportedMergesOf(options).map(([, entry]) => entry)];
+        const untold = new Map([...open].filter(([key, { once }]) => !once || !told.has(key)));
+        const fresh = [...reportedWorkOf(untold), ...unreportedMergesOf(options).map(([, entry]) => entry)];
         const work = [...fresh, ...placeholders, ...(await themeMergeContrastOf(options.designRoot, fresh))];
         const stillOpen = stillOpenWorkOf(open).filter((entry) => !work.includes(entry));
         await printWork({ options, work, stillOpen, waiting: true });
