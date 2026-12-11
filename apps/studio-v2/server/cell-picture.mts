@@ -477,7 +477,39 @@ export const rebuildVerdictsOf = async (
   return verdicts;
 };
 
-const cropPixelsOf = async (page: Page, cell: Locator): Promise<Pixels | null> => {
+type Area = { x: number; y: number; width: number; height: number };
+
+type CropBox = { x: number; y: number; width: number; height: number };
+
+const SAME_CSS_SIZE = 0.01;
+
+const paintedAreaOf = ({ x, y, width, height }: CropBox): Area => ({
+  x: Math.round(x),
+  y: Math.round(y),
+  width: Math.round(x + width) - Math.round(x),
+  height: Math.round(y + height) - Math.round(y),
+});
+
+/**
+ * The area to picture for `box`: Chromium paints a box at its rounded edges, so a box at a fractional offset covers one
+ * pixel more or less than its twin. Two boxes with the same CSS size get the smaller of their painted sizes.
+ */
+const areaAt = (box: CropBox, mate: CropBox | null): Area => {
+  const own = paintedAreaOf(box);
+  if (!mate || Math.abs(mate.width - box.width) > SAME_CSS_SIZE || Math.abs(mate.height - box.height) > SAME_CSS_SIZE)
+    return own;
+  const other = paintedAreaOf(mate);
+
+  return { ...own, width: Math.min(own.width, other.width), height: Math.min(own.height, other.height) };
+};
+
+const sizeOfCrop = async (crop: Locator) => {
+  const box = await crop.boundingBox();
+
+  return box && box.width && box.height ? box : null;
+};
+
+const cropPixelsOf = async (page: Page, cell: Locator, mate: Locator): Promise<Pixels | null> => {
   const crop = cell.locator('[data-part-crop]');
   const shown = await crop.waitFor({ timeout: 30000 }).then(
     () => true,
@@ -487,19 +519,28 @@ const cropPixelsOf = async (page: Page, cell: Locator): Promise<Pixels | null> =
   await crop.scrollIntoViewIfNeeded();
   await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
 
-  return pixelsOfPng(await crop.screenshot({ animations: 'disabled', caret: 'hide', timeout: 15000 }));
+  const box = await sizeOfCrop(crop);
+  const mateBox = await sizeOfCrop(mate.locator('[data-part-crop]')).catch(() => null);
+  const view = page.viewportSize();
+  const area = box && areaAt(box, mateBox);
+  if (!box || !area || !view)
+    return pixelsOfPng(await crop.screenshot({ animations: 'disabled', caret: 'hide', timeout: 15000 }));
+
+  if (area.height > view.height || area.width > view.width)
+    return pixelsOfPng(await crop.screenshot({ animations: 'disabled', caret: 'hide', timeout: 15000 }));
+  const scroll = await page.evaluate<{ x: number; y: number }>('({ x: scrollX, y: scrollY })');
+
+  return pixelsOfPng(
+    await page.screenshot({
+      clip: { ...area, x: area.x + scroll.x, y: area.y + scroll.y },
+      animations: 'disabled',
+      caret: 'hide',
+      timeout: 15000,
+    }),
+  );
 };
 
 const USER_LANES = 3;
-
-type Area = { x: number; y: number; width: number; height: number };
-
-const enclosingAreaOf = ({ x, y, width, height }: Area): Area => {
-  const left = Math.floor(x + 1e-3);
-  const top = Math.floor(y + 1e-3);
-
-  return { x: left, y: top, width: Math.ceil(x + width - 1e-3) - left, height: Math.ceil(y + height - 1e-3) - top };
-};
 
 const BEFORE_CELLS = '[data-pair-before] et-direction-cell';
 const AFTER_CELLS = '[data-pair-after] et-direction-cell';
@@ -552,9 +593,14 @@ const rowCropsOf = async (page: Page, pair: Locator, cells: Locator[]): Promise<
 
   const boxes = await pairCropAreasOf(pair);
   if (!boxes || boxes.length !== cells.length) return null;
-  const areas = boxes.map((box, index) =>
-    box && shown[index] && box.width && box.height ? enclosingAreaOf(box) : null,
-  );
+  const half = boxes.length / 2;
+  const areas = boxes.map((box, index) => {
+    if (!box || !shown[index] || !box.width || !box.height) return null;
+    const mateIndex = (index + half) % boxes.length;
+    const mate = boxes[mateIndex];
+
+    return areaAt(box, shown[mateIndex] && mate?.width && mate.height ? mate : null);
+  });
   const placed = areas.filter((area): area is Area => !!area);
   if (!placed.length) return areas.map(() => null);
 
@@ -592,8 +638,9 @@ const userCropsOf = async (page: Page, pair: Locator): Promise<UserCrops['crops'
 
   const crops: UserCrops['crops'] = [];
   for (const [index, cell] of before.entries()) {
-    const left = await cropPixelsOf(page, cell);
-    crops.push({ before: left, after: left && (await cropPixelsOf(page, after[index] as Locator)) });
+    const mate = after[index] as Locator;
+    const left = await cropPixelsOf(page, cell, mate);
+    crops.push({ before: left, after: left && (await cropPixelsOf(page, mate, cell)) });
   }
 
   return crops;

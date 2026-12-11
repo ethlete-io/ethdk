@@ -28,12 +28,6 @@ const FIXTURE = `<!doctype html><html><head><style>
 </style></head><body><main><p data-change-ready>bereit</p>
 ${pair('components/same', [crop('Termin'), crop('Termin breit')], [crop('Termin'), crop('Termin breit')])}
 ${pair('components/changed', [crop('Termin'), crop('Termin')], [crop('Termin'), crop('WhatsApp')])}
-${pair(
-  'components/fractional',
-  [crop('Karte', { height: 316.88 })],
-  [crop('Karte', { height: 316.88, before: 0.58 })],
-  'column',
-)}
 ${pair('components/tall', [crop('Hoch', { height: 900 })], [crop('Hoch', { height: 900 })], 'column')}
 <div style="height:1800px"></div>
 ${pair('pages/below', [crop('Unten', { color: '#c63' })], [crop('Unten', { color: '#c63' })])}
@@ -99,4 +93,45 @@ test('the unchanged users of a ready change are the same with parallel pages and
 
   assert.deepEqual(serial, ['components/same', 'components/tall', 'pages/below']);
   assert.deepEqual(folded, serial);
+});
+
+const spacer = (height: number) => `<div style="height:${height}px"></div>`;
+
+const REAL_GEOMETRY = `<!doctype html><html><head><style>
+  html, body { margin: 0; height: 100%; }
+  main { height: 100%; overflow: auto; }
+  et-direction-cell { display: block; }
+</style></head><body><main><p data-change-ready style="margin:0;height:1px"></p>
+${spacer(1204)}
+${['map-consent', 'map-changed', 'far-consent', 'far-changed']
+  .map((name) => {
+    const far = name.startsWith('far');
+    const color = (side: 'before' | 'after') => (name.endsWith('changed') && side === 'after' ? '#c63' : '#2a6');
+    const cell = (side: 'before' | 'after') =>
+      `<div data-pair-${side}>${crop('', { height: 316.88, color: color(side) })}</div>`;
+
+    return (
+      `<section data-user-pair="components/${name}">` +
+      `${cell('before')}${spacer(far ? 1800 : 161.7)}${cell('after')}</section>${spacer(40)}`
+    );
+  })
+  .join('')}
+</main></body></html>`;
+
+test('a pair whose crops sit at fractional offsets with the same CSS size is unchanged, a changed one stays changed', async (context) => {
+  const server = createServer((_, response) =>
+    response.writeHead(200, { 'content-type': 'text/html' }).end(REAL_GEOMETRY),
+  );
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-unchanged-round-'));
+  context.after(() => {
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+    server.close();
+  });
+  recordStudioUrl(designRoot, server.address() as AddressInfo);
+
+  const folded = await unchangedUsersOf(designRoot, 'example', 'foundations-icons');
+
+  assert.deepEqual([...(folded ?? [])].sort(), ['components/far-consent', 'components/map-consent']);
 });
