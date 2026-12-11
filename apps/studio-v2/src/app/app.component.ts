@@ -48,7 +48,6 @@ import { ProgressLineComponent } from './progress/progress-line.component';
 import { ScopeGridComponent } from './scope-grid.component';
 import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
-import { OverrideDialogComponent } from './sketch/override-dialog.component';
 import { CellLinksComponent, LinkPage } from './cell-links.component';
 import { cellPartOf } from './cell-links.mjs';
 import { isPagePart } from '@ethlete/studio/page-paths';
@@ -712,17 +711,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 <p class="m-0 text-ui-xs text-et-surface-text-muted" data-sdk-runtime>
                   Zur Laufzeit erzeugte Komponenten (Overlays, Benachrichtigungen) zählen hier nicht mit.
                 </p>
-                @if (!changeOf(part)) {
-                  <div class="flex">
-                    <et-override-dialog
-                      [part]="part.part"
-                      [className]="sdk.className"
-                      [foundations]="sdk.foundations"
-                      [refusal]="overrideRefusal()"
-                      (override)="startOverride(part, $event)"
-                    />
-                  </div>
-                }
               </section>
             }
             @for (entry of part.discarded; track $index) {
@@ -807,7 +795,13 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     Änderung öffnen
                   </button>
                 }
-                <et-note-box [notes]="notes" (save)="writePartNote(part, $event)" label="Notiz zum Part" />
+                <et-note-box
+                  [notes]="notes"
+                  [hint]="overrideHintOf(part)"
+                  [emptyAllowed]="!!overrideHintOf(part)"
+                  (save)="writePartNote(part, $event)"
+                  label="Notiz zum Part"
+                />
               </div>
             }
             @if (partUserList(); as users) {
@@ -903,7 +897,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
     DirectionGridComponent,
     DirectionCellComponent,
     DiscardDialogComponent,
-    OverrideDialogComponent,
     ElementCellsComponent,
     SdkCheckoutsComponent,
     NewProductComponent,
@@ -948,7 +941,6 @@ export class AppComponent {
 
   protected refusal = signal<string | null>(null);
   protected actionHint = signal<string | null>(null);
-  protected overrideRefusal = signal<string | null>(null);
   protected comparedKey = signal<string | null>(null);
   protected skippedOpen = signal<ReadonlySet<string>>(new Set());
   protected openRoundNotes = signal<Readonly<Record<string, string>>>({});
@@ -1440,24 +1432,14 @@ export class AppComponent {
       .subscribe();
   }
 
-  protected startOverride(part: PartSummary, reason: string) {
-    this.overrideRefusal.set(null);
-    this.http
-      .post<ActionReply & { sketch?: string }>('/api/override', { product: part.product, part: part.part, reason })
-      .pipe(
-        tap((reply) => {
-          this.design.reload();
-          if (reply.sketch) this.selectedKey.set(part.product + '/' + reply.sketch);
-        }),
-        catchError((error: HttpErrorResponse) => {
-          this.overrideRefusal.set(
-            (error.error as ActionReply | null)?.reason ?? 'Das Überschreiben ist fehlgeschlagen.',
-          );
+  protected overrideHintOf(part: PartSummary) {
+    if (!part.inherited || !part.sdk || this.changeOf(part)) return null;
 
-          return EMPTY;
-        }),
-      )
-      .subscribe();
+    const foundations = part.sdk.foundations.length
+      ? `${part.sdk.className} liest ${part.sdk.foundations.join(' und ')}. Reicht eine Änderung dort, ändere zuerst die Foundation. `
+      : '';
+
+    return `${foundations}Eine Notiz zum Part überschreibt ${part.sdk.className}; ihr Text ist der Grund.`;
   }
 
   protected writePartNote(part: PartSummary, text: string) {

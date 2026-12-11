@@ -1,15 +1,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
-import { isFolderName, sendJson } from './http.mts';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import {
   type ActionResult,
   directionSelectorOf,
+  type NoteFile,
   notesDirOf,
   openPartNotesOf,
   type OwnWrite,
@@ -211,8 +210,8 @@ const overrideSourceOf = (options: {
 
 /**
  * Starts the override of an inherited SDK component: a change sketch `components-<name>` whose direction a extends the
- * SDK class with its installed template. The user starts it in Studio with a reason; the agent only from the user's
- * open note on that component, whose text is the reason.
+ * SDK class with its installed template. The user starts it with a note on that component, the agent only from the
+ * user's open note on it; the note's text is the reason.
  */
 export const overrideSdkComponent = (options: {
   designRoot: string;
@@ -220,18 +219,20 @@ export const overrideSdkComponent = (options: {
   part: string;
   reason: string;
   by: 'user' | 'agent';
+  note?: { id: string; note: NoteFile };
   write: OwnWrite;
 }): ActionResult & { sketch?: string } => {
   const reason = options.reason.trim();
-  if (!reason) return { ok: false, reason: 'Der Grund fehlt.' };
+  if (!reason) return { ok: false, reason: 'Der Grund fehlt: der Text der Notiz ist der Grund fürs Überschreiben.' };
 
   const found = inheritedSdkComponentOf(options.designRoot, options.product, options.part);
   if (!found) return { ok: false, reason: `${options.part} ist keine geerbte SDK-Komponente.` };
 
   const note =
-    options.by === 'agent'
+    options.note ??
+    (options.by === 'agent'
       ? openPartNotesOf(options.designRoot, options.product, options.part).find(({ note }) => note.text === reason)
-      : undefined;
+      : undefined);
   if (options.by === 'agent' && !note)
     return { ok: false, reason: `Ohne offene Notiz des Nutzers zu ${options.part} mit diesem Text kein Override.` };
 
@@ -248,6 +249,8 @@ export const overrideSdkComponent = (options: {
     jsonText({
       target: options.part,
       status: 'in progress',
+      mode: 'work-out',
+      wayOpen: true,
       createdAt: at,
       rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
       variantInfo: { a: { round: 'r1', note: '' } },
@@ -265,51 +268,8 @@ export const overrideSdkComponent = (options: {
   if (note)
     options.write(
       join(notesDirOf(options.designRoot, options.product), `${note.id}.json`),
-      jsonText({ ...note.note, addressed: { by: 'agent', reason: 'override', addressedAt: at } }),
+      jsonText({ ...note.note, addressed: { by: options.by, reason: 'override', addressedAt: at } }),
     );
 
   return { ok: true, sketch };
 };
-
-const bodyOf = (req: IncomingMessage) =>
-  new Promise<Record<string, unknown>>((resolve, reject) => {
-    let text = '';
-    req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(text || '{}') as Record<string, unknown>);
-      } catch (error) {
-        reject(error);
-      }
-    });
-    req.on('error', reject);
-  });
-
-/** `POST /api/override {product, part, reason}`: the user starts an override in Studio. */
-export const overrideHandler =
-  (designRootOf: (product: string) => string, write: OwnWrite, changed: () => void) =>
-  (req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) => {
-    if (req.method !== 'POST') return next();
-
-    bodyOf(req).then(
-      ({ product, part, reason }) => {
-        if (typeof product !== 'string' || typeof part !== 'string' || !isFolderName(product))
-          return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
-        if (!part.split('/').every(isFolderName))
-          return sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' });
-
-        const result = overrideSdkComponent({
-          designRoot: designRootOf(product),
-          product,
-          part,
-          reason: typeof reason === 'string' ? reason : '',
-          by: 'user',
-          write,
-        });
-
-        if (result.ok) changed();
-        sendJson(res, result.ok ? 200 : 409, result);
-      },
-      () => sendJson(res, 400, { ok: false, reason: 'Ungültige Anfrage.' }),
-    );
-  };

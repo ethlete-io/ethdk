@@ -36,6 +36,7 @@ import {
 import { productThemeEntriesOf } from '../../server/product-theme.mts';
 import { importLineOf, mergedNamesOf, mergedPartsOf, openEditSketchOf } from '../../server/merged-parts.mts';
 import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../../server/part-cases.mts';
+import { inheritedSdkComponentOf } from '../../server/sdk-override.mts';
 import { buildsOnSdk, sdkComponentsOf } from '../part-lookup.mjs';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
 import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
@@ -195,6 +196,24 @@ export async function openWork(options) {
             `Then run ${agentCommand} edit --product ${name} --part ${part} --way fix when the note says ` +
             'clearly what to change, or --way directions when it leaves the way open.' +
             (sdkHint ? `\nAfter edit: ${sdkHint}` : ''),
+        });
+      }
+    }
+
+    const notedParts = new Set(
+      notesOf(designRoot, name)
+        .filter(({ note }) => !note.sketch && !note.addressed && !note.resolved)
+        .map(({ note }) => note.part),
+    );
+    for (const part of notedParts) {
+      if (!inheritedSdkComponentOf(designRoot, name, part)) continue;
+      for (const { id, note } of openPartNotesOf(designRoot, name, part)) {
+        const next = `override --product ${name} --component ${part.split('/')[1]} --reason ${shellArgumentOf(note.text)}`;
+        work.set(`inherited part note ${name} ${id}`, {
+          next,
+          detail:
+            `Note on the inherited SDK component ${name}/${part} ${id} ${JSON.stringify(note.text)}: run ` +
+            `${agentCommand} ${next}; it starts the override sketch with the note as its reason.`,
         });
       }
     }

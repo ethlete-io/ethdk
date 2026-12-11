@@ -25,6 +25,7 @@ import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
 import { SDK_BASE } from './sdk-base.mts';
+import { inheritedSdkComponentOf, overrideSdkComponent } from './sdk-override.mts';
 import { lookupPart } from '../agent/part-lookup.mjs';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
@@ -451,7 +452,10 @@ export const writeNote = (options: {
   return { ok: true };
 };
 
-/** Writes a note on a merged part; with an open change of the part, the note belongs to that change's sketch. */
+/**
+ * Writes a note on a merged part; with an open change of the part, the note belongs to that change's sketch. A note on
+ * an inherited SDK component starts its override, the note's text the reason.
+ */
 export const writePartNote = (options: {
   designRoot: string;
   product: string;
@@ -462,17 +466,27 @@ export const writePartNote = (options: {
   const text = options.text.trim();
   const mergedFile = join(options.designRoot, options.product, 'merged.json');
   const merged = existsSync(mergedFile) ? readJson<Record<string, unknown>>(mergedFile) : {};
-
-  if (!(options.part in merged) || !existsSync(join(options.designRoot, options.product, options.part)))
-    return refuse('Diesen gemergten Part gibt es nicht.');
-  if (!text) return refuse('Die Notiz ist leer.');
-
   const sketch = options.part.replace('/', '-');
   const open = sketchJsonOf(options.designRoot, options.product, sketch)?.json;
-  if (open?.change) return writeNote({ ...options, sketch, on: { round: lastRoundOf(open) } });
+  const inherited = !open?.change && inheritedSdkComponentOf(options.designRoot, options.product, options.part);
+
+  if (
+    !inherited &&
+    !open?.change &&
+    (!(options.part in merged) || !existsSync(join(options.designRoot, options.product, options.part)))
+  )
+    return refuse('Diesen gemergten Part gibt es nicht.');
 
   const now = new Date();
   const note: NoteFile = { part: options.part, state: 'rest', size: 'fitted', text, createdAt: now.toISOString() };
+
+  if (inherited) {
+    const started = overrideSdkComponent({ ...options, reason: text, by: 'user', note: { id: noteIdOf(now), note } });
+
+    return started.ok ? { ok: true } : started;
+  }
+  if (!text) return refuse('Die Notiz ist leer.');
+  if (open?.change) return writeNote({ ...options, sketch, on: { round: lastRoundOf(open) } });
 
   options.write(join(notesDirOf(options.designRoot, options.product), `${noteIdOf(now)}.json`), jsonText(note));
 

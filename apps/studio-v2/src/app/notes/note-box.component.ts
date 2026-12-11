@@ -47,7 +47,7 @@ import { settleEffects, settleNote } from './note-settle.mjs';
         <p class="m-0 text-ui-xs text-et-surface-text-muted">{{ hint() }}</p>
       }
       <div class="flex gap-space-1">
-        <button [disabled]="!draft().trim()" (click)="submit()" et-button type="button" size="sm">
+        <button [disabled]="!emptyAllowed() && !draft().trim()" (click)="submit()" et-button type="button" size="sm">
           Notiz speichern
         </button>
         <button (click)="close()" et-button type="button" size="sm" variant="transparent" color="surface">
@@ -81,6 +81,7 @@ export class NoteBoxComponent {
   public pointLabel = input('Stelle');
   public open = model(false);
   public externalTrigger = input(false, { transform: booleanAttribute });
+  public emptyAllowed = input(false);
 
   public draft = model('');
   public save = output<string>();

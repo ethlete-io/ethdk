@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { installedSdkComponentOf, overrideHandler, sdkFoundationsOf } from './sdk-override.mts';
+import { createServer } from 'vite';
+import { openWork } from '../agent/commands/work.mjs';
+import { installedSdkComponentOf, sdkFoundationsOf } from './sdk-override.mts';
 import { partSource, sdkProject } from './sdk-use.fixture.mts';
-import { writeFileMaking } from './sketch-actions.mts';
+import { sketchStore } from './sketch-store.mts';
 
 const AGENT = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 
@@ -41,21 +43,30 @@ const shop = () => {
   return { ...project, root, sketchDir: join(project.designRoot, 'shop', 'sketches', 'components-button') };
 };
 
-const post = (designRoot: string, body: unknown) =>
-  new Promise<{ status: number; reply: { ok: boolean; reason?: string } }>((resolve) => {
-    const req = Object.assign(Readable.from([JSON.stringify(body)]), { method: 'POST' }) as unknown as IncomingMessage;
-    let status = 0;
-    const res = {
-      writeHead: (code: number) => (status = code),
-      end: (text: string) => resolve({ status, reply: JSON.parse(text) }),
-    };
-
-    overrideHandler(
-      () => designRoot,
-      writeFileMaking,
-      () => undefined,
-    )(req, res as unknown as ServerResponse, () => undefined);
+const postPartNote = async (root: string, text: string) => {
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    server: { middlewareMode: true, watch: null },
+    appType: 'custom',
+    plugins: [sketchStore(root)],
   });
+  const http = createHttpServer(server.middlewares);
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${(http.address() as AddressInfo).port}/api/part-note`, {
+      method: 'POST',
+      body: JSON.stringify({ product: 'shop', part: 'components/button', text }),
+    });
+
+    return { status: response.status, reply: (await response.json()) as { ok: boolean; reason?: string } };
+  } finally {
+    http.close();
+    await server.close();
+  }
+};
 
 const agent = (root: string, reason: string) =>
   spawnSync(
@@ -66,31 +77,69 @@ const agent = (root: string, reason: string) =>
     },
   );
 
-// Tom (11.12.): an override is a change sketch with a required reason; without it Studio refuses.
-test('Studio refuses an override without a reason and starts one with it', async () => {
-  const { designRoot, sketchDir, remove } = shop();
+// Tom (11.12.): "Notiz zum Part" on an inherited SDK component starts its override; the note's text is the reason.
+test('POST /api/part-note on an inherited SDK component refuses an empty note and starts the override with a note', async () => {
+  const { designRoot, root, sketchDir, remove } = shop();
 
   try {
-    assert.deepEqual(await post(designRoot, { product: 'shop', part: 'components/button', reason: '  ' }), {
+    assert.deepEqual(await postPartNote(root, '  '), {
       status: 409,
-      reply: { ok: false, reason: 'Der Grund fehlt.' },
+      reply: { ok: false, reason: 'Der Grund fehlt: der Text der Notiz ist der Grund fürs Überschreiben.' },
     });
     assert.equal(existsSync(sketchDir), false);
 
-    const started = await post(designRoot, { product: 'shop', part: 'components/button', reason: 'Kantiger' });
-    assert.equal(started.status, 200);
+    const started = await postPartNote(root, 'Kantiger');
+    assert.equal(started.status, 200, JSON.stringify(started.reply));
 
     const json = JSON.parse(readFileSync(join(sketchDir, 'sketch.json'), 'utf8'));
+    const [noteId] = json.change.notes;
     assert.deepEqual(json.change, {
       part: 'components/button',
-      notes: [],
+      notes: [noteId],
       override: { className: 'ButtonComponent', reason: 'Kantiger', sdkVersion: '0.0.0' },
     });
+    const note = JSON.parse(readFileSync(join(designRoot, 'shop', 'comments', `${noteId}.json`), 'utf8'));
+    assert.equal(note.text, 'Kantiger');
+    assert.equal(note.part, 'components/button');
+    assert.deepEqual([note.addressed.by, note.addressed.reason], ['user', 'override']);
 
     const source = readFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'utf8');
     assert.match(source, /export class SdkButton extends ButtonComponent \{\}/u);
     assert.match(source, /import \{ NgTemplateOutlet \} from '@angular\/common';/u);
     assert.match(source, /<button et-button>Suchen<\/button>/u);
+
+    const work = [...(await openWork({ designRoot, product: 'shop' })).values()].map(({ detail }) => detail);
+    assert.ok(
+      work.some((line) => line.includes("overrides the SDK's ButtonComponent")),
+      'openWork lists the open override sketch',
+    );
+
+    assert.equal((await postPartNote(root, 'Noch kantiger')).status, 200);
+    assert.ok(
+      readdirSync(join(designRoot, 'shop', 'comments'))
+        .map((name) => JSON.parse(readFileSync(join(designRoot, 'shop', 'comments', name), 'utf8')))
+        .some((written) => written.text === 'Noch kantiger' && written.sketch?.target === 'components/button'),
+      'a later note belongs to the open override sketch',
+    );
+  } finally {
+    remove();
+  }
+});
+
+test('openWork lists an open note on an inherited SDK component with its override command', async () => {
+  const { designRoot, remove } = shop();
+
+  try {
+    mkdirSync(join(designRoot, 'shop', 'comments'), { recursive: true });
+    writeFileSync(
+      join(designRoot, 'shop', 'comments', '20261211T120000Z-abcd.json'),
+      JSON.stringify({ part: 'components/button', state: 'rest', size: 'fitted', text: 'Kantiger', createdAt: 'x' }),
+    );
+
+    const entry = (await openWork({ designRoot, product: 'shop' })).get(
+      'inherited part note shop 20261211T120000Z-abcd',
+    );
+    assert.equal(entry?.next, 'override --product shop --component button --reason Kantiger');
   } finally {
     remove();
   }
