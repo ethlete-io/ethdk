@@ -11,7 +11,6 @@ type SheetContext = { urls: Map<string, Set<string>>; inDocument: boolean };
 
 const DESIGN_CLASSES = 'ɵetStudioDesignClasses';
 const DIRECTION_CHANGED_EVENT = 'studio:direction-changed';
-const SCROLL_EVENT = 'scroll';
 const FLUSH_MS = 1000;
 const SETTLE_MS = 400;
 const LATE_SNAPSHOT_MS = 3000;
@@ -122,7 +121,8 @@ export class ViewLog {
     this.watchHistory();
     this.watchHmr();
 
-    fromEvent(this.window, SCROLL_EVENT, { capture: true, passive: true })
+    // eslint-disable-next-line ethlete/prefer-scroll-state -- capture-phase listener for scrolls in any scroller of the page
+    fromEvent(this.window, 'scroll', { capture: true, passive: true })
       .pipe(
         tap(() => this.settleRound$.next()),
         until,
