@@ -1,6 +1,7 @@
 import { TASK_USAGE } from '../usage-lines';
+import { spawnSync } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
-import { resolve } from 'path';
+import { join, resolve } from 'path';
 import { createDesignServer } from '../serve';
 import { partActionFailuresOf } from './actions-command';
 import { appFilesOf } from './app-files';
@@ -38,6 +39,7 @@ import {
 } from './part-task';
 import { readImplemented } from './implemented-record';
 import { repoRootOf } from './reachable-files';
+import { isStudioV2Product, productDirOf } from './product';
 import { partKeyOf, ResolvedProduct } from './resolve-product';
 import { THEMING_TEXT } from './theming-text';
 import { changesOnlyThemeBridge, foundationTokensOf } from './theme-bridge';
@@ -83,6 +85,36 @@ const loadStates: LoadStates = async ({ target, product, file }) => {
   } finally {
     await vite.close();
   }
+};
+
+const V2_AGENT = join('node_modules', '.ethlete-studio', 'sketch-agent.mjs');
+
+/** Runs the Studio v2 task formatter of the project's agent tool, which owns the sample-data contract. */
+const v2Task = (options: { target: string; product: string; parts: string[]; agent?: string }) => {
+  const agent = options.agent ?? join(options.target, V2_AGENT);
+
+  if (!existsSync(agent)) {
+    console.error(`${options.product} is a Studio v2 product: its task comes from ${agent}, which is missing.`);
+
+    return 1;
+  }
+
+  const run = spawnSync(
+    process.execPath,
+    [agent, 'task', '--project', options.target, '--product', options.product, ...options.parts],
+    { encoding: 'utf8' },
+  );
+
+  if (run.error) {
+    console.error(run.error.message);
+
+    return 1;
+  }
+
+  if (run.stdout) process.stdout.write(run.stdout);
+  if (run.stderr) process.stderr.write(run.stderr);
+
+  return run.status ?? 1;
 };
 
 const verifyOf = (argv: string[]) => {
@@ -134,6 +166,7 @@ export const designTask = async (options: {
   actions?: PartActionFailures;
   inputs?: (product: ResolvedProduct) => BuildReadyInputs;
   refusals?: ImplementedRefusals;
+  v2Agent?: string;
 }) => {
   const { target, invocation } = options;
   const { rest, rev, bare } = verifyOf(options.argv);
@@ -176,6 +209,16 @@ export const designTask = async (options: {
     console.error(product);
 
     return 1;
+  }
+
+  if (isStudioV2Product(productDirOf({ target, product: product.name }))) {
+    if (rev !== null) {
+      console.error(`${product.name} is a Studio v2 product: --verify does not apply to it.`);
+
+      return 2;
+    }
+
+    return v2Task({ target, product: product.name, parts: args.positional, agent: options.v2Agent });
   }
 
   const tasks: TaskPart[] = [];

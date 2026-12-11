@@ -6,6 +6,7 @@ import { designRootOf, SDK_PRODUCT, sdkRootOf } from '../server/sketch-actions.m
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
+import { productTaskOf } from '../server/product-task.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
 import { finishStepTimes, startStepTimes, stepTimesFileOf, timeStep } from '../server/step-times.mts';
 import { buildsOnSdk, hasSdkComponents, lookupOutputOf, lookupPart } from './part-lookup.mjs';
@@ -77,6 +78,7 @@ The project defaults to the current directory. A product is a folder under
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
   live-site --product <p> --url <url>   (the product replaces an existing website: lists its blocks, e.g. a cookie banner)
   live-site --product <p> --block <id>[,<id>...] (--part <layer>/<name> | --open "<text>")   (the part that draws the block, or an open point)
+  task --product <p> <layer>/<name>   (what implementing a merged part in the app takes: its data inputs by shape, never sample values)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
   sdk-change --product <p> --part <layer>/<name> --component <name>   (only when a note asks for it; needs an SDK checkout picked in Studio)
@@ -174,6 +176,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 const commandOptions = {
   create: ['product', 'layer', 'name', 'directions', 'parent', 'brief', 'new-product'],
   lookup: ['product'],
+  task: ['product'],
   open: ['product', 'verbose'],
   wait: ['product', 'timeout', 'once', 'verbose'],
   round: ['product', 'sketch', 'from', 'note', 'directions'],
@@ -213,7 +216,7 @@ async function main(argv) {
   }
 
   const { values, positionals } = parseArgs({
-    allowPositionals: command === 'lookup',
+    allowPositionals: command === 'lookup' || command === 'task',
     args,
     options: Object.fromEntries(
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
@@ -310,6 +313,16 @@ async function main(argv) {
         ? mergedPartUsersOf(designRoot, product)
         : new Map();
       for (const line of lookupOutputOf(looked, usersByPart)) console.log(line);
+      break;
+    }
+    case 'task': {
+      const [part, ...extra] = positionals;
+      if (!part || extra.length)
+        throw new UsageError('task needs exactly one part: task --product <p> <layer>/<name>.');
+      const { designRoot } = options;
+      const result = productTaskOf({ designRoot, product: options.product || onlyProductOf(designRoot), part });
+      if (!result.ok) throw new Error(result.error);
+      console.log(result.text);
       break;
     }
     case 'open': {
