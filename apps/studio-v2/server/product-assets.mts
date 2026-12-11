@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { ICON_FOUNDATION } from './icon-foundation.mts';
+import { imageDimensionsOf } from './image-size.mts';
+import type { AssetDimensions } from './asset-groups.mts';
 import { fontFaceOf } from './product-fonts.mts';
 import { type PartsSampleConfig, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
@@ -12,6 +14,7 @@ export type ProductAsset = {
   kind: AssetKind;
   size: number;
   url: string;
+  dimensions: AssetDimensions | null;
   font: { family: string; weight: number; style: 'normal' | 'italic' } | null;
   users: string[];
 };
@@ -123,7 +126,15 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
         .map(({ user }) => user),
     ];
 
-    return { path, kind, size: stats.size, url: urlOf(file, stats.mtimeMs), font, users: [...new Set(users)] };
+    return {
+      path,
+      kind,
+      size: stats.size,
+      url: urlOf(file, stats.mtimeMs),
+      dimensions: kind === 'image' ? imageDimensionsOf(file) : null,
+      font,
+      users: [...new Set(users)],
+    };
   });
 };
 

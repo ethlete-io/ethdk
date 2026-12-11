@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { Plugin } from 'vite';
+import { assetGroupsOf } from './asset-groups.mts';
 import { assetCounterOf, assetTargetOf, productAssetsOf, sampleMediaOf } from './product-assets.mts';
 import { designRootOf, SDK_PRODUCT } from './sketch-actions.mts';
 import { sendJson } from './http.mts';
@@ -40,7 +41,12 @@ export const productAssetsHandler =
       const assets = productAssetsOf(request.designRoot, request.product);
       const samples = sampleMediaOf(request.designRoot, request.product);
 
-      return sendJson(res, 200, { assets, samples, counter: assetCounterOf(assets.length, samples) });
+      return sendJson(res, 200, {
+        assets,
+        groups: assetGroupsOf(assets),
+        samples,
+        counter: assetCounterOf(assets.length, samples),
+      });
     };
     const { target } = request;
     if (target === null) return reply();

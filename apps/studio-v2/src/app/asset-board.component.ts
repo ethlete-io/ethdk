@@ -9,6 +9,7 @@ export type ProductAsset = {
   kind: 'image' | 'svg' | 'font' | 'other';
   size: number;
   url: string;
+  dimensions?: { width: number; height: number } | null;
   font: { family: string; weight: number; style: 'normal' | 'italic' } | null;
   users: string[];
 };
@@ -20,7 +21,9 @@ export type SampleMediaGroup = {
   media: { path: string; kind: ProductAsset['kind']; size: number; url: string; cases: string[] }[];
 };
 
-type AssetsReply = { assets: ProductAsset[]; samples?: SampleMediaGroup[]; counter?: string };
+export type AssetGroup = { name: string; derived: boolean; paths: string[] };
+
+type AssetsReply = { assets: ProductAsset[]; groups?: AssetGroup[]; samples?: SampleMediaGroup[]; counter?: string };
 
 const FONT_FILE = /\.(woff2?|ttf|otf)$/iu;
 
@@ -184,6 +187,56 @@ const uploadPathOf = (file: File) => (FONT_FILE.test(file.name) ? 'fonts/' + fil
           </ul>
         </article>
       }
+      @for (group of sizeGroups(); track group.name) {
+        <article
+          [attr.data-asset-group]="group.name"
+          class="flex flex-col gap-space-2 rounded-md border border-et-surface-border p-space-3"
+          data-asset-size-group
+        >
+          <ng-container *ngTemplateOutlet="preview; context: { $implicit: group.files[0] }" />
+          <div class="flex items-baseline justify-between gap-space-2">
+            <span [title]="group.name" class="min-w-0 font-code text-ui-xs text-et-surface-text" data-asset-name>
+              {{ BREAKABLE_NAME_OF(group.name) }}
+            </span>
+            <span class="shrink-0 text-ui-xs text-et-surface-text-muted">{{ group.files.length }} Größen</span>
+          </div>
+          <span class="text-ui-xs text-et-surface-text-muted" data-asset-derived>abgeleitet aus Dateinamen</span>
+          <ul class="m-0 flex list-none flex-col gap-space-1 p-0">
+            @for (asset of group.files; track asset.path) {
+              <li
+                [attr.data-asset-path]="asset.path"
+                class="flex flex-wrap items-baseline justify-between gap-space-2 text-ui-xs text-et-surface-text"
+                data-asset
+                data-asset-size
+              >
+                <span [title]="asset.path" class="font-code whitespace-nowrap">
+                  {{ asset.dimensions ? asset.dimensions.width + ' × ' + asset.dimensions.height + ' px' : asset.path }}
+                </span>
+                <span class="flex items-baseline gap-space-2 whitespace-nowrap text-et-surface-text-muted tabular-nums">
+                  {{ SIZE_OF(asset.size) }}
+                  <button
+                    [disabled]="busy()"
+                    [attr.aria-label]="asset.path + ' ersetzen'"
+                    (click)="sizeReplaceInput.click()"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                    data-asset-replace
+                  >
+                    Ersetzen
+                  </button>
+                  <input #sizeReplaceInput (change)="upload(sizeReplaceInput, asset.path)" class="hidden" type="file" />
+                </span>
+              </li>
+            }
+          </ul>
+          <div class="flex flex-col text-ui-xs text-et-surface-text-muted" data-asset-users>
+            {{ group.users.length ? 'Kommt vor in: ' + group.users.join(', ') : 'Nirgends verwendet' }}
+          </div>
+        </article>
+      }
       @for (asset of otherAssets(); track asset.path) {
         <article
           [attr.data-asset-path]="asset.path"
@@ -258,7 +311,25 @@ export class AssetBoardComponent {
   });
   protected counter = computed(() => this.list.value()?.counter ?? this.assets().length + ' fest');
   protected samples = computed(() => this.list.value()?.samples ?? []);
-  protected otherAssets = computed(() => this.assets().filter((asset) => !asset.font));
+  protected sizeGroups = computed(() => {
+    const byPath = new Map(this.assets().map((asset) => [asset.path, asset]));
+
+    return (this.list.value()?.groups ?? [])
+      .filter(({ derived }) => derived)
+      .map(({ name, paths }) => {
+        const files = paths
+          .map((path) => byPath.get(path))
+          .filter((asset): asset is ProductAsset => !!asset)
+          .sort((a, b) => (b.dimensions?.width ?? 0) - (a.dimensions?.width ?? 0));
+
+        return { name, files, users: [...new Set(files.flatMap((asset) => asset.users))] };
+      });
+  });
+  protected otherAssets = computed(() => {
+    const grouped = new Set(this.sizeGroups().flatMap(({ files }) => files.map(({ path }) => path)));
+
+    return this.assets().filter((asset) => !asset.font && !grouped.has(asset.path));
+  });
 
   protected readonly SIZE_OF = sizeLabelOf;
   protected readonly BREAKABLE_NAME_OF = breakableNameOf;

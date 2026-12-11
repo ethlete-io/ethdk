@@ -94,7 +94,8 @@ const getAssets = (designRoot: string, product: string) => {
 
   return JSON.parse(body) as {
     counter?: string;
-    assets: { path: string }[];
+    assets: { path: string; dimensions?: { width: number; height: number } | null }[];
+    groups?: { name: string; derived: boolean; paths: string[] }[];
     samples?: {
       records: string | null;
       shapes: string[];
@@ -227,3 +228,56 @@ test('a request names a valid product and, for an upload, a valid path', () => {
   assert.equal(assetRequestOf('/?product=shop&path=..%2Fmerged.json', designRootFor), null);
   assert.equal(assetRequestOf('/?product=shop&path=', designRootFor), null);
 });
+
+const webpOf = (width: number, height: number) => {
+  const head = Buffer.alloc(30);
+  head.write('RIFF', 0, 'latin1');
+  head.write('WEBPVP8X', 8, 'latin1');
+  head.writeUIntLE(width - 1, 24, 3);
+  head.writeUIntLE(height - 1, 27, 3);
+
+  return head;
+};
+
+test('the assets reply groups images that are sizes of one image by file name, with their pixel sizes', () =>
+  withDesignRoot((designRoot) => {
+    const assets = join(designRoot, 'tomflix', 'assets');
+    const films = Array.from({ length: 26 }, (_, index) => `film-${String(index).padStart(2, '0')}-2021`);
+    mkdirSync(assets, { recursive: true });
+    for (const film of films) {
+      writeFileSync(join(assets, `${film}-hintergrund.webp`), webpOf(1000, 563));
+      writeFileSync(join(assets, `${film}-plakat.webp`), webpOf(400, 600));
+      writeFileSync(join(assets, `${film}-plakat-klein.webp`), webpOf(200, 300));
+    }
+    write(join(assets, 'logo@2x.png'), 'png');
+    write(join(assets, 'logo.png'), 'png');
+    write(join(assets, 'solo-klein.png'), 'png');
+
+    const { assets: listed, groups } = getAssets(designRoot, 'tomflix');
+    const posters = groups?.filter(({ name }) => name.endsWith('-plakat')) ?? [];
+    const backgrounds = groups?.filter(({ name }) => name.endsWith('-hintergrund')) ?? [];
+
+    assert.equal(listed.length, 81);
+    assert.equal(posters.length, 26);
+    assert.ok(posters.every(({ derived, paths }) => derived && paths.length === 2));
+    assert.deepEqual(posters[0], {
+      name: 'film-00-2021-plakat',
+      derived: true,
+      paths: ['film-00-2021-plakat-klein.webp', 'film-00-2021-plakat.webp'],
+    });
+    assert.equal(backgrounds.length, 26);
+    assert.ok(backgrounds.every(({ derived, paths }) => !derived && paths.length === 1));
+    assert.deepEqual(
+      groups
+        ?.filter(({ name }) => name === 'logo' || name === 'solo-klein')
+        .map(({ name, paths }) => ({ name, paths })),
+      [
+        { name: 'logo', paths: ['logo.png', 'logo@2x.png'] },
+        { name: 'solo-klein', paths: ['solo-klein.png'] },
+      ],
+    );
+    assert.deepEqual(listed.find(({ path }) => path === 'film-00-2021-plakat-klein.webp')?.dimensions, {
+      width: 200,
+      height: 300,
+    });
+  }));
