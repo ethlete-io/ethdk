@@ -37,6 +37,7 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
+import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
 import { sampleSetsOf } from './sample-sets.mts';
 import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
@@ -213,6 +214,14 @@ const emptyImageFindingsOf = (
     : [];
 };
 
+const duplicateTextFindingsOf = (entries: ReadonlyMap<string, string>): ReadyFinding[] =>
+  [...entries].flatMap(([key, sourceFile]) =>
+    duplicateTextMessagesOf(readFileSync(sourceFile, 'utf8')).map((message): ReadyFinding => ({
+      severity: 'hint',
+      message: `Richtung ${key}: ${message}`,
+    })),
+  );
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
@@ -373,6 +382,7 @@ export const markReady = (options: {
           ),
         )),
     ...emptyImageFindingsOf(options, entries, ownPart ?? '<layer>/<name>'),
+    ...duplicateTextFindingsOf(entries),
     ...[...entries].flatMap(([key, sourceFile]) =>
       contrastMessagesOf(sourceFile).map((message): ReadyFinding => ({
         severity: 'block',

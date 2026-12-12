@@ -1154,3 +1154,27 @@ test('passes empty image areas while the product has no sample data with images'
 
   assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
 });
+
+test('hints a title printed twice inside one card, and leaves title art next to a text title alone', (context) => {
+  const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeDirection('a', tomflixSpacingDirection);
+
+  const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
+
+  assert.equal(result.ok, true);
+  const hints = result.ok ? result.hints : [];
+  assert.equal(
+    hints.filter((hint) => /\{\{ t\.title \}\} is shown 2 times inside <article class="card">/u.test(hint)).length,
+    1,
+  );
+  assert.equal(hints.filter((hint) => hint.includes('s.title')).length, 0);
+
+  writeDirection(
+    'a',
+    tomflixSpacingDirection.replace('<span>{{ t.title }}</span>', '<img [src]="t.titleArt" alt="" />'),
+  );
+  const fixed = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
+  assert.equal((fixed.ok ? fixed.hints : []).filter((hint) => /is shown \d+ times/u.test(hint)).length, 0);
+});
