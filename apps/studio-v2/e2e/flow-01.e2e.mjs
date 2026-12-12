@@ -554,7 +554,9 @@ export default class ClippedComponent {}
     );
     await clippedNotice(cellE).waitFor();
     expect(
-      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element – p "Unten" (unten)',
+      await clippedNotice(cellE)
+        .innerText()
+        .then((text) => text.includes('p.late "Unten"') && text.endsWith('(unten)')),
       `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
@@ -608,7 +610,7 @@ export default class ClippedComponent {}
     if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
     const clippedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(
-      clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: p "Unten"'),
+      clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: div.card > p.late "Unten"'),
       `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
     );
     writeFileSync(
@@ -635,7 +637,9 @@ export default class ForcedComponent {}
     )
       await page.waitForTimeout(100);
     expect(
-      (await clippedNotice(cellE).innerText()) === 'Abgeschnitten: 1 Element – span "ab 20 Euro" (rechts)',
+      await clippedNotice(cellE)
+        .innerText()
+        .then((text) => text.includes('span.price "ab 20 Euro"') && text.endsWith('(rechts)') && !text.includes('Saitenwechsel')),
       `${product}: a cell names the element whose own content forces the width, not text only stretched by its container ${await clippedNotice(cellE).innerText()}`,
     );
     writeFileSync(
