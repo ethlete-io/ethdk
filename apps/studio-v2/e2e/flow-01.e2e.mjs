@@ -1044,34 +1044,61 @@ const checkHeaderWraps = async (page, { sketch }) => {
       Math.abs(measured - column) <= 2,
       `the sketch header measures ${column} px before it is checked (${Math.round(measured)} px at a ${width} px viewport)`,
     );
-    found.push(
-      await header.evaluate((element, width) => {
-        const edge = element.getBoundingClientRect().right;
-        const bars = [...element.querySelectorAll('h2, button, p, a')].filter(
-          (bar) => bar.getBoundingClientRect().width > 0,
-        );
-        const name = (bar) => (bar.textContent ?? '').trim().slice(0, 24);
-        const overlaps = [];
-        for (const [index, bar] of bars.entries())
-          for (const other of bars.slice(index + 1)) {
-            if (bar.contains(other) || other.contains(bar)) continue;
-            const a = bar.getBoundingClientRect();
-            const b = other.getBoundingClientRect();
-            if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
-              overlaps.push(`${name(bar)} x ${name(other)}`);
-          }
-        const outside = bars.filter((bar) => bar.getBoundingClientRect().right > edge + 0.5).map(name);
-        const spilling = bars.filter((bar) => bar.scrollWidth > bar.clientWidth + 1).map(name);
+    const toggleOverlap = await page.evaluate(() => {
+      const toggle = [...document.querySelectorAll('button')].find(
+        (button) => button.getAttribute('aria-label') === 'Seitenleiste einblenden',
+      );
+      const title = document.querySelector('[data-sketch-title]');
+      const text = document.createRange();
+      text.selectNodeContents(title);
+      const a = toggle.getBoundingClientRect();
+      const b = text.getBoundingClientRect();
+      const across = (low, high, otherLow, otherHigh) =>
+        Math.max(0, Math.min(high, otherHigh) - Math.max(low, otherLow));
 
-        return { width, header: Math.round(edge - element.getBoundingClientRect().left), overlaps, outside, spilling };
-      }, column),
+      return Math.round(across(a.left, a.right, b.left, b.right) * across(a.top, a.bottom, b.top, b.bottom));
+    });
+    found.push(
+      await header.evaluate(
+        (element, [width, toggleOverlap]) => {
+          const edge = element.getBoundingClientRect().right;
+          const bars = [...element.querySelectorAll('h2, button, p, a')].filter(
+            (bar) => bar.getBoundingClientRect().width > 0,
+          );
+          const name = (bar) => (bar.textContent ?? '').trim().slice(0, 24);
+          const overlaps = [];
+          for (const [index, bar] of bars.entries())
+            for (const other of bars.slice(index + 1)) {
+              if (bar.contains(other) || other.contains(bar)) continue;
+              const a = bar.getBoundingClientRect();
+              const b = other.getBoundingClientRect();
+              if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
+                overlaps.push(`${name(bar)} x ${name(other)}`);
+            }
+          const outside = bars.filter((bar) => bar.getBoundingClientRect().right > edge + 0.5).map(name);
+          const spilling = bars.filter((bar) => bar.scrollWidth > bar.clientWidth + 1).map(name);
+
+          return {
+            width,
+            header: Math.round(edge - element.getBoundingClientRect().left),
+            overlaps,
+            outside,
+            spilling,
+            toggleOverlap,
+          };
+        },
+        [column, toggleOverlap],
+      ),
     );
   }
   await page.setViewportSize(viewport);
   await page.getByRole('button', { name: 'Seitenleiste einblenden' }).click();
   expect(
-    found.every(({ overlaps, outside, spilling }) => !overlaps.length && !outside.length && !spilling.length),
-    `the sketch header wraps in a narrow column: no two bar elements intersect, none leaves the header ${JSON.stringify(found)}`,
+    found.every(
+      ({ overlaps, outside, spilling, toggleOverlap }) =>
+        !overlaps.length && !outside.length && !spilling.length && toggleOverlap === 0,
+    ),
+    `the sketch header wraps in a narrow column: no two bar elements intersect, none leaves the header, the sidebar toggle stays clear of the title (toggleOverlap in px) ${JSON.stringify(found)}`,
   );
 };
 

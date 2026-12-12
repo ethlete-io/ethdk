@@ -57,7 +57,7 @@ const HOVER_PRESS_RAISED =
           [class]="
             panelOpen()
               ? '[--st-shell-inset-left:calc(var(--st-side-width)+var(--space-3))]'
-              : '[--st-shell-inset-left:0px]'
+              : '[--st-shell-inset-left:calc(var(--control-sm)+var(--space-3))]'
           "
           class="absolute inset-0 isolate min-w-0 overflow-hidden bg-et-surface-background bg-[radial-gradient(circle,var(--et-surface-border)_1px,transparent_1.2px)] bg-size-[16px_16px] bg-position-[8px_8px]"
         >
