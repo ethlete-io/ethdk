@@ -1,8 +1,9 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { catchError, concatMap, EMPTY, finalize, from, last, tap } from 'rxjs';
+import { injectReloadAfterLoad } from './reload-after-load';
 
 export type GeneratedSize = { path: string; width: number; height: number; size: number; url: string };
 
@@ -57,7 +58,7 @@ const uploadPathOf = (file: File, folder: AssetFolder) =>
         multiple
         data-asset-add-input
       />
-      <span class="text-ui-xs text-et-surface-text-muted">
+      <span class="text-ui-xs text-et-surface-text-muted" data-asset-counter>
         {{ counter() }}
       </span>
     </div>
@@ -475,6 +476,14 @@ export class AssetBoardComponent {
 
   protected readonly SIZE_OF = sizeLabelOf;
   protected readonly BREAKABLE_NAME_OF = breakableNameOf;
+
+  constructor() {
+    const reload = injectReloadAfterLoad();
+    const events = new EventSource('/api/events');
+
+    events.onmessage = () => reload(this.list);
+    inject(DestroyRef).onDestroy(() => events.close());
+  }
 
   protected extensionOf(path: string) {
     return path.includes('.') ? path.slice(path.lastIndexOf('.')) : path;

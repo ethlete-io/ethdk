@@ -2215,6 +2215,26 @@ const checkAssetBoard = async (page) => {
       (await tile.locator('[data-asset-users]').textContent())?.includes('Nirgends verwendet'),
     "an added file lands in the product's assets folder and its tile names no user",
   );
+
+  const counter = page.locator('[data-asset-board] [data-asset-counter]');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>';
+  const outside = [
+    join(design, 'tomflix', 'assets', 'outside.svg'),
+    join(design, 'tomflix', 'sample-data', 'media', 'outside.svg'),
+  ];
+  const before = (await counter.textContent())?.trim();
+  mkdirSync(join(design, 'tomflix', 'sample-data', 'media'), { recursive: true });
+  for (const file of outside) writeFileSync(file, svg);
+  await waitFor(
+    async () => (await counter.textContent())?.trim() !== before,
+    `files written into assets/ and sample-data/ from outside change the counter without a reload (still ${before})`,
+  );
+  const grown = (await counter.textContent())?.trim();
+  for (const file of outside) rmSync(file);
+  await waitFor(
+    async () => (await counter.textContent())?.trim() === before,
+    `deleting those files from outside brings the counter back to ${before} (was ${grown})`,
+  );
 };
 
 const checkCaseCellsShareWidth = async (page) => {
