@@ -184,7 +184,8 @@ body {
     width: fit-content !important;
   }
 
-  [data-sk-measure-width] [data-direction-root] > * {
+  [data-sk-measure-width] [data-direction-root] > *,
+  [data-sk-measure-case] > * {
     container-type: normal !important;
   }
 }

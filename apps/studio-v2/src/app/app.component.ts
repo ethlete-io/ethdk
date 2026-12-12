@@ -465,7 +465,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     [drawings]="drawingSort()?.drawings()"
                     [widths]="containerWidthsOf(sketch)"
                     [productWidth]="widestProductWidthOf(sketch)"
-                    [caseFrame]="changeFrameWidthOf(sketch)"
+                    [hugCases]="hugsCases(sketch)"
                     (note)="writeNote(sketch, { direction: after.key, text: $event.text, point: $event.point })"
                     (settle)="comparedKey.set($event)"
                   />
@@ -507,7 +507,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   [drawings]="sketch.change ? drawingSort()?.drawings() : null"
                   [widths]="containerWidthsOf(sketch)"
                   [productWidth]="widestProductWidthOf(sketch)"
-                  [caseFrame]="changeFrameWidthOf(sketch)"
+                  [hugCases]="hugsCases(sketch)"
                 />
               </section>
             }
@@ -1695,8 +1695,8 @@ export class AppComponent implements DirectionSteps {
     return !sketch.change && !sketch.parent && /^(components|elements)\//u.test(sketch.target ?? '');
   }
 
-  protected changeFrameWidthOf(sketch: SketchSummary) {
-    return /^(components|elements)\//u.test(sketch.target ?? '') ? caseFrameWidthOf(sketch.productWidths) : null;
+  protected hugsCases(sketch: SketchSummary) {
+    return /^(components|elements)\//u.test(sketch.target ?? '');
   }
 
   protected ownFrameWidthOf(sketch: SketchSummary) {

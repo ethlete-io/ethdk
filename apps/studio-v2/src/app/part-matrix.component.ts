@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { caseFrameWidthOf } from './case-frame.mjs';
+import { caseFrameGroupOf } from './case-frame-group';
 import { interactionFoldOf, MATRIX_ROW_LIMIT } from './case-matrix.mjs';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { widthColumnsOf } from './round-columns.mjs';
@@ -91,13 +91,15 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
                       [fixedInteraction]="view.interaction"
-                      [frameWidth]="cell.column.width ?? caseFrameWidth()"
+                      [frameWidth]="cell.column.width ?? caseFrame.width()"
                       [frameHeight]="cell.column.height ?? null"
                       [fitToStage]="fold() !== null"
                       [headless]="fold() !== null"
                       [sketchKey]="cellKey()"
                       [notes]="view.notes"
                       (note)="save.emit({ ...$event, caseId: view.caseId, theme: view.theme })"
+                      (intrinsicWidth)="caseFrame.report(view.key, $event)"
+                      reportsWidth
                       noteLabel="Notiz zur Zelle"
                       notable
                     />
@@ -140,7 +142,6 @@ export class PartMatrixComponent {
   protected readonly THEME_KINDS = THEME_KINDS;
   protected pickedInteraction = signal<string | null>(null);
   protected expanded = signal(false);
-  protected caseFrameWidth = computed(() => caseFrameWidthOf(this.productWidths().map(({ width }) => width)));
   private widthColumns = computed(() => widthColumnsOf(this.matrix().widths ?? []));
   protected fold = computed(() => {
     const { cases, drawings } = this.matrix();
@@ -225,6 +226,15 @@ export class PartMatrixComponent {
   });
 
   protected shownRows = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MATRIX_ROW_LIMIT)));
+  private caseFrameKeys = computed(() =>
+    this.shownRows().flatMap(({ cells }) =>
+      cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
+    ),
+  );
+  protected caseFrame = caseFrameGroupOf({
+    keys: this.caseFrameKeys,
+    signature: () => JSON.stringify([this.caseFrameKeys(), this.interaction()]),
+  });
   protected hiddenRows = computed(() => this.rows().length - this.shownRows().length);
 
   protected changeTheme(key: keyof PartTheme, value: string) {

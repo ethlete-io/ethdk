@@ -21,13 +21,15 @@ import {
   partAxesOf,
   STATE_INPUT,
 } from './axis-rows.mjs';
-import { caseFrameWidthOf } from './case-frame.mjs';
+import { caseFrameGroupOf } from './case-frame-group';
 import { DirectionCellComponent } from './direction-cell.component';
 import { SwitchValues } from './direction-switches';
 import { loadDirection, productThemesOf } from './direction-themes';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
 import { scopeInteractionOf } from './scope-rows.mjs';
 import { DirectionSummary, SketchScope } from './sketch.types';
+
+const SINGLE_CELL = 'single';
 
 /** A direction in a grid whose rows and columns are any input of the part or the theme, picked in two selects. */
 @Component({
@@ -60,9 +62,11 @@ import { DirectionSummary, SketchScope } from './sketch.types';
         <et-direction-cell
           [direction]="cellDirection()"
           [sketchKey]="sketchKey()"
-          [frameWidth]="frame()?.width ?? caseFrameWidth()"
+          [frameWidth]="frame()?.width ?? caseFrame.width()"
           [attr.data-width]="frame()?.name ?? null"
+          (intrinsicWidth)="caseFrame.report(SINGLE_CELL, $event)"
           headless
+          reportsWidth
           fitToStage
         />
       } @else if (grid().problem; as problem) {
@@ -116,11 +120,13 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [sketchKey]="sketchKey()"
                 [fixedValues]="valuesOf(cell.fixedValues)"
                 [fixedTheme]="cell.fixedTheme"
-                [frameWidth]="cell.fixedWidth ?? caseFrameWidth()"
+                [frameWidth]="cell.fixedWidth ?? caseFrame.width()"
                 [attr.data-width]="cell.fixedWidthName"
                 [fixedInteraction]="interaction()"
                 [fitToStage]="cell.fitsStage"
+                (intrinsicWidth)="caseFrame.report(row.key + '|' + column.key, $event)"
                 class="[&_[data-direction-root]>:not(style)]:block [&_[data-direction-root]>:not(style)]:bg-[var(--et-surface-background-solid,var(--et-surface-background))] [&_[data-direction-root]>:not(style)]:p-space-3"
+                reportsWidth
                 headless
               />
             }
@@ -160,7 +166,7 @@ export class AxisGridComponent {
   public axes = model<AxisPick | null>(null);
 
   protected readonly STATE_INPUT = STATE_INPUT;
-  protected caseFrameWidth = computed(() => caseFrameWidthOf(this.widths().map(({ width }) => width)));
+  protected readonly SINGLE_CELL = SINGLE_CELL;
   protected cellDirection = computed(() => ({ ...this.direction(), description: null, cost: null }));
 
   private source = computed(
@@ -221,6 +227,17 @@ export class AxisGridComponent {
     return pick
       ? axisGridOf(this.choices(), pick, this.widths())
       : { rows: [], columns: [], cells: [], problem: 'Der Teil hat zu wenige Achsen für ein Raster.' };
+  });
+  private caseFrameKeys = computed(() => {
+    if (this.partView() && !this.pick()) return this.frame() ? [] : [SINGLE_CELL];
+
+    return this.grid()
+      .cells.filter(({ fixedWidth }) => fixedWidth === null)
+      .map(({ row, column }) => `${row.key}|${column.key}`);
+  });
+  protected caseFrame = caseFrameGroupOf({
+    keys: this.caseFrameKeys,
+    signature: () => JSON.stringify([this.source(), this.caseFrameKeys(), this.stateValue(), this.interaction()]),
   });
   private cells = computed(
     () => new Map(this.grid().cells.map((cell) => [`${cell.row.key}|${cell.column.key}`, cell] as const)),

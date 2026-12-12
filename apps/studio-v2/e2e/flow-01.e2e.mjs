@@ -2599,7 +2599,7 @@ export default class PosterKarteComponent {
         ['offen', 57],
         ['gesehen', 57],
         ['fortschritt', 134],
-        ['breit', 600],
+        ['breit', 220],
       ].map(([row, width]) => ({
         id: `${row}-rest`,
         row: 'Plakat',
@@ -2636,8 +2636,8 @@ export default class PosterKarteComponent {
     return all.length === 4 && all.every(({ card }) => card > 0);
   }).then(widths);
   expect(
-    shown.every(({ frame, card }) => frame === shown[0].frame && card === frame && frame >= 300),
-    `case view cells share one width and a card without a width fills it, not its image: ${JSON.stringify(shown)}`,
+    shown.every(({ frame, card }) => Math.abs(frame - 220) <= 2 && card === frame && frame < 390),
+    `case view cells all take the widest case's width (220), narrower than 390: ${JSON.stringify(shown)}`,
   );
 
   const axisPart = join(design, 'farn', 'components/poster-achsen');
@@ -2683,9 +2683,9 @@ export const switches = { src: ${JSON.stringify([svg(57), svg(134)])}, dicht: [f
     axisShown.length >= 3 &&
       axisShown.every(
         ({ frame, card, height, screen }) =>
-          frame === axisShown[0].frame && frame >= 300 && card >= frame - 2 * 12 && !height && !screen,
+          Math.abs(frame - (134 + 2 * 12)) <= 2 && card >= 134 - 2 && frame < 390 && !height && !screen,
       ),
-    `a merged part's switch grid frames every cell at one width, with no height and no screen end: ${JSON.stringify(axisShown)}`,
+    `a merged part's switch grid frames every cell at its widest case (134 plus the cell padding), with no height and no screen end: ${JSON.stringify(axisShown)}`,
   );
 };
 
@@ -2894,9 +2894,9 @@ import type { Film } from '@samples';
 
 @Component({
   selector: 'et-fixture-${name}',
-  template: '<h3 [class.hot]="film().title === \\'Many 0\\'">{{ film().title }}</h3>',
+  template: '<h3 [class.hot]="film().title === \\'Many 0\\'" [style.width.px]="film().title.length * 10">{{ film().title }}</h3>',
   styles: \`
-    h3 { margin: 0; width: 100%; }
+    h3 { margin: 0; }
     /* change */
   \`,
 })
@@ -2904,10 +2904,7 @@ export default class FilmCard {
   readonly film = input.required<Film>();
 }
 `;
-  const presets = (existsSync(join(design, 'config.json')) ? readJson(join(design, 'config.json')) : {}).products
-    ?.tomflix?.presets;
-  const widths = Object.values(presets ?? {}).map(({ width }) => width);
-  const frame = widths.length ? Math.min(...widths) : 390;
+  const widest = 70;
 
   const hot = await openFixtureChange(page, {
     part: parts[0],
@@ -2933,8 +2930,8 @@ export default class FilmCard {
     .locator('[data-change-slot] [data-sk-frame]')
     .evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().width)));
   expect(
-    frames.length >= 2 && frames.every((width) => width === frame),
-    `a change cell is framed at the case view frame ${frame}: ${frames.join()}`,
+    frames.length >= 2 && frames.every((width) => Math.abs(width - widest) <= 2),
+    `a change cell is framed at the widest case, ${widest}, not at 390: ${frames.join()}`,
   );
 
   const same = await openFixtureChange(page, {
@@ -2943,6 +2940,13 @@ export default class FilmCard {
     update: (copy) => copy.replace('/* change */', ''),
   });
   await same.locator('[data-change-unchanged] [data-switches]').waitFor();
+  const unchanged = await same
+    .locator('[data-change-unchanged] [data-sk-frame]')
+    .evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  expect(
+    Math.abs(unchanged - widest) <= 2,
+    `the unchanged cell is framed at the widest case, ${widest}, not at the product width: ${unchanged}`,
+  );
   const chips = await same.evaluate((view) => {
     const edge = view.getBoundingClientRect().right;
     const rows = [...view.querySelectorAll('[data-switches] [data-switch]')];

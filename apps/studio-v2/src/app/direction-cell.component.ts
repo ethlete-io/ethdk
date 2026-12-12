@@ -118,6 +118,10 @@ const sizeContainedWidthOf = (
   if (getComputedStyle(root).containerType === 'normal') return null;
 
   // On the frame, outside the observed theme scope: a write inside it wakes the cell's mutation effects.
+  return fitFrameWidthOf(frame, renderer);
+};
+
+const fitFrameWidthOf = (frame: HTMLElement, renderer: NonNullable<ReturnType<typeof injectRenderer>>) => {
   renderer.setAttribute(frame, 'data-sk-measure-width', '');
   const width = parseFloat(getComputedStyle(frame).width);
   renderer.removeAttribute(frame, 'data-sk-measure-width');
@@ -541,6 +545,8 @@ export class DirectionCellComponent {
   /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
   public sharedValues = input<SwitchValues | null>(null);
   public widthHint = input<string | null>(null);
+  /** Reports the width the frame takes on `intrinsicWidth` while it has no `frameWidth`; 0 when nothing renders. */
+  public reportsWidth = input(false, { transform: booleanAttribute });
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
@@ -548,6 +554,7 @@ export class DirectionCellComponent {
   /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
   public naturalWidth = output<number>();
   public contentWidth = output<number>();
+  public intrinsicWidth = output<number>();
   /** The height in px the cell shows its drawing at, scaled, on every change. */
   public shownHeight = output<number>();
   /** A cropped cell rendered its host but found no own part in it, e.g. behind an `@if` that is off. */
@@ -892,10 +899,22 @@ export class DirectionCellComponent {
       const root = this.renderedRoot();
       const frame = this.frame()?.nativeElement;
       this.scopeResizes();
-      const width =
-        root && frame && this.frameWidth() === null ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
+      const free = this.frameWidth() === null;
+      const width = root && frame && free ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
+      const reportsWidth = this.reportsWidth();
+      const intrinsic =
+        reportsWidth && free
+          ? root && frame
+            ? (width ?? fitFrameWidthOf(frame, this.renderer))
+            : this.failed() || !this.renderable()
+              ? 0
+              : null
+          : null;
 
-      untracked(() => this.containedWidth.set(width));
+      untracked(() => {
+        this.containedWidth.set(width);
+        if (intrinsic !== null) this.intrinsicWidth.emit(intrinsic);
+      });
     });
 
     effect((onCleanup) => {

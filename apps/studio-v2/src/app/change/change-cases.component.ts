@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   Component,
   computed,
   effect,
@@ -25,7 +26,7 @@ import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { switchLabelOf } from '../switch-failures.mjs';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } from './change-case-list.mjs';
-import { injectCompareCaseRenders } from './case-fingerprint';
+import { injectCaseWidths, injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
 import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
 
@@ -81,7 +82,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [fixedValues]="item.values"
                     [etPreviewCaseInteraction]="item.interaction"
                     [cropTarget]="item.interaction?.path ?? null"
-                    [frameWidth]="item.width ?? caseFrame()"
+                    [frameWidth]="item.width ?? huggedWidth()"
                     [rowShare]="2"
                     (naturalWidth)="keepBeforeWidth(item.key, $event)"
                     label="vorher"
@@ -94,7 +95,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [fixedValues]="item.values"
                     [etPreviewCaseInteraction]="item.interaction"
                     [cropTarget]="item.interaction?.path ?? null"
-                    [frameWidth]="item.width ?? caseFrame() ?? beforeWidths()[item.key] ?? null"
+                    [frameWidth]="item.width ?? huggedWidth() ?? beforeWidths()[item.key] ?? null"
                     [notes]="notes()"
                     [notable]="first"
                     [rowShare]="2"
@@ -133,7 +134,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
         [foundationPart]="foundationPart()"
         [sketchKey]="sketchKey() + ':nachher'"
         [notes]="notes()"
-        [frameWidth]="widths()[0] ?? productWidth()"
+        [frameWidth]="huggedWidth() ?? widths()[0] ?? productWidth()"
         (note)="note.emit($event)"
         fitToRow
         data-change-unchanged
@@ -150,6 +151,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
 export class ChangeCasesComponent {
   private parentInjector = inject(Injector);
   private compareRenders = injectCompareCaseRenders();
+  private measureWidths = injectCaseWidths();
 
   public before = input.required<DirectionSummary>();
   public after = input.required<DirectionSummary>();
@@ -161,8 +163,8 @@ export class ChangeCasesComponent {
   public widths = input<readonly number[]>([]);
   /** The widest product width; the replacement drawing falls back to it when `widths` is empty. */
   public productWidth = input<number | null>(null);
-  /** The frame a case without a container width is drawn in, as the part's case view frames it; null leaves it natural. */
-  public caseFrame = input<number | null>(null);
+  /** Frames every case without a container width at the widest of them, as the part's case view does. */
+  public hugCases = input(false, { transform: booleanAttribute });
   public settle = output<string | null>();
   public note = output<DirectionNote>();
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
@@ -175,6 +177,8 @@ export class ChangeCasesComponent {
   );
   protected mounted = signal<ReadonlySet<string>>(new Set());
   protected beforeWidths = signal<Readonly<Record<string, number>>>({});
+  private widestCase = signal<number | null>(null);
+  protected huggedWidth = computed(() => (this.hugCases() ? this.widestCase() : null));
 
   private widthList = computed(() => this.widths(), {
     equal: (a, b) => a.length === b.length && a.every((width, index) => width === b[index]),
@@ -275,6 +279,7 @@ export class ChangeCasesComponent {
           this.failure.set(null);
         } catch (error) {
           this.cases.set(null);
+          this.widestCase.set(null);
           this.failure.set(`Der Vergleich wirft: ${error instanceof Error ? error.message : String(error)}`);
         }
 
@@ -305,6 +310,20 @@ export class ChangeCasesComponent {
     const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart(), (values) =>
       switchLabelOf(values, sampleCaseLabelOf),
     );
+    const unframed = items.filter(({ width }) => width === null);
+    const widest = unframed.length
+      ? Math.max(
+          ...this.measureWidths(
+            unframed.flatMap(({ values }) => [
+              { probe, loaded: before, values, width: null, scale: this.before().scale },
+              { probe, loaded: after, values, width: null, scale: this.after().scale },
+            ]),
+          ),
+        )
+      : 0;
+
+    this.widestCase.set(widest > 0 ? widest : null);
+
     const compared = this.compareRenders(
       items.map(({ values, width }) => [
         { probe, loaded: before, values, width, scale: this.before().scale },

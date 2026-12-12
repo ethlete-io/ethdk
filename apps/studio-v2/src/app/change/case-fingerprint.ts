@@ -38,9 +38,18 @@ const injectCaseMount = () => {
     renderer.removeChild(probe, scope);
   };
 
-  const mount = ({ probe, loaded, values, width, scale }: CaseRender, compare = false): MountedCase => {
+  const mount = (
+    { probe, loaded, values, width, scale }: CaseRender,
+    mode: 'plain' | 'compare' | 'fit' = 'plain',
+  ): MountedCase => {
+    const compare = mode === 'compare';
+    const fit = mode === 'fit';
     const scope = renderer.createElement('div');
 
+    if (fit && width === null) {
+      renderer.setStyle(scope, { width: 'max-content' });
+      renderer.setAttribute(scope, 'data-sk-measure-case', '');
+    }
     if (width !== null) renderer.setStyle(scope, { width: `${width}px`, containerType: 'inline-size' });
     for (const [name, value] of Object.entries(scale ?? {})) renderer.setCssProperty(scope, name, value);
 
@@ -128,6 +137,23 @@ export const injectCaseFingerprints = () => {
   };
 };
 
+/** Returns a function that renders every case at the width its content takes, off screen, and reads that width in px. */
+export const injectCaseWidths = () => {
+  const { mount, unmount } = injectCaseMount();
+
+  return (renders: readonly CaseRender[]) => {
+    const mounted: MountedCase[] = [];
+
+    try {
+      for (const render of renders) mounted.push(mount(render, 'fit'));
+
+      return mounted.map(({ scope }) => Math.ceil(scope.getBoundingClientRect().width));
+    } finally {
+      mounted.forEach(unmount);
+    }
+  };
+};
+
 export const injectCompareCaseRenders = () => {
   const { mount, unmount } = injectCaseMount();
   const { renderer } = injectRenderer();
@@ -192,9 +218,9 @@ export const injectCompareCaseRenders = () => {
 
     try {
       const roots = pairs.map(([before, after]) => {
-        const left = mount(before, true);
+        const left = mount(before, 'compare');
         mounted.push(left);
-        const right = mount(after, true);
+        const right = mount(after, 'compare');
         mounted.push(right);
 
         return {
