@@ -11,6 +11,7 @@ import {
   contrastFindingMessageOf,
   contrastFindingsOf,
   ContrastSurfaceTheme,
+  PlacedColorPair,
 } from './theme-contrast';
 
 export const SURFACE_LEVELS_RULE = 'SURFACE-LEVELS';
@@ -95,12 +96,14 @@ export const surfaceNameProblemsOf = (productDir: string): Problem[] =>
 export const contrastProblemsOf = async (productDir: string): Promise<Problem[]> => {
   const placed = await placedColorPairsOf(productDir);
 
-  return themePartFilesOf(productDir).flatMap((file) =>
-    contrastFindingsOf(themesOf(file), { placed }).map((finding) => ({
-      rule: CONTRAST_RULE,
-      file,
-      at: finding.kind === 'surface-text' ? `${finding.kind}:${finding.role}` : `${finding.kind}:${finding.theme}`,
-      message: contrastFindingMessageOf(finding),
-    })),
-  );
+  return themePartFilesOf(productDir).flatMap((file) => contrastProblemsOfFile(file, placed));
 };
+
+/** One `CONTRAST` per finding the board shows for the themes a part file exports; `placed` adds the colour themes a user places. */
+export const contrastProblemsOfFile = (file: string, placed: readonly PlacedColorPair[] = []): Problem[] =>
+  contrastFindingsOf(themesOf(file), { placed }).map((finding) => ({
+    rule: CONTRAST_RULE,
+    file,
+    at: finding.kind === 'surface-text' ? `${finding.kind}:${finding.role}` : `${finding.kind}:${finding.theme}`,
+    message: contrastFindingMessageOf(finding),
+  }));

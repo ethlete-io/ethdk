@@ -37,7 +37,7 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
-import { surfaceLevelMessagesOf } from './surface-level-check.mts';
+import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -354,6 +354,12 @@ export const markReady = (options: {
             (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
           ),
         )),
+    ...[...entries].flatMap(([key, sourceFile]) =>
+      contrastMessagesOf(sourceFile).map((message): ReadyFinding => ({
+        severity: 'block',
+        message: `Richtung ${key}: ${message}`,
+      })),
+    ),
   ];
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 

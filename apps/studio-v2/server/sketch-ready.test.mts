@@ -1035,3 +1035,30 @@ test('hints a logo direction that exports no named piece, so the hint reaches th
     ],
   );
 });
+
+const colorsDirectionA = readFileSync(
+  join(import.meta.dirname, 'fixtures', 'tomflix-colors-direction-a.fixture.mts'),
+  'utf8',
+);
+
+test('refuses a colours direction whose default accent misses AA on a surface and names the board remedy', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('a', colorsDirectionA.replaceAll(/,\s*colorThemeVariants:\s*\{[^}]*\}/gu, ''));
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  assert.match(reason, /^Richtung a: default colour theme brand: tone text under 4\.5:1/u);
+  assert.match(reason, /dark-elevated-2 rest 3\.9:1/u);
+  assert.match(reason, /light rest 2\.5:1/u);
+  assert.match(reason, /fix: colorThemeVariants \{ brand: 'brand-on-light' \} on light/u);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+});
+
+test('passes a colours direction whose surfaces swap in a readable accent', (context) => {
+  const { options, writeDirection } = sketchFixture(context);
+  writeDirection('a', colorsDirectionA);
+
+  assert.equal(markReady(options).ok, true);
+});

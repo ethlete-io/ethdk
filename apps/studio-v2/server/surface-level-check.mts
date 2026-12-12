@@ -5,7 +5,7 @@ import type * as Threshold from '../../../libs/studio/src/lib/design/system/surf
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 
 const jiti = createJiti(import.meta.url);
-const { surfaceLevelProblemsOfFile } = jiti(
+const { contrastProblemsOfFile, surfaceLevelProblemsOfFile } = jiti(
   '../../../libs/studio/src/lib/design/system/v2-theme-levels.ts',
 ) as typeof Levels;
 const { surfaceLevelMinDeltaEOf } = jiti(
@@ -24,5 +24,16 @@ export const surfaceLevelMessagesOf = (designRoot: string, product: string, file
     return surfaceLevelProblemsOfFile(file, minDeltaE).map(({ message }) => message);
   } catch (error) {
     return [`${file}: the surface themes cannot be read: ${error instanceof Error ? error.message : String(error)}`];
+  }
+};
+
+/** One message per contrast finding the board shows for the themes a drawing exports, each with the board's remedy. */
+export const contrastMessagesOf = (file: string): string[] => {
+  if (!THEMES_EXPORT.test(readFileSync(file, 'utf8'))) return [];
+
+  try {
+    return contrastProblemsOfFile(file).map(({ message }) => message);
+  } catch (error) {
+    return [`${file}: the colour themes cannot be read: ${error instanceof Error ? error.message : String(error)}`];
   }
 };
