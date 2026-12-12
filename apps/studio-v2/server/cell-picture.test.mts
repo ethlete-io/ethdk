@@ -388,3 +388,55 @@ test('a project without a running Studio says so instead of skipping the picture
   assert.deepEqual(pictures, []);
   assert.match(missing ?? '', /Studio v2 does not run/u);
 });
+
+const FAILED_SUB_SKETCH = `<!doctype html><body style="margin:0;display:flex">
+<nav style="position:relative;z-index:1;width:340px;height:1000px;flex:none;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:12px">
+    <div data-cell-screen>
+      <div data-sk-frame style="width:320px;min-height:200px">
+        <p data-direction-failed role="status">Noch kein guter Stand, den Fehler bekommt der Designer.</p>
+        <div data-direction-root><div style="height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Weiterschauen</div></div>
+      </div>
+    </div>
+  </et-direction-cell>
+</section>`;
+
+test('a sub-sketch cell that fails to render is named instead of pictured silently', async (t) => {
+  const designRoot = await servedCells(t, FAILED_SUB_SKETCH);
+
+  const { problems, missing } = await cellPicturesOf(designRoot, 'tomflix', 'pages-continue-watching', ['a']);
+
+  assert.equal(missing, null);
+  assert.deepEqual(problems, [
+    {
+      direction: 'a',
+      problem:
+        'Studio kann die Zelle a nicht rendern, sie zeigt „Noch kein guter Stand, den Fehler bekommt der Designer.“',
+    },
+  ]);
+});
+
+const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">
+<section data-round>${ALONE_CHECK_CELL(320, 300)}</section>
+<nav style="position:fixed;top:0;left:0;z-index:2147483647;width:344px;height:1000px;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>`;
+
+test('a hidden check cell is lifted clear of a sidebar that outranks any z-index', async (t) => {
+  const designRoot = await servedCells(t, TOP_SIDEBAR_ROUND);
+  const widths = [{ name: 'w320', width: 320, height: 844 }];
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['a'],
+    designRoot,
+    widths,
+    5000,
+  );
+
+  assert.equal(missing, null);
+  const pixels = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  assert.equal(holdsColour(pixels, SIDEBAR_RED), false, 'the picture should not show the sidebar');
+  assert.equal(holdsColour(pixels, DRAWING_BLUE), true, 'the picture should show the drawing');
+});

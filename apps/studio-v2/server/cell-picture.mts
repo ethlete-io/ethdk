@@ -70,7 +70,7 @@ type CellPictures = {
  * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too. A foundation has no
  * container width, so its cell is never a user preview of the round. The hidden 320 px check cell sits behind
  * Studio's sidebar, so it is pictured only when the round shows no cell of that width, as for a standalone component,
- * and then lifted above the sidebar first.
+ * and any check cell is lifted above the sidebar first.
  */
 const directionCellOf = async (
   page: Page,
@@ -104,16 +104,19 @@ const directionCellOf = async (
     .waitFor({ timeout: wait })
     .catch(() => undefined);
   if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return revealed(place.first());
-  return round.last();
+  return revealed(round.last());
 };
 
+const SIDEBAR_CLEARANCE = 480;
+
 const revealed = async (cell: Locator) => {
-  await cell.evaluate((element) => {
+  await cell.evaluate((element, clearance) => {
     if (!element.hasAttribute('data-width-check')) return;
-    const { style } = element as unknown as { style: { opacity: string; zIndex: string } };
+    const { style } = element as unknown as { style: { opacity: string; zIndex: string; left: string } };
     style.opacity = '1';
     style.zIndex = '2147483647';
-  });
+    style.left = `${clearance}px`;
+  }, SIDEBAR_CLEARANCE);
   return cell;
 };
 
@@ -346,6 +349,7 @@ export const cellPicturesOf = async (
         wait,
       );
       const frame = cell.locator('[data-sk-frame]');
+      const failure = cell.locator('[data-direction-failed]:not([data-direction-progress])');
       const drawn = frame.locator('[data-direction-root] > :not(style), [role="alert"], p:not([data-cell-loading])');
       const example = cell.locator(FOUNDATION_EXAMPLE);
       const rendered = (
@@ -408,6 +412,10 @@ export const cellPicturesOf = async (
       utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
       const seen = drawnProblems.get(direction) ?? new Set();
+      if (await failure.count()) {
+        const note = ((await failure.first().textContent()) ?? '').replace(/\s+/gu, ' ').trim();
+        seen.add(`Studio kann die Zelle ${cellName} nicht rendern, sie zeigt „${note}“`);
+      }
       for (const problem of await drawnProblemsOf(frame)) seen.add(problem);
       drawnProblems.set(direction, seen);
     }
