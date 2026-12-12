@@ -29,6 +29,7 @@ const readyPairsCase = 'the ready view shows every user before and after the cha
 const alonePieceCase = 'allein renders the imported piece with the switches';
 const mergeCase = 'one merge refreshes every open user view';
 const reloadCase = 'a design reload keeps every cell of an open part view';
+const foundationUserCase = "a foundation change draws a component user with the part's own case values";
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
@@ -42,6 +43,7 @@ if (
     readyPairsCase,
     mergeCase,
     reloadCase,
+    foundationUserCase,
   ].includes(values.case)
 )
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
@@ -652,7 +654,81 @@ const playReloadKeepsCells = (kept) => async (page, base) => {
   }
 };
 
+const spacingSource = (value) => `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-test-spacing', template: '<p>Abstand</p>', styles: \`:host { --et-spacing: ${value}; }\` })
+export default class SpacingBoard {}
+`;
+
+const seedFoundationUser = () => {
+  const merged = join(designRoot, product, 'merged.json');
+  const tile = join(designRoot, product, 'components/poster-tile');
+  const spacing = join(designRoot, product, 'foundations/spacing');
+  const change = sketchDirOf(designRoot, product, 'foundations-spacing');
+
+  mkdirSync(tile, { recursive: true });
+  mkdirSync(spacing, { recursive: true });
+  mkdirSync(join(change, 'a'), { recursive: true });
+  writeFileSync(
+    merged,
+    JSON.stringify({
+      ...readJson(merged),
+      'foundations/spacing': { variant: 'a' },
+      'components/poster-tile': { variant: 'a' },
+    }),
+  );
+  writeFileSync(join(spacing, 'direction.component.ts'), spacingSource('0.4rem'));
+  writeFileSync(
+    join(tile, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+
+@Component({
+  selector: 'et-test-poster-tile',
+  template: '<p class="tile" data-tile>{{ title().name }}</p>',
+  styles: \`.tile { margin: 0; padding: calc(var(--et-spacing) * 10); }\`,
+})
+export default class PosterTile {
+  title = input.required<{ name: string }>();
+}
+
+export const switches = { title: [{ name: 'Die Nacht der Sterne' }, { name: 'Zweiter Titel' }] };
+`,
+  );
+  writeFileSync(join(change, 'a', 'direction.component.ts'), spacingSource('0.5rem'));
+  writeFileSync(
+    join(change, 'sketch.json'),
+    JSON.stringify({
+      target: 'foundations/spacing',
+      status: 'ready',
+      createdAt: '2026-12-12T10:00:00.000Z',
+      change: { part: 'foundations/spacing', notes: [] },
+      variantInfo: { a: { round: 'r1' } },
+      rounds: [{ key: 'r1' }],
+      direction: { variant: 'a', decidedAt: '2026-12-12T10:00:00.000Z' },
+    }),
+  );
+};
+
+const playFoundationUser = async (page, base) => {
+  await page.goto(base);
+  await page.locator(`nav button[data-product="${product}"][aria-label^="foundations/spacing"]`).first().click();
+  const pair = page.locator('[data-user-pair="components/poster-tile"]');
+  await expect(pair, 'the spacing change lists the component that reads --et-spacing').toHaveCount(1);
+  const tiles = pair.locator('et-direction-cell [data-direction-root] [data-tile]');
+  await expect(tiles, 'before and after draw the user').toHaveCount(2);
+  await expect(pair.locator('[data-direction-failed]'), 'no user cell shows an error').toHaveCount(0);
+  await expect(tiles.first()).toHaveText('Die Nacht der Sterne');
+  const paddings = await tiles.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).paddingTop),
+  );
+  assert.notEqual(paddings[0], paddings[1], `before and after differ by the changed spacing: ${paddings}`);
+  if (process.env['STUDIO_V2_FLOW04_SHOT']) await pair.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
+};
+
 const runs = [
+  ...(!values.case || values.case === foundationUserCase
+    ? [{ name: foundationUserCase, play: playFoundationUser, prepare: seedFoundationUser }]
+    : []),
   ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
   ...(!values.case || values.case === sharedChangeCase
     ? [

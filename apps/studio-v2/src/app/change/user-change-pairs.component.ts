@@ -1,9 +1,10 @@
-import { Component, computed, input, signal, ViewEncapsulation } from '@angular/core';
+import { Component, computed, input, resource, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { DirectionSwitches, SwitchValues } from '../direction-switches';
 import { DirectionSummary } from '../sketch.types';
 import { shownUserPairsOf } from './user-change-fold.mjs';
+import { loadUserStartValues } from './user-start-values';
 
 export type UserChangePair = {
   part: string;
@@ -109,34 +110,38 @@ const NO_PICKS: SwitchValues = {};
         } @else {
           <div [attr.data-user-pair]="pair.part" class="flex max-w-[100cqw] flex-col items-start gap-space-2">
             <h3 class="m-0 text-ui-sm text-et-surface-text">{{ pair.part }}</h3>
-            <div class="flex max-w-full flex-wrap items-start gap-space-4">
-              <div class="flex items-start gap-space-2" data-pair-before>
-                @if (pair.before; as before) {
+            @if (starts.hasValue()) {
+              <div class="flex max-w-full flex-wrap items-start gap-space-4">
+                <div class="flex items-start gap-space-2" data-pair-before>
+                  @if (pair.before; as before) {
+                    @for (width of widthsOf(pair); track $index) {
+                      <et-direction-cell
+                        [direction]="before"
+                        [sketchKey]="product() + ':' + pair.part"
+                        [frameWidth]="width"
+                        [label]="labelOf('vorher', width)"
+                        [crop]="!!pair.crop"
+                        [fixedValues]="startOf(pair)"
+                        [attr.data-pair-width]="width"
+                      />
+                    }
+                  }
+                </div>
+                <div class="flex items-start gap-space-2" data-pair-after>
                   @for (width of widthsOf(pair); track $index) {
                     <et-direction-cell
-                      [direction]="before"
-                      [sketchKey]="product() + ':' + pair.part"
+                      [direction]="pair.after"
+                      [sketchKey]="sketchKey()"
                       [frameWidth]="width"
-                      [label]="labelOf('vorher', width)"
+                      [label]="labelOf(pair.after.host ? 'nachher' : 'nachher · Teil', width)"
                       [crop]="!!pair.crop"
+                      [fixedValues]="startOf(pair)"
                       [attr.data-pair-width]="width"
                     />
                   }
-                }
+                </div>
               </div>
-              <div class="flex items-start gap-space-2" data-pair-after>
-                @for (width of widthsOf(pair); track $index) {
-                  <et-direction-cell
-                    [direction]="pair.after"
-                    [sketchKey]="sketchKey()"
-                    [frameWidth]="width"
-                    [label]="labelOf(pair.after.host ? 'nachher' : 'nachher · Teil', width)"
-                    [crop]="!!pair.crop"
-                    [attr.data-pair-width]="width"
-                  />
-                }
-              </div>
-            </div>
+            }
           </div>
         }
       }
@@ -155,7 +160,26 @@ export class UserChangePairsComponent {
   private shown = signal<Record<string, { before?: ShownSwitches; after?: ShownSwitches }>>({});
   private picks = signal<Record<string, SwitchValues>>({});
 
+  private userEntries = computed(
+    () => [
+      ...new Set(this.pairs().flatMap(({ ownPart, after }) => (!ownPart && after.host ? [after.host.entry] : []))),
+    ],
+    { equal: (a, b) => a.length === b.length && a.every((entry, index) => entry === b[index]) },
+  );
+
+  protected starts = resource({
+    params: () => this.userEntries(),
+    loader: ({ params }) =>
+      Promise.all(params.map(loadUserStartValues)).then((values) =>
+        Object.fromEntries(params.map((entry, index) => [entry, values[index] ?? {}])),
+      ),
+  });
+
   protected shownPairs = computed(() => shownUserPairsOf(this.pairs(), this.unchanged()));
+
+  protected startOf(pair: UserChangePair) {
+    return this.starts.value()?.[pair.after.host?.entry ?? ''] ?? null;
+  }
 
   protected widthsOf(pair: UserChangePair) {
     return pair.widths?.length ? pair.widths : [null];
