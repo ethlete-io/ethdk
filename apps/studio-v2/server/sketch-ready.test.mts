@@ -147,6 +147,22 @@ test('remembers printed hint texts across successful ready passes', (context) =>
   assert.deepEqual(readJson<{ readyHints: string[] }>(file).readyHints, [hint]);
 });
 
+test('keeps the hints of a ready pass at their direction and drops them once a pass has none', (context) => {
+  const { options, file, writeDirection } = sketchFixture(context);
+  writeDirection('a', '@Component({ template: `<p>{{ title }} {{ title }}</p>` })');
+
+  assert.equal(markReady(options).ok, true);
+  const [hint] = readJson<{ variantInfo: { a: { readyHints: string[] } } }>(file).variantInfo.a.readyHints;
+  assert.match(hint ?? '', /^\{\{ title \}\} is shown 2 times inside <p>/u);
+
+  writeDirection('a', '@Component({ template: `<p>{{ title }}</p>` })');
+  assert.equal(markReady(options).ok, true);
+  assert.equal(
+    readJson<{ variantInfo?: { a?: { readyHints?: string[] } } }>(file).variantInfo?.a?.readyHints,
+    undefined,
+  );
+});
+
 test('refuses a red direction', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); }` })');

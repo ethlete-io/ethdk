@@ -65,7 +65,7 @@ import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSteps } from './progress/direction-steps';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
-import { layoutHintOf } from './layout-hint.mjs';
+import { layoutHintOf, withCounts } from './layout-hint.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
@@ -401,7 +401,8 @@ const FOUNDATION_EXAMPLE_VARS = [
       blank() ||
       failedOverGood() ||
       stepOutside() ||
-      widthHint()
+      widthHint() ||
+      readyHints().length
     ) {
       <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
         @if (direction().description; as description) {
@@ -453,6 +454,9 @@ const FOUNDATION_EXAMPLE_VARS = [
           >
             {{ group.hint }}
           </p>
+        }
+        @for (hint of readyHints(); track hint) {
+          <p class="m-0 w-fit" data-direction-ready-hint>{{ hint }}</p>
         }
       </div>
     }
@@ -624,6 +628,7 @@ export class DirectionCellComponent {
   protected outlinedFacts = computed(() =>
     this.shownLayout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
   );
+  protected readyHints = computed(() => (this.fitToRow() ? [] : withCounts(this.direction().readyHints ?? [])));
   protected layoutGroups = computed(() =>
     LAYOUT_TITLES.map(([kind, title]) => ({ kind, facts: this.layoutOf(kind), title }))
       .filter(({ facts }) => facts.length > 0)

@@ -48,7 +48,16 @@ export type SketchJson = {
   rounds?: { key: string; title?: string; note?: string; widths?: Record<string, string> }[];
   variantInfo?: Record<
     string,
-    { round?: string; note?: string; from?: string; copyHash?: string; description?: string; cost?: string }
+    {
+      round?: string;
+      note?: string;
+      from?: string;
+      copyHash?: string;
+      description?: string;
+      cost?: string;
+      /** The hints the last ready pass printed for this direction. */
+      readyHints?: string[];
+    }
   >;
   direction?: { variant: string; decidedAt: string };
   /** The direction picked in each round a later round followed; the last round's pick is `direction`. */

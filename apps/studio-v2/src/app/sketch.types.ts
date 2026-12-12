@@ -9,6 +9,8 @@ export type DirectionSummary = {
   note: string | null;
   description: string | null;
   cost: string | null;
+  /** What the last ready pass printed for this direction. */
+  readyHints?: string[];
   entry: string | null;
   host?: { entry: string; query: string; parent?: boolean } | null;
   users?: { part: string; host: { entry: string; query: string } }[];

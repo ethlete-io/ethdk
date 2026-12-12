@@ -79,6 +79,8 @@ const LAYOUT_HINTS = {
   spill: 'Text läuft über die eigene Box',
 } as const;
 
+export const LAYOUT_HINT_TITLES = Object.values(LAYOUT_HINTS);
+
 const CLIPPED_LABEL_LIMIT = 3;
 
 const FONT_TOKENS = ['--et-font-family', '--et-font-family-heading'];

@@ -23,6 +23,7 @@ import {
 import { baseOf } from './sdk-base.mts';
 import { installedSdkVarsOf, shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
+import { hintsByDirectionOf } from './ready-direction-hints.mts';
 import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
 import { sdkHostsOf } from './sdk-hosts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
@@ -451,7 +452,20 @@ export const markReady = (options: {
   const previous = new Set(current.readyHints);
   const knownHints = hints.filter((hint) => previous.has(hint));
   const readyHints = [...new Set([...previous, ...hints])];
-  const updated = readyHints.length ? { ...marked, readyHints } : marked;
+  const byDirection = hintsByDirectionOf(findings);
+  const variantInfo = { ...marked.variantInfo };
+
+  for (const key of entries.keys()) {
+    const own = byDirection.get(key);
+
+    if (own || variantInfo[key]?.readyHints) variantInfo[key] = { ...variantInfo[key], readyHints: own };
+  }
+
+  const updated = {
+    ...marked,
+    ...(Object.keys(variantInfo).length ? { variantInfo } : {}),
+    ...(readyHints.length ? { readyHints } : {}),
+  };
   options.write(file, JSON.stringify(updated, null, 2) + '\n');
 
   return { ok: true, hints, ...(knownHints.length ? { knownHints } : {}) };

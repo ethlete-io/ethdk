@@ -123,6 +123,7 @@ export type DirectionSummary = {
   note: string | null;
   description: string | null;
   cost: string | null;
+  readyHints?: string[];
   entry: string | null;
   host?: { entry: string; query: string };
   users?: { part: string; host: { entry: string; query: string } }[];
@@ -500,6 +501,7 @@ const sketchesOf = (
           note: json.variantInfo?.[key]?.note ?? null,
           description: json.variantInfo?.[key]?.description ?? null,
           cost: json.variantInfo?.[key]?.cost ?? null,
+          readyHints: json.variantInfo?.[key]?.readyHints ?? [],
           entry: existsSync(entry) ? entry : null,
           ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key), parent: true } } : {}),
           ...(users.length
