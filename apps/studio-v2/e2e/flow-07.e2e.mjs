@@ -487,7 +487,7 @@ export default class WatchActionFixture {}
   if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
 };
 
-const playChangedParts = async (page, base) => {
+const seedChangedParts = async () => {
   const local = join(designRootOf(project), product);
   const caps = '.caps { font-size: 1.2rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; }';
   const host = ':host { display: block; container-type: inline-size; }';
@@ -529,6 +529,11 @@ export default class LabelBoard {}
   }
   write(sketchDir, 'sketch.json', { ...json, status: 'ready' });
 
+  return local;
+};
+
+const playChangedParts = async (page, base) => {
+  const local = await seedChangedParts();
   await page.goto(`${base}?surface=${surface}#${product}/uses-label`);
   await expect(page.locator('[data-sketch-title]')).toHaveText('Label statt Kopien');
   await expect(page.getByText('changes/uses-label')).toHaveCount(0);
@@ -615,7 +620,7 @@ export default class LabelBoard {}
 
 const playProductBanner = async (page, base) => {
   const banner = page.locator('[data-product-sdk-problem]');
-  for (const width of [1280, 800]) {
+  for (const width of [1400, 800]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(base);
     await banner.waitFor();
@@ -652,6 +657,45 @@ const playProductBanner = async (page, base) => {
     );
     if (process.env['STUDIO_V2_FLOW07_SHOT'])
       await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'].replace('.png', `-${width}.png`) });
+    await page.goto(`${base}?surface=${surface}#${product}/uses-label`);
+    await banner.waitFor();
+    await page.locator('[data-sketch-title]').waitFor();
+    if (process.env['STUDIO_V2_FLOW07_SHOT'])
+      await page.screenshot({
+        path: process.env['STUDIO_V2_FLOW07_SHOT'].replace('.png', `-sketch-${width}.png`),
+      });
+    const sketchFit = await banner.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = [...range.getClientRects()];
+      const last = lines.at(-1);
+      const clippers = [];
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const parentRect = parent.getBoundingClientRect();
+        if (getComputedStyle(parent).overflowY !== 'visible' && last.bottom > parentRect.bottom + 0.5)
+          clippers.push(parent.tagName);
+      }
+      const x = last.left + last.width / 2;
+      const y = last.top + last.height / 2;
+      const top = document.elementFromPoint(x, y);
+      return {
+        lastBottom: last.bottom,
+        lines: lines.length,
+        clippers,
+        coveredBy: top && !element.contains(top) && top !== element ? top.tagName : null,
+        headerTop: document.querySelector('[data-sketch-title]').closest('header').getBoundingClientRect().top,
+      };
+    });
+    assert.deepEqual(sketchFit.clippers, [], `no ancestor clips the banner in the sketch view at ${width}px`);
+    assert.equal(
+      sketchFit.coveredBy,
+      null,
+      `the sketch header covers no banner line at ${width}px: ${JSON.stringify(sketchFit)}`,
+    );
+    assert.ok(
+      sketchFit.lastBottom <= sketchFit.headerTop + 0.5,
+      `banner ends above the sketch header at ${width}px: ${JSON.stringify(sketchFit)}`,
+    );
   }
 };
 
@@ -659,7 +703,10 @@ let server;
 let browser;
 try {
   seed();
-  if (runs(bannerCase)) rmSync(join(project, 'package.json'));
+  if (runs(bannerCase)) {
+    await seedChangedParts();
+    rmSync(join(project, 'package.json'));
+  }
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
