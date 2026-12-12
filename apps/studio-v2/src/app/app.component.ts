@@ -213,7 +213,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
       >
         <div #content class="w-max min-w-full">
           @if (PRODUCT_SDK_PROBLEM; as problem) {
-            <p class="m-0 mb-space-4 max-w-prose text-ui-sm text-et-surface-text" role="alert" data-product-sdk-problem>
+            <p
+              class="m-0 mb-space-4 max-w-prose text-ui-sm wrap-anywhere text-et-surface-text"
+              role="alert"
+              data-product-sdk-problem
+            >
               {{ problem }}
             </p>
           }

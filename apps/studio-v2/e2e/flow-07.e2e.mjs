@@ -15,20 +15,24 @@ const axisCase = 'axis pick swaps rows and columns';
 const usersCase = 'scoped rebuild shows its changed users before and after';
 const packageUserCase = 'package-import user shows the rebuild inside its host';
 const partsCase = 'element copy change shows each part before and after and merges all';
+const bannerCase = 'missing package.json banner grows with a long product path';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase].includes(values.case))
+if (
+  values.case &&
+  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase].includes(values.case)
+)
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 // Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
 if (!values.case) {
-  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase])
+  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase])
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
   process.exit(0);
 }
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v2-flow07-'));
-const project = join(root, 'consumer');
+const project = join(root, values.case === bannerCase ? 'consumer-'.padEnd(130, 'x') : 'consumer');
 const sdk = mkdtempSync(fileURLToPath(new URL('../../../.studio-v2-flow07-sdk-', import.meta.url)));
 const product = 'tomflix';
 const surface = 'dark-elevated';
@@ -609,10 +613,53 @@ export default class LabelBoard {}
     );
 };
 
+const playProductBanner = async (page, base) => {
+  const banner = page.locator('[data-product-sdk-problem]');
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(base);
+    await banner.waitFor();
+    const fit = await banner.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const last = [...range.getClientRects()].at(-1);
+      let clipped = false;
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const parentRect = parent.getBoundingClientRect();
+        if (getComputedStyle(parent).overflowY !== 'visible' && last.bottom > parentRect.bottom + 0.5) clipped = true;
+      }
+      return {
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        lastBottom: last.bottom,
+        bannerBottom: rect.bottom,
+        clipped,
+        text: element.textContent.trim(),
+      };
+    });
+    assert.ok(fit.text.endsWith('liegen.'), `the banner shows its last word at ${width}px`);
+    assert.ok(
+      fit.scrollHeight <= fit.clientHeight,
+      `banner text fits its height at ${width}px: ${JSON.stringify(fit)}`,
+    );
+    assert.ok(fit.scrollWidth <= fit.clientWidth, `banner path wraps at ${width}px: ${JSON.stringify(fit)}`);
+    assert.ok(
+      fit.lastBottom <= fit.bannerBottom + 0.5 && !fit.clipped,
+      `last line is visible at ${width}px: ${JSON.stringify(fit)}`,
+    );
+    if (process.env['STUDIO_V2_FLOW07_SHOT'])
+      await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'].replace('.png', `-${width}.png`) });
+  }
+};
+
 let server;
 let browser;
 try {
   seed();
+  if (runs(bannerCase)) rmSync(join(project, 'package.json'));
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
@@ -674,6 +721,10 @@ document.head.append(style);
   if (runs(partsCase)) {
     await playChangedParts(page, base);
     console.log(`PASS ${partsCase}`);
+  }
+  if (runs(bannerCase)) {
+    await playProductBanner(page, base);
+    console.log(`PASS ${bannerCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {
