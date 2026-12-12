@@ -2666,10 +2666,10 @@ export const switches = { interaction: ['none', 'hover'] } as const;
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-case')));
   expect(
     labels.length >= 3 &&
-      labels.some((label) => label.includes('film=1917')) &&
+      labels.some((label) => label.includes('film=title0')) &&
       labels.every((label) => !label.includes('[object Object]')) &&
       new Set(labels).size === labels.length,
-    `a record switch case reads by its title and stays unique: ${labels.join(' | ')}`,
+    `a record switch case reads by its record name and stays unique: ${labels.join(' | ')}`,
   );
   const raised = angularConsole(consoleLines.slice(consoleFrom));
   expect(
