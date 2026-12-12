@@ -628,3 +628,86 @@ test('a state that draws nothing different is a plain case, one whose force neve
     ['start', 'interaction=hover', 'interaction=active interaction=active'],
   );
 });
+
+const TITLES = ['Alien', 'Barbie', 'Ballerina', 'Up', 'Heat', 'Jaws', 'Rocky', 'Fargo', 'Brazil', 'Memento'];
+
+const SELECT_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  <et-direction-cell data-direction="g" style="display:block">
+    <div data-switches>
+      <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Alien</div><button type="button" aria-label="Clear">x</button><div style="display:none"><div role="option" aria-selected="true">Alien</div><div role="option" aria-selected="false">Barbie</div></div></et-select></div>
+    </div>
+    <div data-sk-frame style="width:fit-content"><div data-direction-root><div class="card" style="width:200px;height:80px">Alien</div></div></div>
+  </et-direction-cell>
+</section>
+<script>
+  const titles = ${JSON.stringify(TITLES)};
+  const card = document.querySelector('.card');
+  const trigger = document.querySelector('[role="combobox"]');
+  let selected = 0;
+  const close = () => document.querySelector('[data-panel]')?.remove();
+  const open = () => {
+    const panel = document.createElement('div');
+    panel.setAttribute('data-panel', '');
+    panel.setAttribute('role', 'listbox');
+    panel.style.cssText = 'position:fixed;top:300px;left:10px;background:#fff';
+    titles.forEach((title, index) => {
+      const option = document.createElement('div');
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(index === selected));
+      option.style.cssText = 'height:20px;width:120px';
+      option.textContent = title;
+      option.addEventListener('click', () => {
+        selected = index;
+        trigger.textContent = title;
+        card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;
+        card.style.background = 'hsl(' + index * 30 + ' 70% 50%)';
+        close();
+      });
+      panel.append(option);
+    });
+    document.body.append(panel);
+  };
+  trigger.addEventListener('click', () => (document.querySelector('[data-panel]') ? close() : open()));
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
+</script>`;
+
+test('a switch Studio renders as a select is pictured by picking each value through it', async (t) => {
+  const designRoot = await servedCells(t, SELECT_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  const cases = pictures.map(({ switchCase }) => switchCase ?? 'start');
+  assert.deepEqual(cases, ['start', 'title=Barbie']);
+  assert.equal(missing, null);
+  const [start, barbie] = pictures.map(({ file }) => readFileSync(file).toString('base64'));
+  assert.notEqual(barbie, start);
+});
+
+test('a cell Studio cannot render fails the pictures with the cell named, not a quiet gap', async (t) => {
+  const server = createServer((request, reply) => {
+    if (request.method === 'HEAD') reply.end();
+    else request.socket.destroy();
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+  t.after(() => {
+    server.close();
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  recordStudioUrl(designRoot, server.address());
+
+  const { pictures, missing, failed } = await cellPicturesOf(designRoot, 'tomflix', 'components-x', ['g']);
+
+  assert.deepEqual(pictures, []);
+  assert.equal(failed, true);
+  assert.match(missing ?? '', /could not render the sketch page/u);
+});

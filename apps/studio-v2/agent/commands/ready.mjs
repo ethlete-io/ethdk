@@ -138,7 +138,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     everyWidth && json && (json.target?.startsWith('pages/') || standsAtProductWidths(json))
       ? productWidthsOf(designRoot, product)
       : [];
-  const { pictures, unshown, problems, missing } = await cellPicturesOf(
+  const { pictures, unshown, problems, missing, failed } = await cellPicturesOf(
     designRoot,
     product,
     sketch,
@@ -171,7 +171,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     lines.push({ text: `Problem in cell ${direction}: ${problem}. Fix it in the direction, ready refuses it.` });
   if (missing) lines.push({ text: `No picture of the cell: ${missing}.` });
 
-  return { pictures, problems, lines };
+  return { pictures, problems, lines, failure: failed ? missing : null };
 }
 
 /**
@@ -322,11 +322,12 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const startedTemplateCheck = checkedFiles.length ? startTemplateCheckOf(checkedFiles) : null;
   const collectStartedTypeErrors = checkedFiles.length ? timedTypeCheckOf(checkedFiles) : null;
   const picturedAt = Date.now();
-  const { pictures, problems, lines } = json
+  const { pictures, problems, lines, failure } = json
     ? await timeStep('cell pictures', () =>
         cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
       )
-    : { pictures: [], problems: [], lines: [] };
+    : { pictures: [], problems: [], lines: [], failure: null };
+  if (failure) throw new Error(`No picture of the cell: ${failure}. Ready refuses a sketch Studio cannot picture.`);
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
   const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);

@@ -2683,7 +2683,7 @@ test('wait hands out an SDK sketch note when the project path is stored through 
   assert.ok(waited.includes(`Note sdk/components-button r1 ${id} direction b`), waited);
 });
 
-test('ready --product sdk checks theme tokens against the asking product and types against the SDK root', (t) => {
+test('ready --product sdk checks theme tokens against the asking product and types against the SDK root', async (t) => {
   const sdkRoot = realpathSync(mkdtempSync(join(tmpdir(), 'studio-sdk-root-')));
   t.after(() => rmSync(sdkRoot, { recursive: true, force: true }));
   const { project, designRoot, part, sdkDesign } = openSdkChange(t, sdkRoot);
@@ -2755,6 +2755,18 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   const passed = ready();
   assert.equal(passed.status, 0, passed.stderr);
   assert.equal(readJson(sketchFile).status, 'ready');
+
+  const { recordStudioUrl, forgetStudioUrl } = await import('../server/cell-picture.mts');
+  const { createServer } = await import('node:net');
+  const closed = createServer();
+  await new Promise((done) => closed.listen(0, '127.0.0.1', done));
+  const address = closed.address();
+  await new Promise((done) => closed.close(done));
+  recordStudioUrl(designRoot, address);
+  t.after(() => forgetStudioUrl(designRoot));
+  const unpictured = ready();
+  assert.notEqual(unpictured.status, 0, unpictured.stdout);
+  assert.match(unpictured.stderr, /No picture of the cell.*does not answer/u);
 });
 
 test('describe --product sdk pictures the cell in the Studio that runs for the asking project', async (t) => {

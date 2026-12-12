@@ -70,6 +70,7 @@ type CellPictures = {
   unshown: UnshownCell[];
   problems: CellProblem[];
   missing: string | null;
+  failed: boolean;
 };
 
 /**
@@ -133,18 +134,18 @@ const MAX_SWITCH_CASES = 16;
 const RECORD_SWITCH_MIN = 7;
 const MAX_RECORD_KINDS = 4;
 
-type SwitchCase = { key: string; index: number; home: number; label: string; records: boolean };
+type SwitchCase = { key: string; index: number; home: number; label: string; records: boolean; select?: boolean };
 
 /**
  * Every switch value the cell does not show now, one case each, so a value a round adds gets pictured once. A switch
  * of seven values or more lists sample records; `records` marks its cases, of which only one per drawn structure counts.
  */
-const switchCasesOf = (cell: Locator): Promise<SwitchCase[]> =>
+const buttonCasesOf = (cell: Locator): Promise<SwitchCase[]> =>
   cell.evaluate((element, recordMin) => {
     type Button = { textContent: string | null; getAttribute: (name: string) => string | null };
     type Group = { getAttribute: (name: string) => string | null; querySelectorAll: (selector: string) => Button[] };
     const groups = (element as unknown as { querySelectorAll: (selector: string) => Group[] }).querySelectorAll(
-      '[data-switches] [data-switch]',
+      '[data-switches] [data-switch]:not(:has([data-switch-select]))',
     );
 
     return [...groups].flatMap((group) => {
@@ -168,6 +169,58 @@ const switchCasesOf = (cell: Locator): Promise<SwitchCase[]> =>
     });
   }, RECORD_SWITCH_MIN);
 
+const selectTriggerOf = (cell: Locator, key: string) =>
+  cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] [data-switch-select] [role="combobox"]`);
+
+const selectKeysOf = (cell: Locator): Promise<string[]> =>
+  cell.evaluate((element) => {
+    type Group = { getAttribute: (name: string) => string | null };
+    const groups = (element as unknown as { querySelectorAll: (selector: string) => Group[] }).querySelectorAll(
+      '[data-switches] [data-switch]:has([data-switch-select])',
+    );
+
+    return [...groups].map((group) => group.getAttribute('data-switch') ?? '');
+  });
+
+const OPTIONS = '[role="option"]:visible';
+
+const selectCasesOf = async (page: Page, cell: Locator, key: string, recordMin: number): Promise<SwitchCase[]> => {
+  await selectTriggerOf(cell, key).click({ timeout: 5000 });
+  const options = page.locator(OPTIONS);
+  await options.first().waitFor({ timeout: 5000 });
+  const found = await options.evaluateAll((elements) =>
+    elements.map((option) => ({
+      label: (option.textContent ?? '').replace(/\s+/gu, ' ').trim(),
+      selected: option.getAttribute('aria-selected') === 'true',
+    })),
+  );
+  await page.keyboard.press('Escape');
+  const closed = await options
+    .first()
+    .waitFor({ state: 'hidden', timeout: 1500 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!closed) {
+    await selectTriggerOf(cell, key).click({ timeout: 5000 });
+    await options.first().waitFor({ state: 'hidden', timeout: 5000 });
+  }
+  const home = found.findIndex(({ selected }) => selected);
+
+  return found.flatMap(({ label }, index) =>
+    index === home ? [] : [{ key, index, home, label, records: found.length >= recordMin, select: true }],
+  );
+};
+
+const switchCasesOf = async (page: Page, cell: Locator): Promise<SwitchCase[]> => {
+  const cases = await buttonCasesOf(cell).catch((): SwitchCase[] => []);
+  for (const key of await selectKeysOf(cell).catch(() => []))
+    cases.push(...(await selectCasesOf(page, cell, key, RECORD_SWITCH_MIN)));
+
+  return cases;
+};
+
 const drawnStructureOf = (cell: Locator) =>
   cell.evaluate((element) => {
     type Node = {
@@ -188,6 +241,13 @@ const drawnStructureOf = (cell: Locator) =>
 
 const switchButtonOf = (cell: Locator, key: string, index: number) =>
   cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] button`).nth(index);
+
+const pickSwitchValue = async (page: Page, cell: Locator, { key, index, select }: SwitchCase) => {
+  if (!select) return switchButtonOf(cell, key, index).click();
+  await selectTriggerOf(cell, key).click();
+  await page.locator(OPTIONS).nth(index).click();
+  await page.locator(OPTIONS).first().waitFor({ state: 'hidden', timeout: 5000 });
+};
 
 const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '');
 
@@ -228,16 +288,16 @@ const switchCasePicturesOf = async ({
   folder: string;
   stem: string;
 }) => {
-  const cases = await switchCasesOf(cell).catch(() => []);
+  const cases = await switchCasesOf(page, cell);
   const found: { file: string; switchCase: string; unforced?: string }[] = [];
   const start = await shown.screenshot({ timeout: 15000 });
-  const press = async ({ key, index }: SwitchCase) => {
-    await switchButtonOf(cell, key, index).click();
+  const press = async (value: SwitchCase) => {
+    await pickSwitchValue(page, cell, value);
     await settled(page);
   };
-  const restore = async ({ key, home }: SwitchCase) => {
-    if (home < 0) return;
-    await switchButtonOf(cell, key, home).click();
+  const restore = async (value: SwitchCase) => {
+    if (value.home < 0) return;
+    await pickSwitchValue(page, cell, { ...value, index: value.home });
     await settled(page);
   };
   const picture = async (name: string, value: SwitchCase | null) => {
@@ -487,7 +547,14 @@ export const cellPicturesOf = async (
   caseWidth: number | null = null,
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
-  if (!running) return { pictures: [], unshown: [], problems: [], missing: 'Studio v2 does not run for this project' };
+  if (!running)
+    return {
+      pictures: [],
+      unshown: [],
+      problems: [],
+      missing: 'Studio v2 does not run for this project',
+      failed: false,
+    };
 
   const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
     () => null,
@@ -499,6 +566,7 @@ export const cellPicturesOf = async (
       unshown: [],
       problems: [],
       missing: `Studio could not render the cell (${running.url} does not answer: ${silent})`,
+      failed: true,
     };
   }
 
@@ -513,6 +581,7 @@ export const cellPicturesOf = async (
   const problems: CellProblem[] = [];
   const drawnProblems = new Map<string, Set<string>>();
   const casesPictured = new Set<string>();
+  let at = 'the sketch page';
   const failedRequests: string[] = [];
   const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
     widths.length ? widths.map((width) => ({ direction, width })) : [{ direction, width: null }],
@@ -532,6 +601,7 @@ export const cellPicturesOf = async (
     for (const { direction, width } of cells) {
       const deadline = Date.now() + wait;
       const cellName = `${direction}${width ? ` ${width.name}` : ''}`;
+      at = `cell ${cellName}`;
       const cell = await timeStep(
         `find cell ${cellName}`,
         () => directionCellOf(page, direction, width, wait, foundation),
@@ -640,13 +710,14 @@ export const cellPicturesOf = async (
       pictures,
       unshown,
       problems,
-      missing: `Studio could not render the cell (${error instanceof Error ? error.message.split('\n')[0] : error})`,
+      missing: `Studio could not render ${at} (${error instanceof Error ? error.message.split('\n')[0] : error})`,
+      failed: true,
     };
   } finally {
     await browser.close();
   }
 
-  return { pictures, unshown, problems, missing: null };
+  return { pictures, unshown, problems, missing: null, failed: false };
 };
 
 const FOCUS_ROOM = 4;
