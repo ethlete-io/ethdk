@@ -378,6 +378,8 @@ package ships (`yarn agents:sync` writes the marketplace and `enabledPlugins` in
   Runs without an owner appear in Claude sessions in the same checkout. The pane keeps observed runs and
   their last captured output for an hour after they end.
 - **`e2e-progress`** - live Playwright run progress as a status line entry and a pane.
+- **`rm-guard`** - refuses a Bash `rm -r` with a relative path after a `;`- or `||`-chained `cd` (a failed `cd` would
+  delete in the wrong folder) and any `rm` of a `.git` directory. The refusal says to use an absolute path and `&&`.
 - **`status-line`** - a band above the prompt, always visible: `▶ <running slice> · 42 min · 14 offen · ❓2`.
   The slice comes from the git `slice-paths` file (`kein Slice` once it is older than 2 h), the queue
   count from the `### Warteschlange` list of the `report.planFiles` markdown files, `❓N` from the

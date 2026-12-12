@@ -47,5 +47,5 @@
     "reportCommand": "node dist/libs/agent-rules/src/index.js report"
   },
   "report": { "planFiles": ["plans/QUEUE.md"] },
-  "mods": ["codex-runs", "e2e-progress", "status-line", "usage-line"]
+  "mods": ["codex-runs", "e2e-progress", "rm-guard", "status-line", "usage-line"]
 }

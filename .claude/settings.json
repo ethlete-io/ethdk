@@ -187,6 +187,7 @@
   "enabledPlugins": {
     "codex-runs@ethlete": true,
     "e2e-progress@ethlete": true,
+    "rm-guard@ethlete": true,
     "status-line@ethlete": true,
     "usage-line@ethlete": true
   }

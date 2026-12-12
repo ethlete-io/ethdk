@@ -13,6 +13,11 @@
       "description": "Live Playwright e2e progress from a run log, as a status line entry and a pane"
     },
     {
+      "name": "rm-guard",
+      "source": "./plugins/rm-guard",
+      "description": "Refuses a Bash rm -r with a relative path after a ;-chained cd, and any rm of a .git directory"
+    },
+    {
       "name": "status-line",
       "source": "./plugins/status-line",
       "description": "Always-visible band with the running task, its duration, the open queue, open questions and a CI blocked mark"
