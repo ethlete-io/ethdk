@@ -1483,9 +1483,32 @@ const checkSpacingCellBoard = async (page) => {
     radius: element.querySelectorAll('et-foundation-board [data-board-radius]').length,
   }));
   if (shots) await cell.screenshot({ path: `${shots}-spacing-sketch-cell.png` });
+  await cell.evaluate((element) => {
+    const steps = [...element.querySelectorAll('[data-board-spacing-step]')];
+    const pairOf = (step) => step.querySelector('button').parentElement;
+    const caption = steps[0].querySelector('figcaption').getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(steps[0]).columnGap);
+    steps[0].parentElement.style.width = `${caption + gap + pairOf(steps[0]).getBoundingClientRect().width + 1}px`;
+  });
+  if (shots) await cell.locator('[data-board-spacing]').screenshot({ path: `${shots}-spacing-x1-width.png` });
+  const pairStarts = await cell.evaluate((element) => {
+    const steps = [...element.querySelectorAll('[data-board-spacing-step]')];
+    const starts = steps.map((step) => {
+      const pair = step.querySelector('button').parentElement.getBoundingClientRect();
+
+      return Math.round((pair.left - step.getBoundingClientRect().left) * 10) / 10;
+    });
+    steps[0].parentElement.style.width = '';
+
+    return starts;
+  });
   expect(
     cellBoard.spacing > 0 && cellBoard.radius === 0,
     `a spacing sketch cell shows no radius scale while the product has foundations/radius ${JSON.stringify(cellBoard)}`,
+  );
+  expect(
+    pairStarts.length > 1 && pairStarts.every((start) => Math.abs(start - pairStarts[0]) < 0.5),
+    `a spacing board as wide as its x1 row starts every row's button pair at the same x ${JSON.stringify(pairStarts)}`,
   );
   const viewport = page.viewportSize();
   await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();

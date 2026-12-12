@@ -14,9 +14,14 @@ export type ScaleBoard = ReturnType<typeof scaleBoardOf>;
           Abstand · {{ spacing.value
           }}{{ spacing.unitPx && spacing.unitPx !== spacing.value ? ' = ' + spacing.unitPx : '' }}
         </h3>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,42rem),1fr))] gap-x-space-6 gap-y-space-4">
+        <div
+          class="@container grid grid-cols-[repeat(auto-fill,minmax(min(100%,42rem),1fr))] gap-x-space-6 gap-y-space-4"
+        >
           @for (bar of spacing.bars; track $index) {
-            <figure class="m-0 flex min-w-0 flex-wrap items-center gap-x-space-4 gap-y-space-1" data-board-spacing-step>
+            <figure
+              class="m-0 flex min-w-0 flex-col items-start gap-x-space-4 gap-y-space-1 @min-[42rem]:flex-row @min-[42rem]:flex-wrap @min-[42rem]:items-center"
+              data-board-spacing-step
+            >
               <figcaption class="flex w-28 shrink-0 flex-col text-ui-xs text-et-surface-text-muted tabular-nums">
                 <span>×{{ bar.factor }}</span>
                 <span>{{ bar.px ?? bar.length }}</span>
