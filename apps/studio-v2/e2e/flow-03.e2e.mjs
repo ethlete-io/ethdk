@@ -563,7 +563,6 @@ const playThreeDirections = async (page) => {
       join(dir, key, 'direction.component.ts'),
       cardSource(product, { after: true, selector: selectorOf(key) }),
     );
-    describe(key);
   }
   const drawing = 'zeichnet a | zeichnet b | zeichnet c';
   await settle(async () => (await stepsOf()) === drawing);
@@ -572,6 +571,7 @@ const playThreeDirections = async (page) => {
     progress === drawing,
     `three directions: the change header names each drawn direction: ${drawing} (${progress})`,
   );
+  for (const key of ['a', 'b', 'c']) describe(key);
   if (shots) await page.screenshot({ path: `${shots}-three-directions-header.png` });
   const cellOf = (key) =>
     page.locator(`[data-round] et-direction-cell[data-direction="${key}"]:not([data-change-before])`);
