@@ -342,7 +342,7 @@ const FOUNDATION_EXAMPLE_VARS = [
                 ></span>
               }
             }
-            @if (ownPart().length) {
+            @if (markOwnPart() && ownPart().length) {
               @if (!crop()) {
                 <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true" data-own-part-dim>
                   <path [attr.d]="ownPartDim()" class="fill-et-surface-background opacity-70" fill-rule="evenodd" />
@@ -542,6 +542,7 @@ export class DirectionCellComponent {
   public headless = input(false, { transform: booleanAttribute });
   /** Marks the direction inside its host and shows only its slot with a margin, not the whole host. */
   public crop = input(false, { transform: booleanAttribute });
+  public markOwnPart = input(true);
   /** Shows only the drawing child at this path, unscaled when it fits, with a margin; wins over `crop`. */
   public cropTarget = input<readonly number[] | null>(null);
   public discarded = input<{ name: string }[]>([]);

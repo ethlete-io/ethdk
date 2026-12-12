@@ -122,6 +122,7 @@ const NO_PICKS: SwitchValues = {};
                         [label]="labelOf('vorher', width)"
                         [crop]="!!pair.crop"
                         [fixedValues]="startOf(pair)"
+                        [markOwnPart]="!foundation()"
                         [attr.data-pair-width]="width"
                       />
                     }
@@ -136,6 +137,7 @@ const NO_PICKS: SwitchValues = {};
                       [label]="labelOf(pair.after.host ? 'nachher' : 'nachher · Teil', width)"
                       [crop]="!!pair.crop"
                       [fixedValues]="startOf(pair)"
+                      [markOwnPart]="!foundation()"
                       [attr.data-pair-width]="width"
                     />
                   }
@@ -154,6 +156,7 @@ export class UserChangePairsComponent {
   public pairs = input.required<UserChangePair[]>();
   public product = input.required<string>();
   public sketchKey = input.required<string>();
+  public foundation = input(false);
   /** Users whose crops look the same before and after; they show in one line instead of as pairs. */
   public unchanged = input<string[]>([]);
 

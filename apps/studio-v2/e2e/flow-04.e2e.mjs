@@ -722,6 +722,8 @@ const playFoundationUser = async (page, base) => {
     elements.map((element) => getComputedStyle(element).paddingTop),
   );
   assert.notEqual(paddings[0], paddings[1], `before and after differ by the changed spacing: ${paddings}`);
+  // Tom 12.12. (Q3): a foundation's change view draws no own-part outline around its users.
+  await expect(pair.locator('[data-own-part]'), 'the foundation change marks no own part in its users').toHaveCount(0);
   if (process.env['STUDIO_V2_FLOW04_SHOT']) await pair.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
 };
 

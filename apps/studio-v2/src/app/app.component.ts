@@ -487,6 +487,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     [product]="sketch.scope?.consumer?.product ?? sketch.product"
                     [sketchKey]="sketch.product + '/' + sketch.id"
                     [unchanged]="sketch.unchangedUsers"
+                    [foundation]="!!sketch.target?.startsWith('foundations/')"
                   />
                 }
               </section>
