@@ -4,6 +4,7 @@ import { DirectionCellComponent, DirectionNote } from './direction-cell.componen
 import { FreeWidthCellComponent } from './free-width-cell.component';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { GridCellDirective, GridColumn, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
+import { withCounts } from './layout-hint.mjs';
 import { ALONE_COLUMN, FREE_COLUMN } from './round-columns.mjs';
 import { DirectionSummary, NoteSummary } from './sketch.types';
 
@@ -41,6 +42,9 @@ import { DirectionSummary, NoteSummary } from './sketch.types';
           }
           @if (direction.cost; as cost) {
             <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+          @for (hint of readyHintsOf(direction); track hint) {
+            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-ready-hint>{{ hint }}</p>
           }
           @if (direction.entry) {
             <et-note-box
@@ -250,13 +254,17 @@ export class DirectionGridComponent {
     return this.notes().filter((note) => note.direction === direction && (note.width ?? null) === width);
   }
 
+  protected readyHintsOf(direction: DirectionSummary) {
+    return withCounts(direction.readyHints ?? []);
+  }
+
   protected bare(direction: DirectionSummary): DirectionSummary {
-    return { ...direction, description: null, cost: null };
+    return { ...direction, description: null, cost: null, readyHints: [] };
   }
 
   protected inHost(direction: DirectionSummary, part: string): DirectionSummary {
     const host = direction.users?.find((user) => user.part === part)?.host ?? null;
 
-    return { ...direction, host, description: null, cost: null };
+    return { ...direction, host, description: null, cost: null, readyHints: [] };
   }
 }
