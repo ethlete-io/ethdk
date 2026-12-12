@@ -4,7 +4,12 @@ import { test } from 'node:test';
 import { Component, Input, input, provideZonelessChangeDetection } from '@angular/core';
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { bindSwitchValues, switchValueProviders } from '../src/app/hosted-switches.ts';
+import {
+  bindSwitchValues,
+  componentTypesOf,
+  switchBindingTypesOf,
+  switchValueProviders,
+} from '../src/app/hosted-switches.ts';
 
 class Badge {
   public size = input('md');
@@ -52,4 +57,43 @@ test("a switch value overrides a user's bound input through Angular's component 
     ['sm', 'dark'],
     ['lg', 'dark'],
   ]);
+});
+
+class HeroPiece {
+  public titles = input.required<string[]>();
+}
+Input({ alias: 'titles', required: true, isSignal: true } as Input)(HeroPiece.prototype, 'titles');
+Component({ selector: 'et-hero-piece', template: '<b>{{ titles().join(",") }}</b>' })(HeroPiece);
+
+class HostRoot {
+  public titles = input.required<string[]>();
+  public heroTitles = () => this.titles().slice(0, 2);
+}
+Input({ alias: 'titles', required: true, isSignal: true } as Input)(HostRoot.prototype, 'titles');
+Component({
+  selector: 'et-host-root',
+  imports: [HeroPiece],
+  template: '<et-hero-piece [titles]="heroTitles()" />',
+})(HostRoot);
+
+class HostedCell {}
+Component({
+  selector: 'et-hosted-cell',
+  imports: [HostRoot],
+  providers: switchValueProviders({ titles: ['a', 'b', 'c'] }),
+  template: '<et-host-root />',
+})(HostedCell);
+
+test('a hosted direction fills the required input of the host root from the switch values', async () => {
+  const own = { default: HeroPiece };
+  const host = { default: HostRoot, ɵhostedChild: own };
+
+  bindSwitchValues(switchBindingTypesOf(componentTypesOf(own), host.default));
+
+  const html = await renderApplication(
+    (context) => bootstrapApplication(HostedCell, { providers: [provideZonelessChangeDetection()] }, context),
+    { document: '<et-hosted-cell></et-hosted-cell>' },
+  );
+
+  assert.match(html, /<b>a,b,c<\/b>/u);
 });

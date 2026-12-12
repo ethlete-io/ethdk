@@ -90,4 +90,11 @@ export const bindSwitchValues = (types: unknown[]) => {
   }
 };
 
+/**
+ * The types that take the switch values: the direction's own components, and for a hosted direction also the host's
+ * root, whose required inputs (sample data such as `titles`) only a switch value can fill.
+ */
+export const switchBindingTypesOf = (switchTypes: unknown[], hostRoot: unknown) =>
+  hostRoot ? [...switchTypes, hostRoot] : switchTypes;
+
 export const switchValueProviders = (values: SwitchValues) => [{ provide: SWITCH_VALUES, useValue: values }];

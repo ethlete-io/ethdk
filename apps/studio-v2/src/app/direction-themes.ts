@@ -11,7 +11,7 @@ import {
   ɵProvideSurfaceThemes,
 } from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
-import { bindSwitchValues, componentTypesOf } from './hosted-switches';
+import { bindSwitchValues, componentTypesOf, switchBindingTypesOf } from './hosted-switches';
 import { iconNamesOf, iconsOf } from './own-part';
 import { withSampleImportRefusal } from './sample-import.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
@@ -153,7 +153,7 @@ export const loadDirection = (
       const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
       const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
-      if (switchTypes) bindSwitchValues(switchTypes);
+      if (switchTypes) bindSwitchValues(switchBindingTypesOf(switchTypes, host ? module.default : null));
 
       const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
       const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
