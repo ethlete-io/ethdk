@@ -12,21 +12,27 @@ const SCALE_TOKENS_HINT =
 
 export type RequiredFoundation = {
   part: string;
-  neededBeforeOtherLayers?: true;
   createdWithFirst?: true;
   listedWhenMissing?: true;
   fontTokens?: true;
   tokensHint?: string;
+  fromFirstPart?: RegExp;
 };
 
 export const REQUIRED_FOUNDATIONS: readonly RequiredFoundation[] = [
-  { part: 'foundations/typography', neededBeforeOtherLayers: true, fontTokens: true, tokensHint: TYPE_TOKENS_HINT },
-  { part: 'foundations/spacing', createdWithFirst: true, listedWhenMissing: true, tokensHint: SCALE_TOKENS_HINT },
-  { part: 'foundations/radius', createdWithFirst: true, listedWhenMissing: true, tokensHint: SCALE_TOKENS_HINT },
+  {
+    part: 'foundations/typography',
+    fontTokens: true,
+    tokensHint: TYPE_TOKENS_HINT,
+    fromFirstPart: /^--et-font-family(?:-heading)?$/u,
+  },
+  { part: 'foundations/spacing', tokensHint: SCALE_TOKENS_HINT, fromFirstPart: /^--et-spacing$/u },
+  { part: 'foundations/radius', tokensHint: SCALE_TOKENS_HINT, fromFirstPart: /^--et-radius-[a-z0-9]+$/u },
   { part: 'foundations/logo', createdWithFirst: true, listedWhenMissing: true },
 ];
 
 export const requiredFoundationOf = (part: string) => REQUIRED_FOUNDATIONS.find((entry) => entry.part === part);
 
-export const FIRST_FOUNDATION =
-  REQUIRED_FOUNDATIONS.find((entry) => entry.neededBeforeOtherLayers)?.part ?? 'foundations/typography';
+export const FIRST_PART_FOUNDATIONS = REQUIRED_FOUNDATIONS.flatMap(({ part, fromFirstPart }) =>
+  fromFirstPart ? [{ part, tokens: fromFirstPart }] : [],
+);

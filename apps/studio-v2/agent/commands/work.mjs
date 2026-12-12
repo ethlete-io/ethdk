@@ -51,6 +51,7 @@ import {
   pickedLogoOf,
 } from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
+import { firstPartFoundationsOf } from '../../server/first-part-foundations.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
 import {
   baseFormLinesOf,
@@ -253,6 +254,19 @@ export async function openWork(options) {
           `colours (${logo.colours.map(({ name: role, value }) => `--logo-${role} ${value}`).join(', ')}). ` +
           `Run ${agentCommand} ${next}; derive the other roles from these colours, then describe and ready it. ` +
           'The user merges it.',
+      });
+    }
+
+    for (const { part, values, from } of firstPartFoundationsOf(designRoot, name)) {
+      const next = `create --product ${name} --layer foundations --name ${part.split('/')[1]} --directions a`;
+      work.set(`first part foundation ${name} ${part} ${from.key}`, {
+        next,
+        detail:
+          `The user picked ${name}/${from.part}, which declares its own ${part.split('/')[1]} ` +
+          `(${Object.entries(values)
+            .map(([token, value]) => `${token} ${value}`)
+            .join(', ')}), and the product has no ${part} yet: run ${agentCommand} ${next}; it starts from these ` +
+          'values. Describe and ready it; the user merges it, and from then on the values are fixed.',
       });
     }
   }

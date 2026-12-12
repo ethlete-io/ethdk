@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { withCounts } from '../src/app/layout-hint.mts';
 import { requiredFoundationOf } from './foundations.mts';
+import { changedFixedValuesOf } from './first-part-foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { LOGO_PART, logoColoursOf, withoutLogoColours } from './logo-colours.mts';
@@ -47,6 +48,7 @@ export type PassFacts = {
   /** False until a merged part of the product holds its colours; a logo then proposes its own. */
   productHasColours?: boolean;
   productHasSpacing: boolean;
+  productScale?: Readonly<Record<string, string>>;
   piece: string | null;
   part?: string;
   isSdk?: boolean;
@@ -316,6 +318,18 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           ]
         : [];
     },
+  },
+  {
+    id: 'fixed-foundation-value',
+    run: ({ key, css }, { productScale, part, product }) =>
+      productScale && part && !part.startsWith('foundations/')
+        ? changedFixedValuesOf(css, productScale).map(
+            ({ name, value, fixed, foundation }) =>
+              `Richtung ${key}: ${name}: ${value} weicht von ${foundation} ab (${fixed}); die Werte sind fest - ` +
+              `nimm var(${name}). Braucht der Teil andere Werte, öffne die Änderung der Grundlage: ` +
+              `edit --product ${product ?? '<product>'} --part ${foundation} (Vorher/Nachher für jeden Verwender).`,
+          )
+        : [],
   },
   {
     id: 'own-spacing-var',

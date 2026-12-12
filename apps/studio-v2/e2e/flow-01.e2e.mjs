@@ -1125,6 +1125,81 @@ const checkLogoColours = async () => {
   rmSync(sketchDir({ product: 'farn', sketch: 'foundations-colors' }), { recursive: true, force: true });
 };
 
+// Uses the real tomflix-b1283 logo/colours fixtures, merges both through Studio's /api/pick + /api/merge.
+const checkFirstPartFoundations = async (page) => {
+  const product = 'kino';
+  const configFile = join(design, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }));
+  const fixtures = new URL('../agent/fixtures/', import.meta.url);
+  const merge = async (name, source, direction) => {
+    const created = agent('create', '--product', product, '--layer', 'foundations', '--name', name);
+    expect(created.status === 0, `${product}: create foundations/${name} ${created.stderr}`);
+    const dir = sketchDir({ product, sketch: `foundations-${name}` });
+    for (const key of ['a', 'b', 'c'])
+      if (existsSync(join(dir, key))) writeFileSync(join(dir, key, 'direction.component.ts'), source);
+    const file = join(dir, 'sketch.json');
+    writeFileSync(file, JSON.stringify({ ...readJson(file), status: 'ready' }));
+    const sketch = `foundations-${name}`;
+    const picked = await page.request.post(`${base}/api/pick`, { data: { product, sketch, direction } });
+    const merged = await page.request.post(`${base}/api/merge`, { data: { product, sketch } });
+    expect(picked.ok() && merged.ok(), `${product}: Studio merges foundations/${name} ${await merged.text()}`);
+  };
+  await merge('logo', readFileSync(new URL('tomflix-b1283-logo.direction.component.ts.txt', fixtures), 'utf8'), 'b');
+  await merge(
+    'colors',
+    readFileSync(new URL('tomflix-b1283-colors.direction.component.ts.txt', fixtures), 'utf8'),
+    'c',
+  );
+
+  const afterColours = agent('wait', '--product', product, '--once').stdout;
+  expect(
+    new RegExp(`create --product ${product} --layer (components|pages)`, 'u').test(afterColours) &&
+      !/--layer foundations --name (spacing|radius|typography)/u.test(afterColours),
+    `after the colour merge wait names a component or page as next step, not spacing: ${afterColours.slice(-600)}`,
+  );
+
+  const card = agent('create', '--product', product, '--layer', 'components', '--name', 'film-card');
+  expect(card.status === 0, `${product}: create components/film-card without a typography ${card.stderr}`);
+  const cardDir = sketchDir({ product, sketch: 'components-film-card' });
+  const entry = join(cardDir, 'b', 'direction.component.ts');
+  writeFileSync(
+    entry,
+    readFileSync(entry, 'utf8').replace(
+      ':host { display: block;',
+      ":host { display: block; --et-spacing: 0.5rem; --et-font-family: 'Fraunces', serif;",
+    ),
+  );
+  const cardFile = join(cardDir, 'sketch.json');
+  writeFileSync(cardFile, JSON.stringify({ ...readJson(cardFile), status: 'ready' }));
+  await page.request.post(`${base}/api/pick`, { data: { product, sketch: 'components-film-card', direction: 'b' } });
+
+  const afterPick = agent('wait', '--product', product, '--once').stdout;
+  for (const name of ['spacing', 'typography']) {
+    const next = `create --product ${product} --layer foundations --name ${name} --directions a`;
+    expect(afterPick.includes(next), `after the film-card pick wait names ${next}: ${afterPick.slice(0, 800)}`);
+    agent(...next.split(' '));
+  }
+  const seed = (name) => {
+    const file = join(sketchDir({ product, sketch: `foundations-${name}` }), 'a', 'direction.component.ts');
+    return existsSync(file) ? readFileSync(file, 'utf8') : '';
+  };
+  expect(
+    seed('spacing').includes('--et-spacing: 0.5rem;'),
+    `the spacing sketch starts from the picked card's 0.5rem ${seed('spacing').slice(0, 300)}`,
+  );
+  expect(
+    seed('typography').includes("--et-font-family: 'Fraunces', serif;"),
+    `the typography sketch starts from the picked card's Fraunces ${seed('typography').slice(0, 300)}`,
+  );
+  expect(
+    !existsSync(sketchDir({ product, sketch: 'foundations-radius' })),
+    'a card that declares no radius leaves radius on the SDK defaults',
+  );
+
+  rmSync(configFile);
+  rmSync(join(design, product), { recursive: true, force: true });
+};
+
 const checkAgentCreate = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'elements', '--name', 'agent-suche');
   expect(created.status === 0, `the agent script creates elements-agent-suche ${created.stderr}`);
@@ -2487,6 +2562,7 @@ try {
   await checkAssetBoard(page);
   await checkAgentCreate(page);
   await checkLogoColours();
+  await checkFirstPartFoundations(page);
   await checkThemeColour(page);
   await checkRadiusCellBoard(page);
   await checkSpacingCellBoard(page);

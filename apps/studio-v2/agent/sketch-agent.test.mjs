@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -413,41 +414,30 @@ test('a new sketch names its ready step in create, open and wait --once', (t) =>
   assert.match(once.stdout, ready);
 });
 
-// Tom 09.12.: a product sets its typography before any part that is not a foundation.
-test('create refuses a non-foundations part until the product has a merged or open typography', (t) => {
+// Tom 12.12. (B1283 33): spacing, radius and typography come from the first picked part, never a round of their own.
+test('create of a component needs no typography and tells how a direction proposes its own values', (t) => {
   const { project, designRoot } = copyProject(t);
   rmSync(join(designRoot, product, 'merged.json'));
-  const create = ['create', '--product', product, '--layer', 'components', '--name', 'rating-badge'];
 
-  const refused = run(project, ...create);
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /tomflix has no typography yet/u);
-  assert.equal(existsSync(sketchDirOf(designRoot, product, 'components-rating-badge')), false);
-
-  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
-  succeeds(project, ...create);
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'rating-badge');
+  assert.match(created, /the SDK defaults apply, and nobody asks the user/u);
+  assert.match(created, /declare them on its :host \(--et-spacing, /u);
+  assert.match(created, /Never create them as a round of their own\./u);
+  assert.ok(existsSync(join(sketchDirOf(designRoot, product, 'components-rating-badge'), 'sketch.json')));
 });
 
-// Tom 09.12. (B1323): a new product sets spacing and radius with its typography.
-test('create of the first typography of a product also creates spacing, radius and logo', (t) => {
+test("a new product's first sketch also creates its logo, never spacing, radius or typography", (t) => {
   const { project, designRoot } = copyProject(t);
   rmSync(join(designRoot, product, 'merged.json'));
+  rmSync(join(designRoot, product, 'sketches'), { recursive: true });
 
-  const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
-  assert.match(output, /creating foundations\/spacing too/u);
+  const output = succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'rating-badge');
   assert.match(output, /creating foundations\/logo too/u);
-  for (const name of ['typography', 'spacing', 'radius', 'logo'])
-    assert.ok(existsSync(join(sketchDirOf(designRoot, product, `foundations-${name}`), 'sketch.json')), name);
-  for (const [name, folders] of [
-    ['typography', ['a', 'b', 'c']],
-    ['spacing', ['a']],
-    ['radius', ['a']],
-    ['logo', ['a']],
-  ]) {
-    const dir = sketchDirOf(designRoot, product, `foundations-${name}`);
-    for (const folder of ['a', 'b', 'c'])
-      assert.equal(existsSync(join(dir, folder)), folders.includes(folder), `${name}/${folder}`);
-  }
+  assert.deepEqual(readdirSync(join(designRoot, product, 'sketches')).sort(), [
+    'components-rating-badge',
+    'foundations-logo',
+  ]);
+  assert.equal(existsSync(join(sketchDirOf(designRoot, product, 'foundations-logo'), 'b')), false);
 
   const again = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'elevation');
   assert.doesNotMatch(again, /creating/u);
@@ -493,7 +483,7 @@ test('wait --once names missing foundations and merged click targets without sta
   assert.equal(none.status, 2, none.stderr);
   assert.match(
     none.stdout,
-    /Still missing in tomflix \(a hint, nothing blocks on it\): 3 foundations\. Next: .*create --product tomflix --layer foundations --name spacing\.$/mu,
+    /Still missing in tomflix \(a hint, nothing blocks on it\): 1 foundation\. Next: .*create --product tomflix --layer foundations --name logo\.$/mu,
   );
   assert.match(
     none.stdout,
@@ -502,10 +492,11 @@ test('wait --once names missing foundations and merged click targets without sta
   assert.doesNotMatch(none.stdout, /stated-link/u);
   assert.match(succeeds(project, 'open', '--product', product), /Still missing in tomflix/u);
 
-  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing');
-  assert.match(
+  assert.doesNotMatch(none.stdout, /--name (spacing|radius|typography)/u);
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
+  assert.doesNotMatch(
     run(project, 'wait', '--once', '--verbose', '--product', product).stdout,
-    /Still missing in tomflix .*: foundations\/radius, foundations\/logo\./u,
+    /Still missing in tomflix/u,
   );
 });
 
@@ -3081,24 +3072,55 @@ test('a second wait prints the brief and rules it already told only with --verbo
   assert.match(waitOnce('--verbose'), /Brief of tomflix\/pages-home/u);
 });
 
-test('create typography on a new product ends with the typography sketch, after its companions', (t) => {
-  const { project } = copyProject(t);
-  const designRoot = join(project, '.ethlete', 'design');
-  for (const dir of ['foundations/typography', 'sketches/foundations-typography'])
-    rmSync(join(designRoot, product, dir), { recursive: true, force: true });
-  const merged = join(designRoot, product, 'merged.json');
-  const mergedParts = JSON.parse(readFileSync(merged, 'utf8'));
-  delete mergedParts['foundations/typography'];
-  writeFileSync(merged, JSON.stringify(mergedParts));
+test('B1283 (33): the picked direction of the first component starts spacing and typography from its values', (t) => {
+  const { project, designRoot } = copyProject(t);
+  rmSync(join(designRoot, product, 'merged.json'));
+  succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
+  const dir = sketchDirOf(designRoot, product, 'components-poster-card');
+  const entry = join(dir, 'b', DIRECTION_ENTRY);
+  writeFileSync(
+    entry,
+    readFileSync(entry, 'utf8').replace(
+      ':host { display: block;',
+      ":host { display: block; --et-spacing: 0.5rem; --et-font-family: 'Fraunces', serif;",
+    ),
+  );
+  const file = join(dir, 'sketch.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(file, 'utf8')),
+      direction: { variant: 'b', decidedAt: new Date().toISOString() },
+    }),
+  );
 
-  const output = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');
+  const waited = run(project, 'wait', '--once', '--product', product).stdout;
+  for (const name of ['spacing', 'typography'])
+    assert.match(waited, new RegExp(`create --product tomflix --layer foundations --name ${name} --directions a`, 'u'));
+  assert.doesNotMatch(waited, /--name radius/u);
 
-  assert.match(output, /creating foundations\/spacing too/u);
+  succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'spacing', '--directions', 'a');
+  succeeds(
+    project,
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'foundations',
+    '--name',
+    'typography',
+    '--directions',
+    'a',
+  );
+  const seed = (name) =>
+    readFileSync(join(sketchDirOf(designRoot, product, `foundations-${name}`), 'a', DIRECTION_ENTRY), 'utf8');
+  assert.match(seed('spacing'), /--et-spacing: 0\.5rem;/u);
   assert.match(
-    output
-      .split('\n')
-      .filter((line) => line.startsWith('Next:'))
-      .at(-1) ?? '',
-    /foundations-typography/u,
+    seed('typography'),
+    /--et-font-family: 'Fraunces', serif; --et-font-family-heading: 'Fraunces', serif;/u,
+  );
+  assert.doesNotMatch(
+    run(project, 'wait', '--once', '--product', product).stdout,
+    /--layer foundations --name (spacing|typography)/u,
   );
 });

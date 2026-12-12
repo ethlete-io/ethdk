@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 27);
+  assert.equal(ids.length, 28);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -632,4 +632,30 @@ test('a logo of a product without colours draws with its own colours, never with
   assert.deepEqual(messagesOf(':host { --logo-text: #f2f5ee; }', { productHasColours: true, productHasTheme: true }), [
     'Richtung a: feste Farben #f2f5ee - nimm Theme-Tokens.',
   ]);
+});
+
+test('fixed-foundation-value blocks a part that redefines a merged scale variable, never a local value', () => {
+  const facts = {
+    mergedParts: [],
+    productHasSpacing: true,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+    product: 'kino',
+    part: 'components/film-card',
+    productScale: { '--et-spacing': '0.4rem', '--et-radius-md': '8px', '--et-font-family': 'Inter' },
+  };
+  const messagesOf = (css: string) =>
+    runReadyChecks([directionOf('a', { css: [css] })], facts)
+      .filter(({ message }) => message.includes('weicht von'))
+      .map(({ message }) => message);
+
+  const redefined = messagesOf(':host { --et-spacing: 0.5rem; --et-radius-md: 8px; }');
+  assert.equal(redefined.length, 1);
+  assert.match(redefined[0] ?? '', /--et-spacing: 0\.5rem weicht von foundations\/spacing ab \(0\.4rem\)/u);
+  assert.match(
+    redefined[0] ?? '',
+    /edit --product kino --part foundations\/spacing \(Vorher\/Nachher für jeden Verwender\)/u,
+  );
+  assert.deepEqual(messagesOf(':host { padding: 1.3rem; gap: 7px; border-radius: 3px; }'), []);
 });

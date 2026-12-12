@@ -157,20 +157,21 @@ test('B1283 (30): the first merge of a part no open sketch uses wakes a running 
   const { project, designRoot } = freshProduct(t);
   const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
   assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
-  const spacing = drawnFoundation(project, designRoot, 'spacing', logoSource, 'a');
+  const colors = drawnFoundation(project, designRoot, 'colors', colorsSource, 'c');
   spawnSync(process.execPath, [script, 'wait', '--once', '--product', product], { cwd: project });
 
   const { watching, closed } = backgroundWait(t, project);
   await watching;
-  assert.deepEqual(mergeSketch({ ...spacing, isRed: () => false }), { ok: true });
+  assert.deepEqual(mergeSketch({ ...colors, isRed: () => false }), { ok: true });
 
   const waited = await closed;
   assert.equal(waited.status, 0, waited.stdout);
-  assert.match(waited.stdout, /^Merged tomflix\/foundations-spacing from direction a/mu);
+  assert.match(waited.stdout, /^Merged tomflix\/foundations-colors from direction c/mu);
   assert.match(
     waited.stdout,
-    /^Still missing in tomflix .* Next: .* create --product tomflix --layer foundations --name radius/mu,
+    /^Next in tomflix: its first component or page\. Run .* create --product tomflix --layer components /mu,
   );
+  assert.doesNotMatch(waited.stdout, /--name (spacing|radius|typography)/u);
 });
 
 test('B1283 (30): the merge of a change of a merged part wakes a running wait', async (t) => {
@@ -193,10 +194,7 @@ test('B1283 (30): the merge of a change of a merged part wakes a running wait', 
   const waited = await closed;
   assert.equal(waited.status, 0, waited.stdout);
   assert.match(waited.stdout, /^Merged tomflix\/foundations-logo/mu);
-  assert.match(
-    waited.stdout,
-    /^Still missing in tomflix .* Next: .* create --product tomflix --layer foundations --name spacing/mu,
-  );
+  assert.match(waited.stdout, /^Next in tomflix: its first component or page\./mu);
 });
 
 test('B1283 (30b): a merge the agent decided does not wake a running wait', async (t) => {

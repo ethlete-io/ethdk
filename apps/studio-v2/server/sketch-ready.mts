@@ -323,7 +323,8 @@ export const markReady = (options: {
   const productVars: ThemeVars | null =
     base === null ? { defined: productDeclaredVarsOf(options.designRoot, options.product), channels: new Set() } : null;
   const productHasTheme = productThemeEntriesOf(themeOwner.designRoot, themeOwner.product).length > 0;
-  const productHasSpacing = '--et-spacing' in productScaleVarsOf(themeOwner.designRoot, themeOwner.product);
+  const productScale = productScaleVarsOf(themeOwner.designRoot, themeOwner.product);
+  const productHasSpacing = '--et-spacing' in productScale;
   const baseVars = [
     ...SDK_SCALE_VARS,
     ...Object.keys(productScaleVarsOf(themeOwner.designRoot, themeOwner.product)),
@@ -382,6 +383,7 @@ export const markReady = (options: {
       productHasTheme,
       productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
       productHasSpacing,
+      productScale,
       piece,
       part: ownPart,
       isSdk: options.product === SDK_PRODUCT,

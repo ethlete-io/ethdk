@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { FIRST_FOUNDATION, REQUIRED_FOUNDATIONS, requiredFoundationOf } from '../../server/foundations.mts';
+import { REQUIRED_FOUNDATIONS, requiredFoundationOf } from '../../server/foundations.mts';
+import {
+  firstPartFoundationsOf,
+  firstPartSeedStylesOf,
+  hasNoFirstPart,
+  unsettledFirstPartFoundationsOf,
+} from '../../server/first-part-foundations.mts';
 import {
   directionSelectorOf,
   emptyDirectionSource,
@@ -122,12 +128,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   }
 
   const openSketches = openSketchesOf(designRoot, product);
-  if (layer !== 'foundations' && !hasFirstFoundation(designRoot, product, openSketches))
-    throw new Error(
-      `${product} has no typography yet: every product sets it first. Run create --product ${product} ` +
-        `--layer foundations --name ${FIRST_FOUNDATION.split('/')[1]} (family as a web font via the font command, ` +
-        'plus a size and weight scale); its open sketch is enough to go on.',
-    );
+  const isFirstSketch = !openSketches.length && !mergedNamesOf(designRoot, product).length;
   const sameTarget = openSketches.find((open) => open.target === target);
   if (sameTarget)
     throw new Error(
@@ -139,6 +140,9 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     target === COLOURS_PART && !look && buildsOnSdk(designRoot, product) && !hasMergedColours(designRoot, product)
       ? pickedLogoOf(designRoot, product)
       : null;
+  const firstPartSeed = look
+    ? undefined
+    : firstPartFoundationsOf(designRoot, product).find(({ part }) => part === target);
   const pageSwitches = look ? await subPartSwitchesOf(designRoot, product, look.folder, target) : null;
   const themeLines = await productThemeTokenLines({
     designRoot,
@@ -166,7 +170,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
           : !look
             ? emptyDirectionSource(
                 directionSelectorOf(product, sketch, key),
-                undefined,
+                firstPartSeed && key === keys[0] ? firstPartSeedStylesOf(firstPartSeed) : undefined,
                 directionSdkOf(designRoot, product),
               )
             : pageSwitches
@@ -196,20 +200,14 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     throw error;
   }
 
-  if (target === FIRST_FOUNDATION && !hasFirstFoundation(designRoot, product, openSketches)) {
-    const settled = new Set([
-      ...mergedNamesOf(designRoot, product).map(({ part }) => part),
-      ...openSketches.map(({ target: open }) => open),
-    ]);
+  if (isFirstSketch)
     for (const { part } of REQUIRED_FOUNDATIONS.filter(
-      ({ part, createdWithFirst }) => createdWithFirst && !settled.has(part),
+      ({ part, createdWithFirst }) => createdWithFirst && part !== target,
     )) {
-      console.log(
-        `A new product sets spacing, radius and logo with its typography: creating ${part} too, with one direction.`,
-      );
-      await createSketch({ designRoot, project, product, layer, name: part.split('/')[1], directions: 'a' });
+      console.log(`A new product sets its logo with its first sketch: creating ${part} too, with one direction.`);
+      const [partLayer = 'foundations', partName = ''] = part.split('/');
+      await createSketch({ designRoot, project, product, layer: partLayer, name: partName, directions: 'a' });
     }
-  }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
@@ -224,6 +222,15 @@ export async function createSketch({ designRoot, project, product, layer, name, 
       : `Theme tokens: ${noThemeHintOf(designRoot, product, target)}`,
   );
   printFoundationTokenHint(target);
+  if (firstPartSeed)
+    console.log(
+      `Direction ${keys[0]} starts from the values of the picked ${firstPartSeed.from.part} ` +
+        `(${Object.entries(firstPartSeed.values)
+          .map(([token, value]) => `${token} ${value}`)
+          .join(', ')}, from ${firstPartSeed.from.file}): keep them, and take the rest of the scale from that ` +
+        'direction where it uses one.',
+    );
+  if (layer !== 'foundations' && !look) printFirstPartValuesHint(designRoot, product);
   if (logo)
     console.log(
       `Direction ${keys[0]} starts from the colours of the picked logo ` +
@@ -348,12 +355,16 @@ export function printFoundationTokenHint(part) {
 /**
  * @param {string} designRoot
  * @param {string} product
- * @param {{ target: string }[]} openSketches
  */
-function hasFirstFoundation(designRoot, product, openSketches) {
-  return (
-    openSketches.some(({ target }) => target === FIRST_FOUNDATION) ||
-    mergedNamesOf(designRoot, product).some(({ part }) => part === FIRST_FOUNDATION)
+function printFirstPartValuesHint(designRoot, product) {
+  const unsettled = unsettledFirstPartFoundationsOf(designRoot, product);
+  if (!unsettled.length) return;
+  console.log(
+    `${product} has no ${unsettled.join(', ')} yet: the SDK defaults apply, and nobody asks the user. ` +
+      'A direction may propose its own values: declare them on its :host (--et-spacing, ' +
+      '--et-radius-xs/sm/md/lg/xl/full, --et-font-family, --et-font-family-heading) and use them via var(). ' +
+      `After the user picks, wait prints the create command of each of ${unsettled.join(', ')} the picked direction ` +
+      'declares, which starts from its values. Never create them as a round of their own.',
   );
 }
 
@@ -419,6 +430,14 @@ export function missingLinesOf({ designRoot, product, verbose = true, waiting = 
         : [];
     });
     if (stateless.length) statelessByProduct.set(name, stateless);
+    const firstPart =
+      !foundations.length && hasMergedColours(designRoot, name) && hasNoFirstPart(designRoot, name)
+        ? [
+            `Next in ${name}: its first component or page. Run ${agentCommand} create --product ${name} ` +
+              '--layer components --name <name> (or --layer pages). Spacing, radius and typography come from the ' +
+              'direction the user picks; the SDK defaults apply until then.',
+          ]
+        : [];
 
     return [
       ...copyLinesOf(designRoot, name, verbose),
@@ -434,6 +453,7 @@ export function missingLinesOf({ designRoot, product, verbose = true, waiting = 
               '.',
           ]
         : []),
+      ...firstPart,
     ];
   });
 
