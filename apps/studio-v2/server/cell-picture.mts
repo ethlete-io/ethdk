@@ -190,6 +190,102 @@ const switchButtonOf = (cell: Locator, key: string, index: number) =>
 
 const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '');
 
+const settled = (page: Page) =>
+  page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+
+const casePictureName = (value: SwitchCase, record: SwitchCase | null) =>
+  `${value.key}=${value.label}${record ? ` + ${record.key}=${record.label}` : ''}`;
+
+/**
+ * Pictures what a round adds to a cell: each record kind a sample-record switch lists, and each value of another
+ * switch on the first record kind where that value changes the picture (the start record when it changes none), so a
+ * value that only applies to some records lands on one that shows it. Every switch is left on its start value.
+ */
+const switchCasePicturesOf = async ({
+  page,
+  cell,
+  shown,
+  folder,
+  stem,
+}: {
+  page: Page;
+  cell: Locator;
+  shown: Locator;
+  folder: string;
+  stem: string;
+}) => {
+  const cases = await switchCasesOf(cell).catch(() => []);
+  const found: { file: string; switchCase: string }[] = [];
+  const press = async ({ key, index }: SwitchCase) => {
+    await switchButtonOf(cell, key, index).click();
+    await settled(page);
+  };
+  const restore = async ({ key, home }: SwitchCase) => {
+    if (home < 0) return;
+    await switchButtonOf(cell, key, home).click();
+    await settled(page);
+  };
+  const picture = async (name: string) => {
+    await page.evaluate('document.fonts.ready');
+    const file = join(folder, `${stem}-${found.length + 1}-${fileNameOf(name).slice(0, 60)}.png`);
+    await shown.screenshot({ path: file, timeout: 15000 });
+    found.push({ file, switchCase: name });
+  };
+  const structures = new Set([await drawnStructureOf(cell)]);
+  const kinds: SwitchCase[] = [];
+
+  for (const record of cases.filter(({ records }) => records)) {
+    if (found.length >= MAX_SWITCH_CASES) break;
+    await press(record);
+    const structure = await drawnStructureOf(cell);
+    const unseen = !structures.has(structure) && structures.size <= MAX_RECORD_KINDS;
+    structures.add(structure);
+    if (unseen) {
+      kinds.push(record);
+      await picture(casePictureName(record, null));
+    }
+    await restore(record);
+  }
+  for (const value of cases.filter(({ records }) => !records)) {
+    if (found.length >= MAX_SWITCH_CASES) break;
+    let pictured = false;
+    for (const record of [null, ...kinds]) {
+      if (record) await press(record);
+      const base = await shown.screenshot({ timeout: 15000 });
+      await press(value);
+      const changed = !base.equals(await shown.screenshot({ timeout: 15000 }));
+      if (changed) {
+        await picture(casePictureName(value, record));
+        pictured = true;
+      }
+      await restore(value);
+      if (record) await restore(record);
+      if (pictured) break;
+    }
+    if (!pictured) {
+      await press(value);
+      await picture(casePictureName(value, null));
+      await restore(value);
+    }
+  }
+
+  return found;
+};
+
+const PINNED_FRAME_STYLE =
+  '[data-sk-frame][data-picture-width]{width:var(--picture-width)!important;container-type:inline-size}';
+
+/** Frames a cell that has no width of its own at `width`, as the case view does, so every picture of a sheet is as wide. */
+const pinFrame = async (page: Page, frame: Locator, width: number) => {
+  await page.addStyleTag({ content: PINNED_FRAME_STYLE });
+  await frame.evaluate((element, px) => {
+    const { style } = element as unknown as { style: { setProperty: (name: string, value: string) => void } };
+    style.setProperty('--picture-width', `${px}px`);
+    element.setAttribute('data-picture-width', '');
+  }, width);
+  await settled(page);
+};
+
 const isFoundationSketch = (sketchDir: string) => {
   const file = join(sketchDir, 'sketch.json');
   if (!existsSync(file)) return false;
@@ -355,7 +451,7 @@ const overflowOf = (frame: Locator) =>
  * pictures the direction's cell of each width and names the outermost elements wider than that frame. A foundation's
  * picture is its board: the drawing, or the example grid when the cell shows only that (icons).
  * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds one
- * cell may take to show.
+ * cell may take to show. With `caseWidth`, a cell without a width of its own is pictured in a frame of that width.
  */
 export const cellPicturesOf = async (
   designRoot: string,
@@ -365,6 +461,7 @@ export const cellPicturesOf = async (
   studioDesignRoot = designRoot,
   widths: ProductWidth[] = [],
   wait = 60000,
+  caseWidth: number | null = null,
 ): Promise<CellPictures> => {
   const running = runningStudioOf(studioDesignRoot);
   if (!running) return { pictures: [], unshown: [], problems: [], missing: 'Studio v2 does not run for this project' };
@@ -463,6 +560,7 @@ export const cellPicturesOf = async (
         .waitFor({ timeout: 5000 })
         .catch(() => undefined);
       const crop = cell.locator('[data-part-crop]');
+      if (caseWidth && !width && !foundation && !(await crop.count())) await pinFrame(page, frame, caseWidth);
       const board = foundation && !(await frame.isVisible()) ? example.first() : frame;
       const shown = (await crop.count()) ? crop.first() : board;
       const hidden = await shown.evaluate((element) => {
@@ -486,30 +584,11 @@ export const cellPicturesOf = async (
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
       if (!casesPictured.has(direction)) {
         casesPictured.add(direction);
-        const cases = await switchCasesOf(cell).catch(() => []);
-        const structures = new Set([await drawnStructureOf(cell)]);
-        let taken = 0;
-        for (const { key, index, home, label, records } of cases) {
-          if (taken >= MAX_SWITCH_CASES) break;
-          const name = `${key}=${label}`;
-          await switchButtonOf(cell, key, index).click();
-          await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-          if (records) {
-            const structure = await drawnStructureOf(cell);
-            const unseen = !structures.has(structure) && structures.size <= MAX_RECORD_KINDS;
-            structures.add(structure);
-            if (!unseen) {
-              if (home >= 0) await switchButtonOf(cell, key, home).click();
-              continue;
-            }
-          }
-          taken += 1;
-          await page.evaluate('document.fonts.ready');
-          const caseFile = join(folder, `${product}-${sketch}-${direction}-${fileNameOf(name)}.png`);
-          await shown.screenshot({ path: caseFile, timeout: 15000 });
-          pictures.push({ direction, width, file: caseFile, overflow: [], switchCase: name });
-          if (home >= 0) await switchButtonOf(cell, key, home).click();
-        }
+        pictures.push(
+          ...(await switchCasePicturesOf({ page, cell, shown, folder, stem: `${product}-${sketch}-${direction}` })).map(
+            (casePicture) => ({ direction, width, overflow: [], ...casePicture }),
+          ),
+        );
       }
       const seen = drawnProblems.get(direction) ?? new Set();
       if (await failure.count()) {

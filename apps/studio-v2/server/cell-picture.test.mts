@@ -507,3 +507,86 @@ test('two directions that differ only in a new switch value get different pictur
   assert.notDeepEqual(g.labels, h.labels);
   assert.notEqual(g.png, h.png);
 });
+
+const THUMBNAIL_CELL = (direction: string, picture: number) => `
+  <et-direction-cell data-direction="${direction}" style="display:block">
+    <div data-sk-frame style="width:fit-content">
+      <div data-direction-root><div style="width:${picture}px;height:60px;background:rgb(${DRAWING_BLUE.join(',')})">Karte</div></div>
+    </div>
+  </et-direction-cell>`;
+
+const pngWidthOf = (file: string) => readFileSync(file).readUInt32BE(16);
+
+test('cells of a part with no width of its own are all pictured at the case width', async (t) => {
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-round>${THUMBNAIL_CELL('g', 80)}${THUMBNAIL_CELL('h', 300)}</section>`,
+  );
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g', 'h'],
+    designRoot,
+    [],
+    5000,
+    390,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(
+    pictures.map(({ file }) => pngWidthOf(file)),
+    [390, 390],
+  );
+});
+
+const RECORD_NAMES = ['Film A', 'Film B', 'Film C', 'Film D', 'Film E', 'Serie A', 'Serie B'];
+
+const RECORD_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  <et-direction-cell data-direction="g" style="display:block">
+    <div data-switches>
+      <div data-switch="neu"><button type="button" aria-pressed="true">nichts</button><button type="button" aria-pressed="false">neue-folge</button></div>
+      <div data-switch="beispiel">${RECORD_NAMES.map((name, index) => `<button type="button" aria-pressed="${index === 0}">${name}</button>`).join('')}</div>
+    </div>
+    <div data-sk-frame style="width:fit-content"><div data-direction-root></div></div>
+  </et-direction-cell>
+</section>
+<script>
+  const cell = document.querySelector('et-direction-cell');
+  const root = cell.querySelector('[data-direction-root]');
+  const state = { neu: 'nichts', beispiel: 'Film A' };
+  const draw = () => {
+    const series = state.beispiel.startsWith('Serie');
+    const badge = series && state.neu === 'neue-folge' ? '<u style="display:block;width:120px;height:30px;background:#c33">Neue Folge</u>' : '';
+    root.innerHTML = '<div class="card" style="width:200px;height:80px;background:#999">' + (series ? '<i>S1</i>' : '') + badge + '</div>';
+  };
+  for (const group of cell.querySelectorAll('[data-switch]'))
+    for (const button of group.querySelectorAll('button'))
+      button.addEventListener('click', () => {
+        for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+        state[group.dataset.switch] = button.textContent;
+        draw();
+      });
+  draw();
+</script>`;
+
+test('a switch value lands on a record where it renders, not on the start record where it shows nothing', async (t) => {
+  const designRoot = await servedCells(t, RECORD_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  const cases = pictures.map(({ switchCase }) => switchCase ?? 'start');
+  assert.ok(cases.includes('neu=neue-folge + beispiel=Serie A'), cases.join(' | '));
+  const shown = pictures.find(({ switchCase }) => switchCase === 'neu=neue-folge + beispiel=Serie A');
+  assert.equal(holdsColour(pixelsOfPng(readFileSync(shown?.file ?? '')), [204, 51, 51]), true);
+});

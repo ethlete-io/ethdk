@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
-import { contactSheetsOf, MIN_SCALE, SHEET_SIZE, sheetLayoutsOf } from './contact-sheet.mts';
+import {
+  contactSheetsOf,
+  MIN_SCALE,
+  SHEET_SIZE,
+  sheetHtmlOf,
+  sheetLayoutsOf,
+  type SheetItem,
+} from './contact-sheet.mts';
 
 const WIDTHS = [
   { name: 'desktop', width: 1440, height: 2600 },
@@ -132,4 +139,87 @@ test('a second ready of a page where only direction c changed puts only c on a s
     second.flatMap((sheet) => sheet.labels),
     ['c phone 390'],
   );
+});
+
+const CELL = { width: 390, height: 420 };
+const directionSizes = (group: string, captions: string[]) =>
+  captions.map((caption) => ({ label: `${group} ${caption}`, group, caption, ...CELL }));
+
+test('each direction of a sheet gets its own block under a header with its letter', () => {
+  const sizes = [
+    ...directionSizes('g', ['start', 'neu=neu', 'neu=neue-folge']),
+    ...directionSizes('h', ['start', 'neu=neu']),
+    ...directionSizes('i', ['start']),
+  ];
+
+  const [sheet, ...more] = sheetLayoutsOf(sizes);
+
+  assert.equal(more.length, 0);
+  assert.deepEqual(
+    sheet?.headers.map(({ label }) => label),
+    ['g', 'h', 'i'],
+  );
+  const rowsOf = (group: string) =>
+    new Set(sheet?.items.filter((item) => sizes[item.picture]?.group === group).map((item) => item.y));
+  const [g, h, i] = [rowsOf('g'), rowsOf('h'), rowsOf('i')];
+  for (const [first, second] of [
+    [g, h],
+    [h, i],
+  ] as const)
+    assert.equal(
+      [...first].some((y) => second.has(y)),
+      false,
+    );
+  for (const header of sheet?.headers ?? []) {
+    const items: SheetItem[] = sheet?.items.filter((item) => sizes[item.picture]?.group === header.label) ?? [];
+    assert.ok(
+      items.every((item) => item.y > header.y),
+      header.label,
+    );
+  }
+});
+
+test('the picture cells of a sheet never overlap one another', () => {
+  const sizes = [...directionSizes('g', ['a', 'b', 'c', 'd']), ...directionSizes('h', ['a', 'b'])];
+
+  const items = sheetLayoutsOf(sizes).flatMap((sheet) => sheet.items.map((item) => ({ sheet, ...item })));
+
+  for (const [index, one] of items.entries())
+    for (const other of items.slice(index + 1)) {
+      if (one.sheet !== other.sheet) continue;
+      const apart =
+        one.x + one.width <= other.x ||
+        other.x + other.width <= one.x ||
+        one.y + one.height <= other.y ||
+        other.y + other.height <= one.y;
+      assert.ok(apart, `${one.label} / ${other.label}`);
+    }
+});
+
+test('a caption that is wider than its picture wraps inside the picture instead of running over its neighbour', async (t) => {
+  const sizes = [
+    {
+      label: 'g long',
+      caption: 'zustand=ein-sehr-langer-wert, beispiel=Noch ein langer Name',
+      width: 100,
+      height: 100,
+    },
+    { label: 'g next', caption: 'next', width: 100, height: 100 },
+  ];
+  const [sheet] = sheetLayoutsOf(sizes);
+  const html = sheetHtmlOf(
+    sheet ?? { width: 0, height: 0, items: [], headers: [] },
+    sizes.map(({ width, height }) => ({ url: '', width, height })),
+  );
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+  await page.setContent(html);
+
+  const overflowing = await page.$$eval(
+    '[data-caption]',
+    (captions) => captions.filter((caption) => caption.scrollWidth > caption.clientWidth).length,
+  );
+
+  assert.equal(overflowing, 0);
 });

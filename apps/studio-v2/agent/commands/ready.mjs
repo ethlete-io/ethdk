@@ -20,6 +20,7 @@ import { markReady, readyKeysOf } from '../../server/sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../../server/sketch-typecheck.mts';
 import { READY_CHECKS } from '../../server/ready-checks.mts';
 import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
+import { caseFrameWidthOf } from '../../src/app/case-frame.mts';
 import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
 import { contactSheetsOf, shownFileOf } from '../../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
@@ -112,6 +113,17 @@ export async function describeDirection({ designRoot, product, sketch, direction
 }
 
 /**
+ * The frame width the round gives a component or element cell that has none of its own; null for other sketches.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {SketchJson | undefined} json
+ */
+function caseWidthOf(designRoot, product, json) {
+  if (!/^(components|elements)\//u.test(json?.target ?? '')) return null;
+  return caseFrameWidthOf(productWidthsOf(designRoot, product).map(({ width }) => width));
+}
+
+/**
  * @param {string} designRoot
  * @param {string} product
  * @param {string} sketch
@@ -134,6 +146,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     studioDesignRoot,
     widths,
     wait,
+    caseWidthOf(designRoot, product, json),
   );
 
   const lines = [];
@@ -167,6 +180,8 @@ function startContactSheets(product, sketch, pictures) {
   if (!first) return null;
   const labelled = pictures.map(({ direction, width, file, switchCase }) => ({
     label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}`,
+    group: direction,
+    caption: [width ? `${width.name} ${width.width}` : '', switchCase ?? ''].filter(Boolean).join(' ') || 'start',
     file,
   }));
   const prefix = join(dirname(first.file), `${product}-${sketch}`);
