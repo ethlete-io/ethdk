@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { withCounts } from '../src/app/layout-hint.mts';
 import { requiredFoundationOf } from './foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
@@ -82,13 +83,6 @@ const ACTION_LAYERS = new Set(['components', 'elements', 'pages']);
 
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
-
-const withCounts = (labels: string[]) => {
-  const counts = new Map<string, number>();
-  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
-
-  return [...counts].map(([label, count]) => (count > 1 ? `${label} (${count}x)` : label));
-};
 
 const subSketchHintsOf = (
   directions: readonly DirectionFacts[],
