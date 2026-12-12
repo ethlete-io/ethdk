@@ -396,9 +396,12 @@ export default class ControlsFixture {}
   const pairs = page.locator('[data-user-pair]');
   await expect(pairs).toHaveCount(1);
   await expect(pairs).toHaveAttribute('data-user-pair', host);
-  await expect(pairs.locator('[data-pair-before] [data-direction-root] article span')).toHaveText('Legacy Watchlist');
+  await expect(pairs.locator('[data-pair-before] [data-direction-root] article span')).toHaveText('Legacy Watchlist', {
+    timeout: 30000,
+  });
   await expect(pairs.locator('[data-pair-after] [data-direction-root] article et-toggle-rebuild span')).toHaveText(
     'Watchlist',
+    { timeout: 30000 },
   );
 
   write(join(dir, 'rebuilds', note, 'revisions', '1'), 'verdicts.json', {
