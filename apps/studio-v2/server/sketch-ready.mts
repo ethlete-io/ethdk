@@ -37,6 +37,8 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
+import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
+import { sampleSetsOf } from './sample-sets.mts';
 import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
@@ -193,6 +195,22 @@ const shadowedOverrideFindingsOf = (designRoot: string, sketchDir: string, json:
       message: `Richtung ${key}: \`${own}\` in ${shown} wirkt nicht, weil weiter unten in derselben Regel \`${winner}\` steht. Ändere diese Deklaration, statt eine davor einzufügen.`,
     })),
   );
+};
+
+const emptyImageFindingsOf = (
+  options: { designRoot: string; product: string },
+  entries: ReadonlyMap<string, string>,
+  part: string,
+): ReadyFinding[] => {
+  const sets = sampleSetsOf(options.designRoot, options.product);
+
+  return sets.length
+    ? [...entries].flatMap(([key, sourceFile]) =>
+        emptyImageAreaMessagesOf(readFileSync(sourceFile, 'utf8'), { product: options.product, part, sets }).map(
+          (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
+        ),
+      )
+    : [];
 };
 
 export const markReady = (options: {
@@ -354,6 +372,7 @@ export const markReady = (options: {
             (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
           ),
         )),
+    ...emptyImageFindingsOf(options, entries, ownPart ?? '<layer>/<name>'),
     ...[...entries].flatMap(([key, sourceFile]) =>
       contrastMessagesOf(sourceFile).map((message): ReadyFinding => ({
         severity: 'block',

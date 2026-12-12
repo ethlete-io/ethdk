@@ -269,3 +269,50 @@ test('create and wait name the sample records with images and how to use them', 
     rmSync(project, { recursive: true, force: true });
   }
 });
+
+test('create and wait tell the agent to build sample data with images first, from a local source when one exists', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-build-'));
+  const design = join(project, '.ethlete/design');
+  try {
+    mkdirSync(join(design, 'shop'), { recursive: true });
+    writeFileSync(join(design, 'config.json'), '{}\n');
+    mkdirSync(join(project, 'app-a/data/images'), { recursive: true });
+    writeFileSync(join(project, 'app-a/data/catalog.json'), '{"entries":[]}\n');
+    for (let n = 0; n < 25; n++) writeFileSync(join(project, `app-a/data/images/art-${n}.webp`), 'x');
+    mkdirSync(join(project, 'app-b/assets'), { recursive: true });
+    for (let n = 0; n < 3; n++) writeFileSync(join(project, `app-b/assets/icon-${n}.png`), 'x');
+
+    const typography = spawnSync(
+      process.execPath,
+      [script, 'create', '--project', project, '--product', 'shop', '--layer', 'foundations', '--name', 'typography'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(typography.status, 0, typography.stderr);
+
+    const created = spawnSync(
+      process.execPath,
+      [script, 'create', '--project', project, '--product', 'shop', '--layer', 'pages', '--name', 'start'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(created.status, 0, created.stderr);
+    assert.match(created.stdout, /No sample data with images in shop/u);
+    assert.match(created.stdout, /poster, backdrop AND title art/u);
+    assert.match(
+      created.stdout,
+      /project's own files first: app-a\/data\/images\/ \(25 images, data in app-a\/data\/catalog\.json\)/u,
+    );
+    assert.doesNotMatch(created.stdout, /app-b/u);
+    assert.match(created.stdout, /go to the network only for what the local files lack/u);
+
+    rmSync(join(project, 'app-a'), { recursive: true });
+    const noLocal = spawnSync(
+      process.execPath,
+      [script, 'wait', '--project', project, '--product', 'shop', '--timeout', '1', '--verbose'],
+      { encoding: 'utf8' },
+    );
+    assert.match(noLocal.stdout, /No sample data with images in shop/u);
+    assert.match(noLocal.stdout, /no local image folder: take the image URLs from the product's source/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

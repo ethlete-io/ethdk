@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import ts from 'typescript';
 import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
 import { productAssetsOf } from '../../server/product-assets.mts';
 import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from '../../server/product-samples.mts';
+import { localImageSourcesOf } from '../../server/sample-source.mts';
+import { SAMPLE_MEDIA_DIR, propertyNameOf, sampleSetsOf, unwrapped } from '../../server/sample-sets.mts';
 import { isFolderName } from '../../server/http.mts';
 import { UsageError, agentCommand } from './shared.mjs';
 
@@ -26,7 +28,7 @@ import { UsageError, agentCommand } from './shared.mjs';
  */
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
-const MEDIA_DIR = 'media';
+const MEDIA_DIR = SAMPLE_MEDIA_DIR;
 
 /**
  * @param {string} option
@@ -102,19 +104,6 @@ const camelOf = (text) =>
     .filter(Boolean)
     .map((word, index) => (index ? word[0]?.toUpperCase() + word.slice(1) : word.toLowerCase()))
     .join('');
-
-/**
- * @param {ts.Expression} node
- * @returns {ts.Expression}
- */
-const unwrapped = (node) =>
-  ts.isSatisfiesExpression(node) || ts.isAsExpression(node) || ts.isParenthesizedExpression(node)
-    ? unwrapped(node.expression)
-    : node;
-
-/** @param {ts.PropertyName} name */
-const propertyNameOf = (name) =>
-  ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) ? name.text : null;
 
 /** @param {string} text */
 const literalOf = (text) => `'${JSON.stringify(text).slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'")}'`;
@@ -280,64 +269,6 @@ export const printSampleCandidates = (designRoot, product) => {
 };
 
 /**
- * The product's sample record files that carry images: the file, its shape, record count, image fields and image count.
- *
- * @param {string} designRoot
- * @param {string} product
- */
-export const sampleSetsOf = (designRoot, product) => {
-  const sampleDir = join(designRoot, product, SAMPLE_DATA_DIR);
-  if (!existsSync(sampleDir)) return [];
-
-  return readdirSync(sampleDir)
-    .filter((file) => file.endsWith('.ts') && file !== SAMPLE_SHAPES)
-    .sort()
-    .flatMap((file) => {
-      const source = ts.createSourceFile(
-        file,
-        readFileSync(join(sampleDir, file), 'utf8'),
-        ts.ScriptTarget.Latest,
-        true,
-      );
-      const mediaBindings = new Set(
-        source.statements
-          .filter(ts.isImportDeclaration)
-          .filter(
-            (statement) =>
-              ts.isStringLiteral(statement.moduleSpecifier) &&
-              statement.moduleSpecifier.text.startsWith(`./${MEDIA_DIR}/`),
-          )
-          .flatMap((statement) => (statement.importClause?.name ? [statement.importClause.name.text] : [])),
-      );
-      const exported = source.statements.find(ts.isExportAssignment);
-      const records = exported ? unwrapped(exported.expression) : null;
-      if (!records || !ts.isObjectLiteralExpression(records)) return [];
-
-      const entries = records.properties.filter(ts.isPropertyAssignment);
-      const imageFields = new Set();
-      let images = 0;
-      for (const entry of entries) {
-        const record = unwrapped(entry.initializer);
-        if (!ts.isObjectLiteralExpression(record)) continue;
-        for (const field of record.properties.filter(ts.isPropertyAssignment)) {
-          const value = unwrapped(field.initializer);
-          const key = propertyNameOf(field.name);
-          if (key && ts.isIdentifier(value) && mediaBindings.has(value.text)) {
-            imageFields.add(key);
-            images++;
-          }
-        }
-      }
-      if (!images) return [];
-
-      const names = entries.map((entry) => propertyNameOf(entry.name)).filter((name) => name !== null);
-      const shape = /\bsatisfies\s+Record<\s*string\s*,\s*(\w+)\s*>/u.exec(source.text)?.[1] ?? '<Type>';
-
-      return [{ records: file.slice(0, -3), shape, names, imageFields: [...imageFields], images }];
-    });
-};
-
-/**
  * @param {string} designRoot
  * @param {string} product
  * @returns {string[]}
@@ -353,6 +284,39 @@ export const sampleSetLinesOf = (designRoot, product) =>
       `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${names.slice(0, 5).join(', ')}` +
       `${names.length > 5 ? ', ...' : ''}. ${agentCommand} sample --product ${product} --list shows the loose images.`,
   );
+
+/**
+ * The step before drawing when the product has no sample data with images: build it from the product's real images,
+ * from a local source first and from the network only when there is none.
+ *
+ * @param {string} designRoot
+ * @param {string} product
+ * @returns {string[]}
+ */
+export const buildSampleDataLinesOf = (designRoot, product) => {
+  if (sampleSetsOf(designRoot, product).length) return [];
+
+  const sources = localImageSourcesOf(join(designRoot, '..', '..'));
+  const where = sources.length
+    ? `Take them from the project's own files first: ${sources
+        .map(
+          ({ dir, images, catalogs }) =>
+            `${dir}/ (${images} images${catalogs.length ? `, data in ${catalogs.join(', ')}` : ''})`,
+        )
+        .join('; ')}. Read titles, years and image file names from that data; go to the network only for what ` +
+      'the local files lack.'
+    : "The project has no local image folder: take the image URLs from the product's source (API code, fixtures, " +
+      'catalog) and download them.';
+
+  return [
+    `No sample data with images in ${product}. If this part shows pictures (poster, backdrop, title art or logo, photos), ` +
+      `build sample data with real images before you draw, never an empty frame or a title in a box. ${where} ` +
+      `Save the files in .ethlete/design/${product}/assets/ (poster, backdrop AND title art for each record), then per ` +
+      `record: ${agentCommand} sample --product ${product} --records <file> --shape <Type> --name <record> ` +
+      '--field title=<text> --media poster=<file> --media backdrop=<file> --media titleArt=<file>; ' +
+      'ready refuses a drawing with an empty image area once sample data with images exists.',
+  ];
+};
 
 /** @param {SampleOptions} options */
 export async function sampleCommand(options) {

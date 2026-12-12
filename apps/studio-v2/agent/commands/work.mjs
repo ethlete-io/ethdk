@@ -62,7 +62,7 @@ import {
   sdkSketchesFor,
 } from './change.mjs';
 import { missingLinesOf } from './create.mjs';
-import { sampleSetLinesOf } from './sample.mjs';
+import { buildSampleDataLinesOf, sampleSetLinesOf } from './sample.mjs';
 import { newCaseHomeTextOf, pageAxesTextOf, sortLinesOf, subPartImportsTextOf, subPartStepOf } from './round.mjs';
 import {
   COST_MAX,
@@ -1009,7 +1009,11 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
   for (const line of briefLinesOf(options)) printOnce(line);
   if (work.length || stillOpen.length)
     for (const name of options.product ? [options.product] : subdirectories(options.designRoot))
-      for (const line of sampleSetLinesOf(options.designRoot, name)) printOnce(line);
+      for (const line of [
+        ...sampleSetLinesOf(options.designRoot, name),
+        ...buildSampleDataLinesOf(options.designRoot, name),
+      ])
+        printOnce(line);
   for (const line of await sortLinesOf(options)) console.log(line);
   const afterMerge = work.some(({ merge }) => merge);
   for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false), waiting }))

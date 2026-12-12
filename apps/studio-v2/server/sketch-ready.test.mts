@@ -1062,3 +1062,95 @@ test('passes a colours direction whose surfaces swap in a readable accent', (con
 
   assert.equal(markReady(options).ok, true);
 });
+
+const tomflixSpacingDirection = readFileSync(
+  join(import.meta.dirname, 'fixtures', 'tomflix-spacing-direction.fixture.txt'),
+  'utf8',
+);
+const tomflixPosterCardDirection = readFileSync(
+  join(import.meta.dirname, 'fixtures', 'tomflix-poster-card-direction.fixture.txt'),
+  'utf8',
+);
+
+const withPosterSamples = (designRoot: string, product: string) => {
+  const sampleDir = join(designRoot, product, 'sample-data');
+  mkdirSync(sampleDir, { recursive: true });
+  writeFileSync(
+    join(sampleDir, 'shapes.ts'),
+    'export type Title = { title: string; year: string; poster: string; posterSmall: string; backdrop: string };\n',
+  );
+  writeFileSync(
+    join(sampleDir, 'titles.ts'),
+    [
+      "import type { Title } from './shapes';",
+      "import poster1917 from './media/1917-2019-plakat.webp';",
+      "import postersmall1917 from './media/1917-2019-plakat-klein.webp';",
+      "import backdrop1917 from './media/1917-2019-hintergrund.webp';",
+      '',
+      'export default {',
+      "  '1917': { title: '1917', year: '2019', poster: poster1917, posterSmall: postersmall1917, backdrop: backdrop1917 },",
+      '} satisfies Record<string, Title>;',
+      '',
+    ].join('\n'),
+  );
+};
+
+const themedVars = (...sources: string[]) => ({
+  defined: new Set(sources.flatMap((source) => source.match(/--et-(?:surface|theme)-[\w-]+/gu) ?? [])),
+  channels: new Set<string>(),
+});
+
+const assertReady = (result: ReturnType<typeof markReady>) =>
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
+
+test('refuses a drawing with empty poster and thumbnail areas while the product has sample images, naming the record to wire', (context) => {
+  const { options, designRoot, product, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  withPosterSamples(designRoot, product);
+  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeDirection('a', tomflixSpacingDirection);
+
+  const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  assert.match(reason, /Richtung a: empty image area \.poster \(aspect-ratio 2 \/ 3, <div class="poster">\)/u);
+  assert.match(reason, /Richtung a: empty image area \.thumb \(aspect-ratio 16 \/ 9, <div class="thumb">\)/u);
+  assert.match(reason, /sample-data\/titles\.ts, 1 Title records with poster, posterSmall, backdrop/u);
+  assert.match(
+    reason,
+    /sample --product tomflix --records titles --shape Title --name 1917 --part foundations\/spacing/u,
+  );
+});
+
+test('passes a drawing whose poster areas hold images', (context) => {
+  const { options, designRoot, product, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  withPosterSamples(designRoot, product);
+  writeSketch({ status: 'in progress', target: 'components/poster-card' });
+  writeDirection('a', tomflixPosterCardDirection);
+
+  assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
+
+  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeDirection(
+    'a',
+    tomflixSpacingDirection
+      .replace('<span>{{ t.title }}</span>', '<img [src]="t.poster" alt="" />')
+      .replace(
+        '<div class="thumb" etProvideSurface="dark-elevated-2"></div>',
+        '<img class="thumb" [src]="s.thumb" alt="" />',
+      ),
+  );
+
+  assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
+});
+
+test('passes empty image areas while the product has no sample data with images', (context) => {
+  const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeDirection('a', tomflixSpacingDirection);
+
+  assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
+});

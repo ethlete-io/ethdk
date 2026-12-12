@@ -1,0 +1,144 @@
+import { Component, computed, input } from '@angular/core';
+import { ProvideSurfaceDirective } from '@ethlete/core';
+import { BadgeComponent } from '@ethlete/components';
+import type { Title } from '@samples';
+
+@Component({
+  selector: 'et-tomflix-poster-card',
+  template: `
+    <a class="card" href="#">
+      <div class="poster" etProvideSurface="dark-elevated">
+        <img [src]="title().posterSmall" alt="" loading="lazy" />
+        @if (badge()) { <et-badge class="badge" variant="filled" size="sm">{{ badge() }}</et-badge> }
+        @if (zustand() === 'gesehen') { <span class="check" aria-label="Gesehen">✓</span> }
+      </div>
+      @if (zustand() === 'fortschritt') {
+        <div class="rule is-progress" role="progressbar" aria-valuenow="40" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="isSeries() ? 'Fortschritt: Staffel 2, Folge 4 von 10' : 'Fortschritt: noch 52 Minuten'"><span style="width: 40%"></span></div>
+      } @else {
+        <div class="rule"></div>
+      }
+      <div class="text">
+        <h3 class="title">{{ title().title }}</h3>
+        <p class="meta">{{ title().year }}@if (count()) { · {{ count() }} }@if (zustand() === 'fortschritt') { · {{ isSeries() ? 'S2 F4' : 'noch 52 Min.' }} }</p>
+      </div>
+    </a>
+  `,
+  imports: [BadgeComponent, ProvideSurfaceDirective],
+  styles: `
+    :host {
+      display: contents;
+      font-family: var(--et-font-family);
+      color: var(--et-surface-color-solid);
+    }
+
+    .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+
+    .card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+    .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
+
+    .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+
+    .card:hover .poster img { transform: scale(1.08); filter: brightness(1.12); }
+
+    .card:active .poster img { transform: scale(1); filter: brightness(0.85); transition-duration: 80ms; }
+
+    .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
+
+    .rule { height: 0.3rem; background: transparent; }
+
+    .rule.is-progress { background: var(--et-surface-border-solid); }
+
+    .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
+
+    .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
+
+    .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+    .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
+  `,
+})
+export class PosterCard {
+  title = input.required<Title>();
+  neu = input<'nichts' | 'neu' | 'neue-folge' | 'neue-folgen' | 'neue-staffel'>('nichts');
+  zustand = input<'offen' | 'gesehen' | 'fortschritt'>('offen');
+  isSeries = computed(() => this.title().kind === 'serie');
+  count = computed(() => {
+    const { seasons, episodes } = this.title();
+    if (!this.isSeries() || !seasons) return '';
+    return seasons === '1' ? `${episodes} Folgen` : `${seasons} Staffeln`;
+  });
+  badge = computed(() => {
+    const neu = this.neu();
+    if (neu === 'neu') return 'Neu';
+    if (!this.isSeries()) return '';
+    return { nichts: '', 'neue-folge': 'Neue Folge', 'neue-folgen': '3 neue Folgen', 'neue-staffel': 'Neue Staffel' }[neu];
+  });
+}
+
+@Component({
+  selector: 'et-tomflix-poster-card-board',
+  imports: [BadgeComponent, ProvideSurfaceDirective],
+  template: `
+    <a class="card" href="#">
+      <div class="poster" etProvideSurface="dark-elevated">
+        <img [src]="title().posterSmall" alt="" loading="lazy" />
+        @if (badge()) { <et-badge class="badge" variant="filled" size="sm">{{ badge() }}</et-badge> }
+        @if (zustand() === 'gesehen') { <span class="check" aria-label="Gesehen">✓</span> }
+      </div>
+      @if (zustand() === 'fortschritt') {
+        <div class="rule is-progress" role="progressbar" aria-valuenow="40" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="isSeries() ? 'Fortschritt: Staffel 2, Folge 4 von 10' : 'Fortschritt: noch 52 Minuten'"><span style="width: 40%"></span></div>
+      } @else {
+        <div class="rule"></div>
+      }
+      <div class="text">
+        <h3 class="title">{{ title().title }}</h3>
+        <p class="meta">{{ title().year }}@if (count()) { · {{ count() }} }@if (zustand() === 'fortschritt') { · {{ isSeries() ? 'S2 F4' : 'noch 52 Min.' }} }</p>
+      </div>
+    </a>`,
+  styles: `
+    :host { display: block; container-type: inline-size; max-width: 18rem; font-family: var(--et-font-family); color: var(--et-surface-color-solid); }
+    .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+    .card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
+    .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+    .card:hover .poster img { transform: scale(1.08); filter: brightness(1.12); }
+    .card:active .poster img { transform: scale(1); filter: brightness(0.85); transition-duration: 80ms; }
+    .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
+    .rule { height: 0.3rem; background: transparent; }
+    .rule.is-progress { background: var(--et-surface-border-solid); }
+    .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
+    .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
+    .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
+  `,
+})
+export default class DirectionComponent {
+  title = input.required<Title>();
+  neu = input<'nichts' | 'neu' | 'neue-folge' | 'neue-folgen' | 'neue-staffel'>('nichts');
+  zustand = input<'offen' | 'gesehen' | 'fortschritt'>('offen');
+
+  isSeries = computed(() => this.title().kind === 'serie');
+  count = computed(() => {
+    const { seasons, episodes } = this.title();
+    if (!this.isSeries() || !seasons) return '';
+    return seasons === '1' ? `${episodes} Folgen` : `${seasons} Staffeln`;
+  });
+  badge = computed(() => {
+    const neu = this.neu();
+    if (neu === 'neu') return 'Neu';
+    if (!this.isSeries()) return '';
+    return { nichts: '', 'neue-folge': 'Neue Folge', 'neue-folgen': '3 neue Folgen', 'neue-staffel': 'Neue Staffel' }[neu];
+  });
+}
+
+export const switches = {
+  neu: ['nichts', 'neu', 'neue-folge', 'neue-folgen', 'neue-staffel'],
+  zustand: ['offen', 'gesehen', 'fortschritt'],
+} as const;
+
+export const consumerAction = 'Öffnet die Detailseite des Titels; die App setzt den Link.';

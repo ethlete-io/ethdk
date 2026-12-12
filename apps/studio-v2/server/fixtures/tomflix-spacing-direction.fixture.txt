@@ -1,0 +1,129 @@
+import { Component } from '@angular/core';
+import { LogoMark } from '@design/foundations/logo';
+import { ButtonComponent } from '@ethlete/components';
+import { ProvideSurfaceDirective } from '@ethlete/core';
+
+@Component({
+  selector: 'et-tomflix-spacing-board',
+  template: `
+    <header class="top">
+      <span class="brand">t<et-logo-mark class="o" />mflix</span>
+      <nav class="nav"><span class="on">Filme</span><span>Serien</span><span>Merkliste</span></nav>
+    </header>
+
+    <section class="hero" etProvideSurface="dark-elevated">
+      <div class="hero-text">
+        <span class="kicker">Zuletzt hinzugefügt</span>
+        <h1>Der dritte Mann</h1>
+        <p class="meta">1949 · Film · 104 Min. · Blu-ray</p>
+        <div class="actions">
+          <button et-button variant="filled" size="lg" type="button">Abspielen</button>
+          <button et-button variant="outline" size="lg" type="button">Merken</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Filme <span class="count">248</span></h2>
+      <div class="grid">
+        @for (t of titles; track t.title) {
+          <article class="card">
+            <div class="poster" etProvideSurface="dark-elevated-2"><span>{{ t.title }}</span></div>
+            <strong>{{ t.title }}</strong>
+            <span class="meta">{{ t.year }} · {{ t.kind }}</span>
+          </article>
+        }
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Serien weiterschauen</h2>
+      <ul class="list" etProvideSurface="dark-elevated">
+        @for (s of series; track s.title) {
+          <li class="item">
+            <div class="thumb" etProvideSurface="dark-elevated-2"></div>
+            <div class="item-text">
+              <strong>{{ s.title }}</strong>
+              <span class="meta">{{ s.next }}</span>
+            </div>
+            <span class="progress"><span [style.width.%]="s.progress"></span></span>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <section class="scale">
+      @for (step of steps; track step) {
+        <div class="step"><span class="bar" [style.width]="'calc(var(--et-spacing) * ' + step + ')'"></span><code>{{ step }}×</code></div>
+      }
+      <div class="radii">
+        @for (r of radii; track r) {
+          <span class="radius" [style.border-radius]="'var(--et-radius-' + r + ')'">{{ r }}</span>
+        }
+      </div>
+    </section>
+  `,
+  imports: [LogoMark, ButtonComponent, ProvideSurfaceDirective],
+  styles: `
+    :host {
+      --et-spacing: 0.4rem;
+      --et-radius-xs: 0.2rem; --et-radius-sm: 0.3rem; --et-radius-md: 0.4rem; --et-radius-lg: 0.6rem; --et-radius-xl: 0.8rem; --et-radius-full: 999px;
+      display: block; container-type: inline-size;
+      background: var(--et-surface-background-solid); color: var(--et-surface-color-solid);
+      font-family: 'Fraunces', serif;
+      padding: calc(var(--et-spacing) * 6);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+    h1, h2, p, ul { margin: 0; }
+    .meta, .count, .kicker { color: var(--et-surface-color-muted-solid); font-size: 1.3rem; }
+    .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: calc(var(--et-spacing) * 10); }
+    .brand { font-size: 3.2rem; font-weight: 900; letter-spacing: -0.03em; display: inline-flex; align-items: baseline; }
+    .o { font-size: 0.56em; margin: 0 0.04em; }
+    .nav { display: flex; gap: calc(var(--et-spacing) * 6); font-size: 1.5rem; color: var(--et-surface-color-muted-solid); }
+    .nav .on { color: var(--et-surface-color-solid); font-weight: 600; }
+    .hero { border-radius: var(--et-radius-xl); padding: calc(var(--et-spacing) * 8); background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); margin-bottom: calc(var(--et-spacing) * 10); }
+    .hero-text { display: grid; gap: calc(var(--et-spacing) * 2); max-width: 48rem; }
+    .kicker { text-transform: uppercase; letter-spacing: 0.12em; font-size: 1.1rem; }
+    h1 { font-size: 4.4rem; font-weight: 900; line-height: 1.05; }
+    .actions { display: flex; gap: calc(var(--et-spacing) * 3); margin-top: calc(var(--et-spacing) * 3); }
+    .block { display: grid; gap: calc(var(--et-spacing) * 4); margin-bottom: calc(var(--et-spacing) * 10); }
+    h2 { font-size: 2.2rem; font-weight: 900; display: flex; align-items: baseline; gap: calc(var(--et-spacing) * 2); }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--et-spacing) * 5) calc(var(--et-spacing) * 3); }
+    .card { display: grid; gap: calc(var(--et-spacing) * 1); font-size: 1.4rem; }
+    .poster { aspect-ratio: 2 / 3; border-radius: var(--et-radius-md); background: var(--et-surface-background-solid); color: var(--et-surface-color-muted-solid); display: flex; align-items: flex-end; padding: calc(var(--et-spacing) * 3); font-weight: 900; font-size: 1.6rem; line-height: 1.1; margin-bottom: calc(var(--et-spacing) * 1); }
+    .list { list-style: none; padding: calc(var(--et-spacing) * 2); border-radius: var(--et-radius-lg); background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); display: grid; }
+    .item { display: grid; grid-template-columns: auto 1fr 12rem; align-items: center; gap: calc(var(--et-spacing) * 4); padding: calc(var(--et-spacing) * 2) calc(var(--et-spacing) * 3); font-size: 1.4rem; }
+    .item + .item { border-top: 1px solid var(--et-surface-border-solid); }
+    .thumb { width: 8rem; aspect-ratio: 16 / 9; border-radius: var(--et-radius-sm); background: var(--et-surface-background-solid); }
+    .item-text { display: grid; gap: calc(var(--et-spacing) * 0.5); }
+    .progress { height: 0.4rem; border-radius: var(--et-radius-full); background: var(--et-surface-border-solid); overflow: hidden; }
+    .progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
+    .scale { display: grid; gap: calc(var(--et-spacing) * 1); padding-top: calc(var(--et-spacing) * 6); border-top: 1px solid var(--et-surface-border-solid); }
+    .step { display: flex; align-items: center; gap: calc(var(--et-spacing) * 2); }
+    .bar { height: 1rem; background: var(--et-theme-color-primary-solid); border-radius: var(--et-radius-xs); }
+    code { font-size: 1.1rem; color: var(--et-surface-color-muted-solid); }
+    .radii { display: flex; gap: calc(var(--et-spacing) * 3); margin-top: calc(var(--et-spacing) * 4); }
+    .radius { width: 6.4rem; height: 6.4rem; display: grid; place-items: center; border: 2px solid var(--et-theme-color-primary-solid); font-size: 1.2rem; color: var(--et-surface-color-muted-solid); }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly titles = [
+    { title: 'Der dritte Mann', year: 1949, kind: 'Film' },
+    { title: 'Paris, Texas', year: 1984, kind: 'Film' },
+    { title: 'Stalker', year: 1979, kind: 'Film' },
+    { title: 'Twin Peaks', year: 1990, kind: 'Serie' },
+    { title: 'In the Mood for Love', year: 2000, kind: 'Film' },
+    { title: 'Das Boot', year: 1981, kind: 'Film' },
+  ];
+  protected readonly series = [
+    { title: 'Twin Peaks', next: 'S1 · E4 · Rest in Pain', progress: 40 },
+    { title: 'Babylon Berlin', next: 'S2 · E1', progress: 15 },
+    { title: 'Dark', next: 'S3 · E8 · Paradies', progress: 90 },
+  ];
+  protected readonly steps = [1, 2, 3, 4, 6, 8, 12, 16];
+  protected readonly radii = ['xs', 'sm', 'md', 'lg', 'xl', 'full'];
+}
+
+export const switches = {} as const;
