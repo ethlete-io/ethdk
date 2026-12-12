@@ -2065,6 +2065,7 @@ const checkPageGetsFilmList = async (page) => {
   const films = ['1917', 'Dune', 'Heat'];
   const assets = join(design, 'tomflix', 'assets');
   mkdirSync(assets, { recursive: true });
+  writeFileSync(join(scratch, 'films.json'), JSON.stringify(films.map((title) => ({ title }))));
   for (const [index, film] of films.entries()) {
     writeFileSync(
       join(assets, `film-${index}.svg`),
