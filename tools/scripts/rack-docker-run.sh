@@ -42,12 +42,12 @@ fi
 
 docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
 # The CI image has no C linker or Rust; Studio e2e builds its design host with cargo. The tag follows the base
-# digest, so a new pin builds a new image.
+# digest and the setup revision (-rN, bump it when the Dockerfile changes), so either builds a new image.
 build_image="rack-linux-ci:${image##*sha256:}"
-build_image="${build_image:0:32}"
+build_image="${build_image:0:32}-r2"
 docker image inspect "$build_image" >/dev/null 2>&1 || docker build --quiet -t "$build_image" - >/dev/null <<DOCKERFILE
 FROM $image
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config >/dev/null && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config tmux >/dev/null && rm -rf /var/lib/apt/lists/*
 ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:\$PATH
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --quiet --profile minimal --no-modify-path && chmod -R a+rwX /usr/local/cargo /usr/local/rustup
 DOCKERFILE
