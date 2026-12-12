@@ -573,6 +573,20 @@ export default class ClippedComponent {}
       cellBoard.surfaces > 0 && cellBoard.accents > 0 && cellBoard.boardTop >= cellBoard.drawingBottom,
       `${product}: a colours direction cell shows Studio's board below its drawing before the merge ${JSON.stringify(cellBoard)}`,
     );
+    const viewport1440 = page.viewportSize();
+    await page.setViewportSize({ width: 1440, height: viewport1440.height });
+    const boardOverflow = await cellD.evaluate((cell) => {
+      const board = cell.querySelector('et-foundation-board');
+
+      return [board, ...board.querySelectorAll('*')]
+        .filter((element) => element.scrollWidth > element.clientWidth + 1)
+        .map((element) => `${element.tagName.toLowerCase()} ${element.scrollWidth}>${element.clientWidth}`);
+    });
+    await page.setViewportSize(viewport1440);
+    expect(
+      boardOverflow.length === 0,
+      `${product}: the colours board in a direction cell has no horizontal overflow at a 1440px window ${JSON.stringify(boardOverflow)}`,
+    );
     await page.mouse.move(0, 0);
     const cutMarks = await cellE.evaluate((cell) => {
       const notice = cell.querySelector('[data-direction-clipped]');

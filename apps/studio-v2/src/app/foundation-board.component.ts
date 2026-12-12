@@ -151,62 +151,45 @@ export type FoundationBoardDirection =
               }
             </div>
           }
-          <div class="max-w-full overflow-x-auto">
-            <table class="border-separate border-spacing-space-2 text-left">
-              <thead>
-                <tr>
-                  <th class="p-0 text-ui-xs font-ui-regular text-et-surface-text-muted">Ton</th>
-                  @for (surface of board.surfaceNames; track surface) {
-                    <th class="p-0 text-ui-xs font-ui-regular text-et-surface-text-muted">auf {{ surface }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (accent of board.accents; track accent.name) {
-                  <tr data-board-accent>
-                    <th class="p-0 align-top">
-                      <div
+          <div class="flex flex-col gap-space-4">
+            @for (accent of board.accents; track accent.name) {
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-space-2" data-board-accent>
+                <div
+                  [style.background-color]="accent.fill.background"
+                  [style.color]="accent.fill.text"
+                  class="flex flex-col gap-space-1 rounded-control-md p-space-3"
+                  data-board-accent-fill
+                >
+                  <span class="text-ui-md font-ui-medium">{{ accent.name }}</span>
+                  <span class="text-ui-sm tabular-nums" data-board-ratio>
+                    Text {{ accent.fill.ratio }}{{ accent.fill.note ? ' · ' + accent.fill.note : '' }}
+                  </span>
+                </div>
+                @for (place of accent.places; track place.surface) {
+                  <div
+                    [style.background-color]="place.background"
+                    [style.border-color]="place.border"
+                    class="flex flex-col gap-space-2 rounded-control-md border border-solid border-transparent p-space-3"
+                    data-board-accent-place
+                  >
+                    <span [style.color]="place.muted" class="text-ui-xs">auf {{ place.surface }}</span>
+                    <span class="flex items-center gap-space-2">
+                      <span
                         [style.background-color]="accent.fill.background"
-                        [style.color]="accent.fill.text"
-                        class="flex w-44 flex-col gap-space-1 rounded-control-md p-space-3"
-                        data-board-accent-fill
-                      >
-                        <span class="text-ui-md font-ui-medium">{{ accent.name }}</span>
-                        <span class="text-ui-sm tabular-nums" data-board-ratio>
-                          Text {{ accent.fill.ratio }}{{ accent.fill.note ? ' · ' + accent.fill.note : '' }}
-                        </span>
-                      </div>
-                    </th>
-                    @for (place of accent.places; track place.surface) {
-                      <td class="p-0 align-top">
-                        <div
-                          [style.background-color]="place.background"
-                          [style.border-color]="place.border"
-                          class="flex w-44 flex-col gap-space-2 rounded-control-md border border-solid border-transparent p-space-3"
-                          data-board-accent-place
-                        >
-                          <span class="flex items-center gap-space-2">
-                            <span
-                              [style.background-color]="accent.fill.background"
-                              class="block size-6 shrink-0 rounded-full"
-                            ></span>
-                            <span [style.color]="place.muted" class="text-ui-xs tabular-nums">
-                              Fläche {{ place.fill.ratio }}{{ place.fill.note ? ' · ' + place.fill.note : '' }}
-                            </span>
-                          </span>
-                          <span [style.color]="place.tone.text" class="text-ui-md font-ui-medium">{{
-                            accent.name
-                          }}</span>
-                          <span [style.color]="place.tone.text" class="text-ui-xs tabular-nums" data-board-ratio>
-                            Text {{ place.tone.ratio }}{{ place.tone.note ? ' · ' + place.tone.note : '' }}
-                          </span>
-                        </div>
-                      </td>
-                    }
-                  </tr>
+                        class="block size-6 shrink-0 rounded-full"
+                      ></span>
+                      <span [style.color]="place.muted" class="text-ui-xs tabular-nums">
+                        Fläche {{ place.fill.ratio }}{{ place.fill.note ? ' · ' + place.fill.note : '' }}
+                      </span>
+                    </span>
+                    <span [style.color]="place.tone.text" class="text-ui-md font-ui-medium">{{ accent.name }}</span>
+                    <span [style.color]="place.tone.text" class="text-ui-xs tabular-nums" data-board-ratio>
+                      Text {{ place.tone.ratio }}{{ place.tone.note ? ' · ' + place.tone.note : '' }}
+                    </span>
+                  </div>
                 }
-              </tbody>
-            </table>
+              </div>
+            }
           </div>
         </section>
       }
