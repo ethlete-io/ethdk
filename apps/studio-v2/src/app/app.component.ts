@@ -227,8 +227,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               [class.-mt-space-5]="!PRODUCT_SDK_PROBLEM"
               class="sticky -top-space-5 left-0 z-1 mb-space-4 flex w-[100cqw] flex-col gap-space-2 border-b border-et-surface-border bg-et-surface-background pt-space-5 pb-space-3"
             >
-              <div class="flex items-center gap-space-3">
-                <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text" data-sketch-title>
+              <div class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2">
+                <h2
+                  class="m-0 max-w-full font-ui-strong text-ui-lg wrap-anywhere text-et-surface-text"
+                  data-sketch-title
+                >
                   {{ sketch.change?.title ?? sketch.target ?? sketch.id }}
                 </h2>
                 @let widthPicks = widthPicksOf(sketch);
@@ -250,14 +253,14 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     <p
                       [attr.data-reason]="reason.kind"
                       id="round-reason"
-                      class="m-0 text-ui-sm text-et-surface-text-muted"
+                      class="m-0 max-w-full text-ui-sm text-et-surface-text-muted"
                     >
                       {{ reason.text }}
                     </p>
                   }
                 }
                 @if (widthPicks.length) {
-                  <p class="m-0 text-ui-sm text-et-surface-text-muted" data-width-picks>
+                  <p class="m-0 max-w-full text-ui-sm text-et-surface-text-muted" data-width-picks>
                     Wahl je Breite:
                     @for (entry of widthPicks; track entry.width) {
                       {{ entry.width }} {{ entry.key ?? '-' }}{{ $last ? '' : ',' }}
@@ -278,7 +281,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   <p
                     [attr.data-reason]="reason.kind"
                     id="merge-reason"
-                    class="m-0 text-ui-sm text-et-surface-text-muted"
+                    class="m-0 max-w-full text-ui-sm text-et-surface-text-muted"
                   >
                     {{ reason.text }}
                   </p>
@@ -291,13 +294,13 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                   />
                 }
                 @if (reasons.info; as reason) {
-                  <p [attr.data-reason]="reason.kind" class="m-0 text-ui-sm text-et-surface-text-muted">
+                  <p [attr.data-reason]="reason.kind" class="m-0 max-w-full text-ui-sm text-et-surface-text-muted">
                     {{ reason.text }}
                   </p>
                 }
               </div>
               @if (sketch.combined && !sketch.mode) {
-                <div class="flex items-center gap-space-3" data-combined>
+                <div class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2" data-combined>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">Kombiniert in {{ sketch.combined }}</p>
                   <button
                     (click)="chooseMode(sketch, 'work-out')"
@@ -326,7 +329,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     <p
                       [attr.data-reason]="reason.kind"
                       id="combined-round-reason"
-                      class="m-0 text-ui-sm text-et-surface-text-muted"
+                      class="m-0 max-w-full text-ui-sm text-et-surface-text-muted"
                     >
                       {{ reason.text }}
                     </p>
@@ -334,7 +337,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 </div>
               }
               @if (sketch.parent; as parent) {
-                <div class="flex items-center gap-space-3" data-parent>
+                <div class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2" data-parent>
                   <p class="m-0 text-ui-sm text-et-surface-text-muted">Teil von {{ parent.target ?? parent.sketch }}</p>
                   @if (!sketch.mode) {
                     @if (sketch.status !== 'ready') {
@@ -389,7 +392,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     </p>
                   }
                   @if (!sketch.mode || sketch.wayOpen) {
-                    <div class="flex items-center gap-space-3" data-change-way>
+                    <div class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2" data-change-way>
                       @if (!sketch.wayOpen && sketch.status !== 'ready') {
                         <button
                           [disabled]="!!sketch.waitsFor"

@@ -1022,6 +1022,59 @@ const checkMergeGuard = async (page, { sketch, why }) => {
   );
 };
 
+const checkHeaderWraps = async (page, { sketch }) => {
+  const target = readJson(join(design, 'tomflix', 'sketches', sketch, 'sketch.json')).target;
+  await page.locator(`nav button[aria-label="${target}"]`).click();
+  await page.locator('h2', { hasText: target }).waitFor();
+  const viewport = page.viewportSize();
+  await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();
+  const found = [];
+  for (const column of [344, 300]) {
+    const header = page.locator('header', { has: page.locator('[data-sketch-title]') });
+    const measureWidth = () => header.evaluate((element) => element.getBoundingClientRect().width);
+    let measured = await measureWidth();
+    let width = viewport.width;
+    for (let step = 0; step < 6 && Math.abs(measured - column) > 2; step++) {
+      width = Math.max(200, width + Math.round(column - measured));
+      await page.setViewportSize({ width, height: viewport.height });
+      await page.waitForTimeout(300);
+      measured = await measureWidth();
+    }
+    expect(
+      Math.abs(measured - column) <= 2,
+      `the sketch header measures ${column} px before it is checked (${Math.round(measured)} px at a ${width} px viewport)`,
+    );
+    found.push(
+      await header.evaluate((element, width) => {
+        const edge = element.getBoundingClientRect().right;
+        const bars = [...element.querySelectorAll('h2, button, p, a')].filter(
+          (bar) => bar.getBoundingClientRect().width > 0,
+        );
+        const name = (bar) => (bar.textContent ?? '').trim().slice(0, 24);
+        const overlaps = [];
+        for (const [index, bar] of bars.entries())
+          for (const other of bars.slice(index + 1)) {
+            if (bar.contains(other) || other.contains(bar)) continue;
+            const a = bar.getBoundingClientRect();
+            const b = other.getBoundingClientRect();
+            if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
+              overlaps.push(`${name(bar)} x ${name(other)}`);
+          }
+        const outside = bars.filter((bar) => bar.getBoundingClientRect().right > edge + 0.5).map(name);
+        const spilling = bars.filter((bar) => bar.scrollWidth > bar.clientWidth + 1).map(name);
+
+        return { width, header: Math.round(edge - element.getBoundingClientRect().left), overlaps, outside, spilling };
+      }, column),
+    );
+  }
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Seitenleiste einblenden' }).click();
+  expect(
+    found.every(({ overlaps, outside, spilling }) => !overlaps.length && !outside.length && !spilling.length),
+    `the sketch header wraps in a narrow column: no two bar elements intersect, none leaves the header ${JSON.stringify(found)}`,
+  );
+};
+
 const checkRoundNote = async (page) => {
   const sketch = 'elements-kopfleiste';
   const text = 'Noch eine Runde auf b, ruhiger.';
@@ -2943,6 +2996,7 @@ try {
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });
+  await checkHeaderWraps(page, { sketch: 'elements-kopfleiste' });
   await checkMergeGuard(page, { sketch: 'components-filmkarte', why: 'a pick of no direction' });
 
   for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
