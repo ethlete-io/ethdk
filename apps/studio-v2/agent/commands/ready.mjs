@@ -17,7 +17,8 @@ import { liveSiteHintLinesOf } from '../../server/live-site.mts';
 import { themeCssModuleOf, themeVarsOf } from '../../server/product-theme.mts';
 import { layoutOf, switchFailuresOf } from '../../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../../server/sketch-ready.mts';
-import { startTypeErrorsOf, templateCheckOf } from '../../server/sketch-typecheck.mts';
+import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../../server/sketch-typecheck.mts';
+import { READY_CHECKS } from '../../server/ready-checks.mts';
 import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
 import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
 import { contactSheetsOf, shownFileOf } from '../../server/contact-sheet.mts';
@@ -95,6 +96,12 @@ export async function describeDirection({ designRoot, product, sketch, direction
   if (existsSync(entry))
     for (const message of unsetPieceVarMessagesOf(direction, readFileSync(entry, 'utf8')))
       console.log(`${message} ready verweigert das.`);
+  if (existsSync(entry)) {
+    const typeError = typeErrorsOf([entry]).get(entry);
+    const typeCheck = READY_CHECKS.find(({ id }) => id === 'type-error');
+    for (const line of typeCheck?.run(/** @type {never} */ ({ key: direction, typeError })) ?? [])
+      console.log(`${typeof line === 'string' ? line : line.message} ready verweigert das.`);
+  }
   const { lines } = await cellPictureLinesOf(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
   for (const { text } of lines) console.log(text);
   console.log('Next: describe the other directions of the round, or run wait or ready.');
