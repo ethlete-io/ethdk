@@ -250,3 +250,17 @@ export const ownSpacingVarsOf = (css: readonly string[]): string[] => {
 
   return [...new Set(lengths)].filter((name) => uses(name) >= 2);
 };
+
+const RADIUS_STEP_DECLARATION = /^(--et-radius-[\w-]+)\s*:/u;
+const DYNAMIC_RADIUS_STEP = /--et-radius-(?=['"`$]|\{\{)/u;
+
+/** The corner radius steps a spacing part draws as its own scale: declared `--et-radius-*` values, or names built from a step list. */
+export const ownRadiusScaleOf = (source: string, css: readonly string[]): string[] => {
+  const declared = cssBlocksOf(css.join('\n')).declarations.flatMap((declaration) => {
+    const name = RADIUS_STEP_DECLARATION.exec(declaration)?.[1];
+
+    return name ? [name] : [];
+  });
+
+  return [...new Set([...declared, ...(DYNAMIC_RADIUS_STEP.test(source) ? ['--et-radius-<Stufe>'] : [])])];
+};

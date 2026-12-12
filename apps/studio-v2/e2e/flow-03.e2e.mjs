@@ -1132,6 +1132,57 @@ const playMergedThemePart = () => {
   );
 };
 
+const spacingSource = (radii) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-test-spacing',
+  template: '<p class="bar">Abstand</p>',
+  styles: \`:host { --et-spacing: 0.5rem;${radii ? ' --et-radius-md: 0.4rem;' : ''} display: block; } .bar { padding: calc(var(--et-spacing) * 2); }\`,
+})
+export default class SpacingBoard {}
+`;
+
+const playSpacingWithoutRadius = () => {
+  const product = 'tomflix';
+  const partDir = join(design, product, 'foundations/spacing');
+  const dir = sketchDir({ product, sketch: 'foundations-spacing' });
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(join(partDir, 'direction.component.ts'), spacingSource(false));
+  const mergedFile = join(design, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({ ...readJson(mergedFile), 'foundations/spacing': { hash: 'seed', variant: 'a' } }),
+  );
+  const edited = agent('edit', '--product', product, '--part', 'foundations/spacing');
+  expect(edited.status === 0, `spacing radius: edit opens the spacing change ${edited.stderr}`);
+  agent(
+    'describe',
+    '--product',
+    product,
+    '--sketch',
+    'foundations-spacing',
+    '--direction',
+    'a',
+    '--description',
+    'A',
+    '--cost',
+    'gering',
+  );
+  writeFileSync(join(dir, 'a', 'direction.component.ts'), spacingSource(true));
+  const refused = agent('ready', '--product', product, '--sketch', 'foundations-spacing');
+  expect(
+    refused.status === 1 && refused.stderr.includes('eigene Radius-Skala'),
+    `spacing radius: ready refuses a radius tile in a spacing sketch ${refused.stderr}`,
+  );
+  writeFileSync(join(dir, 'a', 'direction.component.ts'), spacingSource(false));
+  const accepted = agent('ready', '--product', product, '--sketch', 'foundations-spacing');
+  expect(
+    accepted.status === 0 && !accepted.stderr.includes('Radius-Skala'),
+    `spacing radius: ready passes once the radius tile is gone ${accepted.stderr}`,
+  );
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -1185,6 +1236,7 @@ try {
   await playThreeDirections(page);
   await playSubSketchOfMergedPage(page);
   playMergedThemePart();
+  playSpacingWithoutRadius();
   await playSdkChange(page);
 } catch (error) {
   failures.push(String(error));

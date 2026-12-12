@@ -21,6 +21,7 @@ import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
 import { unsetPieceVarMessagesOf } from './unset-piece-vars.mts';
 import {
   hardCodedColoursInCss,
+  ownRadiusScaleOf,
   ownSpacingVarsOf,
   sharedStylesInSource,
   type tokenProblemsInCss,
@@ -341,6 +342,20 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             severity: 'hint' as const,
           }))
         : [],
+  },
+  {
+    id: 'radius-in-spacing',
+    run: ({ key, source, css }, { part }) => {
+      const steps = part === 'foundations/spacing' ? ownRadiusScaleOf(source, css) : [];
+
+      return steps.length
+        ? [
+            `Richtung ${key}: zeichnet eine eigene Radius-Skala (${steps.join(', ')}) - Abstand und Radius sind ` +
+              'getrennte Grundlagen, ein Abstands-Teil zeigt nur seine Abstände. Nimm die Radius-Kacheln und die ' +
+              '--et-radius-*-Werte heraus; die Radien gehören in foundations/radius.',
+          ]
+        : [];
+    },
   },
   {
     id: 'drawn-button',

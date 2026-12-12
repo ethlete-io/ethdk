@@ -5,8 +5,11 @@ const TYPE_TOKENS_HINT =
   'plus weight, letter-spacing, line-height and text-transform where they differ. ' +
   'Draw no sample page: Studio shows every step by name with a reading text under the part.';
 
-const SCALE_TOKENS_HINT =
+const SPACING_TOKENS_HINT =
   'Set the product’s --et-spacing as one base length and express each spacing value as a multiple of it. ' +
+  'Declare it on :host of this part; Studio hands it to every cell. Draw no radius scale: radius is its own foundation. SDK defaults apply until then.';
+
+const RADIUS_TOKENS_HINT =
   'Set the corner radius steps --et-radius-xs, --et-radius-sm, --et-radius-md, --et-radius-lg, --et-radius-xl and --et-radius-full. ' +
   'Declare them on :host of this part; Studio hands them to every cell. SDK defaults apply until then.';
 
@@ -26,8 +29,8 @@ export const REQUIRED_FOUNDATIONS: readonly RequiredFoundation[] = [
     tokensHint: TYPE_TOKENS_HINT,
     fromFirstPart: /^--et-font-family(?:-heading)?$/u,
   },
-  { part: 'foundations/spacing', tokensHint: SCALE_TOKENS_HINT, fromFirstPart: /^--et-spacing$/u },
-  { part: 'foundations/radius', tokensHint: SCALE_TOKENS_HINT, fromFirstPart: /^--et-radius-[a-z0-9]+$/u },
+  { part: 'foundations/spacing', tokensHint: SPACING_TOKENS_HINT, fromFirstPart: /^--et-spacing$/u },
+  { part: 'foundations/radius', tokensHint: RADIUS_TOKENS_HINT, fromFirstPart: /^--et-radius-[a-z0-9]+$/u },
   { part: 'foundations/logo', createdWithFirst: true, listedWhenMissing: true },
 ];
 

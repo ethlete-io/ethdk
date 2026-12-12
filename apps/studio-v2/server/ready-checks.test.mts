@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 28);
+  assert.equal(ids.length, 29);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -658,4 +658,27 @@ test('fixed-foundation-value blocks a part that redefines a merged scale variabl
     /edit --product kino --part foundations\/spacing \(Vorher\/Nachher für jeden Verwender\)/u,
   );
   assert.deepEqual(messagesOf(':host { padding: 1.3rem; gap: 7px; border-radius: 3px; }'), []);
+});
+
+test('radius-in-spacing blocks a spacing direction that declares or builds its own radius scale', () => {
+  const spacing = { ...PASS, part: 'foundations/spacing' };
+  const declared = directionOf('a', { css: [':host { --et-spacing: 0.5rem; --et-radius-md: 0.4rem; }'] });
+  const tiles = directionOf('b', {
+    source: "<span [style.border-radius]=\"'var(--et-radius-' + r + ')'\">{{ r }}</span>",
+    css: [':host { --et-spacing: 0.5rem; }'],
+  });
+  const plain = directionOf('c', {
+    source: '<p>Abstand</p>',
+    css: [':host { --et-spacing: 0.5rem; } .card { border-radius: var(--et-radius-md); }'],
+  });
+
+  assert.equal(
+    hintsOf(declared, spacing)[0],
+    'Richtung a: zeichnet eine eigene Radius-Skala (--et-radius-md) - Abstand und Radius sind getrennte Grundlagen, ' +
+      'ein Abstands-Teil zeigt nur seine Abstände. Nimm die Radius-Kacheln und die --et-radius-*-Werte heraus; ' +
+      'die Radien gehören in foundations/radius.',
+  );
+  assert.match(hintsOf(tiles, spacing)[0] ?? '', /--et-radius-<Stufe>/u);
+  assert.deepEqual(hintsOf(plain, spacing), []);
+  assert.deepEqual(hintsOf(declared, { ...PASS, part: 'foundations/radius' }), []);
 });
