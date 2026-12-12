@@ -372,7 +372,7 @@ const workOutParent = async (page, { product, parent, children }, index) => {
   );
 
   writeFileSync(join(dir, 'a', 'direction.component.ts'), workedParentDirection(product, importLine ?? ''));
-  const cell = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"]');
+  const cell = page.locator('et-direction-cell[data-direction="a"]:not([data-width])');
   const look = cell.locator('[data-direction-root] .switch-look');
   await waitFor(
     async () => (await cell.locator('[data-switch="variant"] button').count()) === 2,
@@ -475,7 +475,7 @@ const playCase = async (page, { product, parent, children }, index) => {
   );
 
   await openSketch(page, parentTarget);
-  const headA = page.locator('[data-grid-row="a"] [data-grid-row-head]');
+  const headA = page.locator('et-direction-cell[data-direction="a"]:not([data-width])');
   await headA.getByRole('button', { name: 'Auswählen' }).click();
   await headA.locator('[data-picked]').waitFor();
   if (index === 0) await pickPage(page, product);

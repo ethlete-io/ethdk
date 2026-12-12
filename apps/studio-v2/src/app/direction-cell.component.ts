@@ -231,7 +231,13 @@ const FOUNDATION_EXAMPLE_VARS = [
         </ul>
       }
       @if (
-        direction().description || direction().cost || layout().length || blank() || failedOverGood() || stepOutside()
+        direction().description ||
+        direction().cost ||
+        layout().length ||
+        blank() ||
+        failedOverGood() ||
+        stepOutside() ||
+        widthHint()
       ) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
@@ -259,6 +265,9 @@ const FOUNDATION_EXAMPLE_VARS = [
                 Leer: die Richtung rendert nichts.
               </p>
             }
+          }
+          @if (widthHint(); as hint) {
+            <p class="m-0 w-fit text-et-tone-fill" data-width-hint>{{ hint }}</p>
           }
           @for (group of layoutGroups(); track group.kind) {
             <p
@@ -498,12 +507,14 @@ export class DirectionCellComponent {
   public discarded = input<{ name: string }[]>([]);
   /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
   public sharedValues = input<SwitchValues | null>(null);
+  public widthHint = input<string | null>(null);
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
   public slotWidth = output<number>();
   /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
   public naturalWidth = output<number>();
+  public contentWidth = output<number>();
   /** A cropped cell rendered its host but found no own part in it, e.g. behind an `@if` that is off. */
   public partHidden = output<void>();
   public note = output<DirectionNote>();
@@ -589,6 +600,7 @@ export class DirectionCellComponent {
   protected switchFailures = signal<string[]>([]);
   private measuredLayout = signal(false);
   private reportedLayout: string | null = null;
+  private reportedContentWidth: number | null = null;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
   private entry = computed(() => this.direction().entry);
@@ -934,6 +946,7 @@ export class DirectionCellComponent {
       const request = requestAnimationFrame(() => {
         this.layout.set(layoutFactsOf(scope, frame));
         this.measuredLayout.set(true);
+        if (untracked(this.frameWidth) !== null) this.emitContentWidth(Math.ceil(scope.scrollWidth));
         this.blank.set(!this.renderError() && [scope, example].every((drawn) => !drawn || drawsNothing(drawn)));
       });
 
@@ -1116,6 +1129,13 @@ export class DirectionCellComponent {
   protected stopPlacing() {
     this.placing.set(false);
     this.point.set(null);
+  }
+
+  private emitContentWidth(width: number) {
+    if (width === this.reportedContentWidth) return;
+
+    this.reportedContentWidth = width;
+    this.contentWidth.emit(width);
   }
 
   private ownSwitchValuesOf({

@@ -37,6 +37,7 @@ import { FoundationExampleComponent, foundationExampleKindsOf } from './foundati
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import { DirectionGridComponent } from './direction-grid.component';
+import { checkWidthsOf, widthHintOf } from './width-check.mjs';
 import { FREE_COLUMN, narrowCheckColumnsOf, userRoundColumnsOf, widthColumnsOf } from './round-columns.mjs';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteOutcome } from './notes/note-outcome';
@@ -637,6 +638,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                               [picked]="sketch.picks[round.key] === direction.key"
                               [notes]="directionNotes(sketch, direction.key)"
                               [discarded]="sketch.discarded"
+                              [widthHint]="width ? null : widthHintFor(sketch, direction.key)"
                               (choose)="pick(sketch, direction.key)"
                               (note)="
                                 writeNote(sketch, {
@@ -648,6 +650,28 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                               "
                               notable
                             />
+                            @if (!width && standsAlone(sketch)) {
+                              @for (checkWidth of CHECK_WIDTHS_OF(sketch.productWidths); track checkWidth) {
+                                <et-direction-cell
+                                  [direction]="direction"
+                                  [foundationPart]="sketch.target"
+                                  [frameWidth]="checkWidth"
+                                  [attr.data-width]="'w' + checkWidth"
+                                  [sketchKey]="sketch.product + '/' + sketch.id"
+                                  [discarded]="sketch.discarded"
+                                  (contentWidth)="
+                                    recordContentWidth(sketch, {
+                                      direction: direction.key,
+                                      width: checkWidth,
+                                      contentWidth: $event,
+                                    })
+                                  "
+                                  class="pointer-events-none fixed top-0 left-0 opacity-0"
+                                  data-width-check
+                                  headless
+                                />
+                              }
+                            }
                           }
                         }
                       </div>
@@ -947,9 +971,11 @@ export class AppComponent implements DirectionSteps {
   private roundSections = viewChildren<ElementRef<HTMLElement>>('roundElement');
   private content = viewChild<ElementRef<HTMLElement>>('content');
   protected readonly MERGED_FROM_OF = mergedFromOf;
+  protected readonly CHECK_WIDTHS_OF = checkWidthsOf;
   private contentSize = signalElementDimensions(this.content);
   private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
   private followingRound = signal(false);
+  private contentWidths = signal<Record<string, Record<number, number>>>({});
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
   protected matrixTheme = signal<Partial<PartTheme>>({
@@ -1634,6 +1660,28 @@ export class AppComponent implements DirectionSteps {
     return after.length + (withBefore ? 1 : 0);
   }
 
+  protected standsAlone(sketch: SketchSummary) {
+    return !sketch.change && !sketch.parent && /^(components|elements)\//u.test(sketch.target ?? '');
+  }
+
+  protected recordContentWidth(
+    sketch: SketchSummary,
+    { direction, width, contentWidth }: { direction: string; width: number; contentWidth: number },
+  ) {
+    const key = `${sketch.product}/${sketch.id}/${direction}`;
+    this.contentWidths.update((all) => ({ ...all, [key]: { ...all[key], [width]: contentWidth } }));
+  }
+
+  protected widthHintFor(sketch: SketchSummary, direction: string) {
+    const measured = this.contentWidths()[`${sketch.product}/${sketch.id}/${direction}`] ?? {};
+
+    return widthHintOf(
+      checkWidthsOf(sketch.productWidths).flatMap((width) =>
+        measured[width] === undefined ? [] : [{ width, contentWidth: measured[width] }],
+      ),
+    );
+  }
+
   protected cellWidthsOf(sketch: SketchSummary): (SketchSummary['widths'][number] | null)[] {
     return sketch.change && sketch.widths.length ? sketch.widths : [null];
   }
@@ -1675,10 +1723,7 @@ export class AppComponent implements DirectionSteps {
 
     const direction = sketch.directions.find((item) => item.key === sketch.merges && item.entry);
 
-    // A later change sketch of a component lists its cases without widths; kept cases must use the same keys.
-    const caseWidths = sketch.change || sketch.parent || isPage({ part: sketch.target ?? '' }) ? sketch.widths : [];
-
-    return direction ? { status: sketch.status, direction, widths: caseWidths.map(({ width }) => width) } : null;
+    return direction ? { status: sketch.status, direction, widths: sketch.widths.map(({ width }) => width) } : null;
   }
 
   protected pageReviewOf(sketch: SketchSummary) {

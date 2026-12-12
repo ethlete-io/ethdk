@@ -226,8 +226,7 @@ const playCase = async (page, testCase, index) => {
   const target = readJson(join(dir, 'sketch.json')).target;
   const widthRows = /^(components|elements)\//u.test(target);
   const cellOf = (key) =>
-    page.locator(`et-direction-cell[data-direction="${key}"]${widthRows ? '[data-width="desktop"]' : ''}`);
-  const headOf = (key) => (widthRows ? page.locator(`[data-grid-row="${key}"] [data-grid-row-head]`) : cellOf(key));
+    page.locator(`et-direction-cell[data-direction="${key}"]${widthRows ? ':not([data-width])' : ''}`);
 
   await page
     .locator(`nav button[aria-label="${target}"], nav button[aria-label="${testCase.sketch} · ${target}"]`)
@@ -242,11 +241,10 @@ const playCase = async (page, testCase, index) => {
       await round.getByRole('button', { name: 'Notiz speichern' }).first().click();
     } else {
       const cell = cellOf(note.direction);
-      const head = note.on === 'direction' ? headOf(note.direction) : cell;
-      await head.getByRole('button', { name: 'Notiz zur Richtung' }).click();
+      await cell.getByRole('button', { name: 'Notiz zur Richtung' }).click();
       if (note.on === 'cell') await cell.locator('[data-note-place]').click({ position: { x: 20, y: 30 } });
-      await head.locator('[data-note-field]').fill(note.text);
-      await head.getByRole('button', { name: 'Notiz speichern' }).click();
+      await cell.locator('[data-note-field]').fill(note.text);
+      await cell.getByRole('button', { name: 'Notiz speichern' }).click();
     }
     await page.locator('[data-note]', { hasText: note.text }).waitFor();
   }
@@ -330,36 +328,6 @@ const playCase = async (page, testCase, index) => {
     !/\berror:|expected|TS\d{3,}|\.ts\b/iu.test(brokenText) && brokenText.includes('fixt Fehler in d'),
     `${product}: direction d shows the agent's step in its cell, not its compile error: ${brokenText}`,
   );
-  if (widthRows) {
-    const viewport = page.viewportSize();
-    await page.setViewportSize({ width: 2000, height: viewport.height });
-    const desktopScaled = () =>
-      cellOf('d').evaluate((cell) => {
-        const frame = cell.querySelector('[data-sk-frame]');
-        return frame.getBoundingClientRect().width < frame.offsetWidth - 1;
-      });
-    await page.reload();
-    await page
-      .locator(`nav button[aria-label="${target}"], nav button[aria-label="${testCase.sketch} · ${target}"]`)
-      .click();
-    await page.evaluate(() => (window.__studioMarker = 1));
-    await cellOf('d').locator('[data-direction-failed]').first().waitFor();
-    const scaled = await settles(desktopScaled);
-    const stepSizes = () =>
-      page.locator('et-direction-cell[data-direction="d"] [data-direction-progress]').evaluateAll((steps) =>
-        steps.map((step) => {
-          const scale = step.getBoundingClientRect().height / step.offsetHeight;
-          return Math.round(parseFloat(getComputedStyle(step).fontSize) * scale * 10) / 10;
-        }),
-      );
-    const sizes = await stepSizes();
-    await page.setViewportSize(viewport);
-    expect(scaled, `${product}: the desktop cell of d is scaled down to its stage at a 2000px window`);
-    expect(
-      sizes.length > 0 && sizes.every((size) => size === sizes[0]),
-      `${product}: the step of a drawing direction is the same size on screen in a scaled desktop cell and the phone cell: ${JSON.stringify(sizes)}`,
-    );
-  }
   const others = page.locator('et-direction-cell:not([data-direction="d"])');
   const otherKeys = await others.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-direction')));
   const rendered = await others.evaluateAll((cells) =>
@@ -374,6 +342,31 @@ const playCase = async (page, testCase, index) => {
     `${product}: the other cells still render (${otherKeys.join(', ')})`,
   );
   expect((await page.locator('vite-error-overlay').count()) === 0, `${product}: no vite error overlay`);
+  if (widthRows) {
+    const ownSize = () =>
+      cellOf('a')
+        .evaluate(
+          (cell) => {
+            const drawing = cell.querySelector('[data-direction-root] > :not(style)')?.getBoundingClientRect();
+            const box = cell.getBoundingClientRect();
+            return (
+              !!drawing &&
+              drawing.width > 0 &&
+              drawing.height > 0 &&
+              drawing.left >= box.left &&
+              drawing.right <= box.right + 0.5
+            );
+          },
+          null,
+          { timeout: 1000 },
+        )
+        .catch(() => false);
+    expect(await settles(ownSize), `${product}: a component sketch draws a at its own size inside its cell`);
+    expect(
+      (await page.locator('[data-round] [data-screen-end]').count()) === 0,
+      `${product}: a component sketch shows no page frame with a screen end`,
+    );
+  }
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress.png` });
 
@@ -472,7 +465,7 @@ const playCase = async (page, testCase, index) => {
   const shownAbout = () =>
     Promise.all(
       testCase.added.map(async (key) => {
-        const cell = headOf(key);
+        const cell = cellOf(key);
         const texts = await Promise.all(
           ['description', 'cost'].map((field) =>
             cell
@@ -818,8 +811,8 @@ export default class UnloadableComponent {}
       0,
     `${product}: round 1 directions cannot be picked`,
   );
-  await headOf('d').getByRole('button', { name: 'Auswählen' }).click();
-  await headOf('d').locator('[data-picked]').waitFor();
+  await cellOf('d').getByRole('button', { name: 'Auswählen' }).click();
+  await cellOf('d').locator('[data-picked]').waitFor();
   expect(readJson(join(dir, 'sketch.json')).direction?.variant === 'd', `${product}: sketch.json records direction d`);
   expect(!existsSync(join(design, product, target, 'direction.component.ts')), `${product}: the pick merges nothing`);
   const casesFile = join(dir, 'case-fingerprints.json');
@@ -1108,7 +1101,7 @@ const checkAgentCreate = async (page) => {
   await page.locator('nav button[aria-label="elements/agent-suche"]').click();
   await page.locator('h2', { hasText: 'elements/agent-suche' }).waitFor();
   expect(
-    (await page.locator('[data-round="r1"] et-direction-cell[data-width="desktop"]').count()) === 3,
+    (await page.locator('[data-round="r1"] et-direction-cell:not([data-width])').count()) === 3,
     'the created sketch shows three directions in round 1',
   );
   await appKept(page, 'the agent create');
@@ -1327,9 +1320,7 @@ const checkThemeColour = async (page) => {
   );
   await page.locator('nav button[aria-label="elements/header"]').click();
   await page.locator('h2', { hasText: 'elements/header' }).waitFor();
-  const header = page.locator(
-    'et-direction-cell[data-direction="a"][data-width="desktop"] et-variant-kopfleiste-a header',
-  );
+  const header = page.locator('et-direction-cell[data-direction="a"]:not([data-width]) et-variant-kopfleiste-a header');
   await header.waitFor();
   const productSurface = 'rgb(11, 16, 32)';
   let background = '';
@@ -1346,7 +1337,7 @@ const checkThemeColour = async (page) => {
     `text without its own colour takes the product's surface text, not Studio's: ${textColour}`,
   );
 
-  const cellRoot = page.locator('et-direction-cell[data-direction="a"][data-width="desktop"] [data-direction-root]');
+  const cellRoot = page.locator('et-direction-cell[data-direction="a"]:not([data-width]) [data-direction-root]');
   let spacing = '';
   for (let tries = 0; tries < 100 && spacing !== '0.6rem'; tries++) {
     if (tries) await page.waitForTimeout(100);
@@ -1540,7 +1531,7 @@ const checkThemeColour = async (page) => {
 
   const fonts = await page.evaluate(() => {
     const host = document.querySelector(
-      'et-direction-cell[data-direction="a"][data-width="desktop"] et-variant-kopfleiste-a',
+      'et-direction-cell[data-direction="a"]:not([data-width]) et-variant-kopfleiste-a',
     );
     const style = getComputedStyle(host);
     return {
@@ -2075,7 +2066,7 @@ const checkAssetBoard = async (page) => {
 };
 
 const checkUnrenderableCell = async (page) => {
-  const cell = page.locator('et-direction-cell[data-direction="d"][data-width="desktop"]');
+  const cell = page.locator('et-direction-cell[data-direction="d"]:not([data-width])');
 
   await page.locator('nav button[aria-label="components/film-card"]').click();
   await cell.getByText('old format, not renderable').waitFor();
@@ -2348,7 +2339,7 @@ try {
     .catch(() => 'none');
   console.log(`progress line at the failure: ${line}`);
   const cells = await page
-    ?.locator('et-direction-cell[data-direction="d"][data-width="desktop"]')
+    ?.locator('et-direction-cell[data-direction="d"]:not([data-width])')
     .allInnerTexts()
     .catch(() => []);
   console.log(`console at the failure:\n${consoleLines.slice(-8).join('\n').slice(0, 1500)}`);

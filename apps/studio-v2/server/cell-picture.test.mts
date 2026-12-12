@@ -145,6 +145,58 @@ test('the describe picture of an element is a cell the round shows, never its hi
   assert.equal(holdsColour(pixels, DRAWING_BLUE), true, 'the picture should show the drawing');
 });
 
+const ALONE_CELL = (drawingWidth: number) => `
+  <et-direction-cell data-direction="a" style="display:block;padding:12px">
+    <div data-sk-frame style="width:fit-content;background:#fff">
+      <div data-direction-root><div style="width:${drawingWidth}px;height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Karte</div></div>
+    </div>
+  </et-direction-cell>`;
+
+const ALONE_CHECK_CELL = (frameWidth: number, drawingWidth: number) => `
+  <et-direction-cell data-direction="a" data-width="w${frameWidth}" data-width-check
+    class="pointer-events-none fixed top-0 left-0 opacity-0"
+    style="display:block;padding:12px;position:fixed;top:0;left:0;opacity:0;pointer-events:none">
+    <div data-sk-frame style="width:${frameWidth}px;height:200px;background:#fff">
+      <div data-direction-root><div style="width:${drawingWidth}px;height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Karte</div></div>
+    </div>
+  </et-direction-cell>`;
+
+const COMPONENT_ROUND = (drawingWidth: number) => `<!doctype html><body style="margin:0;display:flex">
+<nav style="position:relative;z-index:1;width:340px;height:1000px;flex:none;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>
+<section data-round style="display:flex;gap:24px">
+  ${ALONE_CELL(drawingWidth)}${[320, 390, 1440].map((width) => ALONE_CHECK_CELL(width, drawingWidth)).join('')}
+</section>`;
+
+test('a component drawn at its own size is pictured at each product width from its hidden check cells', async (t) => {
+  const designRoot = await servedCells(t, COMPONENT_ROUND(412));
+  const widths = [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'desktop', width: 1440, height: 900 },
+  ];
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-poster-card',
+    ['a'],
+    designRoot,
+    widths,
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(
+    pictures.map(({ width, overflow }) => `${width?.name}: ${overflow.length}`),
+    ['phone: 1', 'desktop: 0'],
+  );
+  for (const { file } of pictures) {
+    const pixels = pixelsOfPng(readFileSync(file));
+    assert.equal(holdsColour(pixels, SIDEBAR_RED), false, 'the picture should not show the sidebar');
+    assert.equal(holdsColour(pixels, DRAWING_BLUE), true, 'the picture should show the drawing');
+  }
+});
+
 const LOADING_CELL = (direction: string, rendersAfter: number | null) => `
   <et-direction-cell data-direction="${direction}" style="display:block">
     <div data-sk-frame style="display:inline-block">

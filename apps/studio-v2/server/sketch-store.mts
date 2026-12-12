@@ -100,7 +100,7 @@ import {
   markAdaptationSeen,
   markUsersChecking,
 } from './sketch-checking.mts';
-import { productWidthsOf, standsAtProductWidths, type ProductWidth } from './product-widths.mts';
+import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
@@ -509,10 +509,7 @@ const sketchesOf = (
           themeUse: themeUseIn(json, entry),
         };
       }),
-      widths:
-        showsAPage(designRoot, product, json) || standsAtProductWidths(json)
-          ? productWidthsOf(designRoot, product)
-          : [],
+      widths: showsAPage(designRoot, product, json) ? productWidthsOf(designRoot, product) : [],
       containers: json.change?.containers ?? [],
       productWidths: productWidthsOf(designRoot, product).map(({ width }) => width),
       unchangedUsers: json.unchangedUsers ?? [],

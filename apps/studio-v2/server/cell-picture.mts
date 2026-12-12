@@ -69,7 +69,8 @@ type CellPictures = {
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
  * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too. A foundation has no
  * container width, so its cell is never a user preview of the round. The hidden 320 px check cell sits behind
- * Studio's sidebar, so it is never pictured.
+ * Studio's sidebar, so it is pictured only when the round shows no cell of that width, as for a standalone component,
+ * and then lifted above the sidebar first.
  */
 const directionCellOf = async (
   page: Page,
@@ -83,6 +84,13 @@ const directionCellOf = async (
     `section[data-round] et-direction-cell${key}:not([data-change-before])${foundation ? ':not([data-width])' : ''}`,
   );
   const elsewhere = [
+    ...(width
+      ? [
+          page.locator(
+            `section[data-round] et-direction-cell[data-direction="${direction}"][data-width="w${width.width}"][data-width-check]`,
+          ),
+        ]
+      : []),
     page.locator(`section[data-page-review] et-direction-grid et-direction-cell${key}`),
     page.locator(`section[data-change-ready] et-change-cases et-direction-cell:nth-of-type(2)${key}`),
     ...(foundation
@@ -95,8 +103,18 @@ const directionCellOf = async (
     .first()
     .waitFor({ timeout: wait })
     .catch(() => undefined);
-  if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return place.first();
+  if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return revealed(place.first());
   return round.last();
+};
+
+const revealed = async (cell: Locator) => {
+  await cell.evaluate((element) => {
+    if (!element.hasAttribute('data-width-check')) return;
+    const { style } = element as unknown as { style: { opacity: string; zIndex: string } };
+    style.opacity = '1';
+    style.zIndex = '2147483647';
+  });
+  return cell;
 };
 
 const FOUNDATION_EXAMPLE = 'et-foundation-example';
