@@ -103,6 +103,8 @@ import {
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
+import { requiredFoundationOf } from './foundations.mts';
+import { tokenUsersOf } from './token-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
@@ -338,7 +340,14 @@ const changeUsersOf = (
 ) => {
   if (!json.change || json.target !== json.change.part) return [];
 
-  return (usersByPart().get(json.change.part) ?? []).flatMap((part) => {
+  const users = [
+    ...new Set([
+      ...(usersByPart().get(json.change.part) ?? []),
+      ...tokenUsersOf(designRoot, product, json.change.part),
+    ]),
+  ];
+
+  return users.flatMap((part) => {
     const entry = join(designRoot, product, part, DIRECTION_ENTRY);
 
     return existsSync(entry) ? [{ part, entry }] : [];
@@ -506,6 +515,9 @@ const sketchesOf = (
               : {}),
           revision: state?.revisionOf(key) ?? 0,
           ...look,
+          ...(users.length && existsSync(entry) && requiredFoundationOf(json.change?.part ?? '')
+            ? { scale: { ...look.scale, ...scaleVarsOfPart(entry) } }
+            : {}),
           themeUse: themeUseIn(json, entry),
         };
       }),
