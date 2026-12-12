@@ -2706,6 +2706,7 @@ export default class Icons {}
 };
 
 cpSync(fixture, scratch, { recursive: true });
+writeFileSync(join(scratch, 'package.json'), JSON.stringify({ name: 'flow-01-tomflix', private: true }));
 cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
   recursive: true,
   dereference: true,
@@ -2768,6 +2769,10 @@ try {
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
   await page.evaluate(() => (window.__studioMarker = 1));
+  expect(
+    !(await page.locator('body').innerText()).includes('fehlt die package.json'),
+    'the project carries a package.json, so no missing-package.json banner is up',
+  );
 
   const labels = await page
     .locator('nav li button')
