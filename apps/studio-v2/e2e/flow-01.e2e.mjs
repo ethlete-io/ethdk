@@ -330,6 +330,36 @@ const playCase = async (page, testCase, index) => {
     !/\berror:|expected|TS\d{3,}|\.ts\b/iu.test(brokenText) && brokenText.includes('fixt Fehler in d'),
     `${product}: direction d shows the agent's step in its cell, not its compile error: ${brokenText}`,
   );
+  if (widthRows) {
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 2000, height: viewport.height });
+    const desktopScaled = () =>
+      cellOf('d').evaluate((cell) => {
+        const frame = cell.querySelector('[data-sk-frame]');
+        return frame.getBoundingClientRect().width < frame.offsetWidth - 1;
+      });
+    await page.reload();
+    await page
+      .locator(`nav button[aria-label="${target}"], nav button[aria-label="${testCase.sketch} · ${target}"]`)
+      .click();
+    await page.evaluate(() => (window.__studioMarker = 1));
+    await cellOf('d').locator('[data-direction-failed]').first().waitFor();
+    const scaled = await settles(desktopScaled);
+    const stepSizes = () =>
+      page.locator('et-direction-cell[data-direction="d"] [data-direction-progress]').evaluateAll((steps) =>
+        steps.map((step) => {
+          const scale = step.getBoundingClientRect().height / step.offsetHeight;
+          return Math.round(parseFloat(getComputedStyle(step).fontSize) * scale * 10) / 10;
+        }),
+      );
+    const sizes = await stepSizes();
+    await page.setViewportSize(viewport);
+    expect(scaled, `${product}: the desktop cell of d is scaled down to its stage at a 2000px window`);
+    expect(
+      sizes.length > 0 && sizes.every((size) => size === sizes[0]),
+      `${product}: the step of a drawing direction is the same size on screen in a scaled desktop cell and the phone cell: ${JSON.stringify(sizes)}`,
+    );
+  }
   const others = page.locator('et-direction-cell:not([data-direction="d"])');
   const otherKeys = await others.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-direction')));
   const rendered = await others.evaluateAll((cells) =>

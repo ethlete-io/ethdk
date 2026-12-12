@@ -230,7 +230,9 @@ const FOUNDATION_EXAMPLE_VARS = [
           }
         </ul>
       }
-      @if (direction().description || direction().cost || layout().length || blank() || failedOverGood()) {
+      @if (
+        direction().description || direction().cost || layout().length || blank() || failedOverGood() || stepOutside()
+      ) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
           @if (direction().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
@@ -247,6 +249,8 @@ const FOUNDATION_EXAMPLE_VARS = [
             >
               {{ failureNote() }}
             </p>
+          } @else if (stepOutside()) {
+            <p class="m-0 w-fit" role="status" data-direction-progress data-direction-failed>{{ failureNote() }}</p>
           } @else if (blank()) {
             @if (drawingStep(); as step) {
               <p class="m-0 w-fit" role="status" data-direction-progress>{{ step }}</p>
@@ -312,7 +316,7 @@ const FOUNDATION_EXAMPLE_VARS = [
             @if (!renderable()) {
               <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
             } @else {
-              @if (failed() && !renderedRoot()) {
+              @if (failed() && !renderedRoot() && !stepOutside()) {
                 <p
                   [attr.role]="missingImport() ? 'alert' : 'status'"
                   [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
@@ -660,6 +664,9 @@ export class DirectionCellComponent {
   protected failed = computed(() => !!this.loadError() || !!this.renderError());
   protected drawingStep = computed(() => this.directionSteps?.stepOf(this.sketchKey(), this.direction().key) ?? null);
   protected failedOverGood = computed(() => this.failed() && !!this.renderedRoot());
+  protected stepOutside = computed(
+    () => this.failed() && !this.renderedRoot() && !!this.drawingStep() && !this.missingImport(),
+  );
   protected failureNote = computed(
     () =>
       this.missingImport() ??
