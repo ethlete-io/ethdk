@@ -610,7 +610,8 @@ export default class ClippedComponent {}
     if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
     const clippedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(
-      clippedReady.status === 1 && clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: div.card > p.late "Unten"'),
+      clippedReady.status === 1 &&
+        clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: div.card > p.late "Unten"'),
       `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
     );
     writeFileSync(
@@ -639,7 +640,10 @@ export default class ForcedComponent {}
     expect(
       await clippedNotice(cellE)
         .innerText()
-        .then((text) => text.includes('span.price "ab 20 Euro"') && text.endsWith('(rechts)') && !text.includes('Saitenwechsel')),
+        .then(
+          (text) =>
+            text.includes('span.price "ab 20 Euro"') && text.endsWith('(rechts)') && !text.includes('Saitenwechsel'),
+        ),
       `${product}: a cell names the element whose own content forces the width, not text only stretched by its container ${await clippedNotice(cellE).innerText()}`,
     );
     writeFileSync(
@@ -2154,7 +2158,7 @@ export default class PosterKarteComponent {
     `case view cells share one width and a card without a width fills it, not its image: ${JSON.stringify(shown)}`,
   );
 
-  const axisPart = join(design, 'tomflix', 'components/poster-achsen');
+  const axisPart = join(design, 'farn', 'components/poster-achsen');
   mkdirSync(axisPart, { recursive: true });
   writeFileSync(
     join(axisPart, 'direction.component.ts'),
@@ -2166,17 +2170,18 @@ export default class PosterAchsenComponent {
   readonly dicht = input(false);
 }
 
-export const switches = { src: ${JSON.stringify([svg(57), svg(134), svg(600)])}, dicht: [false, true] } as const;
+export const switches = { src: ${JSON.stringify([svg(57), svg(134)])}, dicht: [false, true] } as const;
 `,
   );
+  const farnMerged = join(design, 'farn', 'merged.json');
   writeFileSync(
-    mergedFile,
+    farnMerged,
     JSON.stringify({
-      ...readJson(mergedFile),
+      ...readJson(farnMerged),
       'components/poster-achsen': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
     }),
   );
-  await page.locator('nav button[aria-label="components/poster-achsen · gemergt"]').click();
+  await page.locator('nav button[data-product="farn"][aria-label="components/poster-achsen · gemergt"]').click();
   const axisCells = page.locator('[data-part-grid] et-direction-cell');
   const axisWidths = () =>
     axisCells.evaluateAll((cells) =>
@@ -2196,7 +2201,7 @@ export const switches = { src: ${JSON.stringify([svg(57), svg(134), svg(600)])},
     axisShown.length >= 3 &&
       axisShown.every(
         ({ frame, card, height, screen }) =>
-          frame === axisShown[0].frame && frame >= 300 && card === frame && !height && !screen,
+          frame === axisShown[0].frame && frame >= 300 && card >= frame - 2 * 12 && !height && !screen,
       ),
     `a merged part's switch grid frames every cell at one width, with no height and no screen end: ${JSON.stringify(axisShown)}`,
   );

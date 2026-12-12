@@ -21,6 +21,7 @@ import {
   partAxesOf,
   STATE_INPUT,
 } from './axis-rows.mjs';
+import { caseFrameWidthOf } from './case-frame.mjs';
 import { DirectionCellComponent } from './direction-cell.component';
 import { SwitchValues } from './direction-switches';
 import { loadDirection, productThemesOf } from './direction-themes';
@@ -59,7 +60,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
         <et-direction-cell
           [direction]="cellDirection()"
           [sketchKey]="sketchKey()"
-          [frameWidth]="frame()?.width ?? null"
+          [frameWidth]="frame()?.width ?? caseFrameWidth()"
           [attr.data-width]="frame()?.name ?? null"
           headless
           fitToStage
@@ -115,7 +116,7 @@ import { DirectionSummary, SketchScope } from './sketch.types';
                 [sketchKey]="sketchKey()"
                 [fixedValues]="valuesOf(cell.fixedValues)"
                 [fixedTheme]="cell.fixedTheme"
-                [frameWidth]="cell.fixedWidth"
+                [frameWidth]="cell.fixedWidth ?? caseFrameWidth()"
                 [attr.data-width]="cell.fixedWidthName"
                 [fixedInteraction]="interaction()"
                 [fitToStage]="cell.fitsStage"
@@ -159,6 +160,7 @@ export class AxisGridComponent {
   public axes = model<AxisPick | null>(null);
 
   protected readonly STATE_INPUT = STATE_INPUT;
+  protected caseFrameWidth = computed(() => caseFrameWidthOf(this.widths().map(({ width }) => width)));
   protected cellDirection = computed(() => ({ ...this.direction(), description: null, cost: null }));
 
   private source = computed(
