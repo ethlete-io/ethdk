@@ -4,6 +4,7 @@ import { filter, fromEvent, map, merge, of, switchMap, take, takeUntil, tap } fr
 import { injectRenderer } from '../../providers/renderer';
 import { SignalElementBindingType, buildElementSignal, firstElementSignal } from '../element';
 import { signalElementScrollState } from '../element-scroll-state';
+import { suppressTextSelection } from '../../utils/text-selection';
 import { MaybeSignal, maybeSignalValue } from '../signal-data-utils';
 
 export type CursorDragScrollDirection = 'horizontal' | 'vertical' | 'both';
@@ -57,6 +58,7 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
   const releaseVelocity = signal<CursorDragScrollVelocity>({ x: 0, y: 0 });
   let samples: { t: number; x: number; y: number }[] = [];
   const document = inject(DOCUMENT);
+  let releaseTextSelection: (() => void) | null = null;
 
   // Only measured when the caller hasn't already: this costs a MutationObserver and a ResizeObserver.
   const suppliedCanScroll = options?.canScroll;
@@ -83,7 +85,10 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
 
   // A host destroyed mid-drag never re-runs the styling effect, so the grabbing cursor it wrote on
   // `<html>` would outlive the page it was dragged on.
-  destroyRef.onDestroy(() => renderer.removeStyle(document.documentElement, 'cursor'));
+  destroyRef.onDestroy(() => {
+    renderer.removeStyle(document.documentElement, 'cursor');
+    releaseTextSelection?.();
+  });
 
   effect(() => {
     const { previousElement } = element();
@@ -188,6 +193,11 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
     recordSample(dx, dy);
 
     if (Math.abs(dx) > CURSOR_DRAG_SCROLL_DEADZONE || Math.abs(dy) > CURSOR_DRAG_SCROLL_DEADZONE) {
+      if (canScroll() && !releaseTextSelection) {
+        releaseTextSelection = suppressTextSelection(document);
+        document.getSelection()?.removeAllRanges();
+      }
+
       isDragging.set(true);
     }
   };
@@ -215,6 +225,8 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
     // Set before `isDragging` flips, so whatever reacts to the release reads this drag's velocity.
     releaseVelocity.set(isDragging() ? measureReleaseVelocity() : { x: 0, y: 0 });
     samples = [];
+    releaseTextSelection?.();
+    releaseTextSelection = null;
     isDragging.set(false);
     isInitDragging.set(false);
     initialDragPosition.set({ x: 0, y: 0 });
@@ -236,6 +248,16 @@ export const useCursorDragScroll = (el: SignalElementBindingType, options?: Curs
       .pipe(
         takeUntil(dragEnd),
         tap((e) => updateDragging(e)),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe();
+
+    // An image or link under the pointer would otherwise start the browser's own drag-and-drop and swallow the gesture.
+    fromEvent<DragEvent>(el, 'dragstart')
+      .pipe(
+        takeUntil(dragEnd),
+        filter(() => canScroll()),
+        tap((dragEvent) => dragEvent.preventDefault()),
         takeUntilDestroyed(destroyRef),
       )
       .subscribe();

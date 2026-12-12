@@ -333,6 +333,29 @@ describe('scrolling helper scenarios', () => {
     });
   });
 
+  describe('getElementScrollCoordinates under a scaled ancestor', () => {
+    it('measures the way to an element in scroll pixels, not rendered pixels', () => {
+      scenario();
+      const { element: container } = makeScroller(
+        { x: 0, y: 0, width: 200, height: 100 },
+        { width: 1000, height: 100 },
+      );
+      const slide = item(container, { x: 200, y: 0, width: 200, height: 100 });
+      const rendered = container.getBoundingClientRect.bind(container);
+      const renderedSlide = slide.getBoundingClientRect.bind(slide);
+      const scale = (box: DOMRect) => rect(box.left * 0.7, box.top * 0.7, box.width * 0.7, box.height * 0.7);
+
+      container.getBoundingClientRect = () => scale(rendered());
+      slide.getBoundingClientRect = () => scale(renderedSlide());
+      Object.defineProperties(container, {
+        offsetWidth: { value: 200 },
+        offsetHeight: { value: 100 },
+      });
+
+      expect(getElementScrollCoordinates({ container, element: slide, origin: 'start' })).toMatchObject({ left: 200 });
+    });
+  });
+
   describe('getScrollSnapTarget', () => {
     it('reports nothing for an empty list or a track already resting on a snap point', () => {
       scenario();
@@ -661,6 +684,48 @@ describe('scrolling helper scenarios', () => {
       mouse('mouseup', document, 100);
       s.tick();
       expect(drag.releaseVelocity()).toEqual({ x: 0, y: 0 });
+    });
+
+    it('keeps the page from selecting text and starting a native drag while the pointer drags the track', () => {
+      const { s, fixture, track } = setup();
+      const range = document.createRange();
+      range.selectNodeContents(track);
+      document.getSelection()?.addRange(range);
+      const nativeDrag = () => {
+        const event = new Event('dragstart', { bubbles: true, cancelable: true });
+        track.dispatchEvent(event);
+
+        return event.defaultPrevented;
+      };
+
+      mouse('mousedown', track, 100);
+      mouse('mousemove', document, 50);
+      s.tick();
+
+      expect(document.documentElement.style.userSelect).toBe('none');
+      expect(document.getSelection()?.rangeCount).toBe(0);
+      expect(nativeDrag()).toBe(true);
+
+      mouse('mouseup', document, 50);
+      s.tick();
+
+      expect(document.documentElement.style.userSelect).toBe('');
+      expect(nativeDrag()).toBe(false);
+      expect(fixture.componentInstance.drag.isDragging()).toBe(false);
+    });
+
+    it('lets go of the text selection lock when destroyed mid-drag', () => {
+      const { s, fixture, track } = setup();
+
+      mouse('mousedown', track, 100);
+      mouse('mousemove', document, 50);
+      s.tick();
+      expect(document.documentElement.style.userSelect).toBe('none');
+
+      fixture.destroy();
+      s.flush();
+
+      expect(document.documentElement.style.userSelect).toBe('');
     });
 
     it('stops reacting while disabled', () => {

@@ -153,6 +153,46 @@ describe('getElementScrollCoordinates', () => {
     }),
   });
 
+  describe('under an ancestor transform that scales the track', () => {
+    const scaledPair = (scale: number) => {
+      const container = elementWithLayout({
+        clientHeight: 100,
+        clientWidth: 200,
+        height: 100 * scale,
+        scrollHeight: 100,
+        scrollLeft: 400,
+        scrollWidth: 1000,
+        width: 200 * scale,
+      });
+      Object.defineProperties(container, {
+        offsetHeight: { configurable: true, value: 100 },
+        offsetWidth: { configurable: true, value: 200 },
+      });
+
+      const element = elementWithLayout({
+        clientHeight: 100,
+        clientWidth: 200,
+        height: 100 * scale,
+        left: 200 * scale,
+        scrollHeight: 100,
+        scrollWidth: 200,
+        width: 200 * scale,
+      });
+
+      return { container, element };
+    };
+
+    it.each([0.5, 0.7, 2])('measures the distance to the element in scroll pixels at scale %s', (scale) => {
+      expect(getElementScrollCoordinates({ ...scaledPair(scale), origin: 'start' })).toMatchObject({ left: 600 });
+    });
+
+    it('aligns the element to the end edge in scroll pixels', () => {
+      const { container, element } = scaledPair(0.5);
+
+      expect(getElementScrollCoordinates({ container, element, origin: 'end' })).toMatchObject({ left: 600 });
+    });
+  });
+
   it('returns empty coordinates when scrolling is unavailable', () => {
     const element = document.createElement('div');
 

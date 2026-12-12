@@ -169,6 +169,15 @@ const nearestAlignment = (elStart: number, elEnd: number, conStart: number, conE
   return 'end';
 };
 
+const SCALE_NOISE = 0.01;
+
+/** How much an ancestor transform scales the element's box: rendered size over layout size, `1` when unscaled or unmeasurable. */
+const renderedScale = (rendered: number, layout: number) => {
+  const scale = rendered / layout;
+
+  return Number.isFinite(scale) && scale > 0 && Math.abs(scale - 1) > SCALE_NOISE ? scale : 1;
+};
+
 export const getElementScrollCoordinates = (options: ScrollToElementOptions): ScrollToOptions => {
   const {
     container,
@@ -197,15 +206,18 @@ export const getElementScrollCoordinates = (options: ScrollToElementOptions): Sc
   const containerRect = container.getBoundingClientRect();
 
   const { scrollLeft, scrollTop } = container;
-  const elWidth = elementRect.width;
-  const elHeight = elementRect.height;
+  const scaleX = renderedScale(containerRect.width, container.offsetWidth);
+  const scaleY = renderedScale(containerRect.height, container.offsetHeight);
+
+  const elWidth = elementRect.width / scaleX;
+  const elHeight = elementRect.height / scaleY;
   const elLeft = elementRect.left;
   const elTop = elementRect.top;
   const elRight = elementRect.right;
   const elBottom = elementRect.bottom;
 
-  const conWidth = containerRect.width;
-  const conHeight = containerRect.height;
+  const conWidth = containerRect.width / scaleX;
+  const conHeight = containerRect.height / scaleY;
   const conLeft = containerRect.left;
   const conTop = containerRect.top;
   const conRight = containerRect.right;
@@ -217,8 +229,8 @@ export const getElementScrollCoordinates = (options: ScrollToElementOptions): Sc
   let scrollLeftTo = scrollLeft;
   let scrollTopTo = scrollTop;
 
-  const relativeTop = elTop - conTop;
-  const relativeLeft = elLeft - conLeft;
+  const relativeTop = (elTop - conTop) / scaleY;
+  const relativeLeft = (elLeft - conLeft) / scaleX;
 
   const calculateInlineStart = () => (scrollLeftTo = scrollLeft + relativeLeft - scrollInlineMargin);
   const calculateBlockStart = () => (scrollTopTo = scrollTop + relativeTop - scrollBlockMargin);

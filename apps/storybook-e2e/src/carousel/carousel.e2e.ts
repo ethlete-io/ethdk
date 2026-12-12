@@ -417,6 +417,96 @@ test.describe('carousel / transitions', () => {
   });
 });
 
+async function scaleStory(root: Locator, scale: number): Promise<void> {
+  await root.evaluate((el, by) => {
+    el.style.width = '1440px';
+    el.style.transformOrigin = 'top left';
+    el.style.transform = `scale(${by})`;
+  }, scale);
+}
+
+async function recordTrackScroll(root: Locator): Promise<void> {
+  await root.locator('.et-scrollable-container').evaluate((viewport) => {
+    const samples: number[] = [];
+    const sample = () => {
+      samples.push(viewport.scrollLeft);
+      requestAnimationFrame(sample);
+    };
+
+    Object.assign(window, { trackScroll: samples });
+    sample();
+  });
+}
+
+function trackScrollSteps(page: Page): Promise<number[]> {
+  return page.evaluate(() => {
+    const samples = (window as unknown as { trackScroll: number[] }).trackScroll;
+
+    return samples.slice(1).map((value, index) => Math.abs(value - (samples[index] ?? value)));
+  });
+}
+
+test.describe('carousel / inside a scaled ancestor', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: control clicks');
+
+  for (const scale of [0.5, 0.3]) {
+    test(`Next carries the track one slide at scale ${scale}`, async ({ page }) => {
+      const root = await openStory(page, DEFAULT_STORY_ID);
+
+      await scaleStory(root, scale);
+      await recordTrackScroll(root);
+      await root.getByRole('button', { name: 'Next slide' }).click();
+
+      await expect(root.locator(DOT).nth(1)).toHaveAttribute('aria-current', 'true');
+      await expectActiveSlideAtRest(root);
+
+      const slideWidth = await root.locator('.et-scrollable-container').evaluate((viewport) => viewport.clientWidth);
+      expect(Math.max(...(await trackScrollSteps(page)))).toBeLessThan(slideWidth * 0.25);
+    });
+  }
+});
+
+test.describe('carousel / mouse drag leaves the page alone', () => {
+  test.skip(({ isMobile }) => isMobile, 'pointer-only: mouse drag');
+
+  test('a drag across slide text selects nothing and lets no native drag start from an image', async ({ page }) => {
+    const root = await openStory(page, DEFAULT_STORY_ID);
+
+    await root.locator('.et-carousel-slide-content > div').evaluateAll((slides) => {
+      const dragStarts = { allowed: 0 };
+
+      document.addEventListener('dragstart', (event) => {
+        if (!event.defaultPrevented) dragStarts.allowed++;
+      });
+      Object.assign(window, { dragStarts });
+
+      for (const slide of slides) {
+        const image = document.createElement('img');
+
+        image.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='60'/>";
+        image.width = 300;
+        image.height = 60;
+        slide.prepend(image);
+      }
+    });
+
+    for (const target of ['.et-carousel-item[data-active] p', '.et-carousel-item[data-active] img']) {
+      const box = await boxOf(root.locator(target).first());
+
+      await page.mouse.move(box.x + 20, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 130, box.y + box.height / 2 + 4, { steps: 15 });
+      await page.mouse.up();
+      await expectActiveSlideAtRest(root);
+    }
+
+    expect(await page.evaluate(() => String(getSelection()))).toBe('');
+    expect(
+      await page.evaluate(() => (window as unknown as { dragStarts: { allowed: number } }).dragStarts.allowed),
+    ).toBe(0);
+  });
+});
+
 test.describe('carousel / wipe in RTL', () => {
   test.skip(({ isMobile }) => isMobile, 'pointer-only: programmatic scroll');
 
