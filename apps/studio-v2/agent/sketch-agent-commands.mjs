@@ -40,6 +40,7 @@ import {
   reportedWorkOf,
   requireName,
 } from './commands/shared.mjs';
+import { foundationChangeEditsOf } from './commands/foundation-changes.mjs';
 import {
   openWork,
   placeholderEditsOf,
@@ -359,7 +360,7 @@ async function main(argv) {
       break;
     }
     case 'wait': {
-      const placeholders = await placeholderEditsOf(options);
+      const placeholders = [...(await placeholderEditsOf(options)), ...(await foundationChangeEditsOf(options))];
       const headlessBlocking = !flags.once && flags.timeout === undefined && isHeadlessRun();
       if (headlessBlocking) console.error(HEADLESS_WAIT_NOTE);
       if (flags.once || headlessBlocking) {
@@ -385,7 +386,9 @@ async function main(argv) {
         break;
       }
       const work = await waitForWork(options);
-      const newPlaceholders = work.size ? await placeholderEditsOf(options) : [];
+      const newPlaceholders = work.size
+        ? [...(await placeholderEditsOf(options)), ...(await foundationChangeEditsOf(options))]
+        : [];
       await printWork({
         options,
         work: [...work.values(), ...newPlaceholders],
