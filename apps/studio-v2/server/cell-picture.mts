@@ -134,7 +134,15 @@ const MAX_SWITCH_CASES = 16;
 const RECORD_SWITCH_MIN = 7;
 const MAX_RECORD_KINDS = 4;
 
-type SwitchCase = { key: string; index: number; home: number; label: string; records: boolean; select?: boolean };
+type SwitchCase = {
+  key: string;
+  index: number;
+  home: number;
+  label: string;
+  records: boolean;
+  select?: boolean;
+  homeLabel?: string;
+};
 
 /**
  * Every switch value the cell does not show now, one case each, so a value a round adds gets pictured once. A switch
@@ -183,17 +191,68 @@ const selectKeysOf = (cell: Locator): Promise<string[]> =>
   });
 
 const OPTIONS = '[role="option"]:visible';
+const MAX_SELECT_STEPS = 150;
+const SCROLL_STEP = 0.8;
+const UNENDING_LIST_VALUES = 24;
 
-const selectCasesOf = async (page: Page, cell: Locator, key: string, recordMin: number): Promise<SwitchCase[]> => {
-  await selectTriggerOf(cell, key).click({ timeout: 5000 });
+type OptionWindow = { options: { label: string; selected: boolean }[]; atEnd: boolean };
+
+const scrollOptionsBy = (page: Page, fraction: number | 'top'): Promise<OptionWindow> =>
+  page.evaluate((move) => {
+    type Item = { textContent: string | null; getAttribute: (name: string) => string | null };
+    type Scroller = { scrollTop: number; scrollHeight: number; clientHeight: number; parentElement: Scroller | null };
+    type Doc = {
+      querySelectorAll: (selector: string) => Iterable<Item & Scroller>;
+      defaultView: { getComputedStyle: (node: Scroller) => { overflowY: string } };
+    };
+    const doc = (globalThis as unknown as { document: Doc }).document;
+    const first = [...doc.querySelectorAll('[role="option"]')].find((option) =>
+      (option as unknown as { checkVisibility: () => boolean }).checkVisibility(),
+    );
+    let scroller: Scroller | null = first?.parentElement ?? null;
+    while (scroller) {
+      const { overflowY } = doc.defaultView.getComputedStyle(scroller);
+      if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight) break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      scroller.scrollTop = move === 'top' ? 0 : scroller.scrollTop + scroller.clientHeight * move;
+    }
+    return new Promise<OptionWindow>((done) =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          done({
+            options: [...doc.querySelectorAll('[role="option"]')]
+              .filter((option) => (option as unknown as { checkVisibility: () => boolean }).checkVisibility())
+              .map((option) => ({
+                label: (option.textContent ?? '').replace(/\s+/gu, ' ').trim(),
+                selected: option.getAttribute('aria-selected') === 'true',
+              })),
+            atEnd: !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
+          }),
+        ),
+      ),
+    );
+  }, fraction);
+
+/** Walks an open select panel from its top to its end, so a virtualized list yields every value, not its first window. */
+const walkedOptionsOf = async (page: Page) => {
+  const labels: string[] = [];
+  let home = '';
+  let view = await scrollOptionsBy(page, 'top');
+  for (let step = 0; ; step++) {
+    for (const { label, selected } of view.options) {
+      if (!labels.includes(label)) labels.push(label);
+      if (selected) home = label;
+    }
+    if (view.atEnd) return { labels, home, complete: true };
+    if (step >= MAX_SELECT_STEPS) return { labels, home, complete: false };
+    view = await scrollOptionsBy(page, SCROLL_STEP);
+  }
+};
+
+const closeSelect = async (page: Page, cell: Locator, key: string) => {
   const options = page.locator(OPTIONS);
-  await options.first().waitFor({ timeout: 5000 });
-  const found = await options.evaluateAll((elements) =>
-    elements.map((option) => ({
-      label: (option.textContent ?? '').replace(/\s+/gu, ' ').trim(),
-      selected: option.getAttribute('aria-selected') === 'true',
-    })),
-  );
   await page.keyboard.press('Escape');
   const closed = await options
     .first()
@@ -206,19 +265,44 @@ const selectCasesOf = async (page: Page, cell: Locator, key: string, recordMin: 
     await selectTriggerOf(cell, key).click({ timeout: 5000 });
     await options.first().waitFor({ state: 'hidden', timeout: 5000 });
   }
-  const home = found.findIndex(({ selected }) => selected);
-
-  return found.flatMap(({ label }, index) =>
-    index === home ? [] : [{ key, index, home, label, records: found.length >= recordMin, select: true }],
-  );
 };
 
-const switchCasesOf = async (page: Page, cell: Locator): Promise<SwitchCase[]> => {
-  const cases = await buttonCasesOf(cell).catch((): SwitchCase[] => []);
-  for (const key of await selectKeysOf(cell).catch(() => []))
-    cases.push(...(await selectCasesOf(page, cell, key, RECORD_SWITCH_MIN)));
+const selectCasesOf = async (
+  page: Page,
+  cell: Locator,
+  key: string,
+  recordMin: number,
+): Promise<{ cases: SwitchCase[]; unreached: string | null }> => {
+  await selectTriggerOf(cell, key).click({ timeout: 5000 });
+  await page.locator(OPTIONS).first().waitFor({ timeout: 5000 });
+  const walked = await walkedOptionsOf(page);
+  const { home, complete } = walked;
+  const labels = complete ? walked.labels : walked.labels.slice(0, UNENDING_LIST_VALUES);
+  await closeSelect(page, cell, key);
+  const homeIndex = labels.indexOf(home);
 
-  return cases;
+  return {
+    cases: labels.flatMap((label, index) =>
+      index === homeIndex
+        ? []
+        : [{ key, index, home: homeIndex, label, homeLabel: home, records: labels.length >= recordMin, select: true }],
+    ),
+    unreached: complete
+      ? null
+      : `the ${key} list did not end within ${MAX_SELECT_STEPS} scroll steps, the values after "${labels.at(-1)}" were not pictured`,
+  };
+};
+
+const switchCasesOf = async (page: Page, cell: Locator) => {
+  const cases = await buttonCasesOf(cell).catch((): SwitchCase[] => []);
+  const unreached: string[] = [];
+  for (const key of await selectKeysOf(cell).catch(() => [])) {
+    const found = await selectCasesOf(page, cell, key, RECORD_SWITCH_MIN);
+    cases.push(...found.cases);
+    if (found.unreached) unreached.push(found.unreached);
+  }
+
+  return { cases, unreached };
 };
 
 const drawnStructureOf = (cell: Locator) =>
@@ -242,11 +326,22 @@ const drawnStructureOf = (cell: Locator) =>
 const switchButtonOf = (cell: Locator, key: string, index: number) =>
   cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] button`).nth(index);
 
-const pickSwitchValue = async (page: Page, cell: Locator, { key, index, select }: SwitchCase) => {
+const pickSwitchValue = async (page: Page, cell: Locator, { key, index, label, select }: SwitchCase) => {
   if (!select) return switchButtonOf(cell, key, index).click();
   await selectTriggerOf(cell, key).click();
-  await page.locator(OPTIONS).nth(index).click();
-  await page.locator(OPTIONS).first().waitFor({ state: 'hidden', timeout: 5000 });
+  const options = page.locator(OPTIONS);
+  await options.first().waitFor({ timeout: 5000 });
+  let view = await scrollOptionsBy(page, 'top');
+  for (let step = 0; step <= MAX_SELECT_STEPS; step++) {
+    const at = view.options.findIndex((option) => option.label === label);
+    if (at >= 0) {
+      await options.nth(at).click();
+      break;
+    }
+    if (view.atEnd) throw new Error(`the ${key} list has no value "${label}"`);
+    view = await scrollOptionsBy(page, SCROLL_STEP);
+  }
+  await options.first().waitFor({ state: 'hidden', timeout: 5000 });
 };
 
 const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '');
@@ -288,7 +383,8 @@ const switchCasePicturesOf = async ({
   folder: string;
   stem: string;
 }) => {
-  const cases = await switchCasesOf(page, cell);
+  const { cases, unreached: walked } = await switchCasesOf(page, cell);
+  const unreached = [...walked];
   const found: { file: string; switchCase: string; unforced?: string }[] = [];
   const start = await shown.screenshot({ timeout: 15000 });
   const press = async (value: SwitchCase) => {
@@ -297,7 +393,7 @@ const switchCasePicturesOf = async ({
   };
   const restore = async (value: SwitchCase) => {
     if (value.home < 0) return;
-    await pickSwitchValue(page, cell, { ...value, index: value.home });
+    await pickSwitchValue(page, cell, { ...value, index: value.home, label: value.homeLabel ?? value.label });
     await settled(page);
   };
   const picture = async (name: string, value: SwitchCase | null) => {
@@ -316,18 +412,31 @@ const switchCasePicturesOf = async ({
   };
   const structures = new Set([await drawnStructureOf(cell)]);
   const kinds: SwitchCase[] = [];
+  const skipped: SwitchCase[] = [];
 
   for (const record of cases.filter(({ records }) => records)) {
-    if (found.length >= MAX_SWITCH_CASES) break;
+    if (found.length >= MAX_SWITCH_CASES) {
+      skipped.push(record);
+      continue;
+    }
     await press(record);
     const structure = await drawnStructureOf(cell);
-    const unseen = !structures.has(structure) && structures.size <= MAX_RECORD_KINDS;
+    const isNew = !structures.has(structure);
+    const unseen = isNew && structures.size <= MAX_RECORD_KINDS;
+    if (isNew && !unseen) skipped.push(record);
     structures.add(structure);
     if (unseen) {
       kinds.push(record);
       await picture(casePictureName(record, null), record);
     }
     await restore(record);
+  }
+  const skippedKeys = [...new Set(skipped.map(({ key }) => key))];
+  for (const key of skippedKeys) {
+    const labels = skipped.filter((value) => value.key === key).map(({ label }) => label);
+    unreached.push(
+      `${key} values not pictured, past the limit of ${MAX_RECORD_KINDS} drawn kinds or ${MAX_SWITCH_CASES} pictures: ${labels.slice(0, 6).join(', ')}${labels.length > 6 ? ', ...' : ''}`,
+    );
   }
   for (const value of cases.filter(({ records }) => !records)) {
     if (found.length >= MAX_SWITCH_CASES) break;
@@ -352,7 +461,7 @@ const switchCasePicturesOf = async ({
     }
   }
 
-  return found;
+  return { found, unreached };
 };
 
 const PINNED_FRAME_STYLE =
@@ -677,11 +786,15 @@ export const cellPicturesOf = async (
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
       if (!casesPictured.has(direction)) {
         casesPictured.add(direction);
-        pictures.push(
-          ...(await switchCasePicturesOf({ page, cell, shown, folder, stem: `${product}-${sketch}-${direction}` })).map(
-            (casePicture) => ({ direction, width, overflow: [], ...casePicture }),
-          ),
-        );
+        const cases = await switchCasePicturesOf({
+          page,
+          cell,
+          shown,
+          folder,
+          stem: `${product}-${sketch}-${direction}`,
+        });
+        pictures.push(...cases.found.map((casePicture) => ({ direction, width, overflow: [], ...casePicture })));
+        for (const reason of cases.unreached) unshown.push({ direction, width, reason });
       }
       const seen = drawnProblems.get(direction) ?? new Set();
       if (await failure.count()) {

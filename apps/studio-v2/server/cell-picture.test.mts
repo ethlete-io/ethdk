@@ -691,6 +691,111 @@ test('a switch Studio renders as a select is pictured by picking each value thro
   assert.notEqual(barbie, start);
 });
 
+const virtualRound = (count: number) => `<!doctype html><body style="margin:0"><section data-round>
+  <et-direction-cell data-direction="g" style="display:block">
+    <div data-switches>
+      <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Title 0</div></et-select></div>
+    </div>
+    <div data-sk-frame style="width:fit-content"><div data-direction-root><div class="card" style="width:200px;height:80px">Title 0</div></div></div>
+  </et-direction-cell>
+</section>
+<script>
+  const count = ${count};
+  const rowHeight = 20;
+  const card = document.querySelector('.card');
+  const trigger = document.querySelector('[role="combobox"]');
+  let selected = 0;
+  const close = () => document.querySelector('[data-panel]')?.remove();
+  const open = () => {
+    const panel = document.createElement('div');
+    panel.setAttribute('data-panel', '');
+    panel.style.cssText = 'position:fixed;top:300px;left:10px;width:140px;height:100px;overflow-y:auto;background:#fff';
+    const list = document.createElement('div');
+    list.setAttribute('role', 'listbox');
+    list.style.cssText = 'position:relative;height:' + count * rowHeight + 'px';
+    panel.append(list);
+    const render = () => {
+      const first = Math.max(0, Math.floor(panel.scrollTop / rowHeight) - 1);
+      const last = Math.min(count - 1, Math.ceil((panel.scrollTop + panel.clientHeight) / rowHeight));
+      list.replaceChildren();
+      for (let index = first; index <= last; index++) {
+        const option = document.createElement('div');
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(index === selected));
+        option.style.cssText = 'position:absolute;height:20px;width:120px;top:' + index * rowHeight + 'px';
+        option.textContent = 'Title ' + index;
+        option.addEventListener('click', () => {
+          selected = index;
+          trigger.textContent = 'Title ' + index;
+          card.innerHTML = (index === count - 1 ? '<i>Last</i>' : '') + 'Title ' + index;
+          close();
+        });
+        list.append(option);
+      }
+    };
+    panel.addEventListener('scroll', render);
+    document.body.append(panel);
+    render();
+  };
+  trigger.addEventListener('click', () => (document.querySelector('[data-panel]') ? close() : open()));
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
+</script>`;
+
+test('a virtualized select is walked to its end, so a value past the first window is pictured', async (t) => {
+  const designRoot = await servedCells(t, virtualRound(52));
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.ok(
+    pictures.some(({ switchCase }) => switchCase === 'title=Title 51'),
+    pictures.map(({ switchCase }) => switchCase ?? 'start').join(', '),
+  );
+});
+
+test('a select list that does not end within the scroll steps is named in unshown, not passed silently', async (t) => {
+  const designRoot = await servedCells(t, virtualRound(6000));
+
+  const { unshown, missing } = await cellPicturesOf(designRoot, 'tomflix', 'components-x', ['g'], designRoot, [], 5000);
+
+  assert.equal(missing, null);
+  assert.equal(unshown.length, 1);
+  assert.match(unshown[0]?.reason ?? '', /title list did not end within \d+ scroll steps/u);
+});
+
+const DISTINCT_TITLES_ROUND = SELECT_ROUND.replace(
+  "card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;",
+  "card.innerHTML = '<i>'.repeat(index) + title + '</i>'.repeat(index);",
+);
+
+test('select values whose drawn kind is past the picture limit are named in unshown, not dropped quietly', async (t) => {
+  const designRoot = await servedCells(t, DISTINCT_TITLES_ROUND);
+
+  const { pictures, unshown } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  const pictured = pictures.filter(({ switchCase }) => switchCase?.startsWith('title=')).length;
+  assert.equal(pictured, 4);
+  assert.equal(unshown.length, 1);
+  assert.match(unshown[0]?.reason ?? '', /title values not pictured.*Fargo/u);
+});
+
 test('a cell Studio cannot render fails the pictures with the cell named, not a quiet gap', async (t) => {
   const server = createServer((request, reply) => {
     if (request.method === 'HEAD') reply.end();
