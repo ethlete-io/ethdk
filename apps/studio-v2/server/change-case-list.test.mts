@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changeCaseListOf, onePerState } from '../src/app/change/change-case-list.mts';
+import { switchLabelOf } from '../src/app/switch-failures.mts';
+import { SAMPLE_LABELS, sampleLabelOf } from '../src/app/axis-rows.mts';
 import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
 import { pageDrawingsOf } from './page-drawings.mts';
 
@@ -78,4 +80,22 @@ test('a foundation change compares its board once, without the container widths 
     cases.map(({ key, width }) => [key, width]),
     [['Grundfall', null]],
   );
+});
+
+test('a record switch value reads by its sample label and two records with one title stay distinct', () => {
+  const first = { id: 1 };
+  const second = { id: 2 };
+  const plain = { id: 3 };
+  SAMPLE_LABELS.set(first, '1917');
+  SAMPLE_LABELS.set(second, '1917');
+
+  const cases = changeCaseListOf([{ title: first }, { title: second }, { title: plain }], null, [], null, (values) =>
+    switchLabelOf(values, sampleLabelOf),
+  );
+
+  assert.deepEqual(
+    cases.map(({ label }) => label),
+    ['title=1917', 'title=1917 (2)', 'title=…'],
+  );
+  assert.equal(new Set(cases.map(({ key }) => key)).size, 3);
 });

@@ -14,10 +14,16 @@ export type ChangeCaseEntry = {
   width: number | null;
 };
 
-const valuesLabelOf = (values: ChangeCaseValues) =>
-  Object.entries(values)
-    .map(([key, value]) => `${key}=${String(value)}`)
-    .join(', ');
+const uniqueLabels = (labels: readonly string[]) => {
+  const seen = new Map<string, number>();
+
+  return labels.map((label) => {
+    const count = (seen.get(label) ?? 0) + 1;
+    seen.set(label, count);
+
+    return count === 1 ? label : `${label} (${count})`;
+  });
+};
 
 /**
  * The cases a change compares before and after: each old drawing of a page drawn from a case inventory (`cases.json`
@@ -30,8 +36,14 @@ export const changeCaseListOf = (
   listed: ChangeCaseDrawings | null,
   containerWidths: readonly number[] = [],
   part: string | null = null,
+  valuesLabelOf: (values: ChangeCaseValues) => string = (values) =>
+    Object.entries(values)
+      .map(([key, value]) => `${key}=${typeof value === 'object' && value !== null ? '…' : String(value)}`)
+      .join(', '),
 ): ChangeCaseEntry[] => {
   const widths = part?.startsWith('foundations/') ? [] : containerWidths;
+
+  const labels = uniqueLabels(combinations.map((values) => valuesLabelOf(values) || 'Grundfall'));
 
   return listed && (listed.source === 'cases' || listed.source === 'legacy-board') && listed.drawings.length
     ? listed.drawings.map(({ id, label, inputs, width }) => ({
@@ -41,8 +53,8 @@ export const changeCaseListOf = (
         values: inputs,
         width: width?.width ?? null,
       }))
-    : combinations.flatMap((values): ChangeCaseEntry[] => {
-        const label = valuesLabelOf(values) || 'Grundfall';
+    : combinations.flatMap((values, index): ChangeCaseEntry[] => {
+        const label = labels[index] as string;
 
         return widths.length
           ? [...new Set(widths)].map((width) => ({

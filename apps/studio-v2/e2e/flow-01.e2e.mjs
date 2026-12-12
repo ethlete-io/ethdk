@@ -2628,6 +2628,56 @@ const checkMutedColorChange = async (page) => {
   }
 };
 
+const checkRecordSwitchChange = async (page) => {
+  const part = 'components/film-title';
+  const titles = ['1917', 'Dune', 'Dune'];
+  for (const [index, title] of titles.entries()) {
+    const wired = agent(
+      ...['sample', '--product', 'tomflix', '--records', 'titles', '--shape', 'Film', '--name', `title${index}`],
+      ...['--field', `title=${title}`, '--part', part, '--input', 'film'],
+    );
+    if (wired.status !== 0) throw new Error(wired.stderr);
+  }
+  const consoleFrom = consoleLines.length;
+  const view = await openFixtureChange(page, {
+    part,
+    source: `import { Component, input } from '@angular/core';
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-fixture-film-title',
+  template: '<h3>{{ film().title }}</h3>',
+  styles: \`
+    h3 { margin: 0; /* change */ }
+  \`,
+})
+export default class FilmTitle {
+  readonly film = input.required<Film>();
+  readonly interaction = input('none');
+}
+
+export const switches = { interaction: ['none', 'hover'] } as const;
+`,
+    update: (copy) => copy.replace('/* change */', 'color: #ba493f;'),
+  });
+  await view.locator('[data-change-case]').first().waitFor();
+  const labels = await view
+    .locator('[data-change-case]')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-case')));
+  expect(
+    labels.length >= 3 &&
+      labels.some((label) => label.includes('film=1917')) &&
+      labels.every((label) => !label.includes('[object Object]')) &&
+      new Set(labels).size === labels.length,
+    `a record switch case reads by its title and stays unique: ${labels.join(' | ')}`,
+  );
+  const raised = angularConsole(consoleLines.slice(consoleFrom));
+  expect(
+    raised.length === 0,
+    `a record switch next to another switch logs no NG0955: ${raised.join(' | ').slice(0, 300)}`,
+  );
+};
+
 const checkIconsChange = async (page) => {
   const icon = (width) =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="${width}" fill="none"/></svg>`;
@@ -2764,6 +2814,7 @@ try {
   await checkInteractionChange(page);
   await checkMutedColorChange(page);
   await checkIconsChange(page);
+  await checkRecordSwitchChange(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

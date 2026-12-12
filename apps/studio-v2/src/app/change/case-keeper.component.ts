@@ -14,10 +14,12 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { sampleLabelOf } from '../axis-rows.mjs';
 import { switchCombinationsOf } from '../direction-switches';
 import { loadDirection, timeOf } from '../direction-themes';
 import { sameLoadParams } from '../same-load-params.mjs';
 import { DirectionSummary } from '../sketch.types';
+import { switchLabelOf } from '../switch-failures.mjs';
 import { CaseRender, injectCaseFingerprint, injectCaseFingerprints } from './case-fingerprint';
 import { changeCaseListOf } from './change-case-list.mjs';
 
@@ -71,7 +73,9 @@ export class CaseKeeperComponent {
     const loaded = failed ? null : this.loaded.value();
 
     return untracked(() => {
-      const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths);
+      const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths, null, (values) =>
+        switchLabelOf(values, sampleLabelOf),
+      );
       if (!loaded) return Object.fromEntries(items.map(({ key }) => [key, null]));
 
       const scale = this.direction().scale;

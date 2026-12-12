@@ -15,7 +15,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { signalElementIntersection } from '@ethlete/core';
-import { STATE_INPUT } from '../axis-rows.mjs';
+import { sampleLabelOf, STATE_INPUT } from '../axis-rows.mjs';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { switchCombinationsOf } from '../direction-switches';
@@ -23,6 +23,7 @@ import { LoadedDirection, loadDirection } from '../direction-themes';
 import { pairParamsOf, sameLoadParams } from '../same-load-params.mjs';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
+import { switchLabelOf } from '../switch-failures.mjs';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } from './change-case-list.mjs';
 import { injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
@@ -290,7 +291,9 @@ export class ChangeCasesComponent {
       Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
     );
     const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
-    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart());
+    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart(), (values) =>
+      switchLabelOf(values, sampleLabelOf),
+    );
     const compared = this.compareRenders(
       items.map(({ values, width }) => [
         { probe, loaded: before, values, width, scale: this.before().scale },
