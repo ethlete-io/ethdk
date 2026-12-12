@@ -224,3 +224,20 @@ test('B1283 (30b): a merge the agent decided does not wake a running wait', asyn
   const waited = await closed;
   assert.equal(waited.status, 2, waited.stdout);
 });
+
+test('B1283 (ci4890): a running wait survives a half-written merged.json and wakes on the complete one', async (t) => {
+  const { project, designRoot } = freshProduct(t);
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  const text = JSON.stringify({
+    'elements/header': { variant: 'a', round: 'r1', at: '2026-12-10T10:00:00.000Z', decidedBy: 'user' },
+  });
+  writeFileSync(mergedFile, text.slice(0, 20));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  writeFileSync(mergedFile, text);
+
+  const waited = await closed;
+  assert.equal(waited.status, 0, waited.stderr || waited.stdout);
+  assert.match(waited.stdout, /^Merged tomflix\/elements-header from direction a \(r1\)$/mu);
+});

@@ -929,6 +929,8 @@ export async function waitForWork(options) {
           finish(new Map(fresh));
         })
         .catch((error) => {
+          // A writer that is not atomic leaves a half file; the next change event checks again.
+          if (error instanceof SyntaxError) return;
           if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') finish(undefined, error);
         })
         .finally(() => {
