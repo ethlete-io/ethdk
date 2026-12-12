@@ -28,6 +28,7 @@ import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { drawsNothing } from './blank-drawing';
 import { LayoutFact, LayoutKind, settledLayoutFacts$ } from './clipped-content';
 import { layoutReportOf } from './layout-report.mjs';
+import { folderChangesEntry } from './change-folders.mjs';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
 import {
@@ -44,11 +45,11 @@ import {
   inputValuesOf,
   startSwitchValuesOf,
   switchCombinationsOf,
-  switchLabelOf,
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
-import { STATE_INPUT } from './axis-rows.mjs';
+import { sampleLabelOf, STATE_INPUT } from './axis-rows.mjs';
+import { germanRenderErrorOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
 import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
@@ -279,16 +280,6 @@ const FOUNDATION_EXAMPLE_VARS = [
             @if (!renderable()) {
               <p class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted">old format, not renderable</p>
             } @else {
-              @if (failed() && !renderedRoot() && !stepOutside()) {
-                <p
-                  [attr.role]="missingImport() ? 'alert' : 'status'"
-                  [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
-                  class="m-0 w-60 p-space-3 text-ui-sm text-et-surface-text-muted"
-                  data-direction-failed
-                >
-                  {{ failureNote() }}
-                </p>
-              }
               @if (loaded() || drawing()) {
                 <div
                   #themeScope
@@ -406,7 +397,14 @@ const FOUNDATION_EXAMPLE_VARS = [
             {{ failureNote() }}
           </p>
         } @else if (stepOutside()) {
-          <p class="m-0 w-fit" role="status" data-direction-progress data-direction-failed>{{ failureNote() }}</p>
+          <p
+            [attr.role]="missingImport() ? 'alert' : 'status'"
+            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+            class="m-0 w-fit"
+            data-direction-failed
+          >
+            {{ failureNote() }}
+          </p>
         } @else if (blank()) {
           @if (drawingStep(); as step) {
             <p class="m-0 w-fit" role="status" data-direction-progress>{{ step }}</p>
@@ -534,7 +532,7 @@ export class DirectionCellComponent {
   private screen = viewChild<ElementRef<HTMLElement>>('screen');
   private exampleHost = viewChild(FoundationExampleComponent, { read: ElementRef<HTMLElement> });
   private scopeResizes = signal(0);
-  protected renderedRoot = signal<HTMLElement | null>(null);
+  private renderedRoot = signal<HTMLElement | null>(null);
   private containedWidth = signal<number | null>(null);
   protected shownFrameWidth = computed(() => this.frameWidth() ?? this.containedWidth());
   private scopeMutations = signalElementMutations(this.themeScope, {
@@ -548,6 +546,7 @@ export class DirectionCellComponent {
   protected noteOpen = signal(false);
   protected point = signal<NotePoint | null>(null);
   private renderError = signal<string | null>(null);
+  private partName = computed(() => partOfSketch(this.sketchKey().split('/')[1] ?? ''));
   protected blank = signal(false);
   protected layout = signal<LayoutFact[]>([]);
   protected outlined = signal<LayoutKind | null>(null);
@@ -684,9 +683,7 @@ export class DirectionCellComponent {
   protected failed = computed(() => !!this.loadError() || !!this.renderError());
   protected drawingStep = computed(() => this.directionSteps?.stepOf(this.sketchKey(), this.direction().key) ?? null);
   protected failedOverGood = computed(() => this.failed() && !!this.renderedRoot());
-  protected stepOutside = computed(
-    () => this.failed() && !this.renderedRoot() && !!this.drawingStep() && !this.missingImport(),
-  );
+  protected stepOutside = computed(() => this.failed() && !this.renderedRoot());
   protected failureNote = computed(
     () =>
       this.missingImport() ??
@@ -814,15 +811,12 @@ export class DirectionCellComponent {
     },
   });
   protected switchEntries = computed(() =>
-    Object.entries(this.keptFixedValues() || this.sharedValues() ? {} : (this.switches() ?? {})).map(
-      ([key, values]) => ({
+    Object.entries(this.keptFixedValues() || this.sharedValues() ? {} : (this.switches() ?? {}))
+      .filter(([, values]) => Array.isArray(values) && values.length >= 2)
+      .map(([key, values]) => ({
         key,
-        options: (Array.isArray(values) ? values : []).map((value: unknown) => ({
-          value,
-          label: switchValueLabelOf(value),
-        })),
-      }),
-    ),
+        options: (values as unknown[]).map((value) => ({ value, label: switchValueLabelOf(value) })),
+      })),
   );
 
   constructor() {
@@ -838,7 +832,7 @@ export class DirectionCellComponent {
       .subscribe();
 
     onDirectionChange((folder, at) => {
-      if ([this.entry(), this.host()?.entry].some((entry) => entry?.startsWith(`${folder}/`))) this.changedAt.set(at);
+      if ([this.entry(), this.host()?.entry].some((entry) => folderChangesEntry(folder, entry))) this.changedAt.set(at);
     });
 
     effect((onCleanup) => {
@@ -1214,6 +1208,7 @@ export class DirectionCellComponent {
     );
 
     if (problems.length) return problems;
+    if (!Object.keys(switches).length) return [];
 
     return switchCombinationsOf(switches).flatMap((values) => {
       try {
@@ -1227,7 +1222,7 @@ export class DirectionCellComponent {
 
         return [];
       } catch (error) {
-        return [`${switchLabelOf(values)} wirft: ${error instanceof Error ? error.message : String(error)}`];
+        return [`${switchLabelOf(values, sampleLabelOf)} wirft: ${germanRenderErrorOf(error, this.partName())}`];
       }
     });
   }
@@ -1258,7 +1253,7 @@ export class DirectionCellComponent {
     });
 
     try {
-      for (const [key, value] of Object.entries(loaded.switchTypes ? {} : values))
+      for (const [key, value] of Object.entries(loaded.switchTypes ? {} : inputsOnly(loaded.type, values)))
         if (!loaded.stateTarget || key !== STATE_INPUT) ref.setInput(key, value);
     } catch (error) {
       ref.destroy();
@@ -1296,7 +1291,7 @@ export class DirectionCellComponent {
 
       return ref;
     } catch (error) {
-      this.renderError.set(String(error));
+      this.renderError.set(germanRenderErrorOf(error, this.partName()));
 
       return null;
     }

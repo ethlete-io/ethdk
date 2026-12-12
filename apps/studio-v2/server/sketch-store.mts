@@ -796,6 +796,9 @@ export const sketchPartHosts = (projectRoot: string, sdkRoot = sdkRootOf()): Plu
   },
 });
 
+/** The source each inherited SDK view module was last loaded with: an unchanged source sends no change event. */
+const sdkViewSources = new Map<string, string>();
+
 export const sketchStore = (projectRoot: string, sdkRoot: string | null = null): Plugin => ({
   name: 'studio-v2-sketch-store',
   config: async (config) => {
@@ -836,7 +839,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     },
   },
   load(id) {
-    return sdkComponentModuleOf(designRootOf(projectRoot), id);
+    const source = sdkComponentModuleOf(designRootOf(projectRoot), id);
+    if (source) sdkViewSources.set(id, source);
+
+    return source;
   },
   hotUpdate: {
     order: 'post',
@@ -859,7 +865,12 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       ]);
       const sdkViews = sdkComponentViewsReading(designRoot, file);
       const sdkViewModules = sdkViews
-        ? [...this.environment.moduleGraph.idToModuleMap.values()].filter(({ id }) => !!id && sdkViews.owns(id))
+        ? [...this.environment.moduleGraph.idToModuleMap.values()].filter(
+            ({ id }) =>
+              !!id &&
+              sdkViews.owns(id) &&
+              sdkComponentModuleOf(designRootOf(projectRoot), id) !== sdkViewSources.get(id),
+          )
         : [];
       const deletedFolder = deleted ? directionFolderOf(designRoot, file) : null;
       // A deleted direction gets no event: its cell would fetch it again and get a 404. Its importers re-import.

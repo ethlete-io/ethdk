@@ -450,6 +450,8 @@ const playSdkView = async (base) => {
   const user = join(designRoot, product, 'components/merk-button');
   mkdirSync(user, { recursive: true });
   writeFileSync(join(user, 'direction.component.ts'), merkButton('Merken'));
+  mkdirSync(join(designRoot, product, 'sample-data'), { recursive: true });
+  writeFileSync(join(designRoot, product, 'sample-data', 'films.ts'), 'export default {};\n');
   const mergedFile = join(designRoot, product, 'merged.json');
   writeFileSync(
     mergedFile,
@@ -489,6 +491,10 @@ const playSdkView = async (base) => {
     );
     assert.deepEqual(await labels(), Array(cellCount).fill('Merken'));
     assert.deepEqual(collisions, [], 'no component ID collision');
+
+    writeFileSync(join(designRoot, product, 'sample-data', 'films.ts'), 'export default { changed: true };\n');
+    await tab.waitForTimeout(2500);
+    assert.deepEqual(collisions, [], 'a sample change does not define the inherited view again');
 
     await tab.evaluate(() => Object.assign(window, { stayed: true }));
     const loadsBefore = new Set(loads).size;

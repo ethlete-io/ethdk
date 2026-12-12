@@ -1373,6 +1373,8 @@ const checkRadiusCellBoard = async (page) => {
 };
 
 const checkSpacingCellBoard = async (page) => {
+  const row = page.locator('nav button[data-product="tomflix"][aria-label^="foundations/spacing"]');
+  const markersBefore = await row.locator('svg').count();
   const created = agent('edit', '--product', 'tomflix', '--part', 'foundations/spacing');
   expect(created.status === 0, `edit starts a tomflix spacing sketch ${created.stderr}`);
   const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-spacing' });
@@ -1384,7 +1386,11 @@ const checkSpacingCellBoard = async (page) => {
       '.tile { padding: calc(var(--et-spacing) * 4); background: #888; }` })\n' +
       'export default class SpacingCellComponent {}\n',
   );
-  await page.locator('nav button[data-product="tomflix"][aria-label^="foundations/spacing"]').click();
+  await waitFor(
+    async () => (await row.locator('svg').count()) > markersBefore,
+    'the spacing row shows its open sketch',
+  );
+  await row.click();
   await page.locator('h2', { hasText: 'foundations/spacing' }).waitFor();
   const cell = page.locator('et-direction-cell[data-direction="a"]').first();
   await cell
@@ -2155,6 +2161,106 @@ export default class FilmPosterComponent {
   );
 };
 
+const angularConsole = (lines) =>
+  lines.filter((line) => /NG0\d+|^error: (?!Failed to load resource|\[vite\] Internal Server Error)/u.test(line));
+
+const mergePart = (part, source) => {
+  const dir = join(design, 'tomflix', part);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'direction.component.ts'), source);
+  const mergedFile = join(design, 'tomflix', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      [part]: { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+};
+
+const checkInputWiring = async (page) => {
+  const consoleFrom = consoleLines.length;
+  const wire = (part, input) => {
+    const wired = agent(
+      ...['sample', '--product', 'tomflix', '--records', 'films', '--shape', 'Film', '--name', 'film0'],
+      ...['--part', part, '--input', input, '--as-list'],
+    );
+    if (wired.status !== 0) throw new Error(wired.stderr);
+  };
+  const open = (part) => page.locator(`nav button[data-product="tomflix"][aria-label="${part} · gemergt"]`).click();
+
+  mergePart(
+    'pages/orphan-input',
+    `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-merged-orphan-input', template: '<main>Ohne Eingabe</main>' })
+export default class OrphanInputComponent {}
+`,
+  );
+  wire('pages/orphan-input', 'films');
+  await open('pages/orphan-input');
+  await page.locator('[data-page-cell] main', { hasText: 'Ohne Eingabe' }).waitFor();
+  await page.waitForTimeout(1000);
+
+  const switchPosts = [];
+  page.on(
+    'request',
+    (request) => request.url().endsWith('/api/switches') && switchPosts.push(request.postData() ?? ''),
+  );
+  const created = agent('create', '--product', 'tomflix', '--layer', 'pages', '--name', 'needs-films');
+  if (created.status !== 0) throw new Error(created.stderr);
+  writeFileSync(
+    join(sketchDir({ product: 'tomflix', sketch: 'pages-needs-films' }), 'a', 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-variant-pages-needs-films-a', template: '<main>{{ films().length }} Filme</main>' })
+export default class NeedsFilmsComponent {
+  readonly films = input.required<unknown[]>();
+}
+`,
+  );
+  await page.locator('nav button[aria-label="pages/needs-films"]').click();
+  await waitFor(
+    () => switchPosts.some((body) => body.includes('Der Input films ist Pflicht')),
+    'a required input no case supplies is reported in German to the designer',
+  );
+  expect(
+    switchPosts.every((body) => !/NG0950|Find more at/u.test(body)),
+    `the report to the designer holds no raw Angular text: ${switchPosts.join(' | ').slice(0, 300)}`,
+  );
+
+  mergePart(
+    'pages/one-value-switch',
+    `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-merged-one-value', template: '<main>Größe {{ size() }}, Ton {{ tone() }}</main>' })
+export default class OneValueComponent {
+  readonly size = input('md');
+  readonly tone = input('warm');
+}
+
+export const switches = { size: ['lg'], tone: ['warm', 'kalt'] } as const;
+`,
+  );
+  await open('pages/one-value-switch');
+  const cell = page.locator('[data-page-cell]');
+  await cell.locator('main', { hasText: 'Größe lg' }).waitFor();
+  const rows = await page
+    .locator('[data-switches] [data-switch]')
+    .evaluateAll((nodes) => nodes.map((n) => n.dataset.switch));
+  // Tom decided on 12.12.: a switch with only one value is not rendered, its value still applies.
+  expect(
+    rows.join() === 'tone',
+    `a one-value switch has no row and still applies; the two-value switch keeps its row: ${rows.join()}`,
+  );
+
+  const raised = angularConsole(consoleLines.slice(consoleFrom));
+  expect(
+    raised.length === 0,
+    `wiring an undeclared input or leaving a required one empty logs no Angular error: ${raised.join(' | ').slice(0, 300)}`,
+  );
+};
+
 const checkSampleImportCell = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'pages', '--name', 'startseite');
   if (created.status !== 0) throw new Error(created.stderr);
@@ -2629,6 +2735,7 @@ try {
   await checkSurfaceLevels(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);
+  await checkInputWiring(page);
   await checkCaseCellsShareWidth(page);
   await checkSampleImportCell(page);
   await checkUnrenderableCell(page);
@@ -2676,6 +2783,11 @@ try {
   rmSync(scratch, { recursive: true, force: true });
 }
 
+const angularLines = angularConsole(consoleLines);
+expect(
+  angularLines.length === 0,
+  `the run logs no Angular console error or warning${angularLines.length ? ': ' + angularLines.join(' | ').slice(0, 600) : ''}`,
+);
 expect(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 console.log(failures.length ? `${failures.length} failure(s)` : 'flow 01 passed');
 process.exit(failures.length ? 1 : 0);

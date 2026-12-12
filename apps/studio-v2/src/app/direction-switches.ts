@@ -32,11 +32,6 @@ export const inputValuesOf = (type: Type<unknown>, instance: unknown): SwitchVal
     }),
   );
 
-export const switchLabelOf = (values: SwitchValues) =>
-  Object.entries(values)
-    .map(([key, value]) => `${key}=${String(value)}`)
-    .join(', ');
-
 /** Problems of `switches` for components `types`: a key no type has as an input, a key without values. */
 export const switchProblemsOf = (types: Type<unknown>[], switches: DirectionSwitches) => {
   const inputs = new Set(
@@ -44,7 +39,9 @@ export const switchProblemsOf = (types: Type<unknown>[], switches: DirectionSwit
   );
 
   return Object.entries(switches).flatMap(([key, values]) => [
-    ...(inputs.has(key) ? [] : [`${key} ist kein input() der Komponente`]),
+    ...(inputs.has(key)
+      ? []
+      : [`${key} ist kein input() der Komponente: deklariere ihn mit input() oder entferne die Verdrahtung`]),
     ...(Array.isArray(values) && values.length ? [] : [`${key} hat keine Werte`]),
   ]);
 };
