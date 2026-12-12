@@ -137,8 +137,8 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   );
 
   const lines = [];
-  for (const { direction, width, file, overflow } of pictures) {
-    const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
+  for (const { direction, width, file, overflow, switchCase } of pictures) {
+    const cell = `${width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction}${switchCase ? ` with ${switchCase}` : ''}`;
     lines.push({
       text: `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
       picture: true,
@@ -165,8 +165,8 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
 function startContactSheets(product, sketch, pictures) {
   const first = pictures[0];
   if (!first) return null;
-  const labelled = pictures.map(({ direction, width, file }) => ({
-    label: width ? `${direction} ${width.name} ${width.width}` : direction,
+  const labelled = pictures.map(({ direction, width, file, switchCase }) => ({
+    label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}`,
     file,
   }));
   const prefix = join(dirname(first.file), `${product}-${sketch}`);

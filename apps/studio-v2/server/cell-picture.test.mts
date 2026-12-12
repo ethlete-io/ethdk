@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { cellPicturesOf, forgetStudioUrl, recordStudioUrl, studioUrlOf } from './cell-picture.mts';
+import { contactSheetsOf } from './contact-sheet.mts';
 import { pixelsOfPng } from './picture-compare.mts';
 import { runningStudioOf } from './running-studio.mts';
 
@@ -439,4 +440,70 @@ test('a hidden check cell is lifted clear of a sidebar that outranks any z-index
   const pixels = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
   assert.equal(holdsColour(pixels, SIDEBAR_RED), false, 'the picture should not show the sidebar');
   assert.equal(holdsColour(pixels, DRAWING_BLUE), true, 'the picture should show the drawing');
+});
+
+const SWITCH_CELL = (direction: string, values: string[]) => `
+  <et-direction-cell data-direction="${direction}" style="display:block">
+    <div data-switches><div data-switch="neu">
+      ${values.map((value, index) => `<button type="button" aria-pressed="${index === 0}" data-value="${value}">${value}</button>`).join('')}
+    </div></div>
+    <div data-sk-frame style="display:inline-block">
+      <div data-direction-root><div data-drawing style="width:200px;height:80px;background:#999">nichts</div></div>
+    </div>
+  </et-direction-cell>`;
+
+const SWITCH_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  ${SWITCH_CELL('g', ['nichts', 'neu'])}${SWITCH_CELL('h', ['nichts', 'neu', 'neue-folge'])}
+</section>
+<script>
+  const colours = { nichts: '#999', neu: '#c33', 'neue-folge': '#3c3' };
+  for (const group of document.querySelectorAll('[data-switch]'))
+    for (const button of group.querySelectorAll('button'))
+      button.addEventListener('click', () => {
+        for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+        const cell = group.closest('et-direction-cell');
+        const drawing = cell.querySelector('[data-drawing]');
+        drawing.style.background = colours[button.dataset.value];
+        drawing.textContent = button.dataset.value;
+      });
+</script>`;
+
+test('two directions that differ only in a new switch value get different pictures', async (t) => {
+  const designRoot = await servedCells(t, SWITCH_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g', 'h'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(
+    pictures.map(({ direction, switchCase }) => `${direction} ${switchCase ?? 'default'}`),
+    ['g default', 'g neu=neu', 'h default', 'h neu=neu', 'h neu=neue-folge'],
+  );
+  const hashOf = (direction: string, switchCase?: string) => {
+    const picture = pictures.find((entry) => entry.direction === direction && entry.switchCase === switchCase);
+    return readFileSync(picture?.file ?? '').toString('base64');
+  };
+  assert.notEqual(hashOf('h', 'neu=neue-folge'), hashOf('h'));
+  assert.notEqual(hashOf('h', 'neu=neu'), hashOf('h'));
+  assert.equal(hashOf('g'), hashOf('h'));
+
+  const sheetOf = async (direction: string) => {
+    const [sheet] = await contactSheetsOf(
+      pictures
+        .filter((entry) => entry.direction === direction)
+        .map(({ file, switchCase }) => ({ label: switchCase ?? 'default', file })),
+      join(scratch, `sheet-${direction}`),
+    );
+    return { labels: sheet?.labels, png: readFileSync(sheet?.file ?? '').toString('base64') };
+  };
+  const [g, h] = [await sheetOf('g'), await sheetOf('h')];
+  assert.notDeepEqual(g.labels, h.labels);
+  assert.notEqual(g.png, h.png);
 });

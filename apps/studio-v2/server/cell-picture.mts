@@ -55,7 +55,13 @@ export const forgetStudioUrl = (designRoot: string) => {
   if (running?.pid === process.pid) rmSync(studioFileOf(designRoot), { force: true });
 };
 
-export type CellPicture = { direction: string; width: ProductWidth | null; file: string; overflow: string[] };
+export type CellPicture = {
+  direction: string;
+  width: ProductWidth | null;
+  file: string;
+  overflow: string[];
+  switchCase?: string;
+};
 export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
 export type CellProblem = { direction: string; problem: string };
 type CellPictures = {
@@ -121,6 +127,68 @@ const revealed = async (cell: Locator) => {
 };
 
 const FOUNDATION_EXAMPLE = 'et-foundation-example';
+
+const MAX_SWITCH_CASES = 16;
+const RECORD_SWITCH_MIN = 7;
+const MAX_RECORD_KINDS = 4;
+
+type SwitchCase = { key: string; index: number; home: number; label: string; records: boolean };
+
+/**
+ * Every switch value the cell does not show now, one case each, so a value a round adds gets pictured once. A switch
+ * of seven values or more lists sample records; `records` marks its cases, of which only one per drawn structure counts.
+ */
+const switchCasesOf = (cell: Locator): Promise<SwitchCase[]> =>
+  cell.evaluate((element, recordMin) => {
+    type Button = { textContent: string | null; getAttribute: (name: string) => string | null };
+    type Group = { getAttribute: (name: string) => string | null; querySelectorAll: (selector: string) => Button[] };
+    const groups = (element as unknown as { querySelectorAll: (selector: string) => Group[] }).querySelectorAll(
+      '[data-switches] [data-switch]',
+    );
+
+    return [...groups].flatMap((group) => {
+      const key = group.getAttribute('data-switch') ?? '';
+      const buttons = [...group.querySelectorAll('button')];
+      const home = buttons.findIndex((button) => button.getAttribute('aria-pressed') === 'true');
+
+      return buttons.flatMap((button, index) =>
+        index === home
+          ? []
+          : [
+              {
+                key,
+                index,
+                home,
+                label: (button.textContent ?? '').replace(/\s+/gu, ' ').trim(),
+                records: buttons.length >= recordMin,
+              },
+            ],
+      );
+    });
+  }, RECORD_SWITCH_MIN);
+
+const drawnStructureOf = (cell: Locator) =>
+  cell.evaluate((element) => {
+    type Node = {
+      tagName: string;
+      innerText?: string;
+      children: Iterable<Node>;
+      getAttribute: (name: string) => string | null;
+    };
+    const root = (element as unknown as { querySelector: (selector: string) => Node | null }).querySelector(
+      '[data-direction-root]',
+    );
+    const walk = (node: Node): string =>
+      `${node.tagName}.${node.getAttribute('class') ?? ''}(${[...node.children].map(walk).join(',')})`;
+    const textShape = (root?.innerText ?? '').replace(/\p{L}[\p{L}\s]*/gu, 'a').replace(/\d+/gu, '0');
+
+    return root ? `${walk(root)} ${textShape}` : '';
+  });
+
+const switchButtonOf = (cell: Locator, key: string, index: number) =>
+  cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] button`).nth(index);
+
+const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '');
 
 const isFoundationSketch = (sketchDir: string) => {
   const file = join(sketchDir, 'sketch.json');
@@ -324,6 +392,7 @@ export const cellPicturesOf = async (
   const unshown: UnshownCell[] = [];
   const problems: CellProblem[] = [];
   const drawnProblems = new Map<string, Set<string>>();
+  const casesPictured = new Set<string>();
   const failedRequests: string[] = [];
   const cells = directions.flatMap((direction): { direction: string; width: ProductWidth | null }[] =>
     widths.length ? widths.map((width) => ({ direction, width })) : [{ direction, width: null }],
@@ -415,6 +484,33 @@ export const cellPicturesOf = async (
       const written = new Date();
       utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
+      if (!casesPictured.has(direction)) {
+        casesPictured.add(direction);
+        const cases = await switchCasesOf(cell).catch(() => []);
+        const structures = new Set([await drawnStructureOf(cell)]);
+        let taken = 0;
+        for (const { key, index, home, label, records } of cases) {
+          if (taken >= MAX_SWITCH_CASES) break;
+          const name = `${key}=${label}`;
+          await switchButtonOf(cell, key, index).click();
+          await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+          if (records) {
+            const structure = await drawnStructureOf(cell);
+            const unseen = !structures.has(structure) && structures.size <= MAX_RECORD_KINDS;
+            structures.add(structure);
+            if (!unseen) {
+              if (home >= 0) await switchButtonOf(cell, key, home).click();
+              continue;
+            }
+          }
+          taken += 1;
+          await page.evaluate('document.fonts.ready');
+          const caseFile = join(folder, `${product}-${sketch}-${direction}-${fileNameOf(name)}.png`);
+          await shown.screenshot({ path: caseFile, timeout: 15000 });
+          pictures.push({ direction, width, file: caseFile, overflow: [], switchCase: name });
+          if (home >= 0) await switchButtonOf(cell, key, home).click();
+        }
+      }
       const seen = drawnProblems.get(direction) ?? new Set();
       if (await failure.count()) {
         const note = ((await failure.first().textContent()) ?? '').replace(/\s+/gu, ' ').trim();
