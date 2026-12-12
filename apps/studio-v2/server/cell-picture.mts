@@ -349,6 +349,28 @@ const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').repla
 const settled = (page: Page) =>
   page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
 
+const IMAGE_WAIT = 15000;
+
+const imagesLoaded = (cell: Locator) =>
+  cell
+    .evaluate(
+      (element, wait) =>
+        new Promise<void>((done) => {
+          type Image = { complete: boolean; naturalWidth: number };
+          const images = [
+            ...(element as unknown as { querySelectorAll: (selector: string) => Image[] }).querySelectorAll('img'),
+          ];
+          const started = Date.now();
+          const poll = () =>
+            images.every((image) => image.complete && image.naturalWidth > 0) || Date.now() - started > wait
+              ? done()
+              : setTimeout(poll, 50);
+          poll();
+        }),
+      IMAGE_WAIT,
+    )
+    .catch(() => undefined);
+
 const STATE_SWITCH = 'interaction';
 
 const forceAppliedOf = (cell: Locator, state: string) =>
@@ -761,6 +783,7 @@ export const cellPicturesOf = async (
         .and(page.locator('[data-layout-measured]'))
         .waitFor({ timeout: 5000 })
         .catch(() => undefined);
+      await imagesLoaded(cell);
       const crop = cell.locator('[data-part-crop]');
       if (caseWidth && !width && !foundation && !(await crop.count())) await pinFrame(page, frame, caseWidth);
       const board = foundation && !(await frame.isVisible()) ? example.first() : frame;

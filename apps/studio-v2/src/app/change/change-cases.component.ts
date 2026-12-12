@@ -16,6 +16,22 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { signalElementIntersection } from '@ethlete/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import {
+  catchError,
+  concat,
+  concatMap,
+  defaultIfEmpty,
+  defer,
+  EMPTY,
+  map,
+  Observable,
+  of,
+  reduce,
+  scan,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { sampleCaseLabelOf, STATE_INPUT } from '../axis-rows.mjs';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
@@ -29,23 +45,42 @@ import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } fr
 import { injectCaseWidths, injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
 import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
+import { batchesOf, timeSliced } from './time-sliced.mjs';
 
 type ChangeCase = ChangeCaseEntry & { changed: boolean; interaction: CaseInteraction | null };
+type CompareRequest = {
+  comparison: string;
+  probe: HTMLElement;
+  pair: [LoadedDirection, LoadedDirection];
+  drawings: ChangeCaseDrawings | null;
+  widths: readonly number[];
+};
+type ComparedSoFar = { cases: ChangeCase[] | null; widest: number | null; done: number; total: number };
+
+const WIDTH_BATCH = 10;
+const COMPARE_BATCH = 4;
 
 const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', active: 'Gedrückt' };
 
 /**
  * Renders every case of a change before and after, and shows only the cases whose render differs. The cases are the
  * page's old `drawings` when it has a case inventory, else the switch combinations of the changed direction. While
- * `drawings` is undefined (still loading) it compares nothing.
+ * `drawings` is undefined (still loading) it compares nothing. It compares in time slices and shows each changed case
+ * as soon as it is compared; the count, the equal cases and `settle` follow once every case is compared.
  */
 @Component({
   selector: 'et-change-cases',
   template: `
-    @if (cases(); as all) {
-      <p class="m-0 text-ui-sm text-et-surface-text" data-change-count>
-        Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
-      </p>
+    @if (cases()) {
+      @if (progress(); as step) {
+        <p class="m-0 text-ui-sm text-et-surface-text-muted" data-change-comparing>
+          Vergleicht die Fälle … {{ step.done }} von {{ step.total }}
+        </p>
+      } @else {
+        <p class="m-0 text-ui-sm text-et-surface-text" data-change-count>
+          Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
+        </p>
+      }
       @if (changed().length && (after().description || after().cost)) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
           @if (after().description; as description) {
@@ -109,7 +144,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
           }
         </div>
       }
-      @if (groups().length > 1 || !changed().length) {
+      @if (!progress() && (groups().length > 1 || !changed().length)) {
         <details class="m-0 min-w-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
           <summary class="cursor-pointer">
             Gleich: {{ equal().length ? equal().length + (equal().length === 1 ? ' Fall' : ' Fälle') : 'keine' }}
@@ -128,7 +163,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
     } @else {
       <p class="m-0 text-ui-sm text-et-surface-text-muted">Vergleicht die Fälle …</p>
     }
-    @if ((cases() && !changed().length) || failure()) {
+    @if ((cases() && !progress() && !changed().length) || failure()) {
       <et-direction-cell
         [direction]="cellAfter()"
         [foundationPart]="foundationPart()"
@@ -186,6 +221,7 @@ export class ChangeCasesComponent {
   private changedAt = signal(Date.now());
 
   protected cases = signal<ChangeCase[] | null>(null);
+  protected progress = signal<{ done: number; total: number } | null>(null);
   protected failure = signal<string | null>(null);
   protected cellBefore = computed(() => ({ ...this.before(), description: null, cost: null }));
   protected cellAfter = computed(() => ({ ...this.after(), description: null, cost: null }));
@@ -229,6 +265,7 @@ export class ChangeCasesComponent {
   private comparison = computed(() => `${this.sketchKey()}:${this.after().key}`);
   private resolvedFor = signal<string | null>(null);
   private comparedFor: unknown[] | null = null;
+  private request = signal<CompareRequest | null>(null);
 
   constructor() {
     onDirectionChange((folder) => {
@@ -252,6 +289,7 @@ export class ChangeCasesComponent {
 
       if (this.pair.error()) {
         this.comparedFor = null;
+        this.request.set(null);
 
         return untracked(() => {
           this.failure.set(String(this.pair.error()));
@@ -273,69 +311,74 @@ export class ChangeCasesComponent {
       if (this.comparedFor?.every((part, index) => part === comparedFor[index])) return;
       this.comparedFor = comparedFor;
 
-      untracked(() => {
-        try {
-          this.cases.set(this.compare({ probe, pair, drawings, widths }));
-          this.failure.set(null);
-        } catch (error) {
-          this.cases.set(null);
-          this.widestCase.set(null);
-          this.failure.set(`Der Vergleich wirft: ${error instanceof Error ? error.message : String(error)}`);
-        }
-
-        this.resolvedFor.set(this.comparison());
-      });
+      this.request.set({ comparison: untracked(this.comparison), probe, pair, drawings, widths });
     });
+
+    toObservable(this.request)
+      .pipe(
+        switchMap((request) => (request ? this.comparedCases(request) : EMPTY)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
   }
 
   protected keepBeforeWidth(key: string, width: number) {
     if (this.beforeWidths()[key] !== width) this.beforeWidths.update((widths) => ({ ...widths, [key]: width }));
   }
 
-  private compare({
-    probe,
-    pair: [before, after],
-    drawings,
-    widths,
-  }: {
-    probe: HTMLElement;
-    pair: [LoadedDirection, LoadedDirection];
-    drawings: ChangeCaseDrawings | null;
-    widths: readonly number[];
-  }): ChangeCase[] {
-    const switches = Object.fromEntries(
-      Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
+  private comparedCases(request: CompareRequest) {
+    this.resolvedFor.set(null);
+
+    return this.compare(request).pipe(
+      tap({
+        next: ({ cases, widest, done, total }) => {
+          if (cases) {
+            this.widestCase.set(widest);
+            this.cases.set(cases);
+          }
+          this.progress.set(done < total ? { done, total } : null);
+        },
+        complete: () => {
+          this.progress.set(null);
+          this.failure.set(null);
+          this.resolvedFor.set(request.comparison);
+        },
+      }),
+      catchError((error: unknown) => {
+        this.cases.set(null);
+        this.progress.set(null);
+        this.widestCase.set(null);
+        this.failure.set(`Der Vergleich wirft: ${error instanceof Error ? error.message : String(error)}`);
+        this.resolvedFor.set(request.comparison);
+
+        return EMPTY;
+      }),
     );
-    const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
-    const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart(), (values) =>
-      switchLabelOf(values, sampleCaseLabelOf),
-    );
-    const unframed = items.filter(({ width }) => width === null);
-    const widest = unframed.length
-      ? Math.max(
-          ...this.measureWidths(
-            unframed.flatMap(({ values }) => [
-              { probe, loaded: before, values, width: null, scale: this.before().scale },
-              { probe, loaded: after, values, width: null, scale: this.after().scale },
-            ]),
-          ),
-        )
-      : 0;
+  }
 
-    this.widestCase.set(widest > 0 ? widest : null);
-
-    const compared = this.compareRenders(
-      items.map(({ values, width }) => [
-        { probe, loaded: before, values, width, scale: this.before().scale },
-        { probe, loaded: after, values, width, scale: this.after().scale },
-      ]),
-    );
-
-    return compared.flatMap(({ changed, interactions }, index) => {
-      const item = items[index];
-      if (!item) return [];
-
-      return [
+  private compare({ probe, pair: [before, after], drawings, widths }: CompareRequest): Observable<ComparedSoFar> {
+    return defer(() => {
+      const switches = Object.fromEntries(
+        Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
+      );
+      const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
+      const items = changeCaseListOf(
+        switchCombinationsOf(switches),
+        drawings,
+        widths,
+        this.foundationPart(),
+        (values) => switchLabelOf(values, sampleCaseLabelOf),
+      );
+      const scales = [this.before().scale, this.after().scale] as const;
+      const renders = ({ values, width }: ChangeCaseEntry) =>
+        [
+          { probe, loaded: before, values, width, scale: scales[0] },
+          { probe, loaded: after, values, width, scale: scales[1] },
+        ] as const;
+      const rowsOf = (
+        item: ChangeCaseEntry,
+        { changed, interactions }: { changed: boolean; interactions: CaseInteraction[] },
+      ): ChangeCase[] => [
         { ...item, changed: changed || paletteChanged, interaction: null },
         ...onePerState(interactions).map((interaction) => ({
           ...item,
@@ -349,6 +392,46 @@ export class ChangeCasesComponent {
           interaction,
         })),
       ];
+      const casesOf = (batch: ChangeCaseEntry[]) => {
+        const results = this.compareRenders(batch.map(renders));
+
+        return batch.flatMap((item, index) => {
+          const result = results[index];
+
+          return result ? rowsOf(item, result) : [];
+        });
+      };
+
+      const compared = { cases: [] as ChangeCase[], done: 0, total: items.length };
+      const unframed = this.hugCases() ? items.filter(({ width }) => width === null) : [];
+      const widest$ = timeSliced(batchesOf(unframed, WIDTH_BATCH), (batch) =>
+        Math.max(...this.measureWidths(batch.flatMap(renders))),
+      ).pipe(
+        reduce((widest, slice) => Math.max(widest, ...slice), 0),
+        map((widest) => (widest > 0 ? widest : null)),
+      );
+
+      return concat(
+        of({ ...compared, cases: null, widest: null }),
+        widest$.pipe(
+          concatMap((widest) =>
+            timeSliced(batchesOf(items, COMPARE_BATCH), (batch) => ({
+              size: batch.length,
+              cases: casesOf(batch),
+            })).pipe(
+              scan(
+                (state, slice) => ({
+                  ...state,
+                  cases: [...state.cases, ...slice.flatMap(({ cases }) => cases)],
+                  done: state.done + slice.reduce((sum, { size }) => sum + size, 0),
+                }),
+                { ...compared, widest },
+              ),
+              defaultIfEmpty({ ...compared, widest }),
+            ),
+          ),
+        ),
+      );
     });
   }
 }

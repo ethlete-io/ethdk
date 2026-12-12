@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, filter, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, map, of, reduce, switchMap, tap } from 'rxjs';
 import {
   Component,
   computed,
@@ -20,12 +20,13 @@ import { loadDirection, timeOf } from '../direction-themes';
 import { sameLoadParams } from '../same-load-params.mjs';
 import { DirectionSummary } from '../sketch.types';
 import { switchLabelOf } from '../switch-failures.mjs';
-import { CaseRender, injectCaseFingerprint, injectCaseFingerprints } from './case-fingerprint';
+import { CaseRender, injectCaseFingerprint } from './case-fingerprint';
 import { changeCaseListOf } from './change-case-list.mjs';
+import { timeSliced } from './time-sliced.mjs';
 
 /**
- * Renders every case of a ready or checking sketch's merging direction off screen and sends their fingerprints to
- * Studio: a ready sketch keeps them as its base, a checking sketch is compared against that base.
+ * Renders every case of a ready or checking sketch's merging direction off screen, in time slices, and sends their
+ * fingerprints to Studio: a ready sketch keeps them as its base, a checking sketch is compared against that base.
  */
 @Component({
   selector: 'et-case-keeper',
@@ -37,7 +38,6 @@ export class CaseKeeperComponent {
   private http = inject(HttpClient);
   private parentInjector = inject(Injector);
   private fingerprintOf = injectCaseFingerprint();
-  private fingerprintsOf = injectCaseFingerprints();
 
   public product = input.required<string>();
   public sketch = input.required<string>();
@@ -64,7 +64,7 @@ export class CaseKeeperComponent {
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
 
-  private fingerprints = computed(() => {
+  private cases = computed(() => {
     const probe = this.probe().nativeElement;
     const widths = this.widthList();
     const failed = !!this.loaded.error();
@@ -76,22 +76,29 @@ export class CaseKeeperComponent {
       const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths, null, (values) =>
         switchLabelOf(values, sampleCaseLabelOf),
       );
-      if (!loaded) return Object.fromEntries(items.map(({ key }) => [key, null]));
-
       const scale = this.direction().scale;
-      const renders = items.map(({ values, width }) => ({ probe, loaded, values, width, scale }));
-      const prints = this.batchPrints(renders);
 
-      return Object.fromEntries(
-        renders.map((render, index) => [items[index]?.key, prints ? prints[index] : this.singlePrint(render)]),
-      );
+      return {
+        keys: items.map(({ key }) => key),
+        renders: loaded
+          ? items.map(({ values, width }): CaseRender => ({ probe, loaded, values, width, scale }))
+          : null,
+      };
     });
   });
 
   constructor() {
-    toObservable(this.fingerprints)
+    toObservable(this.cases)
       .pipe(
-        filter((fingerprints) => fingerprints !== null),
+        filter((cases) => cases !== null),
+        switchMap(({ keys, renders }) =>
+          (renders
+            ? timeSliced(renders, (render) => this.singlePrint(render)).pipe(
+                reduce((prints, slice) => [...prints, ...slice], [] as (string | null)[]),
+              )
+            : of([])
+          ).pipe(map((prints) => Object.fromEntries(keys.map((key, index) => [key, prints[index] ?? null])))),
+        ),
         switchMap((fingerprints) =>
           this.http
             .post('/api/sketch-cases', { product: this.product(), sketch: this.sketch(), fingerprints })
@@ -101,14 +108,6 @@ export class CaseKeeperComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
-  }
-
-  private batchPrints(renders: CaseRender[]) {
-    try {
-      return this.fingerprintsOf(renders);
-    } catch {
-      return null;
-    }
   }
 
   private singlePrint(render: CaseRender) {

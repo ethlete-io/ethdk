@@ -117,26 +117,6 @@ export const injectCaseFingerprint = () => {
   };
 };
 
-/**
- * Returns a function that fingerprints many cases at once: it renders every case before it reads any style, so the
- * page recalculates its styles once instead of once per case.
- */
-export const injectCaseFingerprints = () => {
-  const { mount, unmount } = injectCaseMount();
-
-  return (renders: readonly CaseRender[]) => {
-    const mounted: MountedCase[] = [];
-
-    try {
-      for (const render of renders) mounted.push(mount(render));
-
-      return mounted.map((item) => renderFingerprintOf(elementOf(item), 'plain'));
-    } finally {
-      mounted.forEach(unmount);
-    }
-  };
-};
-
 /** Returns a function that renders every case at the width its content takes, off screen, and reads that width in px. */
 export const injectCaseWidths = () => {
   const { mount, unmount } = injectCaseMount();
