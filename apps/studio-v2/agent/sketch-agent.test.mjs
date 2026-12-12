@@ -1160,7 +1160,7 @@ test('a merge of a part an open sketch is the parent of wakes wait with its look
   const mergedFile = join(designRoot, product, 'merged.json');
   const { watching, closed } = backgroundWait(t, project);
   await watching;
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...(existsSync(mergedFile) ? JSON.parse(readFileSync(mergedFile, 'utf8')) : {}),
