@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-next.131
+
+### Patch Changes
+
+- The JSDoc of `et-input`, `et-number-input`, `et-password-input`, `et-phone-input`, `et-tag-input`, `et-textarea` and `et-color-input` says they belong in `et-form-field`, which draws the frame.
+
 ## 1.0.0-next.130
 
 ### Minor Changes
