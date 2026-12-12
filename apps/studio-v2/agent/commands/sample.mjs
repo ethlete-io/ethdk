@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
 import { productAssetsOf } from '../../server/product-assets.mts';
 import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from '../../server/product-samples.mts';
+import { fieldValueSourcesOf } from '../../server/sample-field-source.mts';
 import { localImageSourcesOf } from '../../server/sample-source.mts';
 import { SAMPLE_MEDIA_DIR, propertyNameOf, sampleSetsOf, unwrapped } from '../../server/sample-sets.mts';
 import { isFolderName } from '../../server/http.mts';
@@ -24,6 +25,7 @@ import { UsageError, agentCommand } from './shared.mjs';
  *   input?: string;
  *   list?: boolean;
  *   'as-list'?: boolean;
+ *   given?: boolean;
  * }} SampleOptions
  */
 
@@ -268,6 +270,10 @@ export const printSampleCandidates = (designRoot, product) => {
   );
 };
 
+const SAMPLE_FIELD_RULE =
+  "Every --field value (years, numbers, names) comes from the product's own data (its sample records, JSON and " +
+  'fixture files), never from memory; when no data holds a field, leave it out and ask the designer.';
+
 /**
  * @param {string} designRoot
  * @param {string} product
@@ -281,7 +287,7 @@ export const sampleSetLinesOf = (designRoot, product) =>
       `and never by importing the file: wire a part with ${agentCommand} sample --product ${product} --records ${records} ` +
       `--shape ${shape} --name ${names[0]} --part <layer>/<name> --input <name> [--as-list], declare the input as ` +
       `input.required<${shape}>() (${shape}[] with --as-list) with import type { ${shape} } from '@samples', and ` +
-      `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${names.slice(0, 5).join(', ')}` +
+      `render its ${imageFields.join(', ')} fields as the image src. ${SAMPLE_FIELD_RULE} The records that exist: ${names.slice(0, 5).join(', ')}` +
       `${names.length > 5 ? ', ...' : ''}. ${agentCommand} sample --product ${product} --list shows the loose images.`,
   );
 
@@ -314,7 +320,7 @@ export const buildSampleDataLinesOf = (designRoot, product) => {
       `Save the files in .ethlete/design/${product}/assets/ (poster, backdrop AND title art for each record), then per ` +
       `record: ${agentCommand} sample --product ${product} --records <file> --shape <Type> --name <record> ` +
       '--field title=<text> --media poster=<file> --media backdrop=<file> --media titleArt=<file>; ' +
-      'ready refuses a drawing with an empty image area once sample data with images exists.',
+      `ready refuses a drawing with an empty image area once sample data with images exists. ${SAMPLE_FIELD_RULE}`,
   ];
 };
 
@@ -340,6 +346,21 @@ export async function sampleCommand(options) {
   });
   if (!fields.length && !media.length && !part)
     throw new UsageError('sample needs at least one --field <key>=<value> or --media <key>=<assets file>.');
+
+  if (!options.given) {
+    const sources = fieldValueSourcesOf(join(designRoot, '..', '..'), product, { records, name }, [
+      ...new Set(fields.map(({ value }) => value).filter(Boolean)),
+    ]);
+    const missing = fields.filter(({ value }) => value && !sources.get(value)?.length);
+    if (missing.length)
+      throw new Error(
+        `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand in no data file of the project ` +
+          `(its JSON, CSV, source and fixture files) and in no other sample record of ${product}. ` +
+          "Never fill a field from memory. Look for the value in the project's own data first. " +
+          'When it is in none, write nothing for it: leave the field out and ask the designer in your reply ' +
+          `which value to use; when the designer gave the value, run this command again with --given.`,
+      );
+  }
 
   const users = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset.users]));
   const used = media.filter(({ file }) => users.get(file)?.length);

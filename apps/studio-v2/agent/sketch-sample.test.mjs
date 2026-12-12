@@ -38,6 +38,7 @@ test('sample moves the poster into sample-data and wires the records to the part
     const first = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', "it's-a"],
       ...['--field', 'title=A', '--media', 'image=poster-a.png', '--part', 'components/card', '--input', 'item'],
+      '--given',
     ]);
     assert.equal(first.status, 0, first.stderr);
     assert.match(first.stdout, /Moved assets\/poster-a\.png to sample-data\/media\/poster-a\.png/u);
@@ -47,13 +48,13 @@ test('sample moves the poster into sample-data and wires the records to the part
 
     const second = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', 'b', '--field', 'title=B'],
-      ...['--media', 'image=@assets/poster-b.png?w=400'],
+      ...['--media', 'image=@assets/poster-b.png?w=400', '--given'],
     ]);
     assert.equal(second.status, 0, second.stderr);
 
     const again = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', 'c', '--field', 'title=C'],
-      ...['--media', 'image=media/poster-a.png?w=200'],
+      ...['--media', 'image=media/poster-a.png?w=200', '--given'],
     ]);
     assert.equal(again.status, 0, again.stderr);
 
@@ -207,7 +208,7 @@ test('sample --as-list wires every record as one list and the shape holds every 
   try {
     const run = agent(project, [
       ...['--records', 'films', '--shape', 'Film', '--name', 'b', '--field', 'title=B', '--field', 'genre=Drama'],
-      ...['--field', 'status=seen', '--part', 'pages/start', '--input', 'films', '--as-list'],
+      ...['--field', 'status=seen', '--part', 'pages/start', '--input', 'films', '--as-list', '--given'],
     ]);
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /input\.required<Film\[\]>\(\)/u);
@@ -257,6 +258,7 @@ test('create and wait name the sample records with images and how to use them', 
     assert.equal(created.status, 0, created.stderr);
     assert.match(created.stdout, /sample-data\/films\.ts holds 2 Film records with 6 images/u);
     assert.match(created.stdout, /never by importing the file/u);
+    assert.match(created.stdout, /comes from the product's own data[^\n]*leave it out and ask the designer/u);
     assert.match(created.stdout, /sample --product shop --records films --shape Film --name alien --part/u);
 
     const waited = spawnSync(
@@ -312,6 +314,84 @@ test('create and wait tell the agent to build sample data with images first, fro
     );
     assert.match(noLocal.stdout, /No sample data with images in shop/u);
     assert.match(noLocal.stdout, /no local image folder: take the image URLs from the product's source/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('sample takes field values from the project data and refuses one that no data holds', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-field-'));
+  const samples = join(project, '.ethlete/design/shop/sample-data');
+  mkdirSync(samples, { recursive: true });
+  mkdirSync(join(project, 'app-a/fixtures'), { recursive: true });
+  writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
+  writeFileSync(
+    join(project, 'app-a/fixtures/shows.json'),
+    '{"shows":[{"name":"Alpha Show","seasons":7,"episodes":131}]}\n',
+  );
+  writeFileSync(join(samples, 'shapes.ts'), 'export type Show = { title: string; seasons: string };\n');
+  writeFileSync(
+    join(samples, 'shows.ts'),
+    "import type { Show } from './shapes';\n\nexport default {\n  old: { title: 'Old', seasons: '99' },\n} satisfies Record<string, Show>;\n",
+  );
+  const sample = (/** @type {string[]} */ args) =>
+    agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'alpha', ...args]);
+  try {
+    const invented = sample(['--field', 'title=Alpha Show', '--field', 'seasons=3', '--field', 'episodes=29']);
+    assert.equal(invented.status, 1);
+    assert.match(invented.stderr, /seasons=3, episodes=29 stand in no data file/u);
+    assert.match(invented.stderr, /leave the field out and ask the designer/u);
+    assert.equal(readFileSync(join(samples, 'shows.ts'), 'utf8').includes('alpha'), false);
+
+    const fromData = sample(['--field', 'title=Alpha Show', '--field', 'seasons=7', '--field', 'episodes=131']);
+    assert.equal(fromData.status, 0, fromData.stderr);
+    assert.match(
+      readFileSync(join(samples, 'shows.ts'), 'utf8'),
+      /alpha: \{ title: 'Alpha Show', seasons: '7', episodes: '131' \}/u,
+    );
+
+    const ownValue = agent(project, [
+      '--records',
+      'shows',
+      '--shape',
+      'Show',
+      '--name',
+      'beta',
+      '--field',
+      'seasons=99',
+    ]);
+    assert.equal(ownValue.status, 0, ownValue.stderr);
+
+    const given = agent(project, [
+      '--records',
+      'shows',
+      '--shape',
+      'Show',
+      '--name',
+      'gamma',
+      '--field',
+      'seasons=4',
+      '--given',
+    ]);
+    assert.equal(given.status, 0, given.stderr);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a record being rewritten does not count as the data for its own values', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-field-self-'));
+  const samples = join(project, '.ethlete/design/shop/sample-data');
+  mkdirSync(samples, { recursive: true });
+  writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
+  writeFileSync(
+    join(samples, 'shows.ts'),
+    "import type { Show } from './shapes';\n\nexport default {\n  alpha: { title: 'Alpha', seasons: '9' },\n} satisfies Record<string, Show>;\n",
+  );
+  try {
+    const run = agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'alpha', '--field', 'seasons=9']);
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /seasons=9 stand in no data file/u);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
