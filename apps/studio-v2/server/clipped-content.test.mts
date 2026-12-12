@@ -233,3 +233,20 @@ test('a text that rests faint after its scroll timeline still warns', async () =
 
   assert.ok(settled.includes('contrast'));
 });
+
+const filledBadge = (onColor: string) => `
+<style>body{margin:0}et-badge{display:inline-flex;padding:2px 8px;font-size:12px;background:rgb(236,106,76);color:${onColor}}</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px"><et-badge variant="filled">Neu</et-badge></main>
+</div>`;
+
+test('a filled badge whose on-colour is too light for its fill warns', async () => {
+  const facts = await factsOf(filledBadge('rgb(255,235,230)'));
+
+  assert.equal(facts.length, 1);
+  assert.match(facts[0] ?? '', /^contrast:/);
+});
+
+test('a filled badge whose on-colour reads on its fill reports nothing', async () => {
+  assert.deepEqual(await factsOf(filledBadge('rgb(27,13,17)')), []);
+});
