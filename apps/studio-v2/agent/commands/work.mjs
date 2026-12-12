@@ -612,6 +612,18 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         `Round ${label} waits for the user: pick a direction for ${unpickedWidths.join(' and ')} in Studio; ` +
         'round refuses until every width has a pick. Tell the user, start no round.',
     });
+  } else if (open.length && !request && open.some(({ note }) => note.sketch?.whole && note.sketch.round)) {
+    const roundCommand = `round --product ${name} --sketch ${sketch}`;
+    const from = open.every(({ note }) => note.sketch?.round) ? ' --from "<directions the note names>"' : '';
+    const moreDirections =
+      json.mode === 'work-out'
+        ? `; when the note asks for more variants or options, run ${agentCommand} ${roundCommand} --directions ` +
+          'instead: it draws three directions for the user to pick from, never several options in one direction'
+        : '';
+    work.set(`start ${label} ${open.map(({ id }) => id).join(' ')}`, {
+      next: `${roundCommand}${from}`,
+      detail: `Start round ${label} for the whole-sketch note: ${agentCommand} ${roundCommand}${from}${moreDirections}`,
+    });
   } else if (open.length && !request) {
     work.set(`start ${label} ${open.map(({ id }) => id).join(' ')}`, {
       detail:

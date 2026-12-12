@@ -1,0 +1,20 @@
+{
+  "part": "foundations/logo",
+  "state": "rest",
+  "size": "fitted",
+  "sketch": {
+    "target": "foundations/logo",
+    "variant": "a",
+    "createdAt": "2026-12-11T23:49:07.096Z",
+    "whole": true,
+    "round": "r1"
+  },
+  "text": "finde die alle nicht so super gut. sind gute ideen dabei wie die filmrolle in b  aber sonst fühle ich das alles nicht so",
+  "createdAt": "2026-12-11T23:54:27.766Z",
+  "addressed": {
+    "by": "agent",
+    "reason": "round",
+    "addressedAt": "2026-12-11T23:57:18.466Z",
+    "round": "r2"
+  }
+}

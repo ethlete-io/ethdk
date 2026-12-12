@@ -1010,6 +1010,24 @@ test('wait wakes for a note in a new comments directory and starts no round befo
   );
 });
 
+test('wait reports a whole-sketch note as a round request with the round command, a direction note does not', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const real = JSON.parse(
+    readFileSync(new URL('./fixtures/tomflix-b1283-whole-sketch-note.json', import.meta.url), 'utf8'),
+  );
+  const open = { ...real };
+  delete open.addressed;
+  open.part = 'elements/header';
+  open.sketch.target = 'elements/header';
+  writeFileMaking(join(designRoot, product, 'comments', '20261211T235427Z-669b.json'), JSON.stringify(open));
+
+  const { status, stdout } = run(project, 'wait', '--once', '--product', product);
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, new RegExp(`round --product ${product} --sketch ${sketch} --from `, 'u'), stdout);
+  assert.doesNotMatch(stdout, /collected: the user starts the round/u, stdout);
+  assert.ok(stdout.includes('finde die alle nicht so super gut'), stdout);
+});
+
 test('wait prints Do now only with a step: collected notes alone print none', (t) => {
   const { project, designRoot } = copyProject(t);
   for (const other of ['components-filmkarte', 'foundations-farben'])

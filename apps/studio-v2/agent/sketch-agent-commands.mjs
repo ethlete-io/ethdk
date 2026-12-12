@@ -165,8 +165,9 @@ files directly.
    or --timeout checks once and returns instead of blocking.
 3. Re-arm wait in the background after it returns: it reports everything not told yet,
    also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
-   A saved note starts no round: the user collects notes and starts the round with "Neue Runde"
+   A note on one direction starts no round: the user collects notes and starts the round with "Neue Runde"
    in Studio, and wait reports the round request; until then start no round and change no direction.
+   A whole-sketch note (on the round) is a round request itself: wait prints the round command with it, run it.
    When a requested round's whole-sketch note on a worked-out sketch asks for more variants, wait
    prints round with --directions: it widens the round to three directions to pick from, never
    options in one direction. Only when the user asks for a round in chat run round yourself, with
