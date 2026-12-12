@@ -20,6 +20,7 @@ Copy each line into every subagent brief.
 - One file, one running slice: before you edit a file, `node /home/tom/dev/ethlete-sdk/.agents/skills/ethlete-agent-sessions/agent-sessions.mjs claim <your-slice-name> <paths>`. On a conflict, do not edit it: wait for the holder's commit, or report back. `git commit -- <file>` takes every hunk in it, so it would sweep in another slice's work. Run `release` after your commit.
 - Never `git checkout`, `git restore` or `git reset` a file you did not change yourself: another agent's uncommitted work may be in it.
 - Never `git stash`, in any form.
+- Every shell command uses absolute paths and `&&` chains, never `cd <dir>; <cmd>`: a failed `cd` runs the rest in the repo root (12.12. a `cd x; rm -rf .git` deleted the repo's history). Never `rm -rf` a relative path.
 - No new lint warnings.
 - Read a heavy run's exit code without a pipe, or with `set -o pipefail`: `heavy.mjs run ... | tail` reports the exit of `tail`.
 - Never edit, stage or commit `plans/QUEUE.md`, also not to delete your own row: only the doc session edits it, after it accepts your report.
