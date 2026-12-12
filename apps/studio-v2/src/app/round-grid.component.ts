@@ -60,7 +60,10 @@ export class GridCellDirective {
       }
       @for (row of rows(); track row.key) {
         <div [attr.data-grid-row]="row.key" class="col-span-full grid grid-cols-subgrid items-start">
-          <ng-container *ngTemplateOutlet="rowHead()?.template ?? null; context: { $implicit: row }" />
+          <div class="@max-[760px]:col-span-full">
+            <ng-container *ngTemplateOutlet="rowHead()?.template ?? null; context: { $implicit: row }" />
+          </div>
+          <span class="hidden @max-[760px]:block"></span>
           @for (column of columns(); track column.key) {
             <ng-container *ngTemplateOutlet="cell()?.template ?? null; context: { $implicit: row, column }" />
           }

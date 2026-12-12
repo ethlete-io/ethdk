@@ -1102,6 +1102,41 @@ const checkHeaderWraps = async (page, { sketch }) => {
   );
 };
 
+const checkNarrowCanvas = async (page) => {
+  const viewport = page.viewportSize();
+  await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();
+  await page.setViewportSize({ width: 408, height: viewport.height });
+  await page.locator('[data-round-grid] [data-grid-row] > et-direction-cell').first().waitFor();
+  await page.waitForTimeout(500);
+  const reach = await page.evaluate(async () => {
+    const grid = document.querySelector('[data-round-grid]');
+    const scroller = grid.closest('.overflow-auto');
+    const cells = [...grid.querySelectorAll('[data-grid-row] > et-direction-cell')].filter(
+      (cell) => cell.getBoundingClientRect().width > 0,
+    );
+    const view = scroller.getBoundingClientRect();
+    const first = cells[0].getBoundingClientRect();
+    scroller.scrollLeft = scroller.scrollWidth;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const last = cells.at(-1).getBoundingClientRect();
+
+    return {
+      cells: cells.length,
+      view: [Math.round(view.left), Math.round(view.right)],
+      firstLeft: Math.round(first.left),
+      lastRight: Math.round(last.right),
+      firstInView: first.left >= view.left - 1 && first.left < view.right - 1,
+      lastReachable: last.right <= view.right + 1,
+    };
+  });
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Seitenleiste einblenden' }).click();
+  expect(
+    reach.cells > 0 && reach.firstInView && reach.lastReachable,
+    `at 408 px the canvas starts at the left: the first cell starts inside the scroll area and scrolling right reaches the last cell ${JSON.stringify(reach)}`,
+  );
+};
+
 const checkRoundNote = async (page) => {
   const sketch = 'elements-kopfleiste';
   const text = 'Noch eine Runde auf b, ruhiger.';
@@ -3043,6 +3078,7 @@ try {
   await checkInputWiring(page);
   await checkCaseCellsShareWidth(page);
   await checkSampleImportCell(page);
+  await checkNarrowCanvas(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });
