@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -153,6 +153,67 @@ const playFlow = async (page) => {
   if (shots) await page.screenshot({ path: `${shots}.png` });
 };
 
+const mediaCount = 50;
+
+const playSampleMedia = async (page) => {
+  const samples = join(design, product, 'sample-data');
+  mkdirSync(join(samples, 'media'), { recursive: true });
+  const records = [];
+  const imports = [];
+  for (let index = 0; index < mediaCount; index++) {
+    writeFileSync(
+      join(samples, 'media', `poster-${index}.svg`),
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="#${index % 10}a${index % 10}a${index % 10}a"/></svg>`,
+    );
+    imports.push(`import poster${index} from './media/poster-${index}.svg';`);
+    records.push(`  r${index}: { title: 'Film ${index}', poster: poster${index} },`);
+  }
+  writeFileSync(join(samples, 'shapes.ts'), 'export type Film = { title: string; poster: string };\n');
+  writeFileSync(join(samples, 'films.ts'), `${imports.join('\n')}\nexport default {\n${records.join('\n')}\n};\n`);
+  writeFileSync(
+    join(samples, 'parts.json'),
+    JSON.stringify({ 'components/film-card': { film: { shape: 'Film', records: 'films', cases: ['r0'] } } }),
+  );
+  const partDir = join(design, product, 'components/film-card');
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(
+    join(partDir, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-merged-film-card',
+  template: '<article><img [src]="film().poster" [alt]="film().title" width="40" height="60" /></article>',
+})
+export default class FilmCardComponent {
+  readonly film = input.required<Film>();
+}
+`,
+  );
+  const mergedFile = join(design, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(mergedFile, 'utf8')),
+      'components/film-card': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+
+  const mediaRequests = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/sample-data/media/')) mediaRequests.push(request.url());
+  });
+  await page.locator(`nav button[data-product="${product}"][aria-label="components/film-card · gemergt"]`).click();
+  const poster = page.locator('[data-part-grid] et-direction-cell article img').first();
+  await poster.waitFor({ timeout: 30000 });
+  await waitFor(() => poster.evaluate((image) => image.naturalWidth > 0), 'the drawn record shows its poster');
+  await page.waitForTimeout(1500);
+  expect(
+    mediaRequests.length === 1,
+    `a part drawing one of ${mediaCount} sample records loads one media file, not the whole set (${mediaRequests.length})`,
+  );
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -195,6 +256,7 @@ try {
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
 
   await playFlow(page);
+  await playSampleMedia(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

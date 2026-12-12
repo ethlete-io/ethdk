@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
-import type { Plugin } from 'vite';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { normalizePath, type Plugin } from 'vite';
 import type { PartSamplesReply, SampleInput } from '../src/app/sample-values.ts';
 import { designRootOf, readJson, SDK_PRODUCT } from './sketch-actions.mts';
 import { isFolderName, sendJson } from './http.mts';
@@ -105,12 +105,46 @@ export const sampleShapesFileOf = (designRoot: string, specifier: string, import
   return file && existsSync(file) ? file : null;
 };
 
+const MEDIA_IMPORT =
+  /^import\s+([A-Za-z_$][\w$]*)\s+from\s+(['"])(\.{1,2}\/[^'"?#]+\.(?:webp|png|jpe?g|gif|avif|svg|ico|mp4|webm|woff2?))\2;?[ \t]*$/gmu;
+
+const isSampleModule = (designRoot: string, file: string) => {
+  const [product, folder] = relative(designRoot, file).split(sep);
+
+  return Boolean(product) && product !== '..' && folder === SAMPLE_DATA_DIR && /\.tsx?$/u.test(file);
+};
+
+const mediaUrlOf = (file: string) => `/@fs${normalizePath(file).split('/').map(encodeURIComponent).join('/')}`;
+
+/**
+ * Rewrites a sample module's relative media imports to the URL string Vite would serve, so loading the module
+ * fetches no media module and the browser loads an image only when a cell draws it.
+ */
+export const lazyMediaOf = (code: string, file: string) => {
+  let rewritten = false;
+  const result = code.replace(MEDIA_IMPORT, (_match, name: string, _quote: string, specifier: string) => {
+    rewritten = true;
+
+    return `const ${name} = ${JSON.stringify(mediaUrlOf(resolve(dirname(file), specifier)))};`;
+  });
+
+  return rewritten ? result : null;
+};
+
 export const productSamples = (project: string): Plugin => {
   const designRoot = designRootOf(project);
 
   return {
     name: 'studio-v2-product-samples',
     enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0] ?? id;
+      if (this.environment?.mode !== 'dev' || !isSampleModule(designRoot, file)) return null;
+
+      const lazy = lazyMediaOf(code, file);
+
+      return lazy === null ? null : { code: lazy, map: null };
+    },
     resolveId(id, importer) {
       return importer ? sampleShapesFileOf(designRoot, id, importer.split('?')[0] ?? importer) : null;
     },

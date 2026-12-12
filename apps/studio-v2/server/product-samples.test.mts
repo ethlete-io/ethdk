@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sampleCasesOf } from '../src/app/sample-cases.mts';
-import { entryPartOf, entrySamplesOf, partSamplesOf, sampleShapesFileOf } from './product-samples.mts';
+import { entryPartOf, entrySamplesOf, lazyMediaOf, partSamplesOf, sampleShapesFileOf } from './product-samples.mts';
 
 const withDesignRoot = (run: (designRoot: string) => void) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'product-samples-'));
@@ -132,4 +132,22 @@ test('a list input is one case holding every record as an array', () => {
   assert.deepEqual(sampleCasesOf(sample, module, new WeakMap()), [[{ title: 'A' }, { title: 'B' }]]);
   assert.deepEqual(sampleCasesOf({ ...sample, list: false }, module, new WeakMap()), [{ title: 'A' }, { title: 'B' }]);
   assert.deepEqual(sampleCasesOf({ ...sample, cases: ['b'] }, module, new WeakMap()), [[{ title: 'B' }]]);
+});
+
+test('a sample module imports its media as URL strings, not as modules', () => {
+  const file = '/design/shop/sample-data/films.ts';
+  const code = [
+    "import type { Film } from './shapes';",
+    "import poster from './media/a b.webp';",
+    "import clip from '../other/c.mp4';",
+    "import data from './data.json';",
+    'export default { a: { poster } };',
+  ].join('\n');
+  const lazy = lazyMediaOf(code, file) ?? '';
+
+  assert.match(lazy, /^const poster = "\/@fs\/design\/shop\/sample-data\/media\/a%20b\.webp";$/mu);
+  assert.match(lazy, /^const clip = "\/@fs\/design\/shop\/other\/c\.mp4";$/mu);
+  assert.match(lazy, /^import data from '\.\/data\.json';$/mu);
+  assert.equal(lazy.split('\n').length, code.split('\n').length);
+  assert.equal(lazyMediaOf('export default {};', file), null);
 });

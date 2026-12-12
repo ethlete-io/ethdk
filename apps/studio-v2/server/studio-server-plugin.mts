@@ -32,7 +32,7 @@ const UNPROXIED_KEYS = new Set(['name', 'enforce', 'configureServer', 'config'])
 export const STUDIO_PLUGIN_SHAPES: Readonly<Record<string, PluginShape>> = {
   'studio-v2-project-sdk': { enforce: 'pre', resolveId: true, transform: true },
   'studio-v2-project-assets': { enforce: 'pre', resolveId: true },
-  'studio-v2-product-samples': { enforce: 'pre', resolveId: true },
+  'studio-v2-product-samples': { enforce: 'pre', resolveId: true, transform: true },
   'studio-v2-product-fonts': { transformIndexHtml: true },
   'studio-v2-sketch-part-hosts': { enforce: 'pre', transform: 'pre' },
   'studio-v2-sketch-store': { resolveId: 'pre', load: true, hotUpdate: 'post' },
