@@ -122,6 +122,7 @@ export default class MatrixFixture { readonly label = input('Default'); }
 const seed = () => {
   const design = designRootOf(project);
   const local = join(design, product);
+  write(project, 'package.json', { name: 'flow-07-consumer', private: true });
   const external = join(designRootOf(sdk), 'sdk');
   write(design, 'config.json', {
     products: { [product]: { base: '@ethlete/components', themes: { surface: [surface, raised], color: ['error'] } } },
