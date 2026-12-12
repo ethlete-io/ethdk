@@ -1,5 +1,6 @@
 import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
+import { caseFrameWidthOf } from './case-frame.mjs';
 import { interactionFoldOf, MATRIX_ROW_LIMIT } from './case-matrix.mjs';
 import { DirectionCellComponent, DirectionNote } from './direction-cell.component';
 import { widthColumnsOf } from './round-columns.mjs';
@@ -90,7 +91,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
                       [fixedInteraction]="view.interaction"
-                      [frameWidth]="cell.column.width"
+                      [frameWidth]="cell.column.width ?? caseFrameWidth()"
                       [frameHeight]="cell.column.height ?? null"
                       [fitToStage]="fold() !== null"
                       [headless]="fold() !== null"
@@ -139,6 +140,7 @@ export class PartMatrixComponent {
   protected readonly THEME_KINDS = THEME_KINDS;
   protected pickedInteraction = signal<string | null>(null);
   protected expanded = signal(false);
+  protected caseFrameWidth = computed(() => caseFrameWidthOf(this.productWidths().map(({ width }) => width)));
   private widthColumns = computed(() => widthColumnsOf(this.matrix().widths ?? []));
   protected fold = computed(() => {
     const { cases, drawings } = this.matrix();

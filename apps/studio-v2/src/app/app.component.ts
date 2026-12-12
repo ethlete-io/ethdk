@@ -37,6 +37,7 @@ import { FoundationExampleComponent, foundationExampleKindsOf } from './foundati
 import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import { DirectionGridComponent } from './direction-grid.component';
+import { caseFrameWidthOf } from './case-frame.mjs';
 import { checkWidthsOf, widthHintOf } from './width-check.mjs';
 import { FREE_COLUMN, narrowCheckColumnsOf, userRoundColumnsOf, widthColumnsOf } from './round-columns.mjs';
 import { StudioLogoComponent } from './logo/studio-logo.component';
@@ -618,7 +619,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                             <et-direction-cell
                               [direction]="direction"
                               [foundationPart]="sketch.target"
-                              [frameWidth]="width?.width ?? null"
+                              [frameWidth]="width?.width ?? ownFrameWidthOf(sketch)"
                               [attr.data-width]="width?.name ?? null"
                               [fitToRow]="!!width"
                               [rowShare]="
@@ -1662,6 +1663,10 @@ export class AppComponent implements DirectionSteps {
 
   protected standsAlone(sketch: SketchSummary) {
     return !sketch.change && !sketch.parent && /^(components|elements)\//u.test(sketch.target ?? '');
+  }
+
+  protected ownFrameWidthOf(sketch: SketchSummary) {
+    return this.standsAlone(sketch) ? caseFrameWidthOf(sketch.productWidths) : null;
   }
 
   protected recordContentWidth(

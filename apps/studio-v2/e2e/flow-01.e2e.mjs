@@ -2065,6 +2065,70 @@ const checkAssetBoard = async (page) => {
   );
 };
 
+const checkCaseCellsShareWidth = async (page) => {
+  const svg = (width) =>
+    `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='80'%3E%3C/svg%3E`;
+  const part = join(design, 'tomflix', 'components/poster-karte');
+  mkdirSync(part, { recursive: true });
+  writeFileSync(
+    join(part, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-merged-poster-karte', template: '<article data-poster style="display: block"><img [src]="src()" alt="" /></article>' })
+export default class PosterKarteComponent {
+  readonly src = input('');
+}
+`,
+  );
+  writeFileSync(
+    join(part, 'cases.json'),
+    JSON.stringify(
+      [
+        ['offen', 57],
+        ['gesehen', 57],
+        ['fortschritt', 134],
+        ['breit', 600],
+      ].map(([row, width]) => ({
+        id: `${row}-rest`,
+        row: 'Plakat',
+        column: row,
+        inputs: { src: svg(width) },
+        interaction: 'rest',
+        theme: { surface: null, color: null },
+      })),
+    ),
+  );
+  const mergedFile = join(design, 'tomflix', 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/poster-karte': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[aria-label="components/poster-karte · gemergt"]').click();
+  const cases = page.locator('[data-part-matrix] [data-part-case]');
+  const widths = () =>
+    cases.evaluateAll((cells) =>
+      cells.map((cell) => ({
+        frame: Math.round(cell.querySelector('[data-sk-frame]').getBoundingClientRect().width),
+        card: Math.round(cell.querySelector('[data-poster]')?.getBoundingClientRect().width ?? 0),
+      })),
+    );
+  await waitFor(async () => (await widths()).length === 4, 'the poster cases render').catch(async () =>
+    console.log('poster cases', JSON.stringify(await widths())),
+  );
+  const shown = await settles(async () => {
+    const all = await widths();
+
+    return all.length === 4 && all.every(({ card }) => card > 0);
+  }).then(widths);
+  expect(
+    shown.every(({ frame, card }) => frame === shown[0].frame && card === frame && frame >= 300),
+    `case view cells share one width and a card without a width fills it, not its image: ${JSON.stringify(shown)}`,
+  );
+};
+
 const checkUnrenderableCell = async (page) => {
   const cell = page.locator('et-direction-cell[data-direction="d"]:not([data-width])');
 
@@ -2304,6 +2368,7 @@ try {
   await checkSurfaceLevels(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);
+  await checkCaseCellsShareWidth(page);
   await checkSampleImportCell(page);
   await checkUnrenderableCell(page);
   await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
