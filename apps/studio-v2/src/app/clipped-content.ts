@@ -1,4 +1,17 @@
-import { debounceTime, defer, from, Observable, of, startWith, switchMap, take } from 'rxjs';
+import {
+  animationFrames,
+  debounceTime,
+  defer,
+  filter,
+  from,
+  map,
+  Observable,
+  of,
+  pairwise,
+  startWith,
+  switchMap,
+  take,
+} from 'rxjs';
 import { CutEdge, cutEdgesOf } from './cut-edge.mjs';
 import { isCroppedByFrame } from './image-crop.mjs';
 import { frameScaleOf } from './own-part';
@@ -429,10 +442,32 @@ const mutations$ = (root: HTMLElement) =>
 
 const quiet$ = (root: HTMLElement) => mutations$(root).pipe(startWith(undefined), debounceTime(QUIET_MS), take(1));
 
+const scrollDrivenProgressOf = (root: HTMLElement) =>
+  root
+    .getAnimations({ subtree: true })
+    .filter(({ timeline }) => !!timeline && !(timeline instanceof DocumentTimeline))
+    .map(({ effect }) => effect?.getComputedTiming().progress ?? null);
+
+const restingFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<LayoutFact[]> =>
+  defer(() => {
+    if (!scrollDrivenProgressOf(root).length) return of(layoutFactsOf(root, frame));
+
+    return animationFrames().pipe(
+      map(() => {
+        const facts = layoutFactsOf(root, frame);
+        return { facts, read: JSON.stringify([scrollDrivenProgressOf(root), facts]) };
+      }),
+      pairwise(),
+      filter(([previous, current]) => previous.read === current.read),
+      take(1),
+      map(([, { facts }]) => facts),
+    );
+  });
+
 /**
  * `layoutFactsOf` for the settled drawing: it waits for running transitions and finite animations to end and for the
- * drawing to stop changing, so a text that fades in, by a transition or by a script, is measured at its resting
- * opacity and colour, not mid-fade.
+ * drawing to stop changing, so a text that fades in, by a transition, a script or a scroll timeline, is measured at its
+ * resting opacity and colour, not mid-fade.
  */
 export const settledLayoutFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<LayoutFact[]> => {
   const settle = (round: number): Observable<LayoutFact[]> =>
@@ -445,7 +480,7 @@ export const settledLayoutFacts$ = (root: HTMLElement, frame: HTMLElement): Obse
 
       return quiet$(root).pipe(
         switchMap(() =>
-          finiteAnimationsOf(root).length && round < SETTLE_ROUNDS ? settle(round + 1) : of(layoutFactsOf(root, frame)),
+          finiteAnimationsOf(root).length && round < SETTLE_ROUNDS ? settle(round + 1) : restingFacts$(root, frame),
         ),
       );
     });

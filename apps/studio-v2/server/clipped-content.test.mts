@@ -163,3 +163,73 @@ test('a text faded by a script-driven opacity measures after the drawing stops c
   assert.ok(midFade.includes('contrast'), 'the unsettled read sees the low contrast of the fade');
   assert.deepEqual(settled, []);
 });
+
+const scrollFade = (rest: string) => `
+<style>body{margin:0;background:#fff}
+@keyframes fade{0%{opacity:1}50%{opacity:0.1}100%{opacity:${rest}}}
+#root{timeline-scope:--slides}
+.slides{display:flex;overflow-x:auto;width:390px;scroll-timeline:--slides x}
+.slides>div{flex:none;width:390px;height:40px}
+.hero{color:#111;animation:fade linear both;animation-timeline:--slides}</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px">
+    <p class="hero" id="text">Recently added</p>
+    <div class="slides" id="slides"><div></div><div></div></div>
+  </main>
+</div>`;
+
+const contrastFactsMidScroll = async (rest: string) => {
+  const page = await browser.newPage();
+  try {
+    await page.setContent(scrollFade(rest));
+    await page.addScriptTag({ content: script });
+    return await page.evaluate(async () => {
+      const { layoutFactsOf, settledLayoutFacts$ } = (
+        window as unknown as {
+          clipped: {
+            layoutFactsOf: (r: HTMLElement, f: HTMLElement) => { kind: string }[];
+            settledLayoutFacts$: (
+              r: HTMLElement,
+              f: HTMLElement,
+            ) => { subscribe: (next: (v: { kind: string }[]) => void) => void };
+          };
+        }
+      ).clipped;
+      const root = document.getElementById('root') as HTMLElement;
+      const frame = document.getElementById('frame') as HTMLElement;
+      const slides = document.getElementById('slides') as HTMLElement;
+      const end = slides.scrollWidth - slides.clientWidth;
+      const started = performance.now();
+      const step = () => {
+        const t = Math.min(1, (performance.now() - started) / 600);
+        slides.scrollLeft = end * t;
+        if (t < 1) requestAnimationFrame(step);
+      };
+      await new Promise((done) => requestAnimationFrame(done));
+      step();
+      await new Promise((done) => setTimeout(done, 250));
+      const midScroll = layoutFactsOf(root, frame).map(({ kind }) => kind);
+      const settled = (
+        await new Promise<{ kind: string }[]>((resolve) => settledLayoutFacts$(root, frame).subscribe(resolve))
+      ).map(({ kind }) => kind);
+
+      return { midScroll, settled, scrolled: slides.scrollLeft === end };
+    });
+  } finally {
+    await page.close();
+  }
+};
+
+test('a text faded by a scroll timeline measures after the scroll comes to rest, not mid-scroll', async () => {
+  const { midScroll, settled, scrolled } = await contrastFactsMidScroll('1');
+
+  assert.ok(midScroll.includes('contrast'), 'the unsettled read sees the low contrast of the fade');
+  assert.deepEqual(settled, []);
+  assert.ok(scrolled, 'the settled read came after the scroll ended');
+});
+
+test('a text that rests faint after its scroll timeline still warns', async () => {
+  const { settled } = await contrastFactsMidScroll('0.3');
+
+  assert.ok(settled.includes('contrast'));
+});
