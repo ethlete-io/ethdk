@@ -2703,6 +2703,57 @@ export const switches = { src: ${JSON.stringify([svg(57), svg(134)])}, dicht: [f
       ),
     `a merged part's switch grid frames every cell at its widest case (134 plus the cell padding), with no height and no screen end: ${JSON.stringify(axisShown)}`,
   );
+  const axisLabels = await page.locator('[data-part-grid] [data-axis-grid] [data-axis-select]').evaluateAll((selects) =>
+    selects.map((select) => {
+      const field = select.closest('et-form-field');
+      const label = field?.querySelector('label, et-label');
+      const box = label?.getBoundingClientRect();
+
+      return {
+        axis: select.dataset.axisSelect,
+        text: label?.textContent?.trim() ?? '',
+        visible: !!box && box.width > 0 && box.height > 0,
+      };
+    }),
+  );
+  expect(
+    JSON.stringify(axisLabels.map(({ axis, text, visible }) => [axis, text, visible])) ===
+      JSON.stringify([
+        ['rows', 'Zeilen', true],
+        ['columns', 'Spalten', true],
+      ]),
+    `each axis select shows its role as a visible label: ${JSON.stringify(axisLabels)}`,
+  );
+
+  const singlePart = join(design, 'farn', 'components/poster-eins');
+  mkdirSync(singlePart, { recursive: true });
+  writeFileSync(
+    join(singlePart, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-merged-poster-eins', template: '<article data-poster style="display: block">x</article>' })
+export default class PosterEinsComponent {
+  readonly dicht = input(false);
+}
+
+export const switches = { dicht: [false, true] } as const;
+`,
+  );
+  writeFileSync(
+    farnMerged,
+    JSON.stringify({
+      ...readJson(farnMerged),
+      'components/poster-eins': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[data-product="farn"][aria-label="components/poster-eins · gemergt"]').click();
+  await page.locator('h2', { hasText: 'components/poster-eins' }).waitFor();
+  await page.locator('[data-part-grid] [data-axis-label]').waitFor();
+  expect(
+    (await page.locator('[data-part-grid] [data-axis-select]').count()) === 0 &&
+      (await page.locator('[data-part-grid] [data-axis-label]').innerText()).trim() === 'dicht',
+    'an axis with a single choice renders no select, only its visible axis label',
+  );
 };
 
 const checkUnrenderableCell = async (page) => {

@@ -37,21 +37,25 @@ const SINGLE_CELL = 'single';
   template: `
     <div class="flex flex-col gap-space-4" data-axis-grid>
       <div class="flex flex-wrap gap-space-3">
-        @for (side of selects(); track side.key) {
-          <div class="w-60">
-            <et-form-field size="sm">
-              <et-select
-                [value]="pick()?.[side.key] ?? null"
-                [aria-label]="side.label"
-                [attr.data-axis-select]="side.key"
-                (valueChange)="choose(side.key, $event)"
-              >
-                @for (choice of choices(); track choice.key) {
-                  <et-select-option [value]="choice.key" [label]="choice.label">{{ choice.label }}</et-select-option>
-                }
-              </et-select>
-            </et-form-field>
-          </div>
+        @if (singleChoice(); as only) {
+          <span class="text-ui-sm font-ui-medium text-et-surface-text" data-axis-label>{{ only.label }}</span>
+        } @else {
+          @for (side of selects(); track side.key) {
+            <div class="w-60">
+              <et-form-field size="sm" labelMode="static">
+                <et-label>{{ side.label }}</et-label>
+                <et-select
+                  [value]="pick()?.[side.key] ?? null"
+                  [attr.data-axis-select]="side.key"
+                  (valueChange)="choose(side.key, $event)"
+                >
+                  @for (choice of choices(); track choice.key) {
+                    <et-select-option [value]="choice.key" [label]="choice.label">{{ choice.label }}</et-select-option>
+                  }
+                </et-select>
+              </et-form-field>
+            </div>
+          }
         }
       </div>
       @if (loaded.error(); as error) {
@@ -220,6 +224,11 @@ export class AxisGridComponent {
     const picked = this.pickedState();
 
     return values ? (picked && values.includes(picked) ? picked : values[0]) : null;
+  });
+  protected singleChoice = computed(() => {
+    const choices = this.choices();
+
+    return !this.frame() && choices.length === 1 ? choices[0] : null;
   });
   protected selects = computed(() => (this.frame() ? [] : axisSelectsOf(this.pick())));
   protected grid = computed(() => {
