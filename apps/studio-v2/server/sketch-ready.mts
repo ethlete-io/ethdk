@@ -165,6 +165,20 @@ const openChangeHintsOf = (
     ),
   );
 
+const NAMED_CLASS_EXPORT = /^export\s+class\s+\w+/mu;
+
+const logoPieceHintsOf = (ownPart: string | undefined, directions: DirectionFacts[]): ReadyFinding[] =>
+  ownPart === 'foundations/logo'
+    ? directions
+        .filter(({ source }) => !NAMED_CLASS_EXPORT.test(source))
+        .map(({ key }) => ({
+          message:
+            `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+            'Teile nutzen es über @design/foundations/logo.',
+          severity: 'hint' as const,
+        }))
+    : [];
+
 const shadowedOverrideFindingsOf = (designRoot: string, sketchDir: string, json: SketchJson): ReadyFinding[] => {
   const className = json.change?.override?.className;
   if (!className) return [];
@@ -331,6 +345,7 @@ export const markReady = (options: {
       product: options.product,
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
+    ...logoPieceHintsOf(ownPart, directions),
     ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),
     ...(base === null
       ? []

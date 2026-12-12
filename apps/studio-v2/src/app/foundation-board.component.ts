@@ -42,6 +42,7 @@ import {
   DirectionThemes,
   loadCellThemes,
   loadPartThemes,
+  productThemesOf,
   timeOf,
 } from './direction-themes';
 import { fontBoardOf, scaleBoardOf } from './foundation-board.mjs';
@@ -291,12 +292,6 @@ export type FoundationBoardDirection =
     @if (logo(); as logo) {
       <section #logoScope class="flex flex-col gap-space-4" data-board-logo>
         <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Logo</h3>
-        @if (!logo.pieces.length) {
-          <p class="m-0 text-ui-sm text-et-surface-text-muted" role="status" data-board-logo-missing>
-            Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); Teile nutzen es über
-            &#64;design/foundations/logo.
-          </p>
-        }
         <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,56rem),1fr))] gap-space-4">
           @for (surface of logo.surfaces; track surface.name) {
             <div
@@ -306,7 +301,9 @@ export type FoundationBoardDirection =
               [attr.data-board-logo-surface]="surface.type"
               class="flex flex-col gap-space-3 rounded-control-md p-space-5"
             >
-              <span [style.color]="surface.muted" class="text-ui-sm">{{ surface.label }}</span>
+              @if (surface.label) {
+                <span [style.color]="surface.muted" class="text-ui-sm">{{ surface.label }}</span>
+              }
               @for (piece of logo.pieces; track piece.name) {
                 <div class="flex flex-wrap items-end gap-space-7" data-board-logo-piece>
                   @for (size of LOGO_SIZES; track size) {
@@ -439,21 +436,30 @@ export class FoundationBoardComponent {
           Record<string, unknown>
         >,
         loadCellThemes(params.themes),
-      ]).then(([module, themes]) => ({ module, themes: withInvertedSurface(themes), entry: params.entry }));
+      ]).then(([module, themes]) => {
+        const own = productThemesOf(themes)?.surfaceThemes ?? [];
+
+        return {
+          module,
+          themes: own.length ? withInvertedSurface(themes, own) : themes,
+          own: new Set(own.map(({ name }) => name)),
+          entry: params.entry,
+        };
+      });
     },
   });
 
   protected logo = computed(() => {
     if (!this.logoModule.hasValue()) return null;
 
-    const { module, themes, entry } = this.logoModule.value();
+    const { module, themes, own, entry } = this.logoModule.value();
     const components: unknown[] = componentTypesOf(module);
 
     return {
       pieces: Object.entries(module)
         .filter(([name, value]) => name !== 'default' && value !== module['default'] && components.includes(value))
         .map(([name, type]) => ({ name, type: type as Type<unknown> })),
-      surfaces: (themes.surfaceThemes ?? []).map(logoSurfaceOf),
+      surfaces: (themes.surfaceThemes ?? []).map((surface) => logoSurfaceOf(surface, own)),
       injector: directionThemeInjector(themes, this.parentInjector),
       styles: directionThemeStyles(themes, entry),
     };
@@ -481,8 +487,7 @@ const SURFACE_TYPE_LABELS: Record<string, string> = { light: 'hell', dark: 'dunk
 const INVERTED_SUFFIX = '-invertiert';
 
 /** The product's surfaces plus, when they are all light or all dark, its default surface with text and background swapped. */
-const withInvertedSurface = (themes: DirectionThemes): DirectionThemes => {
-  const surfaces = themes.surfaceThemes ?? [];
+const withInvertedSurface = (themes: DirectionThemes, surfaces: SurfaceTheme[]): DirectionThemes => {
   const base = surfaces.find(({ isDefault }) => isDefault) ?? surfaces[0];
 
   if (!base || new Set(surfaces.map(({ type }) => type)).size > 1) return themes;
@@ -498,10 +503,10 @@ const withInvertedSurface = (themes: DirectionThemes): DirectionThemes => {
     border: base.border,
   };
 
-  return { ...themes, surfaceThemes: [...surfaces, inverted] };
+  return { ...themes, surfaceThemes: [...(themes.surfaceThemes ?? []), inverted] };
 };
 
-const logoSurfaceOf = (surface: SurfaceTheme) => ({
+const logoSurfaceOf = (surface: SurfaceTheme, own: Set<string>) => ({
   name: surface.name,
   type: surface.type,
   className: `et-surface--${cssThemeName(surface.name)}`,
@@ -510,7 +515,9 @@ const logoSurfaceOf = (surface: SurfaceTheme) => ({
   muted: cssColorOf(surface.colorMuted),
   label: surface.name.endsWith(INVERTED_SUFFIX)
     ? `${surface.name.slice(0, -INVERTED_SUFFIX.length)} invertiert · ${SURFACE_TYPE_LABELS[surface.type] ?? surface.type}`
-    : `${surface.name} · ${SURFACE_TYPE_LABELS[surface.type] ?? surface.type}`,
+    : own.has(surface.name)
+      ? `${surface.name} · ${SURFACE_TYPE_LABELS[surface.type] ?? surface.type}`
+      : '',
 });
 
 const deltaOf = (deltaE: number) => deltaE.toFixed(2).replace('.', ',');

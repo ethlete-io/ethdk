@@ -1153,6 +1153,71 @@ const checkAgentCreate = async (page) => {
   expect(true, 'after the agent session ends, "zeichnet" disappears');
 };
 
+const checkLogoCellWhileDrawing = async (page) => {
+  const created = agent(
+    'create',
+    '--product',
+    'tomflix',
+    '--layer',
+    'foundations',
+    '--name',
+    'logo',
+    '--directions',
+    'a',
+  );
+  expect(created.status === 0, `create starts a tomflix logo sketch ${created.stderr}`);
+  const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-logo' });
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/logo"]').click();
+  await page.locator('h2', { hasText: 'foundations/logo' }).waitFor();
+  const cell = page.locator('et-direction-cell[data-direction="a"]').first();
+  const shown = () =>
+    cell.evaluate((element) => ({
+      progress: element.querySelector('[data-direction-progress]')?.textContent.trim() ?? null,
+      board: !!element.querySelector('et-foundation-board'),
+      hint: !!element.querySelector('[data-board-logo-missing]'),
+      studioName: /studio-/u.test(element.textContent),
+    }));
+  const drawing = await settles(async () => (await shown()).progress === 'zeichnet a');
+  const whileDrawing = await shown();
+  expect(
+    drawing && !whileDrawing.board && !whileDrawing.hint && !whileDrawing.studioName,
+    `a logo cell while its direction is drawn shows only the step, no board, hint or Studio theme name ${JSON.stringify(whileDrawing)}`,
+  );
+  const session = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      'process.exitCode = require("child_process").spawnSync(process.argv[1], process.argv.slice(2)).status',
+      process.execPath,
+      agentScript,
+      'open',
+      '--project',
+      scratch,
+      '--product',
+      'tomflix',
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(session.status === 0, `a short agent session runs open and ends ${session.stderr}`);
+  writeFileSync(
+    join(dir, 'a', 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-logo-mark', template: '<b>T</b>' })\nexport class LogoMark {}\n\n" +
+      "@Component({ selector: 'et-logo-cell', imports: [LogoMark], template: '<et-logo-mark />' })\n" +
+      'export default class LogoCellComponent {}\n',
+  );
+  const drawn = await settles(async () => {
+    const state = await shown();
+    return state.board && state.progress === null;
+  });
+  const afterDrawing = await shown();
+  expect(
+    drawn && !afterDrawing.hint && !afterDrawing.studioName,
+    `a drawn logo cell shows its board with the product's themes only, no Studio theme name ${JSON.stringify(afterDrawing)}`,
+  );
+  rmSync(dir, { recursive: true, force: true });
+};
+
 const checkRadiusCellBoard = async (page) => {
   const created = agent(
     'create',
@@ -2244,6 +2309,7 @@ try {
   await checkLogoColours();
   await checkThemeColour(page);
   await checkRadiusCellBoard(page);
+  await checkLogoCellWhileDrawing(page);
   await checkSurfaceLevels(page);
   await checkPageUserWidths(page);
   await checkPageGetsFilmList(page);

@@ -733,7 +733,7 @@ export class DirectionCellComponent {
     const entry = this.entry();
 
     if (this.foundationPart() === 'foundations/logo')
-      return loaded && entry
+      return loaded && entry && !this.drawing() && !this.drawingStep() && !this.failed()
         ? { kind: 'logo', entry, themes: this.productThemes(), changedAt: this.direction().changedAt }
         : null;
 

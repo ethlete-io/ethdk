@@ -431,6 +431,11 @@ test('hints a direction that copies a merged part instead of importing it', (con
   assert.deepEqual(markReady(options), {
     ok: false,
     reason: `Richtung a: ${noOwnColours}\nRichtung b: ${noOwnColours}`,
+    hints: ['a', 'b'].map(
+      (key) =>
+        `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+        'Teile nutzen es über @design/foundations/logo.',
+    ),
   });
 });
 
@@ -1008,4 +1013,25 @@ test('refuses a colours direction whose themes cannot be read and names the file
   assert.equal(result.ok, false);
   const reason = result.ok ? '' : result.reason;
   assert.match(reason, /Richtung c: .*direction\.component\.ts.*missingTheme is not defined/u);
+});
+
+test('hints a logo direction that exports no named piece, so the hint reaches the agent and not the cell', (context) => {
+  const { options, writeDirection, writeSketch } = sketchFixture(context);
+  writeSketch({ status: 'in progress', target: 'foundations/logo' });
+  writeDirection('a', '@Component({ template: `<svg></svg>` })\nexport default class DirectionComponent {}');
+  writeDirection(
+    'b',
+    "@Component({ selector: 'et-logo-mark', template: `<svg></svg>` })\nexport class LogoMark {}\n" +
+      '@Component({ imports: [LogoMark], template: `<et-logo-mark />` })\nexport default class DirectionComponent {}',
+  );
+
+  const result = markReady(options);
+
+  assert.deepEqual(
+    (result.hints ?? []).filter((hint) => hint.includes('kein benanntes Stück')),
+    [
+      'Richtung a: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ' +
+        'Teile nutzen es über @design/foundations/logo.',
+    ],
+  );
 });
