@@ -30,7 +30,15 @@ export type LayoutFact = {
   cutEdges: CutEdge[];
 };
 
+export type LayoutScope = { frame: HTMLElement; ownPart?: string };
+
 const TOLERANCE = 1;
+
+const isInside = (element: Element, selector: string) => {
+  for (let up: Element | null = element; up; up = up.parentElement) if (up.matches(selector)) return true;
+
+  return false;
+};
 
 const isCut = (box: DOMRect, by: DOMRect) =>
   box.left < by.left - TOLERANCE ||
@@ -452,9 +460,10 @@ const overpaintFactsOf = (root: HTMLElement) => {
  * cut only because its container is too wide is not `cut` when the same clip box cuts an element whose own content
  * forces the width. Content hidden on purpose
  * (invisible, `hidden`, `inert`, `aria-hidden`, or inside a clipping box collapsed to zero) counts as none of them.
- * Positions are relative to `frame`.
+ * Positions are relative to `frame`. With `ownPart`, a selector, only elements inside a match are reported.
  */
-export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact[] => {
+export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: LayoutScope): LayoutFact[] => {
+  const inOwnPart = (element: Element) => !ownPart || isInside(element, ownPart);
   const frameBox = frame.getBoundingClientRect();
   const scale = frameScaleOf(frame, frameBox);
   const found: LayoutFact[] = [];
@@ -472,7 +481,7 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const element = node as Element;
 
-    if (element.childElementCount || element.localName === 'style') continue;
+    if (element.childElementCount || element.localName === 'style' || !inOwnPart(element)) continue;
 
     const box = element.getBoundingClientRect();
 
@@ -502,10 +511,10 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
   for (const { clipper, fact } of stretched) if (!forcing.has(clipper)) found.push(fact);
 
-  for (const { kind, element, label } of textFactsOf(root))
+  for (const { kind, element, label } of textFactsOf(root).filter(({ element }) => inOwnPart(element)))
     found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
 
-  for (const { decoration, label } of overpaintFactsOf(root))
+  for (const { decoration, label } of overpaintFactsOf(root).filter(({ decoration }) => inOwnPart(decoration.element)))
     found.push({ kind: 'overpaint', label, ...inFrame(decoration.element.getBoundingClientRect()), cutEdges: [] });
 
   return found;
@@ -537,13 +546,13 @@ const scrollDrivenProgressOf = (root: HTMLElement) =>
     .filter(({ timeline }) => !!timeline && !(timeline instanceof DocumentTimeline))
     .map(({ effect }) => effect?.getComputedTiming().progress ?? null);
 
-const restingFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<LayoutFact[]> =>
+const restingFacts$ = (root: HTMLElement, scope: LayoutScope): Observable<LayoutFact[]> =>
   defer(() => {
-    if (!scrollDrivenProgressOf(root).length) return of(layoutFactsOf(root, frame));
+    if (!scrollDrivenProgressOf(root).length) return of(layoutFactsOf(root, scope));
 
     return animationFrames().pipe(
       map(() => {
-        const facts = layoutFactsOf(root, frame);
+        const facts = layoutFactsOf(root, scope);
         return { facts, read: JSON.stringify([scrollDrivenProgressOf(root), facts]) };
       }),
       pairwise(),
@@ -558,7 +567,7 @@ const restingFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<Layout
  * drawing to stop changing, so a text that fades in, by a transition, a script or a scroll timeline, is measured at its
  * resting opacity and colour, not mid-fade.
  */
-export const settledLayoutFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<LayoutFact[]> => {
+export const settledLayoutFacts$ = (root: HTMLElement, scope: LayoutScope): Observable<LayoutFact[]> => {
   const settle = (round: number): Observable<LayoutFact[]> =>
     defer(() => {
       const running = finiteAnimationsOf(root);
@@ -569,7 +578,7 @@ export const settledLayoutFacts$ = (root: HTMLElement, frame: HTMLElement): Obse
 
       return quiet$(root).pipe(
         switchMap(() =>
-          finiteAnimationsOf(root).length && round < SETTLE_ROUNDS ? settle(round + 1) : restingFacts$(root, frame),
+          finiteAnimationsOf(root).length && round < SETTLE_ROUNDS ? settle(round + 1) : restingFacts$(root, scope),
         ),
       );
     });

@@ -1001,13 +1001,21 @@ export class DirectionCellComponent {
       onCleanup(() => observer.disconnect());
     });
 
+    const ownPartSelector = computed(() => {
+      const loaded = this.host()?.parent || this.crop() ? this.loaded() : null;
+
+      return loaded?.switchTypes ? ownPartSelectorOf(loaded.switchTypes, loaded.ownIcons) : '';
+    });
+
     const layoutTarget = computed(() => {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
       this.scopeResizes();
       this.scopeMutations();
 
-      return scope && frame && this.loaded() ? { scope, frame, example: this.exampleHost()?.nativeElement } : null;
+      return scope && frame && this.loaded()
+        ? { scope, frame, ownPart: ownPartSelector(), example: this.exampleHost()?.nativeElement }
+        : null;
     });
 
     toObservable(layoutTarget)
@@ -1016,7 +1024,7 @@ export class DirectionCellComponent {
           target
             ? animationFrames().pipe(
                 take(1),
-                switchMap(() => settledLayoutFacts$(target.scope, target.frame)),
+                switchMap(() => settledLayoutFacts$(target.scope, target)),
                 map((facts) => ({ target, facts })),
               )
             : of(null),
@@ -1045,8 +1053,7 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
-      const loaded = this.host()?.parent || this.crop() ? this.loaded() : null;
-      const selector = loaded?.switchTypes ? ownPartSelectorOf(loaded.switchTypes, loaded.ownIcons) : '';
+      const selector = ownPartSelector();
 
       if (!scope || !frame || !selector)
         return untracked(() => {

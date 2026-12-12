@@ -35,19 +35,29 @@ const strip = (overflow: string) => `
   </main>
 </div>`;
 
-const factsOf = async (html: string) => {
+const factsOf = async (html: string, ownPart = '') => {
   const page = await browser.newPage();
   try {
     await page.setContent(html);
     await page.addScriptTag({ content: script });
-    return await page.evaluate(() =>
-      (
-        window as unknown as {
-          clipped: { layoutFactsOf: (r: HTMLElement, f: HTMLElement) => { kind: string; label: string }[] };
-        }
-      ).clipped
-        .layoutFactsOf(document.getElementById('root') as HTMLElement, document.getElementById('frame') as HTMLElement)
-        .map(({ kind, label }) => `${kind}:${label}`),
+    return await page.evaluate(
+      (selector) =>
+        (
+          window as unknown as {
+            clipped: {
+              layoutFactsOf: (
+                r: HTMLElement,
+                scope: { frame: HTMLElement; ownPart?: string },
+              ) => { kind: string; label: string }[];
+            };
+          }
+        ).clipped
+          .layoutFactsOf(document.getElementById('root') as HTMLElement, {
+            frame: document.getElementById('frame') as HTMLElement,
+            ownPart: selector,
+          })
+          .map(({ kind, label }) => `${kind}:${label}`),
+      ownPart,
     );
   } finally {
     await page.close();
@@ -111,10 +121,10 @@ const contrastFactsMidFade = async (rest: string) => {
       const { layoutFactsOf, settledLayoutFacts$ } = (
         window as unknown as {
           clipped: {
-            layoutFactsOf: (r: HTMLElement, f: HTMLElement) => { kind: string }[];
+            layoutFactsOf: (r: HTMLElement, scope: { frame: HTMLElement }) => { kind: string }[];
             settledLayoutFacts$: (
               r: HTMLElement,
-              f: HTMLElement,
+              scope: { frame: HTMLElement },
             ) => { subscribe: (next: (v: { kind: string }[]) => void) => void };
           };
         }
@@ -132,9 +142,9 @@ const contrastFactsMidFade = async (rest: string) => {
         };
         step();
       } else text.classList.add('on');
-      const midFade = layoutFactsOf(root, frame).map(({ kind }) => kind);
+      const midFade = layoutFactsOf(root, { frame }).map(({ kind }) => kind);
       const settled = (
-        await new Promise<{ kind: string }[]>((resolve) => settledLayoutFacts$(root, frame).subscribe(resolve))
+        await new Promise<{ kind: string }[]>((resolve) => settledLayoutFacts$(root, { frame }).subscribe(resolve))
       ).map(({ kind }) => kind);
 
       return { midFade, settled };
@@ -187,10 +197,10 @@ const contrastFactsMidScroll = async (rest: string) => {
       const { layoutFactsOf, settledLayoutFacts$ } = (
         window as unknown as {
           clipped: {
-            layoutFactsOf: (r: HTMLElement, f: HTMLElement) => { kind: string }[];
+            layoutFactsOf: (r: HTMLElement, scope: { frame: HTMLElement }) => { kind: string }[];
             settledLayoutFacts$: (
               r: HTMLElement,
-              f: HTMLElement,
+              scope: { frame: HTMLElement },
             ) => { subscribe: (next: (v: { kind: string }[]) => void) => void };
           };
         }
@@ -208,9 +218,9 @@ const contrastFactsMidScroll = async (rest: string) => {
       await new Promise((done) => requestAnimationFrame(done));
       step();
       await new Promise((done) => setTimeout(done, 250));
-      const midScroll = layoutFactsOf(root, frame).map(({ kind }) => kind);
+      const midScroll = layoutFactsOf(root, { frame }).map(({ kind }) => kind);
       const settled = (
-        await new Promise<{ kind: string }[]>((resolve) => settledLayoutFacts$(root, frame).subscribe(resolve))
+        await new Promise<{ kind: string }[]>((resolve) => settledLayoutFacts$(root, { frame }).subscribe(resolve))
       ).map(({ kind }) => kind);
 
       return { midScroll, settled, scrolled: slides.scrollLeft === end };
@@ -249,4 +259,36 @@ test('a filled badge whose on-colour is too light for its fill warns', async () 
 
 test('a filled badge whose on-colour reads on its fill reports nothing', async () => {
   assert.deepEqual(await factsOf(filledBadge('rgb(27,13,17)')), []);
+});
+
+const fills = (percent: number) => `
+<style>body{margin:0}.track{display:block;width:100px;height:3px;background:#999}.fill{display:block;height:100%;background:red;width:${percent}%}</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px"><div style="padding-left:290px"><span class="track"><span class="fill"></span></span></div></main>
+</div>`;
+
+test('a percent fill inside its narrow track reports nothing', async () => {
+  assert.deepEqual(await factsOf(fills(100)), []);
+});
+
+test('a percent fill wider than its track and the cell is reported', async () => {
+  const facts = await factsOf(fills(140));
+
+  assert.equal(facts.length, 1);
+  assert.match(facts[0] ?? '', /^cut:.*abgeschnitten vom Rand der Zelle um 40px/);
+});
+
+const siblings = `
+<style>body{margin:0}et-hero,et-row{display:block;width:390px}et-hero{height:40px}</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px">
+    <et-hero><span style="display:block;margin-left:380px;width:60px;height:20px">Hero</span></et-hero>
+    <et-row><span style="display:block;width:60px;height:20px">Row</span></et-row>
+  </main>
+</div>`;
+
+test('a view of one part lists only the findings inside that part', async () => {
+  assert.equal((await factsOf(siblings)).length, 1);
+  assert.deepEqual(await factsOf(siblings, 'et-row'), []);
+  assert.equal((await factsOf(siblings, 'et-hero')).length, 1);
 });
