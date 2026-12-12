@@ -14,7 +14,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { sampleLabelOf } from '../axis-rows.mjs';
+import { sampleCaseLabelOf } from '../axis-rows.mjs';
 import { switchCombinationsOf } from '../direction-switches';
 import { loadDirection, timeOf } from '../direction-themes';
 import { sameLoadParams } from '../same-load-params.mjs';
@@ -74,7 +74,7 @@ export class CaseKeeperComponent {
 
     return untracked(() => {
       const items = changeCaseListOf(switchCombinationsOf(loaded?.switches ?? {}), null, widths, null, (values) =>
-        switchLabelOf(values, sampleLabelOf),
+        switchLabelOf(values, sampleCaseLabelOf),
       );
       if (!loaded) return Object.fromEntries(items.map(({ key }) => [key, null]));
 

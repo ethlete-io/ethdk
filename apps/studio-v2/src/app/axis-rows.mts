@@ -42,6 +42,17 @@ export const SAMPLE_LABELS = new WeakMap<object, string>();
 export const sampleLabelOf = (value: unknown) =>
   typeof value === 'object' && value !== null ? SAMPLE_LABELS.get(value) : undefined;
 
+/** A sampled record named by its `title` (else `name`) field, else by its record name; a list keeps its name. */
+export const sampleCaseLabelOf = (value: unknown) => {
+  const name = sampleLabelOf(value);
+  if (name === undefined || Array.isArray(value)) return name;
+
+  const { title, name: ownName } = value as { title?: unknown; name?: unknown };
+  const text = [title, ownName].find((field) => typeof field === 'string' && field.trim());
+
+  return typeof text === 'string' ? text.trim() : name;
+};
+
 const valueLabelOf = (value: unknown) => {
   if (value === undefined) return 'unbekannt';
 

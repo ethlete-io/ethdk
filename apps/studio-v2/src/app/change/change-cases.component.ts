@@ -15,7 +15,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { signalElementIntersection } from '@ethlete/core';
-import { sampleLabelOf, STATE_INPUT } from '../axis-rows.mjs';
+import { sampleCaseLabelOf, STATE_INPUT } from '../axis-rows.mjs';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { switchCombinationsOf } from '../direction-switches';
@@ -292,7 +292,7 @@ export class ChangeCasesComponent {
     );
     const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
     const items = changeCaseListOf(switchCombinationsOf(switches), drawings, widths, this.foundationPart(), (values) =>
-      switchLabelOf(values, sampleLabelOf),
+      switchLabelOf(values, sampleCaseLabelOf),
     );
     const compared = this.compareRenders(
       items.map(({ values, width }) => [

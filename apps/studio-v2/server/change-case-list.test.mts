@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changeCaseListOf, onePerState } from '../src/app/change/change-case-list.mts';
 import { switchLabelOf } from '../src/app/switch-failures.mts';
-import { SAMPLE_LABELS, sampleLabelOf } from '../src/app/axis-rows.mts';
+import { SAMPLE_LABELS, sampleCaseLabelOf } from '../src/app/axis-rows.mts';
 import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
 import { pageDrawingsOf } from './page-drawings.mts';
 
@@ -82,20 +82,34 @@ test('a foundation change compares its board once, without the container widths 
   );
 });
 
-test('a record switch value reads by its sample label and two records with one title stay distinct', () => {
-  const first = { id: 1 };
-  const second = { id: 2 };
-  const plain = { id: 3 };
-  SAMPLE_LABELS.set(first, '1917');
-  SAMPLE_LABELS.set(second, '1917');
+test('a record switch value reads by its title field, else its record name, and stays distinct', () => {
+  const first = { title: '1917' };
+  const second = { title: '1917' };
+  const named = { name: 'Dune' };
+  const untitled = { id: 3 };
+  SAMPLE_LABELS.set(first, 'title0');
+  SAMPLE_LABELS.set(second, 'title1');
+  SAMPLE_LABELS.set(named, 'title2');
+  SAMPLE_LABELS.set(untitled, 'title3');
 
-  const cases = changeCaseListOf([{ title: first }, { title: second }, { title: plain }], null, [], null, (values) =>
-    switchLabelOf(values, sampleLabelOf),
+  const cases = changeCaseListOf(
+    [{ film: first }, { film: second }, { film: named }, { film: untitled }, { film: { id: 4 } }],
+    null,
+    [],
+    null,
+    (values) => switchLabelOf(values, sampleCaseLabelOf),
   );
 
   assert.deepEqual(
     cases.map(({ label }) => label),
-    ['title=1917', 'title=1917 (2)', 'title=…'],
+    ['film=1917', 'film=1917 (2)', 'film=Dune', 'film=title3', 'film=…'],
   );
-  assert.equal(new Set(cases.map(({ key }) => key)).size, 3);
+  assert.equal(new Set(cases.map(({ key }) => key)).size, 5);
+});
+
+test('a record list keeps its list name', () => {
+  const list = [{ title: 'a' }, { title: 'b' }];
+  SAMPLE_LABELS.set(list, 'alle films');
+
+  assert.equal(switchLabelOf({ films: list }, sampleCaseLabelOf), 'films=alle films');
 });
