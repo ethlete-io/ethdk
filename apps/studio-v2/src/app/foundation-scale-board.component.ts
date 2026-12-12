@@ -28,7 +28,7 @@ export type ScaleBoard = ReturnType<typeof scaleBoardOf>;
                 <button class="shrink-0" et-button size="sm" type="button">Abspielen</button>
                 <span
                   [style.width]="bar.length"
-                  class="min-w-0 shrink border-x border-dashed border-et-tone-fill bg-et-tone-fill/20"
+                  class="min-w-0 shrink border-x border-dashed border-(--et-tone-fill-rest) bg-[color-mix(in_srgb,var(--et-tone-fill-rest)_20%,transparent)]"
                   data-board-spacing-gap
                 ></span>
                 <button class="shrink-0" et-button variant="outline" size="sm" type="button">Merken</button>
@@ -69,7 +69,10 @@ export type ScaleBoard = ReturnType<typeof scaleBoardOf>;
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [AVATAR_IMPORTS, ButtonComponent, CARD_IMPORTS, FORM_FIELD_IMPORTS, FormField, INPUT_IMPORTS],
-  host: { class: 'flex flex-col gap-space-7' },
+  host: {
+    class:
+      'flex flex-col gap-space-7 [--et-tone-fill-rest:var(--et-theme-color-primary-solid,var(--board-tone))] [--et-tone-text-rest:var(--et-theme-color-ink-solid,var(--board-text-tone))] [--et-tone-text:var(--et-theme-color-ink-solid,var(--board-text-tone))] [--et-tone-on-fill:var(--et-theme-color-on-primary-solid,var(--board-on-tone))]',
+  },
 })
 export class FoundationScaleBoardComponent {
   public board = input.required<ScaleBoard>();

@@ -206,8 +206,8 @@ export type FoundationBoardDirection =
         <div
           #scaleScope
           [class]="scope.className"
-          [style]="scaleVars()"
-          class="bg-et-surface-background p-space-4 font-(family-name:--et-font-family) text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+          [style]="scaleStyle()"
+          class="[--board-on-tone:var(--et-tone-on-fill)] [--board-text-tone:var(--et-tone-text-rest,var(--et-tone-text))] [--board-tone:var(--et-tone-fill-rest)] bg-et-surface-background p-space-4 font-(family-name:--et-font-family) text-et-surface-text shadow-[0_0_0_1px_var(--color-et-surface-border)]"
           data-board-scale
           data-product-scope
         >
@@ -288,7 +288,7 @@ export type FoundationBoardDirection =
   encapsulation: ViewEncapsulation.None,
   imports: [NgComponentOutlet],
   host: {
-    class: 'mb-space-4 flex flex-col gap-space-7 [contain:inline-size]',
+    class: 'mb-space-4 flex max-w-[100cqw] flex-col gap-space-7 [contain:inline-size]',
     'data-foundation-board': '',
   },
 })
@@ -377,7 +377,13 @@ export class FoundationBoardComponent {
     return !board.spacing && !radius.length ? null : { spacing: board.spacing, radius };
   });
 
-  protected scaleVars = computed(() => this.scaleSource()?.own ?? null);
+  protected scaleStyle = computed(() => ({
+    ...this.scaleSource()?.own,
+    '--color-et-surface-background': 'var(--et-surface-background-solid, var(--et-surface-background))',
+    '--color-et-surface-border': 'var(--et-surface-border-solid, var(--et-surface-border))',
+    '--color-et-surface-text-muted': 'var(--et-surface-color-muted-solid, var(--et-surface-text-muted))',
+    '--color-et-surface-text': 'var(--et-surface-color-solid, var(--et-surface-text))',
+  }));
 
   private partScaleThemes = resource({
     params: () => {

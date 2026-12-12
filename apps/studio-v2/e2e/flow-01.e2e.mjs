@@ -1439,6 +1439,61 @@ const checkSpacingCellBoard = async (page) => {
   rmSync(dir, { recursive: true, force: true });
 };
 
+const checkSpacingBoardProduct = async (page, board) => {
+  await page.addStyleTag({
+    content:
+      '[data-board-scale][data-product-scope][class] { --et-surface-background: 11 16 32; --et-surface-border: 36 50 75; ' +
+      '--et-surface-background-solid: rgb(11 16 32); --et-surface-border-solid: rgb(36 50 75); ' +
+      '--et-theme-color-primary-solid: rgb(255 148 163); --et-theme-color-on-primary-solid: rgb(11 16 32); --et-theme-color-ink-solid: rgb(255 148 163); }',
+  });
+  await board.locator('[data-board-spacing]').waitFor();
+  const look = await page.evaluate(() => {
+    const scope = document.querySelector('[data-board-scale]');
+    const gap = scope.querySelector('[data-board-spacing-gap]');
+    const filled = scope.querySelector('[data-board-spacing-step] button:not([data-variant="outline"])');
+    const outline = scope.querySelector('[data-board-spacing-step] button[data-variant="outline"]');
+    const hex = (colour) => {
+      const context = document.createElement('canvas').getContext('2d');
+      context.fillStyle = colour;
+      context.fillRect(0, 0, 1, 1);
+
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',');
+    };
+
+    return {
+      background: getComputedStyle(scope).backgroundColor,
+      gapBorder: getComputedStyle(gap).borderLeftColor,
+      button: hex(getComputedStyle(filled).backgroundColor),
+      outline: hex(getComputedStyle(outline).color),
+    };
+  });
+  expect(
+    look.background === 'rgb(11, 16, 32)' &&
+      look.gapBorder === 'rgb(255, 148, 163)' &&
+      look.button === '255,148,163' &&
+      look.outline === '255,148,163',
+    `a spacing board resolves the product's rgb triplet surface and its own accent, not Studio's colours ${JSON.stringify(look)}`,
+  );
+  const viewport = page.viewportSize();
+  await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();
+  await page.setViewportSize({ width: 390, height: viewport.height });
+  await page.waitForTimeout(1000);
+  const fit = await page.evaluate(() => {
+    const element = document.querySelector('et-foundation-board');
+    const scroller = element.closest('.\\@container');
+    const style = getComputedStyle(scroller);
+    const content = scroller.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+    return { board: Math.round(element.getBoundingClientRect().width), content: Math.round(content) };
+  });
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Seitenleiste einblenden' }).click();
+  expect(
+    fit.board > 0 && fit.board <= fit.content,
+    `a spacing board at phone width lays out inside the part view's width, not the drawing's ${JSON.stringify(fit)}`,
+  );
+};
+
 const checkThemeColour = async (page) => {
   const entry = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit', 'a', 'direction.component.ts');
 
@@ -1571,6 +1626,7 @@ const checkThemeColour = async (page) => {
       paletteBoard.spacing.join() === '×1,6px',
     `a merged foundation shows its drawing and below it a board computed from its tokens: ${JSON.stringify(paletteBoard)}`,
   );
+  await checkSpacingBoardProduct(page, board);
   await examples.first().locator('[data-spacing-measure]').getByText('24px · ×4').first().waitFor();
   const spacingExample = await examples.first().evaluate((card) => ({
     items: card.querySelectorAll('li').length,
