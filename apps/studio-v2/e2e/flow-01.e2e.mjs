@@ -2118,6 +2118,15 @@ export default class BadgeComponent {
   );
   const typeExamples = page.locator('[data-foundation-example]');
   await typeExamples.first().locator('article').waitFor();
+  const visibleCells = () =>
+    page
+      .locator('[data-part-grid] et-direction-cell')
+      .evaluateAll((cells) => cells.filter((cell) => cell.getBoundingClientRect().height > 0).length);
+  await waitFor(
+    async () => (await visibleCells()) === 0,
+    'a merged foundation whose drawing renders nothing shows no empty cell above its board',
+    8000,
+  );
   const typographyExample = await typeExamples.evaluateAll((cards) => ({
     cards: cards.length,
     heading: getComputedStyle(cards[0].querySelector('article h4')).fontFamily,

@@ -64,7 +64,7 @@ const SINGLE_CELL = 'single';
           [sketchKey]="sketchKey()"
           [frameWidth]="frame()?.width ?? caseFrame.width()"
           [attr.data-width]="frame()?.name ?? null"
-          [class]="frame() ? '[&_[data-direction-blank]]:hidden' : ''"
+          [class]="frame() ? 'has-[[data-direction-blank]]:hidden' : ''"
           (intrinsicWidth)="caseFrame.report(SINGLE_CELL, $event)"
           headless
           reportsWidth
