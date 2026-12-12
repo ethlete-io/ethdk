@@ -38,3 +38,25 @@ export const germanRenderErrorOf = (error: unknown, part: string) => {
 
 /** `pages-continue-watching` -> `pages/continue-watching`; a key without a layer stays as it is. */
 export const partOfSketch = (sketch: string) => sketch.replace(/^(foundations|components|elements|pages)-/u, '$1/');
+
+const MAX_SENTENCE = 220;
+
+/** The first line of a failure, without Angular's docs link and the `Error:` prefix, cut to one sentence-sized text. */
+export const oneSentenceOf = (failure: string) => {
+  const first =
+    failure
+      .replace(DOCS_LINK, '')
+      .replace(/^Error:\s*/u, '')
+      .split('\n')[0]
+      ?.trim() ?? '';
+
+  return first.length > MAX_SENTENCE ? `${first.slice(0, MAX_SENTENCE - 1).trimEnd()}…` : first;
+};
+
+/** What a failed cell says: the error in one sentence after the state of the drawing, else the state alone. */
+export const failureLineOf = ({ error, renderedRoot }: { error: string | null; renderedRoot: boolean }) => {
+  const state = renderedRoot ? 'Zeigt den letzten guten Stand' : 'Noch kein guter Stand';
+  const sentence = error ? oneSentenceOf(error) : '';
+
+  return sentence ? `${state}: ${sentence}` : `${state}, den Fehler bekommt der Designer.`;
+};

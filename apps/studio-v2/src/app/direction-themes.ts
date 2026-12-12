@@ -14,6 +14,7 @@ import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { bindSwitchValues, componentTypesOf, switchBindingTypesOf } from './hosted-switches';
 import { iconNamesOf, iconsOf } from './own-part';
 import { withSampleImportRefusal } from './sample-import.mjs';
+import { loadHostSamples } from './hosted-samples.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { ViewLog } from './view-log';
@@ -143,9 +144,9 @@ export const loadDirection = (
       import(/* @vite-ignore */ url) as Promise<DirectionModule<Type<unknown>>>,
     ),
     importThemeParts(params.productThemes),
-    loadSampleSwitches(params.entry),
+    loadHostSamples(loadSampleSwitches, params.entry, host?.entry ?? null),
   ]).then(
-    ([module, themeParts, samples]) => {
+    ([module, themeParts, { samples, hostSamples }]) => {
       const own = (host && module.ɵhostedChild) || module;
       parentInjector
         .get(ViewLog)
@@ -164,6 +165,7 @@ export const loadDirection = (
         themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
         switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
         samples,
+        hostSamples,
         stateTarget,
         stateOwners: stateTarget ? componentTypesOf(own) : [],
         switchTypes: switchTypes as Type<unknown>[] | null,

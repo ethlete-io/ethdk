@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLE_LABELS, sampleLabelOf } from '../src/app/axis-rows.mts';
 import { folderChangesEntry } from '../src/app/change-folders.mts';
-import { germanRenderErrorOf, partOfSketch, switchLabelOf } from '../src/app/switch-failures.mts';
+import { failureLineOf, germanRenderErrorOf, partOfSketch, switchLabelOf } from '../src/app/switch-failures.mts';
 
 const title = (name: string) => ({ title: name });
 
@@ -59,4 +59,31 @@ test('a change outside an inherited SDK view does not re-import it', () => {
   assert.equal(folderChangesEntry('/p/.ethlete/design/tomflix/.studio-sdk/components', view), true);
   assert.equal(folderChangesEntry('/p/.ethlete/design/tomflix/components/card', part), true);
   assert.equal(folderChangesEntry('/p/.ethlete/design/tomflix', part), true);
+});
+
+test('a failed cell names its error in one sentence after the state of the drawing', () => {
+  const error = germanRenderErrorOf(
+    new Error('NG0950: Input "titles" is required but no value is available yet.\nFind more at https://angular.dev/e'),
+    'pages/header',
+  );
+
+  assert.equal(
+    failureLineOf({ error, renderedRoot: false }),
+    'Noch kein guter Stand: pages/header: Der Input titles ist Pflicht, aber kein Fall liefert einen Wert. Verdrahte Beispieldaten (sample --part pages/header --input titles) oder gib ihm einen Standardwert.',
+  );
+  assert.match(failureLineOf({ error, renderedRoot: true }), /^Zeigt den letzten guten Stand: pages\/header: /u);
+});
+
+test('a failed cell without a readable error keeps the generic line, and a long raw error is cut to its first line', () => {
+  assert.equal(
+    failureLineOf({ error: null, renderedRoot: false }),
+    'Noch kein guter Stand, den Fehler bekommt der Designer.',
+  );
+  assert.equal(
+    failureLineOf({
+      error: 'TypeError: x is not a function\n    at foo (http://localhost/a.ts:1:2)',
+      renderedRoot: true,
+    }),
+    'Zeigt den letzten guten Stand: TypeError: x is not a function',
+  );
 });

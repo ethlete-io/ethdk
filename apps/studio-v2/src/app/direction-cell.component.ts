@@ -49,7 +49,7 @@ import {
   SwitchValues,
 } from './direction-switches';
 import { sampleLabelOf, STATE_INPUT } from './axis-rows.mjs';
-import { germanRenderErrorOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
+import { failureLineOf, germanRenderErrorOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
 import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
@@ -729,9 +729,7 @@ export class DirectionCellComponent {
     () =>
       this.missingImport() ??
       this.drawingStep() ??
-      (this.renderedRoot()
-        ? 'Zeigt den letzten guten Stand, den Fehler bekommt der Designer.'
-        : 'Noch kein guter Stand, den Fehler bekommt der Designer.'),
+      failureLineOf({ error: this.renderError(), renderedRoot: !!this.renderedRoot() }),
   );
 
   protected cropPending = computed(
@@ -1256,10 +1254,14 @@ export class DirectionCellComponent {
     interaction: string | null;
   }) {
     const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
+    const hostValues = loaded?.switchTypes && this.host()?.parent ? sampleStartOf(loaded.hostSamples) : {};
 
-    if (loaded?.switchTypes && fixed) return fixedValues;
+    if (loaded?.switchTypes && fixed) return { ...hostValues, ...fixedValues };
     if (loaded?.switchTypes && this.host()?.parent)
-      return startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType));
+      return {
+        ...hostValues,
+        ...startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType)),
+      };
     if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
     if (loaded && fixed)
       return {
