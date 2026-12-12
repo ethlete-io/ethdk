@@ -1,3 +1,4 @@
+import { debounceTime, defer, from, Observable, of, startWith, switchMap, take } from 'rxjs';
 import { CutEdge, cutEdgesOf } from './cut-edge.mjs';
 import { isCroppedByFrame } from './image-crop.mjs';
 import { frameScaleOf } from './own-part';
@@ -406,4 +407,48 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
     found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
 
   return found;
+};
+
+const SETTLE_ROUNDS = 5;
+const QUIET_MS = 150;
+
+const finiteAnimationsOf = (root: HTMLElement) =>
+  root.getAnimations({ subtree: true }).filter(({ effect }) => {
+    const end = effect?.getComputedTiming().endTime;
+    return typeof end === 'number' && Number.isFinite(end);
+  });
+
+const mutations$ = (root: HTMLElement) =>
+  new Observable<void>((subscriber) => {
+    // eslint-disable-next-line ethlete/no-native-observers -- a plain function with no injection context, bundled into a spec page
+    const observer = new MutationObserver(() => subscriber.next());
+    observer.observe(root, { subtree: true, attributes: true, childList: true, characterData: true });
+
+    return () => observer.disconnect();
+  });
+
+const quiet$ = (root: HTMLElement) => mutations$(root).pipe(startWith(undefined), debounceTime(QUIET_MS), take(1));
+
+/**
+ * `layoutFactsOf` for the settled drawing: it waits for running transitions and finite animations to end and for the
+ * drawing to stop changing, so a text that fades in, by a transition or by a script, is measured at its resting
+ * opacity and colour, not mid-fade.
+ */
+export const settledLayoutFacts$ = (root: HTMLElement, frame: HTMLElement): Observable<LayoutFact[]> => {
+  const settle = (round: number): Observable<LayoutFact[]> =>
+    defer(() => {
+      const running = finiteAnimationsOf(root);
+      if (running.length && round < SETTLE_ROUNDS)
+        return from(Promise.allSettled(running.map(({ finished }) => finished))).pipe(
+          switchMap(() => settle(round + 1)),
+        );
+
+      return quiet$(root).pipe(
+        switchMap(() =>
+          finiteAnimationsOf(root).length && round < SETTLE_ROUNDS ? settle(round + 1) : of(layoutFactsOf(root, frame)),
+        ),
+      );
+    });
+
+  return settle(0);
 };

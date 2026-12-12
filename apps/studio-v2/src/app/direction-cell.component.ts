@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { fromEvent, tap } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { animationFrames, fromEvent, map, of, switchMap, take, tap } from 'rxjs';
 import {
   ApplicationRef,
   booleanAttribute,
@@ -26,7 +26,7 @@ import {
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { drawsNothing } from './blank-drawing';
-import { LayoutFact, layoutFactsOf, LayoutKind } from './clipped-content';
+import { LayoutFact, LayoutKind, settledLayoutFacts$ } from './clipped-content';
 import { layoutReportOf } from './layout-report.mjs';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
@@ -136,6 +136,13 @@ const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
 
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
+
+const sameSwitchValues = (a: SwitchValues | null, b: SwitchValues | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    Object.keys(a).length === Object.keys(b).length &&
+    Object.entries(a).every(([key, value]) => key in b && Object.is(value, b[key])));
 
 const sameFoundationExample = (a: FoundationDirectionExample | null, b: FoundationDirectionExample | null) =>
   a === b ||
@@ -460,6 +467,7 @@ const FOUNDATION_EXAMPLE_VARS = [
       'flex shrink-0 flex-col gap-space-5 [contain:paint] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
     '[attr.data-selected]': 'picked() ? "" : null',
     '[attr.data-direction]': 'direction().key',
+    '[attr.data-layout-measured]': 'measuredLayout() ? "" : null',
   },
 })
 export class DirectionCellComponent {
@@ -598,7 +606,7 @@ export class DirectionCellComponent {
   });
   private scrolledTo: string | null = null;
   protected switchFailures = signal<string[]>([]);
-  private measuredLayout = signal(false);
+  protected measuredLayout = signal(false);
   private reportedLayout: string | null = null;
   private reportedContentWidth: number | null = null;
   private reportedSwitchFailures = false;
@@ -779,9 +787,10 @@ export class DirectionCellComponent {
     }
   });
   private switches = computed(() => this.loaded()?.switches ?? null);
+  private keptFixedValues = computed(() => this.fixedValues(), { equal: sameSwitchValues });
   private switchSource = computed(() => ({
     loaded: this.loaded(),
-    fixed: this.fixedValues(),
+    fixed: this.keptFixedValues(),
     interaction: this.fixedInteraction(),
     shared: this.sharedValues(),
   }));
@@ -799,13 +808,15 @@ export class DirectionCellComponent {
     },
   });
   protected switchEntries = computed(() =>
-    Object.entries(this.fixedValues() || this.sharedValues() ? {} : (this.switches() ?? {})).map(([key, values]) => ({
-      key,
-      options: (Array.isArray(values) ? values : []).map((value: unknown) => ({
-        value,
-        label: switchValueLabelOf(value),
-      })),
-    })),
+    Object.entries(this.keptFixedValues() || this.sharedValues() ? {} : (this.switches() ?? {})).map(
+      ([key, values]) => ({
+        key,
+        options: (Array.isArray(values) ? values : []).map((value: unknown) => ({
+          value,
+          label: switchValueLabelOf(value),
+        })),
+      }),
+    ),
   );
 
   constructor() {
@@ -933,30 +944,46 @@ export class DirectionCellComponent {
       onCleanup(() => observer.disconnect());
     });
 
-    effect((onCleanup) => {
+    const layoutTarget = computed(() => {
       const scope = this.themeScope()?.nativeElement;
       const frame = this.frame()?.nativeElement;
-
-      if (!scope || !frame || !this.loaded())
-        return untracked(() => {
-          this.layout.set([]);
-          this.measuredLayout.set(false);
-          this.blank.set(false);
-        });
-
       this.scopeResizes();
       this.scopeMutations();
-      const example = this.exampleHost()?.nativeElement;
 
-      const request = requestAnimationFrame(() => {
-        this.layout.set(layoutFactsOf(scope, frame));
-        this.measuredLayout.set(true);
-        if (untracked(this.frameWidth) !== null) this.emitContentWidth(Math.ceil(scope.scrollWidth));
-        this.blank.set(!this.renderError() && [scope, example].every((drawn) => !drawn || drawsNothing(drawn)));
-      });
-
-      onCleanup(() => cancelAnimationFrame(request));
+      return scope && frame && this.loaded() ? { scope, frame, example: this.exampleHost()?.nativeElement } : null;
     });
+
+    toObservable(layoutTarget)
+      .pipe(
+        switchMap((target) =>
+          target
+            ? animationFrames().pipe(
+                take(1),
+                switchMap(() => settledLayoutFacts$(target.scope, target.frame)),
+                map((facts) => ({ target, facts })),
+              )
+            : of(null),
+        ),
+        tap((measured) => {
+          if (!measured) {
+            this.layout.set([]);
+            this.measuredLayout.set(false);
+            this.blank.set(false);
+
+            return;
+          }
+
+          const { target, facts } = measured;
+          this.layout.set(facts);
+          this.measuredLayout.set(true);
+          if (this.frameWidth() !== null) this.emitContentWidth(Math.ceil(target.scope.scrollWidth));
+          this.blank.set(
+            !this.renderError() && [target.scope, target.example].every((drawn) => !drawn || drawsNothing(drawn)),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
 
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
@@ -1003,7 +1030,7 @@ export class DirectionCellComponent {
       const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
       const sketchKey = this.sketchKey();
       const frameWidth = this.frameWidth();
-      const values = this.fixedValues();
+      const values = this.keptFixedValues();
       const host = this.host();
 
       if (!this.measuredLayout()) return;
@@ -1045,7 +1072,7 @@ export class DirectionCellComponent {
 
       if (!loaded) return;
 
-      const switches = this.fixedValues() || this.crop() ? null : loaded.switches;
+      const switches = this.keptFixedValues() || this.crop() ? null : loaded.switches;
 
       untracked(() => this.switchFailures.set(switches ? this.switchFailuresOf(loaded, switches) : []));
     });
