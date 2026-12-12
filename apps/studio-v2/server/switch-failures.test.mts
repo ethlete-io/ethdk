@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLE_LABELS, sampleLabelOf } from '../src/app/axis-rows.mts';
 import { folderChangesEntry } from '../src/app/change-folders.mts';
-import { failureLineOf, germanRenderErrorOf, partOfSketch, switchLabelOf } from '../src/app/switch-failures.mts';
+import {
+  failureLineOf,
+  germanRenderErrorOf,
+  hostPartOf,
+  partOfSketch,
+  switchLabelOf,
+} from '../src/app/switch-failures.mts';
 
 const title = (name: string) => ({ title: name });
 
@@ -86,4 +92,33 @@ test('a failed cell without a readable error keeps the generic line, and a long 
     }),
     'Zeigt den letzten guten Stand: TypeError: x is not a function',
   );
+});
+
+test('a missing required input of the host names the host part and its direction, a part-own one names the part', () => {
+  const failure = new Error('NG0950: Input "titles" is required but no value is available yet.');
+  const host = {
+    label: 'pages/home b',
+    part: 'pages/home',
+    ownsInput: (input: string) => input === 'own',
+  };
+
+  assert.equal(
+    germanRenderErrorOf(failure, 'pages/header', host),
+    'pages/home b: Der Input titles ist Pflicht, aber kein Fall liefert einen Wert. Verdrahte Beispieldaten (sample --part pages/home --input titles) oder gib ihm einen Standardwert.',
+  );
+  assert.match(
+    germanRenderErrorOf(new Error('NG0950: Input "own" is required but no value'), 'pages/header', host),
+    /^pages\/header: .*sample --part pages\/header --input own\)/u,
+  );
+});
+
+test('a host entry path names its part and direction', () => {
+  assert.deepEqual(hostPartOf('/p/.ethlete/design/tomflix/sketches/pages-home/b/direction.component.ts'), {
+    part: 'pages/home',
+    direction: 'b',
+  });
+  assert.deepEqual(hostPartOf('/p/.ethlete/design/tomflix/pages/home/direction.component.ts'), {
+    part: 'pages/home',
+    direction: null,
+  });
 });

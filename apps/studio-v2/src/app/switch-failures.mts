@@ -18,15 +18,22 @@ export const switchLabelOf = (values: Record<string, unknown>, sampleLabelOf: Sa
 const DOCS_LINK = /\s*Find more at https?:\/\/\S+/gu;
 
 /** A render error in German: the part, the input, the remedy. Angular's English text and docs link never show. */
-export const germanRenderErrorOf = (error: unknown, part: string) => {
+export const germanRenderErrorOf = (
+  error: unknown,
+  part: string,
+  host?: { label: string; part: string; ownsInput: (input: string) => boolean } | null,
+) => {
   const text = (error instanceof Error ? error.message : String(error)).replace(/^Error:\s*/u, '');
   const required = /NG0950.*?Input "([^"]+)" is required/su.exec(text);
 
-  if (required)
+  if (required) {
+    const owner = host && !host.ownsInput(required[1] ?? '') ? host : null;
+
     return (
-      `${part}: Der Input ${required[1]} ist Pflicht, aber kein Fall liefert einen Wert. ` +
-      `Verdrahte Beispieldaten (sample --part ${part} --input ${required[1]}) oder gib ihm einen Standardwert.`
+      `${owner?.label ?? part}: Der Input ${required[1]} ist Pflicht, aber kein Fall liefert einen Wert. ` +
+      `Verdrahte Beispieldaten (sample --part ${owner?.part ?? part} --input ${required[1]}) oder gib ihm einen Standardwert.`
     );
+  }
 
   const unknown = /NG0303.*?set value of the '([^']+)' input/su.exec(text);
 
@@ -59,4 +66,15 @@ export const failureLineOf = ({ error, renderedRoot }: { error: string | null; r
   const sentence = error ? oneSentenceOf(error) : '';
 
   return sentence ? `${state}: ${sentence}` : `${state}, den Fehler bekommt der Designer.`;
+};
+
+/** The part and direction a host entry path belongs to: `.../sketches/pages-home/b/direction.component.ts` -> pages/home, b. */
+export const hostPartOf = (entry: string) => {
+  const sketch = /\/sketches\/([^/]+)\/([^/]+)\/[^/]+$/u.exec(entry);
+
+  if (sketch) return { part: partOfSketch(sketch[1] ?? ''), direction: sketch[2] ?? null };
+
+  const merged = /\/((?:foundations|components|elements|pages)\/[^/]+)\/[^/]+$/u.exec(entry);
+
+  return merged ? { part: merged[1] ?? '', direction: null } : null;
 };

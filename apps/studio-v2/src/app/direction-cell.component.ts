@@ -49,7 +49,7 @@ import {
   SwitchValues,
 } from './direction-switches';
 import { sampleLabelOf, STATE_INPUT } from './axis-rows.mjs';
-import { failureLineOf, germanRenderErrorOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
+import { failureLineOf, germanRenderErrorOf, hostPartOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
 import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
@@ -1300,9 +1300,27 @@ export class DirectionCellComponent {
 
         return [];
       } catch (error) {
-        return [`${switchLabelOf(values, sampleLabelOf)} wirft: ${germanRenderErrorOf(error, this.partName())}`];
+        return [`${switchLabelOf(values, sampleLabelOf)} wirft: ${this.renderErrorOf(error, loaded)}`];
       }
     });
+  }
+
+  private renderErrorOf(error: unknown, loaded: LoadedDirection) {
+    const entry = this.host()?.entry;
+    const hostPart = entry ? hostPartOf(entry) : null;
+    const own = (loaded.ownType as { ɵcmp?: { inputs?: Record<string, unknown> } } | undefined)?.ɵcmp?.inputs ?? {};
+
+    return germanRenderErrorOf(
+      error,
+      this.partName(),
+      hostPart
+        ? {
+            label: hostPart.direction ? `${hostPart.part} ${hostPart.direction}` : hostPart.part,
+            part: hostPart.part,
+            ownsInput: (input) => input in own,
+          }
+        : null,
+    );
   }
 
   private inputDefaultsOf(loaded: LoadedDirection, type = loaded.type) {
@@ -1369,7 +1387,7 @@ export class DirectionCellComponent {
 
       return ref;
     } catch (error) {
-      this.renderError.set(germanRenderErrorOf(error, this.partName()));
+      this.renderError.set(this.renderErrorOf(error, loaded));
 
       return null;
     }
