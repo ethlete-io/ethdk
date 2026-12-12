@@ -1,5 +1,34 @@
 # @ethlete/studio
 
+## 0.1.0-next.21
+
+### Patch Changes
+
+- The agent's `sample --as-list` wires all records into a part input as one array, and `sample` adds missing fields to an already declared shape.
+- The round no longer shows the 320 px check column; the cells are still measured out of sight, so `ready` reports a clip at 320 px to the agent only.
+- Studio re-renders a product's cells when a file in its `sample-data/` changes, so a cell that threw on old sample data recovers without a page reload.
+- A direction that throws while it first renders leaves only its error in the cell, no unstyled leftover of its host.
+- The change sketch of a spacing, radius or typography foundation shows vorher/nachher for every merged part that reads its tokens through `var()`.
+- A user cell of a change sketch draws the user part at its own start values (first switch value and first sample record), so a component with a required input renders instead of showing an error.
+- The Studio v2 contact sheet of `ready` also shows each switch value a direction does not start with, plus one sample record per drawn kind, so directions that differ only in a new switch value no longer look identical.
+- The ready contact sheet frames every cell at the case width, labels each case briefly, gives each direction its own block, and pictures a new switch value on a record where it renders.
+- The Studio agent takes the field values of a sample record from the product's own data files and asks the designer for a value no data holds, instead of filling it in from memory.
+- `sample` accepts a `--field` value only under the same or an equivalent key in the project's data or a designer note, and values an earlier `sample` call wrote no longer count as data.
+- The ready contact sheet leaves out each case picture that equals its direction's start picture and names the case in the start caption; a state whose force never reaches the part is reported.
+- A foundation cell whose board is a size container no longer re-renders in a loop, and `describe`/`ready` picture a foundation that shows only its example instead of timing out.
+- The colours check also measures each tone's text on its own tint, as the SDK badge draws it, and a cell's warnings sit below its drawing.
+- The cell's layout checks (contrast, faded, cut) wait for running transitions and animations to end, so a text that fades in no longer warns mid-fade.
+- A sub-sketch of a page part now renders: the host page's required inputs (sample data such as `titles`) are filled from the cell's switch values instead of throwing NG0950.
+- Ready's badge contrast hint names only the colour themes and surfaces the part renders, groups equal lines over directions as "(Nx)", and keeps the remedy on the measured colour theme.
+- `design sketch new` on a part a Studio v2 product has merged refuses with the `sketch-agent edit` command instead of the "ends in sdk part" refusal or the three-variant demand.
+- Studio v2: the inherited SDK view loads each component class once instead of once per theme cell, and refreshes when a merged user part changes.
+- The Studio v2 assets view lists a generated size equal to the source once, and labels a sample case by the title of its record.
+- `ready` and the other agent commands find the running Studio v2 whatever TMPDIR they run under: the Studio address and layout reports live under `~/.cache/ethlete-studio-v2`.
+- `describe` names the type error of a direction that does not load, such as a missing module, the way `ready` does.
+- `et design check` on a product with a base checks only the product's own and overridden parts, so a product without own parts finishes in seconds.
+- The Studio agent's `sample --media` also takes a file already in the product's sample data as `media/<file>` or `sample-data/media/<file>`.
+- Every Studio sketch agent command starts about 55 ms faster: the Angular compiler CLI, Vite and sharp load only in the step that uses them.
+
 ## 0.1.0-next.20
 
 ### Patch Changes

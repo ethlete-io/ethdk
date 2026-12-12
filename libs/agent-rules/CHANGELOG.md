@@ -1,5 +1,13 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.68
+
+### Patch Changes
+
+- `agent-sessions restart --process` checks that the new process shows the resume prompt and types it when the process ignored its argument.
+- `agent-sessions restart --process` waits until the new process shows the resume prompt or starts a turn before it decides to type the prompt, so a slow start no longer gets the prompt twice.
+- `agent-sessions restart --process` no longer checks for the resume prompt or types it again; the earlier resume check is withdrawn.
+
 ## 0.1.0-next.67
 
 ### Patch Changes
