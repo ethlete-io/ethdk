@@ -19,7 +19,7 @@ import { clickTargetHintOf } from '../../server/click-targets.mts';
 /** @typedef {import('../../server/sketch-actions.mts').SketchJson} SketchJson */
 /** @typedef {import('../../server/sketch-actions.mts').NoteFile} NoteFile */
 /** @typedef {{ designRoot: string; product?: string; project?: string; verbose?: boolean }} WorkOptions */
-/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean; once?: boolean }} WorkEntry */
+/** @typedef {{ next?: string; steps?: (string | { text: string })[]; detail: string; own?: boolean; once?: boolean; merge?: boolean }} WorkEntry */
 /** @typedef {{ sketch: string; json: SketchJson }} PlannedSketch */
 /** @typedef {{ designRoot: string; project?: string; product: string; layer?: string; name?: string; directions?: string; parent?: string; brief?: string }} CreateOptions */
 /** @typedef {{ designRoot: string; product: string; sketch: string; note?: string; round?: string }} AddressedOptions */

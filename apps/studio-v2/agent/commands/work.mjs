@@ -698,9 +698,6 @@ function openSketchUsesPart(designRoot, product, part, parent) {
   });
 }
 
-/** A merge writes merged.json before it removes its sketch: a wake taken inside that gap misses the work the removal frees. */
-const MERGE_SETTLE_MS = 300;
-
 /**
  * One line per merged part of the product (every product without one), keyed by its merge time, so `wait` wakes on
  * a new merge or a re-merge: of a part an open sketch uses, or of the product colours.
@@ -710,10 +707,15 @@ const MERGE_SETTLE_MS = 300;
 function mergesOf({ designRoot, product }) {
   return new Map(
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent }) => [
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent, decidedBy }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
         {
-          ...(openSketchUsesPart(designRoot, name, part, parent) ? { next: `lookup --product ${name} ${part}` } : {}),
+          merge: true,
+          ...(openSketchUsesPart(designRoot, name, part, parent)
+            ? { next: `lookup --product ${name} ${part}` }
+            : decidedBy === 'user'
+              ? {}
+              : { own: true }),
           detail:
             `Merged ${name}/${part.replace('/', '-')}` +
             (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
@@ -869,8 +871,10 @@ export async function waitForWork(options) {
   }
 
   const reported = reportedMergesOf(options.designRoot, allMergeIdsOf(options));
-  const workAndMerges = async () =>
-    new Map([...(await openWork(options)), ...[...mergesOf(options)].filter(([id]) => !reported.has(id))]);
+  const workAndMerges = async () => {
+    const merges = [...mergesOf(options)].filter(([id]) => !reported.has(id));
+    return new Map([...(await openWork(options)), ...merges]);
+  };
   return new Promise((resolveWait, reject) => {
     let done = false;
     let checking = false;
@@ -909,9 +913,9 @@ export async function waitForWork(options) {
           const told = toldWorkOf(options.designRoot);
           const untold = [...work].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
           if (!untold.some(([, entry]) => !entry.own)) return;
-          await new Promise((settled) => setTimeout(settled, MERGE_SETTLE_MS));
           const still = await workAndMerges();
-          const fresh = [...still].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
+          const merged = [...mergesOf(options)].filter(([id]) => !reported.has(id) && !told.has(id));
+          const fresh = [...new Map([...untold.filter(([id]) => still.has(id)), ...merged])];
           if (!fresh.some(([, entry]) => !entry.own)) return;
           recordReportedMerges(
             options.designRoot,
@@ -1007,8 +1011,9 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
     for (const name of options.product ? [options.product] : subdirectories(options.designRoot))
       for (const line of sampleSetLinesOf(options.designRoot, name)) printOnce(line);
   for (const line of await sortLinesOf(options)) console.log(line);
+  const afterMerge = work.some(({ merge }) => merge);
   for (const line of missingLinesOf({ ...options, verbose: !waiting || (options.verbose ?? false), waiting }))
-    if (!quiet || isNew(line)) console.log(line);
+    if (isNew(line) || !quiet || afterMerge) console.log(line);
   if (waiting) {
     const { designRoot, product } = options;
     for (const name of product ? [product] : subdirectories(designRoot))

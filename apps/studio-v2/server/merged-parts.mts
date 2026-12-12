@@ -28,6 +28,7 @@ export type MergedName = {
   variant?: string;
   round?: string;
   mergedAt?: string;
+  decidedBy?: string;
 };
 
 export type DiscardedPart = { name: string; reason: string };
@@ -38,6 +39,7 @@ type MergedEntry = {
   round?: string;
   at?: string;
   changedAt?: string;
+  decidedBy?: string;
   discarded?: DiscardedPart[];
 };
 
@@ -176,6 +178,7 @@ export const mergedNamesOf = (designRoot: string, product: string): MergedName[]
       variant: entry.variant,
       round: entry.round,
       mergedAt: entry.changedAt ?? entry.at,
+      decidedBy: entry.decidedBy,
     };
   });
 };

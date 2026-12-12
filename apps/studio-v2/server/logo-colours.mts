@@ -64,12 +64,14 @@ export const pickedLogoOf = (designRoot: string, product: string): PickedLogo | 
           {
             file: join(sketches, sketch, variant, 'direction.component.ts'),
             key: `${sketch} ${variant} ${json.direction?.decidedAt ?? ''}`,
+            decidedAt: json.direction?.decidedAt ?? '',
           },
         ]
       : [];
   });
   const merged = mergedNamesOf(designRoot, product).find(({ part }) => part === LOGO_PART);
-  const logo = picked[0] ?? (merged ? { file: merged.file, key: `merged ${merged.mergedAt ?? ''}` } : null);
+  const mergedLogo = merged ? { file: merged.file, key: `merged ${merged.mergedAt ?? ''}` } : null;
+  const logo = picked[0] && !(merged && (merged.mergedAt ?? '') >= picked[0].decidedAt) ? picked[0] : mergedLogo;
   if (!logo || !existsSync(logo.file)) return null;
   const colours = logoColoursOf(cssOf(readFileSync(logo.file, 'utf8')).join('\n'));
 

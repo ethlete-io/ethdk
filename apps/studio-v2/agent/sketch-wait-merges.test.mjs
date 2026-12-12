@@ -167,6 +167,10 @@ test('B1283 (30): the first merge of a part no open sketch uses wakes a running 
   const waited = await closed;
   assert.equal(waited.status, 0, waited.stdout);
   assert.match(waited.stdout, /^Merged tomflix\/foundations-spacing from direction a/mu);
+  assert.match(
+    waited.stdout,
+    /^Still missing in tomflix .* Next: .* create --product tomflix --layer foundations --name radius/mu,
+  );
 });
 
 test('B1283 (30): the merge of a change of a merged part wakes a running wait', async (t) => {
@@ -189,4 +193,34 @@ test('B1283 (30): the merge of a change of a merged part wakes a running wait', 
   const waited = await closed;
   assert.equal(waited.status, 0, waited.stdout);
   assert.match(waited.stdout, /^Merged tomflix\/foundations-logo/mu);
+  assert.match(
+    waited.stdout,
+    /^Still missing in tomflix .* Next: .* create --product tomflix --layer foundations --name spacing/mu,
+  );
+});
+
+test('B1283 (30b): a merge the agent decided does not wake a running wait', async (t) => {
+  const { project, designRoot } = freshProduct(t);
+  const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
+  assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
+  const spacing = drawnFoundation(project, designRoot, 'spacing', logoSource, 'a');
+  spawnSync(process.execPath, [script, 'wait', '--once', '--product', product], { cwd: project });
+
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  const agentDecided = (file, text) =>
+    writeFileMaking(
+      file,
+      file.endsWith('merged.json')
+        ? JSON.stringify(
+            Object.fromEntries(
+              Object.entries(JSON.parse(text)).map(([part, entry]) => [part, { ...entry, decidedBy: 'agent' }]),
+            ),
+          )
+        : text,
+    );
+  assert.deepEqual(mergeSketch({ ...spacing, write: agentDecided, isRed: () => false }), { ok: true });
+
+  const waited = await closed;
+  assert.equal(waited.status, 2, waited.stdout);
 });
