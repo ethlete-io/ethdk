@@ -698,6 +698,9 @@ function openSketchUsesPart(designRoot, product, part, parent) {
   });
 }
 
+/** A merge writes merged.json before it removes its sketch: a wake taken inside that gap misses the work the removal frees. */
+const MERGE_SETTLE_MS = 300;
+
 /**
  * One line per merged part of the product (every product without one), keyed by its merge time, so `wait` wakes on
  * a new merge or a re-merge: of a part an open sketch uses, or of the product colours.
@@ -707,14 +710,10 @@ function openSketchUsesPart(designRoot, product, part, parent) {
 function mergesOf({ designRoot, product }) {
   return new Map(
     (product ? [product] : subdirectories(designRoot)).flatMap((name) =>
-      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent, isTheme }) => [
+      mergedNamesOf(designRoot, name).map(({ part, variant, round, mergedAt, parent }) => [
         `merged ${name} ${part} ${mergedAt ?? ''}`,
         {
-          ...(openSketchUsesPart(designRoot, name, part, parent)
-            ? { next: `lookup --product ${name} ${part}` }
-            : isTheme
-              ? {}
-              : { own: true }),
+          ...(openSketchUsesPart(designRoot, name, part, parent) ? { next: `lookup --product ${name} ${part}` } : {}),
           detail:
             `Merged ${name}/${part.replace('/', '-')}` +
             (variant ? ` from direction ${variant}${round ? ` (${round})` : ''}` : ''),
@@ -910,8 +909,9 @@ export async function waitForWork(options) {
           const told = toldWorkOf(options.designRoot);
           const untold = [...work].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
           if (!untold.some(([, entry]) => !entry.own)) return;
+          await new Promise((settled) => setTimeout(settled, MERGE_SETTLE_MS));
           const still = await workAndMerges();
-          const fresh = untold.filter(([id]) => still.has(id));
+          const fresh = [...still].filter(([id]) => !told.has(id) && !id.startsWith(UNREADY));
           if (!fresh.some(([, entry]) => !entry.own)) return;
           recordReportedMerges(
             options.designRoot,

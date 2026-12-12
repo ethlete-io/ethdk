@@ -1109,7 +1109,7 @@ test('a merge while no wait runs is printed by the next wait, and only once acro
   assert.ok(!again.stdout.includes(mergedLine), again.stdout);
 });
 
-test('a merge of a part no open sketch uses keeps wait waiting and orders no lookup', async (t) => {
+test('a merge of a part no open sketch uses wakes wait and orders no lookup', async (t) => {
   const { project, designRoot } = copyProject(t);
   succeeds(project, 'open', '--product', product);
   const identity = { designRoot, product, sketch, write: writeFileMaking };
@@ -1120,7 +1120,8 @@ test('a merge of a part no open sketch uses keeps wait waiting and orders no loo
   assert.deepEqual(mergeSketch({ ...identity, isRed: () => false }), { ok: true });
 
   const waited = await closed;
-  assert.equal(waited.status, 2, waited.stdout);
+  assert.equal(waited.status, 0, waited.stdout);
+  assert.match(waited.stdout, /^Merged tomflix\/elements-header from direction a \(r1\)$/mu);
   assert.doesNotMatch(waited.stdout, /lookup --product/u);
 
   const printed = run(project, 'wait', '--once', '--product', product);

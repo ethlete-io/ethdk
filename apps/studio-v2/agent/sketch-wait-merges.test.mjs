@@ -152,3 +152,41 @@ test('a colours merge wakes wait while another sketch is still open', async (t) 
   assert.equal(waited.status, 0, waited.stdout);
   assert.match(waited.stdout, /^After the colour merge in tomflix\/foundations\/logo: /mu);
 });
+
+test('B1283 (30): the first merge of a part no open sketch uses wakes a running wait', async (t) => {
+  const { project, designRoot } = freshProduct(t);
+  const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
+  assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
+  const spacing = drawnFoundation(project, designRoot, 'spacing', logoSource, 'a');
+  spawnSync(process.execPath, [script, 'wait', '--once', '--product', product], { cwd: project });
+
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  assert.deepEqual(mergeSketch({ ...spacing, isRed: () => false }), { ok: true });
+
+  const waited = await closed;
+  assert.equal(waited.status, 0, waited.stdout);
+  assert.match(waited.stdout, /^Merged tomflix\/foundations-spacing from direction a/mu);
+});
+
+test('B1283 (30): the merge of a change of a merged part wakes a running wait', async (t) => {
+  const { project, designRoot } = freshProduct(t);
+  const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
+  assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
+  const colors = drawnFoundation(project, designRoot, 'colors', colorsSource, 'c');
+  assert.deepEqual(mergeSketch({ ...colors, isRed: () => false }), { ok: true });
+  run(project, 'edit', '--product', product, '--part', 'foundations/logo');
+  const change = { designRoot, product, sketch: 'foundations-logo', write: writeFileMaking };
+  assert.deepEqual(pickDirection({ ...change, direction: 'a' }), { ok: true });
+  const file = join(sketchDirOf(designRoot, product, 'foundations-logo'), 'sketch.json');
+  writeFileMaking(file, JSON.stringify({ ...readJson(file), status: 'ready' }));
+  spawnSync(process.execPath, [script, 'wait', '--once', '--product', product], { cwd: project });
+
+  const { watching, closed } = backgroundWait(t, project);
+  await watching;
+  assert.deepEqual(mergeSketch({ ...change, isRed: () => false }), { ok: true });
+
+  const waited = await closed;
+  assert.equal(waited.status, 0, waited.stdout);
+  assert.match(waited.stdout, /^Merged tomflix\/foundations-logo/mu);
+});
