@@ -37,7 +37,8 @@ import { productThemeEntriesOf } from '../../server/product-theme.mts';
 import { importLineOf, mergedNamesOf, mergedPartsOf, openEditSketchOf } from '../../server/merged-parts.mts';
 import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../../server/part-cases.mts';
 import { inheritedSdkComponentOf } from '../../server/sdk-override.mts';
-import { buildsOnSdk, sdkComponentsOf } from '../part-lookup.mjs';
+import { buildsOnSdk, sdkComponentsOf, sdkControlPartsOf } from '../part-lookup.mjs';
+import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
 import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
@@ -1012,6 +1013,7 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
       for (const line of [
         ...sampleSetLinesOf(options.designRoot, name),
         ...buildSampleDataLinesOf(options.designRoot, name),
+        ...(buildsOnSdk(options.designRoot, name) ? controlPartLinesOf(sdkControlPartsOf(options.designRoot)) : []),
       ])
         printOnce(line);
   for (const line of await sortLinesOf(options)) console.log(line);

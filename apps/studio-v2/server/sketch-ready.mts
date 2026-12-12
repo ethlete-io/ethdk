@@ -23,6 +23,7 @@ import {
 import { baseOf } from './sdk-base.mts';
 import { installedSdkVarsOf, shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
+import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
 import { sdkHostsOf } from './sdk-hosts.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import {
@@ -380,6 +381,7 @@ export const markReady = (options: {
       verbose: options.verbose,
       phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
       sdkHosts: base === 'sdk' ? sdkHostsOf(options.designRoot) : undefined,
+      controlParts: base === 'sdk' ? sdkControlPartsOf(options.designRoot) : undefined,
       product: options.product,
     }),
     ...blockHintsOf(options.designRoot, options.product, json),

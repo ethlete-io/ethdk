@@ -567,6 +567,41 @@ test('create and wait name the SDK neutral placeholders before a theme is merged
   assert.doesNotMatch(logo, /SDK neutral surface placeholders/u);
 });
 
+test('create and work name the base control parts with their import, and only when the SDK exports them', (t) => {
+  const { project, designRoot } = copyProject(t);
+  withSdkBase(designRoot);
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "0.0.0" }');
+  const component = (name, selector) =>
+    [
+      `export declare class ${name} {`,
+      `  static ɵcmp: i0.ɵɵComponentDeclaration<${name}, "${selector}", never, {}, {}, never, never, true, never>;`,
+      '}',
+    ].join('\n');
+  writeFileSync(
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+    [
+      component('FormFieldComponent', 'et-form-field'),
+      component('SelectComponent', 'et-select'),
+      component('SelectOptionComponent', 'et-select-option'),
+      '',
+    ].join('\n'),
+  );
+
+  const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'filters');
+  const waited = run(project, 'wait', '--once', '--product', product).stdout;
+
+  for (const output of [created, waited]) {
+    assert.match(output, /Controls of the base \(@ethlete\/components\)/u);
+    assert.match(
+      output,
+      /select \/ dropdown menu: <et-select>.*import \{ FormFieldComponent, SelectComponent, SelectOptionComponent \} from '@ethlete\/components'/u,
+    );
+    assert.doesNotMatch(output, /<et-segmented-button-group>/u);
+  }
+});
+
 test('a product with the SDK base gets the et-button line and the SDK shell import at create', (t) => {
   const { project, designRoot } = copyProject(t);
   withSdkBase(designRoot);

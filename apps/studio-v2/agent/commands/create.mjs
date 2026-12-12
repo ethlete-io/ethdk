@@ -21,7 +21,8 @@ import { productThemeTokenLines, themeCssModuleOf } from '../../server/product-t
 import { mergedNamesOf, mergedPartsOf } from '../../server/merged-parts.mts';
 import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-users.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
-import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart } from '../part-lookup.mjs';
+import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart, sdkControlPartsOf } from '../part-lookup.mjs';
+import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
 import {
   COLOURS_PART,
@@ -234,7 +235,10 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   if (layer !== 'foundations')
     for (const line of [...sampleSetLinesOf(designRoot, product), ...buildSampleDataLinesOf(designRoot, product)])
       console.log(line);
-  if (buildsOnSdk(designRoot, product)) console.log('The shells have et-button and et-input available.');
+  if (buildsOnSdk(designRoot, product)) {
+    console.log('The shells have et-button and et-input available.');
+    for (const line of controlPartLinesOf(sdkControlPartsOf(designRoot))) console.log(line);
+  }
   for (const { className, piece, importPath } of overridePiecesOf(designRoot, product))
     console.log(
       `${product} overrides ${className}: import { ${piece} } from '${importPath}' in its place, never ${className}.`,

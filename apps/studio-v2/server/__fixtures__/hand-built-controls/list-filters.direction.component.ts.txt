@@ -1,0 +1,31 @@
+import { Component, signal } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-app-pages-list-a',
+  template: `
+    <main>
+      <div class="bar">
+        <div class="kinds" role="group" aria-label="Kind">
+          @for (k of kinds; track k.value) {
+            <button type="button" class="kind" [attr.aria-pressed]="kind() === k.value" (click)="kind.set(k.value)">{{ k.label }}</button>
+          }
+        </div>
+        <label class="sort">
+          <span>Sort</span>
+          <select [value]="sort()" (change)="sort.set($any($event.target).value)">
+            <option value="new">Recently added</option>
+            <option value="title">Title A-Z</option>
+          </select>
+        </label>
+        <input class="search" type="search" placeholder="Search" aria-label="Search" [value]="query()" (input)="query.set($any($event.target).value)" />
+      </div>
+    </main>
+  `,
+  styles: `:host { display: block; }`,
+})
+export default class Direction {
+  readonly kinds = [{ value: 'all', label: 'All' }, { value: 'film', label: 'Films' }];
+  readonly kind = signal('all');
+  readonly sort = signal('new');
+  readonly query = signal('');
+}

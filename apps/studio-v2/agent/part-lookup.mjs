@@ -7,6 +7,7 @@ import { agentCommandOf } from '../server/agent-line.mts';
 import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
+import { controlPartsOf } from '../server/control-parts.mts';
 import { installedSdkBundleOf, isThemePart, partSdkUseOf, sdkNameOf } from '../server/sdk-use.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
@@ -183,7 +184,7 @@ const sdkExportsFromBundle = (designRoot) => {
 const sdkExportsByProject = new Map();
 
 /** The components and directives the project's installed @ethlete/components exports. */
-const sdkExportsOf = (/** @type {string} */ designRoot) => {
+export const sdkExportsOf = (/** @type {string} */ designRoot) => {
   const cached = sdkExportsByProject.get(designRoot);
   if (cached) return cached;
   const fromTypes = sdkExportsFromTypes(designRoot);
@@ -191,6 +192,9 @@ const sdkExportsOf = (/** @type {string} */ designRoot) => {
   sdkExportsByProject.set(designRoot, found);
   return found;
 };
+
+/** The control parts (select, input, choice, ...) the project's installed @ethlete/components exports. */
+export const sdkControlPartsOf = (/** @type {string} */ designRoot) => controlPartsOf(sdkExportsOf(designRoot));
 
 /** @param {string} designRoot @returns {string} */
 export const sdkTypesOf = (designRoot) => {

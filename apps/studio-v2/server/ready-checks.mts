@@ -5,6 +5,7 @@ import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlacehold
 import { LOGO_PART, logoColoursOf, withoutLogoColours } from './logo-colours.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
+import { type ControlPart, controlMessagesOf } from './control-parts.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
@@ -55,6 +56,7 @@ export type PassFacts = {
   verbose?: boolean;
   phoneWidth?: number;
   sdkHosts?: SdkHosts;
+  controlParts?: ControlPart[];
   product?: string;
 };
 
@@ -338,6 +340,13 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         message: `Richtung ${key}: .${name} auf <${tag}> ist ein nachgemalter Button - nimm <button et-button> oder <a et-button>.`,
         severity: 'hint' as const,
       })),
+  },
+  {
+    id: 'hand-built-control',
+    run: ({ key, source }, { controlParts }) =>
+      controlParts
+        ? controlMessagesOf(key, source, controlParts).map((message) => ({ message, severity: 'hint' as const }))
+        : [],
   },
   {
     id: 'sdk-host',
