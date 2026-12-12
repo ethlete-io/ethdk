@@ -2680,6 +2680,94 @@ export const switches = { interaction: ['none', 'hover'] } as const;
   );
 };
 
+const checkManyRecordsChange = async (page) => {
+  const parts = ['components/film-hot', 'components/film-same'];
+  writeFileSync(
+    join(scratch, 'many-films.json'),
+    JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ title: `Many ${index}` }))),
+  );
+  for (const part of parts) {
+    for (let index = 0; index < 12; index += 1) {
+      const wired = agent(
+        ...['sample', '--product', 'tomflix', '--records', 'titles', '--shape', 'Film', '--name', `many${index}`],
+        ...['--field', `title=Many ${index}`, '--part', part, '--input', 'film'],
+      );
+      if (wired.status !== 0) throw new Error(wired.stderr);
+    }
+  }
+  const source = (name) => `import { Component, input } from '@angular/core';
+import type { Film } from '@samples';
+
+@Component({
+  selector: 'et-fixture-${name}',
+  template: '<h3 [class.hot]="film().title === \\'Many 0\\'">{{ film().title }}</h3>',
+  styles: \`
+    h3 { margin: 0; width: 100%; }
+    /* change */
+  \`,
+})
+export default class FilmCard {
+  readonly film = input.required<Film>();
+}
+`;
+  const presets = (existsSync(join(design, 'config.json')) ? readJson(join(design, 'config.json')) : {}).products
+    ?.tomflix?.presets;
+  const widths = Object.values(presets ?? {}).map(({ width }) => width);
+  const frame = widths.length ? Math.min(...widths) : 390;
+
+  const hot = await openFixtureChange(page, {
+    part: parts[0],
+    source: source('film-hot'),
+    update: (copy) => copy.replace('/* change */', '.hot { color: #ba493f; }'),
+  });
+  await hot.locator('[data-change-case]').first().waitFor();
+  const equal = hot.locator('[data-change-equal]');
+  const summary = await equal.innerText();
+  const overflow = await equal.evaluate((element) => ({
+    scroll: element.scrollWidth,
+    client: element.clientWidth,
+    right: element.getBoundingClientRect().right,
+    view: element.closest('[data-change-cases]').getBoundingClientRect().right,
+  }));
+  expect(
+    /Gleich: \d+ Fälle/u.test(summary.split('\n')[0]) &&
+      overflow.scroll <= overflow.client &&
+      overflow.right <= overflow.view + 1,
+    `the equal cases show a count and never cut off: ${summary.slice(0, 60)} ${JSON.stringify(overflow)}`,
+  );
+  const frames = await hot
+    .locator('[data-change-slot] [data-sk-frame]')
+    .evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().width)));
+  expect(
+    frames.length >= 2 && frames.every((width) => width === frame),
+    `a change cell is framed at the case view frame ${frame}: ${frames.join()}`,
+  );
+
+  const same = await openFixtureChange(page, {
+    part: parts[1],
+    source: source('film-same'),
+    update: (copy) => copy.replace('/* change */', ''),
+  });
+  await same.locator('[data-change-unchanged] [data-switches]').waitFor();
+  const chips = await same.evaluate((view) => {
+    const edge = view.getBoundingClientRect().right;
+    const rows = [...view.querySelectorAll('[data-switches] [data-switch]')];
+
+    return rows.map((row) => ({
+      key: row.getAttribute('data-switch'),
+      select: !!row.querySelector('[data-switch-select]'),
+      chips: row.querySelectorAll('button').length,
+      outside: [...row.querySelectorAll('button')].filter((button) => button.getBoundingClientRect().right > edge + 1)
+        .length,
+    }));
+  });
+  expect(
+    chips.length > 0 && chips.every(({ select, outside, chips: count }) => select || (outside === 0 && count <= 8)),
+    `a switch with many values never runs chips off the view: ${JSON.stringify(chips)}`,
+  );
+  if (shots) await same.screenshot({ path: `${shots}-many-records.png` });
+};
+
 const checkIconsChange = async (page) => {
   const icon = (width) =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="${width}" fill="none"/></svg>`;
@@ -2822,6 +2910,7 @@ try {
   await checkMutedColorChange(page);
   await checkIconsChange(page);
   await checkRecordSwitchChange(page);
+  await checkManyRecordsChange(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

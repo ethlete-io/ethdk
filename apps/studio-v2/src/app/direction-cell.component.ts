@@ -23,7 +23,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS } from '@ethlete/components';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { drawsNothing } from './blank-drawing';
 import { LayoutFact, LayoutKind, settledLayoutFacts$ } from './clipped-content';
@@ -76,6 +76,7 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 
 export type DirectionNote = { text: string; point: NotePoint | null };
 
+const MAX_SWITCH_CHIPS = 8;
 const CROP_MARGIN = 24;
 const SCREEN_PART_MARGIN = 16;
 const CUT_EDGE_WIDTH = 3;
@@ -210,19 +211,36 @@ const FOUNDATION_EXAMPLE_VARS = [
               role="group"
             >
               <span class="min-w-16 text-ui-xs text-et-surface-text-muted">{{ toggle.key }}</span>
-              @for (option of toggle.options; track $index) {
-                <button
-                  [pressed]="switchValues()[toggle.key] === option.value"
-                  (click)="flip(toggle.key, option.value)"
-                  et-button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  color="surface"
-                  pressedColor="brand"
-                >
-                  {{ option.label }}
-                </button>
+              @if (toggle.options.length > MAX_SWITCH_CHIPS) {
+                <div class="w-60 max-w-full">
+                  <et-form-field size="sm">
+                    <et-select
+                      [value]="pickedSwitchIndex(toggle)"
+                      [aria-label]="toggle.key"
+                      [attr.data-switch-select]="toggle.key"
+                      (valueChange)="flipIndex(toggle, $event)"
+                    >
+                      @for (option of toggle.options; track $index) {
+                        <et-select-option [value]="$index" [label]="option.label">{{ option.label }}</et-select-option>
+                      }
+                    </et-select>
+                  </et-form-field>
+                </div>
+              } @else {
+                @for (option of toggle.options; track $index) {
+                  <button
+                    [pressed]="switchValues()[toggle.key] === option.value"
+                    (click)="flip(toggle.key, option.value)"
+                    et-button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    color="surface"
+                    pressedColor="brand"
+                  >
+                    {{ option.label }}
+                  </button>
+                }
               }
             </div>
           }
@@ -459,7 +477,14 @@ const FOUNDATION_EXAMPLE_VARS = [
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FoundationBoardComponent, FoundationExampleComponent, NoteBoxComponent],
+  imports: [
+    BUTTON_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    SELECT_IMPORTS,
+    FoundationBoardComponent,
+    FoundationExampleComponent,
+    NoteBoxComponent,
+  ],
   host: {
     class:
       'flex shrink-0 flex-col gap-space-5 [contain:paint] rounded-control-md p-space-3 data-selected:shadow-[0_0_0_2px_var(--et-tone-fill)]',
@@ -604,6 +629,7 @@ export class DirectionCellComponent {
     return { scale, outerWidth: width * scale, outerHeight: height * scale };
   });
   private scrolledTo: string | null = null;
+  protected readonly MAX_SWITCH_CHIPS = MAX_SWITCH_CHIPS;
   protected switchFailures = signal<string[]>([]);
   protected measuredLayout = signal(false);
   private reportedLayout: string | null = null;
@@ -1143,6 +1169,17 @@ export class DirectionCellComponent {
       x: Math.round((keyboard ? frame.width / 2 : event.clientX - frame.left) / scale),
       y: Math.round((keyboard ? frame.height / 2 : event.clientY - frame.top) / scale),
     });
+  }
+
+  protected pickedSwitchIndex(toggle: { key: string; options: { value: unknown }[] }) {
+    const index = toggle.options.findIndex(({ value }) => value === this.switchValues()[toggle.key]);
+
+    return index === -1 ? null : index;
+  }
+
+  protected flipIndex(toggle: { key: string; options: { value: unknown }[] }, index: unknown) {
+    const option = typeof index === 'number' ? toggle.options[index] : undefined;
+    if (option) this.flip(toggle.key, option.value);
   }
 
   protected startNote() {

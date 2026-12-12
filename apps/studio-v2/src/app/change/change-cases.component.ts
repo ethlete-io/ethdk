@@ -81,7 +81,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [fixedValues]="item.values"
                     [etPreviewCaseInteraction]="item.interaction"
                     [cropTarget]="item.interaction?.path ?? null"
-                    [frameWidth]="item.width"
+                    [frameWidth]="item.width ?? caseFrame()"
                     [rowShare]="2"
                     (naturalWidth)="keepBeforeWidth(item.key, $event)"
                     label="vorher"
@@ -94,7 +94,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
                     [fixedValues]="item.values"
                     [etPreviewCaseInteraction]="item.interaction"
                     [cropTarget]="item.interaction?.path ?? null"
-                    [frameWidth]="item.width ?? beforeWidths()[item.key] ?? null"
+                    [frameWidth]="item.width ?? caseFrame() ?? beforeWidths()[item.key] ?? null"
                     [notes]="notes()"
                     [notable]="first"
                     [rowShare]="2"
@@ -109,9 +109,18 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
         </div>
       }
       @if (groups().length > 1 || !changed().length) {
-        <p class="m-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
-          Gleich: {{ equal().length ? equal().join(' · ') : 'keine' }}
-        </p>
+        <details class="m-0 min-w-0 text-ui-sm text-et-surface-text-muted" data-change-equal>
+          <summary class="cursor-pointer">
+            Gleich: {{ equal().length ? equal().length + (equal().length === 1 ? ' Fall' : ' Fälle') : 'keine' }}
+          </summary>
+          @if (equal().length) {
+            <p class="m-0 mt-space-1 flex flex-wrap gap-x-space-2 gap-y-space-1 break-words" data-change-equal-names>
+              @for (name of equal(); track name) {
+                <span class="min-w-0 break-words">{{ name }}</span>
+              }
+            </p>
+          }
+        </details>
       }
     } @else if (failure(); as message) {
       <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert">{{ message }}</p>
@@ -152,6 +161,8 @@ export class ChangeCasesComponent {
   public widths = input<readonly number[]>([]);
   /** The widest product width; the replacement drawing falls back to it when `widths` is empty. */
   public productWidth = input<number | null>(null);
+  /** The frame a case without a container width is drawn in, as the part's case view frames it; null leaves it natural. */
+  public caseFrame = input<number | null>(null);
   public settle = output<string | null>();
   public note = output<DirectionNote>();
   private probe = viewChild.required<ElementRef<HTMLElement>>('probe');
