@@ -213,7 +213,7 @@ export class FoundationTypeExampleComponent {
           </ul>
           <ng-container *ngTemplateOutlet="measure; context: { step: 'padding', caption: 'Innenabstand' }" />
         </div>
-        <et-form-field>
+        <et-form-field labelMode="static">
           <et-label>{{ COPY.label }}</et-label>
           <et-input [formField]="exampleForm.name" />
         </et-form-field>

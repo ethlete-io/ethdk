@@ -9,13 +9,10 @@ import {
   Injector,
   input,
   resource,
-  signal,
   Type,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { form, FormField } from '@angular/forms/signals';
-import { AVATAR_IMPORTS, ButtonComponent, CARD_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, SurfaceTheme } from '@ethlete/core';
 import { cssThemeName } from '@ethlete/core/design/theme-css';
 import {
@@ -50,6 +47,7 @@ import {
 } from './direction-themes';
 import { fontBoardOf, scaleBoardOf, spacingUseCountsOf } from './foundation-board.mjs';
 import { TypeScale } from './foundation-example.mjs';
+import { FoundationScaleBoardComponent } from './foundation-scale-board.component';
 import { componentTypesOf } from './hosted-switches';
 import { PartSummary } from './sketch.types';
 
@@ -72,7 +70,13 @@ export const ownThemeEntryOf = (part: PartSummary) =>
 /** The tokens of a foundations direction that is not merged yet, for its board in a sketch cell. */
 export type FoundationBoardDirection =
   | { kind: 'colours'; themes: ContrastThemes | null }
-  | { kind: 'scale'; ownScale: Record<string, string>; spacingFactors?: number[] }
+  | {
+      kind: 'scale';
+      ownScale: Record<string, string>;
+      spacingFactors?: number[];
+      themes?: DirectionThemes | null;
+      entry?: string | null;
+    }
   | { kind: 'type'; fonts: Record<string, string>; typeScale: TypeScale | null }
   | { kind: 'logo'; entry: string; themes: string[]; changedAt?: string | null };
 
@@ -198,73 +202,20 @@ export type FoundationBoardDirection =
       }
     }
     @if (scale(); as board) {
-      <div [style]="scaleVars()" class="flex flex-col gap-space-7" data-board-scale>
-        @if (board.spacing; as spacing) {
-          <section class="flex flex-col gap-space-4" data-board-spacing>
-            <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">
-              Abstand · {{ spacing.value
-              }}{{ spacing.unitPx && spacing.unitPx !== spacing.value ? ' = ' + spacing.unitPx : '' }}
-            </h3>
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(42rem,1fr))] gap-x-space-6 gap-y-space-4">
-              @for (bar of spacing.bars; track $index) {
-                <figure class="m-0 flex items-center gap-space-4" data-board-spacing-step>
-                  <figcaption class="flex w-28 shrink-0 flex-col text-ui-xs text-et-surface-text-muted tabular-nums">
-                    <span>×{{ bar.factor }}</span>
-                    <span>{{ bar.px ?? bar.length }}</span>
-                    @if (spacingUses()[bar.factor]; as uses) {
-                      <span data-board-spacing-uses>{{ uses }}× im Teil genutzt</span>
-                    }
-                  </figcaption>
-                  <div class="flex items-stretch">
-                    <button et-button size="sm" type="button">Abspielen</button>
-                    <span
-                      [style.width]="bar.length"
-                      class="shrink-0 border-x border-dashed border-et-tone-fill bg-et-tone-fill/20"
-                      data-board-spacing-gap
-                    ></span>
-                    <button et-button variant="outline" size="sm" type="button">Merken</button>
-                  </div>
-                </figure>
-              }
-            </div>
-          </section>
-        }
-        @if (board.radius.length) {
-          <section class="flex flex-col gap-space-4" data-board-radius>
-            <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Radius</h3>
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-space-6">
-              @for (radius of board.radius; track radius.step) {
-                <figure [style]="radius.vars" class="m-0 flex flex-col gap-space-3" data-board-radius-step>
-                  <figcaption class="text-ui-sm text-et-surface-text-muted tabular-nums">
-                    {{ radius.step }} · {{ radius.label }}
-                  </figcaption>
-                  <span class="flex">
-                    <button
-                      [style]="{ 'border-radius': 'var(--et-radius-md)' }"
-                      et-button
-                      type="button"
-                      data-board-radius-part="button"
-                    >
-                      Speichern
-                    </button>
-                  </span>
-                  <et-form-field data-board-radius-part="field">
-                    <et-label>Name</et-label>
-                    <et-input [formField]="exampleForm.name" />
-                  </et-form-field>
-                  <et-card data-board-radius-part="card">
-                    <p class="m-0 text-ui-sm">Erster Eintrag</p>
-                  </et-card>
-                  <span class="flex gap-space-2" data-board-radius-part="avatar">
-                    <et-avatar name="Ada Lovelace" size="lg" />
-                    <et-avatar name="Ada Lovelace" size="lg" shape="square" />
-                  </span>
-                </figure>
-              }
-            </div>
-          </section>
-        }
-      </div>
+      @if (scaleScope(); as scope) {
+        <div
+          #scaleScope
+          [class]="scope.className"
+          [style]="scaleVars()"
+          class="bg-et-surface-background p-space-4 font-(family-name:--et-font-family) text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
+          data-board-scale
+          data-product-scope
+        >
+          <ng-container
+            *ngComponentOutlet="SCALE_BOARD; inputs: { board: board, uses: spacingUses() }; injector: scope.injector"
+          />
+        </div>
+      }
     }
     @if (fonts().length) {
       <section class="flex flex-col gap-space-4" data-board-fonts>
@@ -335,15 +286,7 @@ export type FoundationBoardDirection =
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    AVATAR_IMPORTS,
-    ButtonComponent,
-    CARD_IMPORTS,
-    FORM_FIELD_IMPORTS,
-    FormField,
-    INPUT_IMPORTS,
-    NgComponentOutlet,
-  ],
+  imports: [NgComponentOutlet],
   host: {
     class: 'mb-space-4 flex flex-col gap-space-7 [contain:inline-size]',
     'data-foundation-board': '',
@@ -359,8 +302,9 @@ export class FoundationBoardComponent {
   public direction = input<FoundationBoardDirection | null>(null);
   public hideRadius = input(false);
   private logoScope = viewChild<ElementRef<HTMLElement>>('logoScope');
+  private scaleScopeElement = viewChild<ElementRef<HTMLElement>>('scaleScope');
 
-  protected exampleForm = form(signal({ name: '' }));
+  protected readonly SCALE_BOARD = FoundationScaleBoardComponent;
   protected readonly FONT_SAMPLE = 'Gute Schrift wird gelesen';
 
   protected readonly LOGO_SIZES = [16, 32, 64, 128];
@@ -435,6 +379,36 @@ export class FoundationBoardComponent {
 
   protected scaleVars = computed(() => this.scaleSource()?.own ?? null);
 
+  private partScaleThemes = resource({
+    params: () => {
+      const part = this.part();
+
+      return part && !this.direction() && Object.keys(ownBoardScaleOf(part)).length ? part.themes : undefined;
+    },
+    loader: ({ params }) => loadCellThemes(params),
+  });
+
+  protected scaleScope = computed(() => {
+    const direction = this.direction();
+    const themes =
+      direction?.kind === 'scale'
+        ? direction.themes
+        : this.partScaleThemes.hasValue()
+          ? this.partScaleThemes.value()
+          : null;
+
+    if (!themes) return null;
+
+    const surface = themes.surfaceThemes?.find(({ isDefault }) => isDefault) ?? themes.surfaceThemes?.[0];
+    const entry = direction?.kind === 'scale' ? direction.entry : this.part()?.entry;
+
+    return {
+      className: surface ? `et-surface--${cssThemeName(surface.name)}` : '',
+      injector: directionThemeInjector(themes, this.parentInjector),
+      styles: directionThemeStyles(themes, entry),
+    };
+  });
+
   private spacingCss = resource({
     params: () => {
       const part = this.part();
@@ -507,6 +481,20 @@ export class FoundationBoardComponent {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const element = this.scaleScopeElement()?.nativeElement;
+      const css = this.scaleScope()?.styles;
+
+      if (!element || !css) return;
+
+      const style = this.renderer.createElement('style');
+
+      if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
+      this.renderer.setTextContent(style, css);
+      this.renderer.insertBefore(element, style, element.firstChild);
+      onCleanup(() => this.renderer.removeChild(element, style));
+    });
+
     effect((onCleanup) => {
       const element = this.logoScope()?.nativeElement;
       const css = this.logo()?.styles;

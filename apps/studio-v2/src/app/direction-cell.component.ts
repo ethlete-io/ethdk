@@ -772,7 +772,13 @@ export class DirectionCellComponent {
         const styles = (loaded?.ownType as { ɵcmp?: { styles?: string[] } } | undefined)?.ɵcmp?.styles ?? [];
 
         return Object.keys(example.ownScale).length
-          ? { kind: 'scale', ownScale: example.ownScale, spacingFactors: spacingTokenFactorsOf(styles.join('\n')) }
+          ? {
+              kind: 'scale',
+              ownScale: example.ownScale,
+              spacingFactors: spacingTokenFactorsOf(styles.join('\n')),
+              themes: example.themes as Extract<FoundationBoardDirection, { kind: 'scale' }>['themes'],
+              entry,
+            }
           : null;
       }
       case 'type': {

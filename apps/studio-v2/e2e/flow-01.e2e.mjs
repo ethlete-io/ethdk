@@ -1359,6 +1359,16 @@ const checkRadiusCellBoard = async (page) => {
       cellBoard.boardTop >= cellBoard.drawingBottom,
     `a radius direction cell shows its drawing and below it Studio's board before the merge ${JSON.stringify(cellBoard)}`,
   );
+  const buttons = await cell.evaluate((element) =>
+    [...element.querySelectorAll('et-foundation-board [data-board-radius-part="button"]')].map((button) => ({
+      radius: getComputedStyle(button).borderTopLeftRadius,
+      inline: button.getAttribute('style'),
+    })),
+  );
+  expect(
+    buttons.map(({ radius }) => radius).join() === '4px,12px' && buttons.every(({ inline }) => !inline),
+    `the radius board button takes each step's radius from the token, not from an inline style ${JSON.stringify(buttons)}`,
+  );
   rmSync(dir, { recursive: true, force: true });
 };
 
@@ -1390,6 +1400,35 @@ const checkSpacingCellBoard = async (page) => {
   expect(
     cellBoard.spacing > 0 && cellBoard.radius === 0,
     `a spacing sketch cell shows no radius scale while the product has foundations/radius ${JSON.stringify(cellBoard)}`,
+  );
+  const viewport = page.viewportSize();
+  await page.getByRole('button', { name: 'Seitenleiste ausblenden' }).click();
+  await page.setViewportSize({ width: 390, height: viewport.height });
+  await page.waitForTimeout(1000);
+  const fit = await cell.locator('et-foundation-board').evaluate((board) => {
+    const edge = board.getBoundingClientRect().right;
+    const outside = [...board.querySelectorAll('*')]
+      .filter((element) => element.getBoundingClientRect().right > edge + 0.5)
+      .map((element) => element.tagName.toLowerCase());
+    const loose = [...board.querySelectorAll('[data-board-spacing-gap]')]
+      .map((gap) => gap.parentElement)
+      .filter((row) =>
+        [...row.querySelectorAll('button')].some(
+          (button) => button.getBoundingClientRect().right > row.getBoundingClientRect().right + 0.5,
+        ),
+      ).length;
+    return {
+      width: board.getBoundingClientRect().width,
+      outside,
+      loose,
+      rows: board.querySelectorAll('[data-board-spacing-gap]').length,
+    };
+  });
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Seitenleiste einblenden' }).click();
+  expect(
+    fit.width < 390 && fit.rows > 0 && fit.outside.length === 0 && fit.loose === 0,
+    `a spacing cell at phone width keeps every board element and gap row button inside the board ${JSON.stringify(fit)}`,
   );
   rmSync(dir, { recursive: true, force: true });
 };
