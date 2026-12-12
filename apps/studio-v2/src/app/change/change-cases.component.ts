@@ -19,7 +19,8 @@ import { STATE_INPUT } from '../axis-rows.mjs';
 import { DirectionCellComponent } from '../direction-cell.component';
 import { onDirectionChange } from '../direction-changes';
 import { switchCombinationsOf } from '../direction-switches';
-import { LoadedDirection, loadDirection, timeOf } from '../direction-themes';
+import { LoadedDirection, loadDirection } from '../direction-themes';
+import { pairParamsOf, sameLoadParams } from '../same-load-params.mjs';
 import { DirectionNote } from '../direction-cell.component';
 import { DirectionSummary, NoteSummary } from '../sketch.types';
 import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } from './change-case-list.mjs';
@@ -191,22 +192,11 @@ export class ChangeCasesComponent {
       .map((group) => group.key),
   );
 
+  private pairParams = computed(() => pairParamsOf(this.before(), this.after(), this.changedAt()), {
+    equal: sameLoadParams,
+  });
   private pair = resource({
-    params: () => {
-      const before = this.before().entry;
-      const after = this.after().entry;
-
-      return before && after
-        ? {
-            before,
-            beforeChangedAt: timeOf(this.before().changedAt),
-            beforeThemes: this.before().themes,
-            after,
-            changedAt: this.changedAt(),
-            afterThemes: this.after().themes,
-          }
-        : undefined;
-    },
+    params: () => this.pairParams(),
     loader: ({ params }) =>
       Promise.all([
         loadDirection(

@@ -231,7 +231,7 @@ export class ViewLog {
       this.log('styles', { reason, sheets, other: styles.length - sheets.length, cells: this.cellsOf() });
     this.lastSheets = signature;
 
-    for (const alert of queryAll(this.document, 'et-direction-cell [role="alert"]')) {
+    for (const alert of queryAll(this.document, 'et-direction-cell [data-direction-failed][role="alert"]')) {
       const cell = closestCell(alert)?.getAttribute('data-direction') ?? '?';
       const message = `cell ${cell}: ${alert.textContent?.trim() ?? ''}`;
 

@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { switchCombinationsOf } from '../direction-switches';
 import { loadDirection, timeOf } from '../direction-themes';
+import { sameLoadParams } from '../same-load-params.mjs';
 import { DirectionSummary } from '../sketch.types';
 import { CaseRender, injectCaseFingerprint, injectCaseFingerprints } from './case-fingerprint';
 import { changeCaseListOf } from './change-case-list.mjs';
@@ -48,12 +49,16 @@ export class CaseKeeperComponent {
     equal: (a, b) => a.length === b.length && a.every((width, index) => width === b[index]),
   });
 
-  private loaded = resource({
-    params: () => {
+  private loadParams = computed(
+    () => {
       const { entry, changedAt, themes } = this.direction();
 
       return entry ? { entry, changedAt: timeOf(changedAt), productThemes: themes, status: this.status() } : undefined;
     },
+    { equal: sameLoadParams },
+  );
+  private loaded = resource({
+    params: () => this.loadParams(),
     loader: ({ params }) => loadDirection(params, this.parentInjector),
   });
 

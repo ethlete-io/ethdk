@@ -76,3 +76,19 @@ test('a foundation round gives each user its own cell at its stored width, rende
   assert.equal(new Set(columns.map(({ key }) => key)).size, columns.length);
   assert.equal(columns.find(({ width }) => width === 1440)?.height, 900);
 });
+
+test('a foundation user of a foundation change is a board column, not an unknown width', () => {
+  const columns = userRoundColumnsOf(
+    { mode: null, target: 'foundations/logo', containers: [{ user: 'foundations/colors', width: null }] },
+    [{ part: 'foundations/colors', host }],
+    pageWidthsOf,
+  );
+
+  assert.deepEqual(
+    columns.map(({ label, width }) => ({ label, width })),
+    [
+      { label: 'foundations/logo', width: null },
+      { label: 'foundations/colors', width: null },
+    ],
+  );
+});

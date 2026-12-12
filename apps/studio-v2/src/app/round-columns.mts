@@ -35,7 +35,7 @@ const unknownWidthColumnsOf = (part: string, pageWidthsOf: (part: string) => Ske
         label: `${part} ${column.label}`,
         host: part,
       }))
-    : [{ key: part, label: `${part} unbekannt`, width: null, host: part }];
+    : [{ key: part, label: part.startsWith('foundations/') ? part : `${part} unbekannt`, width: null, host: part }];
 };
 
 /**
