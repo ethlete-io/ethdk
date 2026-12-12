@@ -2,7 +2,7 @@ import { SKETCH_USAGE } from './usage-lines';
 import { COMMAND_HELP, flagsOf, SketchCommandName, sketchUsageErrorOf } from './sketch-usage';
 import { writeDesignFile } from './system/design-file';
 import { unusedInVariantOf } from './system/sketch/unused-closure';
-import { ownershipOf, sdkRouteOf, sketchIntentOf } from './system/sketch/sdk-owner';
+import { mergedV2PartRefusalOf, ownershipOf, sdkRouteOf, sketchIntentOf } from './system/sketch/sdk-owner';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -428,6 +428,10 @@ const opened = (context: Context) => {
 
   const override = stated.intent === 'override';
   const intoBase = stated.intent === 'into-base';
+  const mergedV2 = mergedV2PartRefusalOf({ product, keys });
+
+  if (mergedV2 !== null) return fail(mergedV2);
+
   const route = sdkRouteOf({
     product,
     keys,

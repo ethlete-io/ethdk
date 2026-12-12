@@ -1,5 +1,5 @@
 import { acme, output, resetSketchMocks, write } from './sketch-command.fixtures';
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DESIGN_DIR } from './design-config';
@@ -209,6 +209,29 @@ describe('the SDK base lookup of sketch sub-part and sketch target add, and the 
     expect(lines.pop()).toMatch(
       /^--product-only needs --reason "<why it stays in acme>" - without it: components\/icon-button ends in the acme-base part components\/button: .* et design sketch new components\/button --product acme-base --variants a,b --by <model id>;/u,
     );
+    expect(existsSync(sketchesOf(target, 'acme'))).toBe(false);
+  });
+
+  // Lifecycle rule: a change to a merged part is an edit sketch; sketch new opens only a new part.
+  it('refuses sketch new on a merged part of a Studio v2 product that wraps an SDK part and names the edit command', async () => {
+    const target = acme();
+    const lines = output();
+    const card = join(target, DESIGN_DIR, 'acme/components/poster-card');
+
+    mkdirSync(card, { recursive: true });
+    writeFileSync(join(card, 'direction.component.ts'), 'export default class PosterCard {}\n');
+    writeFileSync(
+      join(target, DESIGN_DIR, 'acme/merged.json'),
+      JSON.stringify({ 'components/poster-card': { variant: 'a', round: 'r1', decidedBy: 'user' } }),
+    );
+
+    for (const variants of ['a', 'a,b,c']) {
+      expect(await write(target, 'new', 'components/poster-card', '--variants', variants, '--product', 'acme')).toBe(1);
+      expect(lines.pop()).toBe(
+        'components/poster-card is a merged part of acme: a change to it is an edit sketch, with one variant when nothing is to choose - node node_modules/.ethlete-studio/sketch-agent.mjs edit --product acme --part components/poster-card [--way fix|directions]; sketch new opens only a new part',
+      );
+    }
+
     expect(existsSync(sketchesOf(target, 'acme'))).toBe(false);
   });
 });

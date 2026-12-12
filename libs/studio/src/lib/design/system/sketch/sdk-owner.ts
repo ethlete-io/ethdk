@@ -1,5 +1,7 @@
-import { dirname } from 'path';
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
 import { isBuiltInBase } from '../base';
+import { isStudioV2Product } from '../product';
 import { baseProductOf, partKeyOf, ResolvedPart, ResolvedProduct } from '../resolve-product';
 import { Args } from './cli-args';
 import { SketchOwnership } from './sketch';
@@ -32,6 +34,29 @@ export const ownershipOf = (options: { intent?: SketchIntent; reason?: string; p
   (options.intent === 'override' || options.intent === 'product-only') && options.reason
     ? ({ kind: options.intent, reason: options.reason, parts: options.parts } satisfies SketchOwnership)
     : undefined;
+
+const mergedKeysOf = (dir: string): string[] => {
+  const file = join(dir, 'merged.json');
+
+  return existsSync(file) ? Object.keys(JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>) : [];
+};
+
+/**
+ * The refusal for `sketch new` on a part a Studio v2 product has merged: a change to it is an edit sketch, which
+ * `sketch-agent edit` opens (the v1 `sketch new` knows no v2 parts), or `null` when no key is a merged v2 part.
+ */
+export const mergedV2PartRefusalOf = (options: { product: ResolvedProduct; keys: string[] }): string | null => {
+  const { product, keys } = options;
+
+  if (!isStudioV2Product(product.dir)) return null;
+
+  const merged = new Set(mergedKeysOf(product.dir));
+  const key = keys.find((each) => merged.has(each));
+
+  return key === undefined
+    ? null
+    : `${key} is a merged part of ${product.name}: a change to it is an edit sketch, with one variant when nothing is to choose - node node_modules/.ethlete-studio/sketch-agent.mjs edit --product ${product.name} --part ${key} [--way fix|directions]; sketch new opens only a new part`;
+};
 
 const ownerIn = (base: ResolvedProduct, key: string): Owner | null => {
   const exact = base.parts.find((part) => partKeyOf(part) === key);
