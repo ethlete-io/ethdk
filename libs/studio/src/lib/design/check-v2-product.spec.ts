@@ -205,7 +205,7 @@ describe('checkDesign on a Studio v2 product', () => {
     );
     const { lines } = await run(target, ['--product', 'saitenatelier']);
 
-    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([
+    expect(lines.filter((line) => line.startsWith('CONTRAST') && line.includes('tone text'))).toEqual([
       `CONTRAST ${themeAt}: colour theme accent (placed): tone text under 4.5:1 on surface levels it shows on: ` +
         "card rest 1.5:1, hover 2.1:1, focus 2.1:1, active 1.5:1 (fix: colorThemeVariants { accent: 'brand' } " +
         'on card, or use brand or success or warning or error there).',
@@ -216,7 +216,7 @@ describe('checkDesign on a Studio v2 product', () => {
     const target = withNoteOnHome(saitenatelier(), '<section etProvideSurface="card"><et-shop-note /></section>');
     const { lines } = await run(target, ['--product', 'saitenatelier']);
 
-    expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([]);
+    expect(lines.filter((line) => line.startsWith('CONTRAST') && line.includes('tone text'))).toEqual([]);
   });
 
   it('reports nothing from the contrast rule for a part check', async () => {

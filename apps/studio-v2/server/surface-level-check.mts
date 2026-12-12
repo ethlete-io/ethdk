@@ -5,7 +5,7 @@ import type * as Threshold from '../../../libs/studio/src/lib/design/system/surf
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 
 const jiti = createJiti(import.meta.url);
-const { contrastProblemsOfFile, surfaceLevelProblemsOfFile } = jiti(
+const { contrastProblemsOfFile, surfaceLevelProblemsOfFile, tonalContrastProblemsOf } = jiti(
   '../../../libs/studio/src/lib/design/system/v2-theme-levels.ts',
 ) as typeof Levels;
 const { surfaceLevelMinDeltaEOf } = jiti(
@@ -35,5 +35,14 @@ export const contrastMessagesOf = (file: string): string[] => {
     return contrastProblemsOfFile(file).map(({ message }) => message);
   } catch (error) {
     return [`${file}: the colour themes cannot be read: ${error instanceof Error ? error.message : String(error)}`];
+  }
+};
+
+/** One message per tone of the product's merged colours whose text misses AA on its own tint, for sketches drawing an inherited SDK badge or chip. */
+export const inheritedContrastMessagesOf = (productDir: string): string[] => {
+  try {
+    return tonalContrastProblemsOf(productDir).map(({ message }) => message);
+  } catch {
+    return [];
   }
 };

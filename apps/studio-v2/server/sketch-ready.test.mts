@@ -1056,11 +1056,35 @@ test('refuses a colours direction whose default accent misses AA on a surface an
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 });
 
-test('passes a colours direction whose surfaces swap in a readable accent', (context) => {
+test('passes a colours direction whose accent reads as text, on its fill and on its own tint', (context) => {
+  const { options, writeDirection } = sketchFixture(context);
+  writeDirection(
+    'a',
+    [
+      'export const surfaceThemes = [',
+      "  { name: 'night', isDefault: true, background: '20 20 20', color: '255 255 255', colorMuted: '220 220 220', colorSubtle: '190 190 190' },",
+      '];',
+      'export const colorThemes = [',
+      "  { name: 'brand', isDefault: true, primary: { color: { default: '255 255 255' }, onColor: { default: '0 0 0' } } },",
+      '];',
+      '',
+    ].join('\n'),
+  );
+
+  assert.equal(markReady(options).ok, true);
+});
+
+test('refuses a colours direction whose tones fail on their own tint, the pair an inherited badge draws', (context) => {
   const { options, writeDirection } = sketchFixture(context);
   writeDirection('a', colorsDirectionA);
 
-  assert.equal(markReady(options).ok, true);
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  assert.match(
+    result.ok ? '' : result.reason,
+    /colour theme \w[\w-]*: text on its tint \(inherited SDK badge, chip\) under 4\.5:1/u,
+  );
 });
 
 const tomflixSpacingDirection = readFileSync(

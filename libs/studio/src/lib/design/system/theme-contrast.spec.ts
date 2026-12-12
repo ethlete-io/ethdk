@@ -117,7 +117,7 @@ describe('theme contrast', () => {
     const findings = contrastFindingsOf({
       surfaceThemes: [surface('night', '20 20 20')],
       colorThemes: [accent('navy', '20 40 120', '255 255 255')],
-    });
+    }).filter(({ kind }) => kind === 'tone-text');
 
     expect(findings).toEqual([]);
   });
@@ -130,12 +130,11 @@ describe('theme contrast', () => {
     ];
     const colorThemes = [accent('navy', '20 40 120', '255 255 255'), accent('sky', '120 200 250', '0 0 0')];
 
-    expect(
-      contrastFindingsOf({ surfaceThemes, colorThemes }, { placed: [{ color: 'navy', surface: null, raise: 0 }] }),
-    ).toEqual([]);
-    expect(
-      contrastFindingsOf({ surfaceThemes, colorThemes }, { placed: [{ color: 'navy', surface: 'night', raise: 1 }] }),
-    ).toEqual([
+    const toneText = (placed: { color: string; surface: string | null; raise: number }[]) =>
+      contrastFindingsOf({ surfaceThemes, colorThemes }, { placed }).filter(({ kind }) => kind === 'tone-text');
+
+    expect(toneText([{ color: 'navy', surface: null, raise: 0 }])).toEqual([]);
+    expect(toneText([{ color: 'navy', surface: 'night', raise: 1 }])).toEqual([
       {
         kind: 'tone-text',
         placed: true,

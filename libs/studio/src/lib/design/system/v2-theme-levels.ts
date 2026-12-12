@@ -107,3 +107,9 @@ export const contrastProblemsOfFile = (file: string, placed: readonly PlacedColo
     at: finding.kind === 'surface-text' ? `${finding.kind}:${finding.role}` : `${finding.kind}:${finding.theme}`,
     message: contrastFindingMessageOf(finding),
   }));
+
+/** One `CONTRAST` per tone whose text misses AA on its own tint (inherited SDK badge, chip) in a product's merged colours. */
+export const tonalContrastProblemsOf = (productDir: string): Problem[] =>
+  themePartFilesOf(productDir).flatMap((file) =>
+    contrastProblemsOfFile(file).filter(({ at }) => at?.startsWith('tonal-text:')),
+  );

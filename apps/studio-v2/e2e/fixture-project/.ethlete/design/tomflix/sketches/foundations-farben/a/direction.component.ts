@@ -7,7 +7,7 @@ const SWATCHES = [
   { token: '--tf-surface-3', role: 'Surface 3', hex: '#24324B' },
   { token: '--tf-text', role: 'Text Primary', hex: '#F5F7FF' },
   { token: '--tf-text-muted', role: 'Text Muted', hex: '#AAB9D2' },
-  { token: '--tf-accent', role: 'Accent', hex: '#FF6579' },
+  { token: '--tf-accent', role: 'Accent', hex: '#FF94A3' },
   { token: '--tf-accent-hover', role: 'Accent Hover', hex: '#FF8796' },
   { token: '--tf-success', role: 'Success', hex: '#71DAB0' },
   { token: '--tf-warning', role: 'Warning', hex: '#FFD078' },

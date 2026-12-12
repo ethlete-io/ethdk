@@ -43,6 +43,9 @@ export const TONE_STATES = ['rest', 'hover', 'focus', 'active'] as const;
 
 export type ToneState = (typeof TONE_STATES)[number];
 
+/** The fill opacity of the SDK tonal variant (`badge.component.css`); a change there changes the pair measured here. */
+const TONAL_FILL_OPACITY = 0.16;
+
 const luminanceOf = (channels: readonly number[]) => {
   const [r = 0, g = 0, b = 0] = channels.map((channel) => {
     const c = channel / 255;
@@ -114,6 +117,12 @@ export type ContrastFinding =
     }
   | { kind: 'on-fill'; theme: string; threshold: number; states: { state: ToneState; ratio: number }[] }
   | {
+      kind: 'tonal-text';
+      theme: string;
+      threshold: number;
+      places: { surface: string; drawn: string; ratio: number; readable: string[] }[];
+    }
+  | {
       kind: 'tone-text';
       theme: string;
       placed: boolean;
@@ -130,6 +139,26 @@ const readableTintsOf = (surface: ContrastSurfaceTheme, colorThemes: ContrastCol
       return TONE_STATES.every((state) => !isBelow(contrastOf(text[state], surface.background), TEXT_RATIO));
     })
     .map((theme) => theme.name);
+
+/** The contrast of the tone text on its own 16 % tint over `surface`, as the SDK tonal variant (badge, chip) draws it. */
+const tonalRatioOf = (theme: ContrastColorTheme, surface: ContrastSurfaceTheme) => {
+  const { fill, text } = toneOf(theme.primary);
+  const fillChannels = rgbOf(fill.rest);
+  const base = rgbOf(surface.background);
+  if (!fillChannels || !base) return null;
+
+  const tint = base.map((channel, index) => {
+    const over = fillChannels[index] ?? 0;
+
+    return Math.round(over * TONAL_FILL_OPACITY + channel * (1 - TONAL_FILL_OPACITY));
+  });
+
+  return contrastOf(text.rest, tint.join(' '));
+};
+
+/** The colour themes whose tonal text reads on `surface`. */
+const readableTonalOf = (surface: ContrastSurfaceTheme, colorThemes: ContrastColorTheme[]) =>
+  colorThemes.filter((theme) => !isBelow(tonalRatioOf(theme, surface), TEXT_RATIO)).map((theme) => theme.name);
 
 const isBelow = (ratio: number | null, threshold: number): ratio is number => ratio !== null && ratio < threshold;
 
@@ -220,7 +249,24 @@ export const contrastFindingsOf = (
     return toneTextOf(theme, { surfaces: [...new Set(surfaces)], placed: true });
   });
 
-  return [...surfaceText, ...onFill, ...toneText];
+  const swapTargets = new Set(surfaceThemes.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
+
+  const tonalText = colorThemes
+    .filter((theme) => theme.isDefault || !swapTargets.has(theme.name))
+    .flatMap((theme): ContrastFinding[] => {
+      const places = surfaceThemes.flatMap((surface) => {
+        const drawn = drawnThemeOf(surface, { chosen: theme, themes: colorThemes });
+        const ratio = drawn ? tonalRatioOf(drawn, surface) : null;
+
+        return drawn && isBelow(ratio, TEXT_RATIO)
+          ? [{ surface: surface.name, drawn: drawn.name, ratio, readable: readableTonalOf(surface, colorThemes) }]
+          : [];
+      });
+
+      return places.length ? [{ kind: 'tonal-text', theme: theme.name, threshold: TEXT_RATIO, places }] : [];
+    });
+
+  return [...surfaceText, ...onFill, ...toneText, ...tonalText];
 };
 
 const ratioOf = (ratio: number) => `${ratio.toFixed(1)}:1`;
@@ -245,6 +291,23 @@ export const contrastFindingMessageOf = (finding: ContrastFinding) => {
     return (
       `colour theme ${finding.theme}: on-fill under ${ratioOf(finding.threshold)} on the fill: ${states}. ` +
       'Fill with another tint theme of the product whose on-fill reads.'
+    );
+  }
+
+  if (finding.kind === 'tonal-text') {
+    const surfaces = finding.places
+      .map(({ surface, drawn, ratio, readable }) => {
+        const swap = readable.length
+          ? `colorThemeVariants { ${finding.theme}: '${readable[0]}' } on ${surface}`
+          : `register a tint that reads on ${surface} and swap it in with colorThemeVariants there`;
+
+        return `${surface}${drawn === finding.theme ? '' : ` (as ${drawn})`} ${ratioOf(ratio)} (fix: ${swap}, or darken the text)`;
+      })
+      .join('; ');
+
+    return (
+      `colour theme ${finding.theme}: text on its tint (inherited SDK badge, chip) under ${ratioOf(finding.threshold)} ` +
+      `on: ${surfaces}.`
     );
   }
 

@@ -40,7 +40,7 @@ import {
 import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
 import { sampleSetsOf } from './sample-sets.mts';
-import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
+import { contrastMessagesOf, inheritedContrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -169,6 +169,17 @@ const openChangeHintsOf = (
   );
 
 const NAMED_CLASS_EXPORT = /^export\s+class\s+\w+/mu;
+
+const INHERITED_TONAL_PART = /<et-(?:badge|chip)\b/u;
+
+const inheritedContrastHintsOf = (productDir: string, directions: DirectionFacts[]): ReadyFinding[] => {
+  const using = directions.filter(({ source }) => INHERITED_TONAL_PART.test(source));
+  if (!using.length) return [];
+
+  return inheritedContrastMessagesOf(productDir).flatMap((message) =>
+    using.map(({ key }): ReadyFinding => ({ severity: 'hint', message: `Richtung ${key}: ${message}` })),
+  );
+};
 
 const logoPieceHintsOf = (ownPart: string | undefined, directions: DirectionFacts[]): ReadyFinding[] =>
   ownPart === 'foundations/logo'
@@ -373,6 +384,7 @@ export const markReady = (options: {
     }),
     ...blockHintsOf(options.designRoot, options.product, json),
     ...logoPieceHintsOf(ownPart, directions),
+    ...inheritedContrastHintsOf(join(themeOwner.designRoot, themeOwner.product), directions),
     ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),
     ...(base === null
       ? []

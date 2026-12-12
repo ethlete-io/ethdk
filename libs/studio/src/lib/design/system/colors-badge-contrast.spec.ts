@@ -1,0 +1,24 @@
+import { join } from 'path';
+import { describe, expect, it } from 'vitest';
+import { contrastProblemsOfFile } from './v2-theme-levels';
+
+const COLOURS = join(__dirname, '__fixtures__/colors-badge-contrast/direction.component.ts');
+
+describe('colours check on the tint inherited SDK parts draw', () => {
+  it('reports the badge text on its tint per tone and surface, with the fix', () => {
+    const messages = contrastProblemsOfFile(COLOURS).map(({ message }) => message);
+    const light = messages.find((message) => message.startsWith('colour theme error: text on its tint'));
+
+    expect(light).toContain('light 3.6:1');
+    expect(light).toContain("colorThemeVariants { error: 'brand' } on dark");
+    expect(messages.find((message) => message.startsWith('colour theme success: text on its tint'))).toContain(
+      'dark-elevated-2 3.0:1',
+    );
+  });
+
+  it('does not report swap targets as tones of their own', () => {
+    const messages = contrastProblemsOfFile(COLOURS).map(({ message }) => message);
+
+    expect(messages.some((message) => message.startsWith('colour theme brand-on-light: text on its tint'))).toBe(false);
+  });
+});

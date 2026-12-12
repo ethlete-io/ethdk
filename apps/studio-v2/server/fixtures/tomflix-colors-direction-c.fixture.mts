@@ -41,12 +41,12 @@ const TEXT: Rgb = [232, 238, 248];
 const brandTheme = {
   name: 'brand',
   isDefault: true,
-  primary: swatch([92, 204, 240], [4, 20, 30], BG),
+  primary: swatch([120, 218, 248], [4, 20, 30], BG),
   secondary: swatch([176, 144, 255], [16, 8, 36], BG),
 } satisfies ColorTheme;
-const successTheme: ColorTheme = { name: 'success', type: 'success', primary: swatch([84, 210, 150], [8, 24, 14], BG) };
+const successTheme: ColorTheme = { name: 'success', type: 'success', primary: swatch([118, 228, 172], [8, 24, 14], BG) };
 const warningTheme: ColorTheme = { name: 'warning', type: 'warning', primary: swatch([244, 184, 76], [32, 20, 4], BG) };
-const errorTheme: ColorTheme = { name: 'error', type: 'error', primary: swatch([246, 102, 120], [32, 8, 6], BG) };
+const errorTheme: ColorTheme = { name: 'error', type: 'error', primary: swatch([255, 156, 168], [32, 8, 6], BG) };
 
 export const colorThemes: ColorTheme[] = [brandTheme, successTheme, warningTheme, errorTheme];
 

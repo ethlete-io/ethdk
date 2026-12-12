@@ -230,59 +230,6 @@ const FOUNDATION_EXAMPLE_VARS = [
           }
         </ul>
       }
-      @if (
-        direction().description ||
-        direction().cost ||
-        layout().length ||
-        blank() ||
-        failedOverGood() ||
-        stepOutside() ||
-        widthHint()
-      ) {
-        <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
-          @if (direction().description; as description) {
-            <p class="m-0" data-direction-description>{{ description }}</p>
-          }
-          @if (direction().cost; as cost) {
-            <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
-          }
-          @if (failedOverGood()) {
-            <p
-              [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
-              class="m-0 w-fit"
-              role="status"
-              data-direction-failed
-            >
-              {{ failureNote() }}
-            </p>
-          } @else if (stepOutside()) {
-            <p class="m-0 w-fit" role="status" data-direction-progress data-direction-failed>{{ failureNote() }}</p>
-          } @else if (blank()) {
-            @if (drawingStep(); as step) {
-              <p class="m-0 w-fit" role="status" data-direction-progress>{{ step }}</p>
-            } @else {
-              <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-blank>
-                Leer: die Richtung rendert nichts.
-              </p>
-            }
-          }
-          @if (widthHint(); as hint) {
-            <p class="m-0 w-fit text-et-tone-fill" data-width-hint>{{ hint }}</p>
-          }
-          @for (group of layoutGroups(); track group.kind) {
-            <p
-              [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
-              [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
-              [class.text-et-tone-fill]="group.kind !== 'ellipsis' && group.kind !== 'spill'"
-              (mouseenter)="outlined.set(group.kind)"
-              (mouseleave)="outlined.set(null)"
-              class="m-0 w-fit"
-            >
-              {{ group.hint }}
-            </p>
-          }
-        </div>
-      }
     </div>
     <div
       #screen
@@ -426,6 +373,59 @@ const FOUNDATION_EXAMPLE_VARS = [
         </div>
       </div>
     </div>
+    @if (
+      direction().description ||
+      direction().cost ||
+      layout().length ||
+      blank() ||
+      failedOverGood() ||
+      stepOutside() ||
+      widthHint()
+    ) {
+      <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
+        @if (direction().description; as description) {
+          <p class="m-0" data-direction-description>{{ description }}</p>
+        }
+        @if (direction().cost; as cost) {
+          <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+        }
+        @if (failedOverGood()) {
+          <p
+            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+            class="m-0 w-fit"
+            role="status"
+            data-direction-failed
+          >
+            {{ failureNote() }}
+          </p>
+        } @else if (stepOutside()) {
+          <p class="m-0 w-fit" role="status" data-direction-progress data-direction-failed>{{ failureNote() }}</p>
+        } @else if (blank()) {
+          @if (drawingStep(); as step) {
+            <p class="m-0 w-fit" role="status" data-direction-progress>{{ step }}</p>
+          } @else {
+            <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-blank>
+              Leer: die Richtung rendert nichts.
+            </p>
+          }
+        }
+        @if (widthHint(); as hint) {
+          <p class="m-0 w-fit text-et-tone-fill" data-width-hint>{{ hint }}</p>
+        }
+        @for (group of layoutGroups(); track group.kind) {
+          <p
+            [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
+            [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
+            [class.text-et-tone-fill]="group.kind !== 'ellipsis' && group.kind !== 'spill'"
+            (mouseenter)="outlined.set(group.kind)"
+            (mouseleave)="outlined.set(null)"
+            class="m-0 w-fit"
+          >
+            {{ group.hint }}
+          </p>
+        }
+      </div>
+    }
     @if (boardDirection(); as board) {
       @if (board.kind !== 'type') {
         <et-foundation-board [direction]="board" />

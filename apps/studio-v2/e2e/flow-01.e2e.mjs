@@ -738,6 +738,14 @@ export default class FaintComponent {}
         'Kontrast unter WCAG AA: 2 Elemente – p "Hell" 1.5:1 (braucht 4.5:1), p "Blass" 1.8:1 (braucht 4.5:1)',
       `${product}: a cell names each text under WCAG AA against its background with the measured ratio, faded text included: ${contrastText}`,
     );
+    const [hintTop, frameBottom] = await cellE.evaluate((cell) => [
+      cell.querySelector('[data-direction-layout-hint="contrast"]').getBoundingClientRect().top,
+      cell.querySelector('[data-sk-frame]').getBoundingClientRect().bottom,
+    ]);
+    expect(
+      hintTop >= frameBottom - 1,
+      `${product}: a cell's warning sits below its drawing, not above it: ${hintTop} < ${frameBottom}`,
+    );
     const fadedHint = cellE.locator('[data-direction-layout-hint="faded"]');
     await fadedHint.waitFor();
     const fadedText = await fadedHint.innerText();
@@ -1292,7 +1300,7 @@ const checkThemeColour = async (page) => {
   let colour = await colourOf();
   for (const started = Date.now(); !colour && Date.now() - started < 10000; colour = await colourOf())
     await page.waitForTimeout(100);
-  expect(colour === 'rgb(255, 101, 121)', `--et-tone-fill resolves to the product accent: ${colour}`);
+  expect(colour === 'rgb(255, 148, 163)', `--et-tone-fill resolves to the product accent: ${colour}`);
   await probe.locator('xpath=following-sibling::div//i').waitFor();
   const leaks = await page.evaluate(() => {
     const cell = document.querySelector('et-direction-cell[data-direction="a"]');
@@ -2140,6 +2148,53 @@ export default class PosterKarteComponent {
   expect(
     shown.every(({ frame, card }) => frame === shown[0].frame && card === frame && frame >= 300),
     `case view cells share one width and a card without a width fills it, not its image: ${JSON.stringify(shown)}`,
+  );
+
+  const axisPart = join(design, 'tomflix', 'components/poster-achsen');
+  mkdirSync(axisPart, { recursive: true });
+  writeFileSync(
+    join(axisPart, 'direction.component.ts'),
+    `import { Component, input } from '@angular/core';
+
+@Component({ selector: 'et-merged-poster-achsen', template: '<article data-poster style="display: block"><img [src]="src()" alt="" /></article>' })
+export default class PosterAchsenComponent {
+  readonly src = input('');
+  readonly dicht = input(false);
+}
+
+export const switches = { src: ${JSON.stringify([svg(57), svg(134), svg(600)])}, dicht: [false, true] } as const;
+`,
+  );
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...readJson(mergedFile),
+      'components/poster-achsen': { variant: 'a', decidedBy: 'user', at: new Date().toISOString() },
+    }),
+  );
+  await page.locator('nav button[aria-label="components/poster-achsen · gemergt"]').click();
+  const axisCells = page.locator('[data-part-grid] et-direction-cell');
+  const axisWidths = () =>
+    axisCells.evaluateAll((cells) =>
+      cells.map((cell) => ({
+        frame: Math.round(cell.querySelector('[data-sk-frame]')?.getBoundingClientRect().width ?? 0),
+        card: Math.round(cell.querySelector('[data-poster]')?.getBoundingClientRect().width ?? 0),
+        height: cell.querySelector('[data-sk-frame]')?.style.height ?? '',
+        screen: cell.querySelectorAll('[data-screen-end]').length,
+      })),
+    );
+  const axisShown = await settles(async () => {
+    const all = await axisWidths();
+
+    return all.length >= 3 && all.every(({ card }) => card > 0);
+  }, 20000).then(axisWidths);
+  expect(
+    axisShown.length >= 3 &&
+      axisShown.every(
+        ({ frame, card, height, screen }) =>
+          frame === axisShown[0].frame && frame >= 300 && card === frame && !height && !screen,
+      ),
+    `a merged part's switch grid frames every cell at one width, with no height and no screen end: ${JSON.stringify(axisShown)}`,
   );
 };
 
