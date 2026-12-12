@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 29);
+  assert.equal(ids.length, 30);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -695,4 +695,31 @@ test('drawn-foundation-scale blocks a spacing or radius direction that draws a s
   assert.deepEqual(hintsOf(commentOnly, spacing), []);
   assert.deepEqual(hintsOf(ladder, card), []);
   assert.deepEqual(hintsOf(declared, radius), []);
+});
+
+test('a decoration that paints onto text of another section hints and names both places', () => {
+  const findings = runReadyChecks(
+    [
+      directionOf('a', {
+        layout: [{ kind: 'overpaint', label: 'span.ambi (section.hero) über h2 "Serien weiterschauen" (section.row)' }],
+      }),
+    ],
+    { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null },
+  );
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0]?.severity, 'hint');
+  assert.match(findings[0]?.message ?? '', /span\.ambi \(section\.hero\).*h2 "Serien weiterschauen" \(section\.row\)/u);
+});
+
+test('a decoration inside its own section stays silent', () => {
+  const findings = runReadyChecks([directionOf('a', { layout: [] })], {
+    mergedParts: [],
+    productHasSpacing: true,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+  });
+
+  assert.deepEqual(findings, []);
 });

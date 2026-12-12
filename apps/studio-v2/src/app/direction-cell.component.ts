@@ -138,6 +138,7 @@ const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
   ['spill', 'Text läuft über'],
   ['contrast', 'Kontrast unter WCAG AA'],
   ['faded', 'Per opacity gedämpft'],
+  ['overpaint', 'Deko malt über fremde Sektion'],
 ];
 
 const sameEntries = (a: string[], b: string[]) =>
@@ -443,7 +444,9 @@ const FOUNDATION_EXAMPLE_VARS = [
           <p
             [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
             [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
-            [class.text-et-tone-fill]="group.kind !== 'ellipsis' && group.kind !== 'spill'"
+            [class.text-et-tone-fill]="
+              group.kind !== 'ellipsis' && group.kind !== 'spill' && group.kind !== 'overpaint'
+            "
             (mouseenter)="outlined.set(group.kind)"
             (mouseleave)="outlined.set(null)"
             class="m-0 w-fit"

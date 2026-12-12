@@ -15,9 +15,10 @@ import {
 import { CutEdge, cutEdgesOf } from './cut-edge.mjs';
 import { isCroppedByFrame } from './image-crop.mjs';
 import { frameScaleOf } from './own-part';
+import { overpaintsOf, PaintedBox } from './overpaint.mjs';
 import { contrastLabelOf, lowContrastOf, Rgba } from './text-contrast.mjs';
 
-export type LayoutKind = 'cut' | 'ellipsis' | 'spill' | 'contrast' | 'faded';
+export type LayoutKind = 'cut' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint';
 
 export type LayoutFact = {
   kind: LayoutKind;
@@ -358,6 +359,91 @@ const textFactsOf = (root: HTMLElement) => {
   return found;
 };
 
+const SECTION = 'section, header, footer, aside, nav, [role="region"]';
+
+const sectionOf = (element: Element, root: HTMLElement): PaintedBox['section'] => {
+  for (let up: Element | null = element; up && up !== root; up = up.parentElement)
+    if (up.matches(SECTION)) return { key: nodePathOf(up, root), label: segmentOf(up) };
+
+  return null;
+};
+
+const nodePathOf = (element: Element, root: Element) => {
+  const path: number[] = [];
+
+  for (let up: Element | null = element; up && up !== root; up = up.parentElement)
+    path.push(up.parentElement ? [...up.parentElement.children].indexOf(up) : 0);
+
+  return path.join('/');
+};
+
+const visibleBoxOf = (element: Element, root: HTMLElement) => {
+  let { left, top, right, bottom } = element.getBoundingClientRect();
+
+  for (let up = element.parentElement; up && up !== root.parentElement; up = up.parentElement) {
+    if (!clipsOverflow(up)) continue;
+
+    const clip = up.getBoundingClientRect();
+    left = Math.max(left, clip.left);
+    top = Math.max(top, clip.top);
+    right = Math.min(right, clip.right);
+    bottom = Math.min(bottom, clip.bottom);
+  }
+
+  return new DOMRect(left, top, Math.max(right - left, 0), Math.max(bottom - top, 0));
+};
+
+const isDecoration = (
+  element: Element,
+  { style, background }: { style: CSSStyleDeclaration; background: Rgba | null },
+) => {
+  if (element.textContent?.trim() || (style.position !== 'absolute' && style.position !== 'fixed')) return false;
+  if (!element.matches('[aria-hidden="true"]') && style.pointerEvents !== 'none') return false;
+
+  return style.backgroundImage !== 'none' || (!!background && background[3] > 0);
+};
+
+/**
+ * The decoration layers (positioned, textless, `aria-hidden` or without pointer events, painting a background) that
+ * reach onto text of another section, as `{ decoration, label }`. A section is the nearest `section`, `header`,
+ * `footer`, `aside`, `nav` or region ancestor.
+ */
+const overpaintFactsOf = (root: HTMLElement) => {
+  const readColor = colorReader();
+  const decorations: (PaintedBox & { element: Element })[] = [];
+  const texts: PaintedBox[] = [];
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node as Element;
+    if (element.localName === 'style' || element.localName === 'script') continue;
+
+    const style = getComputedStyle(element);
+    const visible = element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+
+    if (visible && isDecoration(element, { style, background: readColor(style.backgroundColor) })) {
+      const box = visibleBoxOf(element, root);
+      if (box.width && box.height)
+        decorations.push({
+          element,
+          label: segmentOf(element),
+          section: sectionOf(element, root),
+          box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        });
+    } else if (hasOwnText(element) && visible && !isMarkedHidden(element)) {
+      const box = element.getBoundingClientRect();
+      if (box.width && box.height)
+        texts.push({
+          label: labelOf(element),
+          section: sectionOf(element, root),
+          box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        });
+    }
+  }
+
+  return overpaintsOf(decorations, texts);
+};
+
 /**
  * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
  * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
@@ -418,6 +504,9 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
   for (const { kind, element, label } of textFactsOf(root))
     found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
+
+  for (const { decoration, label } of overpaintFactsOf(root))
+    found.push({ kind: 'overpaint', label, ...inFrame(decoration.element.getBoundingClientRect()), cutEdges: [] });
 
   return found;
 };

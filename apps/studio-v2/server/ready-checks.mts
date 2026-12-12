@@ -248,6 +248,23 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     },
   },
   {
+    id: 'overpaint',
+    run: ({ key, layout }) => {
+      const overpaints = labelsOf(layout, 'overpaint');
+
+      return overpaints.length
+        ? [
+            {
+              message:
+                `Richtung ${key}: Deko malt über Text einer anderen Sektion: ${overpaints.join('; ')} - halte sie in ` +
+                'ihrer Sektion (Maske, Rand oder overflow) oder lege den Text darüber, wenn es so gewollt ist.',
+              severity: 'hint' as const,
+            },
+          ]
+        : [];
+    },
+  },
+  {
     id: 'switch-failure',
     run: ({ key, source, switchFailures, switchKeys }, { piece }) => {
       const unset = piece
