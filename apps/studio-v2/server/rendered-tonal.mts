@@ -1,6 +1,7 @@
 import type { RenderedTonal } from '../../../libs/studio/src/lib/design/system/theme-contrast.ts';
 
 const TONAL_PART = /<et-(?:badge|chip)\b[^>]*>/gu;
+const FILLED_PART = /(?:\s|^)\[?variant\]?\s*=\s*(?:"(?:'filled'|filled)"|'(?:"filled"|filled)')/u;
 const COLOR_OF_PART = /(?:\s|^)(\[?)color\]?\s*=\s*(?:"([^"]*)"|'([^']*)')/u;
 const PROVIDED = (name: string) => new RegExp(`(\\[?)${name}\\]?\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'gu');
 
@@ -27,8 +28,8 @@ const surfacesOf = (source: string): RenderedTonal['surfaces'] => {
 
 /** The colour themes and surfaces the badges and chips of a drawing show, or `null` when it draws none. */
 export const renderedTonalOf = (source: string): RenderedTonal | null => {
-  const parts = source.match(TONAL_PART);
-  if (!parts) return null;
+  const parts = source.match(TONAL_PART)?.filter((part) => !FILLED_PART.test(part));
+  if (!parts?.length) return null;
 
   const provided = valuesOf(source, 'etProvideColor');
   const colors = new Set<string | null>();

@@ -50,3 +50,19 @@ test('a badge on a surface where it reads gets no hint', () => {
     rmSync(product, { recursive: true, force: true });
   }
 });
+
+test('a filled badge gets no tint hint where the tonal one does', () => {
+  const product = mkdtempSync(join(tmpdir(), 'ready-contrast-'));
+
+  try {
+    mkdirSync(join(product, 'foundations'), { recursive: true });
+    cpSync(COLOURS, join(product, 'foundations/colors'), { recursive: true });
+    writeFileSync(join(product, 'merged.json'), JSON.stringify({ 'foundations/colors': {} }));
+
+    const filled = BADGE.replace('<et-badge', '<et-badge variant="filled"');
+    assert.deepEqual(inheritedContrastHintsOf(product, [{ key: 'a', source: filled }]), []);
+    assert.equal(inheritedContrastHintsOf(product, [{ key: 'a', source: BADGE }]).length, 1);
+  } finally {
+    rmSync(product, { recursive: true, force: true });
+  }
+});
