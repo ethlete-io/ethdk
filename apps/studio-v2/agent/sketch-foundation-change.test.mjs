@@ -63,3 +63,60 @@ test('a part direction with another --et-spacing opens a change sketch of founda
   const again = run(project, 'wait', '--once', '--product', product);
   assert.doesNotMatch(again.stdout, /declares other values than the merged/u);
 });
+
+const readyOf = (project, sketch) => {
+  for (const direction of ['a', 'b', 'c']) {
+    const described = run(
+      project,
+      ...['describe', '--product', product, '--sketch', sketch, '--direction', direction],
+      ...['--description', 'Idee', '--cost', 'wenig'],
+    );
+    assert.equal(described.status, 0, described.stderr);
+  }
+  return run(project, 'ready', '--product', product, '--sketch', sketch);
+};
+
+for (const [label, spacing] of [
+  ['names', '0.5rem'],
+  ['does not name', null],
+]) {
+  test(`ready ${label} the foundation change sketch that wait opens`, (t) => {
+    const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-foundation-change-ready-')));
+    t.after(() => rmSync(project, { recursive: true, force: true }));
+    cpSync(fixture, project, { recursive: true });
+    const designRoot = designRootOf(project);
+    writeFileMaking(
+      join(designRoot, product, 'foundations', 'spacing', DIRECTION_ENTRY),
+      mergedSpacingSource('0.6rem'),
+    );
+    const mergedJson = join(designRoot, product, 'merged.json');
+    writeFileSync(
+      mergedJson,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(mergedJson, 'utf8')),
+        'foundations/spacing': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:30:00.000Z' },
+      }),
+    );
+    const created = run(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
+    assert.equal(created.status, 0, created.stderr);
+    const entry = join(sketchDirOf(designRoot, product, 'components-poster-card'), 'a', DIRECTION_ENTRY);
+    if (spacing)
+      writeFileSync(
+        entry,
+        readFileSync(entry, 'utf8').replace(
+          ':host { display: block;',
+          `:host { display: block; --et-spacing: ${spacing};`,
+        ),
+      );
+
+    const ready = readyOf(project, 'components-poster-card');
+
+    if (spacing) {
+      assert.equal(ready.status, 1);
+      assert.match(ready.stderr, /wait öffnet sie auch/u);
+    } else {
+      assert.equal(ready.status, 0, ready.stderr);
+      assert.doesNotMatch(ready.stdout + ready.stderr, /öffnet wait/u);
+    }
+  });
+}
