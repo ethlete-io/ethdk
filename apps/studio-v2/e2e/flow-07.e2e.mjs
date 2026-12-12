@@ -16,17 +16,18 @@ const usersCase = 'scoped rebuild shows its changed users before and after';
 const packageUserCase = 'package-import user shows the rebuild inside its host';
 const partsCase = 'element copy change shows each part before and after and merges all';
 const bannerCase = 'missing package.json banner grows with a long product path';
+const glowCase = 'a drawing paints nothing outside its cell frame';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase].includes(values.case)
+  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase].includes(values.case)
 )
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 // Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
 if (!values.case) {
-  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase])
+  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase])
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
   process.exit(0);
 }
@@ -618,6 +619,78 @@ const playChangedParts = async (page, base) => {
     );
 };
 
+const glow = 'components/glow';
+
+const seedGlow = () => {
+  const local = join(designRootOf(project), product);
+  const merged = readJson(join(local, 'merged.json'));
+  write(local, 'merged.json', { ...merged, [glow]: { variant: 'a' } });
+  write(join(local, glow), 'cases.json', [
+    { id: 'glow-rest', row: 'Glow', column: 'Rest', inputs: {}, interaction: 'rest', theme },
+  ]);
+  write(
+    join(local, glow),
+    'direction.component.ts',
+    `import { Component } from '@angular/core';
+@Component({
+  selector: 'et-glow-fixture',
+  template: '<p data-glow>Glow</p>',
+  styles: ':host { display: block; padding: 4rem; } p { margin: 0; width: 8rem; height: 4rem; background: rgb(255 0 0); box-shadow: 0 0 6rem 12rem rgb(255 0 0); }',
+})
+export default class GlowFixture {}
+`,
+  );
+};
+
+const playGlow = async (page, base) => {
+  await page.goto(`${base}?surface=${surface}`);
+  await page.locator(`nav button[aria-label^="${glow} · "]`).click();
+  const cell = page.locator('[data-part-case="glow-rest"]');
+  const frame = cell.locator('[data-sk-frame]');
+  await expect(cell.locator('[data-direction-root] [data-glow]')).toBeVisible();
+  await frame.scrollIntoViewIfNeeded();
+  const box = await frame.boundingBox();
+  const { width, height } = page.viewportSize();
+  const around = 60;
+  const left = Math.max(0, box.x - around);
+  const top = Math.max(0, box.y - around);
+  const right = Math.min(width, box.x + box.width + around);
+  const bottom = Math.min(height, box.y + box.height + around);
+  const strips = {
+    above: { x: left, y: top, width: right - left, height: box.y - top },
+    below: { x: left, y: box.y + box.height, width: right - left, height: bottom - box.y - box.height },
+    before: { x: left, y: box.y, width: box.x - left, height: box.height },
+    after: { x: box.x + box.width, y: box.y, width: right - box.x - box.width, height: box.height },
+    inside: { x: box.x + 4, y: box.y + 4, width: box.width - 8, height: box.height - 8 },
+  };
+  const redPixels = (png) =>
+    page.evaluate(async (base64) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+      context.drawImage(bitmap, 0, 0);
+      const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4)
+        if (data[at] > data[at + 1] + 60 && data[at] > data[at + 2] + 60) count++;
+
+      return count;
+    }, png.toString('base64'));
+  const painted = {};
+  for (const [name, clip] of Object.entries(strips))
+    if (clip.width > 0 && clip.height > 0) painted[name] = await redPixels(await page.screenshot({ clip }));
+  assert.ok(Object.keys(painted).length > 2, 'at least two strips lie around the frame in the viewport');
+  assert.ok(painted['inside'] > 0, 'the glow paints inside the frame');
+  for (const [name, count] of Object.entries(painted))
+    if (name !== 'inside') assert.equal(count, 0, `the glow paints nothing ${name} the frame`);
+  const controls = cell.getByRole('button', { name: 'Notiz zur Zelle' });
+  const target = await controls.boundingBox();
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? null,
+    { x: target.x + target.width / 2, y: target.y + target.height / 2 },
+  );
+  assert.equal(hit, 'Notiz zur Zelle', 'the cell controls stay clickable');
+};
+
 const playProductBanner = async (page, base) => {
   const banner = page.locator('[data-product-sdk-problem]');
   for (const width of [1400, 800]) {
@@ -707,6 +780,7 @@ try {
     await seedChangedParts();
     rmSync(join(project, 'package.json'));
   }
+  if (runs(glowCase)) seedGlow();
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
@@ -772,6 +846,10 @@ document.head.append(style);
   if (runs(bannerCase)) {
     await playProductBanner(page, base);
     console.log(`PASS ${bannerCase}`);
+  }
+  if (runs(glowCase)) {
+    await playGlow(page, base);
+    console.log(`PASS ${glowCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {

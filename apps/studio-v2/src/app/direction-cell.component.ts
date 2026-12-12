@@ -302,7 +302,7 @@ const FOUNDATION_EXAMPLE_VARS = [
                 <div
                   #themeScope
                   [attr.data-et-force]="fixedInteraction()"
-                  class="min-h-[inherit] bg-[var(--et-surface-background-solid,var(--et-surface-background))] text-[color:var(--et-surface-color-solid,var(--et-surface-text))]"
+                  class="min-h-[inherit] overflow-clip contain-paint isolate bg-[var(--et-surface-background-solid,var(--et-surface-background))] text-[color:var(--et-surface-color-solid,var(--et-surface-text))]"
                   data-direction-root
                 ></div>
               } @else if (!failed() && component.isLoading()) {
