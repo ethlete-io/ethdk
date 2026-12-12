@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { cellPicturesOf, forgetStudioUrl, recordStudioUrl, studioUrlOf } from './cell-picture.mts';
+import { pixelsOfPng } from './picture-compare.mts';
 import { runningStudioOf } from './running-studio.mts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'cell-pictures-test-'));
@@ -108,6 +109,40 @@ test('the next cell picture removes eight-day-old folders and keeps fresh folder
   assert.equal(dirname(reused.pictures[0]?.file ?? ''), pictureFolder);
   assert.equal(existsSync(firstPicture), true, 'the reused folder should keep its existing picture');
   assert.ok(statSync(pictureFolder).mtimeMs > eightDaysAgo.getTime(), 'the reused folder should be refreshed');
+});
+
+const SIDEBAR_RED = [255, 0, 0] as const;
+const DRAWING_BLUE = [51, 102, 204] as const;
+
+const WIDTH_CELL = (width: string, frameWidth: number, check = false) => `
+  <et-direction-cell data-direction="a" data-width="${width}"${check ? ' data-width-check class="pointer-events-none fixed top-0 left-0 opacity-0"' : ''}
+    style="display:block;padding:12px;${check ? 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' : ''}">
+    <div data-sk-frame style="width:${frameWidth}px;height:200px;background:#fff">
+      <div data-direction-root><div style="height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Kopfleiste</div></div>
+    </div>
+  </et-direction-cell>`;
+
+const ELEMENT_ROUND = `<!doctype html><body style="margin:0;display:flex">
+<nav style="width:340px;height:1000px;flex:none;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>
+<section data-round style="display:flex;gap:24px">
+  ${WIDTH_CELL('phone', 390)}${WIDTH_CELL('desktop', 1440)}${WIDTH_CELL('w320', 320, true)}
+</section>`;
+
+const holdsColour = ({ data }: { data: Uint8Array }, [red, green, blue]: readonly number[]) => {
+  for (let at = 0; at < data.length; at += 4)
+    if (data[at] === red && data[at + 1] === green && data[at + 2] === blue) return true;
+  return false;
+};
+
+test('the describe picture of an element is a cell the round shows, never its hidden 320 px check cell', async (t) => {
+  const designRoot = await servedCells(t, ELEMENT_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(designRoot, 'tomflix', 'elements-kopfleiste', ['a']);
+
+  assert.equal(missing, null);
+  const pixels = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  assert.equal(holdsColour(pixels, SIDEBAR_RED), false, 'the picture should not show the sidebar');
+  assert.equal(holdsColour(pixels, DRAWING_BLUE), true, 'the picture should show the drawing');
 });
 
 const LOADING_CELL = (direction: string, rendersAfter: number | null) => `

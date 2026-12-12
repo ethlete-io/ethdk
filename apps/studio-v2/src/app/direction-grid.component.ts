@@ -127,6 +127,7 @@ import { DirectionSummary, NoteSummary } from './sketch.types';
             [noteLabel]="column.width === null ? 'Notiz zur Richtung' : 'Notiz zur Zelle'"
             [attr.data-width]="column.key"
             [class]="column.check ? 'pointer-events-none fixed top-0 left-0 opacity-0' : ''"
+            [attr.data-width-check]="column.check ? '' : null"
             [notable]="!column.check"
             (note)="note.emit({ key: row.key, width: column.key, note: $event })"
             (choose)="chooseWidth.emit({ key: row.key, width: column.key })"

@@ -68,7 +68,8 @@ type CellPictures = {
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
  * of the change cases. Never search the whole page: user pairs carry `data-direction` keys too. A foundation has no
- * container width, so its cell is never a user preview of the round.
+ * container width, so its cell is never a user preview of the round. The hidden 320 px check cell sits behind
+ * Studio's sidebar, so it is never pictured.
  */
 const directionCellOf = async (
   page: Page,
@@ -77,7 +78,7 @@ const directionCellOf = async (
   wait: number,
   foundation: boolean,
 ) => {
-  const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}`;
+  const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}:not([data-width-check])`;
   const round = page.locator(
     `section[data-round] et-direction-cell${key}:not([data-change-before])${foundation ? ':not([data-width])' : ''}`,
   );
