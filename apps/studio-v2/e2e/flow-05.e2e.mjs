@@ -141,6 +141,27 @@ const playGrid = async (page, base, designRoot) => {
       assert.equal(drawn, width >= 800 ? 1300 : 1200, `${key} at ${name}: the @container rule sees the cell width`);
     }
 
+  for (const key of ['a', 'b', 'c']) {
+    const screens = Object.fromEntries(
+      await Promise.all(
+        Object.keys(widths).map(async (name) => [
+          name,
+          await grid
+            .locator(`[data-grid-row="${key}"] et-direction-cell[data-width="${name}"] [data-cell-screen]`)
+            .evaluate((element) => ({
+              height: element.getBoundingClientRect().height,
+              scrolls: element.scrollHeight > element.clientHeight,
+            })),
+        ]),
+      ),
+    );
+    // Tom 12.12.: the phone cell is never taller than the desktop cell of its direction, it scrolls inside.
+    assert.ok(
+      Math.abs(screens.phone.height - screens.desktop.height) <= 2 && screens.phone.scrolls,
+      `${key}: the phone cell is as tall as the desktop cell and scrolls inside: ${JSON.stringify(screens)}`,
+    );
+  }
+
   const desktopA = grid.locator('[data-grid-row="a"] et-direction-cell[data-width="desktop"]');
   const descriptionA = grid.locator('[data-grid-row="a"] [data-direction-description]');
   const sketchFile = join(sketchDirOf(designRoot, 'tomflix', 'pages-start'), 'sketch.json');

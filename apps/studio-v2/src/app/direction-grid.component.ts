@@ -120,6 +120,7 @@ import { DirectionSummary, NoteSummary } from './sketch.types';
             [everyInstance]="!!direction.piece"
             [frameWidth]="column.width"
             [frameHeight]="column.height ?? null"
+            [maxHeight]="maxHeightOf(row.key, column)"
             [picked]="picked() === row.key || widthPicks()[column.key] === row.key"
             [pickable]="widthPickable() && !column.check"
             [pickLabel]="column.width === null ? 'Auswählen' : 'Für ' + column.width + ' wählen'"
@@ -129,6 +130,7 @@ import { DirectionSummary, NoteSummary } from './sketch.types';
             [class]="column.check ? 'pointer-events-none fixed top-0 left-0 opacity-0' : ''"
             [attr.data-width-check]="column.check ? '' : null"
             [notable]="!column.check"
+            (shownHeight)="recordHeight({ row: row.key, column: column.key, height: $event })"
             (note)="note.emit({ key: row.key, width: column.key, note: $event })"
             (choose)="chooseWidth.emit({ key: row.key, width: column.key })"
             headless
@@ -176,7 +178,18 @@ export class DirectionGridComponent {
 
   private slots = signal<Record<string, Record<string, number>>>({});
 
+  private heights = signal<Record<string, Record<string, number>>>({});
+
   private hidden = signal<ReadonlySet<string>>(new Set());
+
+  private widestColumn = computed(() => {
+    const own = this.columns().filter(
+      ({ key, width, host, check }) =>
+        width !== null && !host && !check && key !== ALONE_COLUMN.key && key !== FREE_COLUMN.key,
+    );
+
+    return own.sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0] ?? null;
+  });
 
   protected headerColumns = computed(() => {
     const hiddenColumns = new Set([...this.hidden()].map((key) => key.slice(key.indexOf(':') + 1)));
@@ -200,6 +213,20 @@ export class DirectionGridComponent {
     if (widths.some((width) => width === undefined || width === null)) return [];
 
     return [...new Set(widths as number[])].sort((a, b) => a - b);
+  }
+
+  protected maxHeightOf(row: string, column: GridColumn) {
+    const widest = this.widestColumn();
+
+    return widest && widest.key !== column.key && column.width !== null
+      ? (this.heights()[row]?.[widest.key] ?? null)
+      : null;
+  }
+
+  protected recordHeight({ row, column, height }: { row: string; column: string; height: number }) {
+    if (this.heights()[row]?.[column] === height) return;
+
+    this.heights.update((heights) => ({ ...heights, [row]: { ...heights[row], [column]: height } }));
   }
 
   protected isHidden(row: string, column: string) {

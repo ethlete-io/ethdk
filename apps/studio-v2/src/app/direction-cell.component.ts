@@ -264,11 +264,11 @@ const FOUNDATION_EXAMPLE_VARS = [
       [style.visibility]="cropPending() ? 'hidden' : null"
       [style.width.px]="scaledView()?.outerWidth"
       [style.height.px]="cropPending() ? 0 : scaledView()?.outerHeight"
-      [style.max-height.px]="screenHeight()"
-      [style.overflow-y]="screenHeight() ? 'auto' : null"
-      [style.scrollbar-width]="screenHeight() ? 'none' : null"
-      [attr.data-cell-screen]="screenHeight() ? '' : null"
+      [style.max-height.px]="screenHeight() ?? maxHeight()"
+      [style.overflow-y]="screenHeight() || maxHeight() ? 'auto' : null"
+      [style.scrollbar-width]="screenHeight() || maxHeight() ? 'none' : null"
       class="self-start"
+      data-cell-screen
     >
       <div
         [style.padding.px]="cropBox() && !cropTarget() ? CROP_MARGIN : null"
@@ -530,6 +530,8 @@ export class DirectionCellComponent {
   public fitToStage = input(false, { transform: booleanAttribute });
   /** The screen height of the width: the frame is at least this tall and a dashed line marks the screen end. */
   public frameHeight = input<number | null>(null);
+  /** Caps the cell's shown height in px; a taller drawing scrolls inside it. */
+  public maxHeight = input<number | null>(null);
   public headless = input(false, { transform: booleanAttribute });
   /** Marks the direction inside its host and shows only its slot with a margin, not the whole host. */
   public crop = input(false, { transform: booleanAttribute });
@@ -546,6 +548,8 @@ export class DirectionCellComponent {
   /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
   public naturalWidth = output<number>();
   public contentWidth = output<number>();
+  /** The height in px the cell shows its drawing at, scaled, on every change. */
+  public shownHeight = output<number>();
   /** A cropped cell rendered its host but found no own part in it, e.g. behind an `@if` that is off. */
   public partHidden = output<void>();
   public note = output<DirectionNote>();
@@ -913,6 +917,11 @@ export class DirectionCellComponent {
       this.scrolledTo = key;
       const top = Math.min(...boxes.map((box) => box.y)) * (this.scaledView()?.scale ?? 1);
       untracked(() => screen.scrollTo({ top: Math.max(0, top - SCREEN_PART_MARGIN) }));
+    });
+
+    effect(() => {
+      const height = this.scaledView()?.outerHeight ?? this.measuredFrameSize()?.blockSize;
+      if (height !== undefined) untracked(() => this.shownHeight.emit(Math.round(height)));
     });
 
     effect(() => {
