@@ -99,7 +99,11 @@ export async function describeDirection({ designRoot, product, sketch, direction
   if (existsSync(entry)) {
     const typeError = typeErrorsOf([entry]).get(entry);
     const typeCheck = READY_CHECKS.find(({ id }) => id === 'type-error');
-    for (const line of typeCheck?.run(/** @type {never} */ ({ key: direction, typeError })) ?? [])
+    const runTypeCheck = typeCheck && 'run' in typeCheck ? typeCheck.run : undefined;
+    for (const line of runTypeCheck?.(
+      /** @type {never} */ ({ key: direction, typeError }),
+      /** @type {never} */ ({}),
+    ) ?? [])
       console.log(`${typeof line === 'string' ? line : line.message} ready verweigert das.`);
   }
   const { lines } = await cellPictureLinesOf(designRoot, product, sketch, [direction], { wait: DESCRIBE_PICTURE_WAIT });
