@@ -611,7 +611,7 @@ const playChangedParts = async (page, base) => {
   await expect(card.locator('[data-pair-after] [data-wide]')).toHaveCount(2);
   if (process.env['STUDIO_V2_FLOW07_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SHOT'] });
   await page.getByRole('button', { name: 'Mergen' }).click();
-  await expect.poll(() => existsSync(sketchDir)).toBe(false);
+  await expect.poll(() => existsSync(join(local, 'sketches', 'uses-label'))).toBe(false);
   for (const part of ['components/card', 'components/hero'])
     assert.match(
       readFileSync(join(local, part, 'direction.component.ts'), 'utf8'),

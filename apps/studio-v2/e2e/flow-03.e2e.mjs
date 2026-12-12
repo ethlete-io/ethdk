@@ -333,7 +333,8 @@ const playCase = async (page, { product, card, note, piece }, index) => {
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-case')));
   expect(
     changedCases.join() === 'loading=false' &&
-      (await cases.locator('[data-change-equal]').innerText()) === 'Gleich: loading=true',
+      (await cases.locator('[data-change-equal] summary').innerText()) === 'Gleich: 1 Fall' &&
+      (await cases.locator('[data-change-equal-names]').textContent()).trim() === 'loading=true',
     `${product}: step 5 lists only loading=false as changed and confirms loading=true as equal ${changedCases}`,
   );
   const pair = cases.locator('[data-change-case="loading=false"] et-direction-cell');
