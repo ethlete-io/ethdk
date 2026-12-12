@@ -10,6 +10,7 @@ import {
   SHEET_SIZE,
   sheetHtmlOf,
   sheetLayoutsOf,
+  sheetPicturesOf,
   type SheetItem,
 } from './contact-sheet.mts';
 
@@ -222,4 +223,51 @@ test('a caption that is wider than its picture wraps inside the picture instead 
   );
 
   assert.equal(overflowing, 0);
+});
+
+test('a case picture equal to the start picture is left off the sheet and named in the start caption', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'contact-sheet-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 200, height: 100 } });
+  const draw = async (name: string, colour: string) => {
+    await page.setContent(`<body style="margin:0;background:${colour}"></body>`);
+    await page.screenshot({ path: join(folder, `${name}.png`) });
+
+    return join(folder, `${name}.png`);
+  };
+  const [start, hover, active, focus, other] = [
+    await draw('start', '#999'),
+    await draw('hover', '#999'),
+    await draw('active', '#999'),
+    await draw('focus', '#c33'),
+    await draw('b-start', '#999'),
+  ];
+  const picture = (group: string, file: string, switchCase?: string) => ({
+    label: `${group}${switchCase ? ` ${switchCase}` : ''}`,
+    group,
+    scope: '',
+    switchCase,
+    caption: switchCase ?? 'start',
+    file,
+  });
+
+  const { pictures } = sheetPicturesOf([
+    picture('a', start),
+    picture('a', hover, 'interaction=hover'),
+    picture('a', focus, 'interaction=focus-visible'),
+    picture('a', active, 'interaction=active'),
+    picture('b', other),
+    picture('b', hover, 'interaction=hover'),
+  ]);
+
+  assert.deepEqual(
+    pictures.map(({ label, caption }) => [label, caption]),
+    [
+      ['a', 'start (= interaction=hover, active)'],
+      ['a interaction=focus-visible', 'interaction=focus-visible'],
+      ['b', 'start (= interaction=hover)'],
+    ],
+  );
 });

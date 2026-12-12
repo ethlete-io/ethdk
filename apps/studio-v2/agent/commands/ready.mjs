@@ -22,7 +22,7 @@ import { READY_CHECKS } from '../../server/ready-checks.mts';
 import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
 import { caseFrameWidthOf } from '../../src/app/case-frame.mts';
 import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
-import { contactSheetsOf, shownFileOf } from '../../server/contact-sheet.mts';
+import { contactSheetsOf, shownFileOf, sheetPicturesOf } from '../../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { unsetPieceVarMessagesOf } from '../../server/unset-piece-vars.mts';
 import { timeStep } from '../../server/step-times.mts';
@@ -150,12 +150,16 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   );
 
   const lines = [];
-  for (const { direction, width, file, overflow, switchCase } of pictures) {
+  for (const { direction, width, file, overflow, switchCase, unforced } of pictures) {
     const cell = `${width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction}${switchCase ? ` with ${switchCase}` : ''}`;
     lines.push({
       text: `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
       picture: true,
     });
+    if (unforced)
+      lines.push({
+        text: `State ${unforced} is not applied in cell ${cell}: no element carries data-et-force for it and the picture equals the start. Give the click target of the part its state through the interaction switch, then run ready again.`,
+      });
     if (width && overflow.length)
       lines.push({ text: `Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.` });
   }
@@ -178,12 +182,17 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
 function startContactSheets(product, sketch, pictures) {
   const first = pictures[0];
   if (!first) return null;
-  const labelled = pictures.map(({ direction, width, file, switchCase }) => ({
-    label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}`,
-    group: direction,
-    caption: [width ? `${width.name} ${width.width}` : '', switchCase ?? ''].filter(Boolean).join(' ') || 'start',
-    file,
-  }));
+  const { pictures: labelled } = sheetPicturesOf(
+    pictures.map(({ direction, width, file, switchCase, unforced }) => ({
+      label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}`,
+      group: direction,
+      scope: width?.name ?? '',
+      switchCase,
+      keep: !!unforced,
+      caption: [width ? `${width.name} ${width.width}` : '', switchCase ?? ''].filter(Boolean).join(' ') || 'start',
+      file,
+    })),
+  );
   const prefix = join(dirname(first.file), `${product}-${sketch}`);
   const shownFile = shownFileOf(prefix);
   const shownBefore = existsSync(shownFile) ? readFileSync(shownFile) : null;

@@ -61,6 +61,7 @@ export type CellPicture = {
   file: string;
   overflow: string[];
   switchCase?: string;
+  unforced?: string;
 };
 export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
 export type CellProblem = { direction: string; problem: string };
@@ -193,6 +194,19 @@ const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').repla
 const settled = (page: Page) =>
   page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
 
+const STATE_SWITCH = 'interaction';
+
+const forceAppliedOf = (cell: Locator, state: string) =>
+  cell.evaluate((element, value) => {
+    type Root = { getAttribute: (name: string) => string | null; querySelector: (selector: string) => unknown };
+    const root = (element as unknown as { querySelector: (selector: string) => Root | null }).querySelector(
+      '[data-direction-root]',
+    );
+    const marker = `[data-et-force~="${value}"]`;
+
+    return !!root && (root.getAttribute('data-et-force')?.split(' ').includes(value) || !!root.querySelector(marker));
+  }, state);
+
 const casePictureName = (value: SwitchCase, record: SwitchCase | null) =>
   `${value.key}=${value.label}${record ? ` + ${record.key}=${record.label}` : ''}`;
 
@@ -215,7 +229,8 @@ const switchCasePicturesOf = async ({
   stem: string;
 }) => {
   const cases = await switchCasesOf(cell).catch(() => []);
-  const found: { file: string; switchCase: string }[] = [];
+  const found: { file: string; switchCase: string; unforced?: string }[] = [];
+  const start = await shown.screenshot({ timeout: 15000 });
   const press = async ({ key, index }: SwitchCase) => {
     await switchButtonOf(cell, key, index).click();
     await settled(page);
@@ -225,11 +240,19 @@ const switchCasePicturesOf = async ({
     await switchButtonOf(cell, key, home).click();
     await settled(page);
   };
-  const picture = async (name: string) => {
+  const picture = async (name: string, value: SwitchCase | null) => {
     await page.evaluate('document.fonts.ready');
     const file = join(folder, `${stem}-${found.length + 1}-${fileNameOf(name).slice(0, 60)}.png`);
-    await shown.screenshot({ path: file, timeout: 15000 });
-    found.push({ file, switchCase: name });
+    const taken = await shown.screenshot({ path: file, timeout: 15000 });
+    const unapplied =
+      value?.key === STATE_SWITCH && value.label !== 'rest' && taken.equals(start)
+        ? !(await forceAppliedOf(cell, value.label))
+        : false;
+    found.push({
+      file,
+      switchCase: name,
+      ...(unapplied && value ? { unforced: `${value.key}=${value.label}` } : {}),
+    });
   };
   const structures = new Set([await drawnStructureOf(cell)]);
   const kinds: SwitchCase[] = [];
@@ -242,7 +265,7 @@ const switchCasePicturesOf = async ({
     structures.add(structure);
     if (unseen) {
       kinds.push(record);
-      await picture(casePictureName(record, null));
+      await picture(casePictureName(record, null), record);
     }
     await restore(record);
   }
@@ -255,7 +278,7 @@ const switchCasePicturesOf = async ({
       await press(value);
       const changed = !base.equals(await shown.screenshot({ timeout: 15000 }));
       if (changed) {
-        await picture(casePictureName(value, record));
+        await picture(casePictureName(value, record), value);
         pictured = true;
       }
       await restore(value);
@@ -264,7 +287,7 @@ const switchCasePicturesOf = async ({
     }
     if (!pictured) {
       await press(value);
-      await picture(casePictureName(value, null));
+      await picture(casePictureName(value, null), value);
       await restore(value);
     }
   }

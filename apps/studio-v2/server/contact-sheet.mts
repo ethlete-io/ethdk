@@ -88,6 +88,54 @@ export const sheetLayoutsOf = (sizes: Size[]): SheetLayout[] => {
   return sheets;
 };
 
+export type CaseSheetPicture = SheetPicture & { scope: string; switchCase?: string; keep?: boolean };
+
+const twinNamesOf = (names: string[]) => {
+  const byKey = new Map<string, string[]>();
+  for (const name of names) {
+    const at = name.includes(' + ') ? -1 : name.indexOf('=');
+    const key = at < 0 ? name : name.slice(0, at);
+    byKey.set(key, [...(byKey.get(key) ?? []), at < 0 ? '' : name.slice(at + 1)]);
+  }
+
+  return [...byKey].map(([key, values]) => (values[0] === '' ? key : `${key}=${values.join(', ')}`)).join('; ');
+};
+
+/**
+ * Leaves out each case picture that is pixel-identical to the start picture of its direction and scope (`keep` pictures
+ * stay), and names its case in the start caption: `start (= interaction=hover, active)`. The sheet then shows differences.
+ */
+export const sheetPicturesOf = (pictures: CaseSheetPicture[]): { pictures: SheetPicture[]; twins: string[] } => {
+  const hashOf = ({ file }: SheetPicture) => createHash('sha256').update(readFileSync(file)).digest('hex');
+  const starts = pictures.filter(({ switchCase }) => !switchCase);
+  const twinsOf = new Map<CaseSheetPicture, string[]>();
+  const twins: string[] = [];
+  const shown = pictures.filter((picture) => {
+    if (!picture.switchCase || picture.keep) return true;
+    const start = starts.find(({ group, scope }) => group === picture.group && scope === picture.scope);
+    if (!start || hashOf(start) !== hashOf(picture)) return true;
+    twinsOf.set(start, [...(twinsOf.get(start) ?? []), picture.switchCase]);
+    twins.push(picture.label);
+
+    return false;
+  });
+
+  return {
+    pictures: shown.map((entry) => {
+      const picture: SheetPicture = {
+        label: entry.label,
+        file: entry.file,
+        group: entry.group,
+        caption: entry.caption,
+      };
+      const named = twinsOf.get(entry);
+
+      return named ? { ...picture, caption: `${picture.caption ?? picture.label} (= ${twinNamesOf(named)})` } : picture;
+    }),
+    twins,
+  };
+};
+
 export const shownFileOf = (prefix: string) => `${prefix}-shown.json`;
 
 const pngSizeOf = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });

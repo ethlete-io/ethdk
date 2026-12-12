@@ -590,3 +590,41 @@ test('a switch value lands on a record where it renders, not on the start record
   const shown = pictures.find(({ switchCase }) => switchCase === 'neu=neue-folge + beispiel=Serie A');
   assert.equal(holdsColour(pixelsOfPng(readFileSync(shown?.file ?? '')), [204, 51, 51]), true);
 });
+
+const STATE_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  <et-direction-cell data-direction="g" style="display:block">
+    <div data-switches>
+      <div data-switch="interaction">${['rest', 'hover', 'active'].map((name, index) => `<button type="button" aria-pressed="${index === 0}">${name}</button>`).join('')}</div>
+    </div>
+    <div data-sk-frame style="width:fit-content"><div data-direction-root><div class="card" style="width:200px;height:80px;background:#999">Karte</div></div></div>
+  </et-direction-cell>
+</section>
+<script>
+  const card = document.querySelector('.card');
+  for (const button of document.querySelectorAll('button'))
+    button.addEventListener('click', () => {
+      for (const other of document.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+      if (button.textContent === 'hover') card.setAttribute('data-et-force', 'hover');
+      else card.removeAttribute('data-et-force');
+    });
+</script>`;
+
+test('a state that draws nothing different is a plain case, one whose force never reaches the part is named unforced', async (t) => {
+  const designRoot = await servedCells(t, STATE_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(
+    pictures.map(({ switchCase, unforced }) => `${switchCase ?? 'start'} ${unforced ?? ''}`.trim()),
+    ['start', 'interaction=hover', 'interaction=active interaction=active'],
+  );
+});
