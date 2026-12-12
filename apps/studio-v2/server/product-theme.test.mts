@@ -186,3 +186,29 @@ test('a cell of a product without themes gets the fallback surface and colour', 
     surfaceThemes: [{ name: 'own' }],
   });
 });
+
+test('a product with two merged colour parts gives a cell one theme per name and per semantic type', async () => {
+  const design = fileURLToPath(new URL('../e2e/fixture-project/.ethlete/design', import.meta.url));
+  const palette = await themeExportsOf(join(design, 'tomflix/sketches/foundations-farben/a/direction.component.ts'));
+  const colors = await themeExportsOf(fixtureOf('colors-typed-exports'));
+
+  const { colorThemes, surfaceThemes } = cellThemesOf({}, [palette, colors], {
+    surface: { name: 'fallback' },
+    color: { name: 'fallback-color' },
+  }) as { colorThemes: { name: string; type?: string }[]; surfaceThemes: { name: string }[] };
+
+  const names = colorThemes.map(({ name }) => name);
+  const types = colorThemes.flatMap(({ type }) => (type ? [type] : []));
+  assert.deepEqual(names, [...new Set(names)], JSON.stringify(names));
+  assert.deepEqual(types, [...new Set(types)], JSON.stringify(colorThemes.map(({ name, type }) => [name, type])));
+  assert.ok(
+    ['brand', 'suit-red', 'success'].every((name) => names.includes(name)),
+    names.join(),
+  );
+  assert.equal(
+    colorThemes.find(({ type }) => type === 'success'),
+    (colors.colorThemes as { type?: string }[]).find(({ type }) => type === 'success'),
+  );
+  const surfaces = surfaceThemes.map(({ name }) => name);
+  assert.deepEqual(surfaces, [...new Set(surfaces)], surfaces.join());
+});

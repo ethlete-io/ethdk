@@ -10,7 +10,46 @@ export const themesOf = <C, S>(part: ThemeExports<C, S>): ThemeSet<C, S> | null 
   return { colorThemes: part.colorThemes ?? [], surfaceThemes: part.surfaceThemes ?? [] };
 };
 
-/** The themes of all product theme parts together, or `null` when no part exports any. */
+type ThemeKeys = { name?: unknown; type?: unknown };
+
+const keysOf = (theme: unknown): ThemeKeys => (theme && typeof theme === 'object' ? theme : {});
+
+const lastOfEachName = <T,>(themes: T[]) => {
+  const names = new Set<unknown>();
+
+  return [...themes]
+    .reverse()
+    .filter((theme) => {
+      const { name } = keysOf(theme);
+      if (name === undefined) return true;
+      if (names.has(name)) return false;
+      names.add(name);
+      return true;
+    })
+    .reverse();
+};
+
+const lastOfEachType = <T,>(themes: T[]) => {
+  const types = new Set<unknown>();
+
+  return [...themes]
+    .reverse()
+    .map((theme) => {
+      const { type } = keysOf(theme);
+      if (type === undefined || type === null) return theme;
+      if (!types.has(type)) {
+        types.add(type);
+        return theme;
+      }
+      return { ...(theme as ThemeKeys), type: undefined } as T;
+    })
+    .reverse();
+};
+
+/**
+ * The themes of all product theme parts together, or `null` when no part exports any. A later part's theme replaces an
+ * earlier one of the same name and takes over its semantic colour type, so a cell gets one theme per name and per type.
+ */
 export const mergedThemesOf = <C, S>(parts: ThemeExports<C, S>[]): Required<ThemeSet<C, S>> | null => {
   const themes = parts.flatMap((part) => {
     const partThemes = themesOf(part);
@@ -20,8 +59,8 @@ export const mergedThemesOf = <C, S>(parts: ThemeExports<C, S>[]): Required<Them
 
   return themes.length
     ? {
-        colorThemes: themes.flatMap((theme) => theme.colorThemes ?? []),
-        surfaceThemes: themes.flatMap((theme) => theme.surfaceThemes ?? []),
+        colorThemes: lastOfEachType(lastOfEachName(themes.flatMap((theme) => theme.colorThemes ?? []))),
+        surfaceThemes: lastOfEachName(themes.flatMap((theme) => theme.surfaceThemes ?? [])),
       }
     : null;
 };
