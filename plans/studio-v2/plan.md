@@ -44,6 +44,9 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
 - NG0912 warnings: harmless, intended. The SDK ones come from @ethlete/core loaded once in the shell and once in the product prebundle. After b16abe35e3 a tomflix-flow load shows 6: 5 SDK style components and 1 DirectionComponent of the foundations-colors edit (a); no render change seen (ng0912, 08.12.).
+- Function (doc 12.12., reverses the line above for this case): flow-08 logs NG0912, a component ID collision
+  between two `StudioSdkUse` components (sweep4 on 2673864471). Find the cause and fix it, no console filter;
+  passing flows do not make it fine.
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
 - tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
