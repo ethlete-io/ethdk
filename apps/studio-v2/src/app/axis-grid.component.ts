@@ -64,6 +64,7 @@ const SINGLE_CELL = 'single';
           [sketchKey]="sketchKey()"
           [frameWidth]="frame()?.width ?? caseFrame.width()"
           [attr.data-width]="frame()?.name ?? null"
+          [class]="frame() ? '[&_[data-direction-blank]]:hidden' : ''"
           (intrinsicWidth)="caseFrame.report(SINGLE_CELL, $event)"
           headless
           reportsWidth
@@ -160,7 +161,7 @@ export class AxisGridComponent {
   public partView = input(false, { transform: booleanAttribute });
 
   /** A merged part shown as one cell in this width, with no axes to pick. */
-  public frame = input<AxisWidth | null>(null);
+  public frame = input<Pick<AxisWidth, 'name' | 'width'> | null>(null);
 
   /** The picked axes; null starts with the width alone, else the first input as rows and the theme as columns. */
   public axes = model<AxisPick | null>(null);

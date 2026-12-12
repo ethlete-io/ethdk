@@ -1275,7 +1275,19 @@ export class AppComponent implements DirectionSteps {
   protected partGridFrame = computed(() => {
     const part = this.selectedPart();
 
-    return part && isFoundation(part) ? (widestOf(this.productWidths())[0] ?? null) : null;
+    if (!part || !isFoundation(part)) return null;
+
+    const widest = widestOf(this.productWidths())[0];
+    if (widest) return widest;
+
+    const width = Math.max(
+      0,
+      ...this.sketches()
+        .filter((sketch) => sketch.product === part.product)
+        .flatMap((sketch) => sketch.productWidths),
+    );
+
+    return width ? { name: 'w' + width, width } : null;
   });
 
   protected partGridDirection = computed(() => {

@@ -1915,6 +1915,13 @@ const checkThemeColour = async (page) => {
       logoBoard.every(({ sizes }) => sizes.join() === '16,32,64,128'),
     `a logo board shows the logo's named piece at 16 to 128 px on every product surface, light and dark: ${JSON.stringify(logoBoard)}`,
   );
+  const logoFrames = await page
+    .locator('[data-part-grid] et-direction-cell [data-sk-sketch]')
+    .evaluateAll((frames) => frames.map((frame) => Math.round(parseFloat(getComputedStyle(frame).width))));
+  expect(
+    logoFrames.length === 1 && logoFrames[0] === 1440,
+    `a merged foundation cell takes the widest product width (1440) when no merged part names widths: ${JSON.stringify(logoFrames)}`,
+  );
   writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
   rmSync(logoPart, { recursive: true, force: true });
   await page.locator('nav button[aria-label="elements/header"]').click();
