@@ -81,6 +81,13 @@ const ACTION_LAYERS = new Set(['components', 'elements', 'pages']);
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
 
+const withCounts = (labels: string[]) => {
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+
+  return [...counts].map(([label, count]) => (count > 1 ? `${label} (${count}x)` : label));
+};
+
 const subSketchHintsOf = (
   directions: readonly DirectionFacts[],
   { subSketch, mergedParts, part }: PassFacts,
@@ -158,7 +165,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'layout',
     run: ({ key, layout }, { verbose = true }) => {
-      const cut = labelsOf(layout, 'cut');
+      const cut = withCounts(labelsOf(layout, 'cut'));
       const omitted = verbose ? 0 : Math.max(0, cut.length - CLIPPED_LABEL_LIMIT);
       const cutSummary = omitted
         ? `${cut.slice(0, CLIPPED_LABEL_LIMIT).join(', ')} +${omitted} more (--verbose)`
@@ -172,7 +179,11 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       });
 
       return [
-        ...(cut.length ? [`Richtung ${key}: im Studio abgeschnitten: ${cutSummary} - gib dem Inhalt Platz.`] : []),
+        ...(cut.length
+          ? [
+              `Richtung ${key}: im Studio abgeschnitten: ${cutSummary} - gib dem Inhalt Platz: verkleinere das Element bei dieser Breite oder lass den abschneidenden Container wachsen.`,
+            ]
+          : []),
         ...hints,
       ];
     },

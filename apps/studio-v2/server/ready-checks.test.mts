@@ -38,7 +38,7 @@ test('the runner lists each direction with its checks in order', () => {
     reasons.map(({ message }) => message),
     [
       'Richtung a: Typfehler TS2322',
-      'Richtung a: im Studio abgeschnitten: Titel - gib dem Inhalt Platz.',
+      'Richtung a: im Studio abgeschnitten: Titel - gib dem Inhalt Platz: verkleinere das Element bei dieser Breite oder lass den abschneidenden Container wachsen.',
       'Richtung a: feste Farben #ff0000 - nimm Theme-Tokens.',
       'Richtung b: --et-surface-background in sketch/b/direction.component.ts sind Farbkanäle - nur in rgb(var(...)).',
     ],
@@ -60,7 +60,11 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
   );
 
   assert.deepEqual(findings, [
-    { message: 'Richtung a: im Studio abgeschnitten: p "Unten" - gib dem Inhalt Platz.', severity: 'block' },
+    {
+      message:
+        'Richtung a: im Studio abgeschnitten: p "Unten" - gib dem Inhalt Platz: verkleinere das Element bei dieser Breite oder lass den abschneidenden Container wachsen.',
+      severity: 'block',
+    },
     { message: 'Richtung a: mit … gekürzt: span "Ein sehr langer Titel"', severity: 'hint' },
     { message: 'Richtung a: Text läuft über die eigene Box: p "Beschreibung"', severity: 'hint' },
   ]);
@@ -142,8 +146,14 @@ test('the mod-list clipping refusal shows three labels unless ready is verbose',
   const [full] = runReadyChecks(directions, verbose);
 
   assert.equal(compact?.severity, 'block');
-  assert.match(compact.message, /^Richtung a: im Studio abgeschnitten: img, span, span \+4 more \(--verbose\) - /u);
-  assert.equal(full?.message, `Richtung a: im Studio abgeschnitten: ${labels.join(', ')} - gib dem Inhalt Platz.`);
+  assert.match(
+    compact.message,
+    /^Richtung a: im Studio abgeschnitten: img, span \(2x\), a "Preise" \+3 more \(--verbose\) - /u,
+  );
+  assert.equal(
+    full?.message,
+    `Richtung a: im Studio abgeschnitten: img, span (2x), a "Preise", a "Modding", a "Kontakt", span "Modding" - gib dem Inhalt Platz: verkleinere das Element bei dieser Breite oder lass den abschneidenden Container wachsen.`,
+  );
 });
 
 test('a required input of the rendered piece that no switch sets blocks ready, naming the piece, input and fix', () => {

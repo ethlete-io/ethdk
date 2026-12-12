@@ -54,6 +54,64 @@ const labelOf = (element: Element) => {
   return text ? `${element.localName} "${text.slice(0, 40)}"` : element.localName;
 };
 
+const segmentOf = (element: Element) => {
+  const [first] = element.classList;
+
+  return element.id ? `${element.localName}#${element.id}` : `${element.localName}${first ? `.${first}` : ''}`;
+};
+
+const nthOf = (element: Element) => {
+  const siblings = [...(element.parentElement?.children ?? [])];
+  const same = siblings.filter((sibling) => segmentOf(sibling) === segmentOf(element));
+
+  return same.length > 1 ? `:nth-child(${siblings.indexOf(element) + 1})` : '';
+};
+
+const MAX_PATH_SEGMENTS = 4;
+
+/** A short selector path from `from` (the clipper, numbered when repeated) down to `element`. */
+const pathOf = (element: Element, { from, root }: { from: Element; root: Element }) => {
+  const segments: string[] = [];
+
+  for (let up: Element | null = element; up && up !== root; up = up.parentElement) {
+    segments.unshift(up === from ? `${segmentOf(up)}${nthOf(up)}` : segmentOf(up));
+    if (up === from) break;
+  }
+
+  return segments.length > MAX_PATH_SEGMENTS
+    ? [segments[0], '…', ...segments.slice(-(MAX_PATH_SEGMENTS - 2))].join(' > ')
+    : segments.join(' > ');
+};
+
+const overhangOf = (box: DOMRect, clip: DOMRect) =>
+  Math.round(Math.max(clip.left - box.left, clip.top - box.top, box.right - clip.right, box.bottom - clip.bottom));
+
+const clipperLabelOf = (clipper: Element, root: Element) => {
+  if (clipper === root) return 'vom Rand der Zelle';
+
+  const { overflowX, overflowY } = getComputedStyle(clipper);
+  const rule = overflowX === overflowY ? overflowX : `${overflowX} ${overflowY}`;
+
+  return `von ${segmentOf(clipper)}${nthOf(clipper)} (overflow: ${rule})`;
+};
+
+const cutLabelOf = (
+  element: Element,
+  {
+    cut,
+    root,
+    cellWidth,
+  }: { cut: { box: DOMRect; clip: DOMRect; clipper: Element }; root: HTMLElement; cellWidth: number },
+) => {
+  const text = (element.textContent ?? '').trim().replace(/\s+/g, ' ');
+  const name = pathOf(element, { from: cut.clipper, root });
+
+  return (
+    `${name}${text ? ` "${text.slice(0, 40)}"` : ''} bei ${Math.round(cellWidth)}px, ` +
+    `abgeschnitten ${clipperLabelOf(cut.clipper, root)} um ${overhangOf(cut.box, cut.clip)}px`
+  );
+};
+
 const scrollsOn = (element: Element) => {
   const { overflowX, overflowY } = getComputedStyle(element);
   const scrolls = (value: string) => value === 'auto' || value === 'scroll';
@@ -327,7 +385,9 @@ export const layoutFactsOf = (root: HTMLElement, frame: HTMLElement): LayoutFact
 
     const fact: LayoutFact = {
       kind,
-      label: labelOf(element),
+      label: cut
+        ? cutLabelOf(element, { cut, root, cellWidth: root.getBoundingClientRect().width / scale })
+        : labelOf(element),
       ...inFrame(box),
       cutEdges: cut ? cutEdgesOf(inFrame(cut.box), inFrame(cut.clip)) : [],
     };
