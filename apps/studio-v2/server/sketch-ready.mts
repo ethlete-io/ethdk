@@ -42,6 +42,7 @@ import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
 import { sampleSetsOf } from './sample-sets.mts';
 import { contrastMessagesOf, inheritedContrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
+import { renderedTonalOf } from './rendered-tonal.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -171,15 +172,24 @@ const openChangeHintsOf = (
 
 const NAMED_CLASS_EXPORT = /^export\s+class\s+\w+/mu;
 
-const INHERITED_TONAL_PART = /<et-(?:badge|chip)\b/u;
+export const inheritedContrastHintsOf = (
+  productDir: string,
+  directions: Pick<DirectionFacts, 'key' | 'source'>[],
+): ReadyFinding[] => {
+  const lines = new Map<string, string[]>();
 
-const inheritedContrastHintsOf = (productDir: string, directions: DirectionFacts[]): ReadyFinding[] => {
-  const using = directions.filter(({ source }) => INHERITED_TONAL_PART.test(source));
-  if (!using.length) return [];
+  for (const { key, source } of directions) {
+    const rendered = renderedTonalOf(source);
+    if (!rendered) continue;
 
-  return inheritedContrastMessagesOf(productDir).flatMap((message) =>
-    using.map(({ key }): ReadyFinding => ({ severity: 'hint', message: `Richtung ${key}: ${message}` })),
-  );
+    for (const message of inheritedContrastMessagesOf(productDir, rendered))
+      lines.set(message, [...(lines.get(message) ?? []), key]);
+  }
+
+  return [...lines].map(([message, keys]): ReadyFinding => ({
+    severity: 'hint',
+    message: `Richtung ${keys.join(', ')}: ${message}${keys.length > 1 ? ` (${keys.length}x)` : ''}`,
+  }));
 };
 
 const logoPieceHintsOf = (ownPart: string | undefined, directions: DirectionFacts[]): ReadyFinding[] =>

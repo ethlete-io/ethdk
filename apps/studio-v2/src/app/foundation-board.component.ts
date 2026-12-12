@@ -626,10 +626,8 @@ const contrastLineOf = (finding: ContrastFinding) => {
   }
 
   if (finding.kind === 'tonal-text') {
-    const places = finding.places.map(({ surface, drawn, ratio, readable }) => {
-      const fix = readable.length
-        ? `colorThemeVariants { ${finding.theme}: '${readable[0]}' } auf ${surface} oder dort ${readable.join(' / ')} nutzen`
-        : `ein auf ${surface} lesbares Farbthema anlegen und dort per colorThemeVariants einsetzen`;
+    const places = finding.places.map(({ surface, drawn, ratio }) => {
+      const fix = `${finding.theme}-Text abdunkeln oder ein eigenes ${finding.theme}-Farbthema anlegen, das auf ${surface} lesbar ist, und dort per colorThemeVariants einsetzen`;
 
       return `${surface}${drawn === finding.theme ? '' : ` (als ${drawn})`} ${ratioOf(ratio)} (Abhilfe: ${fix})`;
     });

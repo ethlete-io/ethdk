@@ -12,6 +12,8 @@ import {
   contrastFindingsOf,
   ContrastSurfaceTheme,
   PlacedColorPair,
+  RenderedTonal,
+  tonalContrastFindingsOf,
 } from './theme-contrast';
 
 export const SURFACE_LEVELS_RULE = 'SURFACE-LEVELS';
@@ -108,8 +110,16 @@ export const contrastProblemsOfFile = (file: string, placed: readonly PlacedColo
     message: contrastFindingMessageOf(finding),
   }));
 
-/** One `CONTRAST` per tone whose text misses AA on its own tint (inherited SDK badge, chip) in a product's merged colours. */
-export const tonalContrastProblemsOf = (productDir: string): Problem[] =>
+/**
+ * One `CONTRAST` per tone whose text misses AA on its own tint (inherited SDK badge, chip) in a product's merged
+ * colours; `rendered` keeps the colour themes and surfaces a drawing shows.
+ */
+export const tonalContrastProblemsOf = (productDir: string, rendered?: RenderedTonal): Problem[] =>
   themePartFilesOf(productDir).flatMap((file) =>
-    contrastProblemsOfFile(file).filter(({ at }) => at?.startsWith('tonal-text:')),
+    tonalContrastFindingsOf(themesOf(file), rendered).map((finding) => ({
+      rule: CONTRAST_RULE,
+      file,
+      at: `tonal-text:${finding.kind === 'tonal-text' ? finding.theme : ''}`,
+      message: contrastFindingMessageOf(finding),
+    })),
   );

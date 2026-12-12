@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createJiti } from 'jiti';
 import type * as Levels from '../../../libs/studio/src/lib/design/system/v2-theme-levels.ts';
+import type { RenderedTonal } from '../../../libs/studio/src/lib/design/system/theme-contrast.ts';
 import type * as Threshold from '../../../libs/studio/src/lib/design/system/surface-levels.ts';
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 
@@ -39,9 +40,9 @@ export const contrastMessagesOf = (file: string): string[] => {
 };
 
 /** One message per tone of the product's merged colours whose text misses AA on its own tint, for sketches drawing an inherited SDK badge or chip. */
-export const inheritedContrastMessagesOf = (productDir: string): string[] => {
+export const inheritedContrastMessagesOf = (productDir: string, rendered?: RenderedTonal): string[] => {
   try {
-    return tonalContrastProblemsOf(productDir).map(({ message }) => message);
+    return tonalContrastProblemsOf(productDir, rendered).map(({ message }) => message);
   } catch {
     return [];
   }

@@ -120,7 +120,7 @@ export type ContrastFinding =
       kind: 'tonal-text';
       theme: string;
       threshold: number;
-      places: { surface: string; drawn: string; ratio: number; readable: string[] }[];
+      places: { surface: string; drawn: string; ratio: number }[];
     }
   | {
       kind: 'tone-text';
@@ -156,10 +156,6 @@ const tonalRatioOf = (theme: ContrastColorTheme, surface: ContrastSurfaceTheme) 
   return contrastOf(text.rest, tint.join(' '));
 };
 
-/** The colour themes whose tonal text reads on `surface`. */
-const readableTonalOf = (surface: ContrastSurfaceTheme, colorThemes: ContrastColorTheme[]) =>
-  colorThemes.filter((theme) => !isBelow(tonalRatioOf(theme, surface), TEXT_RATIO)).map((theme) => theme.name);
-
 const isBelow = (ratio: number | null, threshold: number): ratio is number => ratio !== null && ratio < threshold;
 
 /** The surface level a placed pair sits on: its named surface, else the default one, raised within its type. */
@@ -171,6 +167,41 @@ const placedSurfaceOf = ({ surface, raise }: PlacedColorPair, surfaces: Contrast
   const elevation = named.elevation + raise;
 
   return surfaces.find((entry) => entry.type === named.type && entry.elevation === elevation) ?? named;
+};
+
+/** The colour themes and surface levels a drawing renders a tonal part on; `null` is the default one, `'all'` every one. */
+export type RenderedTonal = {
+  colors: readonly (string | null)[] | 'all';
+  surfaces: readonly (string | null)[] | 'all';
+};
+
+const isRendered = (rendered: readonly (string | null)[] | 'all', theme: { name: string; isDefault?: boolean }) =>
+  rendered === 'all' || rendered.includes(theme.name) || (!!theme.isDefault && rendered.includes(null));
+
+/**
+ * The colour themes whose text misses AA on its own tint (SDK badge, chip), with the surfaces it does on; `rendered`
+ * narrows both to what a drawing shows.
+ */
+export const tonalContrastFindingsOf = (themes: ContrastThemes, rendered?: RenderedTonal): ContrastFinding[] => {
+  const surfaceThemes = themes.surfaceThemes ?? [];
+  const colorThemes = themes.colorThemes ?? [];
+  const swapTargets = new Set(surfaceThemes.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
+
+  return colorThemes
+    .filter((theme) => theme.isDefault || !swapTargets.has(theme.name))
+    .filter((theme) => !rendered || isRendered(rendered.colors, theme))
+    .flatMap((theme): ContrastFinding[] => {
+      const places = surfaceThemes
+        .filter((surface) => !rendered || isRendered(rendered.surfaces, surface))
+        .flatMap((surface) => {
+          const drawn = drawnThemeOf(surface, { chosen: theme, themes: colorThemes });
+          const ratio = drawn ? tonalRatioOf(drawn, surface) : null;
+
+          return drawn && isBelow(ratio, TEXT_RATIO) ? [{ surface: surface.name, drawn: drawn.name, ratio }] : [];
+        });
+
+      return places.length ? [{ kind: 'tonal-text', theme: theme.name, threshold: TEXT_RATIO, places }] : [];
+    });
 };
 
 /**
@@ -249,22 +280,7 @@ export const contrastFindingsOf = (
     return toneTextOf(theme, { surfaces: [...new Set(surfaces)], placed: true });
   });
 
-  const swapTargets = new Set(surfaceThemes.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
-
-  const tonalText = colorThemes
-    .filter((theme) => theme.isDefault || !swapTargets.has(theme.name))
-    .flatMap((theme): ContrastFinding[] => {
-      const places = surfaceThemes.flatMap((surface) => {
-        const drawn = drawnThemeOf(surface, { chosen: theme, themes: colorThemes });
-        const ratio = drawn ? tonalRatioOf(drawn, surface) : null;
-
-        return drawn && isBelow(ratio, TEXT_RATIO)
-          ? [{ surface: surface.name, drawn: drawn.name, ratio, readable: readableTonalOf(surface, colorThemes) }]
-          : [];
-      });
-
-      return places.length ? [{ kind: 'tonal-text', theme: theme.name, threshold: TEXT_RATIO, places }] : [];
-    });
+  const tonalText = tonalContrastFindingsOf(themes);
 
   return [...surfaceText, ...onFill, ...toneText, ...tonalText];
 };
@@ -296,12 +312,10 @@ export const contrastFindingMessageOf = (finding: ContrastFinding) => {
 
   if (finding.kind === 'tonal-text') {
     const surfaces = finding.places
-      .map(({ surface, drawn, ratio, readable }) => {
-        const swap = readable.length
-          ? `colorThemeVariants { ${finding.theme}: '${readable[0]}' } on ${surface}`
-          : `register a tint that reads on ${surface} and swap it in with colorThemeVariants there`;
+      .map(({ surface, drawn, ratio }) => {
+        const fix = `darken the ${finding.theme} text, or register an own ${finding.theme} tone that reads on ${surface} and swap it in with colorThemeVariants there`;
 
-        return `${surface}${drawn === finding.theme ? '' : ` (as ${drawn})`} ${ratioOf(ratio)} (fix: ${swap}, or darken the text)`;
+        return `${surface}${drawn === finding.theme ? '' : ` (as ${drawn})`} ${ratioOf(ratio)} (fix: ${fix})`;
       })
       .join('; ');
 
