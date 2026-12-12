@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import postcss, { type AtRule, type Root } from 'postcss';
 import type { Plugin } from 'vite';
 import { resolvesProductSdk } from '../src/app/sdk-scope.mts';
+import { productSdkProblemOf, withProductSdkProblem } from './product-sdk-problem.mts';
 import { productSdkRoots } from './product-sdk-roots.mts';
 
 export type ProjectSdkOptions = { root: string; workspaceRoot: string; projectRoot: string };
@@ -80,6 +81,8 @@ export const projectSdk = (options: ProjectSdkOptions): Plugin => {
   const productSdkModule = resolve(root, 'src/app/product-sdk.ts');
   const productSdkScanModule = resolve(root, 'src/app/product-sdk-scan.ts');
   const sdkScope = { workspaceRoot, projectRoot };
+  const productSdkProblem = productSdkProblemOf(workspaceRoot, projectRoot);
+  const isolateProductSdk = productSdkIsolation(options);
   const workspaceRequire = createRequire(resolve(workspaceRoot, 'package.json'));
   const importsProductSdk = (importer: string | undefined) => {
     const path = importer?.split('?')[0];
@@ -96,7 +99,7 @@ export const projectSdk = (options: ProjectSdkOptions): Plugin => {
       const name = /^(@ethlete\/[^/]+)(?:\/.*)?$/u.exec(id)?.[1];
 
       if (!name || !projectOwnsSdk(workspaceRoot, projectRoot, packageOf(name))) return null;
-      if (!importsProductSdk(importer)) {
+      if (productSdkProblem || !importsProductSdk(importer)) {
         const target = basePaths[id]?.[0];
 
         // A bare id would be served the product's prebundled copy of the same subpath.
@@ -105,6 +108,17 @@ export const projectSdk = (options: ProjectSdkOptions): Plugin => {
 
       return this.resolve(id, resolve(projectRoot, 'package.json'), { ...resolveOptions, skipSelf: true });
     },
-    transform: { filter: { id: /\/node_modules\/@ethlete\// }, handler: productSdkIsolation(options) },
+    transform: {
+      filter: { id: [/\/node_modules\/@ethlete\//, /\/src\/app\/product-sdk\.ts$/] },
+      handler(code, id) {
+        if (id.split('?')[0] === productSdkModule) {
+          const problem = withProductSdkProblem(code, productSdkProblem);
+
+          return problem === code ? null : { code: problem, map: null };
+        }
+
+        return isolateProductSdk(code, id);
+      },
+    },
   };
 };

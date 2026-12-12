@@ -46,6 +46,7 @@ import { NoteBoxComponent } from './notes/note-box.component';
 import { injectReloadAfterLoad } from './reload-after-load';
 import { PartCaseNoteBody, PartCasesReply, PartCatalogueReply, PartTheme } from './part-cases.types';
 import { PageViewComponent } from './page-view.component';
+import { productSdkProblem } from './product-sdk';
 import { PartMatrixComponent } from './part-matrix.component';
 import { DirectionSteps, directionStepOf } from './progress/direction-steps';
 import { ProgressLineComponent } from './progress/progress-line.component';
@@ -211,6 +212,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
         class="@container box-border h-full w-[calc(100%-var(--st-shell-inset-left,0px))] ml-(--st-shell-inset-left) overflow-auto p-space-5"
       >
         <div #content class="w-max min-w-full">
+          @if (PRODUCT_SDK_PROBLEM; as problem) {
+            <p class="m-0 mb-space-4 max-w-prose text-ui-sm text-et-surface-text" role="alert" data-product-sdk-problem>
+              {{ problem }}
+            </p>
+          }
           @if (selectedSketch(); as sketch) {
             <header
               #header
@@ -971,6 +977,7 @@ export class AppComponent implements DirectionSteps {
   private header = viewChild<ElementRef<HTMLElement>>('header');
   private roundSections = viewChildren<ElementRef<HTMLElement>>('roundElement');
   private content = viewChild<ElementRef<HTMLElement>>('content');
+  protected readonly PRODUCT_SDK_PROBLEM = productSdkProblem;
   protected readonly MERGED_FROM_OF = mergedFromOf;
   protected readonly CHECK_WIDTHS_OF = checkWidthsOf;
   private contentSize = signalElementDimensions(this.content);
