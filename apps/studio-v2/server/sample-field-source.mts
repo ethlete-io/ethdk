@@ -37,7 +37,8 @@ export const hasValueToken = (text: string, value: string) =>
 
 /**
  * The data files a sample field value may come from: the project's own data files (outside the design folder's
- * assets and everything generated) and the product's sample-data records other than the one being written.
+ * assets and everything generated), the product's sample-data records other than the one being written, and what
+ * the designer wrote (comments, briefs, notes).
  * Returns the project-relative paths of the files that hold each value as a whole token.
  */
 export const fieldValueSourcesOf = (
@@ -78,7 +79,36 @@ export const fieldValueSourcesOf = (
     check(path, entry.name === `${record.records}.ts` ? withoutRecord(text, record.name) : text);
   }
 
+  for (const text of designerTextsOf(design)) check(design, text);
+
   return found;
+};
+
+const jsonOf = (path: string): Record<string, unknown> | null => {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
+/** What the designer wrote in the product: comments, sketch briefs and round or variant notes. */
+const designerTextsOf = (design: string): string[] => {
+  const texts: string[] = [];
+  const add = (value: unknown) => {
+    if (typeof value === 'string') texts.push(value);
+  };
+  for (const entry of entriesOf(join(design, 'comments'))) add(jsonOf(join(design, 'comments', entry.name))?.['text']);
+  for (const entry of entriesOf(join(design, 'sketches'))) {
+    const sketch = jsonOf(join(design, 'sketches', entry.name, 'sketch.json'));
+    if (!sketch) continue;
+    add(sketch['brief']);
+    for (const round of (sketch['rounds'] as { note?: unknown }[] | undefined) ?? []) add(round.note);
+    for (const info of Object.values((sketch['variantInfo'] as Record<string, { note?: unknown }> | undefined) ?? {}))
+      add(info.note);
+  }
+
+  return texts;
 };
 
 const withoutRecord = (text: string, name: string) =>

@@ -25,7 +25,6 @@ import { UsageError, agentCommand } from './shared.mjs';
  *   input?: string;
  *   list?: boolean;
  *   'as-list'?: boolean;
- *   given?: boolean;
  * }} SampleOptions
  */
 
@@ -347,20 +346,18 @@ export async function sampleCommand(options) {
   if (!fields.length && !media.length && !part)
     throw new UsageError('sample needs at least one --field <key>=<value> or --media <key>=<assets file>.');
 
-  if (!options.given) {
-    const sources = fieldValueSourcesOf(join(designRoot, '..', '..'), product, { records, name }, [
-      ...new Set(fields.map(({ value }) => value).filter(Boolean)),
-    ]);
-    const missing = fields.filter(({ value }) => value && !sources.get(value)?.length);
-    if (missing.length)
-      throw new Error(
-        `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand in no data file of the project ` +
-          `(its JSON, CSV, source and fixture files) and in no other sample record of ${product}. ` +
-          "Never fill a field from memory. Look for the value in the project's own data first. " +
-          'When it is in none, write nothing for it: leave the field out and ask the designer in your reply ' +
-          `which value to use; when the designer gave the value, run this command again with --given.`,
-      );
-  }
+  const sources = fieldValueSourcesOf(join(designRoot, '..', '..'), product, { records, name }, [
+    ...new Set(fields.map(({ value }) => value).filter(Boolean)),
+  ]);
+  const missing = fields.filter(({ value }) => value && !sources.get(value)?.length);
+  if (missing.length)
+    throw new Error(
+      `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand in no data file of the project and in nothing the designer wrote ` +
+        `(its JSON, CSV, source and fixture files) and in no other sample record of ${product}. ` +
+        "Never fill a field from memory. Look for the value in the project's own data first. " +
+        'When it is in none, write nothing for it: leave the field out and ask the designer in your reply ' +
+        'which value to use; a value the designer wrote in a comment or note is accepted.',
+    );
 
   const users = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset.users]));
   const used = media.filter(({ file }) => users.get(file)?.length);

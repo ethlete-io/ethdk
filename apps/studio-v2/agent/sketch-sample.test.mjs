@@ -27,6 +27,8 @@ const projectWithPoster = async () => {
     .toBuffer();
   writeFileSync(join(assets, 'poster-a.png'), png);
   writeFileSync(join(assets, 'poster-b.png'), png);
+  mkdirSync(join(project, 'data'), { recursive: true });
+  writeFileSync(join(project, 'data/items.json'), '[{"title":"A"},{"title":"B"},{"title":"C"}]\n');
 
   return project;
 };
@@ -38,7 +40,6 @@ test('sample moves the poster into sample-data and wires the records to the part
     const first = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', "it's-a"],
       ...['--field', 'title=A', '--media', 'image=poster-a.png', '--part', 'components/card', '--input', 'item'],
-      '--given',
     ]);
     assert.equal(first.status, 0, first.stderr);
     assert.match(first.stdout, /Moved assets\/poster-a\.png to sample-data\/media\/poster-a\.png/u);
@@ -48,13 +49,13 @@ test('sample moves the poster into sample-data and wires the records to the part
 
     const second = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', 'b', '--field', 'title=B'],
-      ...['--media', 'image=@assets/poster-b.png?w=400', '--given'],
+      ...['--media', 'image=@assets/poster-b.png?w=400'],
     ]);
     assert.equal(second.status, 0, second.stderr);
 
     const again = agent(project, [
       ...['--records', 'items', '--shape', 'Item', '--name', 'c', '--field', 'title=C'],
-      ...['--media', 'image=media/poster-a.png?w=200', '--given'],
+      ...['--media', 'image=media/poster-a.png?w=200'],
     ]);
     assert.equal(again.status, 0, again.stderr);
 
@@ -201,6 +202,8 @@ test('sample --as-list wires every record as one list and the shape holds every 
   mkdirSync(samples, { recursive: true });
   writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
   writeFileSync(join(samples, 'shapes.ts'), 'export type Film = { title: string; year: string };\n');
+  mkdirSync(join(project, 'data'), { recursive: true });
+  writeFileSync(join(project, 'data/films.json'), '[{"title":"B","genre":"Drama","status":"seen"}]\n');
   writeFileSync(
     join(samples, 'films.ts'),
     "import type { Film } from './shapes';\n\nexport default {\n  a: { title: 'A', year: '2019' },\n} satisfies Record<string, Film>;\n",
@@ -208,7 +211,7 @@ test('sample --as-list wires every record as one list and the shape holds every 
   try {
     const run = agent(project, [
       ...['--records', 'films', '--shape', 'Film', '--name', 'b', '--field', 'title=B', '--field', 'genre=Drama'],
-      ...['--field', 'status=seen', '--part', 'pages/start', '--input', 'films', '--as-list', '--given'],
+      ...['--field', 'status=seen', '--part', 'pages/start', '--input', 'films', '--as-list'],
     ]);
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /input\.required<Film\[\]>\(\)/u);
@@ -362,17 +365,9 @@ test('sample takes field values from the project data and refuses one that no da
     ]);
     assert.equal(ownValue.status, 0, ownValue.stderr);
 
-    const given = agent(project, [
-      '--records',
-      'shows',
-      '--shape',
-      'Show',
-      '--name',
-      'gamma',
-      '--field',
-      'seasons=4',
-      '--given',
-    ]);
+    mkdirSync(join(project, '.ethlete/design/shop/comments'), { recursive: true });
+    writeFileSync(join(project, '.ethlete/design/shop/comments/c1.json'), '{"text":"gamma has 4 seasons, use that"}\n');
+    const given = agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'gamma', '--field', 'seasons=4']);
     assert.equal(given.status, 0, given.stderr);
   } finally {
     rmSync(project, { recursive: true, force: true });
