@@ -674,7 +674,8 @@ const playGlow = async (page, base) => {
       const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
       let count = 0;
       for (let at = 0; at < data.length; at += 4)
-        if (data[at] > data[at + 1] + 60 && data[at] > data[at + 2] + 60) count++;
+        if (data[at] > data[at + 1] + 60 && data[at] > data[at + 2] + 60 && Math.abs(data[at + 1] - data[at + 2]) < 12)
+          count++;
 
       return count;
     }, png.toString('base64'));
