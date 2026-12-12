@@ -389,10 +389,6 @@ export const cellPicturesOf = async (
 
       await page.evaluate('document.fonts.ready');
       await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-      await cell
-        .and(page.locator('[data-layout-measured]'))
-        .waitFor({ timeout: 5000 })
-        .catch(() => undefined);
       const crop = cell.locator('[data-part-crop]');
       const board = foundation && !(await frame.isVisible()) ? example.first() : frame;
       const shown = (await crop.count()) ? crop.first() : board;
