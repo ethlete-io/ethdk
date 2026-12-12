@@ -262,33 +262,6 @@ process.stdin.on('data', (data) => {
     }, 30_000);
   });
 
-  it.skipIf(!hasTmux)(
-    'types and verifies the resume prompt after restart --process when the new process ignored its argument',
-    () => {
-      const agent = `claude-noprompt-${process.pid}`;
-      const scoped = `${agent}@${basename(dir)}`;
-      const typed = join(dir, 'typed.log');
-      const fakeAgent = fakeAgentPath();
-      writeFileSync(fakeAgent, `#!/bin/sh\nexec tee ${typed}\n`, { mode: 0o755 });
-      spawnSync('tmux', ['new-session', '-d', '-s', scoped, 'read line']);
-      spawnSync('tmux', ['set-option', '-t', `=${scoped}:`, '@ethlete_command', fakeAgent]);
-      try {
-        run(['restart', agent, '--now', '--after', '0', '--process', 'resume', 'slug'], undefined, {
-          TMUX_PANE: paneOf(scoped),
-          SHELL: 'sh',
-        });
-
-        expect(readFileSync(typed, 'utf8')).toBe('resume slug [typed by agent-sessions]\n');
-        expect(readFileSync(join(dir, 'restart.log'), 'utf8')).toContain(
-          `${scoped} resume typed after the new process`,
-        );
-      } finally {
-        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
-      }
-    },
-    30_000,
-  );
-
   describe.skipIf(!hasTmux)('restart --process with running background work', () => {
     const rule = '─'.repeat(40);
     const startBusyPane = (agent: string) => {
@@ -746,7 +719,7 @@ process.stdin.on('data', (data) => {
       const prompt = '/handoff resume builder-move';
       writeFileSync(
         claude,
-        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\nsleep 1\necho "$@"\nread line\n`,
+        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\nread line\n`,
         { mode: 0o755 },
       );
       spawnSync('tmux', ['new-session', '-d', '-s', caller, 'cat']);
@@ -770,7 +743,6 @@ process.stdin.on('data', (data) => {
             SHELL: 'sh',
             HOME: dir,
             CLAUDE_CONFIG_DIR: join(dir, 'caller-config'),
-            AGENT_RESTART_RESUME_WAIT_MS: '20000',
           },
         );
         expect(result.status, result.stderr).toBe(0);
@@ -783,13 +755,12 @@ process.stdin.on('data', (data) => {
         expect(stored).not.toContain(firstConfig);
         expect(stored).not.toContain(prompt);
 
-        await expect.poll(() => existsSync(join(dir, `restart.lock.${target}`)), { timeout: 15_000 }).toBe(false);
+        await expect.poll(() => existsSync(join(dir, `restart.lock.${target}`))).toBe(false);
         const later = run(['restart', agent, '--now', '--after', '0', '--process', prompt + '-again'], undefined, {
           TMUX_PANE: paneOf(target),
           SHELL: 'sh',
           HOME: dir,
           CLAUDE_CONFIG_DIR: nextConfig,
-          AGENT_RESTART_RESUME_WAIT_MS: '20000',
         });
         expect(later.status, later.stderr).toBe(0);
         expect(readStart()).toContain(`${nextConfig}\nbuilder\n--verbose\n`);
