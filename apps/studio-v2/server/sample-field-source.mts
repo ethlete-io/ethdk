@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync, statSync, type Dirent } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { join, relative } from 'node:path';
+import ts from 'typescript';
 
 const DATA_FILE = /\.(?:json|csv|tsv|ya?ml|[cm]?[jt]s|py)$/iu;
 const SKIPPED_FILE = /^(?:package(?:-lock)?\.json|tsconfig[\w.-]*\.json|project\.json|nx\.json|.*\.lock|.*\.d\.ts)$/iu;
@@ -35,24 +36,98 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 export const hasValueToken = (text: string, value: string) =>
   new RegExp(`(?<![\\p{L}\\p{N}])${escaped(value)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
 
+const NOISE_WORDS = new Set(['number', 'of', 'count', 'total', 'num', 'no']);
+const SYNONYMS = new Map([
+  ['name', 'title'],
+  ['label', 'title'],
+]);
+
+const singular = (word: string) =>
+  word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+
 /**
- * The data files a sample field value may come from: the project's own data files (outside the design folder's
- * assets and everything generated), the product's sample-data records other than the one being written, and what
- * the designer wrote (comments, briefs, notes).
- * Returns the project-relative paths of the files that hold each value as a whole token.
+ * The words that identify a key, so `seasons`, `season_count`, `numberOfSeasons` and `Seasons` are one key and
+ * `name`, `label` and `title` are one key.
+ */
+export const keyStemOf = (key: string) =>
+  key
+    .replace(/([a-z\d])([A-Z])/gu, '$1 $2')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word && !NOISE_WORDS.has(word))
+    .map((word) => singular(word))
+    .map((word) => SYNONYMS.get(word) ?? word)
+    .sort()
+    .join(' ');
+
+const PAIR =
+  /(?<![\p{L}\p{N}_$])["']?([A-Za-z_$][\w$-]*)["']?\s*[:=]\s*(?:\[\s*)?(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`([^`\n]*)`|([^\s,;{}[\]()"'`][^,;}\])\n]*))/gu;
+
+/** Whether `text` holds `value` as the value of a key that means `key`: `key: value`, `"key": "value"`, `key=value`. */
+const hasKeyedValue = (text: string, key: string, value: string) => {
+  const stem = keyStemOf(key);
+  for (const match of text.matchAll(PAIR)) {
+    const raw = match[2] ?? match[3] ?? match[4] ?? match[5] ?? '';
+    if (keyStemOf(match[1] ?? '') === stem && hasValueToken(raw, value)) return true;
+  }
+
+  return false;
+};
+
+const csvCells = (line: string) =>
+  [...line.matchAll(/"((?:[^"]|"")*)"|([^,]*)(?:,|$)/gu)].map((m) => m[1] ?? m[2] ?? '');
+
+const hasCsvValue = (text: string, key: string, value: string) => {
+  const [header = '', ...rows] = text.split(/\r?\n/u);
+  const stem = keyStemOf(key);
+  const columns = csvCells(header)
+    .map((cell, index) => ({ cell, index }))
+    .filter(({ cell }) => keyStemOf(cell) === stem)
+    .map(({ index }) => index);
+
+  return columns.some((column) => rows.some((row) => hasValueToken(csvCells(row)[column] ?? '', value)));
+};
+
+/** Whether one sentence or line of designer text names a word that means `key` together with `value`. */
+const namesKeyedValue = (text: string, key: string, value: string) => {
+  const stem = keyStemOf(key);
+
+  return text
+    .split(/[.!?;\n]+(?!\d)/u)
+    .some(
+      (sentence) =>
+        hasValueToken(sentence, value) &&
+        (sentence.match(/[\p{L}\p{N}_$]+/gu) ?? []).some((word) => keyStemOf(word) === stem),
+    );
+};
+
+export type SampleField = { key: string; value: string };
+
+export const fieldKeyOf = ({ key, value }: SampleField) => `${key}=${value}`;
+
+/**
+ * The files that hold each `key=value` pair: the project's own data files (outside the design folder and everything
+ * generated) with the value under the same or an equivalent key, and what the designer wrote (comments, briefs,
+ * notes) when it names the field and the value together, and the product's sample records for the pairs `sample`
+ * did not write itself (see `rememberWrittenFields`) and outside the record being rewritten.
+ * Returns the project-relative paths of the sources of each pair, keyed by `fieldKeyOf`.
  */
 export const fieldValueSourcesOf = (
   projectRoot: string,
   product: string,
   record: { records: string; name: string },
-  values: string[],
+  fields: SampleField[],
 ): Map<string, string[]> => {
-  const found = new Map(values.map((value) => [value, [] as string[]]));
+  const found = new Map(fields.map((field) => [fieldKeyOf(field), [] as string[]]));
   const design = join(projectRoot, '.ethlete', 'design', product);
   let seen = 0;
 
   const check = (path: string, text: string) => {
-    for (const [value, files] of found) if (hasValueToken(text, value)) files.push(relative(projectRoot, path));
+    const csv = /\.(?:csv|tsv)$/iu.test(path);
+    for (const field of fields) {
+      if (csv ? hasCsvValue(text, field.key, field.value) : hasKeyedValue(text, field.key, field.value))
+        found.get(fieldKeyOf(field))?.push(relative(projectRoot, path));
+    }
   };
 
   const visit = (dir: string, depth: number) => {
@@ -72,14 +147,27 @@ export const fieldValueSourcesOf = (
   };
   visit(projectRoot, 0);
 
-  for (const entry of entriesOf(join(design, 'sample-data'))) {
+  const written = writtenFieldsOf(design);
+  const sampleDir = join(design, 'sample-data');
+  for (const entry of entriesOf(sampleDir)) {
     if (!entry.isFile() || !entry.name.endsWith('.ts') || entry.name === 'shapes.ts') continue;
-    const path = join(design, 'sample-data', entry.name);
-    const text = readFileSync(path, 'utf8');
-    check(path, entry.name === `${record.records}.ts` ? withoutRecord(text, record.name) : text);
+    const file = entry.name.slice(0, -3);
+    const path = join(sampleDir, entry.name);
+    for (const { name, pairs } of recordPairsOf(readFileSync(path, 'utf8'))) {
+      if (file === record.records && name === record.name) continue;
+      for (const field of fields)
+        for (const pair of pairs) {
+          const wrote = written[`${file}/${name}`]?.[pair.key] === pair.value;
+          if (!wrote && keyStemOf(pair.key) === keyStemOf(field.key) && hasValueToken(pair.value, field.value))
+            found.get(fieldKeyOf(field))?.push(relative(projectRoot, path));
+        }
+    }
   }
 
-  for (const text of designerTextsOf(design)) check(design, text);
+  for (const text of designerTextsOf(design))
+    for (const field of fields)
+      if (namesKeyedValue(text, field.key, field.value))
+        found.get(fieldKeyOf(field))?.push(relative(projectRoot, design));
 
   return found;
 };
@@ -111,8 +199,46 @@ const designerTextsOf = (design: string): string[] => {
   return texts;
 };
 
-const withoutRecord = (text: string, name: string) =>
-  text
-    .split('\n')
-    .filter((line) => !new RegExp(`^\\s*['"]?${escaped(name)}['"]?\\s*:`, 'u').test(line))
-    .join('\n');
+const WRITTEN_FILE = 'written-by-sample.json';
+
+type WrittenFields = Record<string, Record<string, string>>;
+
+const writtenFieldsOf = (design: string): WrittenFields =>
+  (jsonOf(join(design, 'sample-data', WRITTEN_FILE)) as WrittenFields | null) ?? {};
+
+/** Notes which values `sample` put into a record, so they stop counting as data for later calls. */
+export const rememberWrittenFields = (
+  design: string,
+  record: { records: string; name: string },
+  fields: SampleField[],
+) => {
+  const written = writtenFieldsOf(design);
+  const id = `${record.records}/${record.name}`;
+  written[id] = { ...written[id], ...Object.fromEntries(fields.map(({ key, value }) => [key, value])) };
+  writeFileSync(join(design, 'sample-data', WRITTEN_FILE), `${JSON.stringify(written, null, 2)}\n`);
+};
+
+/** The records of a sample-data file with their string and number fields. */
+const recordPairsOf = (code: string) => {
+  const source = ts.createSourceFile('records.ts', code, ts.ScriptTarget.Latest, true);
+  const exported = source.statements.find(ts.isExportAssignment);
+  let records: ts.Expression | undefined = exported?.expression;
+  while (records && (ts.isSatisfiesExpression(records) || ts.isAsExpression(records))) records = records.expression;
+  if (!records || !ts.isObjectLiteralExpression(records)) return [];
+
+  const nameOf = (name: ts.PropertyName) => (ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : null);
+
+  return records.properties.filter(ts.isPropertyAssignment).flatMap((property) => {
+    const name = nameOf(property.name);
+    if (name === null || !ts.isObjectLiteralExpression(property.initializer)) return [];
+    const pairs = property.initializer.properties.filter(ts.isPropertyAssignment).flatMap((field) => {
+      const key = nameOf(field.name);
+      const value = field.initializer;
+      return key !== null && (ts.isStringLiteralLike(value) || ts.isNumericLiteral(value))
+        ? [{ key, value: value.text }]
+        : [];
+    });
+
+    return [{ name, pairs }];
+  });
+};

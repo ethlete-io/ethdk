@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
 import { productAssetsOf } from '../../server/product-assets.mts';
 import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from '../../server/product-samples.mts';
-import { fieldValueSourcesOf } from '../../server/sample-field-source.mts';
+import { fieldKeyOf, fieldValueSourcesOf, rememberWrittenFields } from '../../server/sample-field-source.mts';
 import { localImageSourcesOf } from '../../server/sample-source.mts';
 import { SAMPLE_MEDIA_DIR, propertyNameOf, sampleSetsOf, unwrapped } from '../../server/sample-sets.mts';
 import { isFolderName } from '../../server/http.mts';
@@ -270,8 +270,9 @@ export const printSampleCandidates = (designRoot, product) => {
 };
 
 const SAMPLE_FIELD_RULE =
-  "Every --field value (years, numbers, names) comes from the product's own data (its sample records, JSON and " +
-  'fixture files), never from memory; when no data holds a field, leave it out and ask the designer.';
+  "Every --field value (years, numbers, names) comes from the project's own data under the same key (JSON, CSV, " +
+  'source and fixture files; seasons=3 needs a seasons value of 3 there), never from memory and never from a ' +
+  'value an earlier sample call wrote; when no data holds a field, leave it out and ask the designer.';
 
 /**
  * @param {string} designRoot
@@ -346,14 +347,17 @@ export async function sampleCommand(options) {
   if (!fields.length && !media.length && !part)
     throw new UsageError('sample needs at least one --field <key>=<value> or --media <key>=<assets file>.');
 
-  const sources = fieldValueSourcesOf(join(designRoot, '..', '..'), product, { records, name }, [
-    ...new Set(fields.map(({ value }) => value).filter(Boolean)),
-  ]);
-  const missing = fields.filter(({ value }) => value && !sources.get(value)?.length);
+  const sources = fieldValueSourcesOf(
+    join(designRoot, '..', '..'),
+    product,
+    { records, name },
+    fields.filter(({ value }) => value),
+  );
+  const missing = fields.filter((field) => field.value && !sources.get(fieldKeyOf(field))?.length);
   if (missing.length)
     throw new Error(
-      `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand in no data file of the project and in nothing the designer wrote ` +
-        `(its JSON, CSV, source and fixture files) and in no other sample record of ${product}. ` +
+      `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand under that key in no data file of the project and in nothing the designer wrote ` +
+        `(its JSON, CSV, source and fixture files); values an earlier sample call wrote do not count. ` +
         "Never fill a field from memory. Look for the value in the project's own data first. " +
         'When it is in none, write nothing for it: leave the field out and ask the designer in your reply ' +
         'which value to use; a value the designer wrote in a comment or note is accepted.',
@@ -405,6 +409,8 @@ export async function sampleCommand(options) {
       imports.map(({ line }) => line),
     ),
   );
+
+  rememberWrittenFields(join(productDir), { records, name }, fields);
 
   const shapesFile = join(sampleDir, SAMPLE_SHAPES);
   const shapes = shapesCodeOf(
