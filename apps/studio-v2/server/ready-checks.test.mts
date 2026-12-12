@@ -660,25 +660,39 @@ test('fixed-foundation-value blocks a part that redefines a merged scale variabl
   assert.deepEqual(messagesOf(':host { padding: 1.3rem; gap: 7px; border-radius: 3px; }'), []);
 });
 
-test('radius-in-spacing blocks a spacing direction that declares or builds its own radius scale', () => {
+test('drawn-foundation-scale blocks a spacing or radius direction that draws a scale of its own', () => {
   const spacing = { ...PASS, part: 'foundations/spacing' };
+  const radius = { ...PASS, part: 'foundations/radius' };
+  const card = { ...PASS, part: 'components/card' };
   const declared = directionOf('a', { css: [':host { --et-spacing: 0.5rem; --et-radius-md: 0.4rem; }'] });
   const tiles = directionOf('b', {
     source: "<span [style.border-radius]=\"'var(--et-radius-' + r + ')'\">{{ r }}</span>",
     css: [':host { --et-spacing: 0.5rem; }'],
   });
-  const plain = directionOf('c', {
-    source: '<p>Abstand</p>',
-    css: [':host { --et-spacing: 0.5rem; } .card { border-radius: var(--et-radius-md); }'],
+  const ladder = directionOf('c', {
+    source: '@Component({ template: `<div class="scale"><p class="bar">1x</p></div>` }) class A {}',
+    css: [':host { --et-spacing: 0.5rem; }'],
   });
+  const valuesOnly = directionOf('d', {
+    source: '@Component({ template: ``, styles: `:host { --et-spacing: 0.5rem; }` }) class A {}',
+    css: [':host { --et-spacing: 0.5rem; }'],
+  });
+  const commentOnly = directionOf('e', { source: '@Component({ template: `<!-- nur Werte -->` }) class A {}' });
 
   assert.equal(
     hintsOf(declared, spacing)[0],
-    'Richtung a: zeichnet eine eigene Radius-Skala (--et-radius-md) - Abstand und Radius sind getrennte Grundlagen, ' +
-      'ein Abstands-Teil zeigt nur seine Abstände. Nimm die Radius-Kacheln und die --et-radius-*-Werte heraus; ' +
-      'die Radien gehören in foundations/radius.',
+    'Richtung a (sketch/a/direction.component.ts): zeichnet eine eigene Radius-Skala (--et-radius-md) - Abstand und ' +
+      'Radius sind getrennte Grundlagen, ein Abstands-Teil zeigt nur seine Abstände. Nimm die --et-radius-*-Werte ' +
+      'heraus; die Radien gehören in foundations/radius.',
   );
   assert.match(hintsOf(tiles, spacing)[0] ?? '', /--et-radius-<Stufe>/u);
-  assert.deepEqual(hintsOf(plain, spacing), []);
-  assert.deepEqual(hintsOf(declared, { ...PASS, part: 'foundations/radius' }), []);
+  assert.match(
+    hintsOf(ladder, spacing)[0] ?? '',
+    /^Richtung c \(sketch\/c\/direction\.component\.ts\): zeichnet eine eigene Skala in der Vorlage/u,
+  );
+  assert.match(hintsOf(ladder, radius)[0] ?? '', /eigene Skala in der Vorlage/u);
+  assert.deepEqual(hintsOf(valuesOnly, spacing), []);
+  assert.deepEqual(hintsOf(commentOnly, spacing), []);
+  assert.deepEqual(hintsOf(ladder, card), []);
+  assert.deepEqual(hintsOf(declared, radius), []);
 });

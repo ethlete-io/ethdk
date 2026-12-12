@@ -264,3 +264,7 @@ export const ownRadiusScaleOf = (source: string, css: readonly string[]): string
 
   return [...new Set([...declared, ...(DYNAMIC_RADIUS_STEP.test(source) ? ['--et-radius-<Stufe>'] : [])])];
 };
+
+/** Whether a component's inline template holds any markup besides whitespace and HTML comments. */
+export const drawsMarkup = (source: string): boolean =>
+  templatesOf(source).some((template) => template.replace(/<!--[\s\S]*?-->/gu, '').trim() !== '');

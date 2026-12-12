@@ -835,7 +835,8 @@ test('create derives the spacing foundation target and explains the SDK spacing 
   const created = readDesign(project).sketches.find((summary) => summary.id === 'foundations-spacing');
   assert.equal(created.target, 'foundations/spacing');
   assert.match(output, /--et-spacing.*multiple/u);
-  for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
+  assert.doesNotMatch(output, /--et-radius-/u);
+  assert.match(output, /Draw nothing/u);
 });
 
 test('edit explains how the product overrides the SDK spacing and radius defaults', (t) => {
@@ -848,8 +849,9 @@ test('edit explains how the product overrides the SDK spacing and radius default
 
   const output = succeeds(project, 'edit', '--product', product, '--part', part);
   assert.match(output, /--et-spacing.*multiple/u);
-  for (const step of ['xs', 'sm', 'md', 'lg', 'xl', 'full']) assert.ok(output.includes(`--et-radius-${step}`));
-  assert.match(output, /Studio hands them to every cell/u);
+  assert.doesNotMatch(output, /--et-radius-/u);
+  assert.match(output, /Draw nothing/u);
+  assert.match(output, /Studio hands it to every cell/u);
 });
 
 test('edit tells a typography direction to define one rule per type step and draw no sample page', (t) => {

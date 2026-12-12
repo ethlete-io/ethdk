@@ -30,7 +30,9 @@ import {
   unusedRestylesOf,
   withoutRestyles,
 } from '../../server/element-copies.mts';
-import { productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
+import { productThemeTokenLines, scaleVarsOfPart, themeCssModuleOf } from '../../server/product-theme.mts';
+import { firstPartSeedStylesOf } from '../../server/first-part-foundations.mts';
+import { requiredFoundationOf } from '../../server/foundations.mts';
 import {
   importLineOf,
   mergedNamesOf,
@@ -546,7 +548,20 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
   const source = readFileSync(entry, 'utf8');
-  writeText(entry, withBoardSelector(source, editSelectorOf(product, sketch, source)));
+  const valuesOnly = ['foundations/spacing', 'foundations/radius'].includes(part);
+  const tokens = requiredFoundationOf(part)?.fromFirstPart;
+  const values = Object.fromEntries(
+    Object.entries(scaleVarsOfPart(join(designRoot, product, part, DIRECTION_ENTRY))).filter(
+      ([name]) => !tokens || tokens.test(name),
+    ),
+  );
+  const selector = editSelectorOf(product, sketch, source);
+  writeText(
+    entry,
+    valuesOnly
+      ? emptyDirectionSource(selector, firstPartSeedStylesOf({ part, values }), directionSdkOf(designRoot, product))
+      : withBoardSelector(source, selector),
+  );
   const notes = openPartNotesOf(designRoot, product, part);
   const addressedAt = new Date().toISOString();
   for (const { id, note } of notes)
@@ -565,7 +580,9 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   await timeStep('record planned work', () => recordPlannedWork({ designRoot, product }, { sketch, json }));
   writeJson(join(sketchDir, 'sketch.json'), json);
 
-  console.log(`Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is a copy of it.`);
+  console.log(
+    `Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is ${valuesOnly ? 'its values without the drawing' : 'a copy of it'}.`,
+  );
   for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
   const containerText = changeContainerTextOf(containers);
   if (containerText) console.log(containerText);

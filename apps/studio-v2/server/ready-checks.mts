@@ -21,6 +21,7 @@ import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
 import { unsetPieceVarMessagesOf } from './unset-piece-vars.mts';
 import {
   hardCodedColoursInCss,
+  drawsMarkup,
   ownRadiusScaleOf,
   ownSpacingVarsOf,
   sharedStylesInSource,
@@ -344,17 +345,27 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         : [],
   },
   {
-    id: 'radius-in-spacing',
-    run: ({ key, source, css }, { part }) => {
+    id: 'drawn-foundation-scale',
+    run: ({ key, where, source, css }, { part }) => {
+      if (part !== 'foundations/spacing' && part !== 'foundations/radius') return [];
       const steps = part === 'foundations/spacing' ? ownRadiusScaleOf(source, css) : [];
 
-      return steps.length
-        ? [
-            `Richtung ${key}: zeichnet eine eigene Radius-Skala (${steps.join(', ')}) - Abstand und Radius sind ` +
-              'getrennte Grundlagen, ein Abstands-Teil zeigt nur seine Abstände. Nimm die Radius-Kacheln und die ' +
-              '--et-radius-*-Werte heraus; die Radien gehören in foundations/radius.',
-          ]
-        : [];
+      return [
+        ...(drawsMarkup(source)
+          ? [
+              `Richtung ${key} (${where}): zeichnet eine eigene Skala in der Vorlage - ${part} gibt nur seine Werte ` +
+                'und einen Satz, das Bild ist Studios Grundlagen-Tafel. Setz template: `` und lass in styles nur ' +
+                ':host { ... } mit den Werten.',
+            ]
+          : []),
+        ...(steps.length
+          ? [
+              `Richtung ${key} (${where}): zeichnet eine eigene Radius-Skala (${steps.join(', ')}) - Abstand und ` +
+                'Radius sind getrennte Grundlagen, ein Abstands-Teil zeigt nur seine Abstände. Nimm die ' +
+                '--et-radius-*-Werte heraus; die Radien gehören in foundations/radius.',
+            ]
+          : []),
+      ];
     },
   },
   {

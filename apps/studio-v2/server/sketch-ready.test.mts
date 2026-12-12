@@ -1156,7 +1156,7 @@ test('passes a drawing whose poster areas hold images', (context) => {
 
   assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
 
-  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeSketch({ status: 'in progress', target: 'foundations/icons' });
   writeDirection(
     'a',
     tomflixSpacingDirection
@@ -1173,7 +1173,7 @@ test('passes a drawing whose poster areas hold images', (context) => {
 test('passes empty image areas while the product has no sample data with images', (context) => {
   const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
   mergeThemePart();
-  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeSketch({ status: 'in progress', target: 'foundations/icons' });
   writeDirection('a', tomflixSpacingDirection);
 
   assertReady(markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection, tomflixPosterCardDirection) }));
@@ -1182,7 +1182,7 @@ test('passes empty image areas while the product has no sample data with images'
 test('hints a title printed twice inside one card, and leaves title art next to a text title alone', (context) => {
   const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
   mergeThemePart();
-  writeSketch({ status: 'in progress', target: 'foundations/spacing' });
+  writeSketch({ status: 'in progress', target: 'foundations/icons' });
   writeDirection('a', tomflixSpacingDirection);
 
   const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });

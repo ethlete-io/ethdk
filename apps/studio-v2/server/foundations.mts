@@ -7,11 +7,11 @@ const TYPE_TOKENS_HINT =
 
 const SPACING_TOKENS_HINT =
   'Set the product’s --et-spacing as one base length and express each spacing value as a multiple of it. ' +
-  'Declare it on :host of this part; Studio hands it to every cell. Draw no radius scale: radius is its own foundation. SDK defaults apply until then.';
+  'Declare it on :host of this part; Studio hands it to every cell. Draw nothing: template: `` and only :host values; Studio’s foundation board is the whole view, and radius is its own foundation. SDK defaults apply until then.';
 
 const RADIUS_TOKENS_HINT =
   'Set the corner radius steps --et-radius-xs, --et-radius-sm, --et-radius-md, --et-radius-lg, --et-radius-xl and --et-radius-full. ' +
-  'Declare them on :host of this part; Studio hands them to every cell. SDK defaults apply until then.';
+  'Declare them on :host of this part; Studio hands them to every cell. Draw nothing: template: `` and only :host values. SDK defaults apply until then.';
 
 export type RequiredFoundation = {
   part: string;
