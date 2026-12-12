@@ -785,13 +785,13 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               />
             }
             @if (foundationBoardPart(); as board) {
-              <et-foundation-board [part]="board" />
+              <et-foundation-board [part]="board" [hideRadius]="radiusIsOwned(board)" />
             }
             @if (foundationExamplePart(); as foundation) {
               <et-foundation-example [part]="foundation" />
             }
             @if (foundationBoardBelowExample(); as board) {
-              <et-foundation-board [part]="board" />
+              <et-foundation-board [part]="board" [hideRadius]="radiusIsOwned(board)" />
             }
             @if (refusal()) {
               <p class="m-0 mb-space-4 text-ui-sm text-et-surface-text-muted" role="status" data-refusal>
@@ -1408,6 +1408,13 @@ export class AppComponent implements DirectionSteps {
     inject(DestroyRef).onDestroy(() => events.close());
   }
 
+  protected radiusIsOwned(part: PartSummary) {
+    return (
+      part.part !== 'foundations/radius' &&
+      this.parts().some((other) => other.product === part.product && other.part === 'foundations/radius')
+    );
+  }
+
   protected sdkTagOf(sketch: string) {
     return 'et-' + sketch.replace(/^components-/u, '');
   }
@@ -1581,6 +1588,12 @@ export class AppComponent implements DirectionSteps {
     return sketch.directions
       .filter((direction) => direction.round === round && direction.key !== kept)
       .map((direction) => direction.key);
+  }
+
+  public productHasPart(sketchKey: string, part: string) {
+    const product = sketchKey.split('/')[0];
+
+    return this.parts().some((other) => other.product === product && other.part === part);
   }
 
   public stepOf(sketchKey: string, direction: string) {

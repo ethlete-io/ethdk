@@ -17,15 +17,7 @@ import {
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
 import { DomSanitizer } from '@angular/platform-browser';
-import {
-  AVATAR_IMPORTS,
-  BANNER_TYPES,
-  BannerComponent,
-  ButtonComponent,
-  CARD_IMPORTS,
-  FORM_FIELD_IMPORTS,
-  INPUT_IMPORTS,
-} from '@ethlete/components';
+import { BANNER_TYPES, BannerComponent, ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import {
   injectColorThemes,
   injectRenderer,
@@ -249,45 +241,9 @@ export class FoundationTypeExampleComponent {
         }
       </div>
     </ng-template>
-    @if (hasRadius()) {
-      <div class="flex flex-wrap items-end gap-space-6" data-radius-parts>
-        <figure class="m-0 flex flex-col gap-space-2" data-radius-part="button">
-          <button et-button type="button">{{ COPY.action }}</button>
-          <figcaption class="text-ui-xs text-et-surface-text-muted">Knopf</figcaption>
-        </figure>
-        <figure class="m-0 flex w-64 flex-col gap-space-2" data-radius-part="field">
-          <et-form-field>
-            <et-label>{{ COPY.label }}</et-label>
-            <et-input [formField]="exampleForm.name" />
-          </et-form-field>
-          <figcaption class="text-ui-xs text-et-surface-text-muted">Feld</figcaption>
-        </figure>
-        <figure class="m-0 flex w-64 flex-col gap-space-2" data-radius-part="card">
-          <et-card>
-            <p class="m-0 text-ui-sm">{{ COPY.items[0] }}</p>
-          </et-card>
-          <figcaption class="text-ui-xs text-et-surface-text-muted">Karte</figcaption>
-        </figure>
-        <figure class="m-0 flex flex-col gap-space-2" data-radius-part="avatar">
-          <span class="flex gap-space-2">
-            <et-avatar name="Ada Lovelace" size="lg" />
-            <et-avatar name="Ada Lovelace" size="lg" shape="square" />
-          </span>
-          <figcaption class="text-ui-xs text-et-surface-text-muted">Avatar</figcaption>
-        </figure>
-      </div>
-    }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    AVATAR_IMPORTS,
-    ButtonComponent,
-    CARD_IMPORTS,
-    FORM_FIELD_IMPORTS,
-    INPUT_IMPORTS,
-    FormField,
-    NgTemplateOutlet,
-  ],
+  imports: [ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS, FormField, NgTemplateOutlet],
   host: { class: 'flex flex-col gap-space-6' },
 })
 export class FoundationScaleExampleComponent {
@@ -304,7 +260,6 @@ export class FoundationScaleExampleComponent {
     spacingExampleStepsOf(this.spacingFactors() ?? SPACING_FACTORS),
   );
   protected spacingLabels = signal<Record<string, string | null>>({});
-  protected hasRadius = computed(() => Object.keys(this.scale()).some((name) => name.startsWith('--et-radius-')));
 
   constructor() {
     afterRenderEffect({
@@ -336,7 +291,7 @@ export class FoundationScaleExampleComponent {
   template: `
     @if (scope(); as scope) {
       <div #themeScope [style]="scale()" class="flex flex-wrap items-start gap-space-6" data-product-scope>
-        @if (scaleExample(); as ownScale) {
+        @if (spacingExample(); as ownScale) {
           <section
             [class]="scope.defaultSurface.className"
             class="w-lg max-w-full font-(family-name:--et-font-family) bg-et-surface-background p-space-4 text-et-surface-text shadow-[0_0_0_1px_var(--et-surface-border)]"
@@ -427,9 +382,14 @@ export class FoundationExampleComponent {
     return direction ? [direction.kind] : part ? foundationExampleKindsOf(part) : [];
   });
 
-  protected scaleExample = computed(() =>
+  public scaleExample = computed(() =>
     this.kinds().includes('scale') ? (this.direction()?.ownScale ?? this.part()?.ownScale ?? {}) : null,
   );
+  protected spacingExample = computed(() => {
+    const own = this.scaleExample();
+
+    return own && own['--et-spacing'] !== undefined ? own : null;
+  });
   protected themedKinds = computed(() => this.kinds().filter((kind) => kind === 'colours'));
   protected typeExample = computed(() =>
     this.kinds().includes('type') ? { typeScale: this.direction()?.typeScale ?? this.part()?.typeScale ?? null } : null,

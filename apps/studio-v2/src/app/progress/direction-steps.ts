@@ -5,4 +5,5 @@ export const directionStepOf = (steps: readonly string[], direction: string) =>
 
 export abstract class DirectionSteps {
   public abstract stepOf(sketchKey: string, direction: string): string | null;
+  public abstract productHasPart(sketchKey: string, part: string): boolean;
 }

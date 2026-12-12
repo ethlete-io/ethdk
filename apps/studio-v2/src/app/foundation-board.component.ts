@@ -9,10 +9,13 @@ import {
   Injector,
   input,
   resource,
+  signal,
   Type,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { form, FormField } from '@angular/forms/signals';
+import { AVATAR_IMPORTS, ButtonComponent, CARD_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, SurfaceTheme } from '@ethlete/core';
 import { cssThemeName } from '@ethlete/core/design/theme-css';
 import {
@@ -45,7 +48,7 @@ import {
   productThemesOf,
   timeOf,
 } from './direction-themes';
-import { fontBoardOf, scaleBoardOf } from './foundation-board.mjs';
+import { fontBoardOf, scaleBoardOf, spacingUseCountsOf } from './foundation-board.mjs';
 import { TypeScale } from './foundation-example.mjs';
 import { componentTypesOf } from './hosted-switches';
 import { PartSummary } from './sketch.types';
@@ -195,49 +198,73 @@ export type FoundationBoardDirection =
       }
     }
     @if (scale(); as board) {
-      @if (board.spacing; as spacing) {
-        <section class="flex flex-col gap-space-4" data-board-spacing>
-          <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">
-            Abstand · {{ spacing.value
-            }}{{ spacing.unitPx && spacing.unitPx !== spacing.value ? ' = ' + spacing.unitPx : '' }}
-          </h3>
-          <div class="flex flex-wrap items-end gap-x-space-6 gap-y-space-4">
-            @for (bar of spacing.bars; track $index) {
-              <figure class="m-0 flex flex-col items-center gap-space-2" data-board-spacing-step>
-                <div
-                  [style.width]="bar.length"
-                  [style.height]="bar.length"
-                  class="shrink-0 rounded-[0.2rem] bg-et-tone-fill"
-                  data-board-spacing-square
-                ></div>
-                <figcaption class="flex flex-col items-center text-ui-xs text-et-surface-text-muted tabular-nums">
-                  <span>×{{ bar.factor }}</span>
-                  <span>{{ bar.px ?? bar.length }}</span>
-                </figcaption>
-              </figure>
-            }
-          </div>
-        </section>
-      }
-      @if (board.radius.length) {
-        <section class="flex flex-col gap-space-4" data-board-radius>
-          <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Radius</h3>
-          <div class="flex flex-wrap items-start gap-space-6">
-            @for (radius of board.radius; track radius.step) {
-              <figure class="m-0 flex flex-col gap-space-2" data-board-radius-step>
-                <div
-                  [style.border-radius]="radius.value"
-                  class="h-32 w-48 border-2 border-solid border-et-surface-text-muted bg-et-surface-background"
-                  data-board-radius-tile
-                ></div>
-                <figcaption class="text-ui-sm text-et-surface-text-muted tabular-nums">
-                  {{ radius.step }} · {{ radius.px ?? radius.value }}
-                </figcaption>
-              </figure>
-            }
-          </div>
-        </section>
-      }
+      <div [style]="scaleVars()" class="flex flex-col gap-space-7" data-board-scale>
+        @if (board.spacing; as spacing) {
+          <section class="flex flex-col gap-space-4" data-board-spacing>
+            <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">
+              Abstand · {{ spacing.value
+              }}{{ spacing.unitPx && spacing.unitPx !== spacing.value ? ' = ' + spacing.unitPx : '' }}
+            </h3>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(42rem,1fr))] gap-x-space-6 gap-y-space-4">
+              @for (bar of spacing.bars; track $index) {
+                <figure class="m-0 flex items-center gap-space-4" data-board-spacing-step>
+                  <figcaption class="flex w-28 shrink-0 flex-col text-ui-xs text-et-surface-text-muted tabular-nums">
+                    <span>×{{ bar.factor }}</span>
+                    <span>{{ bar.px ?? bar.length }}</span>
+                    @if (spacingUses()[bar.factor]; as uses) {
+                      <span data-board-spacing-uses>{{ uses }}× im Teil genutzt</span>
+                    }
+                  </figcaption>
+                  <div class="flex items-stretch">
+                    <button et-button size="sm" type="button">Abspielen</button>
+                    <span
+                      [style.width]="bar.length"
+                      class="shrink-0 border-x border-dashed border-et-tone-fill bg-et-tone-fill/20"
+                      data-board-spacing-gap
+                    ></span>
+                    <button et-button variant="outline" size="sm" type="button">Merken</button>
+                  </div>
+                </figure>
+              }
+            </div>
+          </section>
+        }
+        @if (board.radius.length) {
+          <section class="flex flex-col gap-space-4" data-board-radius>
+            <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Radius</h3>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-start gap-space-6">
+              @for (radius of board.radius; track radius.step) {
+                <figure [style]="radius.vars" class="m-0 flex flex-col gap-space-3" data-board-radius-step>
+                  <figcaption class="text-ui-sm text-et-surface-text-muted tabular-nums">
+                    {{ radius.step }} · {{ radius.label }}
+                  </figcaption>
+                  <span class="flex">
+                    <button
+                      [style]="{ 'border-radius': 'var(--et-radius-md)' }"
+                      et-button
+                      type="button"
+                      data-board-radius-part="button"
+                    >
+                      Speichern
+                    </button>
+                  </span>
+                  <et-form-field data-board-radius-part="field">
+                    <et-label>Name</et-label>
+                    <et-input [formField]="exampleForm.name" />
+                  </et-form-field>
+                  <et-card data-board-radius-part="card">
+                    <p class="m-0 text-ui-sm">Erster Eintrag</p>
+                  </et-card>
+                  <span class="flex gap-space-2" data-board-radius-part="avatar">
+                    <et-avatar name="Ada Lovelace" size="lg" />
+                    <et-avatar name="Ada Lovelace" size="lg" shape="square" />
+                  </span>
+                </figure>
+              }
+            </div>
+          </section>
+        }
+      </div>
     }
     @if (fonts().length) {
       <section class="flex flex-col gap-space-4" data-board-fonts>
@@ -308,7 +335,15 @@ export type FoundationBoardDirection =
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet],
+  imports: [
+    AVATAR_IMPORTS,
+    ButtonComponent,
+    CARD_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    FormField,
+    INPUT_IMPORTS,
+    NgComponentOutlet,
+  ],
   host: {
     class: 'mb-space-4 flex flex-col gap-space-7 [contain:inline-size]',
     'data-foundation-board': '',
@@ -322,8 +357,10 @@ export class FoundationBoardComponent {
 
   public part = input<PartSummary | null>(null);
   public direction = input<FoundationBoardDirection | null>(null);
-
+  public hideRadius = input(false);
   private logoScope = viewChild<ElementRef<HTMLElement>>('logoScope');
+
+  protected exampleForm = form(signal({ name: '' }));
   protected readonly FONT_SAMPLE = 'Gute Schrift wird gelesen';
 
   protected readonly LOGO_SIZES = [16, 32, 64, 128];
@@ -384,14 +421,35 @@ export class FoundationBoardComponent {
   protected scale = computed(() => {
     const source = this.scaleSource();
 
-    return source && Object.keys(source.own).length
-      ? scaleBoardOf(
-          source.own,
-          Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16,
-          source.factors,
-        )
-      : null;
+    if (!source || !Object.keys(source.own).length) return null;
+
+    const board = scaleBoardOf(
+      source.own,
+      Number.parseFloat(getComputedStyle(this.document.documentElement).fontSize) || 16,
+      source.factors,
+    );
+    const radius = this.hideRadius() ? [] : board.radius;
+
+    return !board.spacing && !radius.length ? null : { spacing: board.spacing, radius };
   });
+
+  protected scaleVars = computed(() => this.scaleSource()?.own ?? null);
+
+  private spacingCss = resource({
+    params: () => {
+      const part = this.part();
+
+      return part && !this.direction() && part.ownScale?.['--et-spacing'] !== undefined ? part.entry : undefined;
+    },
+    loader: ({ params }) =>
+      (import(/* @vite-ignore */ `/@fs${params}`) as Promise<Record<string, unknown>>).then((module) =>
+        ((module['default'] as { ɵcmp?: { styles?: string[] } } | undefined)?.ɵcmp?.styles ?? []).join('\n'),
+      ),
+  });
+
+  protected spacingUses = computed(() =>
+    this.spacingCss.hasValue() ? spacingUseCountsOf(this.spacingCss.value()) : {},
+  );
 
   protected fonts = computed(() => {
     const direction = this.direction();

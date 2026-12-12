@@ -21,6 +21,26 @@ export const spacingTokenFactorsOf = (css: string): number[] | undefined => {
   return factors.length ? [...new Set(factors)].sort((a, b) => a - b) : undefined;
 };
 
+const FULL_RADIUS_PX = 500;
+
+const RADIUS_STEPS = ['xs', 'sm', 'md', 'lg', 'xl'];
+
+const USED_SPACING =
+  /calc\(\s*(?:var\(\s*--et-spacing\s*\)\s*\*\s*([\d.]+)|([\d.]+)\s*\*\s*var\(\s*--et-spacing\s*\))\s*\)/gu;
+
+/** How often a stylesheet uses `calc(var(--et-spacing) * n)`, by factor n. */
+export const spacingUseCountsOf = (css: string): Record<number, number> => {
+  const counts: Record<number, number> = {};
+
+  for (const match of css.matchAll(USED_SPACING)) {
+    const factor = Number(match[1] ?? match[2]);
+
+    if (Number.isFinite(factor)) counts[factor] = (counts[factor] ?? 0) + 1;
+  }
+
+  return counts;
+};
+
 const pxLabelOf = (px: number | null) => (px === null ? null : `${Math.round(px * 10) / 10}px`);
 
 /** The `--et-spacing` unit in px and a bar at each of its factors, and one entry per `--et-radius-*` step, in declared order. */
@@ -43,11 +63,17 @@ export const scaleBoardOf = (scale: Record<string, string>, rootPx: number, spac
           },
     radius: Object.entries(scale)
       .filter(([name]) => name.startsWith('--et-radius-'))
-      .map(([name, value]) => ({
-        step: name.slice('--et-radius-'.length),
-        value,
-        px: pxLabelOf(pxOf(value, rootPx)),
-      })),
+      .map(([name, value]) => {
+        const px = pxOf(value, rootPx);
+
+        return {
+          step: name.slice('--et-radius-'.length),
+          value,
+          px: pxLabelOf(px),
+          label: px !== null && px >= FULL_RADIUS_PX ? 'rund' : (pxLabelOf(px) ?? value),
+          vars: Object.fromEntries(RADIUS_STEPS.map((step) => [`--et-radius-${step}`, value])),
+        };
+      }),
   };
 };
 

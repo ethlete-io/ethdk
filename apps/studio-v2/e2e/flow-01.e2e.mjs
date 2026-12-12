@@ -1287,6 +1287,38 @@ const checkRadiusCellBoard = async (page) => {
   rmSync(dir, { recursive: true, force: true });
 };
 
+const checkSpacingCellBoard = async (page) => {
+  const created = agent('edit', '--product', 'tomflix', '--part', 'foundations/spacing');
+  expect(created.status === 0, `edit starts a tomflix spacing sketch ${created.stderr}`);
+  const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-spacing' });
+  writeFileSync(
+    join(dir, 'a', 'direction.component.ts'),
+    "import { Component } from '@angular/core';\n\n" +
+      "@Component({ selector: 'et-spacing-cell', template: '<div class=\"tile\">Abstand</div>', " +
+      'styles: `:host { display: block; --et-spacing: 0.6rem; --et-radius-md: 12px; } ' +
+      '.tile { padding: calc(var(--et-spacing) * 4); background: #888; }` })\n' +
+      'export default class SpacingCellComponent {}\n',
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label^="foundations/spacing"]').click();
+  await page.locator('h2', { hasText: 'foundations/spacing' }).waitFor();
+  const cell = page.locator('et-direction-cell[data-direction="a"]').first();
+  await cell
+    .locator('et-foundation-board [data-board-spacing-step]')
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(() => undefined);
+  const cellBoard = await cell.evaluate((element) => ({
+    spacing: element.querySelectorAll('et-foundation-board [data-board-spacing-step]').length,
+    radius: element.querySelectorAll('et-foundation-board [data-board-radius]').length,
+  }));
+  if (shots) await cell.screenshot({ path: `${shots}-spacing-sketch-cell.png` });
+  expect(
+    cellBoard.spacing > 0 && cellBoard.radius === 0,
+    `a spacing sketch cell shows no radius scale while the product has foundations/radius ${JSON.stringify(cellBoard)}`,
+  );
+  rmSync(dir, { recursive: true, force: true });
+};
+
 const checkThemeColour = async (page) => {
   const entry = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit', 'a', 'direction.component.ts');
 
@@ -1335,7 +1367,7 @@ const checkThemeColour = async (page) => {
   writeFileSync(
     join(spacingPart, 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
-      "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; " +
+      "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; --et-radius-md: 1rem; " +
       [1, 2, 3, 4, 6, 8, 12, 16, 24].map((n) => `--space-${n}: calc(var(--et-spacing) * ${n});`).join(' ') +
       ' }` })\n' +
       'export default class SpacingScaleComponent {}\n',
@@ -1439,17 +1471,43 @@ const checkThemeColour = async (page) => {
   );
   const spacingSteps = await board.locator('[data-board-spacing-step]').evaluateAll((steps) =>
     steps.map((step) => {
-      const square = step.querySelector('[data-board-spacing-square]').getBoundingClientRect();
+      const gap = step.querySelector('[data-board-spacing-gap]').getBoundingClientRect();
+      const before = step.querySelector('[data-board-spacing-gap]').previousElementSibling.getBoundingClientRect();
+      const after = step.querySelector('[data-board-spacing-gap]').nextElementSibling.getBoundingClientRect();
 
-      return { label: step.innerText.replace(/\s+/gu, ' '), width: square.width, bottom: Math.round(square.bottom) };
+      return {
+        label: [...step.querySelectorAll('figcaption > span:not([data-board-spacing-uses])')]
+          .map((span) => span.textContent.trim())
+          .join(' '),
+        width: gap.width,
+        between: Math.abs(before.right - gap.left) < 0.5 && Math.abs(after.left - gap.right) < 0.5,
+        buttons: step.querySelectorAll('[et-button]').length,
+      };
     }),
   );
   expect(
     spacingSteps.map(({ label }) => label).join() ===
       '×1 6px,×2 12px,×3 18px,×4 24px,×6 36px,×8 48px,×12 72px,×16 96px,×24 144px' &&
       spacingSteps.every(({ width }, index) => Math.abs(width - [1, 2, 3, 4, 6, 8, 12, 16, 24][index] * 6) < 0.5) &&
-      new Set(spacingSteps.map(({ bottom }) => bottom)).size === 1,
-    `a spacing board shows every declared spacing token side by side at real size: ${JSON.stringify(spacingSteps)}`,
+      spacingSteps.every(({ between, buttons }) => between && buttons === 2),
+    `a spacing board shows every declared spacing step as a real gap of its width between two product parts: ${JSON.stringify(spacingSteps)}`,
+  );
+  const spacingOnce = await page.evaluate(() => {
+    const example = document.querySelector('et-foundation-example');
+
+    return {
+      buttons: example?.querySelectorAll('[et-button]').length ?? 0,
+      fields: example?.querySelectorAll('et-input').length ?? 0,
+      radiusParts: document.querySelectorAll('[data-radius-part]').length,
+    };
+  });
+  expect(
+    spacingOnce.buttons === 1 && spacingOnce.fields === 1 && spacingOnce.radiusParts === 0,
+    `a spacing view shows its example parts once: ${JSON.stringify(spacingOnce)}`,
+  );
+  expect(
+    (await board.locator('[data-board-radius-step]').count()) === 1,
+    'a spacing part that sets a radius shows it while the product has no radius part',
   );
 
   const radiusPart = join(design, 'tomflix', 'foundations', 'radius');
@@ -1480,37 +1538,26 @@ const checkThemeColour = async (page) => {
     .first()
     .waitFor({ timeout: 15000 })
     .catch(() => undefined);
-  const radiusBoard = {
-    tiles: await board.locator('[data-board-radius-step]').evaluateAll((steps) =>
-      steps.map((step) => {
-        const tile = getComputedStyle(step.querySelector('[data-board-radius-tile]'));
-        const pixel = document.createElement('canvas').getContext('2d');
-        pixel.fillStyle = tile.backgroundColor;
-        pixel.fillRect(0, 0, 1, 1);
-
-        return {
-          label: step.innerText.trim(),
-          radius: tile.borderTopLeftRadius,
-          solid: pixel.getImageData(0, 0, 1, 1).data[3] === 255,
-        };
-      }),
-    ),
-    parts: await examples
-      .first()
-      .evaluate((card) =>
-        [...card.querySelectorAll('[data-radius-part]')].map(
-          (part) =>
-            `${part.dataset.radiusPart}:${part.querySelectorAll('[et-button], et-form-field et-input, et-card, et-avatar').length}`,
-        ),
-      )
-      .catch(() => []),
-  };
+  const radiusBoard = await board.locator('[data-board-radius-step]').evaluateAll((steps) =>
+    steps.map((step) => ({
+      label: step.querySelector('figcaption').textContent.replace(/\s+/gu, ' ').trim(),
+      button: getComputedStyle(step.querySelector('[data-board-radius-part="button"]')).borderTopLeftRadius,
+      parts: ['button', 'field', 'card', 'avatar']
+        .map((name) => `${name}:${step.querySelectorAll(`[data-board-radius-part="${name}"]`).length}`)
+        .join(' '),
+    })),
+  );
   expect(
-    radiusBoard.tiles.map(({ label }) => label).join() === 'md · 10px,full · 999px' &&
-      radiusBoard.tiles[0]?.radius === '10px' &&
-      radiusBoard.tiles.every(({ solid }) => solid) &&
-      radiusBoard.parts.join() === 'button:1,field:1,card:1,avatar:2',
-    `a radius board shows one solid tile per radius step and real SDK parts on the merged radii: ${JSON.stringify(radiusBoard)}`,
+    radiusBoard.map(({ label }) => label).join() === 'md · 10px,full · rund' &&
+      radiusBoard[0]?.button === '10px' &&
+      radiusBoard.every(({ parts }) => parts === 'button:1 field:1 card:1 avatar:1'),
+    `a radius board shows each step on real parts (no tile, no raw 999px): ${JSON.stringify(radiusBoard)}`,
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/spacing · gemergt"]').click();
+  await board.locator('[data-board-spacing]').waitFor();
+  expect(
+    (await board.locator('[data-board-radius]').count()) === 0,
+    'a spacing part shows no radius scale when the product has foundations/radius',
   );
   writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
   rmSync(radiusPart, { recursive: true, force: true });
@@ -2442,6 +2489,7 @@ try {
   await checkLogoColours();
   await checkThemeColour(page);
   await checkRadiusCellBoard(page);
+  await checkSpacingCellBoard(page);
   await checkLogoCellWhileDrawing(page);
   await checkSurfaceLevels(page);
   await checkPageUserWidths(page);

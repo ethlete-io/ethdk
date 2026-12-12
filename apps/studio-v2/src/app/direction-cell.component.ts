@@ -428,7 +428,7 @@ const FOUNDATION_EXAMPLE_VARS = [
     }
     @if (boardDirection(); as board) {
       @if (board.kind !== 'type') {
-        <et-foundation-board [direction]="board" />
+        <et-foundation-board [direction]="board" [hideRadius]="radiusIsOwned()" />
       }
     }
     @if (foundationExample(); as example) {
@@ -738,6 +738,11 @@ export class DirectionCellComponent {
       return { kind, scale, ownScale, themes: loaded.themes, icons: loaded.icons, typeScale };
     },
     { equal: sameFoundationExample },
+  );
+  protected radiusIsOwned = computed(
+    () =>
+      this.foundationPart() !== 'foundations/radius' &&
+      !!this.directionSteps?.productHasPart(this.sketchKey(), 'foundations/radius'),
   );
   protected boardDirection = computed<FoundationBoardDirection | null>(() => {
     const example = this.foundationExample();

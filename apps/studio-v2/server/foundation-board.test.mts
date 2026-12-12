@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fontBoardOf, scaleBoardOf, spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
+import { fontBoardOf, scaleBoardOf, spacingTokenFactorsOf, spacingUseCountsOf } from '../src/app/foundation-board.mts';
 import { typeScaleOf } from '../src/app/foundation-example.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
 
@@ -100,4 +100,27 @@ test('a type board names each font by role and the weights its type steps use', 
     ],
   );
   assert.deepEqual(fontBoardOf({ '--et-font-family-heading': 'Georgia, serif' })[0]?.weights, ['400', '700']);
+});
+
+test('a radius step overrides every radius token and names a full radius "rund", never its raw px', () => {
+  const board = scaleBoardOf({ '--et-radius-md': '4px', '--et-radius-full': '999px' }, 10);
+
+  assert.deepEqual(
+    board.radius.map(({ step, label }) => [step, label]),
+    [
+      ['md', '4px'],
+      ['full', 'rund'],
+    ],
+  );
+  assert.equal(board.radius[0]?.vars['--et-radius-xl'], '4px');
+  assert.equal(board.radius[1]?.vars['--et-radius-xs'], '999px');
+});
+
+test('spacing uses are counted by factor in both calc orders', () => {
+  assert.deepEqual(
+    spacingUseCountsOf(
+      'a{gap:calc(var(--et-spacing) * 4)} b{margin:calc(var(--et-spacing)*4) calc(2 * var(--et-spacing))}',
+    ),
+    { 2: 1, 4: 2 },
+  );
 });
