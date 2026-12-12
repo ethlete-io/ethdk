@@ -723,3 +723,16 @@ test('a decoration inside its own section stays silent', () => {
 
   assert.deepEqual(findings, []);
 });
+
+test('the same overpaint reported by the phone and desktop cell is named once', () => {
+  const entry = { kind: 'overpaint' as const, label: 'span.ambi (section.hero) über h2 "Titel" (section.row)' };
+  const [finding] = runReadyChecks([directionOf('a', { layout: [entry, entry] })], {
+    mergedParts: [],
+    productHasSpacing: true,
+    productHasTheme: true,
+    piece: null,
+    subSketch: null,
+  });
+
+  assert.equal(finding?.message.split(entry.label).length, 2);
+});

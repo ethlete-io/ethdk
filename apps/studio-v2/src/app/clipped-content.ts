@@ -359,7 +359,7 @@ const textFactsOf = (root: HTMLElement) => {
   return found;
 };
 
-const SECTION = 'section, header, footer, aside, nav, [role="region"]';
+const SECTION = 'section, header, footer, aside, main';
 
 const sectionOf = (element: Element, root: HTMLElement): PaintedBox['section'] => {
   for (let up: Element | null = element; up && up !== root; up = up.parentElement)
@@ -406,7 +406,7 @@ const isDecoration = (
 /**
  * The decoration layers (positioned, textless, `aria-hidden` or without pointer events, painting a background) that
  * reach onto text of another section, as `{ decoration, label }`. A section is the nearest `section`, `header`,
- * `footer`, `aside`, `nav` or region ancestor.
+ * `footer`, `aside` or `main` ancestor.
  */
 const overpaintFactsOf = (root: HTMLElement) => {
   const readColor = colorReader();

@@ -250,7 +250,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'overpaint',
     run: ({ key, layout }) => {
-      const overpaints = labelsOf(layout, 'overpaint');
+      const overpaints = [...new Set(labelsOf(layout, 'overpaint'))];
 
       return overpaints.length
         ? [
