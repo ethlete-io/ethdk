@@ -12,6 +12,7 @@ import { isSdkRule } from './sdk-base.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, openChangesUsedBy, pieceInputsOf } from './merged-parts.mts';
+import { literalColourClassesOf, literalColourClassMessageOf } from './literal-colour-classes.mts';
 import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
 import { renderedTonalOf } from './rendered-tonal.mts';
@@ -509,6 +510,14 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             `Änderungs-Skizze von ${part} (edit --product ${product} --part ${part}).`,
         )
         .map(hintOf),
+  },
+  {
+    id: 'literal-colour-class',
+    run: ({ key, source }) => {
+      const classes = literalColourClassesOf(source);
+
+      return classes.length ? [hintOf(literalColourClassMessageOf(key, classes))] : [];
+    },
   },
   {
     id: 'unset-piece-var',
