@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { REQUIRED_FOUNDATIONS, requiredFoundationOf } from '../../server/foundations.mts';
+import { COLOURS_PART, foundationOf, REQUIRED_FOUNDATIONS, requiredFoundationOf } from '../../src/app/foundations.mts';
 import {
   firstPartFoundationsOf,
   firstPartSeedStylesOf,
@@ -30,14 +30,7 @@ import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.
 import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart, sdkControlPartsOf } from '../part-lookup.mjs';
 import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
-import {
-  COLOURS_PART,
-  LOGO_PART,
-  coloursSeedOf,
-  hasMergedColours,
-  logoColourGuidance,
-  pickedLogoOf,
-} from '../../server/logo-colours.mts';
+import { coloursSeedOf, hasMergedColours, logoColourGuidance, pickedLogoOf } from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { clickTargetKindsOf } from '../../server/click-targets.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -328,7 +321,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
 export function noThemeHintOf(designRoot, product, part) {
   const merged = mergedNamesOf(designRoot, product);
   if (merged.some(({ isTheme }) => isTheme)) return 'none available.';
-  if (part === LOGO_PART && !hasMergedColours(designRoot, product)) return logoColourGuidance;
+  if (foundationOf(part)?.ownColours && !hasMergedColours(designRoot, product)) return logoColourGuidance;
   const sdk = buildsOnSdk(designRoot, product);
   const exportsLine = !sdk
     ? `declare its colours as plain --${product}-* custom properties in its styles`
@@ -337,7 +330,7 @@ export function noThemeHintOf(designRoot, product, part) {
       '<type> at elevation 0, <type>-elevated at 1, <type>-elevated-<n> from 2, <type>-sunken at -1 ' +
       '(light, light-elevated, light-elevated-2)';
   const guidance = colourGuidanceOf(sdk, product);
-  const colors = 'foundations/colors';
+  const colors = COLOURS_PART;
 
   return merged.some(({ part }) => part === colors)
     ? `${guidance} No merged part exports themes: run edit --product ${product} --part ${colors} and ` +

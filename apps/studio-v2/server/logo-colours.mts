@@ -1,10 +1,8 @@
+import { COLOURS_PART, LOGO_PART } from '../src/app/foundations.mts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mergedNamesOf } from './merged-parts.mts';
 import { cssBlocksOf, cssOf, declarationValueOf } from './source-css.mts';
-
-export const LOGO_PART = 'foundations/logo';
-export const COLOURS_PART = 'foundations/colors';
 
 const LOGO_COLOUR_DECLARATION = /--logo-[\w-]+\s*:[^;{}]*;?/gu;
 

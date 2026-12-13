@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
-import { ICON_FOUNDATION } from './icon-foundation.mts';
+import { ICONS_PART } from '../src/app/foundations.mts';
 import { imageDimensionsOf } from './image-size.mts';
 import type { AssetDimensions } from './asset-groups.mts';
 import { type GeneratedAssetSize, generatedSizesOf, isGeneratedPath } from './asset-sources.mts';
@@ -134,7 +134,7 @@ export const productAssetsOf = (designRoot: string, product: string): ProductAss
     const font = face ? { family: face.family, weight: face.weight, style: face.style } : null;
     const isIconOverride = /^icons\/[^/]+\.svg$/u.test(path);
     const users = [
-      ...(isIconOverride ? [ICON_FOUNDATION] : []),
+      ...(isIconOverride ? [ICONS_PART] : []),
       ...sources
         .filter(({ code, imports }) => imports.has(path) || (font !== null && namesFamily(code, font.family)))
         .map(({ user }) => user),

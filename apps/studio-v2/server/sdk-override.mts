@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import postcss, { type ChildNode } from 'postcss';
 import ts from 'typescript';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
+import { COLOURS_PART } from '../src/app/foundations.mts';
 import { jsonText } from './http.mts';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
@@ -336,7 +337,7 @@ export const sdkFoundationsOf = (styles: string, name: string) => {
   const reads = (prefixes: string[]) => [...read].some((token) => prefixes.some((prefix) => token.startsWith(prefix)));
 
   return [
-    ...(reads(['--et-theme-', '--et-surface-', '--et-tone-']) ? ['foundations/colors'] : []),
+    ...(reads(['--et-theme-', '--et-surface-', '--et-tone-']) ? [COLOURS_PART] : []),
     ...(reads([`--et-${name}-`]) ? ['foundations/tokens'] : []),
   ];
 };

@@ -104,7 +104,7 @@ import {
 import { productWidthsOf, type ProductWidth } from './product-widths.mts';
 import { layoutTicksHandler } from './layout-ticks-route.mts';
 import { rebuildUsersOf } from './sketch-users.mts';
-import { requiredFoundationOf } from './foundations.mts';
+import { requiredFoundationOf } from '../src/app/foundations.mts';
 import { tokenUsersOf } from './token-users.mts';
 import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';

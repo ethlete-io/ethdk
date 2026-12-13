@@ -1,10 +1,9 @@
+import { ICONS_PART } from '../src/app/foundations.mts';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { iconUseOf } from './icon-use.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import type { PartSummary } from './sketch-store.mts';
-
-export const ICON_FOUNDATION = 'foundations/icons';
 
 /** The product's own artwork for SDK icons: each `assets/icons/<icon name>.svg`, by name. */
 export const iconOverridesOf = (designRoot: string, product: string) => {
@@ -26,11 +25,11 @@ export const withIconFoundation = (
   options: { designRoot: string; product: string; look: Pick<PartSummary, 'themes' | 'scale'> },
 ): (PartSummary & { iconUse?: string[] })[] => {
   const iconOverrides = iconOverridesOf(options.designRoot, options.product);
-  const iconUse = iconUseOf(options.designRoot, options.product, ICON_FOUNDATION);
-  const drawn = parts.some(({ part }) => part === ICON_FOUNDATION);
+  const iconUse = iconUseOf(options.designRoot, options.product, ICONS_PART);
+  const drawn = parts.some(({ part }) => part === ICONS_PART);
 
   return [
-    ...parts.map((part) => (part.part === ICON_FOUNDATION ? { ...part, iconOverrides, iconUse } : part)),
+    ...parts.map((part) => (part.part === ICONS_PART ? { ...part, iconOverrides, iconUse } : part)),
     ...(drawn ||
     baseOfProduct(options.designRoot, options.product) !== 'sdk' ||
     (!iconUse.length && !iconOverrides.length)
@@ -38,7 +37,7 @@ export const withIconFoundation = (
       : [
           {
             product: options.product,
-            part: ICON_FOUNDATION,
+            part: ICONS_PART,
             variant: null,
             entry: '',
             ...options.look,

@@ -1,3 +1,4 @@
+import { LOGO_PART } from './foundations.mjs';
 import { DOCUMENT, NgComponentOutlet } from '@angular/common';
 import {
   Component,
@@ -56,8 +57,6 @@ const isFontVar = (name: string) => name.startsWith('--et-font-family');
 /** The part's own `--et-spacing` and `--et-radius-*` values; fonts stay in its drawing, which shows the sizes too. */
 export const ownBoardScaleOf = (part: PartSummary) =>
   Object.fromEntries(Object.entries(part.ownScale ?? {}).filter(([name]) => !isFontVar(name)));
-
-const LOGO_PART = 'foundations/logo';
 
 /** True when a foundations part has tokens for a board (its own theme export, scale values or fonts), and for the logo. */
 export const hasFoundationBoard = (part: PartSummary) =>

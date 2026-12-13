@@ -1,8 +1,9 @@
+import { ICONS_PART } from '../src/app/foundations.mts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ICON_FOUNDATION, withIconFoundation } from './icon-foundation.mts';
+import { withIconFoundation } from './icon-foundation.mts';
 import {
   sdkComponentEntryOf,
   sdkComponentIdOf,
@@ -94,7 +95,7 @@ test('a product without the SDK base inherits neither components nor icons', () 
     onSdk(designRoot, null);
     assert.deepEqual(inheritedOf(designRoot), []);
     assert.equal(
-      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICON_FOUNDATION),
+      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICONS_PART),
       false,
     );
   } finally {

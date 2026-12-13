@@ -1,10 +1,11 @@
+import { ICONS_PART } from '../src/app/foundations.mts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PartSummary } from './sketch-store.mts';
-import { ICON_FOUNDATION, iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
+import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
 
 const look = { themes: ['/theme.ts'], scale: { '--et-spacing': '4px' } };
 
@@ -52,7 +53,7 @@ test('an inherited icon foundation appears only once a part uses an icon', () =>
 
     const none = withIconFoundation([], { designRoot, product: 'shop', look });
     assert.equal(
-      none.some(({ part }) => part === ICON_FOUNDATION),
+      none.some(({ part }) => part === ICONS_PART),
       false,
     );
 
@@ -67,11 +68,11 @@ test('an inherited icon foundation appears only once a part uses an icon', () =>
     );
 
     const used = withIconFoundation([], { designRoot, product: 'shop', look });
-    assert.deepEqual(used.find(({ part }) => part === ICON_FOUNDATION)?.iconUse, ['et-star']);
+    assert.deepEqual(used.find(({ part }) => part === ICONS_PART)?.iconUse, ['et-star']);
 
     rmSync(join(designRoot, 'config.json'));
     assert.equal(
-      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICON_FOUNDATION),
+      withIconFoundation([], { designRoot, product: 'shop', look }).some(({ part }) => part === ICONS_PART),
       false,
       'a product without the SDK base inherits no icons',
     );
@@ -83,7 +84,7 @@ test('a product without a drawn icon foundation inherits one', () =>
     writeFileSync(join(designRoot, 'shop', 'assets', 'icons', 'et-plus.svg'), '<svg/>');
     onSdk(designRoot);
     const parts = withIconFoundation([drawnPart('foundations/colors')], { designRoot, product: 'shop', look });
-    const icons = parts.find(({ part }) => part === ICON_FOUNDATION);
+    const icons = parts.find(({ part }) => part === ICONS_PART);
 
     assert.equal(parts.length, 2);
     assert.equal(icons?.inherited, true);
@@ -96,7 +97,7 @@ test('a drawn icon foundation stays the only one and carries the overrides', () 
     mkdirSync(join(designRoot, 'shop', 'assets', 'icons'), { recursive: true });
     writeFileSync(join(designRoot, 'shop', 'assets', 'icons', 'et-check.svg'), '<svg id="own"/>');
 
-    const parts = withIconFoundation([drawnPart(ICON_FOUNDATION)], { designRoot, product: 'shop', look });
+    const parts = withIconFoundation([drawnPart(ICONS_PART)], { designRoot, product: 'shop', look });
 
     assert.equal(parts.length, 1);
     assert.equal(parts[0]?.inherited, undefined);

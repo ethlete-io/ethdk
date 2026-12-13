@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { requiredFoundationOf } from './foundations.mts';
+import { requiredFoundationOf } from '../src/app/foundations.mts';
 import { mergedNamesOf } from './merged-parts.mts';
 
 const VAR_READ = /var\(\s*(--[\w-]+)/gu;

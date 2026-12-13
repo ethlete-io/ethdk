@@ -42,14 +42,8 @@ import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
 import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
-import {
-  COLOURS_PART,
-  LOGO_PART,
-  hasMergedColours,
-  logoColourGuidance,
-  logoColoursOf,
-  pickedLogoOf,
-} from '../../server/logo-colours.mts';
+import { COLOURS_PART, foundationOf } from '../../src/app/foundations.mts';
+import { hasMergedColours, logoColourGuidance, logoColoursOf, pickedLogoOf } from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { firstPartFoundationsOf } from '../../server/first-part-foundations.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -750,7 +744,7 @@ const colourEditTextOf = (part, css) => {
     const swaps = placeholders.map(({ token, label }) => `${token} → ${label}`).join(', ');
     return `Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (${swaps}).`;
   }
-  const logoColours = part === LOGO_PART ? logoColoursOf(css) : [];
+  const logoColours = foundationOf(part)?.ownColours ? logoColoursOf(css) : [];
   if (!logoColours.length) return null;
   const own = logoColours.map(({ name, value }) => `--logo-${name} ${value}`).join(', ');
   return `Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (${own}).`;

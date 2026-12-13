@@ -1,3 +1,4 @@
+import { ICONS_PART } from './foundations.mjs';
 import { Component, computed, inject, input, ViewEncapsulation } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import * as sdk from '@ethlete/components';
@@ -261,4 +262,4 @@ export class IconBoardComponent {
   );
 }
 
-export const isIconFoundation = (part: Pick<PartSummary, 'part'>) => part.part === 'foundations/icons';
+export const isIconFoundation = (part: Pick<PartSummary, 'part'>) => part.part === ICONS_PART;

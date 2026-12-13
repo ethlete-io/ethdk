@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { withCounts } from '../src/app/layout-hint.mts';
-import { requiredFoundationOf } from './foundations.mts';
+import { foundationOf, LOGO_PART, requiredFoundationOf, SPACING_PART } from '../src/app/foundations.mts';
 import { changedFixedValuesOf } from './first-part-foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
-import { LOGO_PART, logoColoursOf, withoutLogoColours } from './logo-colours.mts';
+import { logoColoursOf, withoutLogoColours } from './logo-colours.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
@@ -429,8 +429,8 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'drawn-foundation-scale',
     run: ({ key, where, source, css }, { part }) => {
-      if (part !== 'foundations/spacing' && part !== 'foundations/radius') return [];
-      const steps = part === 'foundations/spacing' ? ownRadiusScaleOf(source, css) : [];
+      if (!part || !requiredFoundationOf(part)?.drawsNothing) return [];
+      const steps = part === SPACING_PART ? ownRadiusScaleOf(source, css) : [];
 
       return [
         ...(drawsMarkup(source)
@@ -555,7 +555,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'token-lint',
     run: ({ key, where, css, tokens }, { base, productHasTheme, productHasColours = true, part }) => {
       const styles = css.join('\n');
-      const ownLogoColours = !productHasColours && part === LOGO_PART;
+      const ownLogoColours = !productHasColours && !!foundationOf(part)?.ownColours;
       const colours = hardCodedColoursInCss(ownLogoColours ? css.map(withoutLogoColours) : css);
       const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
@@ -593,7 +593,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'logo-colours',
     run: ({ key, css }, { productHasColours = true, part }) => {
-      if (productHasColours || part !== LOGO_PART) return [];
+      if (productHasColours || !foundationOf(part)?.ownColours) return [];
       const styles = css.join('\n');
       const colours = logoColoursOf(styles);
       const unreadable = colours.filter(({ rgb }) => !rgb).map(({ name }) => `--logo-${name}`);
@@ -619,7 +619,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     run: ({ key, where, css, tokens }, { productHasTheme, productHasColours = true, part }) => {
       const styles = css.join('\n');
       const placeholders =
-        !productHasColours && part === LOGO_PART
+        !productHasColours && foundationOf(part)?.ownColours
           ? []
           : productHasTheme
             ? colourPlaceholdersOf(styles).map(

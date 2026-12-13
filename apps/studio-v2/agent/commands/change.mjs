@@ -32,7 +32,7 @@ import {
 } from '../../server/element-copies.mts';
 import { productThemeTokenLines, scaleVarsOfPart, themeCssModuleOf } from '../../server/product-theme.mts';
 import { firstPartSeedStylesOf } from '../../server/first-part-foundations.mts';
-import { requiredFoundationOf } from '../../server/foundations.mts';
+import { requiredFoundationOf } from '../../src/app/foundations.mts';
 import {
   importLineOf,
   mergedNamesOf,
@@ -548,7 +548,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   cpSync(join(designRoot, product, part), join(sketchDir, 'a'), { recursive: true });
   const entry = join(sketchDir, 'a', DIRECTION_ENTRY);
   const source = readFileSync(entry, 'utf8');
-  const valuesOnly = ['foundations/spacing', 'foundations/radius'].includes(part);
+  const valuesOnly = !!requiredFoundationOf(part)?.drawsNothing;
   const tokens = requiredFoundationOf(part)?.fromFirstPart;
   const values = Object.fromEntries(
     Object.entries(scaleVarsOfPart(join(designRoot, product, part, DIRECTION_ENTRY))).filter(

@@ -55,6 +55,7 @@ import { ShellMainComponent } from './shell/shell-main.component';
 import { DiscardDialogComponent } from './sketch/discard-dialog.component';
 import { CellLinksComponent, LinkPage } from './cell-links.component';
 import { cellPartOf } from './cell-links.mjs';
+import { RADIUS_PART } from './foundations.mjs';
 import { isPagePart } from '@ethlete/studio/page-paths';
 import { SdkCheckoutsComponent } from './sdk/sdk-checkouts.component';
 import { NewProductComponent } from './shell/new-product.component';
@@ -1462,8 +1463,8 @@ export class AppComponent implements DirectionSteps {
 
   protected radiusIsOwned(part: PartSummary) {
     return (
-      part.part !== 'foundations/radius' &&
-      this.parts().some((other) => other.product === part.product && other.part === 'foundations/radius')
+      part.part !== RADIUS_PART &&
+      this.parts().some((other) => other.product === part.product && other.part === RADIUS_PART)
     );
   }
 

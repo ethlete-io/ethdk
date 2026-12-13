@@ -45,11 +45,7 @@ import { layoutReportOf } from './layout-report.mjs';
 import { folderChangesEntry } from './change-folders.mjs';
 import { onDirectionChange } from './direction-changes';
 import { forceRenderedStyles, forceStyleElements } from './forced-styles';
-import {
-  FoundationDirectionExample,
-  FoundationExampleComponent,
-  FoundationExampleKind,
-} from './foundation-example.component';
+import { FoundationDirectionExample, FoundationExampleComponent } from './foundation-example.component';
 import { typeScaleOf } from './foundation-example.mjs';
 import { FoundationBoardComponent, FoundationBoardDirection } from './foundation-board.component';
 import { spacingTokenFactorsOf } from './foundation-board.mjs';
@@ -84,6 +80,7 @@ import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { fitScaleOf, MIN_STAGE_FIT } from './stage-scale.mjs';
+import { foundationOf, LOGO_PART, RADIUS_PART } from './foundations.mjs';
 import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 
 declare const STUDIO_V2_SDK_SCOPE: SdkScope;
@@ -193,19 +190,6 @@ const sameFoundationExample = (a: FoundationDirectionExample | null, b: Foundati
     a.themes === b.themes &&
     a.icons === b.icons &&
     JSON.stringify([a.scale, a.ownScale, a.typeScale]) === JSON.stringify([b.scale, b.ownScale, b.typeScale]));
-
-const FOUNDATION_EXAMPLE_KINDS: Readonly<Partial<Record<string, FoundationExampleKind>>> = {
-  'foundations/spacing': 'scale',
-  'foundations/radius': 'scale',
-  'foundations/colors': 'colours',
-  'foundations/typography': 'type',
-  'foundations/icons': 'icons',
-};
-
-const FOUNDATION_OWN_VAR_PREFIX: Readonly<Partial<Record<string, string>>> = {
-  'foundations/spacing': '--et-spacing',
-  'foundations/radius': '--et-radius-',
-};
 
 const FOUNDATION_EXAMPLE_VARS = [
   '--et-spacing',
@@ -791,7 +775,7 @@ export class DirectionCellComponent {
   private foundationExampleKind = computed(() => {
     const part = this.foundationPart();
 
-    return part ? FOUNDATION_EXAMPLE_KINDS[part] : null;
+    return part ? foundationOf(part)?.example : null;
   });
   protected examplesOnly = computed(() => this.foundationExampleKind() === 'icons');
   private foundationBoard = signal<HTMLElement | null>(null);
@@ -814,7 +798,7 @@ export class DirectionCellComponent {
         FOUNDATION_EXAMPLE_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, value]) => value),
       );
 
-      const ownPrefix = FOUNDATION_OWN_VAR_PREFIX[this.foundationPart() ?? ''];
+      const ownPrefix = foundationOf(this.foundationPart() ?? '')?.ownVarPrefix;
       const ownScale = Object.fromEntries(
         Object.entries(scale).filter(([name]) => ownPrefix !== undefined && name.startsWith(ownPrefix)),
       );
@@ -827,16 +811,14 @@ export class DirectionCellComponent {
     { equal: sameFoundationExample },
   );
   protected radiusIsOwned = computed(
-    () =>
-      this.foundationPart() !== 'foundations/radius' &&
-      !!this.directionSteps?.productHasPart(this.sketchKey(), 'foundations/radius'),
+    () => this.foundationPart() !== RADIUS_PART && !!this.directionSteps?.productHasPart(this.sketchKey(), RADIUS_PART),
   );
   protected boardDirection = computed<FoundationBoardDirection | null>(() => {
     const example = this.foundationExample();
     const loaded = this.loaded();
     const entry = this.entry();
 
-    if (this.foundationPart() === 'foundations/logo')
+    if (this.foundationPart() === LOGO_PART)
       return loaded && entry && !this.drawing() && !this.drawingStep() && !this.failed()
         ? { kind: 'logo', entry, themes: this.productThemes(), changedAt: this.direction().changedAt }
         : null;

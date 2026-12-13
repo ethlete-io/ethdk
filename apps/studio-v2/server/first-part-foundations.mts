@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIRST_PART_FOUNDATIONS } from './foundations.mts';
+import { FIRST_PART_FOUNDATIONS, requiredFoundationOf } from '../src/app/foundations.mts';
 import { mergedNamesOf } from './merged-parts.mts';
 import { scaleVarsOfPart } from './product-theme.mts';
 
@@ -91,13 +91,12 @@ const HEADING_FAMILY = '--et-font-family-heading';
 
 /** The `:host` styles that start a foundation's direction a from the values a picked part declared. */
 export const firstPartSeedStylesOf = ({ part, values }: Pick<FirstPartFoundation, 'part' | 'values'>) => {
-  const declared =
-    part === 'foundations/typography'
-      ? {
-          [FONT_FAMILY]: values[FONT_FAMILY] ?? values[HEADING_FAMILY] ?? '',
-          [HEADING_FAMILY]: values[HEADING_FAMILY] ?? values[FONT_FAMILY] ?? '',
-        }
-      : values;
+  const declared = requiredFoundationOf(part)?.fontTokens
+    ? {
+        [FONT_FAMILY]: values[FONT_FAMILY] ?? values[HEADING_FAMILY] ?? '',
+        [HEADING_FAMILY]: values[HEADING_FAMILY] ?? values[FONT_FAMILY] ?? '',
+      }
+    : values;
 
   return `
     :host { display: block; ${Object.entries(declared)

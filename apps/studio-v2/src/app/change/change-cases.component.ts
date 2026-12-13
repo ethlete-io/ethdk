@@ -1,3 +1,4 @@
+import { COLOURS_PART } from '../foundations.mjs';
 import {
   booleanAttribute,
   Component,
@@ -374,7 +375,7 @@ export class ChangeCasesComponent {
       const switches = Object.fromEntries(
         Object.entries(after.switches ?? {}).filter(([key]) => !after.stateTarget || key !== STATE_INPUT),
       );
-      const paletteChanged = this.foundationPart() === 'foundations/colors' && before.themeStyles !== after.themeStyles;
+      const paletteChanged = this.foundationPart() === COLOURS_PART && before.themeStyles !== after.themeStyles;
       const items = changeCaseListOf(
         switchCombinationsOf(switches),
         drawings,
