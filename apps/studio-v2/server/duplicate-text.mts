@@ -79,10 +79,10 @@ export const duplicateTextOf = (source: string): DuplicateText[] => {
   return found;
 };
 
-/** The ready hints for a value shown twice in one element, such as a title on the poster and again below it. */
+/** The ready hints for a value shown twice in one element, such as a title on an image and again below it. */
 export const duplicateTextMessagesOf = (source: string): string[] =>
   duplicateTextOf(source).map(
     ({ expression, markup, count }) =>
-      `{{ ${expression} }} is shown ${count} times inside ${markup}, for example a title on the poster and again below it. ` +
-      `Show it once: keep the title art or the text, or give the second place a different content.`,
+      `{{ ${expression} }} is shown ${count} times inside ${markup}, for example a title on an image and again below it. ` +
+      `Show it once: keep one of the two, or give the second place a different content.`,
   );

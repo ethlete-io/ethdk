@@ -101,7 +101,7 @@ The project defaults to the current directory. A product is a folder under
          memory or from a value an earlier sample call wrote: a --field value found in none, nor named with its field in a designer
          comment, is refused, leave it out and ask the designer; --media moves the image out of assets/, --part wires the records to the part's
          input: one case per record, with --as-list one case whose input is the array of all records, e.g. a start page
-         that shows the whole film list, declared as input.required<Film[]>())
+         that shows the whole item list, declared as input.required<Item[]>())
   sample --product <p> --list   (the images in assets/ that --media can move)
   log [--minutes <n>]   (what Studio showed in the last n minutes, default 5: views, cells, design stylesheets, HMR, errors)
 

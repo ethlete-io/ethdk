@@ -330,7 +330,7 @@ const namesElement = (files: SourceFile[], words: string[]) =>
 /**
  * The short labels (one to three words, e.g. `4K`, `3D`, `Neu`) the source design shows inside the elements a part
  * maps to only in some cases. A part maps to each outermost element whose class, id or `data-*` attribute name holds
- * its name as consecutive `-` segments (`title-card` in `tomflix-title-card`), or, when no element does, the last word
+ * its name as consecutive `-` segments (`title-card` in `app-title-card`), or, when no element does, the last word
  * of a longer name (`card` in `data-grid-card`). In a script's markup template a label is a literal or markup text in
  * a branch of a ternary, `||`, `??` or `&&` that a text hole writes, followed through local constants; in static
  * markup it is a text slot that takes two to six values across the elements, one of them on several.

@@ -25,7 +25,7 @@ export const referencePairOf = (options: {
   const match = REFERENCE_PAIR.exec(options.pair.trim());
 
   if (!match)
-    return `sketch reference needs <state>=<image>, e.g. film=assets/reference/title-card.png; got "${options.pair}"`;
+    return `sketch reference needs <state>=<image>, e.g. default=assets/reference/card.png; got "${options.pair}"`;
 
   const [, state = '', given = ''] = match;
   const image = relative(options.productDir, resolve(options.productDir, given)).split('\\').join('/');
