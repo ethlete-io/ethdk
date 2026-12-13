@@ -28,4 +28,4 @@ Nach Toms OK (10.12.) über dem Limit von 15; der Builder nimmt sie in dieser Re
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1606 | switch-finding-Spec liest eine Live-Skizze | `libs/studio` switch-finding.spec.ts rendert eine eigene Fixture-Skizze statt der Repo-Skizze `components/button@switches`, die seit 6430d3686f gemergt und weg ist. | Builder 13.12.: rot auf HEAD, CI überspringt ihn (läuft nur mit gebautem dist/libs/components). Herkunft 22aae56189 (B1259 S5). Geparkt, weil 15 Zeilen offen sind. | Builder |
+| B1606 | switch-finding-Spec liest eine Live-Skizze | `libs/studio` switch-finding.spec.ts rendert eine eigene Fixture-Skizze statt der Repo-Skizze `components/button@switches`, die seit 6430d3686f gemergt und weg ist. | Builder 13.12.: rot auf HEAD, CI überspringt ihn (läuft nur mit gebautem dist/libs/components). Herkunft 22aae56189 (B1259 S5). Geparkt, weil 15 Zeilen offen sind. Gebaut 346e69e70a (eigene product-a-Fixture, ohne dist, läuft in CI mit Chromium); rot vorher/grün nachher. Fehlt: grünes CI. | Builder |
