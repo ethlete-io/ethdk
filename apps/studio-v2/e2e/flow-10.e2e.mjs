@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -35,6 +35,8 @@ const product = 'tomflix';
 const sketchName = 'wide-bar';
 const sketch = 'components-wide-bar';
 const target = 'components/wide-bar';
+const leaked = 'rgb(255, 0, 0)';
+const productSpacing = '0.7rem';
 const failures = [];
 const expect = (ok, message) => {
   if (!ok) failures.push(message);
@@ -43,6 +45,7 @@ const expect = (ok, message) => {
 
 const agent = (command, ...args) =>
   spawnSync(process.execPath, [agentScript, command, '--project', scratch, ...args], { encoding: 'utf8' });
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const sketchDir = (sketch) => join(design, product, 'sketches', sketch);
 
 const waitFor = async (check, what, timeout = 20000) => {
@@ -101,6 +104,67 @@ const wideDirection = (key) => `import { Component } from '@angular/core';
 @Component({
   selector: 'et-variant-${product}-${sketchName}-${key}',
   template: '<p class="wide" style="width: 1800px; margin: 0">Breite Richtung ${key}</p>',
+})
+export default class DirectionComponent {}
+`;
+
+const logoPart = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="currentColor" /></svg>',
+  styles: \`:host { display: inline-block; inline-size: 1em; block-size: 1em; } svg { display: block; }\`,
+})
+export class LogoMark {}
+
+@Component({
+  selector: 'et-tomflix-logo-board',
+  imports: [LogoMark],
+  template: '<section class="stage"><span class="word">t<et-logo-mark class="o" />mflix</span></section>',
+  styles: \`.stage { color: rgb(0, 0, 0); padding: 24px; } .word { font-size: 64px; } .o { font-size: 0.56em; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const startDirection = (key) => `import { Component } from '@angular/core';
+import { LogoMark } from '@design/foundations/logo';
+
+@Component({
+  selector: 'et-variant-${product}-pages-start-${key}',
+  imports: [LogoMark],
+  template: '<header><a class="word" href="/">t<et-logo-mark class="o" />mflix</a></header>',
+  styles: \`.word { font-size: 32px; } .word .o { color: ${leaked}; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const spacingPart = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-tomflix-spacing-board',
+  template: '<p>Abstand</p>',
+  styles: \`:host { --et-spacing: ${productSpacing}; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const utilityDirection = (key, padding = 'p-4') => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-utility-card-${key}',
+  template: '<article class="${padding} rounded-md" data-utility-card>Karte</article>',
+})
+export default class DirectionComponent {}
+`;
+
+const tint = 'rgb(1, 2, 3)';
+
+const forcedDirection = (key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-hover-card-${key}',
+  template: '<article class="hover:bg-surface-tint" data-hover-card data-et-force="hover">Karte</article><article class="hover:bg-surface-tint" data-rest-card>Karte</article>',
+  styles: \`:host { --et-surface-tint: ${tint}; }\`,
 })
 export default class DirectionComponent {}
 `;
@@ -214,6 +278,143 @@ export default class FilmCardComponent {
   );
 };
 
+const playStyleLeak = async (page) => {
+  mkdirSync(join(design, product, 'foundations', 'logo'), { recursive: true });
+  writeFileSync(join(design, product, 'foundations', 'logo', 'direction.component.ts'), logoPart);
+  const merged = readJson(join(design, product, 'merged.json'));
+  merged['foundations/logo'] = { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' };
+  writeFileSync(join(design, product, 'merged.json'), JSON.stringify(merged, null, 2));
+  const created = agent('create', '--product', product, '--layer', 'pages', '--name', 'start');
+  expect(created.status === 0, `the agent creates pages/start ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'pages-start', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'pages-start', key, 'direction.component.ts'),
+        startDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openSketch(page, 'pages/start');
+  const startO = page.locator('et-direction-cell[data-direction="a"] [data-direction-root] .word .o');
+  await waitFor(async () => (await startO.count()) > 0, 'pages/start a renders the word mark');
+  const startColour = await startO.first().evaluate((element) => getComputedStyle(element).color);
+  expect(startColour === leaked, `pages/start a colours its .o ${leaked} (${startColour})`);
+
+  await page.evaluate(() => {
+    const seen = [];
+    window.__styleLeakSamples = seen;
+    const started = performance.now();
+    const sample = () => {
+      for (const element of document.querySelectorAll('et-tomflix-logo-board .word .o'))
+        seen.push({ ms: Math.round(performance.now() - started), colour: getComputedStyle(element).color });
+      if (performance.now() - started < 2500) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.locator('nav button[data-product="tomflix"][aria-label="foundations/logo · gemergt"]').click();
+  await new Promise((done) => setTimeout(done, 2700));
+  const samples = await page.evaluate(() => window.__styleLeakSamples);
+  const leakedFrames = samples.filter(({ colour }) => colour === leaked);
+  expect(samples.length > 0, `foundations/logo renders its .o within 2.5 s (${samples.length} frames)`);
+  expect(
+    leakedFrames.length === 0,
+    `after pages/start, foundations/logo's .o is never ${leaked} (${leakedFrames.length} of ${samples.length} frames, ` +
+      `last at ${leakedFrames.at(-1)?.ms ?? '-'} ms)`,
+  );
+
+  await new Promise((done) => setTimeout(done, 1500));
+  const log = spawnSync(process.execPath, [agentScript, 'log', '--minutes', '5', '--project', scratch], {
+    encoding: 'utf8',
+  }).stdout;
+  expect(log.includes('view    tomflix'), `the view log names the views (${log.length} chars)`);
+};
+const playUtilityCase = async (page) => {
+  mkdirSync(join(design, product, 'foundations', 'spacing'), { recursive: true });
+  writeFileSync(join(design, product, 'foundations', 'spacing', 'direction.component.ts'), spacingPart);
+  const merged = readJson(join(design, product, 'merged.json'));
+  merged['foundations/spacing'] = { variant: 'a', decidedBy: 'user', at: '2026-12-13T08:00:00.000Z' };
+  writeFileSync(join(design, product, 'merged.json'), JSON.stringify(merged, null, 2));
+  const created = agent('create', '--product', product, '--layer', 'components', '--name', 'utility-card');
+  expect(created.status === 0, `the agent creates components/utility-card ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'components-utility-card', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'components-utility-card', key, 'direction.component.ts'),
+        utilityDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openSketch(page, 'components/utility-card');
+  const card = page.locator('et-direction-cell[data-direction="a"] [data-direction-root] [data-utility-card]');
+  await waitFor(async () => (await card.count()) > 0, 'components/utility-card a renders its card');
+  const expected = await page.evaluate(
+    (spacing) => `${4 * parseFloat(spacing) * parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+    productSpacing,
+  );
+  const paddingOf = async (wanted) => {
+    let padding = '';
+    for (const started = Date.now(); padding !== wanted && Date.now() - started < 10000;) {
+      padding = await card
+        .first()
+        .evaluate((element) => getComputedStyle(element).paddingTop)
+        .catch(() => '');
+      if (padding !== wanted) await new Promise((done) => setTimeout(done, 100));
+    }
+    return padding;
+  };
+  const padding = await paddingOf(expected);
+  expect(padding === expected, `p-4 in a drawing pads ${expected}, 4 x --et-spacing ${productSpacing} (${padding})`);
+  writeFileSync(
+    join(design, product, 'sketches', 'components-utility-card', 'a', 'direction.component.ts'),
+    utilityDirection('a', 'p-7'),
+  );
+  const grown = `${(parseFloat(expected) / 4) * 7}px`;
+  const live = await paddingOf(grown);
+  expect(live === grown, `a class the agent adds while Studio is open pads ${grown} without a reload (${live})`);
+  const studioP4 = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'p-4';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).paddingTop;
+    probe.remove();
+    return value;
+  });
+  expect(studioP4 !== expected, `p-4 outside a drawing keeps Studio's spacing (${studioP4})`);
+};
+
+const playForcedCase = async (page) => {
+  const created = agent('create', '--product', product, '--layer', 'components', '--name', 'hover-card');
+  expect(created.status === 0, `the agent creates components/hover-card ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'components-hover-card', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'components-hover-card', key, 'direction.component.ts'),
+        forcedDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openSketch(page, 'components/hover-card');
+  const cell = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+  await waitFor(async () => (await cell.locator('[data-hover-card]').count()) > 0, 'components/hover-card a renders');
+  const backgroundOf = (selector) =>
+    cell
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
+      .catch(() => '');
+  let forced = '';
+  for (const started = Date.now(); forced !== tint && Date.now() - started < 10000;) {
+    forced = await backgroundOf('[data-hover-card]');
+    if (forced !== tint) await new Promise((done) => setTimeout(done, 100));
+  }
+  expect(forced === tint, `hover:bg-surface-tint fills a card forced to hover with ${tint} (${forced})`);
+  const rest = await backgroundOf('[data-rest-card]');
+  expect(rest !== tint, `a card at rest keeps its background (${rest})`);
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -257,6 +458,9 @@ try {
 
   await playFlow(page);
   await playSampleMedia(page);
+  await playStyleLeak(page);
+  await playUtilityCase(page);
+  await playForcedCase(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

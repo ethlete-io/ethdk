@@ -13,7 +13,6 @@ import {
   sketchDirOf,
   writeFileMaking,
 } from '../../server/sketch-actions.mts';
-import { liveSiteHintLinesOf } from '../../server/live-site.mts';
 import { themeCssModuleOf, themeVarsOf } from '../../server/product-theme.mts';
 import { layoutOf, switchFailuresOf } from '../../server/sketch-clipped.mts';
 import { markReady, readyKeysOf } from '../../server/sketch-ready.mts';
@@ -31,7 +30,6 @@ import {
   COST_MAX,
   DESCRIBE_PICTURE_WAIT,
   DESCRIPTION_MAX,
-  agentCommand,
   describeCommandOf,
   describedText,
   layers,
@@ -295,11 +293,6 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   requireDescriptions(sketchDir, product, sketch);
   recordBlocks(sketchDir, product, sketch, blocks);
-  const sketchJsonFile = join(sketchDir, 'sketch.json');
-  const pageTarget = existsSync(sketchJsonFile)
-    ? /** @type {SketchJson} */ (readJson(sketchJsonFile)).target
-    : undefined;
-  const isPage = (pageTarget ?? '').startsWith('pages/');
   const compileErrorOf = (/** @type {string} */ direction) => {
     const entry = join(sketchDir, direction, DIRECTION_ENTRY);
 
@@ -369,7 +362,6 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   }
 
   console.log(`Marked ${product}/${sketch} ready.`);
-  if (isPage) for (const line of liveSiteHintLinesOf(designRoot, product, agentCommand, sketch)) console.log(line);
   if (json?.change?.part)
     await timeStep('unchanged users', () =>
       recordUnchangedUsers(sketchFile, json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot, product, sketch),

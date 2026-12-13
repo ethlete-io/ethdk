@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { liveSiteCommand } from './live-site-command.mjs';
 import { designRootOf, SDK_PRODUCT, sdkRootOf } from '../server/sketch-actions.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
@@ -82,8 +81,6 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters; --cost: at most ${COST_MAX} characters)
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none] [--verbose]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
-  live-site --product <p> --url <url>   (the product replaces an existing website: lists its blocks, e.g. a cookie banner)
-  live-site --product <p> --block <id>[,<id>...] (--part <layer>/<name> | --open "<text>")   (the part that draws the block, or an open point)
   task --product <p> <layer>/<name>   (what implementing a merged part in the app takes: its data inputs by shape, never sample values)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
@@ -147,8 +144,6 @@ files directly.
    .ethlete/design/<product>/assets/; also ?raw); never draw a gradient stand-in.
    When the user names an existing website, download its logo and photos into that
    assets folder yourself before drawing; ask the user only for what you cannot fetch.
-   Also run live-site --url with it: ready of a pages sketch names each block of the live
-   site the draft leaves out (e.g. a cookie banner); tell the user each one.
    Ready refuses an unknown file.
    Icons come from the SDK: foundations/icons shows the ones the product inherits. To replace
    one, save assets/icons/<SDK icon name>.svg (e.g. assets/icons/et-check.svg); every cell
@@ -209,7 +204,6 @@ const commandOptions = {
   edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
-  'live-site': ['product', 'url', 'block', 'part', 'open'],
   'sdk-change': ['product', 'part', 'component'],
   override: ['product', 'component', 'reason'],
   'use-element': ['product', 'element'],
@@ -295,7 +289,6 @@ async function main(argv) {
     command === 'sort' ||
     command === 'rebuild' ||
     command === 'rebuild-round' ||
-    command === 'live-site' ||
     command === 'sample' ||
     flags.product !== undefined
   ) {
@@ -448,14 +441,6 @@ async function main(argv) {
       printUnusedFonts(options.designRoot, flags.product ?? '', family);
       break;
     }
-    case 'live-site':
-      await liveSiteCommand({
-        .../** @type {{ url?: string; block?: string; part?: string; open?: string }} */ (values),
-        designRoot: options.designRoot,
-        product: flags.product ?? '',
-        agentCommand,
-      });
-      break;
     case 'copy':
       copyDirection(/** @type {CopyOptions} */ (options));
       break;

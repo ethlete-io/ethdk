@@ -151,6 +151,9 @@ jobs:
         run: node apps/studio-v2/e2e/flow-04.e2e.mjs
 
       - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
+        run: node apps/studio-v2/e2e/flow-05.e2e.mjs
+
+      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
         run: node apps/studio-v2/e2e/flow-06.e2e.mjs
 
       - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
