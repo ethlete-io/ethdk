@@ -70,7 +70,7 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
   ]);
 });
 
-test('a neutral placeholder is valid before colours merge and blocks ready after the merge', () => {
+test('a neutral placeholder is valid before colours merge and hints after the merge', () => {
   const direction = directionOf('a', {
     css: [':host { color: var(--studio-placeholder-text, var(--et-surface-text)); }'],
     tokens: { undefinedVars: ['--et-surface-text'], channelVars: [] },
@@ -80,7 +80,7 @@ test('a neutral placeholder is valid before colours merge and blocks ready after
   const [finding, ...other] = runReadyChecks([direction], { ...pass, productHasTheme: true });
 
   assert.deepEqual(other, []);
-  assert.equal(finding?.severity, 'block');
+  assert.equal(finding?.severity, 'hint');
   assert.match(finding?.message ?? '', /--studio-placeholder-text.*Text/u);
 
   const bare = directionOf('b', {
@@ -427,7 +427,7 @@ test('bare-tag-hits-sdk hints an a { color } rule beside <a et-button>, not a:no
 
 const checkOf = (id: string) => READY_CHECKS.filter((check) => check.id === id);
 
-test('token-lint blocks a fixed colour, a placeholder, an undefined token and a colour channel', () => {
+test('token-lint blocks a fixed colour and an undefined token, and hints a placeholder and a colour channel', () => {
   const direction = directionOf('a', {
     css: [
       ':host { color: #6b8f5a; }',
@@ -439,7 +439,7 @@ test('token-lint blocks a fixed colour, a placeholder, an undefined token and a 
 
   assert.deepEqual(
     findings.map(({ severity }) => severity),
-    ['block', 'block', 'block', 'block'],
+    ['block', 'block', 'hint', 'hint'],
   );
   assert.match(findings[0]?.message ?? '', /feste Farben #6b8f5a/u);
   assert.match(findings[1]?.message ?? '', /--et-x in .* nicht definiert/u);
@@ -560,7 +560,7 @@ test('contrast blocks a typography direction with light text on the product pape
   ]);
 });
 
-test('a component fixed at a desktop width blocks ready with its place and a phone version to draw', () => {
+test('a component fixed at a desktop width hints with its place and a phone version to draw', () => {
   const source = [
     '@Component({',
     "  selector: 'et-board',",
@@ -571,20 +571,20 @@ test('a component fixed at a desktop width blocks ready with its place and a pho
     '})',
   ].join('\n');
   const pass = { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null };
-  const blocksOf = (part: string, phoneWidth: number) =>
+  const hintsOf = (part: string, phoneWidth: number) =>
     runReadyChecks([directionOf('a', { source })], { ...pass, part, phoneWidth })
-      .filter(({ severity }) => severity === 'block')
+      .filter(({ severity }) => severity === 'hint')
       .map(({ message }) => message);
 
-  assert.deepEqual(blocksOf('components/price-list', 390), [
+  assert.deepEqual(hintsOf('components/price-list', 390), [
     'Richtung a: feste Breite in sketch/a/direction.component.ts:4: :host { width: 1120px } ist breiter als die ' +
       'Phone-Breite 390px - am Telefon läuft die Richtung über. Zeichne eine Phone-Fassung: Breite aus dem Platz ' +
       '(width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder repeat(auto-fit, minmax(…, 1fr))).',
   ]);
-  assert.deepEqual(blocksOf('foundations/colors', 390), []);
+  assert.deepEqual(hintsOf('foundations/colors', 390), []);
 });
 
-test('a direction that draws its part in its own Desktop and Mobil frames blocks ready with both places', () => {
+test('a direction that draws its part in its own Desktop and Mobil frames hints with both places', () => {
   const source = readFileSync(
     new URL('./__fixtures__/site-header.direction.component.ts.txt', import.meta.url),
     'utf8',
@@ -592,7 +592,7 @@ test('a direction that draws its part in its own Desktop and Mobil frames blocks
   const pass = { mergedParts: [], productHasSpacing: true, productHasTheme: true, piece: null, subSketch: null };
   const ownWidthsOf = (part: string) =>
     runReadyChecks([directionOf('a', { source })], { ...pass, part, isSdk: true })
-      .filter(({ severity, message }) => severity === 'block' && message.includes('eigenen Rahmen'))
+      .filter(({ severity, message }) => severity === 'hint' && message.includes('eigenen Rahmen'))
       .map(({ message }) => message);
 
   assert.deepEqual(ownWidthsOf('components/site-header'), [

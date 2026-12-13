@@ -107,6 +107,8 @@ const FONT_TOKENS = ['--et-font-family', '--et-font-family-heading'];
 
 const ACTION_LAYERS = new Set(['components', 'elements', 'pages']);
 
+const hintOf = (message: string): ReadyFinding => ({ message, severity: 'hint' });
+
 const labelsOf = (layout: LayoutEntry[], kind: LayoutEntry['kind']) =>
   layout.filter((entry) => entry.kind === kind).map(({ label }) => label);
 
@@ -269,33 +271,37 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'fixed-width',
     run: ({ key, where, source }, { part, phoneWidth }) =>
       phoneWidth && ACTION_LAYERS.has(part?.split('/')[0] ?? '')
-        ? fixedWidthsOf(source, phoneWidth).map(
-            ({ line, selector, declaration }) =>
-              `Richtung ${key}: feste Breite in ${where}:${line}: ${selector} { ${declaration} } ist breiter als die ` +
-              `Phone-Breite ${phoneWidth}px - am Telefon läuft die Richtung über. Zeichne eine Phone-Fassung: ` +
-              'Breite aus dem Platz (width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder ' +
-              'repeat(auto-fit, minmax(…, 1fr))).',
-          )
+        ? fixedWidthsOf(source, phoneWidth)
+            .map(
+              ({ line, selector, declaration }) =>
+                `Richtung ${key}: feste Breite in ${where}:${line}: ${selector} { ${declaration} } ist breiter als die ` +
+                `Phone-Breite ${phoneWidth}px - am Telefon läuft die Richtung über. Zeichne eine Phone-Fassung: ` +
+                'Breite aus dem Platz (width: 100% oder max-width), Raster mit Umbruch (@container-Regel oder ' +
+                'repeat(auto-fit, minmax(…, 1fr))).',
+            )
+            .map(hintOf)
         : [],
   },
   {
     id: 'own-width-frames',
     run: ({ key, where, source }, { part }) =>
       ACTION_LAYERS.has(part?.split('/')[0] ?? '')
-        ? ownWidthFramesOf(source).map(({ tag, copies }) => {
-            const places = copies
-              .map(({ line, label, width }) =>
-                [`${where}:${line}`, label && `„${label}“`, width && `${width}px`].filter(Boolean).join(' '),
-              )
-              .join(', ');
+        ? ownWidthFramesOf(source)
+            .map(({ tag, copies }) => {
+              const places = copies
+                .map(({ line, label, width }) =>
+                  [`${where}:${line}`, label && `„${label}“`, width && `${width}px`].filter(Boolean).join(' '),
+                )
+                .join(', ');
 
-            return (
-              `Richtung ${key}: zeichnet <${tag}> ${copies.length}-mal in eigenen Rahmen für verschiedene Breiten ` +
-              `(${places}). Eine Richtung rendert ihr Teil genau einmal; Studio zeigt es selbst in Phone- und ` +
-              'Desktop-Breite. Zeichne das Teil einmal, mit Umbruch über @container oder @media, und lösche die ' +
-              'eigenen Rahmen und Beschriftungen.'
-            );
-          })
+              return (
+                `Richtung ${key}: zeichnet <${tag}> ${copies.length}-mal in eigenen Rahmen für verschiedene Breiten ` +
+                `(${places}). Eine Richtung rendert ihr Teil genau einmal; Studio zeigt es selbst in Phone- und ` +
+                'Desktop-Breite. Zeichne das Teil einmal, mit Umbruch über @container oder @media, und lösche die ' +
+                'eigenen Rahmen und Beschriftungen.'
+              );
+            })
+            .map(hintOf)
         : [],
   },
   {
@@ -419,13 +425,15 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'fixed-foundation-value',
     run: ({ key, css }, { productScale, part, product }) =>
       productScale && part && !part.startsWith('foundations/')
-        ? changedFixedValuesOf(css, productScale).map(
-            ({ name, value, fixed, foundation }) =>
-              `Richtung ${key}: ${name}: ${value} weicht von ${foundation} ab (${fixed}); die Werte sind fest - ` +
-              `nimm var(${name}). Braucht der Teil andere Werte, öffne die Änderung der Grundlage: ` +
-              `edit --product ${product ?? '<product>'} --part ${foundation} (Vorher/Nachher für jeden Verwender); ` +
-              `wait öffnet sie auch.`,
-          )
+        ? changedFixedValuesOf(css, productScale)
+            .map(
+              ({ name, value, fixed, foundation }) =>
+                `Richtung ${key}: ${name}: ${value} weicht von ${foundation} ab (${fixed}); die Werte sind fest - ` +
+                `nimm var(${name}). Braucht der Teil andere Werte, öffne die Änderung der Grundlage: ` +
+                `edit --product ${product ?? '<product>'} --part ${foundation} (Vorher/Nachher für jeden Verwender); ` +
+                `wait öffnet sie auch.`,
+            )
+            .map(hintOf)
         : [],
   },
   {
@@ -459,7 +467,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
                 '--et-radius-*-Werte heraus; die Radien gehören in foundations/radius.',
             ]
           : []),
-      ];
+      ].map(hintOf);
     },
   },
   {
@@ -481,26 +489,30 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'sdk-host',
     run: ({ key, source }, { sdkHosts }) =>
       sdkHosts
-        ? unhostedSdkElementsOf(source, sdkHosts).map(
-            ({ tag, host }) =>
-              `Richtung ${key}: <${tag}> steht außerhalb von <${host}> - das SDK zeichnet Rahmen und Zustände dieses ` +
-              `Felds nur dort. Setze es hinein: <${host}><${tag} … /></${host}>.`,
-          )
+        ? unhostedSdkElementsOf(source, sdkHosts)
+            .map(
+              ({ tag, host }) =>
+                `Richtung ${key}: <${tag}> steht außerhalb von <${host}> - das SDK zeichnet Rahmen und Zustände dieses ` +
+                `Felds nur dort. Setze es hinein: <${host}><${tag} … /></${host}>.`,
+            )
+            .map(hintOf)
         : [],
   },
   {
     id: 'part-recolour',
     run: ({ key, source, css }, { mergedParts, product = '<product>' }) =>
-      partRecoloursOf(source, css, mergedParts).map(
-        ({ part, where }) =>
-          `Richtung ${key}: färbt den gemergten Teil ${part} um (${where.join('; ')}) - das Aussehen eines Teils gehört ` +
-          'in den Teil, hier nur platzieren und skalieren. Nimm das Umfärben zurück; soll der Teil anders aussehen: ' +
-          `Änderungs-Skizze von ${part} (edit --product ${product} --part ${part}).`,
-      ),
+      partRecoloursOf(source, css, mergedParts)
+        .map(
+          ({ part, where }) =>
+            `Richtung ${key}: färbt den gemergten Teil ${part} um (${where.join('; ')}) - das Aussehen eines Teils gehört ` +
+            'in den Teil, hier nur platzieren und skalieren. Nimm das Umfärben zurück; soll der Teil anders aussehen: ' +
+            `Änderungs-Skizze von ${part} (edit --product ${product} --part ${part}).`,
+        )
+        .map(hintOf),
   },
   {
     id: 'unset-piece-var',
-    run: ({ key, source }) => unsetPieceVarMessagesOf(key, source),
+    run: ({ key, source }) => unsetPieceVarMessagesOf(key, source).map(hintOf),
   },
   {
     id: 'click-targets',
@@ -523,7 +535,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'dead-control',
     run: ({ key, source }, { part, isSdk }) =>
       !isSdk && ACTION_LAYERS.has(part?.split('/')[0] ?? '')
-        ? deadControlsOf(source).map((control) => deadControlMessageOf(key, control))
+        ? deadControlsOf(source).map((control) => hintOf(deadControlMessageOf(key, control)))
         : [],
   },
   {
@@ -611,7 +623,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
                 '--logo-text und --logo-accent auf :host und zeichne damit.',
             ]),
         ...(unreadable.length ? [`Richtung ${key}: ${unreadable.join(', ')} braucht eine Farbe als #rrggbb.`] : []),
-      ];
+      ].map(hintOf);
     },
   },
   {
@@ -637,7 +649,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         ...(channelVars.length
           ? [`Richtung ${key}: ${channelVars.join(', ')} in ${where} sind Farbkanäle - nur in rgb(var(...)).`]
           : []),
-      ];
+      ].map(hintOf);
     },
   },
   {
@@ -717,7 +729,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
 
       return directions.flatMap(({ key, source }) =>
         emptyImageAreaMessagesOf(source, { product: sketch.product, part: part ?? '<layer>/<name>', sets }).map(
-          (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
+          (message): ReadyFinding => ({ severity: 'hint', message: `Richtung ${key}: ${message}` }),
         ),
       );
     },

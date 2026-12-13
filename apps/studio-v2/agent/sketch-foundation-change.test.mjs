@@ -112,8 +112,8 @@ for (const [label, spacing] of [
     const ready = readyOf(project, 'components-poster-card');
 
     if (spacing) {
-      assert.equal(ready.status, 1);
-      assert.match(ready.stderr, /wait öffnet sie auch/u);
+      assert.equal(ready.status, 0, ready.stderr);
+      assert.match(ready.stdout, /Hinweis: .*wait öffnet sie auch/u);
     } else {
       assert.equal(ready.status, 0, ready.stderr);
       assert.doesNotMatch(ready.stdout + ready.stderr, /öffnet wait/u);

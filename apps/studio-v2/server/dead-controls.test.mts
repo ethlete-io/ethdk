@@ -35,13 +35,13 @@ const passOf = (part: string, overrides: Partial<PassFacts> = {}): PassFacts => 
   ...overrides,
 });
 
-const blocksOf = (source: string, part: string, overrides: Partial<PassFacts> = {}) =>
+const hintsOf = (source: string, part: string, overrides: Partial<PassFacts> = {}) =>
   runReadyChecks(
     [directionOf(source)],
     passOf(part, overrides),
     READY_CHECKS.filter(({ id }) => id === 'dead-control'),
   )
-    .filter(({ severity }) => severity === 'block')
+    .filter(({ severity }) => severity === 'hint')
     .map(({ message }) => message);
 
 const partOf = (template: string, body = '', after = '') =>
@@ -49,16 +49,16 @@ const partOf = (template: string, body = '', after = '') =>
 
 const labelsOf = (source: string) => deadControlsOf(source).map(({ label }) => label);
 
-test('ready refuses the real site-header: the menu button opens nothing', () => {
-  assert.deepEqual(blocksOf(SITE_HEADER, 'components/site-header'), [
+test('ready hints the real site-header: the menu button opens nothing', () => {
+  assert.deepEqual(hintsOf(SITE_HEADER, 'components/site-header'), [
     'Richtung a: „Menü öffnen“ (Z. 26) hat kein Ziel - gib ihm einen Link (href, routerLink), einen Zustand ' +
       '((click) setzt ein Signal, das die Vorlage liest), ein Ereignis nach außen ((click)="x.emit()") oder ' +
       'data-et-action="opens:<teil>". Verdrahtet erst die App den Klick: export const consumerAction = \'<Grund>\'.',
   ]);
 });
 
-test('ready refuses the real map-consent and names the loading, loaded and error states', () => {
-  const [message, ...rest] = blocksOf(MAP_CONSENT, 'components/map-consent');
+test('ready hints the real map-consent and names the loading, loaded and error states', () => {
+  const [message, ...rest] = hintsOf(MAP_CONSENT, 'components/map-consent');
 
   assert.equal(rest.length, 0);
   assert.match(message ?? '', /^Richtung a: „Karte laden“ \(Z\. 15\) hat kein Ziel/u);
@@ -74,7 +74,7 @@ test('the site-header passes once the menu button sets a state the template read
     '</span>\n    </div>\n    @if (menuOpen()) { <nav class="mobile"></nav> }\n  `',
   );
 
-  assert.deepEqual(blocksOf(fixed, 'components/site-header'), []);
+  assert.deepEqual(hintsOf(fixed, 'components/site-header'), []);
 });
 
 test('the map-consent passes once its button starts loading and the part draws loading, loaded and error', () => {
@@ -82,7 +82,7 @@ test('the map-consent passes once its button starts loading and the part draws l
     MAP_CONSENT.replace('type="button">Karte laden', 'type="button" (click)="load.emit()">Karte laden') +
     "\nexport const switches = { map: ['consent', 'loading', 'loaded', 'error'] } as const;\n";
 
-  assert.deepEqual(blocksOf(fixed, 'components/map-consent'), []);
+  assert.deepEqual(hintsOf(fixed, 'components/map-consent'), []);
 });
 
 test('only an async control without all three states names the missing ones', () => {
@@ -166,8 +166,8 @@ test('a part whose consumer wires the click, a foundation specimen and an SDK pa
 
   assert.deepEqual(deadControlsOf(`${dead}export const consumerAction = 'Die App setzt das Ziel.';\n`), []);
   assert.equal(deadControlsOf(`${dead}export const consumerAction = '';\n`).length, 1);
-  assert.deepEqual(blocksOf(dead, 'foundations/colors'), []);
-  assert.deepEqual(blocksOf(dead, 'components/button', { isSdk: true }), []);
-  assert.equal(blocksOf(dead, 'pages/home').length, 1);
-  assert.equal(blocksOf(dead, 'elements/card').length, 1);
+  assert.deepEqual(hintsOf(dead, 'foundations/colors'), []);
+  assert.deepEqual(hintsOf(dead, 'components/button', { isSdk: true }), []);
+  assert.equal(hintsOf(dead, 'pages/home').length, 1);
+  assert.equal(hintsOf(dead, 'elements/card').length, 1);
 });

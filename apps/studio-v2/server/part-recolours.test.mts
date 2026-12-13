@@ -54,22 +54,22 @@ const projectFixture = (context: TestContext) => {
   };
 };
 
-test('refuses the tomflix start page that recolours the merged logo mark through .word .o', (context) => {
+test('hints the tomflix start page that recolours the merged logo mark through .word .o', (context) => {
   const ready = projectFixture(context);
   const { ok, messages } = ready(PAGES_START_A);
 
-  assert.equal(ok, false);
+  assert.equal(ok, true);
   assert.ok(
     messages.includes(`Richtung a: färbt den gemergten Teil foundations/logo um (.word .o: color, --logo-cut)${WAY}`),
     messages.join('\n'),
   );
 });
 
-test('refuses a style binding of a colour on the imported logo mark', (context) => {
+test('hints a style binding of a colour on the imported logo mark', (context) => {
   const ready = projectFixture(context);
   const { ok, messages } = ready(FOUNDATIONS_COLORS);
 
-  assert.equal(ok, false);
+  assert.equal(ok, true);
   assert.ok(
     messages.includes(`Richtung a: färbt den gemergten Teil foundations/logo um (<et-logo-mark [style.color]>)${WAY}`),
     messages.join('\n'),

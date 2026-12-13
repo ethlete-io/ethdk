@@ -1186,14 +1186,16 @@ const playSpacingWithoutRadius = () => {
   writeFileSync(join(dir, 'a', 'direction.component.ts'), spacingSource({ ladder: true }));
   const laddered = agent('ready', '--product', product, '--sketch', 'foundations-spacing');
   expect(
-    laddered.status === 1 && laddered.stderr.includes('eigene Skala'),
-    `spacing ladder: ready refuses a drawn bar ladder in a spacing sketch ${laddered.stderr}`,
+    laddered.status === 0 &&
+      laddered.stdout.includes('Hinweis: Richtung a') &&
+      laddered.stdout.includes('eigene Skala'),
+    `spacing ladder: ready marks a drawn bar ladder in a spacing sketch ready with a hint ${laddered.stderr}${laddered.stdout}`,
   );
   writeFileSync(join(dir, 'a', 'direction.component.ts'), spacingSource({ radii: true }));
   const refused = agent('ready', '--product', product, '--sketch', 'foundations-spacing');
   expect(
-    refused.status === 1 && refused.stderr.includes('eigene Radius-Skala'),
-    `spacing radius: ready refuses a radius tile in a spacing sketch ${refused.stderr}`,
+    refused.status === 0 && refused.stdout.includes('eigene Radius-Skala'),
+    `spacing radius: ready hints a radius tile in a spacing sketch ${refused.stderr}${refused.stdout}`,
   );
   writeFileSync(join(dir, 'a', 'direction.component.ts'), spacingSource());
   const accepted = agent('ready', '--product', product, '--sketch', 'foundations-spacing');

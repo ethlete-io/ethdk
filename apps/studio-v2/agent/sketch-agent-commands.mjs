@@ -181,8 +181,9 @@ files directly.
    handled without a new round, edit the direction and use addressed --note <id>.
 5. When every direction of the last round is done, run ready. It refuses a direction
    without description and cost, one that does not compile, has a type error, hardcoded colours, an --et-* var the product's
-   theme does not define or a switch combination that fails: fix it and run ready again. A copy of a merged part's
-   markup is a hint: import the part instead.
+   theme does not define, a switch combination that fails, low contrast, text faded by opacity or a clipped element: fix
+   it and run ready again. Every other finding, such as a fixed width or a copy of a merged part's markup, is a hint:
+   ready marks the sketch and prints it.
    A sketch that imports a part with an open change checks against that change: finish it and run
    ready without waiting for the merge, and never push the user to merge; Studio merges the change first.
    For a scoped rebuild, work out one render with its real inputs and switches. The user's merge replaces

@@ -129,7 +129,7 @@ const agent = (...args) => {
 
   return run.stdout;
 };
-// Studio runs in this process: a synchronous ready blocks it, and ready refuses a sketch Studio cannot picture.
+// Studio runs in this process: a synchronous ready blocks it, and ready cannot picture the cell.
 const agentWithStudio = async (...args) => {
   const run = await promisify(execFile)(
     process.execPath,

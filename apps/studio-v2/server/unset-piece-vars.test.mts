@@ -52,10 +52,10 @@ const readyOf = (context: TestContext) => {
   };
 };
 
-test('refuses the tomflix logo a whose LogoMark reads the --logo-* colours only the drawing host defines', (context) => {
+test('hints the tomflix logo a whose LogoMark reads the --logo-* colours only the drawing host defines', (context) => {
   const { ok, messages } = readyOf(context)(LOGO_A_UNSET);
 
-  assert.equal(ok, false);
+  assert.equal(ok, true);
   assert.ok(
     messages.includes(
       'Richtung a: LogoMark nutzt --logo-background, --logo-accent, --logo-text, setzt sie aber nicht selbst - ' +

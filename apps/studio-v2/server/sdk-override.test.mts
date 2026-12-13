@@ -246,7 +246,8 @@ test('ready takes the untouched override scaffold, refuses an own undefined toke
 
     writeFileSync(directionFile, scaffold.replace('gap: var(--et-button-gap)', 'color:var(--et-color-primary)'));
     const misread = readyOf(designRoot);
-    assert.match('reason' in misread ? misread.reason : '', /--et-color-primary in .* sind Farbkanäle/u);
+    assert.equal(misread.ok, true);
+    assert.match('hints' in misread ? misread.hints.join('\n') : '', /--et-color-primary in .* sind Farbkanäle/u);
 
     writeFileSync(directionFile, scaffold.replace('gap: var(--et-button-gap)', 'gap:0'));
     assert.equal(readyOf(designRoot).ok, true);

@@ -61,12 +61,14 @@ const projectFixture = (context: TestContext, sdkTypes: string) => {
 const messagesOf = (result: ReturnType<ReturnType<typeof projectFixture>['ready']>) =>
   result.ok ? result.hints : result.reason.split('\n');
 
-test('refuses the tomflix start page whose search et-input sits outside et-form-field', (context) => {
+test('hints the tomflix start page whose search et-input sits outside et-form-field', (context) => {
   const { ready } = projectFixture(context, SDK_NEXT79_INPUT);
   const result = ready(PAGES_START_A);
 
-  assert.equal(result.ok, false);
-  assert.ok(messagesOf(result).includes(UNHOSTED_INPUT), messagesOf(result).join('\n'));
+  const hints = result.hints ?? [];
+
+  assert.ok(hints.includes(UNHOSTED_INPUT), hints.join('\n'));
+  assert.ok(!messagesOf(result).includes(UNHOSTED_INPUT) || result.ok, 'the hint must not block');
 });
 
 test('accepts the same search once et-form-field wraps it', (context) => {

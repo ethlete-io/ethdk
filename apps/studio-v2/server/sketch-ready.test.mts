@@ -389,7 +389,7 @@ test('checks --et-* vars against the theme CSS of the SDK the cells render with'
   assert.equal(readJson<SketchJson>(file).status, 'ready');
 });
 
-test('refuses a theme channel var read outside rgb()', (context) => {
+test('hints a theme channel var read outside rgb()', (context) => {
   const { options, writeDirection, mergeThemePart } = sketchFixture(context);
   const themeVars = themeVarsFromCss(
     ':root { --et-surface-background: 0 0 0; --et-surface-background-rgb: var(--et-surface-background); ' +
@@ -403,10 +403,11 @@ test('refuses a theme channel var read outside rgb()', (context) => {
   );
 
   assert.deepEqual(markReady({ ...options, themeVars }), {
-    ok: false,
-    reason:
+    ok: true,
+    hints: [
       'Richtung a: --et-surface-background in tomflix/sketches/suchleiste/a/direction.component.ts sind ' +
-      'Farbkanäle - nur in rgb(var(...)).',
+        'Farbkanäle - nur in rgb(var(...)).',
+    ],
   });
 });
 
@@ -445,13 +446,15 @@ test('hints a direction that copies a merged part instead of importing it', (con
     'das Logo schlägt keine eigenen Farben vor - deklariere --logo-background, --logo-text und --logo-accent auf :host und zeichne damit.';
 
   assert.deepEqual(markReady(options), {
-    ok: false,
-    reason: `Richtung a: ${noOwnColours}\nRichtung b: ${noOwnColours}`,
-    hints: ['a', 'b'].map(
-      (key) =>
-        `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
-        'Teile nutzen es über @design/foundations/logo.',
-    ),
+    ok: true,
+    hints: [
+      ...['a', 'b'].map((key) => `Richtung ${key}: ${noOwnColours}`),
+      ...['a', 'b'].map(
+        (key) =>
+          `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+          'Teile nutzen es über @design/foundations/logo.',
+      ),
+    ],
   });
 });
 
@@ -1143,7 +1146,7 @@ const themedVars = (...sources: string[]) => ({
 const assertReady = (result: ReturnType<typeof markReady>) =>
   assert.equal(result.ok, true, result.ok ? '' : result.reason);
 
-test('refuses a drawing with empty poster and thumbnail areas while the product has sample images, naming the record to wire', (context) => {
+test('hints a drawing with empty poster and thumbnail areas while the product has sample images, naming the record to wire', (context) => {
   const { options, designRoot, product, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
   mergeThemePart();
   withPosterSamples(designRoot, product);
@@ -1152,8 +1155,8 @@ test('refuses a drawing with empty poster and thumbnail areas while the product 
 
   const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
 
-  assert.equal(result.ok, false);
-  const reason = result.ok ? '' : result.reason;
+  assert.equal(result.ok, true);
+  const reason = result.ok ? result.hints.join('\n') : '';
   assert.match(reason, /Richtung a: empty image area \.poster \(aspect-ratio 2 \/ 3, <div class="poster">\)/u);
   assert.match(reason, /Richtung a: empty image area \.thumb \(aspect-ratio 16 \/ 9, <div class="thumb">\)/u);
   assert.match(reason, /sample-data\/titles\.ts, 1 Title records with poster, posterSmall, backdrop/u);
@@ -1217,4 +1220,46 @@ test('hints a title printed twice inside one card, and leaves title art next to 
   );
   const fixed = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
   assert.equal((fixed.ok ? fixed.hints : []).filter((hint) => /is shown \d+ times/u.test(hint)).length, 0);
+});
+
+const fixedWidthDirection = (extra = '') =>
+  [
+    '@Component({ selector: \'et-price-list\', template: `<div class="cards"></div>`, styles: `',
+    `  :host { display: flex; width: 1120px; ${extra}}`,
+    '  .cards { display: grid; grid-template-columns: 1fr 1fr; }',
+    '` })',
+    'export default class DirectionComponent {}',
+  ].join('\n');
+
+test('marks a direction with a desktop-fixed width ready and keeps the fixed-width hint', (context) => {
+  const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  writeSketch({ status: 'in progress', target: 'components/price-list' });
+  writeDirection('a', fixedWidthDirection());
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, true);
+  assert.ok(
+    (result.ok ? result.hints : []).some((hint) => /feste Breite .*1120px/u.test(hint)),
+    JSON.stringify(result),
+  );
+});
+
+test('still refuses a direction with a hard-coded colour next to a fixed width, naming only the colour as the block', (context) => {
+  const { options, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  writeSketch({ status: 'in progress', target: 'components/price-list' });
+  writeDirection('a', fixedWidthDirection('color: #ff0000; '));
+
+  const result = markReady(options);
+
+  assert.equal(result.ok, false);
+  const reason = result.ok ? '' : result.reason;
+  assert.ok(reason.includes('feste Farben'), reason);
+  assert.ok(!reason.includes('feste Breite'), reason);
+  assert.ok(
+    (result.hints ?? []).some((hint) => /feste Breite .*1120px/u.test(hint)),
+    JSON.stringify(result),
+  );
 });

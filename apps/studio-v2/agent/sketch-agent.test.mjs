@@ -2766,8 +2766,12 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   recordStudioUrl(designRoot, address);
   t.after(() => forgetStudioUrl(designRoot));
   const unpictured = ready();
-  assert.notEqual(unpictured.status, 0, unpictured.stdout);
-  assert.match(unpictured.stderr, /No picture of the cell.*does not answer/u);
+  assert.equal(unpictured.status, 0, unpictured.stderr);
+  assert.match(
+    unpictured.stderr,
+    /Tool error, not a finding of the sketch: Studio cannot picture the cell .*does not answer/u,
+  );
+  assert.equal(readJson(sketchFile).status, 'ready');
 });
 
 test('describe --product sdk pictures the cell in the Studio that runs for the asking project', async (t) => {

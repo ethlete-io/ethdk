@@ -65,7 +65,7 @@ const userColumn = (user) => new RegExp(`^${user} (unbekannt|\\d+ px)$`, 'u');
 const runNode = (script, args, cwd = project) =>
   execFileSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd, encoding: 'utf8' });
 const agent = (...args) => runNode('../agent/sketch-agent.mjs', args);
-// Studio runs in this process: a synchronous ready blocks it, and ready refuses a sketch Studio cannot picture.
+// Studio runs in this process: a synchronous ready blocks it, and ready cannot picture the cell.
 const agentWithStudio = async (...args) => {
   const script = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
 

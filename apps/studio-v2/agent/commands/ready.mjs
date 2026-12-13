@@ -327,7 +327,11 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
         cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
       )
     : { pictures: [], problems: [], lines: [], failure: null };
-  if (failure) throw new Error(`No picture of the cell: ${failure}. Ready refuses a sketch Studio cannot picture.`);
+  if (failure)
+    console.error(
+      `Tool error, not a finding of the sketch: Studio cannot picture the cell (${failure}). Ready checks on ` +
+        'without the picture; report the error and do not change the sketch for it.',
+    );
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
   const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);
