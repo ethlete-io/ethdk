@@ -283,7 +283,7 @@ export const sampleSetLinesOf = (designRoot, product) =>
   sampleSetsOf(designRoot, product).map(
     ({ records, shape, names, imageFields, images }) =>
       `Sample data in ${product}: ${SAMPLE_DATA_DIR}/${records}.ts holds ${names.length} ${shape} records with ${images} images ` +
-      `(${imageFields.join(', ')}). Draw a poster or image area from them, never as an empty frame or a title in a box, ` +
+      `(${imageFields.join(', ')}). Draw each image area from them, never as an empty frame or a title in a box, ` +
       `and never by importing the file: wire a part with ${agentCommand} sample --product ${product} --records ${records} ` +
       `--shape ${shape} --name ${names[0]} --part <layer>/<name> --input <name> [--as-list], declare the input as ` +
       `input.required<${shape}>() (${shape}[] with --as-list) with import type { ${shape} } from '@samples', and ` +
@@ -315,11 +315,11 @@ export const buildSampleDataLinesOf = (designRoot, product) => {
       'catalog) and download them.';
 
   return [
-    `No sample data with images in ${product}. If this part shows pictures (poster, backdrop, title art or logo, photos), ` +
+    `No sample data with images in ${product}. If this part shows pictures, ` +
       `build sample data with real images before you draw, never an empty frame or a title in a box. ${where} ` +
-      `Save the files in .ethlete/design/${product}/assets/ (poster, backdrop AND title art for each record), then per ` +
+      `Save the files in .ethlete/design/${product}/assets/ (every image each record shows), then per ` +
       `record: ${agentCommand} sample --product ${product} --records <file> --shape <Type> --name <record> ` +
-      '--field title=<text> --media poster=<file> --media backdrop=<file> --media titleArt=<file>; ' +
+      '--field title=<text> --media <image field>=<file>, one --media per image field of the record; ' +
       `ready refuses a drawing with an empty image area once sample data with images exists. ${SAMPLE_FIELD_RULE}`,
   ];
 };
@@ -329,13 +329,13 @@ export async function sampleCommand(options) {
   const { designRoot, product, records = '', shape = '', name = '', part, input } = options;
   const asList = options['as-list'] === true;
   if (options.list) return printSampleCandidates(designRoot, product);
-  if (!isFolderName(records)) throw new UsageError('sample needs --records <file name>, e.g. --records films.');
-  if (!IDENTIFIER.test(shape)) throw new UsageError('sample needs --shape <TypeName>, e.g. --shape Film.');
-  if (!name) throw new UsageError('sample needs --name <record name>, e.g. --name 1917.');
+  if (!isFolderName(records)) throw new UsageError('sample needs --records <file name>, e.g. --records items.');
+  if (!IDENTIFIER.test(shape)) throw new UsageError('sample needs --shape <TypeName>, e.g. --shape Item.');
+  if (!name) throw new UsageError('sample needs --name <record name>, e.g. --name first.');
   if ((part === undefined) !== (input === undefined))
     throw new UsageError('Pass --part <layer>/<name> and --input <name> together.');
   if (asList && part === undefined) throw new UsageError('--as-list needs --part <layer>/<name> and --input <name>.');
-  if (input !== undefined && !IDENTIFIER.test(input)) throw new UsageError('--input needs an input name, e.g. film.');
+  if (input !== undefined && !IDENTIFIER.test(input)) throw new UsageError('--input needs an input name, e.g. item.');
 
   const fields = pairsOf('field', options.field);
   const productDir = join(designRoot, product);

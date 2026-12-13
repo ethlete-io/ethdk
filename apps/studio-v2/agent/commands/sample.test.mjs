@@ -227,23 +227,23 @@ test('sample --as-list wires every record as one list and the shape holds every 
   }
 });
 
-const film = (key, n) =>
-  `  ${key}: { title: '${key}', poster: poster${n}, posterSmall: small${n}, backdrop: back${n} },\n`;
+const item = (key, n) =>
+  `  ${key}: { title: '${key}', cover: cover${n}, coverSmall: small${n}, banner: banner${n} },\n`;
 
-test('create and wait name the sample records with images and how to use them', () => {
+test('create and wait name the sample records with their own image fields and how to use them', () => {
   const project = mkdtempSync(join(tmpdir(), 'sample-work-'));
   const design = join(project, '.ethlete/design');
   const sampleDir = join(design, 'shop/sample-data');
   try {
     mkdirSync(sampleDir, { recursive: true });
     writeFileSync(join(design, 'config.json'), '{}\n');
-    writeFileSync(join(sampleDir, 'shapes.ts'), 'export type Film = { title: string; poster: string };\n');
+    writeFileSync(join(sampleDir, 'shapes.ts'), 'export type Item = { title: string; cover: string };\n');
     const imports = [1, 2]
-      .flatMap((n) => [`poster${n}`, `small${n}`, `back${n}`].map((b) => `import ${b} from './media/${b}.webp';`))
+      .flatMap((n) => [`cover${n}`, `small${n}`, `banner${n}`].map((b) => `import ${b} from './media/${b}.webp';`))
       .join('\n');
     writeFileSync(
-      join(sampleDir, 'films.ts'),
-      `import type { Film } from './shapes';\n${imports}\n\nexport default {\n${film('alien', 1)}${film('arcane', 2)}} satisfies Record<string, Film>;\n`,
+      join(sampleDir, 'items.ts'),
+      `import type { Item } from './shapes';\n${imports}\n\nexport default {\n${item('first', 1)}${item('second', 2)}} satisfies Record<string, Item>;\n`,
     );
 
     const typography = spawnSync(
@@ -259,20 +259,28 @@ test('create and wait name the sample records with images and how to use them', 
       { encoding: 'utf8' },
     );
     assert.equal(created.status, 0, created.stderr);
-    assert.match(created.stdout, /sample-data\/films\.ts holds 2 Film records with 6 images/u);
+    assert.match(
+      created.stdout,
+      /sample-data\/items\.ts holds 2 Item records with 6 images \(cover, coverSmall, banner\)/u,
+    );
     assert.match(created.stdout, /never by importing the file/u);
+    assert.match(created.stdout, /render its cover, coverSmall, banner fields as the image src/u);
+    assert.doesNotMatch(created.stdout, /poster|backdrop|title ?art/iu);
     assert.match(
       created.stdout,
       /comes from the project's own data under the same key[^\n]*leave it out and ask the designer/u,
     );
-    assert.match(created.stdout, /sample --product shop --records films --shape Film --name alien --part/u);
+    assert.match(created.stdout, /sample --product shop --records items --shape Item --name first --part/u);
 
     const waited = spawnSync(
       process.execPath,
       [script, 'wait', '--project', project, '--product', 'shop', '--timeout', '1', '--verbose'],
       { encoding: 'utf8' },
     );
-    assert.match(waited.stdout, /sample-data\/films\.ts holds 2 Film records with 6 images/u);
+    assert.match(
+      waited.stdout,
+      /sample-data\/items\.ts holds 2 Item records with 6 images \(cover, coverSmall, banner\)/u,
+    );
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
@@ -304,7 +312,8 @@ test('create and wait tell the agent to build sample data with images first, fro
     );
     assert.equal(created.status, 0, created.stderr);
     assert.match(created.stdout, /No sample data with images in shop/u);
-    assert.match(created.stdout, /poster, backdrop AND title art/u);
+    assert.match(created.stdout, /--media <image field>=<file>, one --media per image field of the record/u);
+    assert.doesNotMatch(created.stdout, /poster|backdrop|title ?art/iu);
     assert.match(
       created.stdout,
       /project's own files first: app-a\/data\/images\/ \(25 images, data in app-a\/data\/catalog\.json\)/u,
