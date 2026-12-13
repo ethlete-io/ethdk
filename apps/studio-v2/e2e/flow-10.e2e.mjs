@@ -157,6 +157,15 @@ const utilityDirection = (key, padding = 'p-4') => `import { Component } from '@
 export default class DirectionComponent {}
 `;
 
+const unpickedDirection = (key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-unpicked-card-${key}',
+  template: '<article class="flex gap-4 p-4 rounded-md" data-unpicked-card><span>Eins</span><span>Zwei</span></article>',
+})
+export default class DirectionComponent {}
+`;
+
 const tint = 'rgb(1, 2, 3)';
 
 const forcedDirection = (key) => `import { Component } from '@angular/core';
@@ -384,6 +393,52 @@ const playUtilityCase = async (page) => {
   expect(studioP4 !== expected, `p-4 outside a drawing keeps Studio's spacing (${studioP4})`);
 };
 
+const playUnpickedCase = async (page) => {
+  writeFileSync(
+    join(design, 'config.json'),
+    JSON.stringify({ products: { [product]: { themes: { surface: ['dark', 'dark-elevated'], color: ['accent'] } } } }),
+  );
+  const created = agent('create', '--product', product, '--layer', 'components', '--name', 'unpicked-card');
+  expect(created.status === 0, `the agent creates components/unpicked-card ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'components-unpicked-card', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'components-unpicked-card', key, 'direction.component.ts'),
+        unpickedDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openSketch(page, 'components/unpicked-card');
+  const card = page.locator('et-direction-cell[data-direction="a"] [data-direction-root] [data-unpicked-card]');
+  await waitFor(async () => (await card.count()) > 0, 'components/unpicked-card a renders its card');
+  await page.waitForTimeout(500);
+  const drawn = await card.first().evaluate((element) => {
+    const style = getComputedStyle(element);
+    const channels = (colour) => {
+      const [red, green, blue, alpha = 1] = (colour.match(/[\d.]+/gu) ?? []).map(Number);
+      return alpha > 0 ? [red, green, blue] : [];
+    };
+    let ground = element.closest('[data-direction-root]');
+    while (ground && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(ground).backgroundColor))
+      ground = ground.parentElement;
+
+    return {
+      gap: parseFloat(style.columnGap) || 0,
+      padding: parseFloat(style.paddingTop) || 0,
+      radius: parseFloat(style.borderTopLeftRadius) || 0,
+      ground: ground ? channels(getComputedStyle(ground).backgroundColor) : [],
+    };
+  });
+  const isDark = (rgb) => rgb.length === 3 && Math.max(...rgb) < 80;
+  expect(drawn.gap > 0, `with nothing picked, gap-4 in a drawing has a gap (${drawn.gap}px)`);
+  expect(drawn.padding > 0, `with nothing picked, p-4 in a drawing pads (${drawn.padding}px)`);
+  expect(drawn.radius > 0, `with nothing picked, rounded-md in a drawing rounds (${drawn.radius}px)`);
+  expect(isDark(drawn.ground), `with no theme part, the cell stands on the dark first surface (${drawn.ground})`);
+  if (shots) await page.screenshot({ path: `${shots}-unpicked.png` });
+  rmSync(join(design, 'config.json'));
+};
+
 const playForcedCase = async (page) => {
   const created = agent('create', '--product', product, '--layer', 'components', '--name', 'hover-card');
   expect(created.status === 0, `the agent creates components/hover-card ${created.stderr}`);
@@ -456,6 +511,7 @@ try {
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
 
+  await playUnpickedCase(page);
   await playFlow(page);
   await playSampleMedia(page);
   await playStyleLeak(page);

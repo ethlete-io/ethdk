@@ -48,8 +48,11 @@ test('a drawing utility takes its value from the foundation vars, scoped to the 
   try {
     const rules = rulesOf(await drawingUtilities(design).css());
 
-    assert.deepEqual(rules.get('.p-4'), { scoped: true, decls: { padding: 'calc(var(--et-spacing) * 4)' } });
-    assert.deepEqual(rules.get('.rounded-md'), { scoped: true, decls: { 'border-radius': 'var(--et-radius-md)' } });
+    assert.deepEqual(rules.get('.p-4'), { scoped: true, decls: { padding: 'calc(var(--et-spacing, 0.4rem) * 4)' } });
+    assert.deepEqual(rules.get('.rounded-md'), {
+      scoped: true,
+      decls: { 'border-radius': 'var(--et-radius-md, 0.6rem)' },
+    });
     assert.deepEqual(rules.get('.bg-surface-background'), {
       scoped: true,
       decls: { 'background-color': 'var(--et-surface-background)' },
@@ -89,7 +92,9 @@ test('a class added to a drawing later is in the next stylesheet', async () => {
     writeFileSync(join(design, 'tomflix/components/card/direction.component.ts'), direction('p-2 gap-3'));
     assert.equal(await utilities.changed(), true);
     assert.equal(await utilities.changed(), false);
-    assert.deepEqual(rulesOf(await utilities.css()).get('.gap-3')?.decls, { gap: 'calc(var(--et-spacing) * 3)' });
+    assert.deepEqual(rulesOf(await utilities.css()).get('.gap-3')?.decls, {
+      gap: 'calc(var(--et-spacing, 0.4rem) * 3)',
+    });
   } finally {
     rmSync(design, { recursive: true, force: true });
   }

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
+import { configSurfacesEntryOf, mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
 import { mergedNamesOf } from './merged-parts.mts';
 import { cssOf } from './source-css.mts';
 
@@ -28,12 +28,32 @@ export const productThemeEntriesOf = (designRoot: string, product: string, chang
     isTheme ? [changedPartFileOf(part, file, changed)] : [],
   );
 
+const configuredSurfacesOf = (designRoot: string, product: string): string[] => {
+  const file = join(designRoot, 'config.json');
+  if (!existsSync(file)) return [];
+  const config = JSON.parse(readFileSync(file, 'utf8')) as {
+    products?: Record<string, { themes?: { surface?: unknown } } | undefined>;
+  };
+  const surface = config.products?.[product]?.themes?.surface;
+
+  return Array.isArray(surface) ? surface.filter((name): name is string => typeof name === 'string') : [];
+};
+
 /**
  * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
- * the page's lifetime, so an unchanged URL would keep the theme of before a merge.
+ * the page's lifetime, so an unchanged URL would keep the theme of before a merge. The surfaces the product's config
+ * lists follow as a config-surfaces entry, the cell's stand-in while no theme part registers a surface.
  */
-export const productThemeImportsOf = (designRoot: string, product: string, changed?: ChangedParts): string[] =>
-  productThemeEntriesOf(designRoot, product, changed).map((file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`);
+export const productThemeImportsOf = (designRoot: string, product: string, changed?: ChangedParts): string[] => {
+  const surfaces = configuredSurfacesOf(designRoot, product);
+
+  return [
+    ...productThemeEntriesOf(designRoot, product, changed).map(
+      (file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`,
+    ),
+    ...(surfaces.length ? [configSurfacesEntryOf(surfaces)] : []),
+  ];
+};
 
 type Themes = { surfaceThemes: unknown[]; colorThemes: unknown[] };
 type ThemeCss = (themes: Themes) => string;
@@ -85,6 +105,17 @@ export const SDK_SCALE_VARS = [
   '--et-font-family',
   '--et-font-family-heading',
 ];
+
+/** The values the SDK components fall back to for a spacing or radius var no foundation part declares yet. */
+export const SDK_SCALE_FALLBACKS: Readonly<Record<string, string>> = {
+  '--et-spacing': '0.4rem',
+  '--et-radius-xs': '0.2rem',
+  '--et-radius-sm': '0.4rem',
+  '--et-radius-md': '0.6rem',
+  '--et-radius-lg': '0.8rem',
+  '--et-radius-xl': '1.2rem',
+  '--et-radius-full': '9999px',
+};
 
 const scaleDeclarationsOf = (file: string) =>
   [...customPropertiesOf(cssOf(readFileSync(file, 'utf8')).join('\n'))].filter(([name]) => SCALE_VAR.test(name));

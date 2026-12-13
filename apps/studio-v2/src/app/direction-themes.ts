@@ -18,11 +18,14 @@ import { loadHostSamples } from './hosted-samples.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { ViewLog } from './view-log';
-import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
+import { DARK_ELEVATED_2_SURFACE, DARK_ELEVATED_SURFACE, DARK_SURFACE, NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
 import { NEUTRAL_INK_THEME, STAND_IN_ACCENT_THEME } from '../themes';
 import {
   cellThemesOf,
+  configSurfacesOf,
+  isConfigSurfacesEntry,
   mergedThemesOf,
+  surfaceStandInsOf,
   ThemeExports,
   ThemeSet,
   themesOf,
@@ -33,6 +36,33 @@ import {
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
 const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME };
+
+const surfaceStandIns = new Map<string, SurfaceTheme[]>();
+const standInSurfaces = new WeakSet<SurfaceTheme>();
+
+const surfaceStandInsFor = (names: string[]) => {
+  const key = names.join(',');
+  let themes = surfaceStandIns.get(key);
+  if (!themes) {
+    themes = surfaceStandInsOf(names, {
+      dark: [DARK_SURFACE, DARK_ELEVATED_SURFACE, DARK_ELEVATED_2_SURFACE],
+      light: NEUTRAL_LIGHT_SURFACE,
+    });
+    themes.forEach((theme) => standInSurfaces.add(theme));
+    surfaceStandIns.set(key, themes);
+  }
+
+  return themes;
+};
+
+const isCellFallbackSurface = (theme: SurfaceTheme) => theme === CELL_FALLBACK.surface || standInSurfaces.has(theme);
+
+/** The cell fallback: stand-ins for the surfaces the product's config lists, else Studio's neutral light surface. */
+const cellFallbackOf = (entries: string[]) => {
+  const names = configSurfacesOf(entries);
+
+  return names.length ? { ...CELL_FALLBACK, surfaces: surfaceStandInsFor(names) } : CELL_FALLBACK;
+};
 
 const colorStandIns = new Map<string, ColorTheme>();
 
@@ -99,8 +129,9 @@ const themeRulesOf = (themeCss: typeof workspaceThemeCss | typeof productThemeCs
   const css = [themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] })];
 
   // The placeholder tokens name the workspace SDK's surface variables, which an older product SDK does not define.
-  if (themeCss !== workspaceThemeCss && themes.surfaceThemes?.includes(NEUTRAL_LIGHT_SURFACE))
-    css.push(workspaceThemeCss({ surfaceThemes: [NEUTRAL_LIGHT_SURFACE], colorThemes: [] }));
+  const fallbacks = themes.surfaceThemes?.filter(isCellFallbackSurface) ?? [];
+  if (themeCss !== workspaceThemeCss && fallbacks.length)
+    css.push(workspaceThemeCss({ surfaceThemes: fallbacks, colorThemes: [] }));
 
   return css.join('\n').replaceAll(':root', ':scope');
 };
@@ -112,7 +143,11 @@ export const directionThemeStyles = (themes: DirectionThemes, entry?: string | n
 const parentScoped = (rules: string) => `@scope {\n${rules}\n}`;
 
 const importThemeParts = (entries: string[]) =>
-  Promise.all(entries.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>));
+  Promise.all(
+    entries
+      .filter((entry) => !isConfigSurfacesEntry(entry))
+      .map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
+  );
 
 export const loadPartThemes = (entries: string[]) => importThemeParts(entries).then(mergedThemesOf);
 
@@ -120,11 +155,11 @@ export const loadPartThemes = (entries: string[]) => importThemeParts(entries).t
 export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes | null =>
   themes && {
     colorThemes: themes.colorThemes?.filter((theme) => theme !== CELL_FALLBACK.color),
-    surfaceThemes: themes.surfaceThemes?.filter((theme) => theme !== CELL_FALLBACK.surface),
+    surfaceThemes: themes.surfaceThemes?.filter((theme) => !isCellFallbackSurface(theme)),
   };
 
 export const loadCellThemes = (entries: string[]) =>
-  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, CELL_FALLBACK));
+  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, cellFallbackOf(entries)));
 
 export const partThemeClasses = (theme: PartTheme | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {
@@ -198,7 +233,7 @@ export const loadDirection = (
       parentInjector
         .get(ViewLog)
         .logCellLoad({ entry: params.entry, url, host: host?.entry ?? null, types: componentTypesOf(module) });
-      const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, CELL_FALLBACK);
+      const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, cellFallbackOf(params.productThemes));
       const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
       if (switchTypes) bindSwitchValues(switchBindingTypesOf(switchTypes, host ? module.default : null));

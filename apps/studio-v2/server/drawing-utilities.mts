@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type ChildNode } from 'postcss';
 import type { Plugin } from 'vite';
 import type * as Force from '../../../libs/studio/src/lib/design/force-interactions.ts';
-import { accentTokens, SDK_SCALE_VARS, surfaceTokensByRole } from './product-theme.mts';
+import { accentTokens, SDK_SCALE_FALLBACKS, SDK_SCALE_VARS, surfaceTokensByRole } from './product-theme.mts';
 import { designRootOf } from './sketch-actions.mts';
 
 // Workaround: libs/studio is "type": "commonjs", so Node cannot load its ESM-syntax .ts files directly.
@@ -23,6 +23,9 @@ const HOISTED = new Set(['property', 'keyframes']);
 
 const colorNameOf = (token: string) => token.replace(/^--et-/u, '').replace(/^theme-color-/u, '');
 
+const withSdkFallback = (token: string) =>
+  SDK_SCALE_FALLBACKS[token] === undefined ? `var(${token})` : `var(${token}, ${SDK_SCALE_FALLBACKS[token]})`;
+
 const themeCss = () => {
   const colors = [...surfaceTokensByRole.flatMap(([, tokens]) => tokens), ...accentTokens];
   const radius = SDK_SCALE_VARS.filter((name) => name.startsWith('--et-radius-'));
@@ -34,9 +37,9 @@ const themeCss = () => {
     '@theme inline {',
     '  --color-*: initial;',
     ...colors.map((token) => `  --color-${colorNameOf(token)}: var(${token});`),
-    '  --spacing: var(--et-spacing);',
+    `  --spacing: ${withSdkFallback('--et-spacing')};`,
     '  --radius-*: initial;',
-    ...radius.map((token) => `  --${token.slice('--et-'.length)}: var(${token});`),
+    ...radius.map((token) => `  --${token.slice('--et-'.length)}: ${withSdkFallback(token)};`),
     '  --font-*: initial;',
     '  --font-sans: var(--et-font-family);',
     '  --font-heading: var(--et-font-family-heading);',
