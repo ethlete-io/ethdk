@@ -9,21 +9,21 @@ import { PriceList } from '@design/components/price-list';
 import { Bundles } from '@design/components/bundles';
 
 @Component({
-  selector: 'et-saitenatelier-preise-board',
+  selector: 'et-app-preise-board',
   template: `
-    <et-saitenatelier-site-header current="preise" [withLogo]="true" />
+    <et-app-site-header current="preise" [withLogo]="true" />
     <section class="intro">
-      <et-saitenatelier-eyebrow>Preise</et-saitenatelier-eyebrow>
+      <et-app-eyebrow>Preise</et-app-eyebrow>
       <h1>Richtpreise</h1>
       <p>Die Preise dienen der Orientierung. Der endgültige Preis ergibt sich aus Zeitaufwand und Material – ich nenne ihn dir vor Beginn der Arbeit.</p>
     </section>
-    <et-saitenatelier-price-list />
-    <et-saitenatelier-ornament />
-    <et-saitenatelier-bundles />
+    <et-app-price-list />
+    <et-app-ornament />
+    <et-app-bundles />
     <p class="fineprint center">* zuzüglich Materialkosten · ** wenn Saiten gewechselt werden</p>
-    <et-saitenatelier-ornament />
-    <et-saitenatelier-contact-cta />
-    <et-saitenatelier-site-footer />
+    <et-app-ornament />
+    <et-app-contact-cta />
+    <et-app-site-footer />
   `,
   imports: [ButtonComponent, InputComponent, SiteHeader, ContactCta, SiteFooter, Eyebrow, Ornament, PriceList, Bundles],
   styles: `

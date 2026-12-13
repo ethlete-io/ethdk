@@ -8,7 +8,7 @@ import { placedThemesOf, scopedThemeUseOf, themeUseOf } from './theme-use.mts';
 
 const fixture = (name: string) =>
   readFileSync(
-    new URL(`./__fixtures__/saitenatelier-theme-use/${name}.direction.component.ts.txt`, import.meta.url),
+    new URL(`./__fixtures__/product-a-theme-use/${name}.direction.component.ts.txt`, import.meta.url),
     'utf8',
   );
 
@@ -34,13 +34,13 @@ const themeLabelsOf = (use: ThemeUse) =>
 const REVIEW_CARD = `import { Component } from '@angular/core';
 
 @Component({
-  selector: 'et-saitenatelier-review-card',
+  selector: 'et-app-review-card',
   template: \`<article class="review"><p>Sehr gute Arbeit.</p></article>\`,
   styles: \`.review { background: var(--et-surface-background-solid); }\`,
 })
 export class ReviewCard {}
 
-@Component({ selector: 'et-saitenatelier-review-card-board', template: '<et-saitenatelier-review-card />', imports: [ReviewCard] })
+@Component({ selector: 'et-app-review-card-board', template: '<et-app-review-card />', imports: [ReviewCard] })
 export default class DirectionComponent {}
 `;
 
@@ -50,12 +50,12 @@ import { SiteHeader } from '@design/components/site-header';
 import { ReviewCard } from '@design/components/review-card';
 
 @Component({
-  selector: 'et-saitenatelier-bewertungen-board',
+  selector: 'et-app-bewertungen-board',
   template: \`
-    <et-saitenatelier-site-header current="keine" />
+    <et-app-site-header current="keine" />
     <section class="reviews" etProvideSurface="raised">
       @for (review of reviews; track $index) {
-        <et-saitenatelier-review-card />
+        <et-app-review-card />
       }
     </section>
   \`,
@@ -70,7 +70,7 @@ const ACTION_BUTTON = `import { Component, input } from '@angular/core';
 import { ButtonComponent } from '@ethlete/components';
 
 @Component({
-  selector: 'et-saitenatelier-action',
+  selector: 'et-app-action',
   template: \`<a et-button variant="filled" [color]="color()" href="#">{{ label() }}</a>\`,
   imports: [ButtonComponent],
 })
@@ -81,29 +81,29 @@ export class Action {
 
 export const switches = { color: ['brand', 'error'] } as const;
 
-@Component({ selector: 'et-saitenatelier-action-board', template: '<et-saitenatelier-action [color]="color()" />', imports: [Action] })
+@Component({ selector: 'et-app-action-board', template: '<et-app-action [color]="color()" />', imports: [Action] })
 export default class DirectionComponent {
   readonly color = input<'brand' | 'error'>('brand');
 }
 `;
 
-const saitenatelier = (t: TestContext, parts: Record<string, string>) => {
+const productA = (t: TestContext, parts: Record<string, string>) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'theme-use-'));
   t.after(() => rmSync(designRoot, { recursive: true, force: true }));
   for (const [part, source] of Object.entries(parts)) {
-    mkdirSync(join(designRoot, 'saitenatelier', part), { recursive: true });
-    writeFileSync(join(designRoot, 'saitenatelier', part, 'direction.component.ts'), source);
+    mkdirSync(join(designRoot, 'product-a', part), { recursive: true });
+    writeFileSync(join(designRoot, 'product-a', part, 'direction.component.ts'), source);
   }
   writeFileSync(
-    join(designRoot, 'saitenatelier', 'merged.json'),
+    join(designRoot, 'product-a', 'merged.json'),
     JSON.stringify(Object.fromEntries(Object.keys(parts).map((part) => [part, { variant: 'a' }]))),
   );
 
-  return placedThemesOf(designRoot, 'saitenatelier');
+  return placedThemesOf(designRoot, 'product-a');
 };
 
 test('site-header, placed by its pages on the page surface only, has no theme switch', (t) => {
-  const placedOf = saitenatelier(t, {
+  const placedOf = productA(t, {
     'components/site-header': fixture('site-header'),
     'pages/home': fixture('home'),
     'pages/preise': fixture('preise'),
@@ -113,7 +113,7 @@ test('site-header, placed by its pages on the page surface only, has no theme sw
 });
 
 test('a card a user puts on raised shows the page surface and raised', (t) => {
-  const placedOf = saitenatelier(t, {
+  const placedOf = productA(t, {
     'components/site-header': fixture('site-header'),
     'components/review-card': REVIEW_CARD,
     'pages/bewertungen': REVIEWS_PAGE,
@@ -124,7 +124,7 @@ test('a card a user puts on raised shows the page surface and raised', (t) => {
 });
 
 test('a button whose color input picks the colour theme keeps every colour theme', (t) => {
-  const placedOf = saitenatelier(t, { 'components/action': ACTION_BUTTON, 'pages/home': fixture('home') });
+  const placedOf = productA(t, { 'components/action': ACTION_BUTTON, 'pages/home': fixture('home') });
 
   assert.deepEqual(themeLabelsOf(themeUseOf(placedOf('components/action'), ACTION_BUTTON)), [
     'paper',
@@ -136,7 +136,7 @@ test('a button whose color input picks the colour theme keeps every colour theme
 });
 
 test('a part without users shows only the base surface', (t) => {
-  const placedOf = saitenatelier(t, { 'components/review-card': REVIEW_CARD });
+  const placedOf = productA(t, { 'components/review-card': REVIEW_CARD });
 
   assert.deepEqual(themeUseOf(placedOf('components/review-card'), REVIEW_CARD), {
     surfaces: [{ name: null, raise: 0 }],
@@ -149,16 +149,16 @@ test('a part nested in a user inherits the themes that user is placed in', (t) =
   const SECTION = `import { Component } from '@angular/core';
 import { ReviewCard } from '@design/components/review-card';
 
-@Component({ selector: 'et-saitenatelier-review-list', template: '<et-saitenatelier-review-card />', imports: [ReviewCard] })
+@Component({ selector: 'et-app-review-list', template: '<et-app-review-card />', imports: [ReviewCard] })
 export class ReviewList {}
 `;
   const PAGE = `import { Component } from '@angular/core';
 import { ReviewList } from '@design/components/review-list';
 
-@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card" etProvideColor="error"><et-saitenatelier-review-list /></div>', imports: [ReviewList] })
+@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card" etProvideColor="error"><et-app-review-list /></div>', imports: [ReviewList] })
 export default class DirectionComponent {}
 `;
-  const placedOf = saitenatelier(t, {
+  const placedOf = productA(t, {
     'components/review-card': REVIEW_CARD,
     'components/review-list': SECTION,
     'pages/x': PAGE,
@@ -205,17 +205,17 @@ import { ReviewCard } from '@design/components/review-card';
 @Component({
   selector: 'et-x-board',
   template: \`
-    <aside etAutoSurface><et-saitenatelier-review-card /></aside>
-    <et-form-field fill="filled"><et-saitenatelier-review-card /></et-form-field>
+    <aside etAutoSurface><et-app-review-card /></aside>
+    <et-form-field fill="filled"><et-app-review-card /></et-form-field>
     <section etProvideSurface="card">
-      <ng-template etMenuSurface><et-saitenatelier-review-card /></ng-template>
+      <ng-template etMenuSurface><et-app-review-card /></ng-template>
     </section>
   \`,
   imports: [AutoSurfaceDirective, ReviewCard],
 })
 export default class DirectionComponent {}
 `;
-  const placedOf = saitenatelier(t, { 'components/review-card': REVIEW_CARD, 'pages/x': PAGE });
+  const placedOf = productA(t, { 'components/review-card': REVIEW_CARD, 'pages/x': PAGE });
 
   assert.deepEqual(themeLabelsOf(themeUseOf(placedOf('components/review-card'), REVIEW_CARD)), [
     'paper',
@@ -228,16 +228,16 @@ test('a raise inherits through a user placed in an auto-raising element', (t) =>
   const LIST = `import { Component } from '@angular/core';
 import { ReviewCard } from '@design/components/review-card';
 
-@Component({ selector: 'et-saitenatelier-review-list', template: '<et-saitenatelier-review-card />', imports: [ReviewCard] })
+@Component({ selector: 'et-app-review-list', template: '<et-app-review-card />', imports: [ReviewCard] })
 export class ReviewList {}
 `;
   const PAGE = `import { Component } from '@angular/core';
 import { ReviewList } from '@design/components/review-list';
 
-@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card"><et-saitenatelier-review-list etAutoSurface /></div>', imports: [ReviewList] })
+@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card"><et-app-review-list etAutoSurface /></div>', imports: [ReviewList] })
 export default class DirectionComponent {}
 `;
-  const placedOf = saitenatelier(t, {
+  const placedOf = productA(t, {
     'components/review-card': REVIEW_CARD,
     'components/review-list': LIST,
     'pages/x': PAGE,
@@ -250,7 +250,7 @@ const NOTICE = `import { Component } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
 @Component({
-  selector: 'et-saitenatelier-notice',
+  selector: 'et-app-notice',
   template: \`<p [etProvideColor]="errorTheme()">Termin nicht frei.</p>\`,
   imports: [ProvideColorDirective],
 })
@@ -263,10 +263,10 @@ test('a part that injects a semantic colour theme gets that theme and the defaul
   const PAGE = `import { Component } from '@angular/core';
 import { Notice } from '@design/components/notice';
 
-@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card"><et-saitenatelier-notice /></div>', imports: [Notice] })
+@Component({ selector: 'et-x-board', template: '<div etProvideSurface="card"><et-app-notice /></div>', imports: [Notice] })
 export default class DirectionComponent {}
 `;
-  const placedOf = saitenatelier(t, { 'components/notice': NOTICE, 'pages/x': PAGE });
+  const placedOf = productA(t, { 'components/notice': NOTICE, 'pages/x': PAGE });
 
   assert.deepEqual(themeCellsOf(themeUseOf(placedOf('components/notice'), NOTICE)), [
     { surface: 'paper', color: null },
@@ -280,7 +280,7 @@ test('a semantic colour theme the part only forces as a state is no colour cell'
   const FIELD = `import { Component, inject } from '@angular/core';
 import { injectSemanticColorTheme, ProvideColorDirective } from '@ethlete/core';
 
-@Component({ selector: 'et-saitenatelier-field', template: '<input />', hostDirectives: [ProvideColorDirective] })
+@Component({ selector: 'et-app-field', template: '<input />', hostDirectives: [ProvideColorDirective] })
 export class Field {
   private errorTheme = injectSemanticColorTheme('error');
   private provideColor = inject(ProvideColorDirective);
@@ -290,7 +290,7 @@ export class Field {
   }
 }
 `;
-  const placedOf = saitenatelier(t, { 'components/field': FIELD, 'pages/home': fixture('home') });
+  const placedOf = productA(t, { 'components/field': FIELD, 'pages/home': fixture('home') });
 
   assert.equal(themeLabelsOf(themeUseOf(placedOf('components/field'), FIELD)), null);
 });

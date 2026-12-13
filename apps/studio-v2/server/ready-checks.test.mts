@@ -527,7 +527,7 @@ test('shared-styles keeps quiet about ViewEncapsulation.None in an SDK override,
   assert.deepEqual(findings, []);
 });
 
-// B1599: the saitenatelier warning badge, measured in a live cell: tonal on its tint over paper, and filled.
+// B1599: a warning badge, measured in a live cell: tonal on its tint over paper, and filled.
 test('contrast blocks an SDK badge whose text misses AA on its tint or on its fill in the rendered cell', () => {
   const paper: Rgba = [250, 246, 238, 1];
   const warning: Rgba = [176, 112, 24, 1];

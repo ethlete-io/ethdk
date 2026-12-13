@@ -22,10 +22,10 @@ test('a site path or a same-origin URL is internal, another host, mailto and tel
 test('a cell key names its part in every key form the cells use', () => {
   const parts = ['pages/start', 'components/site-header', 'components/site'];
 
-  assert.equal(cellPartOf('saitenatelier:pages/start', 'saitenatelier', parts), 'pages/start');
-  assert.equal(cellPartOf('saitenatelier:pages:start', 'saitenatelier', parts), 'pages/start');
-  assert.equal(cellPartOf('saitenatelier:pages/start:nachher', 'saitenatelier', parts), 'pages/start');
-  assert.equal(cellPartOf('saitenatelier:components/site-header', 'saitenatelier', parts), 'components/site-header');
-  assert.equal(cellPartOf('saitenatelier/pages-start', 'saitenatelier', parts), null);
-  assert.equal(cellPartOf('other:pages/start', 'saitenatelier', parts), null);
+  assert.equal(cellPartOf('product-a:pages/start', 'product-a', parts), 'pages/start');
+  assert.equal(cellPartOf('product-a:pages:start', 'product-a', parts), 'pages/start');
+  assert.equal(cellPartOf('product-a:pages/start:nachher', 'product-a', parts), 'pages/start');
+  assert.equal(cellPartOf('product-a:components/site-header', 'product-a', parts), 'components/site-header');
+  assert.equal(cellPartOf('product-a/pages-start', 'product-a', parts), null);
+  assert.equal(cellPartOf('other:pages/start', 'product-a', parts), null);
 });

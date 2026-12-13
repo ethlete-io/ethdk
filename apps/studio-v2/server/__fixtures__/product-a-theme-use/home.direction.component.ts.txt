@@ -8,15 +8,15 @@ import { ContactCta } from '@design/components/contact-cta';
 import { SiteFooter } from '@design/components/site-footer';
 
 @Component({
-  selector: 'et-saitenatelier-home-board',
+  selector: 'et-app-home-board',
   template: `
-    <et-saitenatelier-site-header />
-    <et-saitenatelier-hero />
-    <et-saitenatelier-service-list />
-    <et-saitenatelier-gallery />
-    <et-saitenatelier-faq />
-    <et-saitenatelier-contact-cta />
-    <et-saitenatelier-site-footer />
+    <et-app-site-header />
+    <et-app-hero />
+    <et-app-service-list />
+    <et-app-gallery />
+    <et-app-faq />
+    <et-app-contact-cta />
+    <et-app-site-footer />
   `,
   imports: [SiteHeader, Hero, ServiceList, Gallery, Faq, ContactCta, SiteFooter],
   styles: `

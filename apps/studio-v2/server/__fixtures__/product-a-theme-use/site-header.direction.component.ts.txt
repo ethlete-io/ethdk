@@ -3,11 +3,11 @@ import { ButtonComponent, InputComponent } from '@ethlete/components';
 import { LogoMark } from '@design/foundations/logo';
 
 @Component({
-  selector: 'et-saitenatelier-site-header',
+  selector: 'et-app-site-header',
   template: `
     <header class="top" [class.with-logo]="withLogo()">
       @if (withLogo()) {
-        <a class="logo" href="#" aria-label="Saitenatelier – Startseite" [attr.data-et-force]="interaction()"><et-logo-mark height="5.2rem" /></a>
+        <a class="logo" href="#" aria-label="Product A – Start" [attr.data-et-force]="interaction()"><et-logo-mark height="5.2rem" /></a>
       }
       <nav class="caps" aria-label="Hauptnavigation">
         @for (item of items; track item.key) {
@@ -89,8 +89,8 @@ export const switches = {
 } as const;
 
 @Component({
-  selector: 'et-saitenatelier-site-header-board',
-  template: `<et-saitenatelier-site-header [current]="current()" [withLogo]="withLogo()" [interaction]="interaction()" />`,
+  selector: 'et-app-site-header-board',
+  template: `<et-app-site-header [current]="current()" [withLogo]="withLogo()" [interaction]="interaction()" />`,
   imports: [SiteHeader, InputComponent],
 })
 export default class DirectionComponent {

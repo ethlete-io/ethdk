@@ -46,20 +46,17 @@ test('a component round with users keeps the user previews and the part alone in
 });
 
 test('a foundation round gives each user its own cell at its stored width, rendered inside that user', () => {
-  const saitenatelierUsers = [
-    'components/site-header',
-    'components/hero',
-    'components/mod-list',
-    'pages/leistungen',
-  ].map((part) => ({ part, host }));
+  const productUsers = ['components/site-header', 'components/hero', 'components/mod-list', 'pages/leistungen'].map(
+    (part) => ({ part, host }),
+  );
   const stored = [
-    ...saitenatelierUsers.map(({ part }) => ({ user: part, width: 390 })),
+    ...productUsers.map(({ part }) => ({ user: part, width: 390 })),
     { user: 'pages/leistungen', width: 1440 },
   ];
 
   const columns = userRoundColumnsOf(
     { mode: null, target: 'foundations/icons', containers: stored },
-    saitenatelierUsers,
+    productUsers,
     pageWidthsOf,
   ).slice(1);
 
