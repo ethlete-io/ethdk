@@ -33,10 +33,10 @@ describe('checkDesign on a Studio v2 product', () => {
     logs.mockRestore();
   });
 
-  const saitenatelier = () => {
+  const productA = () => {
     const target = checkout();
 
-    cpSync(resolve(__dirname, '__fixtures__', 'b1543-saitenatelier'), target, { recursive: true });
+    cpSync(resolve(__dirname, '__fixtures__', 'product-a-colors'), target, { recursive: true });
 
     return target;
   };
@@ -53,9 +53,9 @@ describe('checkDesign on a Studio v2 product', () => {
     return { code, lines };
   };
 
-  it('reports the surface levels of the saitenatelier theme whose backgrounds barely differ, once per theme', async () => {
-    const { code, lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
-    const file = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+  it('reports the surface levels of the product-a theme whose backgrounds barely differ, once per theme', async () => {
+    const { code, lines } = await run(productA(), ['--product', 'product-a']);
+    const file = '.ethlete/design/product-a/foundations/colors/direction.component.ts';
 
     expect(code).toBe(1);
     expect(lines.filter((line) => line.startsWith('SURFACE-LEVELS'))).toEqual([
@@ -69,25 +69,25 @@ describe('checkDesign on a Studio v2 product', () => {
   });
 
   it('takes the surface level threshold from the product config: 2 drops card on page (ΔE 2.86), keeps raised on card', async () => {
-    const target = saitenatelier();
+    const target = productA();
     const config = join(target, '.ethlete', 'design', 'config.json');
     const json = JSON.parse(readFileSync(config, 'utf8')) as { products: Record<string, Record<string, unknown>> };
 
-    json.products['saitenatelier'] = { ...json.products['saitenatelier'], surfaceLevelMinDeltaE: 2 };
+    json.products['product-a'] = { ...json.products['product-a'], surfaceLevelMinDeltaE: 2 };
     writeFileSync(config, JSON.stringify(json));
 
-    const { lines } = await run(target, ['--product', 'saitenatelier']);
+    const { lines } = await run(target, ['--product', 'product-a']);
 
     expect(lines.filter((line) => line.startsWith('SURFACE-LEVELS'))).toEqual([
-      'SURFACE-LEVELS .ethlete/design/saitenatelier/foundations/colors/direction.component.ts: light surface levels ' +
+      'SURFACE-LEVELS .ethlete/design/product-a/foundations/colors/direction.component.ts: light surface levels ' +
         'card (elevation 1) and raised (elevation 2): same background (ΔE 0), own border (ΔE 3.65), under 2: a ' +
         'surface on raised barely shows on card. Move the backgrounds apart, or override border or text of raised.',
     ]);
   });
 
-  it('reports each saitenatelier surface theme off the SDK names with its new name, once per theme', async () => {
-    const { code, lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
-    const file = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+  it('reports each product-a surface theme off the SDK names with its new name, once per theme', async () => {
+    const { code, lines } = await run(productA(), ['--product', 'product-a']);
+    const file = '.ethlete/design/product-a/foundations/colors/direction.component.ts';
     const scheme =
       'in the SDK scheme (<type> at 0, <type>-elevated, <type>-elevated-<n>, <type>-sunken below 0). Rename it ' +
       "with the sketch tool's surface-names command: one change renames every surface theme and each use of it.";
@@ -101,44 +101,44 @@ describe('checkDesign on a Studio v2 product', () => {
   });
 
   it('reports nothing from the surface level rule for a part check', async () => {
-    const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier', '--part', 'foundations/colors']);
+    const { lines } = await run(productA(), ['--product', 'product-a', '--part', 'foundations/colors']);
 
     expect(lines.some((line) => line.includes('SURFACE-LEVELS'))).toBe(false);
   });
 
-  const themeAt = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+  const themeAt = '.ethlete/design/product-a/foundations/colors/direction.component.ts';
   const themeFile = (target: string) =>
-    join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
+    join(target, '.ethlete/design/product-a/foundations/colors/direction.component.ts');
 
   it('reports no SDK theme rule for a product without a base, and all three with the SDK base', async () => {
-    const target = saitenatelier();
+    const target = productA();
     const config = join(target, '.ethlete', 'design', 'config.json');
     const file = themeFile(target);
 
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'"));
 
-    const withBase = await run(target, ['--product', 'saitenatelier']);
+    const withBase = await run(target, ['--product', 'product-a']);
     const kinds = (lines: string[]) => [...new Set(lines.map((line) => line.split(' ')[0]))].sort();
 
     expect(kinds(withBase.lines)).toEqual(expect.arrayContaining(['CONTRAST', 'SURFACE-LEVELS', 'SURFACE-NAMES']));
 
-    writeFileSync(config, '{ "products": { "saitenatelier": {} } }\n');
+    writeFileSync(config, '{ "products": { "product-a": {} } }\n');
 
-    const withoutBase = await run(target, ['--product', 'saitenatelier']);
+    const withoutBase = await run(target, ['--product', 'product-a']);
 
     expect(withoutBase.code).toBe(0);
     expect(kinds(withoutBase.lines)).not.toEqual(expect.arrayContaining(['SURFACE-LEVELS']));
     expect(withoutBase.lines.filter((line) => /^(CONTRAST|SURFACE-)/u.test(line))).toEqual([]);
   });
 
-  it('reports no contrast finding for saitenatelier, whose text and tones all reach their threshold', async () => {
-    const { lines } = await run(saitenatelier(), ['--product', 'saitenatelier']);
+  it('reports no contrast finding for product-a, whose text and tones all reach their threshold', async () => {
+    const { lines } = await run(productA(), ['--product', 'product-a']);
 
     expect(lines.filter((line) => line.startsWith('CONTRAST'))).toEqual([]);
   });
 
   it('reports one contrast finding for too light muted text and one for a weak on-fill, once per theme', async () => {
-    const target = saitenatelier();
+    const target = productA();
     const file = themeFile(target);
 
     writeFileSync(
@@ -147,8 +147,8 @@ describe('checkDesign on a Studio v2 product', () => {
         .replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'")
         .replace("swatch('154 205 205', '17 40 90'", "swatch('154 205 205', '236 244 244'"),
     );
-    const { code, lines } = await run(target, ['--product', 'saitenatelier']);
-    const at = '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts';
+    const { code, lines } = await run(target, ['--product', 'product-a']);
+    const at = '.ethlete/design/product-a/foundations/colors/direction.component.ts';
 
     expect(code).toBe(1);
     // Tom 11.12.: a tint has no fixed colours to change; a fix only names another tint theme or a colorThemeVariants swap.
@@ -166,7 +166,7 @@ describe('checkDesign on a Studio v2 product', () => {
   });
 
   const withNoteOnHome = (target: string, wrapper: string) => {
-    const product = join(target, '.ethlete/design/saitenatelier');
+    const product = join(target, '.ethlete/design/product-a');
     const file = themeFile(target);
     const parts = {
       'components/note': [
@@ -200,10 +200,10 @@ describe('checkDesign on a Studio v2 product', () => {
 
   it('reports one tone-text finding for a non-default tint a user places on a surface it does not read on', async () => {
     const target = withNoteOnHome(
-      saitenatelier(),
+      productA(),
       '<section etProvideSurface="card" etProvideColor="accent"><et-shop-note /></section>',
     );
-    const { lines } = await run(target, ['--product', 'saitenatelier']);
+    const { lines } = await run(target, ['--product', 'product-a']);
 
     expect(lines.filter((line) => line.startsWith('CONTRAST') && line.includes('tone text'))).toEqual([
       `CONTRAST ${themeAt}: colour theme accent (placed): tone text under 4.5:1 on surface levels it shows on: ` +
@@ -213,33 +213,33 @@ describe('checkDesign on a Studio v2 product', () => {
   });
 
   it('reports no tone-text finding for the same tint while no user places it', async () => {
-    const target = withNoteOnHome(saitenatelier(), '<section etProvideSurface="card"><et-shop-note /></section>');
-    const { lines } = await run(target, ['--product', 'saitenatelier']);
+    const target = withNoteOnHome(productA(), '<section etProvideSurface="card"><et-shop-note /></section>');
+    const { lines } = await run(target, ['--product', 'product-a']);
 
     expect(lines.filter((line) => line.startsWith('CONTRAST') && line.includes('tone text'))).toEqual([]);
   });
 
   it('reports nothing from the contrast rule for a part check', async () => {
-    const target = saitenatelier();
+    const target = productA();
     const file = themeFile(target);
 
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll("colorMuted: '84 88 96'", "colorMuted: '160 160 160'"));
-    const { lines } = await run(target, ['--product', 'saitenatelier', '--part', 'foundations/colors']);
+    const { lines } = await run(target, ['--product', 'product-a', '--part', 'foundations/colors']);
 
     expect(lines.some((line) => line.includes('CONTRAST'))).toBe(false);
   });
 
   it('reports a dead page link as a hint that does not fail the check', async () => {
-    const target = saitenatelier();
-    cpSync(resolve(__dirname, '__fixtures__', 'b1547-saitenatelier'), target, { recursive: true });
-    const start = join(target, '.ethlete/design/saitenatelier/pages/start/direction.component.ts');
-    writeFileSync(start, readFileSync(start, 'utf8').replace('<main>', '<main><a href="/werkstatt">Werkstatt</a>'));
+    const target = productA();
+    cpSync(resolve(__dirname, '__fixtures__', 'product-a-pages'), target, { recursive: true });
+    const start = join(target, '.ethlete/design/product-a/pages/start/direction.component.ts');
+    writeFileSync(start, readFileSync(start, 'utf8').replace('<main>', '<main><a href="/workshop">Workshop</a>'));
 
-    const { lines } = await run(target, ['--product', 'saitenatelier']);
+    const { lines } = await run(target, ['--product', 'product-a']);
     const failing = lines.filter((line) => /^(SURFACE-|CONTRAST)/u.test(line));
 
     expect(lines.filter((line) => line.startsWith('DEAD-LINK'))).toEqual([
-      'DEAD-LINK .ethlete/design/saitenatelier/pages/start/direction.component.ts: link /werkstatt opens no ' +
+      'DEAD-LINK .ethlete/design/product-a/pages/start/direction.component.ts: link /workshop opens no ' +
         'page; set on pages/start. Draw the page it leads to (pages/<name> for /<name>), or point the link at ' +
         'an existing page.',
     ]);
@@ -249,8 +249,8 @@ describe('checkDesign on a Studio v2 product', () => {
   });
 
   it('reports nothing for a theme whose levels stand clearly apart', async () => {
-    const target = saitenatelier();
-    const file = join(target, '.ethlete/design/saitenatelier/foundations/colors/direction.component.ts');
+    const target = productA();
+    const file = join(target, '.ethlete/design/product-a/foundations/colors/direction.component.ts');
     const level = (name: string, elevation: number, background: string) =>
       `{ name: '${name}', type: 'light', elevation: ${elevation}, background: '${background}', border: '${background}' }`;
 
@@ -259,7 +259,7 @@ describe('checkDesign on a Studio v2 product', () => {
       `export const surfaceThemes = [${level('light', 0, '255 255 255')}, ` +
         `${level('light-elevated', 1, '228 228 231')}, ${level('light-elevated-2', 2, '200 200 205')}];\n`,
     );
-    const { code, lines } = await run(target, ['--product', 'saitenatelier']);
+    const { code, lines } = await run(target, ['--product', 'product-a']);
 
     expect(code).toBe(0);
     expect(lines.some((line) => line.includes('SURFACE-LEVELS') || line.includes('SURFACE-NAMES'))).toBe(false);

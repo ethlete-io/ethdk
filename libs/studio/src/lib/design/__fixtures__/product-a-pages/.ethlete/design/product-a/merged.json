@@ -1,0 +1,58 @@
+{
+  "foundations/colors": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "components/site-header": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "components/site-footer": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "pages/start": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "pages/services": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "pages/contact": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "pages/imprint": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  },
+  "pages/privacy": {
+    "hash": "0000000000000000",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-10T13:00:00.000Z"
+  }
+}

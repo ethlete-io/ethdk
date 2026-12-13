@@ -271,12 +271,12 @@ export default class DirectionComponent {}
 describe('surface-names', () => {
   const script = fileURLToPath(new URL('../sketch-agent.mjs', import.meta.url));
   const fixture = fileURLToPath(
-    new URL('../../../../libs/studio/src/lib/design/__fixtures__/b1543-saitenatelier/.ethlete/design', import.meta.url),
+    new URL('../../../../libs/studio/src/lib/design/__fixtures__/product-a-colors/.ethlete/design', import.meta.url),
   );
 
   const userSource = (name, template) => `import { Component } from '@angular/core';
 
-@Component({ selector: 'et-saitenatelier-${name}-board', template: \`${template}\`, styles: \`.card { padding: 1rem; }\` })
+@Component({ selector: 'et-${name}-board', template: \`${template}\`, styles: \`.card { padding: 1rem; }\` })
 export default class DirectionComponent {}
 `;
 
@@ -285,11 +285,11 @@ export default class DirectionComponent {}
     t.after(() => rmSync(project, { recursive: true, force: true }));
     const designRoot = join(project, '.ethlete', 'design');
     cpSync(fixture, designRoot, { recursive: true });
-    const product = join(designRoot, 'saitenatelier');
+    const product = join(designRoot, 'product-a');
     const users = {
-      'components/visit-info': '<section class="visit" etProvideSurface="card">Besuch</section>',
-      'components/map-consent': `<div class="map card" [etProvideSurface]="'raised'">Karte</div>`,
-      'pages/start': '<main class="et-surface--page"><p class="card">Kein Thema</p></main>',
+      'components/info-panel': '<section class="info" etProvideSurface="card">Info</section>',
+      'components/map-panel': `<div class="map card" [etProvideSurface]="'raised'">Map</div>`,
+      'pages/start': '<main class="et-surface--page"><p class="card">No theme</p></main>',
     };
     const merged = JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8'));
     for (const [part, template] of Object.entries(users)) {
@@ -307,7 +307,7 @@ export default class DirectionComponent {}
     const { designRoot, product, run } = seed(t);
     const unused = readFileSync(join(product, 'pages/start/direction.component.ts'), 'utf8');
 
-    const created = run('surface-names', '--product', 'saitenatelier');
+    const created = run('surface-names', '--product', 'product-a');
     assert.equal(created.status, 0, created.stderr);
     assert.match(created.stdout, /page -> light\n {2}card -> light-elevated\n {2}raised -> light-elevated-2\n/u);
     const dir = join(product, 'sketches', 'surface-names');
@@ -317,8 +317,8 @@ export default class DirectionComponent {}
       json.change.parts.map(({ part, direction }) => [part, direction]),
       [
         ['foundations/colors', 'a'],
-        ['components/visit-info', 'b'],
-        ['components/map-consent', 'c'],
+        ['components/info-panel', 'b'],
+        ['components/map-panel', 'c'],
         ['pages/start', 'd'],
       ],
     );
@@ -327,7 +327,7 @@ export default class DirectionComponent {}
     assert.deepEqual(
       mergeSketch({
         designRoot,
-        product: 'saitenatelier',
+        product: 'product-a',
         sketch: 'surface-names',
         isRed: () => false,
         write: writeFileMaking,
@@ -340,26 +340,26 @@ export default class DirectionComponent {}
       [...themes.matchAll(/name: '([\w-]+)',\n\s+type: 'light'/gu)].map(([, name]) => name),
       ['light', 'light-elevated', 'light-elevated-2'],
     );
-    assert.match(partOf('components/visit-info'), /etProvideSurface="light-elevated"/u);
-    assert.match(partOf('components/map-consent'), /class="map card" \[etProvideSurface\]="'light-elevated-2'"/u);
+    assert.match(partOf('components/info-panel'), /etProvideSurface="light-elevated"/u);
+    assert.match(partOf('components/map-panel'), /class="map card" \[etProvideSurface\]="'light-elevated-2'"/u);
     assert.match(partOf('pages/start'), /class="et-surface--light"><p class="card">/u);
     assert.notEqual(partOf('pages/start'), unused);
     assert.ok(!existsSync(dir));
 
-    const again = run('surface-names', '--product', 'saitenatelier');
+    const again = run('surface-names', '--product', 'product-a');
     assert.notEqual(again.status, 0);
-    assert.match(again.stderr, /Every surface theme of saitenatelier is named after its type and level/u);
+    assert.match(again.stderr, /Every surface theme of product-a is named after its type and level/u);
   });
 
   test('every direction of a surface-names change draws its users with the renamed themes of its colors direction', async (t) => {
     const { designRoot, product, run } = seed(t);
-    const created = run('surface-names', '--product', 'saitenatelier');
+    const created = run('surface-names', '--product', 'product-a');
     assert.equal(created.status, 0, created.stderr);
 
     const sketch = readDesign(join(designRoot, '..', '..')).sketches.find(({ id }) => id === 'surface-names');
-    const visitInfo = sketch?.directions.find(({ key }) => key === 'b');
-    assert.match(readFileSync(visitInfo?.entry ?? '', 'utf8'), /etProvideSurface="light-elevated"/u);
-    const parts = await Promise.all((visitInfo?.themes ?? []).map((entry) => themeExportsOf(entry.split('?')[0])));
+    const infoPanel = sketch?.directions.find(({ key }) => key === 'b');
+    assert.match(readFileSync(infoPanel?.entry ?? '', 'utf8'), /etProvideSurface="light-elevated"/u);
+    const parts = await Promise.all((infoPanel?.themes ?? []).map((entry) => themeExportsOf(entry.split('?')[0])));
     const { surfaceThemes } = cellThemesOf({}, parts, { surface: null, color: null });
     assert.equal(surfaceThemes.find(({ name }) => name === 'light-elevated')?.background, '255 255 255');
     for (const direction of sketch?.directions ?? [])

@@ -126,12 +126,12 @@ describe('a direction that changes a merged foundation', () => {
 describe('users drawn in a foundation change sketch', () => {
   const script = fileURLToPath(new URL('../sketch-agent.mjs', import.meta.url));
   const fixture = fileURLToPath(
-    new URL('../../../../libs/studio/src/lib/design/__fixtures__/b1543-saitenatelier/.ethlete/design', import.meta.url),
+    new URL('../../../../libs/studio/src/lib/design/__fixtures__/product-a-colors/.ethlete/design', import.meta.url),
   );
 
   const spacingPart = (value) => `import { Component } from '@angular/core';
 
-@Component({ selector: 'et-saitenatelier-spacing', template: '', styles: \`:host { --et-spacing: ${value}; }\` })
+@Component({ selector: 'et-spacing', template: '', styles: \`:host { --et-spacing: ${value}; }\` })
 export default class DirectionComponent {}
 `;
 
@@ -140,14 +140,14 @@ export default class DirectionComponent {}
     t.after(() => rmSync(project, { recursive: true, force: true }));
     const designRoot = join(project, '.ethlete', 'design');
     cpSync(fixture, designRoot, { recursive: true });
-    const product = join(designRoot, 'saitenatelier');
+    const product = join(designRoot, 'product-a');
     const merged = JSON.parse(readFileSync(join(product, 'merged.json'), 'utf8'));
     mkdirSync(join(product, 'foundations', 'spacing'), { recursive: true });
     writeFileSync(join(product, 'foundations', 'spacing', 'direction.component.ts'), spacingPart('0.4rem'));
     merged['foundations/spacing'] = { variant: 'a', round: 'r1', decidedBy: 'user', at: '2026-12-10T14:00:00.000Z' };
     writeFileSync(join(product, 'merged.json'), JSON.stringify(merged));
 
-    const created = spawnSync(process.execPath, [script, 'surface-names', '--product', 'saitenatelier'], {
+    const created = spawnSync(process.execPath, [script, 'surface-names', '--product', 'product-a'], {
       cwd: project,
       encoding: 'utf8',
     });

@@ -1,7 +1,0 @@
-{
-  "products": {
-    "saitenatelier": {
-      "base": "@ethlete/components"
-    }
-  }
-}
