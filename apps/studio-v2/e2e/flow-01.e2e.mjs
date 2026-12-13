@@ -2666,6 +2666,16 @@ const checkAssetBoard = async (page) => {
 const checkCaseCellsShareWidth = async (page) => {
   const svg = (width) =>
     `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='80'%3E%3C/svg%3E`;
+  const posters = `${base}/__poster-karte/`;
+  const posterDelays = { 57: 0, 134: 400, 220: 1500 };
+  await page.route(`${posters}*`, async (route) => {
+    const width = Number(new URL(route.request().url()).pathname.match(/(\d+)\.svg$/u)?.[1]);
+    await new Promise((done) => setTimeout(done, posterDelays[width] ?? 0));
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="80"></svg>`,
+    });
+  });
   const part = join(design, 'tomflix', 'components/poster-karte');
   mkdirSync(part, { recursive: true });
   writeFileMaking(
@@ -2690,7 +2700,7 @@ export default class PosterKarteComponent {
         id: `${row}-rest`,
         row: 'Plakat',
         column: row,
-        inputs: { src: svg(width) },
+        inputs: { src: `${posters}${width}.svg` },
         interaction: 'rest',
         theme: { surface: null, color: null },
       })),
@@ -2719,12 +2729,14 @@ export default class PosterKarteComponent {
   const shown = await settles(async () => {
     const all = await widths();
 
-    return all.length === 4 && all.every(({ card }) => card > 0);
+    return all.length === 4 && all.every(({ card, frame }) => card > 0 && frame === all[0].frame);
   }).then(widths);
   expect(
     shown.every(({ frame, card }) => Math.abs(frame - 220) <= 2 && card === frame && frame < 390),
     `case view cells all take the widest case's width (220), narrower than 390: ${JSON.stringify(shown)}`,
   );
+  if (shots) await page.locator('[data-part-matrix]').screenshot({ path: `${shots}-case-view.png` });
+  await page.unroute(`${posters}*`);
 
   const axisPart = join(design, 'farn', 'components/poster-achsen');
   mkdirSync(axisPart, { recursive: true });

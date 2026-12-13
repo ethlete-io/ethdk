@@ -8,6 +8,7 @@ import {
   from,
   fromEvent,
   map,
+  merge,
   of,
   reduce,
   switchMap,
@@ -148,6 +149,15 @@ const setsContainerType = (scope: HTMLElement) => {
 
   for (let node = walker.nextNode(); node; node = walker.nextNode())
     if (getComputedStyle(node as Element).containerType !== 'normal') return true;
+
+  return false;
+};
+
+const loadsImageIn = (root: HTMLElement) => {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if (node instanceof HTMLImageElement && !node.complete && node.loading !== 'lazy') return true;
 
   return false;
 };
@@ -895,6 +905,21 @@ export class DirectionCellComponent {
       )
       .subscribe();
 
+    toObservable(this.themeScope)
+      .pipe(
+        switchMap((scope) =>
+          scope
+            ? merge(
+                fromEvent(scope.nativeElement, 'load', { capture: true }),
+                fromEvent(scope.nativeElement, 'error', { capture: true }),
+              )
+            : EMPTY,
+        ),
+        tap(() => this.scopeResizes.update((count) => count + 1)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     onDirectionChange((folder, at) => {
       if ([this.entry(), this.host()?.entry].some((entry) => folderChangesEntry(folder, entry))) this.changedAt.set(at);
     });
@@ -932,7 +957,10 @@ export class DirectionCellComponent {
       const intrinsic =
         reportsWidth && free
           ? root && frame
-            ? (width ?? fitFrameWidthOf(frame, this.renderer))
+            ? // A framed cell reports no more, so a report before its images are in would lock the group frame too narrow.
+              loadsImageIn(root)
+              ? null
+              : (width ?? fitFrameWidthOf(frame, this.renderer))
             : this.failed() || !this.renderable()
               ? 0
               : null
