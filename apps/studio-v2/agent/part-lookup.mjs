@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import ts from 'typescript';
 import { SDK_BASE, baseOf } from '../server/sdk-base.mts';
 import { agentCommandOf } from '../server/agent-line.mts';
-import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf } from '../server/merged-parts.mts';
+import { discardedPartsOf, importLineOf, mergedNamesOf, mergedPartsOf, openPartsOf } from '../server/merged-parts.mts';
 import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 import { controlPartsOf } from '../server/control-parts.mts';
@@ -395,7 +395,7 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
 
 /** @typedef {{ name: string; constant: string | null }} SdkIcon */
 
-/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[]; valueImports: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[]; valueImports: string[] } | { kind: 'open'; part: string; sketch: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
 
 /** @param {ts.BindingName} binding @returns {string[]} */
 const bindingNamesOf = (binding) =>
@@ -503,6 +503,12 @@ const findPart = (designRoot, product, name) => {
           state: boundStateOf(readFileSync(merged.file, 'utf8'), merged.part),
         };
   }
+  const open = openPartsOf(designRoot, product).find(({ part }) => isWanted(part));
+  if (open) {
+    const named = open.exports.filter(({ isDefault }) => !isDefault);
+    const pieces = (named.length ? named : open.exports).map((partExport) => importLineOf(open, partExport));
+    return { kind: 'open', part: open.part, sketch: open.sketch, pieces };
+  }
   const onSdk = buildsOnSdk(designRoot, product);
   const sdk = onSdk ? sdkExportsOf(designRoot) : [];
   const icons = onSdk ? sdkIconsOf(designRoot) : [];
@@ -566,6 +572,11 @@ export const lookupLinesOf = (found, name) => {
     const imports = [found.pieces.join(' or '), ...found.valueImports].filter(Boolean).join('; ');
     return [`${summary}${imports ? `: ${imports}` : ''}; do not sub-sketch it`];
   }
+  if (found.kind === 'open')
+    return [
+      `${name}: open ${found.part} in sketch ${found.sketch}, not merged yet` +
+        `${found.pieces.length ? `: ${found.pieces.join(' or ')}` : ''}; import it, never draw it again; do not sub-sketch it`,
+    ];
   if (found.kind === 'board') return [boardEditLineOf(found, name)];
   if (found.kind === 'theme')
     return [
@@ -602,6 +613,7 @@ export const lookupNextLineOf = (looked) => {
     ([, found]) =>
       found.kind === 'theme' ||
       found.kind === 'sdk' ||
+      found.kind === 'open' ||
       (found.kind === 'merged' && (found.pieces.length || found.valueImports.length)),
   );
   const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
@@ -625,7 +637,7 @@ export const lookupNextLineOf = (looked) => {
     : `Next: ${reusable.length === looked.length ? 'import or use each of them; ' : ''}no sub-sketch needed.`;
 };
 
-const LOOKUP_KIND_ORDER = ['merged', 'board', 'theme', 'sdk', 'missing', 'discarded'];
+const LOOKUP_KIND_ORDER = ['merged', 'open', 'board', 'theme', 'sdk', 'missing', 'discarded'];
 
 /**
  * The lookup output starts with the product's own hits and their users, then SDK and missing hits. The `Next:` line

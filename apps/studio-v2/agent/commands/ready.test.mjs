@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { createServer } from 'node:http';
 import { sketchDirOf } from '../../server/sketch-actions.mts';
-import { describeDirection } from './ready.mjs';
+import { describeDirection, markSketchReady } from './ready.mjs';
 import { forgetStudioUrl, recordStudioUrl } from '../../server/cell-picture.mts';
 
 process.env.STUDIO_V2_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'studio-ready-config-'));
@@ -103,5 +103,32 @@ describe('describe of a drawn cell', () => {
     assert.match(output, /Problem in cell a: .*NG0955.*"Poster B" at index "0" and "6"/u);
     assert.match(output, /Problem in cell a: kaputtes Bild <img alt="Plakat: Poster B">/u);
     assert.match(output, /Problem in cell a: kaputtes Bild <img alt="Plakat: undefined">/u);
+  });
+});
+
+describe('ready --blocks of a page', () => {
+  test('refuses a pages/<x> block: a block of a page is a part', async (t) => {
+    const designRoot = mkdtempSync(join(tmpdir(), 'ready-blocks-'));
+    t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+    const sketchDir = sketchDirOf(designRoot, 'tomflix', 'pages-home');
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class DirectionComponent {}\n');
+    const json = {
+      target: 'pages/home',
+      status: 'in progress',
+      variantInfo: { a: { round: 'r1', description: 'Startseite.', cost: 'Wenig.' } },
+    };
+    writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify(json));
+
+    await assert.rejects(
+      markSketchReady({
+        designRoot,
+        product: 'tomflix',
+        sketch: 'pages-home',
+        blocks: 'pages/header,components/poster-card',
+      }),
+      /pages\/header.*components\/header/u,
+    );
+    assert.equal(JSON.parse(readFileSync(join(sketchDir, 'sketch.json'), 'utf8')).blocks, undefined);
   });
 });

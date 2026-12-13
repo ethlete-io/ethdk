@@ -1,0 +1,67 @@
+import { Component, computed, input } from '@angular/core';
+import type { Title } from '@samples';
+
+@Component({
+  selector: 'et-tomflix-continue-watching',
+  template: `
+    <section class="row" aria-labelledby="weiter">
+      <div class="row-head">
+        <h2 id="weiter">Serien weiterschauen</h2>
+      </div>
+      <div class="tiles">
+        @for (t of titles(); track t.title; let i = $index) {
+          <a class="tile" href="#">
+            <span class="tile-img"><img [src]="t.backdrop" alt="" /></span>
+            <span class="tile-rule" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="30 + i * 10" [attr.aria-label]="'Fortschritt ' + t.title"><span [style.width.%]="30 + i * 10"></span></span>
+            <span class="tile-title">{{ t.title }}</span>
+            <span class="tile-meta">S{{ (i % 2) + 1 }} F{{ i + 3 }} · noch {{ 20 + i * 4 }} Min.</span>
+          </a>
+        }
+      </div>
+    </section>
+  `,
+  styles: `
+    :host { display: block; container-type: inline-size; color: var(--et-surface-color-solid); font-family: var(--et-font-family); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+
+    .row { padding: calc(var(--et-spacing) * 8) calc(var(--et-spacing) * 5) 0; }
+    .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--et-spacing) * 4); margin-bottom: calc(var(--et-spacing) * 4); }
+    h2 { margin: 0; font-family: var(--et-font-family-heading); font-weight: 600; font-size: 2rem; }
+    .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--et-spacing) * 3); }
+    .tile { display: grid; gap: calc(var(--et-spacing) * 1.5); color: inherit; text-decoration: none; }
+    .tile-img { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--et-radius-md); }
+    .tile-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+    .tile:hover .tile-img img { transform: scale(1.06); filter: brightness(1.12); }
+    .tile-rule { display: block; height: 3px; background: color-mix(in srgb, var(--et-surface-color-solid) 15%, transparent); border-radius: var(--et-radius-full); }
+    .tile-rule span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); border-radius: inherit; }
+    .tile-title { font-size: 1.4rem; font-weight: 600; }
+    .tile-meta { font-size: 1.2rem; color: var(--et-surface-color-muted-solid); }
+
+    @container (min-width: 900px) {
+      .row { padding-inline: calc(var(--et-spacing) * 16); }
+      h2 { font-size: 2.8rem; }
+      .tiles { grid-template-columns: repeat(3, 1fr); gap: calc(var(--et-spacing) * 5); }
+    }
+  `,
+})
+export class ContinueWatching {
+  titles = input.required<Title[]>();
+}
+
+export const consumerAction = 'Weiterschauen setzt die App.';
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-variant-tomflix-pages-continue-watching-a',
+  template: `<et-tomflix-continue-watching [titles]="series()" />`,
+  imports: [ContinueWatching],
+  styles: `:host { display: block; background: var(--et-surface-background-solid); padding-bottom: calc(var(--et-spacing) * 10); }`,
+})
+export default class DirectionComponent {
+  titles = input.required<Title[]>();
+
+  protected series = computed(() => this.titles().filter((t) => t.kind === 'serie').slice(0, 6));
+}

@@ -68,13 +68,15 @@ const keepsInOrder = (markup: string, previous: string) => {
   });
 };
 
-export const markupOriginOf = (where: string, parts: MergedPart[]) => {
-  const first = parts[0];
-  if (!first) return { part: undefined, parent: undefined, markup: [] };
+/** The design root and product of a merged part's file. */
+export const productRootOf = (part: MergedPart) => {
+  const productDir = resolve(part.file, '../../..');
 
-  const productDir = resolve(first.file, '../../..');
-  const designRoot = dirname(productDir);
-  const product = basename(productDir);
+  return { designRoot: dirname(productDir), product: basename(productDir) };
+};
+
+export const markupOriginOf = (where: string, { designRoot, product }: { designRoot: string; product: string }) => {
+  const productDir = join(designRoot, product);
   const jsonAt = (directory: string) => {
     const file = join(directory, 'sketch.json');
     return existsSync(file) ? readJson<SketchJson>(file) : undefined;
@@ -95,14 +97,22 @@ export const markupOriginOf = (where: string, parts: MergedPart[]) => {
   return { part, parent, markup };
 };
 
-type CopyComparison = { source: string; parts: MergedPart[]; origin: ReturnType<typeof markupOriginOf> };
+type CopyComparison = {
+  source: string;
+  parts: readonly (MergedPart & { sketch?: string })[];
+  origin: ReturnType<typeof markupOriginOf>;
+};
 
 export const copiedExportsOf = ({ source, parts, origin }: CopyComparison) => {
   const directionTemplates = templatesOf(source);
   const directionMarkup = markupFingerprintsOf(directionTemplates);
 
   return parts.flatMap((part) => {
-    if (part.part === origin.part || part.part === origin.parent || (origin.part && part.parent === origin.part))
+    if (
+      part.part === origin.part ||
+      part.part === origin.parent ||
+      (origin.part && !part.sketch && part.parent === origin.part)
+    )
       return [];
 
     const clauses = importsOf(source, part.importPath);

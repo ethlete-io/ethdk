@@ -261,6 +261,12 @@ function recordBlocks(sketchDir, product, sketch, blocks) {
     if (!layers.includes(layer) || !name || rest.length || !isFolderName(name))
       throw new Error(`--blocks needs <layer>/<name> entries separated by commas, or none: got ${block}.`);
   }
+  const pages = names.filter((block) => block.startsWith('pages/'));
+  if (pages.length)
+    throw new Error(
+      `--blocks names ${pages.join(', ')}: a block of a page is a part, never a page. Name it ` +
+        `${pages.map((block) => `components/${block.slice('pages/'.length)}`).join(', ')} (or elements/<name>).`,
+    );
   if (new Set(names).size !== names.length) throw new Error('--blocks names a block twice.');
   writeJson(file, { ...json, blocks: names });
 }

@@ -11,7 +11,7 @@ import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
-import { importLineOf, type MergedPart, openChangesUsedBy, pieceInputsOf } from './merged-parts.mts';
+import { importLineOf, type MergedPart, type OpenPart, openChangesUsedBy, pieceInputsOf } from './merged-parts.mts';
 import { literalColourClassesOf, literalColourClassMessageOf } from './literal-colour-classes.mts';
 import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
@@ -19,13 +19,14 @@ import { sampleSetsOf } from './sample-sets.mts';
 import { shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import type { SketchJson } from './sketch-actions.mts';
 import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
-import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
+import { copiedExportsOf, markupOriginOf, productRootOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
 import { ownWidthFramesOf } from './own-width-frames.mts';
 import { partRecoloursOf } from './part-recolours.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
+import { elementCopiesOf } from './element-copies.mts';
 import { type SdkHosts, unhostedSdkElementsOf } from './sdk-hosts.mts';
 import { unsetPieceVarMessagesOf } from './unset-piece-vars.mts';
 import {
@@ -65,6 +66,8 @@ export type SketchFacts = {
 
 export type PassFacts = {
   mergedParts: MergedPart[];
+  /** The parts open sketches of the product draw; the copy checks compare with them as with merged parts. */
+  openParts?: OpenPart[];
   productHasTheme: boolean;
   /** False until a merged part of the product holds its colours; a logo then proposes its own. */
   productHasColours?: boolean;
@@ -86,6 +89,9 @@ export type PassFacts = {
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
+
+/** The checks that report a copy of another part; ready never folds their hints into the known ones. */
+export const COPY_CHECKS: ReadonlySet<string> = new Set(['repeated-piece', 'copied-merged-markup', 'element-copy']);
 
 type CheckFindings = (string | ReadyFinding)[];
 
@@ -364,8 +370,8 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'repeated-piece',
-    run: ({ key, source }, { mergedParts }) =>
-      repeatedPiecesOf(source, mergedParts).map(({ name, part }) => ({
+    run: ({ key, source }, { mergedParts, openParts = [] }) => [
+      ...repeatedPiecesOf(source, mergedParts).map(({ name, part }) => ({
         message:
           `Richtung ${key}: .${name} ist gestaltet wie in ${part} - dasselbe Stück in zwei Teilen ist ein Kandidat ` +
           `für ein eigenes Teil (elements/${name}): zeichne es einmal und importiere es in beiden. ` +
@@ -373,6 +379,51 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
           '--directions a (drei Richtungen nur, wenn der Nutzer Alternativen will).',
         severity: 'hint' as const,
       })),
+      ...openParts.flatMap((open) =>
+        repeatedPiecesOf(source, [open]).map(({ name, part }) => {
+          const piece = open.exports.find(({ isDefault }) => !isDefault);
+
+          return {
+            message:
+              `Richtung ${key}: .${name} ist gestaltet wie in ${part} (offene Skizze ${open.sketch}) - dasselbe Stück ` +
+              'ist zweimal gezeichnet. ' +
+              (piece
+                ? `Importiere es statt der Kopie: ${importLineOf(open, piece)}; `
+                : `Zeichne es einmal als eigenes Teil (elements/${name}) und importiere es in beiden; `) +
+              'ein offenes Teil lässt sich schon importieren.',
+            severity: 'hint' as const,
+          };
+        }),
+      ),
+    ],
+  },
+  {
+    id: 'element-copy',
+    run: ({ key, source }, { part, mergedParts, openParts = [] }) => {
+      if (!part || part.startsWith('foundations/')) return [];
+      const elements = [...mergedParts, ...openParts].filter(
+        (other) => other.part.startsWith('elements/') && other.part !== part,
+      );
+      if (!elements.length) return [];
+      const byPart = new Map(elements.map((element) => [element.part, element]));
+
+      return elementCopiesOf([
+        { part, source },
+        ...elements.map((element) => ({ part: element.part, source: readFileSync(element.file, 'utf8') })),
+      ])
+        .filter((copy) => copy.part === part)
+        .map(({ element, selector }) => {
+          const found = byPart.get(element);
+          const piece = found?.exports.find(({ isDefault }) => !isDefault);
+
+          return {
+            message:
+              `Richtung ${key}: ${selector} kopiert den Look von ${element} - importiere ihn statt der Kopie` +
+              (found && piece ? `: ${importLineOf(found, piece)}` : '.'),
+            severity: 'hint' as const,
+          };
+        });
+    },
   },
   {
     id: 'unused-sdk-import',
@@ -642,20 +693,27 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'copied-merged-markup',
-    runPass: (directions, { mergedParts }) => {
+    runPass: (directions, { mergedParts, openParts = [], sketch }) => {
       const first = directions[0];
-      if (!first || !mergedParts.length) return [];
+      const parts = [...mergedParts, ...openParts];
+      const root = sketch ?? (mergedParts[0] && productRootOf(mergedParts[0]));
+      if (!first || !parts.length || !root) return [];
 
-      const origin = markupOriginOf(first.where, mergedParts);
+      const origin = markupOriginOf(first.where, root);
       return directions.flatMap(({ key, source }) =>
-        copiedExportsOf({ source, parts: mergedParts, origin }).map(({ part, partExport }) => ({
-          message:
-            (partExport.isDefault
-              ? `Richtung ${key}: kopiert das Markup des gemergten Teils ${part.part} - importiere ihn statt der Kopie: `
-              : `Richtung ${key}: kopiert das Markup von ${partExport.name} aus dem gemergten Teil ${part.part} - ` +
-                'importiere es statt der Kopie: ') + importLineOf(part, partExport),
-          severity: 'hint' as const,
-        })),
+        copiedExportsOf({ source, parts, origin }).map(({ part, partExport }) => {
+          const kind = 'sketch' in part ? 'offenen' : 'gemergten';
+          const where = 'sketch' in part ? ` (Skizze ${part.sketch})` : '';
+
+          return {
+            message:
+              (partExport.isDefault
+                ? `Richtung ${key}: kopiert das Markup des ${kind} Teils ${part.part}${where} - importiere ihn statt der Kopie: `
+                : `Richtung ${key}: kopiert das Markup von ${partExport.name} aus dem ${kind} Teil ${part.part}${where} - ` +
+                  'importiere es statt der Kopie: ') + importLineOf(part, partExport),
+            severity: 'hint' as const,
+          };
+        }),
       );
     },
   },

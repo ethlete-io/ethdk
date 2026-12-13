@@ -202,3 +202,40 @@ describe('lookup of a merged part without a piece', () => {
     assert.doesNotMatch(output, /no piece to import|give it inputs|Next: edit/u);
   });
 });
+
+test('lookup of a part an open sketch draws gives its import line (tomflix-b1283b continue-watching)', (t) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-open-'));
+  t.after(() => rmSync(designRoot, { recursive: true, force: true }));
+  const sketchDir = join(designRoot, 'tomflix', 'sketches', 'components-continue-watching');
+  mkdirSync(join(sketchDir, 'a'), { recursive: true });
+  copyFileSync(
+    join(
+      import.meta.dirname,
+      '..',
+      'server',
+      '__fixtures__',
+      'tomflix-b1283b',
+      'pages-continue-watching-a.direction.component.ts.txt',
+    ),
+    join(sketchDir, 'a', 'direction.component.ts'),
+  );
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/continue-watching',
+      status: 'in progress',
+      variantInfo: { a: { round: 'r1' } },
+    }),
+  );
+
+  const lines = lookupOutputOf(
+    [['continue-watching', lookupPart(designRoot, 'tomflix', 'continue-watching')]],
+    new Map(),
+  );
+
+  assert.match(
+    lines[0] ?? '',
+    /^continue-watching: open components\/continue-watching in sketch components-continue-watching, not merged yet: import \{ ContinueWatching \} from '@design\/components\/continue-watching'/u,
+  );
+  assert.doesNotMatch(lines.join('\n'), /create --parent a sub-sketch/u);
+});

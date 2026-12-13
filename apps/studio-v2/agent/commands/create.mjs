@@ -24,7 +24,7 @@ import { unusedFontFamiliesOf } from '../../server/product-assets.mts';
 import { fontFamiliesOf } from '../../server/product-fonts.mts';
 import { changedClickTargetPartsOf } from '../../server/reported-merges.mts';
 import { drawingUtilityLines, productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
-import { mergedNamesOf, mergedPartsOf } from '../../server/merged-parts.mts';
+import { importLineOf, mergedNamesOf, mergedPartsOf, openPartsOf } from '../../server/merged-parts.mts';
 import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-users.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
 import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart, sdkControlPartsOf } from '../part-lookup.mjs';
@@ -204,7 +204,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
   if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
   printNamedPieceRule(layer, !!look);
-  printLayer(designRoot, product, layer, openSketches);
+  printLayer(designRoot, product, layer, sketch);
   if (!printMergedParts(designRoot, product, { ownPart: target, parentPart: look?.target }))
     console.log('No merged parts yet: draw from the request alone.');
   console.log(
@@ -255,6 +255,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
           `Each block with no merged part${buildsOnSdk(designRoot, product) ? ' and no SDK hit' : ''} is its own part: ` +
           'draw whole pages first; these blocks become sub-sketches after the user picks a direction. ' +
           `You can name the blocks at ready: ready --product ${product} --sketch ${sketch} --blocks <layer>/<name>,... ` +
+          '(a block is a part: components/<name> or elements/<name>, never pages/<name>) ' +
           '(every block of the page, also one a merged part or an SDK piece covers); after the pick wait prints the create --parent command of each block still missing.',
       );
     const isFirstPage =
@@ -504,27 +505,25 @@ function copyLinesOf(designRoot, product, verbose) {
  * @param {string} designRoot
  * @param {string} product
  * @param {string} layer
- * @param {{ sketch: string; target: string }[]} openSketches
+ * @param {string} sketch
  */
-function printLayer(designRoot, product, layer, openSketches) {
-  const inLayer = (/** @type {string} */ part) => part.startsWith(`${layer}/`);
+function printLayer(designRoot, product, layer, sketch) {
   const parts = mergedNamesOf(designRoot, product)
     .map(({ part }) => part)
-    .filter(inLayer);
-  const open = openSketches.filter(({ target }) => inLayer(target));
+    .filter((part) => part.startsWith(`${layer}/`));
+  const open = openPartsOf(designRoot, product, sketch);
 
   console.log(`Merged ${layer} parts: ${parts.length ? parts.join(', ') : 'none'}.`);
-  console.log(
-    `Parts in progress in ${layer} (open sketches, not a reference): ` +
-      `${
-        open.length
-          ? open
-              .map(({ target }) => target)
-              .sort()
-              .join(', ')
-          : 'none'
-      }.`,
-  );
+  if (!open.length) {
+    console.log('Open parts (sketches not merged yet): none.');
+    return;
+  }
+  console.log(`Open parts (sketches not merged yet), import one instead of drawing it again: ${PIECE_IMPORT_TEXT}`);
+  for (const part of open) {
+    const named = part.exports.filter(({ isDefault }) => !isDefault);
+    for (const partExport of named.length ? named : part.exports)
+      console.log(`  ${part.part} (sketch ${part.sketch}) ${partExport.name}: ${importLineOf(part, partExport)}`);
+  }
 }
 
 /** @param {string} layer @param {boolean} [isSubSketch] */

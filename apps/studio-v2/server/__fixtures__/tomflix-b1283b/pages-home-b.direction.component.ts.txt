@@ -1,0 +1,59 @@
+import { Component, computed, input } from '@angular/core';
+import { PosterCard } from '@design/components/poster-card';
+import { ContinueWatching } from '@design/pages/continue-watching';
+import { Header } from '@design/pages/header';
+import { HeroCarousel } from '@design/pages/hero-carousel';
+import type { Title } from '@samples';
+
+@Component({
+  selector: 'et-variant-tomflix-pages-home-b',
+  template: `
+    <et-tomflix-header />
+
+    <et-tomflix-hero-carousel [titles]="heroTitles()" />
+
+    <et-tomflix-continue-watching [titles]="seriesInProgress()" />
+
+    <section class="row" aria-labelledby="neu-b">
+      <div class="row-head">
+        <h2 id="neu-b">Neu in der Sammlung</h2>
+        <a href="#">Alle in der Bibliothek</a>
+      </div>
+      <div class="grid">
+        @for (t of newest(); track t.title) {
+          <et-tomflix-poster-card [title]="t" [neu]="t.kind === 'serie' ? 'neue-staffel' : 'neu'" zustand="offen" />
+        }
+      </div>
+    </section>
+  `,
+  imports: [ContinueWatching, Header, HeroCarousel, PosterCard],
+  styles: `
+    :host { display: block; position: relative; isolation: isolate; container-type: inline-size; background: var(--et-surface-background-solid); color: var(--et-surface-color-solid); font-family: var(--et-font-family); padding-bottom: calc(var(--et-spacing) * 16); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+
+    .row { padding: calc(var(--et-spacing) * 8) calc(var(--et-spacing) * 5) 0; }
+    .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--et-spacing) * 4); margin-bottom: calc(var(--et-spacing) * 4); }
+    h2 { margin: 0; font-family: var(--et-font-family-heading); font-weight: 600; font-size: 2rem; }
+    .row-head a { font-size: 1.2rem; font-weight: 600; color: var(--et-surface-color-muted-solid); }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--et-spacing) * 3); }
+
+    @container (min-width: 900px) {
+      .row { padding-inline: calc(var(--et-spacing) * 16); }
+      h2 { font-size: 2.8rem; }
+      .grid { grid-template-columns: repeat(6, 1fr); gap: calc(var(--et-spacing) * 5); }
+    }
+  `,
+})
+export default class DirectionComponent {
+  titles = input.required<Title[]>();
+
+  protected heroTitles = computed(() => this.titles().slice(0, 5));
+  protected seriesInProgress = computed(() => this.titles().filter((t) => t.kind === 'serie').slice(0, 6));
+  protected newest = computed(() => this.titles().slice(5).filter((t) => t.kind === 'film').slice(0, 6));
+}
+
+export const consumerAction = 'Navigation, Details und Abspielen setzt die App.';
+
+export const switches = {} as const;

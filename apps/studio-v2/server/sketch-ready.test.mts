@@ -581,7 +581,7 @@ test('hints copies of the merged header with its original SVGs or with icon comp
     'kopiert das Markup von SiteHeader aus dem gemergten Teil components/site-header - importiere es statt der Kopie: ' +
     "import { SiteHeader } from '@design/components/site-header'; imports: [SiteHeader]; <et-site-header />";
   const result = markReady(options);
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
   assert.deepEqual(
     ('hints' in result ? result.hints : []).filter((hint) => hint.includes('kopiert das Markup')),
     [`Richtung a: ${message}`, `Richtung b: ${message}`],
@@ -1156,7 +1156,7 @@ test('hints a drawing with empty poster and thumbnail areas while the product ha
 
   const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
 
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
   const reason = result.ok ? result.hints.join('\n') : '';
   assert.match(reason, /Richtung a: empty image area \.poster \(aspect-ratio 2 \/ 3, <div class="poster">\)/u);
   assert.match(reason, /Richtung a: empty image area \.thumb \(aspect-ratio 16 \/ 9, <div class="thumb">\)/u);
@@ -1207,7 +1207,7 @@ test('hints a title printed twice inside one card, and leaves title art next to 
 
   const result = markReady({ ...options, themeVars: themedVars(tomflixSpacingDirection) });
 
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
   const hints = result.ok ? result.hints : [];
   assert.equal(
     hints.filter((hint) => /\{\{ t\.title \}\} is shown 2 times inside <article class="card">/u.test(hint)).length,
@@ -1240,7 +1240,7 @@ test('marks a direction with a desktop-fixed width ready and keeps the fixed-wid
 
   const result = markReady(options);
 
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, true, result.ok ? '' : result.reason);
   assert.ok(
     (result.ok ? result.hints : []).some((hint) => /feste Breite .*1120px/u.test(hint)),
     JSON.stringify(result),
@@ -1350,5 +1350,79 @@ describe('open rounds', () => {
     assert.equal(result.ok, false);
     assert.notEqual(after.status, 'ready');
     assert.equal(after.mode, 'work-out');
+  });
+});
+
+describe('copies of an open sketch (tomflix-b1283b home b and its open continue-watching)', () => {
+  const fixture = (name: string) =>
+    readFileSync(
+      join(import.meta.dirname, '__fixtures__', 'tomflix-b1283b', `${name}.direction.component.ts.txt`),
+      'utf8',
+    );
+
+  const openProduct = (context: TestContext) => {
+    const { options, designRoot, product, mergeThemePart } = sketchFixture(context);
+    mergeThemePart();
+    const place = (sketch: string, direction: string, json: SketchJson, source: string) => {
+      const directory = sketchDirOf(designRoot, product, sketch);
+      mkdirSync(join(directory, direction), { recursive: true });
+      writeFileSync(join(directory, direction, 'direction.component.ts'), source);
+      writeFileSync(join(directory, 'sketch.json'), JSON.stringify(json));
+    };
+    place(
+      'pages-home',
+      'b',
+      {
+        target: 'pages/home',
+        status: 'in progress',
+        direction: { variant: 'b' },
+        variantInfo: { b: { round: 'r1' } },
+      } as SketchJson,
+      fixture('pages-home-b'),
+    );
+    place(
+      'pages-continue-watching',
+      'a',
+      {
+        target: 'components/continue-watching',
+        status: 'in progress',
+        parent: { sketch: 'pages-home', direction: 'b' },
+        variantInfo: { a: { round: 'r1' } },
+      } as SketchJson,
+      fixture('pages-continue-watching-a'),
+    );
+
+    const used = `${fixture('pages-home-b')}${fixture('pages-continue-watching-a')}`.match(/--et-[\w-]+/gu) ?? [];
+
+    return { ...options, themeVars: { defined: new Set(used), channels: new Set<string>() } };
+  };
+
+  test('ready on the page reports the .row-head it styles like the open continue-watching sketch', (context) => {
+    const options = openProduct(context);
+    const result = markReady({ ...options, sketch: 'pages-home' });
+
+    assert.equal(result.ok, true, result.ok ? '' : result.reason);
+    assert.ok(
+      result.hints?.some((hint) => /\.row-head\b.*components\/continue-watching/u.test(hint)),
+      result.hints?.join('\n'),
+    );
+  });
+
+  test('a second ready still reports the copy, never as a known hint', (context) => {
+    const options = openProduct(context);
+    markReady({ ...options, sketch: 'pages-home' });
+    const again = markReady({ ...options, sketch: 'pages-home' });
+
+    assert.equal(again.ok, true, again.ok ? '' : again.reason);
+    const copies = (again.ok ? again.hints : []).filter((hint) => /continue-watching/u.test(hint));
+    assert.ok(copies.length, 'the copy hint is reported again');
+    assert.ok(copies.every((hint) => !(again.ok && again.knownHints?.includes(hint))));
+  });
+
+  test('ready on the sub-sketch does not count its own parent page as a copy', (context) => {
+    const options = openProduct(context);
+    const result = markReady({ ...options, sketch: 'pages-continue-watching' });
+
+    assert.ok(!result.hints?.some((hint) => /pages\/home/u.test(hint)), result.hints?.join('\n'));
   });
 });

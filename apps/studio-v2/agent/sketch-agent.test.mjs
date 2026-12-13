@@ -385,10 +385,8 @@ test('create lists the layer and refuses a second open sketch for the same targe
 
   const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
   assert.match(created, /Merged elements parts: none\./u);
-  assert.match(
-    created,
-    /Parts in progress in elements \(open sketches, not a reference\): elements\/header, elements\/suchleiste\./u,
-  );
+  assert.match(created, /Open parts \(sketches not merged yet\), import one instead of drawing it again: /u);
+  assert.match(created, /^ {2}elements\/header \(sketch [\w-]+\) \w+: import .* from '@design\/elements\/header'/mu);
   assert.doesNotMatch(created, /alte-suche/u);
 });
 

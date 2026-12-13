@@ -2,7 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { jsonText } from './http.mts';
 import { hasMergedColours } from './logo-colours.mts';
 import { join, relative } from 'node:path';
-import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
+import {
+  changeSkipsModeChoice,
+  mergedNamesOf,
+  mergedPartsOf,
+  namedPieceIn,
+  openPartsOf,
+  usedPieceOf,
+} from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
 import { productWidthsOf } from './product-widths.mts';
 import {
@@ -15,7 +22,7 @@ import {
 } from './product-theme.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { installedSdkVarsOf } from './sdk-override.mts';
-import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
+import { COPY_CHECKS, type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 import { hintsByDirectionOf } from './ready-direction-hints.mts';
 import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
 import { sdkHostsOf } from './sdk-hosts.mts';
@@ -240,15 +247,16 @@ export const markReady = (options: {
   const [layer = '', ownName = ''] = (ownPart ?? '').split('/');
   const blockNames = (json.blocks ?? []).map((block) => block.split('/')[1] ?? block);
   const subSketch =
-    layer === 'pages' || layer === 'components'
+    layer === 'pages' || layer === 'components' || json.parent
       ? {
-          isPage: layer === 'pages',
+          isPage: layer === 'pages' && !json.parent,
           known: new Set([ownName, ...blockNames, ...parts.map(({ part }) => part.split('/')[1] ?? part)]),
           createSub: `create --product ${options.product} --parent ${options.sketch} --layer components`,
         }
       : null;
-  const findings = runReadyChecks(directions, {
+  const pass = {
     mergedParts: parts,
+    openParts: openPartsOf(options.designRoot, options.product, options.sketch).filter(({ part }) => part !== ownPart),
     productHasTheme,
     productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
     productHasSpacing,
@@ -272,7 +280,18 @@ export const markReady = (options: {
       themeOwner,
       files: entries,
     },
-  });
+  };
+  const findings = runReadyChecks(
+    directions,
+    pass,
+    READY_CHECKS.filter(({ id }) => !COPY_CHECKS.has(id)),
+  );
+  const copyFindings = runReadyChecks(
+    directions,
+    pass,
+    READY_CHECKS.filter(({ id }) => COPY_CHECKS.has(id)),
+  );
+  findings.push(...copyFindings);
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
   if (blocks.length) {
@@ -301,7 +320,8 @@ export const markReady = (options: {
 
   const hints = [...new Set(findings.map(({ message }) => message))];
   const previous = new Set(current.readyHints);
-  const knownHints = hints.filter((hint) => previous.has(hint));
+  const copies = new Set(copyFindings.map(({ message }) => message));
+  const knownHints = hints.filter((hint) => previous.has(hint) && !copies.has(hint));
   const readyHints = [...new Set([...previous, ...hints])];
   const byDirection = hintsByDirectionOf(findings);
   const variantInfo = { ...marked.variantInfo };

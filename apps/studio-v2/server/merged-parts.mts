@@ -442,6 +442,64 @@ const openSketchOfPart = (designRoot: string, product: string, part: string) => 
   return drawn[0] ? sketchPartFile(designRoot, product, sketch, drawn[0]) : null;
 };
 
+export type OpenPart = MergedPart & { sketch: string };
+
+type OpenSketchJson = SketchTarget & { parent?: { sketch: string }; change?: unknown };
+
+const shownDirectionOf = (sketchDir: string, json: OpenSketchJson) => {
+  const picked = json.direction?.variant;
+  const drawn = readdirSync(sketchDir, { withFileTypes: true })
+    .filter((entry) => /^[a-z]$/u.test(entry.name) && existsSync(join(sketchDir, entry.name, PART_ENTRY)))
+    .map(({ name }) => name)
+    .sort();
+
+  return picked && drawn.includes(picked) ? picked : drawn[0];
+};
+
+/**
+ * The parts open sketches of the product draw and do not merge yet, each read from the direction `@design/<part>`
+ * renders: the picked one, else the first drawn. Foundations, theme parts, edits of a merged part, the sketch
+ * `ownSketch` and its parent sketch are left out.
+ */
+export const openPartsOf = (designRoot: string, product: string, ownSketch?: string): OpenPart[] => {
+  const sketches = join(designRoot, product, 'sketches');
+  if (!existsSync(sketches)) return [];
+
+  const ids = readdirSync(sketches).sort();
+  const jsonOf = (id: string) => {
+    const file = join(sketches, id, 'sketch.json');
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as OpenSketchJson) : null;
+  };
+  const ownParent = ownSketch ? jsonOf(ownSketch)?.parent?.sketch : undefined;
+
+  return ids.flatMap((sketch) => {
+    const json = jsonOf(sketch);
+    const part = json?.target?.split('@')[0];
+    if (!json || !part || json.change || sketch === ownSketch || sketch === ownParent) return [];
+    if (part.startsWith('foundations/') || existsSync(join(designRoot, product, part, PART_ENTRY))) return [];
+
+    const direction = shownDirectionOf(join(sketches, sketch), json);
+    if (!direction) return [];
+
+    const file = join(sketches, sketch, direction, PART_ENTRY);
+    const source = readFileSync(file, 'utf8');
+    if (exportsThemes(source)) return [];
+
+    const parent = json.parent ? jsonOf(json.parent.sketch)?.target?.split('@')[0] : undefined;
+
+    return [
+      {
+        part,
+        sketch,
+        file,
+        importPath: partImportPathOf(part),
+        exports: exportsOf(source, `${pascalCaseOf(part)}Part`),
+        ...(parent ? { parent } : {}),
+      },
+    ];
+  });
+};
+
 /** The id of an open sketch that edits a part whose merged file exists, or null. */
 export const openEditSketchOf = (designRoot: string, product: string, part: string) => {
   const sketches = join(designRoot, product, 'sketches');

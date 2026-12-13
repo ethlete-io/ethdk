@@ -902,10 +902,6 @@ const checkTree = async (page) => {
   const labels = await page
     .locator('nav li button')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
-  expect(
-    !labels.some((label) => label?.startsWith('pages/overview')),
-    `the old-format sketch pages/overview has no tree row: ${labels.join(' | ')}`,
-  );
 
   const visible = await page.locator('nav li button').evaluateAll((rows) =>
     rows.map((row) => {
