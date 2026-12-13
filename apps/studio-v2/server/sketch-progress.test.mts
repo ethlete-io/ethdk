@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
@@ -685,5 +685,50 @@ test('"zeichnet a" stays after the description is written and ends when directio
     assert.deepEqual(stepsOf(progress), []);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('"zeichnet a" of a just created sketch stays after the description when the watcher reports the created files late', async () => {
+  for (const sketchJsonFirst of [false, true]) {
+    const projectRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
+    const designRoot = join(projectRoot, '.ethlete', 'design');
+    const sketchDir = join(designRoot, 'product-a', 'sketches', 'elements-agent-suche');
+    const sketchFile = join(sketchDir, 'sketch.json');
+    const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    const stepsOf = () => progress.stateOf('product-a', 'elements-agent-suche').steps;
+
+    try {
+      mkdirSync(join(designRoot, 'product-a'), { recursive: true });
+      mock.method(console, 'log', () => undefined);
+      await createSketch({
+        designRoot,
+        project: projectRoot,
+        product: 'product-a',
+        layer: 'elements',
+        name: 'agent-suche',
+      });
+      mock.restoreAll();
+
+      if (sketchJsonFirst) await progress.changed(sketchFile);
+      for (const key of ['a', 'b', 'c']) await progress.changed(join(sketchDir, key, 'direction.component.ts'));
+      if (!sketchJsonFirst) await progress.changed(sketchFile);
+      assert.deepEqual(stepsOf(), ['zeichnet a', 'zeichnet b', 'zeichnet c']);
+
+      const json = JSON.parse(readFileSync(sketchFile, 'utf8'));
+      json.variantInfo.a = { ...json.variantInfo.a, description: 'Schmal', cost: 'klein' };
+      writeFileSync(sketchFile, JSON.stringify(json));
+      await progress.changed(sketchFile);
+      assert.deepEqual(stepsOf(), ['zeichnet a', 'zeichnet b', 'zeichnet c'], `sketch.json first: ${sketchJsonFirst}`);
+
+      const entry = join(sketchDir, 'a', 'direction.component.ts');
+      writeFileSync(entry, 'export default class Suche {}');
+      const drawnAt = new Date(Date.parse(json.createdAt) + 1000);
+      utimesSync(entry, drawnAt, drawnAt);
+      await progress.changed(entry);
+      assert.deepEqual(stepsOf(), ['zeichnet b', 'zeichnet c']);
+    } finally {
+      mock.restoreAll();
+      rmSync(projectRoot, { recursive: true, force: true });
+    }
   }
 });

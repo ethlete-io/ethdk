@@ -144,6 +144,12 @@ export const sketchProgress = (options: {
   const writtenBefore = (file: string, readyAt: string | undefined) =>
     !!readyAt && existsSync(file) && statSync(file).mtimeMs <= Date.parse(readyAt);
 
+  const writtenByCreate = (file: string, sketchFile: string) => {
+    const createdAt = readJson<StampedSketchJson>(sketchFile).createdAt;
+
+    return !!createdAt && Math.floor(statSync(file).mtimeMs) <= Date.parse(createdAt);
+  };
+
   const isUntouchedCopy = (product: string, area: string, id: string, direction: string) => {
     const sketchDir = join(options.designRoot, product, area, id);
     const sketchFile = join(sketchDir, 'sketch.json');
@@ -309,7 +315,11 @@ export const sketchProgress = (options: {
 
       const entry = join(options.designRoot, product, area, id, inner, 'direction.component.ts');
 
-      if (drew && file === entry) {
+      if (
+        drew &&
+        file === entry &&
+        !writtenByCreate(file, join(options.designRoot, product, area, id, 'sketch.json'))
+      ) {
         if (progress.awaitingFile.delete(inner))
           progress.steps = progress.steps.filter((step) => step !== `zeichnet ${inner}`);
         else progress.written.add(inner);
