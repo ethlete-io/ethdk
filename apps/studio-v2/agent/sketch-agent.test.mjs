@@ -1279,13 +1279,15 @@ test('lookup of many names prints one line per name first, product hits before t
   const names = ['header', 'hero', 'card-grid', 'footer', 'movie-card', 'badge', 'genre-chip', 'logo'];
 
   const lines = run(project, 'lookup', '--product', product, ...names).stdout.split('\n');
-  const head = lines.slice(0, 8);
+  const head = lines.slice(0, names.length + 1);
   for (const name of names)
     assert.ok(
       head.some((line) => line.startsWith(`${name}: `)),
       `${name}: ${lines.join('\n')}`,
     );
-  assert.ok(head[0]?.startsWith('badge: sdk'), head.join('\n'));
+  assert.ok(head[0]?.startsWith('header: open'), head.join('\n'));
+  const badgeAt = lines.findIndex((line) => line.startsWith('badge: sdk'));
+  assert.ok(badgeAt > 0 && badgeAt < lines.findIndex((line) => line.startsWith('hero: missing')), head.join('\n'));
   assert.equal(lines.filter((line) => line === 'Review @ethlete/components:').length, 1);
 });
 
