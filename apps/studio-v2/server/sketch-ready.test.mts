@@ -1375,7 +1375,7 @@ describe('copies of an open sketch (tomflix-b1283b home b and its open continue-
       {
         target: 'pages/home',
         status: 'in progress',
-        direction: { variant: 'b' },
+        direction: { variant: 'b', decidedAt: '2026-12-12T00:00:00.000Z' },
         variantInfo: { b: { round: 'r1' } },
       } as SketchJson,
       fixture('pages-home-b'),
@@ -1423,6 +1423,6 @@ describe('copies of an open sketch (tomflix-b1283b home b and its open continue-
     const options = openProduct(context);
     const result = markReady({ ...options, sketch: 'pages-continue-watching' });
 
-    assert.ok(!result.hints?.some((hint) => /pages\/home/u.test(hint)), result.hints?.join('\n'));
+    assert.ok(!result.hints?.some((hint) => /pages\/home/u.test(hint)), result.hints?.join('\n') ?? '');
   });
 });
