@@ -254,6 +254,9 @@ const playRebuild = async (page, base) => {
     ids,
     legacyCases.map(({ id }) => id),
   );
+  await expect(page.locator('[data-rebuild-case] [data-direction-root] span')).toHaveCount(legacyCases.length * 2, {
+    timeout: 30000,
+  });
   for (const { id } of legacyCases) {
     const row = page.locator(`[data-rebuild-case="${id}"]`);
     await expect(row.locator('[data-direction-root] span')).toHaveCount(2);

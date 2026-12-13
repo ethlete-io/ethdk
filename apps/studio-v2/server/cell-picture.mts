@@ -884,8 +884,11 @@ const frameOf = async (
   )
     return { reason: `Kein Render ${side.label}.` };
 
-  await frame.locator('[data-direction-root] > :not(style), :scope > p').first().waitFor({ timeout: 30000 });
-  const failure = frame.locator(':scope > p');
+  await frame
+    .locator('[data-direction-root] > :not(style), :scope > p:not([data-cell-loading])')
+    .first()
+    .waitFor({ timeout: 30000 });
+  const failure = frame.locator(':scope > p:not([data-cell-loading])');
   if (await failure.count())
     return { reason: `Render ${side.label} fehlgeschlagen: ${(await failure.first().textContent())?.trim() ?? ''}` };
 
