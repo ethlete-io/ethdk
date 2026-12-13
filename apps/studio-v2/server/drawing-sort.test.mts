@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import {
   drawingsForSubPart,
+  type DrawingSort,
   drawingSortFileOf,
   readDrawingSort,
   sortDrawing,
   sortedDrawingsOf,
+  subPartsOf,
+  withSwitchesExport,
 } from './drawing-sort.mts';
-import { pageDrawingsOf } from './page-drawings.mts';
+import { type PageDrawing, pageDrawingsOf } from './page-drawings.mts';
 import { tomflixWithCatalog } from './__fixtures__/tomflix-catalog.mts';
 
 const catalog = async (designRoot: string) => {
@@ -119,4 +122,52 @@ test('an unsorted drawing never lands in a sub-part', async (t) => {
 
   assert.deepEqual(ids, ['start-phone']);
   assert.equal(ids.includes('start-desktop'), false);
+});
+
+describe('sub-parts', () => {
+  const drawing = (id: string, inputs: Record<string, unknown>): PageDrawing => ({
+    id,
+    label: id,
+    inputs,
+    width: null,
+  });
+
+  test('subPartsOf names each sub-part once, combination members included, with the switch values it draws', () => {
+    const drawings = [
+      drawing('filter-phone', { films: 12, filter: true }),
+      drawing('filter-desktop', { films: 12, filter: false }),
+      drawing('empty-phone', { films: 0, filter: true }),
+      drawing('start-phone', { films: 12, filter: false }),
+    ];
+    const sort: DrawingSort = {
+      'filter-phone': { kind: 'sub-part', part: 'components/filter-bar' },
+      'filter-desktop': { kind: 'sub-part', part: 'components/filter-bar' },
+      'empty-phone': {
+        kind: 'combination',
+        of: [
+          { kind: 'sub-part', part: 'components/filter-bar' },
+          { kind: 'switch', switch: 'films', value: 0 },
+        ],
+      },
+      'start-phone': { kind: 'switch', switch: 'films', value: 12 },
+    };
+
+    assert.deepEqual(subPartsOf(sort, drawings), [
+      { part: 'components/filter-bar', switches: { films: [12], filter: [true, false] } },
+    ]);
+    assert.deepEqual(subPartsOf(sort), [{ part: 'components/filter-bar', switches: {} }]);
+  });
+
+  test('withSwitchesExport replaces a declared switches literal and appends one otherwise', () => {
+    const declared = 'export default class A {}\n\nexport const switches = { films: [0, 12] } as const;\n';
+
+    assert.equal(
+      withSwitchesExport(declared, { filter: [true] }),
+      'export default class A {}\n\nexport const switches = {"filter":[true]} as const;\n',
+    );
+    assert.equal(
+      withSwitchesExport('export default class A {}\n', { filter: [true] }),
+      'export default class A {}\n\nexport const switches = {"filter":[true]} as const;\n',
+    );
+  });
 });
