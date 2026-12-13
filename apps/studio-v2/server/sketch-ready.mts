@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { jsonText } from './http.mts';
 import { hasMergedColours } from './logo-colours.mts';
 import { join, relative } from 'node:path';
 import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
@@ -12,7 +13,7 @@ import {
   productThemeEntriesOf,
   type ThemeVars,
 } from './product-theme.mts';
-import { baseOf } from './sdk-base.mts';
+import { baseOfProduct } from './sdk-base.mts';
 import { installedSdkVarsOf } from './sdk-override.mts';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
 import { hintsByDirectionOf } from './ready-direction-hints.mts';
@@ -45,14 +46,6 @@ const switchKeysOf = (source: string) => {
   } catch {
     return [];
   }
-};
-
-const baseOfProduct = (designRoot: string, product: string) => {
-  const file = join(designRoot, 'config.json');
-
-  return baseOf(
-    existsSync(file) ? readJson<{ products?: Record<string, { base?: string }> }>(file).products?.[product] : null,
-  );
 };
 
 const productDeclaredVarsOf = (designRoot: string, product: string) =>
@@ -324,7 +317,7 @@ export const markReady = (options: {
     ...(Object.keys(variantInfo).length ? { variantInfo } : {}),
     ...(readyHints.length ? { readyHints } : {}),
   };
-  options.write(file, JSON.stringify(updated, null, 2) + '\n');
+  options.write(file, jsonText(updated));
 
   return { ok: true, hints, ...(knownHints.length ? { knownHints } : {}) };
 };
