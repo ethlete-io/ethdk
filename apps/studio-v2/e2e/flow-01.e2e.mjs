@@ -1315,6 +1315,63 @@ const checkFirstPartFoundations = async (page) => {
   rmSync(join(design, product), { recursive: true, force: true });
 };
 
+const checkReadyHintsAtDirection = async (page) => {
+  const created = agent(
+    'create',
+    '--product',
+    'tomflix',
+    '--layer',
+    'elements',
+    '--name',
+    'ready-hint',
+    '--directions',
+    'a,b',
+  );
+  expect(created.status === 0, `create starts a tomflix ready-hint sketch ${created.stderr}`);
+  const dir = sketchDir({ product: 'tomflix', sketch: 'elements-ready-hint' });
+  const draw = (key, template) =>
+    writeFileSync(
+      join(dir, key, 'direction.component.ts'),
+      "import { Component } from '@angular/core';\n\n" +
+        `@Component({ selector: 'et-ready-hint', template: \`${template}\`, styles: \`:host { display: block; }\` })\n` +
+        "export default class ReadyHintComponent { title = 'Abspielen'; }\n",
+    );
+  draw('a', '<p>{{ title }} {{ title }}</p>');
+  draw('b', '<p>{{ title }}</p>');
+  for (const key of ['a', 'b'])
+    agent(
+      'describe',
+      '--product',
+      'tomflix',
+      '--sketch',
+      'elements-ready-hint',
+      '--direction',
+      key,
+      '--description',
+      `Titel ${key}`,
+      '--cost',
+      'kurz',
+    );
+  const ready = agent('ready', '--product', 'tomflix', '--sketch', 'elements-ready-hint');
+  expect(
+    ready.status === 0 && (ready.stdout + ready.stderr).includes('Richtung a: {{ title }} is shown 2 times'),
+    `ready passes and prints the duplicate-text hint of direction a ${ready.stdout}${ready.stderr}`,
+  );
+  await page.locator('nav button[data-product="tomflix"][aria-label="elements/ready-hint"]').click();
+  await page.locator('h2', { hasText: 'elements/ready-hint' }).waitFor();
+  const hintOf = (key) =>
+    page.locator(
+      `[data-round="r1"] et-direction-cell[data-direction="${key}"]:not([data-width]) [data-direction-ready-hint]`,
+    );
+  const shown = await settles(async () => (await hintOf('a').count()) === 1, 15000);
+  expect(
+    shown && (await hintOf('a').innerText()).startsWith('{{ title }} is shown 2 times'),
+    `the ready hint of direction a stands in its column: ${await hintOf('a').allInnerTexts()}`,
+  );
+  expect((await hintOf('b').count()) === 0, 'direction b, which ready had no hint for, shows none');
+  rmSync(dir, { recursive: true, force: true });
+};
+
 const checkAgentCreate = async (page) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'elements', '--name', 'agent-suche');
   expect(created.status === 0, `the agent script creates elements-agent-suche ${created.stderr}`);
@@ -3137,6 +3194,7 @@ try {
   await checkIconBoard(page);
   await checkAssetBoard(page);
   await checkAgentCreate(page);
+  await checkReadyHintsAtDirection(page);
   await checkLogoColours();
   await checkFirstPartFoundations(page);
   await checkThemeColour(page);
