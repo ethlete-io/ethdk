@@ -98,6 +98,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [headless]="fold() !== null"
                       [sketchKey]="cellKey()"
                       [notes]="view.notes"
+                      [fluidMinWidth]="matrix().smallestWidth ?? null"
                       (note)="save.emit({ ...$event, caseId: view.caseId, theme: view.theme })"
                       (intrinsicWidth)="caseFrame.report(view.key, $event)"
                       reportsWidth

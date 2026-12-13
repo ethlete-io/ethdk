@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -26,10 +27,13 @@ const waitsForCase = 'a page names the open edit sketch of a part it uses and li
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
+const fluidCase = 'a table and an action sheet take a readable width in their case cells';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase, scrollCase].includes(values.case)
+  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase, scrollCase, fluidCase].includes(
+    values.case,
+  )
 )
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
@@ -541,17 +545,20 @@ const playSdkView = async (base) => {
 
 const scrollablePart = 'components/scrollable';
 
-const seedScrollable = () => {
-  const from = fileURLToPath(new URL('../../../.ethlete/design/sdk/components/scrollable', import.meta.url));
-  const dir = join(designRoot, product, scrollablePart);
+const seedSdkBoard = (name, part, edit = (source) => source) => {
+  const from = fileURLToPath(new URL(`../../../.ethlete/design/sdk/components/${name}`, import.meta.url));
+  const own = part.split('/').at(-1);
+  const dir = join(designRoot, product, part);
   mkdirSync(dir, { recursive: true });
-  for (const file of ['scrollable.ts', 'scrollable.css']) cpSync(join(from, file), join(dir, file));
-  const mergedFile = join(designRoot, product, 'merged.json');
   writeFileSync(
-    mergedFile,
-    JSON.stringify({ ...readJson(mergedFile), [scrollablePart]: { variant: 'a', decidedBy: 'user' } }),
+    join(dir, `${own}.ts`),
+    edit(readFileSync(join(from, `${name}.ts`), 'utf8').replaceAll(`./${name}.css`, `./${own}.css`)),
   );
+  cpSync(join(from, `${name}.css`), join(dir, `${own}.css`));
+  const mergedFile = join(designRoot, product, 'merged.json');
+  writeFileSync(mergedFile, JSON.stringify({ ...readJson(mergedFile), [part]: { variant: 'a', decidedBy: 'user' } }));
   const sdk = join(project, 'node_modules', '@ethlete', 'components');
+  if (existsSync(join(sdk, 'design'))) return;
   symlinkSync(fileURLToPath(new URL('../../../libs/components/design', import.meta.url)), join(sdk, 'design'));
   writeFileSync(
     join(sdk, 'package.json'),
@@ -560,6 +567,58 @@ const seedScrollable = () => {
       exports: { './package.json': './package.json', '.': './src/index.ts', './design/*': './design/*.ts' },
     }),
   );
+};
+
+const seedScrollable = () => seedSdkBoard('scrollable', scrollablePart);
+
+const fluidParts = [
+  ['table', 'components/table', 480],
+  ['action-sheet', 'components/action-sheet', 390],
+  ['table', 'components/table-undeclared', 390],
+  ['action-sheet', 'components/action-sheet-undeclared', 390],
+];
+
+const seedFluidParts = () => {
+  for (const [name, part] of fluidParts)
+    seedSdkBoard(name, part, (source) => {
+      if (!part.endsWith('-undeclared')) return source;
+      const undeclared = source.replace(/^ {2}widths: \[[\d, ]+\],\n/mu, '');
+      assert.notEqual(undeclared, source, `${part} drops the widths its board declares`);
+
+      return undeclared;
+    });
+};
+
+// A table or a sheet reads in its cell as in the app: at its declared width, else at least the smallest product width.
+const playFluidParts = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+    await tab.goto(base);
+    for (const [, part, least] of fluidParts) {
+      await tab.locator(`nav button[data-product="${product}"][aria-label="${part} · gemergt"]`).click();
+      const roots = tab.locator('[data-part-matrix] [data-part-case] [data-direction-root]');
+      await roots.first().waitFor();
+      await expect
+        .poll(
+          async () => {
+            await tab.waitForTimeout(300);
+            const widths = await roots.evaluateAll((all) => all.map((root) => root.getBoundingClientRect().width));
+
+            return Math.min(...widths);
+          },
+          { message: `every ${part} case cell is at least ${least} px wide`, timeout: 10_000 },
+        )
+        .toBeGreaterThanOrEqual(least);
+      if (process.env['STUDIO_V2_E2E_SHOTS'])
+        await tab
+          .locator('[data-part-matrix]')
+          .screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-${part.replace('/', '-')}.png` });
+    }
+    console.log(`PASS ${fluidCase}`);
+  } finally {
+    await browser.close();
+  }
 };
 
 // A cell must scroll in both directions, as the component does in the app.
@@ -600,6 +659,7 @@ try {
   seed(project, designRoot);
   if (runs(linksCase)) seedLinks();
   if (runs(scrollCase)) seedScrollable();
+  if (runs(fluidCase)) seedFluidParts();
   process.env['STUDIO_V2_PROJECT'] = project;
   server = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -696,6 +756,7 @@ try {
   }
   if (runs(sdkViewCase)) await playSdkView(`http://127.0.0.1:${port}/`);
   if (runs(scrollCase)) await playScrollable(`http://127.0.0.1:${port}/`);
+  if (runs(fluidCase)) await playFluidParts(`http://127.0.0.1:${port}/`);
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

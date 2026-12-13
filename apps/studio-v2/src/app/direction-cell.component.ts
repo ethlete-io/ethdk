@@ -164,6 +164,37 @@ const loadsImageIn = (root: HTMLElement) => {
   return false;
 };
 
+const readsFluidIn = (root: HTMLElement) => {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node as HTMLElement;
+    if (element.getAttribute('aria-modal') === 'true') return true;
+    if (element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).overflowX !== 'visible') return true;
+  }
+
+  return false;
+};
+
+const fitCaseWidthOf = ({
+  root,
+  frame,
+  renderer,
+  fluidMinWidth,
+}: {
+  root: HTMLElement;
+  frame: HTMLElement;
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>;
+  fluidMinWidth: number | null;
+}) => {
+  renderer.setAttribute(frame, 'data-sk-measure-width', '');
+  const width = Math.ceil(parseFloat(getComputedStyle(frame).width));
+  const fluid = fluidMinWidth !== null && width < fluidMinWidth && readsFluidIn(root);
+  renderer.removeAttribute(frame, 'data-sk-measure-width');
+
+  return fluid ? fluidMinWidth : width;
+};
+
 const fitFrameWidthOf = (frame: HTMLElement, renderer: NonNullable<ReturnType<typeof injectRenderer>>) => {
   renderer.setAttribute(frame, 'data-sk-measure-width', '');
   const width = parseFloat(getComputedStyle(frame).width);
@@ -585,6 +616,8 @@ export class DirectionCellComponent {
   public widthHint = input<string | null>(null);
   /** Reports the width the frame takes on `intrinsicWidth` while it has no `frameWidth`; 0 when nothing renders. */
   public reportsWidth = input(false, { transform: booleanAttribute });
+  /** The least width `intrinsicWidth` reports for a fitted drawing that clips its content or holds a modal overlay. */
+  public fluidMinWidth = input<number | null>(null);
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
@@ -950,9 +983,10 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      const root = this.renderedRoot();
-      const frame = this.frame()?.nativeElement;
       this.scopeResizes();
+      const scope = this.themeScope()?.nativeElement;
+      const root = this.renderedRoot() ?? (this.drawing() && scope?.firstElementChild ? scope : null);
+      const frame = this.frame()?.nativeElement;
       const free = this.frameWidth() === null;
       const width = root && frame && free ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
       const reportsWidth = this.reportsWidth();
@@ -962,7 +996,7 @@ export class DirectionCellComponent {
             ? // A framed cell reports no more, so a report before its images are in would lock the group frame too narrow.
               loadsImageIn(root)
               ? null
-              : (width ?? fitFrameWidthOf(frame, this.renderer))
+              : (width ?? fitCaseWidthOf({ root, frame, renderer: this.renderer, fluidMinWidth: this.fluidMinWidth() }))
             : this.failed() || !this.renderable()
               ? 0
               : null

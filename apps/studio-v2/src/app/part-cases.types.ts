@@ -33,6 +33,7 @@ export type PartCasesReply = {
   notes: PartCaseNote[];
   drawings?: Record<string, PartCaseDrawing>;
   caseWidth?: number | null;
+  smallestWidth?: number;
   rebuild?: RebuildView | null;
   widths?: { name: string; width: number; height: number }[];
 };

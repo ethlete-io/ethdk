@@ -109,6 +109,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           notes,
           rebuild,
           widths: address.part.startsWith('pages/') ? productWidthsOf(source.designRoot, address.product) : [],
+          smallestWidth: Math.min(...productWidthsOf(source.designRoot, address.product).map(({ width }) => width)),
           ...(drawings ? { drawings, caseWidth } : {}),
         });
       })().catch(next);
