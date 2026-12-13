@@ -124,7 +124,9 @@ no helper scripts or scratch files anywhere else, not in /tmp either; edit the d
 files directly.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
-   Use the product's theme tokens listed by role in the create output.
+   Style with Tailwind utility classes in the template first: the create output lists the utility names
+   per role (bg-surface-background, p-4, rounded-md, font-heading, hover:bg-surface-tint). Write own styles
+   only where no utility reaches (the host, pseudo-elements, keyframes), with the product's theme tokens.
    Each direction has its own style scope: style the host with :host and use any class name.
    A merged part is reused by import, never by copying its markup: create and wait --verbose
    print each merged part with its line, e.g. import FoundationsLogoPart from

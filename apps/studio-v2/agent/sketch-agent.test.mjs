@@ -230,6 +230,10 @@ test('--help describes the complete agent loop, the describe limits and fetching
   const describeLine = output.split('\n').find((l) => l.trimStart().startsWith('describe --product'));
   assert.match(describeLine ?? '', /--description.*200.*--cost.*100/u);
   assert.match(output, /zsh variable \(\$S\) is not split into words/u);
+  assert.match(
+    output,
+    /Style with Tailwind utility classes in the template first[^]*own styles\s+only where no utility reaches/u,
+  );
   // B1340: the agent fetches a named website's logo and photos into the product's assets folder itself.
   assert.match(output, /existing website.*download its logo and photos/su);
   assert.match(output, /direction folders.*assets folder/su);

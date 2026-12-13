@@ -23,7 +23,7 @@ import { elementCopiesOf, sharedControlStylesOf, unusedRestylesOf } from '../../
 import { unusedFontFamiliesOf } from '../../server/product-assets.mts';
 import { fontFamiliesOf } from '../../server/product-fonts.mts';
 import { changedClickTargetPartsOf } from '../../server/reported-merges.mts';
-import { productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
+import { drawingUtilityLines, productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
 import { mergedNamesOf, mergedPartsOf } from '../../server/merged-parts.mts';
 import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-users.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
@@ -218,7 +218,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     console.log('No merged parts yet: draw from the request alone.');
   console.log(
     themeLines.length
-      ? `Theme tokens:\n${themeLines.join('\n')}`
+      ? `Theme tokens:\n${themeLines.join('\n')}\n${drawingUtilityLines(themeLines).join('\n')}`
       : `Theme tokens: ${noThemeHintOf(designRoot, product, target)}`,
   );
   printFoundationTokenHint(target);

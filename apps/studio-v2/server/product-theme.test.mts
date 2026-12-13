@@ -5,7 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cellThemesOf } from '../src/app/theme-exports.mts';
-import { productScaleVarsOf, productThemeTokenLines, themeCssModuleOf, themeExportsOf } from './product-theme.mts';
+import { drawingUtilities } from './drawing-utilities.mts';
+import {
+  drawingUtilityLines,
+  productScaleVarsOf,
+  productThemeTokenLines,
+  themeCssModuleOf,
+  themeExportsOf,
+} from './product-theme.mts';
 import { readDesign } from './sketch-store.mts';
 
 const fixtureOf = (name: string) =>
@@ -211,4 +218,42 @@ test('a product with two merged colour parts gives a cell one theme per name and
   );
   const surfaces = surfaceThemes.map(({ name }) => name);
   assert.deepEqual(surfaces, [...new Set(surfaces)], surfaces.join());
+});
+
+test('every utility class the create output names exists in the drawing stylesheet', async () => {
+  const lines = drawingUtilityLines([
+    'Background: --et-surface-background, --et-surface-next-background',
+    'Text: --et-surface-text',
+    'Border: --et-surface-border',
+    'Interaction (mix only, e.g. color-mix 12-20%): --et-surface-tint',
+    'Accent: --et-tone-fill, --et-tone-on-fill, --et-tone-text',
+  ]);
+  const named = lines
+    .join('\n')
+    .match(/\b(?:hover:)?(?:bg|text|border|rounded|font|p|px|m|gap|w)-[a-z0-9-]+\b/gu)
+    ?.filter((name) => !/-<|-n$/u.test(name));
+  const design = mkdtempSync(join(tmpdir(), 'utility-lines-'));
+
+  try {
+    assert.ok(named?.length, lines.join('\n'));
+    mkdirSync(join(design, 'p'), { recursive: true });
+    writeFileSync(join(design, 'p', 'a.ts'), `export const t = '${[...new Set(named)].join(' ')}';`);
+    const css = await drawingUtilities(design).css();
+
+    for (const name of new Set(named)) {
+      assert.ok(css.includes(`.${name.replace(':', '\\:')}`), `${name} is named but not generated`);
+    }
+  } finally {
+    rmSync(design, { recursive: true, force: true });
+  }
+});
+
+test('the create output names no colour utility for a token the product does not define', () => {
+  const text = drawingUtilityLines([
+    'Background: --et-surface-background',
+    'Interaction (mix only, e.g. color-mix 12-20%): none defined',
+  ]).join('\n');
+
+  assert.match(text, /bg-surface-background/u);
+  assert.doesNotMatch(text, /surface-tint|tone-fill/u);
 });

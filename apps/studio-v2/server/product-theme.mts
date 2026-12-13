@@ -197,6 +197,38 @@ export const accentTokens = [
   '--et-theme-color-ink-solid',
 ];
 
+const utilityNameOf = (token: string) => token.replace(/^--et-/u, '').replace(/^theme-color-/u, '');
+
+/**
+ * The Tailwind utility names a drawing can use, one line each, from the `productThemeTokenLines` it follows; every
+ * class exists in the drawing stylesheet.
+ */
+export const drawingUtilityLines = (tokenLines: readonly string[]) => {
+  const listed = (token: string) => tokenLines.some((line) => line.includes(`${token},`) || line.endsWith(token));
+  const examples = [
+    ['bg', '--et-surface-background'],
+    ['text', '--et-surface-text'],
+    ['border', '--et-surface-border'],
+    ['bg', '--et-surface-tint'],
+    ['bg', '--et-tone-fill'],
+    ['text', '--et-tone-on-fill'],
+  ].flatMap(([prefix, token]) => (token && listed(token) ? [`${prefix}-${utilityNameOf(token)}`] : []));
+  const radius = SDK_SCALE_VARS.filter((name) => name.startsWith('--et-radius-')).map((name) =>
+    name.slice('--et-radius-'.length),
+  );
+
+  return [
+    'Utilities (Tailwind, use them first; write own styles only where no utility reaches):',
+    `Colours: bg-<name>, text-<name>, border-<name> with <name> = a token above without --et-${
+      examples.length ? `, e.g. ${examples.join(', ')}` : ''
+    }; Tailwind default colours (red-500) do not exist`,
+    'Spacing: p-<n>, px-<n>, m-<n>, gap-<n>, w-<n> ... with n x --et-spacing (p-4 = calc(var(--et-spacing) * 4))',
+    `Radius: ${radius.map((step) => `rounded-${step}`).join(', ')}`,
+    'Fonts: font-sans (body), font-heading',
+    `States: hover:, focus-visible:, active: variants${listed('--et-surface-tint') ? ', e.g. hover:bg-surface-tint' : ''}`,
+  ];
+};
+
 type ProductThemeOptions = { designRoot: string; product: string; themeCssModule: string | null };
 
 export const productThemeTokenLines = async ({ designRoot, product, themeCssModule }: ProductThemeOptions) => {
