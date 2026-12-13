@@ -4,6 +4,7 @@ import { catchError, EMPTY, filter, map, of, reduce, switchMap, tap } from 'rxjs
 import {
   Component,
   computed,
+  DOCUMENT,
   ElementRef,
   inject,
   Injector,
@@ -22,6 +23,7 @@ import { DirectionSummary } from '../sketch.types';
 import { switchLabelOf } from '../switch-failures.mjs';
 import { CaseRender, injectCaseFingerprint } from './case-fingerprint';
 import { changeCaseListOf } from './change-case-list.mjs';
+import { printedAfterFontsSettle } from './fonts-settled.mjs';
 import { timeSliced } from './time-sliced.mjs';
 
 /**
@@ -38,6 +40,7 @@ export class CaseKeeperComponent {
   private http = inject(HttpClient);
   private parentInjector = inject(Injector);
   private fingerprintOf = injectCaseFingerprint();
+  private document = inject(DOCUMENT);
 
   public product = input.required<string>();
   public sketch = input.required<string>();
@@ -93,9 +96,14 @@ export class CaseKeeperComponent {
         filter((cases) => cases !== null),
         switchMap(({ keys, renders }) =>
           (renders
-            ? timeSliced(renders, (render) => this.singlePrint(render)).pipe(
-                reduce((prints, slice) => [...prints, ...slice], [] as (string | null)[]),
-              )
+            ? printedAfterFontsSettle({
+                fonts: this.document.fonts,
+                warm: () => renders.slice(0, 1).forEach((render) => this.singlePrint(render)),
+                run: () =>
+                  timeSliced(renders, (render) => this.singlePrint(render)).pipe(
+                    reduce((prints, slice) => [...prints, ...slice], [] as (string | null)[]),
+                  ),
+              })
             : of([])
           ).pipe(map((prints) => Object.fromEntries(keys.map((key, index) => [key, prints[index] ?? null])))),
         ),
