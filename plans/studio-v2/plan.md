@@ -46,6 +46,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   between two `StudioSdkUse` components (sweep4 on 2673864471). Find the cause and fix it, no console filter;
   passing flows do not make it fine.
 - Function (doc 13.12., builder flow-04 fixture): ready says "Schalter size ist kein input() der Komponente" although size is an `input()`; it goes away once the switch changes the picture. Suspect: the message fires on a switch with no visible effect and names the wrong reason.
+- Function (B1591d, 13.12.): the change view waits for fonts only after the first case; a font face used only by a later case can still load mid-run and shift its fingerprint.
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
 - tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
