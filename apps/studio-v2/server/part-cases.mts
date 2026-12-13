@@ -178,11 +178,17 @@ export const readPartCases = (source: { inventory: string; themes: PartThemeChoi
   });
 };
 
+export const isLegacyBoard = (board: unknown): board is LegacyBoard & { render: (...args: never[]) => unknown } => {
+  if (typeof board !== 'object' || board === null) return false;
+  const { states, render } = board as { states?: unknown; render?: unknown };
+
+  return typeof states === 'object' && states !== null && typeof render === 'function';
+};
+
 export const legacyCasesOf = ({ states, grid }: LegacyBoard): PartCase[] => {
-  if (!grid) return [];
   const used = new Set<string>();
-  const cases = Object.entries(grid.rows).flatMap(([row, cells]) =>
-    grid.columns.flatMap((column) => {
+  const cases = Object.entries(grid?.rows ?? {}).flatMap(([row, cells]) =>
+    (grid?.columns ?? []).flatMap((column) => {
       const id = cells[column];
       if (!id || !Object.hasOwn(states, id) || used.has(id)) return [];
 

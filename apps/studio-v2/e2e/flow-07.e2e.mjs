@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
@@ -18,29 +18,26 @@ const partsCase = 'element copy change shows each part before and after and merg
 const bannerCase = 'missing package.json banner grows with a long product path';
 const glowCase = 'a drawing paints nothing outside its cell frame';
 const accentCase = 'a picked accent the consumer only names in its config holds in a merged part view';
+const sdkBoardsCase = 'every merged SDK board renders its cells without a throw';
+const allCases = [
+  noteCase,
+  rebuildCase,
+  axisCase,
+  usersCase,
+  packageUserCase,
+  partsCase,
+  bannerCase,
+  glowCase,
+  accentCase,
+  sdkBoardsCase,
+];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (
-  values.case &&
-  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase, accentCase].includes(
-    values.case,
-  )
-)
-  throw new Error(`Unknown Flow 07 case: ${values.case}`);
+if (values.case && !allCases.includes(values.case)) throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 // Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
 if (!values.case) {
-  for (const name of [
-    noteCase,
-    rebuildCase,
-    axisCase,
-    usersCase,
-    packageUserCase,
-    partsCase,
-    bannerCase,
-    glowCase,
-    accentCase,
-  ])
+  for (const name of allCases)
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
   process.exit(0);
 }
@@ -843,6 +840,43 @@ const playAccent = async (page, base) => {
     await page.locator('[data-part-case="checked"]').screenshot({ path: process.env['STUDIO_V2_FLOW07_ACCENT_SHOT'] });
 };
 
+const realSdkDesign = fileURLToPath(new URL('../../../.ethlete/design/sdk', import.meta.url));
+const SKIPPED_SDK_ENTRIES = new Set(['sketches', 'comments', 'tsconfig.json']);
+
+const seedSdkBoards = () =>
+  cpSync(realSdkDesign, join(designRootOf(sdk), 'sdk'), {
+    recursive: true,
+    filter: (path) => !SKIPPED_SDK_ENTRIES.has(relative(realSdkDesign, path).split(sep)[0] ?? ''),
+  });
+
+const expectPartRenders = async (page, label) => {
+  await page.locator(`nav button[aria-label="${label}"]`).click();
+  const cells = page.locator('[data-part-case]');
+  await expect(cells.first(), `${label} shows its cells`).toBeVisible({ timeout: 60_000 });
+  await expect
+    .poll(async () => (await cells.locator('[data-direction-root]').count()) - (await cells.count()), {
+      message: `${label} draws every cell`,
+      timeout: 60_000,
+    })
+    .toBe(0);
+  await expect(page.locator('[data-direction-failed]'), `${label} throws in no cell`).toHaveCount(0);
+};
+
+const playSdkBoards = async (page, base) => {
+  await page.goto(`${base}?surface=${surface}`);
+  const parts = page.locator('nav button[aria-label*=" · "]');
+  await parts.first().waitFor();
+  const labels = (
+    await parts.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))
+  ).filter((label) => /^(foundations|components|elements|pages)\//u.test(label));
+  const first = ['foundations/icons', 'components/chart'].map((part) =>
+    labels.find((label) => label.startsWith(`${part} · `)),
+  );
+  assert.ok(first.every(Boolean), `the nav lists foundations/icons and components/chart: ${labels.join(', ')}`);
+  for (const label of [...first, ...labels.filter((label) => !first.includes(label))])
+    await expectPartRenders(page, label);
+};
+
 let server;
 let browser;
 try {
@@ -853,6 +887,7 @@ try {
   }
   if (runs(glowCase)) seedGlow();
   if (runs(accentCase)) seedAccent();
+  if (runs(sdkBoardsCase)) seedSdkBoards();
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
@@ -922,6 +957,10 @@ document.head.append(style);
   if (runs(glowCase)) {
     await playGlow(page, base);
     console.log(`PASS ${glowCase}`);
+  }
+  if (runs(sdkBoardsCase)) {
+    await playSdkBoards(page, base);
+    console.log(`PASS ${sdkBoardsCase}`);
   }
   if (runs(accentCase)) {
     await playAccent(page, base);

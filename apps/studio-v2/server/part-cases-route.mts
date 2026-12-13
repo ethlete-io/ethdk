@@ -5,6 +5,7 @@ import { forceInteractions } from '../../../libs/studio/src/lib/design/force-int
 import type { PartCaseDrawing, PartCaseNoteBody } from '../src/app/part-cases.types.ts';
 import {
   type LegacyBoard,
+  isLegacyBoard,
   legacyCasesOf,
   type PartAddress,
   partCaseNotesOf,
@@ -46,7 +47,7 @@ const legacyBoardOf = async (server: ViteDevServer, entry: string) => {
   const module: { default?: LegacyDrawingBoard } = await server.ssrLoadModule(entry);
   const board = module.default;
 
-  return board?.states && board.grid && typeof board.render === 'function' ? board : null;
+  return isLegacyBoard(board) ? board : null;
 };
 
 export const caseWidthOf = (widths: unknown) => {
@@ -75,7 +76,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
       void (async () => {
         const source = { ...found, themes: await registeredThemesOf(roots.project, address.consumer, found.themes) };
         const board = source.legacy ? await legacyBoardOf(server, source.entry) : null;
-        const cases = board ? legacyCasesOf(board) : readPartCases(source);
+        const cases = board ? legacyCasesOf(board) : source.legacy ? [] : readPartCases(source);
         const drawings =
           board &&
           Object.fromEntries(

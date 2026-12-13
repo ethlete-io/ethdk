@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   caseTextOf,
+  isLegacyBoard,
   legacyCasesOf,
   partCaseNotesOf,
   partCaseSourceOf,
@@ -116,6 +117,26 @@ test('keeps legacy grid positions and includes states outside the grid', () => {
       ['pending', 'pending', 'rest', 'rest'],
     ],
   );
+});
+
+test('draws each state of a legacy board without a grid as its own case', () => {
+  const cases = legacyCasesOf({ states: { catalogue: { view: 'catalogue' }, construction: { view: 'construction' } } });
+  assert.deepEqual(
+    cases.map(({ id, row, column, inputs }) => [id, row, column, inputs]),
+    [
+      ['catalogue', 'catalogue', 'rest', { view: 'catalogue' }],
+      ['construction', 'construction', 'rest', { view: 'construction' }],
+    ],
+  );
+});
+
+test('takes a part with states and a render function as a legacy board, with or without a grid', () => {
+  const render = () => ({ body: '', styles: '' });
+  assert.ok(isLegacyBoard({ states: { rest: {} }, render }));
+  assert.ok(isLegacyBoard({ states: { rest: {} }, grid: { columns: [], rows: {} }, render }));
+  assert.equal(isLegacyBoard({ states: { rest: {} } }), false);
+  assert.equal(isLegacyBoard(class Direction {}), false);
+  assert.equal(isLegacyBoard(undefined), false);
 });
 
 test('hands an open SDK cell note to its consumer with case and theme', (t) => {
