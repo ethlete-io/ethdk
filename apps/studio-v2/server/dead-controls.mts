@@ -1,7 +1,7 @@
 import { parseTemplate, TmplAstBoundText, TmplAstElement, type TmplAstNode, TmplAstText } from '@angular/compiler';
 import { switchesOfSource } from './page-drawings.mts';
 import { templatesOf } from './source-css.mts';
-import { nestedOf } from './sub-sketch-candidates.mts';
+import { attributeOf, nestedOf } from './sub-sketch-candidates.mts';
 
 export type DeadControl = {
   label: string;
@@ -39,9 +39,6 @@ const ASYNC_STATES = [
 ] as const;
 
 const CONSUMER_ACTION = /export\s+const\s+consumerAction\s*=\s*(['"`])\s*\S[\s\S]*?\1/u;
-
-const attributeOf = (element: TmplAstElement, name: string) =>
-  element.attributes.find((attribute) => attribute.name === name)?.value;
 
 const hasBinding = (element: TmplAstElement, name: string) =>
   [...element.attributes, ...element.inputs].some((binding) => binding.name === name);

@@ -26,11 +26,10 @@ const isPlainBlock = (node: TmplAstNode): node is TmplAstElement =>
   !node.name.startsWith(':') &&
   node.children.filter((child) => child instanceof TmplAstElement).length >= 2;
 
-export const classOf = (element: TmplAstElement) =>
-  element.attributes
-    .find(({ name }) => name === 'class')
-    ?.value.trim()
-    .split(/\s+/u)[0] || undefined;
+export const attributeOf = (element: TmplAstElement, name: string) =>
+  element.attributes.find((attribute) => attribute.name === name)?.value;
+
+export const classOf = (element: TmplAstElement) => attributeOf(element, 'class')?.trim().split(/\s+/u)[0] || undefined;
 
 /**
  * Plain HTML blocks with children that repeat, by their first class: inside an `@for`, or twice or more in the

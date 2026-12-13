@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { designRootOf, readJson, SDK_MERGED_DIR, type SketchJson, sketchDirOf } from './sketch-actions.mts';
-import { classOf, nestedOf } from './sub-sketch-candidates.mts';
+import { attributeOf, classOf, nestedOf } from './sub-sketch-candidates.mts';
 import { templatesOf } from './source-css.mts';
 
 export type ClickTargetKind = { tag: string; name: string; count: number; inLoop: boolean; texts: string[] };
@@ -20,9 +20,6 @@ export type StateTarget = { tag: string; attributes: [string, string][] };
 const CLICK_TAGS = new Set(['a', 'button', 'select', 'textarea', 'summary']);
 const STATE_ATTRIBUTES = /^(?:aria-current|aria-selected|aria-pressed|current|selected|active|checked)$/u;
 const SHOWN_TEXTS = 2;
-
-const attributeOf = (element: TmplAstElement, name: string) =>
-  element.attributes.find((attribute) => attribute.name === name)?.value;
 
 const isSdkComponent = (element: TmplAstElement) =>
   element.name.includes('-') || element.attributes.some(({ name }) => name.startsWith('et-'));
