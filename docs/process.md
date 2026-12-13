@@ -18,7 +18,7 @@ How the doc session and the builder work. A process change edits this page; a ne
 - The human tests in an own Studio served from an SDK copy, refreshed to `next` only when the human asks; the builder keeps working during a test pass, with no hold (Tom 11.12.). Refresh, with the copy stopped: `yarn scratch:checkout --remove <copy> && yarn scratch:checkout --commit next <copy>` (committed state only; the hash lands in `<copy>/.scratch-source-commit`).
 - A started row runs until it is done and verified. Only red CI or a blocked consumer interrupts it.
 - A row that needs an answer waits with the reason in its row; the session takes the next free row. Nobody plays a sound.
-- Feedback on a row in progress stays in that row. Every other new row, a finding of the human too, goes to the end. A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
+- Feedback on a row in progress stays in that row only if it is about the row's goal. Every new defect is a new row at the end, also one found while testing that row, and a finding of the human too (Tom 13.12.). A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
 
 ## Proof
 
