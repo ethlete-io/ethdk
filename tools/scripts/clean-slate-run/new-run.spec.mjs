@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -33,6 +33,14 @@ const fixtureBase = ({ sampleData }) => {
   write(base, '.mcp.json', '{}');
   write(base, '.agents/skills/ethlete-design-exploration/SKILL.md', 'old');
   write(base, 'AGENTS.md', 'rules');
+  write(base, '.ethlete/design/shop/foundations/colors/direction.component.ts', 'colors');
+  write(base, '.ethlete/design/shop/components/card/direction.component.ts', 'card');
+  write(base, '.ethlete/design/shop/pages/home/direction.component.ts', 'home');
+  write(base, '.ethlete/design/shop/sketches/pages-cart/sketch.json', '{}');
+  write(base, '.ethlete/design/shop/flows/checkout.json', '{}');
+  write(base, '.ethlete/design/shop/comments/c1.json', '{}');
+  write(base, '.ethlete/design/shop/assets/fonts/body.woff2', 'font');
+  write(base, '.ethlete/design/shop/merged.json', '{}');
   git(base, 'init', '-q');
   git(base, 'add', '--all');
   git(base, 'commit', '-q', '-m', 'base');
@@ -77,6 +85,9 @@ test('a run from a base with untracked sample data holds the sample data, its hi
     'export const titles = [];',
   );
   assert.ok(existsSync(join(fixture.run, '.ethlete/design/shop/sample-data/media/poster.webp')));
+  assert.deepEqual(readdirSync(join(fixture.run, '.ethlete/design/shop')), ['sample-data']);
+  assert.ok(existsSync(join(fixture.run, '.ethlete/design/config.json')));
+  assert.ok(existsSync(join(fixture.base, '.ethlete/design/shop/merged.json')));
   assert.ok(existsSync(join(fixture.run, '.git')));
   assert.ok(existsSync(join(fixture.run, 'node_modules/dep/index.js')));
   assert.ok(!existsSync(join(fixture.run, '.ethlete/logs')));

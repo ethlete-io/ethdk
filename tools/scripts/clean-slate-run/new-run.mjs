@@ -56,6 +56,17 @@ export const productOf = (base, requested) => {
 
 export const sampleDataDir = (root, product) => join(root, '.ethlete/design', product, 'sample-data');
 
+/** Empties every product of the run's design down to its sample data: no parts, sketches, flows or comments. */
+export const emptyDesign = (root) => {
+  const config = JSON.parse(readFileSync(join(root, '.ethlete/design/config.json'), 'utf8'));
+  for (const product of Object.keys(config.products ?? {})) {
+    const dir = join(root, '.ethlete/design', product);
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir))
+      if (entry !== basename(sampleDataDir(root, product))) rmSync(join(dir, entry), { recursive: true, force: true });
+  }
+};
+
 const hasSampleData = (root, product) => {
   const dir = sampleDataDir(root, product);
   return existsSync(dir) && readdirSync(dir).length > 0;
@@ -100,7 +111,8 @@ const freePort = async (portTaken) => {
 
 /**
  * Creates a test run of a base product: its working tree with untracked sample data and `.git`, reflinked
- * `node_modules`, no old design skill or `.mcp.json`, an SDK scratch checkout, and Studio in a tmux session.
+ * `node_modules`, an empty design that keeps only each product's sample data, no old design skill or `.mcp.json`,
+ * an SDK scratch checkout, and Studio in a tmux session.
  * Refuses before it creates anything when the base product has no sample data.
  */
 export const createTestRun = async (options, tools = defaultTools) => {
@@ -124,6 +136,7 @@ export const createTestRun = async (options, tools = defaultTools) => {
   if (copied.error) return { error: copied.error };
   if (!hasSampleData(target, product)) return { error: `the copy lost ${sampleDataDir(target, product)}` };
   for (const path of DROPPED) rmSync(join(target, path), { recursive: true, force: true });
+  emptyDesign(target);
 
   const scratch = tools.scratchCheckout(sdk);
   if (scratch.status !== 0) return { error: `scratch checkout ${sdk}: ${scratch.stderr?.trim() || scratch.status}` };
