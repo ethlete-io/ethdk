@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { partSamplesOf } from '../../server/product-samples.mts';
-import { partsWithInput, recordsCodeOf, shapesCodeOf } from './sample.mjs';
+import { partsWithInput, recordsCodeOf, SAMPLE_FIELD_RULE, shapesCodeOf } from './sample.mjs';
 
 const script = fileURLToPath(new URL('../sketch-agent.mjs', import.meta.url));
 
@@ -16,6 +16,9 @@ const agent = (project, args) =>
   spawnSync(process.execPath, [script, 'sample', '--project', project, '--product', 'shop', ...args], {
     encoding: 'utf8',
   });
+
+/** @param {import('node:child_process').SpawnSyncReturns<string>} result */
+const hinted = (result) => result.status === 0 && /stand under that key in no data file/u.test(result.stdout);
 
 const projectWithPoster = async () => {
   const project = mkdtempSync(join(tmpdir(), 'sample-agent-'));
@@ -266,10 +269,7 @@ test('create and wait name the sample records with their own image fields and ho
     assert.match(created.stdout, /never by importing the file/u);
     assert.match(created.stdout, /render its cover, coverSmall, banner fields as the image src/u);
     assert.doesNotMatch(created.stdout, /poster|backdrop|title ?art/iu);
-    assert.match(
-      created.stdout,
-      /comes from the project's own data under the same key[^\n]*leave it out and ask the designer/u,
-    );
+    assert.doesNotMatch(created.stdout, /comes from the project's own data under the same key/u);
     assert.match(created.stdout, /sample --product shop --records items --shape Item --name first --part/u);
 
     const waited = spawnSync(
@@ -334,7 +334,13 @@ test('create and wait tell the agent to build sample data with images first, fro
   }
 });
 
-test('sample takes field values from the project data and refuses one that no data holds', () => {
+test('the help names the sample field rule once', () => {
+  const help = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.equal(help.stdout.split(SAMPLE_FIELD_RULE).length, 2);
+});
+
+test('sample takes field values from the project data and writes one that no data holds with a hint', () => {
   const project = mkdtempSync(join(tmpdir(), 'sample-field-'));
   const samples = join(project, '.ethlete/design/shop/sample-data');
   mkdirSync(samples, { recursive: true });
@@ -353,13 +359,14 @@ test('sample takes field values from the project data and refuses one that no da
     agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'alpha', ...args]);
   try {
     const invented = sample(['--field', 'title=Alpha Show', '--field', 'seasons=3', '--field', 'episodes=29']);
-    assert.equal(invented.status, 1);
-    assert.match(invented.stderr, /seasons=3, episodes=29 stand under that key in no data file/u);
-    assert.match(invented.stderr, /leave the field out and ask the designer/u);
-    assert.equal(readFileSync(join(samples, 'shows.ts'), 'utf8').includes('alpha'), false);
+    assert.equal(invented.status, 0, invented.stderr);
+    assert.match(invented.stdout, /Hint: seasons=3, episodes=29 stand under that key in no data file/u);
+    assert.match(invented.stdout, /ask the designer which value to use/u);
+    assert.match(readFileSync(join(samples, 'shows.ts'), 'utf8'), /alpha: \{ title: 'Alpha Show', seasons: '3'/u);
 
     const fromData = sample(['--field', 'title=Alpha Show', '--field', 'seasons=7', '--field', 'episodes=131']);
     assert.equal(fromData.status, 0, fromData.stderr);
+    assert.ok(!hinted(fromData), fromData.stdout);
     assert.match(
       readFileSync(join(samples, 'shows.ts'), 'utf8'),
       /alpha: \{ title: 'Alpha Show', seasons: '7', episodes: '131' \}/u,
@@ -376,19 +383,20 @@ test('sample takes field values from the project data and refuses one that no da
       'seasons=99',
     ]);
     assert.equal(ownValue.status, 0, ownValue.stderr);
+    assert.ok(!hinted(ownValue), ownValue.stdout);
     const otherKey = agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'beta', '--field', 'title=99']);
-    assert.equal(otherKey.status, 1);
+    assert.ok(hinted(otherKey), otherKey.stdout);
 
     mkdirSync(join(project, '.ethlete/design/shop/comments'), { recursive: true });
     writeFileSync(join(project, '.ethlete/design/shop/comments/c1.json'), '{"text":"gamma has 4 seasons, use that"}\n');
     const given = agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'gamma', '--field', 'seasons=4']);
-    assert.equal(given.status, 0, given.stderr);
+    assert.ok(!hinted(given) && given.status === 0, given.stdout + given.stderr);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
 });
 
-test('a value found only as an unrelated number or only in a sample-written record is refused', () => {
+test('a value found only as an unrelated number or only in a sample-written record gets a hint', () => {
   const project = mkdtempSync(join(tmpdir(), 'sample-field-key-'));
   const samples = join(project, '.ethlete/design/shop/sample-data');
   mkdirSync(samples, { recursive: true });
@@ -403,30 +411,30 @@ test('a value found only as an unrelated number or only in a sample-written reco
     agent(project, ['--records', 'shows', '--shape', 'Show', '--name', name, ...args]);
   try {
     const unrelated = sample('x', ['--field', 'seasons=60']);
-    assert.equal(unrelated.status, 1);
-    assert.match(unrelated.stderr, /seasons=60 stand under that key/u);
+    assert.ok(hinted(unrelated), unrelated.stdout + unrelated.stderr);
+    assert.match(unrelated.stdout, /Hint: seasons=60 stand under that key/u);
 
-    const wrongKey = sample('x', ['--field', 'title=60']);
-    assert.equal(wrongKey.status, 1);
+    assert.ok(hinted(sample('x', ['--field', 'title=60'])));
 
     const right = sample('dark', ['--field', 'title=Dark', '--field', 'seasons=3', '--field', 'year=1995']);
-    assert.equal(right.status, 1, 'year 1995 belongs to Release Year, not to year');
+    assert.ok(hinted(right), 'year 1995 belongs to Release Year, not to year');
+    assert.match(right.stdout, /Hint: year=1995 stand/u);
     const rightKey = sample('dark', ['--field', 'title=Dark', '--field', 'seasons=3', '--field', 'releaseYear=1995']);
-    assert.equal(rightKey.status, 0, rightKey.stderr);
+    assert.ok(!hinted(rightKey) && rightKey.status === 0, rightKey.stdout + rightKey.stderr);
 
     const accepted = sample('dark', ['--field', 'title=Dark', '--field', 'seasons=3', '--field', 'runtime=60']);
-    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.ok(!hinted(accepted) && accepted.status === 0, accepted.stdout + accepted.stderr);
 
     const echo = sample('dark2', ['--field', 'seasons=6', '--field', 'title=Dark']);
-    assert.equal(echo.status, 0, echo.stderr);
+    assert.ok(!hinted(echo) && echo.status === 0, echo.stdout + echo.stderr);
     rmSync(join(project, 'app-a/titles.ts'));
     const fromOwnRecord = sample('dark3', ['--field', 'title=Dark']);
-    assert.equal(fromOwnRecord.status, 1);
-    assert.match(fromOwnRecord.stderr, /values an earlier sample call wrote do not count/u);
+    assert.ok(hinted(fromOwnRecord), fromOwnRecord.stdout);
+    assert.match(fromOwnRecord.stdout, /values an earlier sample call wrote do not count/u);
 
     const csv = sample('heat', ['--field', 'title=Heat']);
-    assert.equal(csv.status, 0, csv.stderr);
-    assert.equal(sample('heat', ['--field', 'title=1995']).status, 1);
+    assert.ok(!hinted(csv) && csv.status === 0, csv.stdout + csv.stderr);
+    assert.ok(hinted(sample('heat', ['--field', 'title=1995'])));
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
@@ -443,9 +451,11 @@ test('a designer comment counts when it names the field and the value together',
   try {
     const run = (/** @type {string} */ field) =>
       agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'd', '--field', field]);
-    assert.equal(run('seasons=3').status, 0);
-    assert.equal(run('episodes=3').status, 1);
-    assert.equal(run('seasons=8').status, 1);
+    const named = run('seasons=3');
+    assert.equal(named.status, 0, named.stderr);
+    assert.ok(!hinted(named), named.stdout);
+    assert.ok(hinted(run('episodes=3')));
+    assert.ok(hinted(run('seasons=8')));
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
@@ -462,8 +472,8 @@ test('a record being rewritten does not count as the data for its own values', (
   );
   try {
     const run = agent(project, ['--records', 'shows', '--shape', 'Show', '--name', 'alpha', '--field', 'seasons=9']);
-    assert.equal(run.status, 1);
-    assert.match(run.stderr, /seasons=9 stand under that key in no data file/u);
+    assert.ok(hinted(run), run.stdout + run.stderr);
+    assert.match(run.stdout, /Hint: seasons=9 stand under that key in no data file/u);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

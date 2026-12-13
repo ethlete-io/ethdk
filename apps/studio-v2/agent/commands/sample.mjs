@@ -269,7 +269,7 @@ export const printSampleCandidates = (designRoot, product) => {
   );
 };
 
-const SAMPLE_FIELD_RULE =
+export const SAMPLE_FIELD_RULE =
   "Every --field value (years, numbers, names) comes from the project's own data under the same key (JSON, CSV, " +
   'source and fixture files; seasons=3 needs a seasons value of 3 there), never from memory and never from a ' +
   'value an earlier sample call wrote; when no data holds a field, leave it out and ask the designer.';
@@ -287,7 +287,7 @@ export const sampleSetLinesOf = (designRoot, product) =>
       `and never by importing the file: wire a part with ${agentCommand} sample --product ${product} --records ${records} ` +
       `--shape ${shape} --name ${names[0]} --part <layer>/<name> --input <name> [--as-list], declare the input as ` +
       `input.required<${shape}>() (${shape}[] with --as-list) with import type { ${shape} } from '@samples', and ` +
-      `render its ${imageFields.join(', ')} fields as the image src. ${SAMPLE_FIELD_RULE} The records that exist: ${names.slice(0, 5).join(', ')}` +
+      `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${names.slice(0, 5).join(', ')}` +
       `${names.length > 5 ? ', ...' : ''}. ${agentCommand} sample --product ${product} --list shows the loose images.`,
   );
 
@@ -320,7 +320,7 @@ export const buildSampleDataLinesOf = (designRoot, product) => {
       `Save the files in .ethlete/design/${product}/assets/ (every image each record shows), then per ` +
       `record: ${agentCommand} sample --product ${product} --records <file> --shape <Type> --name <record> ` +
       '--field title=<text> --media <image field>=<file>, one --media per image field of the record; ' +
-      `ready refuses a drawing with an empty image area once sample data with images exists. ${SAMPLE_FIELD_RULE}`,
+      'ready refuses a drawing with an empty image area once sample data with images exists.',
   ];
 };
 
@@ -354,14 +354,6 @@ export async function sampleCommand(options) {
     fields.filter(({ value }) => value),
   );
   const missing = fields.filter((field) => field.value && !sources.get(fieldKeyOf(field))?.length);
-  if (missing.length)
-    throw new Error(
-      `${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand under that key in no data file of the project and in nothing the designer wrote ` +
-        `(its JSON, CSV, source and fixture files); values an earlier sample call wrote do not count. ` +
-        "Never fill a field from memory. Look for the value in the project's own data first. " +
-        'When it is in none, write nothing for it: leave the field out and ask the designer in your reply ' +
-        'which value to use; a value the designer wrote in a comment or note is accepted.',
-    );
 
   const users = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset.users]));
   const used = media.filter(({ file }) => users.get(file)?.length);
@@ -432,6 +424,12 @@ export async function sampleCommand(options) {
 
   for (const file of moved) console.log(`Moved assets/${file} to ${SAMPLE_DATA_DIR}/${MEDIA_DIR}/${file}.`);
   console.log(`Wrote record ${name} in ${SAMPLE_DATA_DIR}/${records}.ts (shape ${shape}).`);
+  if (missing.length)
+    console.log(
+      `Hint: ${missing.map(({ key, value }) => `${key}=${value}`).join(', ')} stand under that key in no data file ` +
+        'of the project and in nothing the designer wrote; values an earlier sample call wrote do not count. ' +
+        'Check each against the project data, or ask the designer which value to use.',
+    );
   if (shapes !== null)
     console.log(`Added fields of ${shape} in ${SAMPLE_DATA_DIR}/${SAMPLE_SHAPES}; edit their types there.`);
   if (part && input)

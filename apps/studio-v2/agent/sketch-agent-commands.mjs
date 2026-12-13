@@ -22,7 +22,7 @@ import {
   useElement,
 } from './commands/change.mjs';
 import { createProduct, createSketch, printUnusedFonts } from './commands/create.mjs';
-import { sampleCommand } from './commands/sample.mjs';
+import { SAMPLE_FIELD_RULE, sampleCommand } from './commands/sample.mjs';
 import { copyDirection, describeDirection, markSketchReady } from './commands/ready.mjs';
 import { markAddressed, requestRound, requireSketch, sortDrawingCommand } from './commands/round.mjs';
 import {
@@ -92,9 +92,8 @@ The project defaults to the current directory. A product is a folder under
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
   sample --product <p> --records <file> --shape <Type> --name <record> [--field key=value]... [--media key=<assets file>]...
          [--part <layer>/<name> --input <name> [--as-list]] (a sample record in sample-data/: values that come from an
-         API or CMS in the real product, taken from the project's own data files under the same key (seasons=3 needs a seasons value of 3), never from
-         memory or from a value an earlier sample call wrote: a --field value found in none, nor named with its field in a designer
-         comment, is refused, leave it out and ask the designer; --media moves the image out of assets/, --part wires the records to the part's
+         API or CMS in the real product. ${SAMPLE_FIELD_RULE} A --field value found in none, nor named with its field
+         in a designer comment, gets a hint; --media moves the image out of assets/, --part wires the records to the part's
          input: one case per record, with --as-list one case whose input is the array of all records, e.g. a start page
          that shows the whole item list, declared as input.required<Item[]>())
   sample --product <p> --list   (the images in assets/ that --media can move)
