@@ -9,8 +9,11 @@ import { unsetPieceVarsOf } from './unset-piece-vars.mts';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '__fixtures__', name), 'utf8');
 
-const LOGO_A_UNSET = fixture('tomflix-b1283b-logo-a-unset-vars.direction.component.ts.txt');
-const LOGO_A_OWN = fixture('tomflix-b1283b-logo-a-own-vars.direction.component.ts.txt');
+const LOGO_A_UNSET = fixture('tomflix-logo-a.direction.component.ts.txt');
+const LOGO_A_OWN = LOGO_A_UNSET.replace(
+  ':host { display: inline-block;',
+  ':host { --logo-background: #0e0c0a; --logo-text: #f5ecd6; --logo-accent: #e8b34a; display: inline-block;',
+);
 
 const piece = (styles: string, extra = '') =>
   "import { Component } from '@angular/core';\n" +
@@ -55,12 +58,13 @@ const readyOf = (context: TestContext) => {
 test('hints the tomflix logo a whose LogoMark reads the --logo-* colours only the drawing host defines', (context) => {
   const { ok, messages } = readyOf(context)(LOGO_A_UNSET);
 
+  assert.deepEqual(unsetPieceVarsOf(LOGO_A_UNSET), [
+    { piece: 'LogoMark', vars: ['--logo-background', '--logo-accent', '--logo-text'] },
+  ]);
   assert.equal(ok, true);
   assert.ok(
-    messages.includes(
-      'Richtung a: LogoMark nutzt --logo-background, --logo-accent, --logo-text, setzt sie aber nicht selbst - ' +
-        'allein gerendert (Tafel, jede Seite, die es importiert) sind sie leer, Farben fallen auf den Standard ' +
-        '(SVG-Füllung: Schwarz). Deklariere sie auf dem :host von LogoMark: das Aussehen eines Teils gehört in den Teil.',
+    messages.some((message) =>
+      message.startsWith('Richtung a: LogoMark nutzt --logo-background, --logo-accent, --logo-text'),
     ),
     messages.join('\n'),
   );
@@ -69,7 +73,9 @@ test('hints the tomflix logo a whose LogoMark reads the --logo-* colours only th
 test('passes the tomflix logo a once LogoMark declares its colours on its own host', (context) => {
   const { messages } = readyOf(context)(LOGO_A_OWN);
 
-  assert.ok(!messages.some((message) => message.includes('setzt sie aber nicht selbst')), messages.join('\n'));
+  assert.notEqual(LOGO_A_OWN, LOGO_A_UNSET);
+  assert.deepEqual(unsetPieceVarsOf(LOGO_A_OWN), []);
+  assert.ok(!messages.some((message) => message.includes('LogoMark nutzt')), messages.join('\n'));
 });
 
 test('a fallback, a product token, a host binding or an own declaration on any selector sets the var', () => {
