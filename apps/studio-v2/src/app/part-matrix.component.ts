@@ -6,6 +6,7 @@ import { DirectionCellComponent, DirectionNote } from './direction-cell.componen
 import { widthColumnsOf } from './round-columns.mjs';
 import { PartCasesReply, PartTheme, samePartTheme } from './part-cases.types';
 import { RebuildPairsComponent } from './rebuild-pairs.component';
+import { revealedCount } from './revealed-count';
 import { GridColumn } from './round-grid.component';
 import { DirectionSummary } from './sketch.types';
 
@@ -225,9 +226,11 @@ export class PartMatrixComponent {
     }));
   });
 
-  protected shownRows = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MATRIX_ROW_LIMIT)));
+  private openRows = computed(() => (this.expanded() ? this.rows() : this.rows().slice(0, MATRIX_ROW_LIMIT)));
+  private renderedRowCount = revealedCount({ total: () => this.openRows().length, step: 1 });
+  protected shownRows = computed(() => this.openRows().slice(0, this.renderedRowCount()));
   private caseFrameKeys = computed(() =>
-    this.shownRows().flatMap(({ cells }) =>
+    this.openRows().flatMap(({ cells }) =>
       cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
     ),
   );
@@ -235,7 +238,7 @@ export class PartMatrixComponent {
     keys: this.caseFrameKeys,
     signature: () => JSON.stringify([this.caseFrameKeys(), this.interaction()]),
   });
-  protected hiddenRows = computed(() => this.rows().length - this.shownRows().length);
+  protected hiddenRows = computed(() => this.rows().length - this.openRows().length);
 
   protected changeTheme(key: keyof PartTheme, value: string) {
     this.themeChange.emit({ ...this.theme(), [key]: value === 'case' ? undefined : value || null });

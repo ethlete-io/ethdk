@@ -5,12 +5,15 @@ import { PartCasesReply, PartTheme, RebuildTarget, RebuildVerdict } from './part
 import { DirectionSummary } from './sketch.types';
 import { pairsOfQuery } from './rebuild-pair-filter.mjs';
 import { valueTextOf } from './scope-rows.mjs';
+import { revealedCount } from './revealed-count';
 
 const VERDICT_LABELS: Record<RebuildVerdict, string> = {
   unchanged: 'unverändert',
   changed: 'geändert',
   unknown: 'unbekannt',
 };
+
+const PAIRS_PER_STEP = 6;
 
 /** Shows one before/after pair per old case of the published rebuild of a matrix part, with its verdict. */
 @Component({
@@ -25,7 +28,7 @@ const VERDICT_LABELS: Record<RebuildVerdict, string> = {
       >
         <h2 class="m-0 font-ui-medium text-ui-sm text-et-surface-text">Neuaufbau · Revision {{ rebuild.revision }}</h2>
         <p class="m-0 text-ui-sm text-et-surface-text-muted" data-rebuild-count>{{ summary() }}</p>
-        @for (pair of pairs(); track pair.id) {
+        @for (pair of shownPairs(); track pair.id) {
           <div
             [attr.data-rebuild-case]="pair.id"
             [attr.data-verdict]="pair.verdict"
@@ -79,7 +82,7 @@ export class RebuildPairsComponent {
 
   private search = this.location.search;
   protected cellKey = computed(() => `${this.matrix().product}:${this.matrix().part.replaceAll('/', ':')}:rebuild`);
-  protected pairs = computed(() => {
+  private pairs = computed(() => {
     const { rebuild, drawings, themeEntries } = this.matrix();
     const direction = this.direction();
     if (!rebuild) return [];
@@ -117,6 +120,8 @@ export class RebuildPairsComponent {
       };
     });
   });
+  private shownCount = revealedCount({ total: () => this.pairs().length, step: PAIRS_PER_STEP, start: 0 });
+  protected shownPairs = computed(() => this.pairs().slice(0, this.shownCount()));
   protected summary = computed(() => {
     const pairs = this.matrix().rebuild?.pairs ?? [];
     const count = (verdict: RebuildVerdict) => pairs.filter((pair) => pair.verdict === verdict).length;

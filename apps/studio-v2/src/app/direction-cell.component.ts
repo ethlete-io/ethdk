@@ -1010,12 +1010,14 @@ export class DirectionCellComponent {
 
     effect((onCleanup) => {
       const host = this.elementRef.nativeElement;
-      const scroller = scrollerOf(host);
       const row = host.parentElement;
       const fitToRow = this.fitToRow();
       const rowShare = this.rowShare();
       const fits = this.fits();
-      if ((!this.crop() && !fits) || !scroller || !row) return;
+      if ((!this.crop() && !fits) || !row) return;
+
+      const scroller = scrollerOf(host);
+      if (!scroller) return;
 
       const frame = fits ? this.frame()?.nativeElement : undefined;
       // eslint-disable-next-line ethlete/no-native-observers -- a single observer measures both the stage and the unscaled frame

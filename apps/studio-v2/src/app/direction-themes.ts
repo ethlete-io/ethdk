@@ -54,7 +54,34 @@ declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 /** The theme rules for a scope root, written against `:scope`: wrap them in an `@scope`. */
 export const directionThemeRules = (themes: DirectionThemes, entry?: string | null) => {
   const themeCss = entry && !resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE) ? workspaceThemeCss : productThemeCss;
+  const key = [
+    themeCss === workspaceThemeCss,
+    (themes.surfaceThemes ?? []).map(themeIdOf),
+    (themes.colorThemes ?? []).map(themeIdOf),
+  ].join('|');
+  const cached = themeRulesCache.get(key);
+  if (cached !== undefined) return cached;
 
+  const rules = themeRulesOf(themeCss, themes);
+  if (themeRulesCache.size >= THEME_RULES_CACHE_SIZE) themeRulesCache.clear();
+  themeRulesCache.set(key, rules);
+
+  return rules;
+};
+
+const THEME_RULES_CACHE_SIZE = 32;
+const themeRulesCache = new Map<string, string>();
+const themeIds = new WeakMap<object, number>();
+let nextThemeId = 0;
+
+const themeIdOf = (theme: object) => {
+  let id = themeIds.get(theme);
+  if (id === undefined) themeIds.set(theme, (id = nextThemeId++));
+
+  return id;
+};
+
+const themeRulesOf = (themeCss: typeof workspaceThemeCss | typeof productThemeCss, themes: DirectionThemes) => {
   const css = [themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] })];
 
   // The placeholder tokens name the workspace SDK's surface variables, which an older product SDK does not define.
