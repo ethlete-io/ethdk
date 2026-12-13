@@ -613,6 +613,17 @@ const waitForFirstTurn = (session) => {
   const end = Date.now() + RESTART_RESUME_WAIT_MS;
   while (Date.now() < end && sessionExists(session) && busyLine(session) === null) sleep(RESTART_POLL_MS / 4);
 };
+const resumePaneOf = (session) => (tmux('capture-pane', '-p', '-J', '-t', `=${session}:`).stdout ?? '').trimEnd();
+const resumeShownIn = (pane) => plain(pane).includes(RESTART_MARKER.trim());
+/** Waits until the new process shows the resume prompt or runs a turn; `false` when it does neither in time. */
+const waitForResume = (session) => {
+  const end = Date.now() + RESTART_RESUME_WAIT_MS;
+  while (Date.now() < end && sessionExists(session)) {
+    if (busyLine(session) !== null || resumeShownIn(resumePaneOf(session))) return true;
+    sleep(RESTART_POLL_MS / 4);
+  }
+  return sessionExists(session) && (busyLine(session) !== null || resumeShownIn(resumePaneOf(session)));
+};
 
 /**
  * Waits until the agent ended its turn and nobody types in its prompt, twice in a row; `false` after the time limit,
@@ -1340,7 +1351,13 @@ if (command === 'stop-own') {
       tmux('set-option', '-t', pane, COMMAND_OPTION, base);
       nameRestartWindow(session, words.join(' '));
       restartLog(`${session} started a new process: ${base}`);
-      waitForFirstTurn(session);
+      if (!waitForResume(session)) {
+        restartLog(`${session} pane after ${RESTART_RESUME_WAIT_MS / 1000}s:\n${resumePaneOf(session) || '(no pane)'}`);
+        restartNotice(
+          `restart --process of ${session} started a new process but its pane never showed the resume prompt, type it by hand: ${restartPrompt(words)}`,
+        );
+        process.exitCode = 1;
+      }
     } else {
       const background = backgroundWorkOf(paneLines(session));
       if (background !== null)

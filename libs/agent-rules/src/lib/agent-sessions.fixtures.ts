@@ -121,7 +121,7 @@ export const useAgentSessionsSpec = (onDir: (dir: string) => void) => {
     mkdirSync(bin);
     writeFileSync(
       join(bin, 'claude'),
-      `#!/bin/sh\nprintf 'role=%s\\n' "$ETHLETE_AGENT_ROLE" > ${started}; for arg; do printf '%s\\n' "$arg" >> ${started}; done; exec cat\n`,
+      `#!/bin/sh\nprintf 'role=%s\\n' "$ETHLETE_AGENT_ROLE" > ${started}; for arg; do printf '%s\\n' "$arg" >> ${started}; done; echo "$@"; exec cat\n`,
       { mode: 0o755 },
     );
     return join(bin, 'claude');

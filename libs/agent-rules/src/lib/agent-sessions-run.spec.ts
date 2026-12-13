@@ -262,6 +262,46 @@ process.stdin.on('data', (data) => {
     }, 30_000);
   });
 
+  describe.skipIf(!hasTmux)('restart --process resume check', () => {
+    const startProcess = (agent: string, script: string) => {
+      const scoped = `${agent}@${basename(dir)}`;
+      const fakeAgent = fakeAgentPath();
+      writeFileSync(fakeAgent, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+      spawnSync('tmux', ['new-session', '-d', '-s', scoped, 'read line']);
+      spawnSync('tmux', ['set-option', '-t', `=${scoped}:`, '@ethlete_command', fakeAgent]);
+      const result = run(['restart', agent, '--now', '--after', '0', '--process', 'resume', 'slug'], undefined, {
+        TMUX_PANE: paneOf(scoped),
+        SHELL: 'sh',
+      });
+      const log = existsSync(join(dir, 'restart.log')) ? readFileSync(join(dir, 'restart.log'), 'utf8') : '';
+
+      return { scoped, result, log };
+    };
+
+    it('reports success when the new pane shows the resume prompt', () => {
+      const { scoped, result, log } = startProcess(`claude-shown-${process.pid}`, 'echo "$@"; exec cat');
+      try {
+        expect(result.status, `${result.stderr}\n${log}`).toBe(0);
+        expect(log).not.toContain('never showed the resume prompt');
+      } finally {
+        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      }
+    }, 30_000);
+
+    it('fails loudly, with the pane in restart.log, when the new pane never shows the resume prompt', () => {
+      const { scoped, result, log } = startProcess(`claude-lost-${process.pid}`, 'echo trust this folder?; exec cat');
+      try {
+        expect(result.status, `${result.stderr}\n${log}`).toBe(1);
+        expect(log).toContain(
+          `restart --process of ${scoped} started a new process but its pane never showed the resume prompt`,
+        );
+        expect(log).toContain('trust this folder?');
+      } finally {
+        spawnSync('tmux', ['kill-session', '-t', `=${scoped}`]);
+      }
+    }, 30_000);
+  });
+
   describe.skipIf(!hasTmux)('restart --process with running background work', () => {
     const rule = '─'.repeat(40);
     const startBusyPane = (agent: string) => {
@@ -719,7 +759,7 @@ process.stdin.on('data', (data) => {
       const prompt = '/handoff resume builder-move';
       writeFileSync(
         claude,
-        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\nread line\n`,
+        `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$ETHLETE_AGENT_ROLE" "$@" > '${started}'\necho "$@"\nread line\n`,
         { mode: 0o755 },
       );
       spawnSync('tmux', ['new-session', '-d', '-s', caller, 'cat']);
@@ -743,6 +783,7 @@ process.stdin.on('data', (data) => {
             SHELL: 'sh',
             HOME: dir,
             CLAUDE_CONFIG_DIR: join(dir, 'caller-config'),
+            AGENT_RESTART_RESUME_WAIT_MS: '10000',
           },
         );
         expect(result.status, result.stderr).toBe(0);
@@ -755,14 +796,16 @@ process.stdin.on('data', (data) => {
         expect(stored).not.toContain(firstConfig);
         expect(stored).not.toContain(prompt);
 
-        await expect.poll(() => existsSync(join(dir, `restart.lock.${target}`))).toBe(false);
+        await expect.poll(() => existsSync(join(dir, `restart.lock.${target}`)), { timeout: 15_000 }).toBe(false);
         const later = run(['restart', agent, '--now', '--after', '0', '--process', prompt + '-again'], undefined, {
           TMUX_PANE: paneOf(target),
           SHELL: 'sh',
           HOME: dir,
           CLAUDE_CONFIG_DIR: nextConfig,
+          AGENT_RESTART_RESUME_WAIT_MS: '10000',
         });
-        expect(later.status, later.stderr).toBe(0);
+        const restartLog = existsSync(join(dir, 'restart.log')) ? readFileSync(join(dir, 'restart.log'), 'utf8') : '';
+        expect(later.status, `${later.stderr}\n${restartLog}`).toBe(0);
         expect(readStart()).toContain(`${nextConfig}\nbuilder\n--verbose\n`);
         expect(readStart()).toContain(`${prompt}-again [typed by agent-sessions]\n`);
       } finally {
