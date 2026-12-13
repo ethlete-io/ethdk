@@ -1284,7 +1284,7 @@ export class DirectionCellComponent {
 
   private switchFailuresOf(loaded: LoadedDirection, switches: DirectionSwitches) {
     const problems = switchProblemsOf(
-      loaded.switchTypes ?? [loaded.type],
+      { drawn: loaded.switchTypes ?? [loaded.type], others: loaded.ownTypes },
       loaded.stateTarget
         ? Object.fromEntries(Object.entries(switches).filter(([key]) => key !== STATE_INPUT))
         : switches,

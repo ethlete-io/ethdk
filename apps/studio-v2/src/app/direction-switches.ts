@@ -32,18 +32,35 @@ export const inputValuesOf = (type: Type<unknown>, instance: unknown): SwitchVal
     }),
   );
 
-/** Problems of `switches` for components `types`: a key no type has as an input, a key without values. */
-export const switchProblemsOf = (types: Type<unknown>[], switches: DirectionSwitches) => {
-  const inputs = new Set(
-    types.flatMap((type) => reflectComponentType(type)?.inputs.map(({ templateName }) => templateName) ?? []),
-  );
+const inputNamesOf = (type: Type<unknown>) =>
+  reflectComponentType(type)?.inputs.map(({ templateName }) => templateName) ?? [];
 
-  return Object.entries(switches).flatMap(([key, values]) => [
-    ...(inputs.has(key)
-      ? []
-      : [`${key} ist kein input() der Komponente: deklariere ihn mit input() oder entferne die Verdrahtung`]),
-    ...(Array.isArray(values) && values.length ? [] : [`${key} hat keine Werte`]),
-  ]);
+/**
+ * Problems of `switches` for the drawn components `drawn`: a key no component has as an input, a key only a component
+ * of `others` has (the switch reaches no drawn component, so it changes nothing), a key without values.
+ */
+export const switchProblemsOf = (
+  { drawn: types, others = [] }: { drawn: Type<unknown>[]; others?: Type<unknown>[] },
+  switches: DirectionSwitches,
+) => {
+  const inputs = new Set(types.flatMap(inputNamesOf));
+
+  return Object.entries(switches).flatMap(([key, values]) => {
+    const owners = others.filter((type) => !types.includes(type) && inputNamesOf(type).includes(key));
+
+    return [
+      ...(inputs.has(key)
+        ? []
+        : owners.length
+          ? [
+              `${key} ist ein input() von ${owners.map((type) => type.name).join(', ')}, aber die Zelle zeichnet ` +
+                `${types.map((type) => type.name).join(', ')}: der Schalter ändert nichts. Gib dem gezeichneten ` +
+                'Teil den input() oder zeichne die Komponente mit dem input() als Hauptkomponente.',
+            ]
+          : [`${key} ist kein input() der Komponente: deklariere ihn mit input() oder entferne die Verdrahtung`]),
+      ...(Array.isArray(values) && values.length ? [] : [`${key} hat keine Werte`]),
+    ];
+  });
 };
 
 export const inputsOnly = (type: Type<unknown>, values: SwitchValues): SwitchValues => {

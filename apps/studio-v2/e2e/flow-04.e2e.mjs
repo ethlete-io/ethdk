@@ -27,6 +27,8 @@ const pickCase = 'picking one direction of a shared part works out only that dir
 const workOutCase = 'the worked-out direction shows each user then the part alone with its switches';
 const readyPairsCase = 'the ready view shows every user before and after the change';
 const alonePieceCase = 'allein renders the imported piece with the switches';
+const invisibleSwitchCase =
+  'a size input() switch without a visible effect is named by its real reason in the ready view';
 const mergeCase = 'one merge refreshes every open user view';
 const reloadCase = 'a design reload keeps every cell of an open part view';
 const foundationUserCase = "a foundation change draws a component user with the part's own case values";
@@ -41,6 +43,7 @@ if (
     workOutCase,
     alonePieceCase,
     readyPairsCase,
+    invisibleSwitchCase,
     mergeCase,
     reloadCase,
     foundationUserCase,
@@ -473,7 +476,7 @@ const playAlonePiece = (kept) => async (page, base) => {
     );
 };
 
-const readySizedB = async (page, base) => {
+const readySizedB = async (page, base, { visible = true } = {}) => {
   const dir = sketchDirOf(designRoot, product, sketch);
   const sketchFile = join(dir, 'sketch.json');
 
@@ -490,7 +493,7 @@ const readySizedB = async (page, base) => {
   agent('wait', '--once', '--product', product);
   const entry = join(dir, 'b', 'direction.component.ts');
   // A change that looks the same in a user folds it into the "unverändert" line once ready has pictured it.
-  writeFileSync(entry, sizeSwitchOf(readFileSync(entry, 'utf8'), { visible: true }));
+  writeFileSync(entry, sizeSwitchOf(readFileSync(entry, 'utf8'), { visible }));
   agent(
     'describe',
     '--product',
@@ -506,6 +509,22 @@ const readySizedB = async (page, base) => {
   );
   await agentWithStudio('ready', '--product', product, '--sketch', sketch);
   await expect.poll(() => readJson(sketchFile).status).toBe('ready');
+};
+
+const playInvisibleSwitch = async (page, base) => {
+  await readySizedB(page, base, { visible: false });
+  const ready = page.locator('[data-change-ready]');
+
+  await expect(ready.locator('[data-change-unchanged]'), 'the unchanged part is drawn').toBeVisible();
+  await expect(ready.locator('[data-switch="size"] button'), 'the size switch is offered').toHaveText(['md', 'sm']);
+  const failures = ready.locator('[data-switch-failures]');
+
+  await expect(failures, 'the switch no drawn component takes is reported').toHaveCount(1);
+  await expect(failures, 'it names the input() of RatingBadge, not a missing input()').toContainText(
+    'size ist ein input() von RatingBadge, aber die Zelle zeichnet RatingBoard: der Schalter ändert nichts',
+  );
+  await expect(ready).not.toContainText('kein input()');
+  if (process.env['STUDIO_V2_FLOW04_SHOT']) await ready.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
 };
 
 const playReadyPairs = (kept) => async (page, base) => {
@@ -781,6 +800,9 @@ const runs = [
         { name: `${readyPairsCase} (two)`, play: playReadyPairs(users) },
         { name: `${readyPairsCase} (one)`, play: playReadyPairs([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
+    : []),
+  ...(!values.case || values.case === invisibleSwitchCase
+    ? [{ name: invisibleSwitchCase, play: playInvisibleSwitch }]
     : []),
   ...(!values.case || values.case === mergeCase
     ? [
