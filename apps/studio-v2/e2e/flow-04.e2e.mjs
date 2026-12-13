@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mergedPartsOf } from '../server/merged-parts.mts';
@@ -62,6 +62,12 @@ const userColumn = (user) => new RegExp(`^${user} (unbekannt|\\d+ px)$`, 'u');
 const runNode = (script, args, cwd = project) =>
   execFileSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args], { cwd, encoding: 'utf8' });
 const agent = (...args) => runNode('../agent/sketch-agent.mjs', args);
+// Studio runs in this process: a synchronous ready blocks it, and ready refuses a sketch Studio cannot picture.
+const agentWithStudio = async (...args) => {
+  const script = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url));
+
+  return (await promisify(execFile)(process.execPath, [script, ...args], { cwd: project, encoding: 'utf8' })).stdout;
+};
 
 const seed = () => {
   if (source) cpSync(source, project, { recursive: true });
@@ -496,7 +502,7 @@ const readySizedB = async (page, base) => {
     '--cost',
     'klein',
   );
-  agent('ready', '--product', product, '--sketch', sketch);
+  await agentWithStudio('ready', '--product', product, '--sketch', sketch);
   await expect.poll(() => readJson(sketchFile).status).toBe('ready');
 };
 

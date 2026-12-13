@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { pageDrawingsOf } from '../server/page-drawings.mts';
@@ -126,6 +126,16 @@ const agent = (...args) => {
     { encoding: 'utf8', env: process.env },
   );
   assert.equal(run.status, 0, `agent ${args.join(' ')}\n${run.stdout}${run.stderr}`);
+
+  return run.stdout;
+};
+// Studio runs in this process: a synchronous ready blocks it, and ready refuses a sketch Studio cannot picture.
+const agentWithStudio = async (...args) => {
+  const run = await promisify(execFile)(
+    process.execPath,
+    [fileURLToPath(new URL('../agent/sketch-agent.mjs', import.meta.url)), ...args, '--project', project],
+    { encoding: 'utf8', env: process.env },
+  ).catch((error) => assert.fail(`agent ${args.join(' ')}\n${error.stdout}${error.stderr}`));
 
   return run.stdout;
 };
@@ -315,7 +325,7 @@ const playFan = async (url) => {
     await select.click();
     await tab.getByRole('option', { name: 'Breite' }).click();
     assert.equal((await back).postDataJSON().rows, '@width');
-    agent('ready', '--product', product, '--sketch', pageSketch);
+    await agentWithStudio('ready', '--product', product, '--sketch', pageSketch);
     await tab.reload();
     const readyFan = tab.locator('[data-change-ready] [data-ready-fan]');
     await readyFan.waitFor();
@@ -570,7 +580,7 @@ try {
       ...['--product', product, '--sketch', leafSketch, '--direction', 'a'],
       ...['--description', 'Die Filterleiste allein', '--cost', 'Gering'],
     );
-    agent('ready', '--product', product, '--sketch', leafSketch);
+    await agentWithStudio('ready', '--product', product, '--sketch', leafSketch);
     const leafMerged = await asTom('/api/merge', { sketch: leafSketch });
     assert.ok(leafMerged.ok, `${leaf} merges alone while the page change is open: ${JSON.stringify(leafMerged)}`);
     assert.ok(readJson(join(designRoot, product, 'merged.json'))[leaf], `${leaf} is in merged.json`);
