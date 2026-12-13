@@ -29,7 +29,14 @@ const fixtureBase = ({ sampleData }) => {
   roots.push(root);
   const base = join(root, 'base');
   write(base, '.gitignore', 'node_modules/\n.ethlete/logs/\n');
-  write(base, '.ethlete/design/config.json', JSON.stringify({ products: { shop: {} } }));
+  write(
+    base,
+    '.ethlete/design/config.json',
+    JSON.stringify({
+      port: 4413,
+      products: { shop: { tokens: ['foundations/colors', 'foundations/tokens'], themes: { color: ['accent'] } } },
+    }),
+  );
   write(base, '.mcp.json', '{}');
   write(base, '.agents/skills/ethlete-design-exploration/SKILL.md', 'old');
   write(base, 'AGENTS.md', 'rules');
@@ -86,7 +93,14 @@ test('a run from a base with untracked sample data holds the sample data, its hi
   );
   assert.ok(existsSync(join(fixture.run, '.ethlete/design/shop/sample-data/media/poster.webp')));
   assert.deepEqual(readdirSync(join(fixture.run, '.ethlete/design/shop')), ['sample-data']);
-  assert.ok(existsSync(join(fixture.run, '.ethlete/design/config.json')));
+  const runConfig = JSON.parse(readFileSync(join(fixture.run, '.ethlete/design/config.json'), 'utf8'));
+  assert.deepEqual(runConfig.products.shop.tokens, []);
+  assert.deepEqual(runConfig.products.shop.themes, { color: ['accent'] });
+  assert.equal(runConfig.port, 4413);
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(fixture.base, '.ethlete/design/config.json'), 'utf8')).products.shop.tokens,
+    ['foundations/colors', 'foundations/tokens'],
+  );
   assert.ok(existsSync(join(fixture.base, '.ethlete/design/shop/merged.json')));
   assert.ok(existsSync(join(fixture.run, '.git')));
   assert.ok(existsSync(join(fixture.run, 'node_modules/dep/index.js')));

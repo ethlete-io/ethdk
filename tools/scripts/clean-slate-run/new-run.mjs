@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,15 +56,35 @@ export const productOf = (base, requested) => {
 
 export const sampleDataDir = (root, product) => join(root, '.ethlete/design', product, 'sample-data');
 
-/** Empties every product of the run's design down to its sample data: no parts, sketches, flows or comments. */
+const partExists = (productDir, part) => existsSync(join(productDir, part));
+
+/** A product's config without the entries that name a part or file no longer in its folder: `tokens`, `seeded`, `generated`, `generatedFiles`. */
+const withoutDeadPartRefs = (entry, productDir) => {
+  const live = { ...entry };
+  if (live.tokens) live.tokens = live.tokens.filter((part) => partExists(productDir, part));
+  if (live.seeded)
+    live.seeded = Object.fromEntries(Object.entries(live.seeded).filter(([part]) => partExists(productDir, part)));
+  if (live.generated) live.generated = live.generated.filter(({ part }) => partExists(productDir, part));
+  if (live.generatedFiles)
+    live.generatedFiles = live.generatedFiles.filter((file) => existsSync(join(productDir, file)));
+  return live;
+};
+
+/**
+ * Empties every product of the run's design down to its sample data: no parts, sketches, flows or comments,
+ * and no config entry that names one of them.
+ */
 export const emptyDesign = (root) => {
-  const config = JSON.parse(readFileSync(join(root, '.ethlete/design/config.json'), 'utf8'));
-  for (const product of Object.keys(config.products ?? {})) {
+  const configPath = join(root, '.ethlete/design/config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  for (const [product, entry] of Object.entries(config.products ?? {})) {
     const dir = join(root, '.ethlete/design', product);
-    if (!existsSync(dir)) continue;
-    for (const entry of readdirSync(dir))
-      if (entry !== basename(sampleDataDir(root, product))) rmSync(join(dir, entry), { recursive: true, force: true });
+    if (existsSync(dir))
+      for (const name of readdirSync(dir))
+        if (name !== basename(sampleDataDir(root, product))) rmSync(join(dir, name), { recursive: true, force: true });
+    config.products[product] = withoutDeadPartRefs(entry, dir);
   }
+  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 };
 
 const hasSampleData = (root, product) => {
