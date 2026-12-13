@@ -35,8 +35,9 @@ const leaked = 'rgb(255, 0, 0)';
 const keep = process.env['STUDIO_V2_STYLE_LEAK_LOG'] ?? null;
 const logoCase = 'a merged logo never shows the colour of a page sketch';
 const utilityCase = "a drawing utility takes the product spacing, not Studio's";
+const forcedCase = 'a hover utility applies in a forced hover';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
-if (values.case && ![logoCase, utilityCase].includes(values.case))
+if (values.case && ![logoCase, utilityCase, forcedCase].includes(values.case))
   throw new Error(`Unknown style leak case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 const productSpacing = '0.7rem';
@@ -86,6 +87,18 @@ const utilityDirection = (key, padding = 'p-4') => `import { Component } from '@
 @Component({
   selector: 'et-variant-${product}-components-utility-card-${key}',
   template: '<article class="${padding} rounded-md" data-utility-card>Karte</article>',
+})
+export default class DirectionComponent {}
+`;
+
+const tint = 'rgb(1, 2, 3)';
+
+const forcedDirection = (key) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-hover-card-${key}',
+  template: '<article class="hover:bg-surface-tint" data-hover-card data-et-force="hover">Karte</article><article class="hover:bg-surface-tint" data-rest-card>Karte</article>',
+  styles: \`:host { --et-surface-tint: ${tint}; }\`,
 })
 export default class DirectionComponent {}
 `;
@@ -258,6 +271,37 @@ const playUtilityCase = async (page) => {
   expect(studioP4 !== expected, `p-4 outside a drawing keeps Studio's spacing (${studioP4})`);
 };
 
+const playForcedCase = async (page) => {
+  const created = agent('create', '--product', product, '--layer', 'components', '--name', 'hover-card');
+  expect(created.status === 0, `the agent creates components/hover-card ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'components-hover-card', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'components-hover-card', key, 'direction.component.ts'),
+        forcedDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openPart(page, 'components/hover-card');
+  const cell = page.locator('et-direction-cell[data-direction="a"] [data-direction-root]');
+  await waitFor(async () => (await cell.locator('[data-hover-card]').count()) > 0, 'components/hover-card a renders');
+  const backgroundOf = (selector) =>
+    cell
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
+      .catch(() => '');
+  let forced = '';
+  for (const started = Date.now(); forced !== tint && Date.now() - started < 10000;) {
+    forced = await backgroundOf('[data-hover-card]');
+    if (forced !== tint) await new Promise((done) => setTimeout(done, 100));
+  }
+  expect(forced === tint, `hover:bg-surface-tint fills a card forced to hover with ${tint} (${forced})`);
+  const rest = await backgroundOf('[data-rest-card]');
+  expect(rest !== tint, `a card at rest keeps its background (${rest})`);
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -301,6 +345,7 @@ try {
 
   if (runs(logoCase)) await playFlow(page);
   if (runs(utilityCase)) await playUtilityCase(page);
+  if (runs(forcedCase)) await playForcedCase(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

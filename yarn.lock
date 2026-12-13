@@ -4521,6 +4521,8 @@ __metadata:
     "@swc-node/register": "npm:1.12.1"
     "@swc/core": "npm:1.16.20"
     "@swc/helpers": "npm:0.5.23"
+    "@tailwindcss/node": "npm:4.3.3"
+    "@tailwindcss/oxide": "npm:4.3.3"
     "@tailwindcss/postcss": "npm:4.3.3"
     "@tauri-apps/api": "npm:2.12.4"
     "@tauri-apps/cli": "npm:2.12.4"

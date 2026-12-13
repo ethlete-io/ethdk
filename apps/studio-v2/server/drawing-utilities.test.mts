@@ -94,3 +94,32 @@ test('a class added to a drawing later is in the next stylesheet', async () => {
     rmSync(design, { recursive: true, force: true });
   }
 });
+
+test('an interaction utility applies under data-et-force, also where the device cannot hover', async () => {
+  const design = designWith({
+    'tomflix/components/card/direction.component.ts': direction(
+      'hover:bg-surface-tint focus-visible:p-2 active:p-3 group group-hover:p-1',
+    ),
+  });
+
+  try {
+    const css = await drawingUtilities(design).css();
+    const rules = rulesOf(css);
+
+    assert.deepEqual(
+      rules.get('.hover\\:bg-surface-tint:is(:hover, [data-et-force~="hover"], [data-et-force~="active"])'),
+      { scoped: true, decls: { 'background-color': 'var(--et-surface-tint)' } },
+    );
+    assert.ok(rules.has('.focus-visible\\:p-2:is(:focus-visible, [data-et-force~="focus-visible"])'), css);
+    assert.ok(rules.has('.active\\:p-3:is(:active, [data-et-force~="active"])'), css);
+    assert.ok(
+      rules.has(
+        '.group-hover\\:p-1:is(:where(.group):is(:hover, [data-et-force~="hover"], [data-et-force~="active"]) *)',
+      ),
+      css,
+    );
+    postcss.parse(css).walkAtRules('media', (media) => assert.notEqual(media.params, '(hover: hover)', css));
+  } finally {
+    rmSync(design, { recursive: true, force: true });
+  }
+});

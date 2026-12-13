@@ -1,12 +1,19 @@
 import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
+import { createJiti } from 'jiti';
 import { existsSync } from 'node:fs';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postcss, { type AtRule, type ChildNode } from 'postcss';
 import type { Plugin } from 'vite';
+import type * as Force from '../../../libs/studio/src/lib/design/force-interactions.ts';
 import { accentTokens, SDK_SCALE_VARS, surfaceTokensByRole } from './product-theme.mts';
 import { designRootOf } from './sketch-actions.mts';
+
+// Workaround: libs/studio is "type": "commonjs", so Node cannot load its ESM-syntax .ts files directly.
+const { forceInteractions } = createJiti(import.meta.url)(
+  '../../../libs/studio/src/lib/design/force-interactions.ts',
+) as typeof Force;
 
 export const DRAWING_UTILITIES_PATH = '/@studio/drawing-utilities.css';
 export const DRAWING_UTILITIES_EVENT = 'studio:drawing-utilities';
@@ -23,6 +30,7 @@ const themeCss = () => {
   return [
     `@import 'tailwindcss/theme' layer(theme) theme(inline);`,
     `@import 'tailwindcss/utilities' layer(utilities);`,
+    '@custom-variant hover (&:hover);',
     '@theme inline {',
     '  --color-*: initial;',
     ...colors.map((token) => `  --color-${colorNameOf(token)}: var(${token});`),
@@ -67,8 +75,9 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.mts', '.html']);
 
 /**
  * The Tailwind utilities the drawings under `designRoot` use, compiled against a theme whose every value is a
- * foundation var (`--et-spacing`, `--et-radius-*`, `--et-font-family*`, the role colours). Each `css()` rescans the
- * changed files; `changed()` resolves true when the stylesheet differs from the one `css()` last returned.
+ * foundation var (`--et-spacing`, `--et-radius-*`, `--et-font-family*`, the role colours). An interaction variant
+ * (`hover:`, `focus-visible:`, `active:`) also applies under `data-et-force`. Each `css()` rescans the changed files;
+ * `changed()` resolves true when the stylesheet differs from the one `css()` last returned.
  */
 export const drawingUtilities = (designRoot: string) => {
   const base = fileURLToPath(new URL('.', import.meta.url));
@@ -82,7 +91,7 @@ export const drawingUtilities = (designRoot: string) => {
 
     if (built !== raw) {
       raw = built;
-      scoped = scopedToDrawings(built);
+      scoped = forceInteractions(scopedToDrawings(built));
     }
 
     return scoped;

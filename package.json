@@ -131,6 +131,8 @@
     "@swc-node/register": "1.12.1",
     "@swc/core": "1.16.20",
     "@swc/helpers": "0.5.23",
+    "@tailwindcss/node": "4.3.3",
+    "@tailwindcss/oxide": "4.3.3",
     "@tailwindcss/postcss": "4.3.3",
     "@tauri-apps/cli": "2.12.4",
     "@types/mdx": "2.0.14",
