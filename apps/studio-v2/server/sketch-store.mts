@@ -14,6 +14,7 @@ import {
   awaitedBlocksText,
   isChildOfOpenSketch,
   isLayoutV2Sketch,
+  isMidWriteError,
   lastCombinedDirectionOf,
   lastNoteOf,
   mergeSketch,
@@ -215,11 +216,24 @@ const cellLookOf = (designRoot: string, product: string, changed?: ChangedParts)
   iconOverrides: iconOverridesOf(designRoot, product),
 });
 
+// A file another process removes or rewrites mid-read drops its sketch or product until the next change event.
+const skippingMidWrite = <T,>(read: () => T, skipped: T): T => {
+  try {
+    return read();
+  } catch (error) {
+    if (isMidWriteError(error)) return skipped;
+    throw error;
+  }
+};
+
 const sketchIdsOf = (designRoot: string, product: string) => {
   const sketchesRoot = join(designRoot, product, 'sketches');
 
-  return subdirectories(sketchesRoot).filter(
-    (id) => existsSync(join(sketchesRoot, id, 'sketch.json')) && isLayoutV2Sketch(join(sketchesRoot, id)),
+  return subdirectories(sketchesRoot).filter((id) =>
+    skippingMidWrite(
+      () => existsSync(join(sketchesRoot, id, 'sketch.json')) && isLayoutV2Sketch(join(sketchesRoot, id)),
+      false,
+    ),
   );
 };
 
@@ -463,7 +477,7 @@ const sketchesOf = (
       : themeUseOf(placedOf(json.change?.part ?? json.target ?? undefined), source);
   };
 
-  return sketchIdsOf(designRoot, product).map((id): SketchSummary => {
+  const summaryOf = (id: string): SketchSummary => {
     const sketchRoot = sketchDirOf(designRoot, product, id);
     const json = readJson<SketchJson>(join(sketchRoot, 'sketch.json'));
     const state = progress?.stateOf(product, id);
@@ -568,7 +582,9 @@ const sketchesOf = (
             ? [...(state?.steps ?? []), DONE_STEP]
             : (state?.steps ?? []),
     };
-  });
+  };
+
+  return sketchIdsOf(designRoot, product).flatMap((id) => skippingMidWrite(() => [summaryOf(id)], []));
 };
 
 /** With `sdkRoot`, product `sdk` is the v2 sketches of that checkout; its v1 parts and `merged.json` stay unread. */
@@ -581,45 +597,63 @@ export const readDesign = (
   const designRoot = designRootOf(projectRoot);
   const products = subdirectories(designRoot).filter((product) => !sdkRoot || product !== SDK_PRODUCT);
   const sdkSketches = sdkRoot
-    ? sketchesOf(
-        designRootOf(sdkRoot),
-        SDK_PRODUCT,
-        (json) => {
-          if (json.sdkFor) return cellLookOf(designRoot, json.sdkFor.product);
-          const consumer = json.scope?.consumer;
+    ? skippingMidWrite(
+        () =>
+          sketchesOf(
+            designRootOf(sdkRoot),
+            SDK_PRODUCT,
+            (json) => {
+              if (json.sdkFor) return cellLookOf(designRoot, json.sdkFor.product);
+              const consumer = json.scope?.consumer;
 
-          return consumer
-            ? cellLookOf(designRootOf(consumer.project), consumer.product)
-            : { themes: [], scale: {}, iconOverrides: [] };
-        },
-        sdkProgress,
+              return consumer
+                ? cellLookOf(designRootOf(consumer.project), consumer.product)
+                : { themes: [], scale: {}, iconOverrides: [] };
+            },
+            sdkProgress,
+          ),
+        [],
       )
     : [];
 
   const configFile = join(designRoot, 'config.json');
-  const configured = existsSync(configFile)
-    ? Object.keys(readJson<{ products?: Record<string, unknown> }>(configFile).products ?? {})
-    : [];
+  const configured = skippingMidWrite(
+    () =>
+      existsSync(configFile)
+        ? Object.keys(readJson<{ products?: Record<string, unknown> }>(configFile).products ?? {})
+        : [],
+    [],
+  );
 
   return {
     products: [...new Set([...products, ...configured])].filter((product) => !sdkRoot || product !== SDK_PRODUCT),
     sketches: [
       ...products.flatMap((product) =>
-        sketchesOf(
-          designRoot,
-          product,
-          (json, sketchRoot) =>
-            cellLookOf(designRoot, product, json.change?.parts ? { sketchRoot, parts: json.change.parts } : undefined),
-          progress,
+        skippingMidWrite(
+          () =>
+            sketchesOf(
+              designRoot,
+              product,
+              (json, sketchRoot) =>
+                cellLookOf(
+                  designRoot,
+                  product,
+                  json.change?.parts ? { sketchRoot, parts: json.change.parts } : undefined,
+                ),
+              progress,
+            ),
+          [],
         ),
       ),
       ...sdkSketches,
     ],
-    parts: products.flatMap((product) => {
-      const options = { designRoot, product, look: cellLookOf(designRoot, product) };
+    parts: products.flatMap((product) =>
+      skippingMidWrite(() => {
+        const options = { designRoot, product, look: cellLookOf(designRoot, product) };
 
-      return withSdkComponents(withIconFoundation(partsOf(designRoot, product), options), options);
-    }),
+        return withSdkComponents(withIconFoundation(partsOf(designRoot, product), options), options);
+      }, []),
+    ),
   };
 };
 

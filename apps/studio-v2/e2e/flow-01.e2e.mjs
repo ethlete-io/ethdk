@@ -1,21 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
+import { writeFileMaking } from '../server/sketch-actions.mts';
 
 const PRODUCT_COPY = /saite|werkstatt|gitarre|konzert/i;
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
@@ -132,7 +123,7 @@ const expectOtherEditsKeepCells = async (page, view) => {
   const created = agent('create', '--product', 'tomflix', '--layer', 'components', '--name', 'unrelated');
   expect(created.status === 0, `${view}: the agent creates an unrelated sketch ${created.stderr}`);
   const direction = join(sketchDir({ product: 'tomflix', sketch }), 'a', 'direction.component.ts');
-  writeFileSync(direction, readFileSync(direction, 'utf8').replace('</', ' unrelated</'));
+  writeFileMaking(direction, readFileSync(direction, 'utf8').replace('</', ' unrelated</'));
   await page.waitForTimeout(2500);
   const fresh = await cells.evaluateAll((nodes) =>
     nodes.filter((node) => !node.__kept).map((node) => `${node.tagName.toLowerCase()}.${node.className}`),
@@ -314,7 +305,7 @@ const playCase = async (page, testCase, index) => {
   );
 
   const entry = join(dir, 'd', 'direction.component.ts');
-  writeFileSync(entry, brokenDirection);
+  writeFileMaking(entry, brokenDirection);
   await page.locator('[data-progress] [aria-current="step"]', { hasText: 'fixt Fehler in d' }).waitFor();
   const redLine = await page.locator('[data-progress]').innerText();
   expect(
@@ -377,7 +368,7 @@ const playCase = async (page, testCase, index) => {
   await round2.getByRole('button', { name: 'Notiz speichern' }).first().click();
   await page.locator('[data-note]', { hasText: handNote }).waitFor();
   for (const { file, note } of notesOf(product).filter(({ note }) => !note.addressed && !note.resolved)) {
-    writeFileSync(
+    writeFileMaking(
       file,
       `${JSON.stringify({ ...note, resolved: { by: 'user', resolvedAt: new Date().toISOString() } })}\n`,
     );
@@ -391,13 +382,13 @@ const playCase = async (page, testCase, index) => {
   if (shots && index === 0)
     await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-progress-hand.png` });
 
-  writeFileSync(entry, drawnDirection(product));
+  writeFileMaking(entry, drawnDirection(product));
   const cellD = cellOf('d');
   await cellD.getByText(`Runde 2 ${product} d`).waitFor();
   await appKept(page, `${product}: the round edit of d`);
 
   await markDrawings(page);
-  writeFileSync(
+  writeFileMaking(
     entry,
     drawnDirection(product)
       .replace(`${product} d</p>`, `${product} d {{ drawn }}</p>`)
@@ -411,7 +402,7 @@ const playCase = async (page, testCase, index) => {
     kept['d'] === false && untouched.length > 0 && untouched.every(([, drawingKept]) => drawingKept),
     `${product}: a class-body edit re-creates only the drawing of d ${JSON.stringify(kept)}`,
   );
-  writeFileSync(entry, drawnDirection(product));
+  writeFileMaking(entry, drawnDirection(product));
   await cellD.getByText(`Runde 2 ${product} d`, { exact: true }).waitFor();
   await waitFor(
     async () =>
@@ -421,7 +412,7 @@ const playCase = async (page, testCase, index) => {
   );
   expect(true, `${product}: progress steps ${EXPECTED_STEPS.join(' | ')}`);
   if (index === 0) {
-    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
+    writeFileMaking(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
     const cellE = cellOf('e');
     await cellE.getByText(`Runde 2 ${product} e`).waitFor();
     const indentOf = (cell) => cell.locator('.round-two').evaluate((p) => getComputedStyle(p).paddingLeft);
@@ -485,7 +476,7 @@ const playCase = async (page, testCase, index) => {
     const cellE = cellOf('e');
     const file = join(dir, 'e', 'direction.component.ts');
     const drawing = readFileSync(file, 'utf8');
-    writeFileSync(
+    writeFileMaking(
       file,
       `import { Component } from '@angular/core';
 
@@ -509,13 +500,13 @@ export default class BlankComponent {}
       (await cellD.locator('[data-direction-blank]').count()) === 0,
       `${product}: a cell whose direction renders nothing says so instead of a blank frame`,
     );
-    writeFileSync(file, drawing);
+    writeFileMaking(file, drawing);
     await cellE.locator('[data-direction-blank]').waitFor({ state: 'detached' });
   }
   if (index === 0) {
     const cellE = cellOf('e');
     const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
@@ -535,7 +526,7 @@ export default class BlankComponent {}
       (await cellE.locator('[data-direction-blank]').count()) === 0,
       `${product}: a colours cell that draws its example card says no direction is empty (${JSON.stringify(drawn)})`,
     );
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 import { AccordionComponent } from '@ethlete/components';
@@ -614,7 +605,7 @@ export default class ClippedComponent {}
         clippedReady.stderr.includes('Richtung e: im Studio abgeschnitten: div.card > p.late "Unten"'),
       `${product}: ready refuses a direction the cell shows clipped ${clippedReady.stderr}`,
     );
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'forced.tmp'),
       `import { Component } from '@angular/core';
 
@@ -646,7 +637,7 @@ export default class ForcedComponent {}
         ),
       `${product}: a cell names the element whose own content forces the width, not text only stretched by its container ${await clippedNotice(cellE).innerText()}`,
     );
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
@@ -706,7 +697,7 @@ export default class ContainedComponent {}
         !containedReady.stderr.includes('im Studio abgeschnitten'),
       `${product}: ready runs its layout checks on a container host and does not call it clipped ${containedReady.stderr}`,
     );
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
@@ -726,7 +717,7 @@ export default class ShortenedComponent {}
       `${product}: a cell with text shortened by an ellipsis shows a hint, not the clipped notice`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-layout-hint.png` });
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
@@ -769,7 +760,7 @@ export default class FaintComponent {}
         contrastReady.stderr.includes('Richtung e: Text per opacity gedämpft: p "Blass" (opacity 0.3), p "Leise"'),
       `${product}: ready refuses a direction with text under WCAG AA, with place and value ${contrastReady.stderr}`,
     );
-    writeFileSync(
+    writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
 
@@ -793,7 +784,7 @@ export default class UnloadableComponent {}
         unloadableReady.stderr.includes('Richtung e: zeigt statt des Teils einen Fehler: Error: Richtung e lädt nicht'),
       `${product}: ready refuses a direction whose cell shows an error instead of the part ${unloadableReady.stderr}`,
     );
-    writeFileSync(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
+    writeFileMaking(join(dir, 'e', 'direction.component.ts'), drawnDirection(product, 'e', 40));
     await cellE.getByText(`Runde 2 ${product} e`).waitFor();
     await clippedNotice(cellE).waitFor({ state: 'detached' });
   }
@@ -855,7 +846,7 @@ export default class UnloadableComponent {}
     );
     for (const key of testCase.added.filter((added) => added !== 'd')) {
       const file = join(dir, key, 'direction.component.ts');
-      writeFileSync(file, readFileSync(file, 'utf8').replace(/#[0-9a-f]{6}\b/gu, 'var(--et-surface-background)'));
+      writeFileMaking(file, readFileSync(file, 'utf8').replace(/#[0-9a-f]{6}\b/gu, 'var(--et-surface-background)'));
     }
     const rereadied = agent('ready', '--product', product, '--sketch', testCase.sketch);
     expect(
@@ -1166,7 +1157,7 @@ export default class LogoComponent {}
 
 const checkLogoColours = async () => {
   const configFile = join(design, 'config.json');
-  writeFileSync(configFile, JSON.stringify({ products: { farn: { base: '@ethlete/components' } } }));
+  writeFileMaking(configFile, JSON.stringify({ products: { farn: { base: '@ethlete/components' } } }));
   const logoSketch = { product: 'farn', sketch: 'foundations-logo' };
   const created = agent(
     'create',
@@ -1186,7 +1177,8 @@ const checkLogoColours = async () => {
     `a logo direction of a product without colours proposes its own colours, no placeholders ${created.stderr}${created.stdout.slice(-600)}`,
   );
   const dir = sketchDir(logoSketch);
-  const write = (key, colours) => writeFileSync(join(dir, key, 'direction.component.ts'), logoDirection(key, colours));
+  const write = (key, colours) =>
+    writeFileMaking(join(dir, key, 'direction.component.ts'), logoDirection(key, colours));
   write('a', 'color: var(--studio-placeholder-text, var(--et-surface-text));');
   write('b', '--logo-background: #10241a; --logo-text: #f2f5ee; --logo-accent: #6fbf4a;');
   for (const key of ['a', 'b'])
@@ -1205,15 +1197,16 @@ const checkLogoColours = async () => {
     );
   const refused = agent('ready', '--product', 'farn', '--sketch', logoSketch.sketch);
   expect(
-    refused.status !== 0 && /Richtung a: --studio-placeholder-text ist ein Farbplatzhalter/u.test(refused.stderr),
-    `ready refuses a logo direction drawn on placeholders while the product has no colours ${refused.stderr}`,
+    refused.status === 0 &&
+      /Hinweis: Richtung a: --studio-placeholder-text ist ein Farbplatzhalter/u.test(refused.stdout),
+    `ready hints a logo direction drawn on placeholders while the product has no colours ${refused.stdout}`,
   );
   write('a', '--logo-background: #fbf8ef; --logo-text: #1d2b20; --logo-accent: #c2552d;');
   const readied = agent('ready', '--product', 'farn', '--sketch', logoSketch.sketch);
   expect(readied.status === 0, `ready passes logo directions drawn with their own colours ${readied.stderr}`);
 
   const sketchFile = join(dir, 'sketch.json');
-  writeFileSync(
+  writeFileMaking(
     sketchFile,
     JSON.stringify({ ...readJson(sketchFile), direction: { variant: 'b', decidedAt: new Date().toISOString() } }),
   );
@@ -1244,16 +1237,16 @@ const checkLogoColours = async () => {
 const checkFirstPartFoundations = async (page) => {
   const product = 'kino';
   const configFile = join(design, 'config.json');
-  writeFileSync(configFile, JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }));
+  writeFileMaking(configFile, JSON.stringify({ products: { [product]: { base: '@ethlete/components' } } }));
   const fixtures = new URL('../agent/fixtures/', import.meta.url);
   const merge = async (name, source, direction) => {
     const created = agent('create', '--product', product, '--layer', 'foundations', '--name', name);
     expect(created.status === 0, `${product}: create foundations/${name} ${created.stderr}`);
     const dir = sketchDir({ product, sketch: `foundations-${name}` });
     for (const key of ['a', 'b', 'c'])
-      if (existsSync(join(dir, key))) writeFileSync(join(dir, key, 'direction.component.ts'), source);
+      if (existsSync(join(dir, key))) writeFileMaking(join(dir, key, 'direction.component.ts'), source);
     const file = join(dir, 'sketch.json');
-    writeFileSync(file, JSON.stringify({ ...readJson(file), status: 'ready' }));
+    writeFileMaking(file, JSON.stringify({ ...readJson(file), status: 'ready' }));
     const sketch = `foundations-${name}`;
     const picked = await page.request.post(`${base}/api/pick`, { data: { product, sketch, direction } });
     const merged = await page.request.post(`${base}/api/merge`, { data: { product, sketch } });
@@ -1277,7 +1270,7 @@ const checkFirstPartFoundations = async (page) => {
   expect(card.status === 0, `${product}: create components/film-card without a typography ${card.stderr}`);
   const cardDir = sketchDir({ product, sketch: 'components-film-card' });
   const entry = join(cardDir, 'b', 'direction.component.ts');
-  writeFileSync(
+  writeFileMaking(
     entry,
     readFileSync(entry, 'utf8').replace(
       ':host { display: block;',
@@ -1285,7 +1278,7 @@ const checkFirstPartFoundations = async (page) => {
     ),
   );
   const cardFile = join(cardDir, 'sketch.json');
-  writeFileSync(cardFile, JSON.stringify({ ...readJson(cardFile), status: 'ready' }));
+  writeFileMaking(cardFile, JSON.stringify({ ...readJson(cardFile), status: 'ready' }));
   await page.request.post(`${base}/api/pick`, { data: { product, sketch: 'components-film-card', direction: 'b' } });
 
   const afterPick = agent('wait', '--product', product, '--once').stdout;
@@ -1330,7 +1323,7 @@ const checkReadyHintsAtDirection = async (page) => {
   expect(created.status === 0, `create starts a tomflix ready-hint sketch ${created.stderr}`);
   const dir = sketchDir({ product: 'tomflix', sketch: 'elements-ready-hint' });
   const draw = (key, template) =>
-    writeFileSync(
+    writeFileMaking(
       join(dir, key, 'direction.component.ts'),
       "import { Component } from '@angular/core';\n\n" +
         `@Component({ selector: 'et-ready-hint', template: \`${template}\`, styles: \`:host { display: block; }\` })\n` +
@@ -1469,7 +1462,7 @@ const checkLogoCellWhileDrawing = async (page) => {
     { encoding: 'utf8' },
   );
   expect(session.status === 0, `a short agent session runs open and ends ${session.stderr}`);
-  writeFileSync(
+  writeFileMaking(
     join(dir, 'a', 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-logo-mark', template: '<b>T</b>' })\nexport class LogoMark {}\n\n" +
@@ -1502,7 +1495,7 @@ const checkRadiusCellBoard = async (page) => {
   );
   expect(created.status === 0, `create starts a tomflix radius sketch ${created.stderr}`);
   const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-radius' });
-  writeFileSync(
+  writeFileMaking(
     join(dir, 'a', 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-radius-cell', template: '<div class=\"tile\">Ecken</div>', " +
@@ -1550,7 +1543,7 @@ const checkSpacingCellBoard = async (page) => {
   const created = agent('edit', '--product', 'tomflix', '--part', 'foundations/spacing');
   expect(created.status === 0, `edit starts a tomflix spacing sketch ${created.stderr}`);
   const dir = sketchDir({ product: 'tomflix', sketch: 'foundations-spacing' });
-  writeFileSync(
+  writeFileMaking(
     join(dir, 'a', 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-spacing-cell', template: '<div class=\"tile\">Abstand</div>', " +
@@ -1696,7 +1689,7 @@ const checkThemeColour = async (page) => {
   await page.locator('h2', { hasText: 'foundations/colors' }).waitFor();
   await waitFor(async () => (await drawingsOf(page).count()) === 3, 'the three colour directions render');
   await markDrawings(page);
-  writeFileSync(
+  writeFileMaking(
     entry,
     readFileSync(entry, 'utf8').replace(
       '<h4>Blaue Nacht</h4>',
@@ -1734,7 +1727,7 @@ const checkThemeColour = async (page) => {
   cpSync(entry, join(themePart, 'direction.component.ts'));
   const spacingPart = join(design, 'tomflix', 'foundations', 'spacing');
   mkdirSync(spacingPart, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(spacingPart, 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-spacing-scale', template: '', styles: `:host { --et-spacing: 0.6rem; --et-radius-md: 1rem; " +
@@ -1742,7 +1735,7 @@ const checkThemeColour = async (page) => {
       ' }` })\n' +
       'export default class SpacingScaleComponent {}\n',
   );
-  writeFileSync(
+  writeFileMaking(
     join(design, 'tomflix', 'merged.json'),
     JSON.stringify({
       'foundations/typography': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:00:00.000Z' },
@@ -1884,13 +1877,13 @@ const checkThemeColour = async (page) => {
   const radiusPart = join(design, 'tomflix', 'foundations', 'radius');
   const mergedBeforeRadius = readFileSync(join(design, 'tomflix', 'merged.json'), 'utf8');
   mkdirSync(radiusPart, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(radiusPart, 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-radius-scale', template: '', styles: `:host { --et-radius-md: 1rem; --et-radius-full: 999px; }` })\n" +
       'export default class RadiusScaleComponent {}\n',
   );
-  writeFileSync(
+  writeFileMaking(
     join(design, 'tomflix', 'merged.json'),
     JSON.stringify({
       ...JSON.parse(mergedBeforeRadius),
@@ -1930,12 +1923,12 @@ const checkThemeColour = async (page) => {
     (await board.locator('[data-board-radius]').count()) === 0,
     'a spacing part shows no radius scale when the product has foundations/radius',
   );
-  writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
+  writeFileMaking(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
   rmSync(radiusPart, { recursive: true, force: true });
 
   const logoPart = join(design, 'tomflix', 'foundations', 'logo');
   mkdirSync(logoPart, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(logoPart, 'direction.component.ts'),
     "import { Component } from '@angular/core';\n\n" +
       "@Component({ selector: 'et-logo-dot', template: '', styles: `:host { display: block; inline-size: 1em; block-size: 1em; border-radius: 50%; background: currentColor; }` })\n" +
@@ -1943,7 +1936,7 @@ const checkThemeColour = async (page) => {
       "@Component({ selector: 'et-logo-board', imports: [LogoDot], template: '<et-logo-dot />' })\n" +
       'export default class LogoBoardComponent {}\n',
   );
-  writeFileSync(
+  writeFileMaking(
     join(design, 'tomflix', 'merged.json'),
     JSON.stringify({
       ...JSON.parse(mergedBeforeRadius),
@@ -1979,7 +1972,7 @@ const checkThemeColour = async (page) => {
     logoFrames.length === 1 && logoFrames[0] === 1440,
     `a merged foundation cell takes the widest product width (1440) when no merged part names widths: ${JSON.stringify(logoFrames)}`,
   );
-  writeFileSync(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
+  writeFileMaking(join(design, 'tomflix', 'merged.json'), mergedBeforeRadius);
   rmSync(logoPart, { recursive: true, force: true });
   await page.locator('nav button[aria-label="elements/header"]').click();
   await header.waitFor();
@@ -2024,22 +2017,22 @@ const checkSurfaceLevels = async (page) => {
       ...['describe', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit', '--direction', key],
       ...['--description', 'Farben', '--cost', 'klein'],
     );
-  writeFileSync(config, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
+  writeFileMaking(config, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
   try {
     await page.locator('nav button[aria-label="foundations-farben-zweit · foundations/colors"]').click();
-    writeFileSync(file, farLevels);
+    writeFileMaking(file, farLevels);
     const far = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
     expect(
       !levelLines(far.stderr).length,
       `ready on a colours direction whose surface levels are far enough apart names no level pair ${far.stderr}`,
     );
-    writeFileSync(file, `${farLevels}\nexport default ColorsBoard;\n`);
+    writeFileMaking(file, `${farLevels}\nexport default ColorsBoard;\n`);
     const farDeltas = await cellDeltas();
     expect(
       /ΔE/u.test(farDeltas) && !farDeltas.includes('zu ähnlich'),
       `a colours direction cell whose surface levels are far enough apart shows their ΔE and no "zu ähnlich": ${farDeltas}`,
     );
-    writeFileSync(file, closeLevels);
+    writeFileMaking(file, closeLevels);
     const close = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
     const lines = levelLines(close.stderr);
     expect(
@@ -2049,13 +2042,13 @@ const checkSurfaceLevels = async (page) => {
         readJson(join(sketch, 'sketch.json')).status === 'in progress',
       `ready on a colours direction with surface levels under ΔE 5 refuses and names each pair ${close.stderr}`,
     );
-    writeFileSync(file, `${closeLevels}\nexport default ColorsBoard;\n`);
+    writeFileMaking(file, `${closeLevels}\nexport default ColorsBoard;\n`);
     await waitFor(
       async () => (await cellDeltas()).includes('zu ähnlich'),
       'a cell with close surface levels says "zu ähnlich"',
     );
   } finally {
-    writeFileSync(file, original);
+    writeFileMaking(file, original);
     rmSync(config, { force: true });
   }
 };
@@ -2103,7 +2096,7 @@ export default class BadgeComponent {
   };
   const badgeRows = ['neu', 'live', 'bald', 'aus', 'top', 'gratis', 'demo', 'beta'];
   mkdirSync(join(design, 'tomflix', 'components/badge'), { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(design, 'tomflix', 'components/badge', 'cases.json'),
     JSON.stringify(
       badgeRows.flatMap((row) =>
@@ -2120,11 +2113,11 @@ export default class BadgeComponent {
   );
   for (const [part, source] of Object.entries(sources)) {
     mkdirSync(join(design, 'tomflix', part), { recursive: true });
-    writeFileSync(join(design, 'tomflix', part, 'direction.component.ts'), source);
+    writeFileMaking(join(design, 'tomflix', part, 'direction.component.ts'), source);
   }
   const mergedFile = join(design, 'tomflix', 'merged.json');
   const at = new Date().toISOString();
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2332,9 +2325,9 @@ const checkPageGetsFilmList = async (page) => {
   const films = ['1917', 'Dune', 'Heat'];
   const assets = join(design, 'tomflix', 'assets');
   mkdirSync(assets, { recursive: true });
-  writeFileSync(join(scratch, 'films.json'), JSON.stringify(films.map((title) => ({ title }))));
+  writeFileMaking(join(scratch, 'films.json'), JSON.stringify(films.map((title) => ({ title }))));
   for (const [index, film] of films.entries()) {
-    writeFileSync(
+    writeFileMaking(
       join(assets, `film-${index}.svg`),
       `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="#${index}a${index}a${index}a"/></svg>`,
     );
@@ -2347,7 +2340,7 @@ const checkPageGetsFilmList = async (page) => {
   }
   const partDir = join(design, 'tomflix', 'pages/films');
   mkdirSync(partDir, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(partDir, 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 import type { Film } from '@samples';
@@ -2362,7 +2355,7 @@ export default class FilmsComponent {
 `,
   );
   const mergedFile = join(design, 'tomflix', 'merged.json');
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2392,7 +2385,7 @@ export default class FilmsComponent {
   if (wired.status !== 0) throw new Error(wired.stderr);
   const cardDir = join(design, 'tomflix', 'components/film-poster');
   mkdirSync(cardDir, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(cardDir, 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 import type { Film } from '@samples';
@@ -2406,7 +2399,7 @@ export default class FilmPosterComponent {
 }
 `,
   );
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2435,9 +2428,9 @@ const angularConsole = (lines) =>
 const mergePart = (part, source) => {
   const dir = join(design, 'tomflix', part);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'direction.component.ts'), source);
+  writeFileMaking(join(dir, 'direction.component.ts'), source);
   const mergedFile = join(design, 'tomflix', 'merged.json');
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2477,7 +2470,7 @@ export default class OrphanInputComponent {}
   );
   const created = agent('create', '--product', 'tomflix', '--layer', 'pages', '--name', 'needs-films');
   if (created.status !== 0) throw new Error(created.stderr);
-  writeFileSync(
+  writeFileMaking(
     join(sketchDir({ product: 'tomflix', sketch: 'pages-needs-films' }), 'a', 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 
@@ -2539,7 +2532,7 @@ const checkSampleImportCell = async (page) => {
       ),
     `create names the sample records with images and how to wire them: ${created.stdout}`,
   );
-  writeFileSync(
+  writeFileMaking(
     join(sketchDir({ product: 'tomflix', sketch: 'pages-startseite' }), 'a', 'direction.component.ts'),
     `import { Component } from '@angular/core';
 import * as films from '../../../sample-data/films';
@@ -2581,7 +2574,7 @@ const checkIconBoard = async (page) => {
     'a product whose parts use no icon has no foundations/icons in the tree',
   );
   mkdirSync(join(design, 'tomflix', 'components/icon-badge'), { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(design, 'tomflix', 'components/icon-badge', 'direction.component.ts'),
     `import { Component } from '@angular/core';
 
@@ -2590,7 +2583,7 @@ export default class IconBadgeComponent {}
 `,
   );
   const mergedFile = join(design, 'tomflix', 'merged.json');
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2598,7 +2591,7 @@ export default class IconBadgeComponent {}
     }),
   );
   const configFile = join(design, 'config.json');
-  writeFileSync(configFile, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
+  writeFileMaking(configFile, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
   await page.locator('nav button[data-product="tomflix"][aria-label="foundations/icons · geerbt"]').click();
   const lookup = page.locator('[data-icon-board] [data-icon-lookup-name]');
   await page.locator('[data-icon-board] [data-icon-lookup]').waitFor();
@@ -2637,7 +2630,7 @@ const checkAssetBoard = async (page) => {
   ];
   const before = (await counter.textContent())?.trim();
   mkdirSync(join(design, 'tomflix', 'sample-data', 'media'), { recursive: true });
-  for (const file of outside) writeFileSync(file, svg);
+  for (const file of outside) writeFileMaking(file, svg);
   await waitFor(
     async () => (await counter.textContent())?.trim() !== before,
     `files written into assets/ and sample-data/ from outside change the counter without a reload (still ${before})`,
@@ -2655,7 +2648,7 @@ const checkCaseCellsShareWidth = async (page) => {
     `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='80'%3E%3C/svg%3E`;
   const part = join(design, 'tomflix', 'components/poster-karte');
   mkdirSync(part, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(part, 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 
@@ -2665,7 +2658,7 @@ export default class PosterKarteComponent {
 }
 `,
   );
-  writeFileSync(
+  writeFileMaking(
     join(part, 'cases.json'),
     JSON.stringify(
       [
@@ -2684,7 +2677,7 @@ export default class PosterKarteComponent {
     ),
   );
   const mergedFile = join(design, 'tomflix', 'merged.json');
-  writeFileSync(
+  writeFileMaking(
     mergedFile,
     JSON.stringify({
       ...readJson(mergedFile),
@@ -2715,7 +2708,7 @@ export default class PosterKarteComponent {
 
   const axisPart = join(design, 'farn', 'components/poster-achsen');
   mkdirSync(axisPart, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(axisPart, 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 
@@ -2729,7 +2722,7 @@ export const switches = { src: ${JSON.stringify([svg(57), svg(134)])}, dicht: [f
 `,
   );
   const farnMerged = join(design, 'farn', 'merged.json');
-  writeFileSync(
+  writeFileMaking(
     farnMerged,
     JSON.stringify({
       ...readJson(farnMerged),
@@ -2784,7 +2777,7 @@ export const switches = { src: ${JSON.stringify([svg(57), svg(134)])}, dicht: [f
 
   const singlePart = join(design, 'farn', 'components/poster-eins');
   mkdirSync(singlePart, { recursive: true });
-  writeFileSync(
+  writeFileMaking(
     join(singlePart, 'direction.component.ts'),
     `import { Component, input } from '@angular/core';
 
@@ -2796,7 +2789,7 @@ export default class PosterEinsComponent {
 export const switches = { dicht: [false, true] } as const;
 `,
   );
-  writeFileSync(
+  writeFileMaking(
     farnMerged,
     JSON.stringify({
       ...readJson(farnMerged),
@@ -2827,16 +2820,16 @@ const openFixtureChange = async (page, { part, source, update }) => {
   const partDir = join(design, product, part);
   const mergedFile = join(design, product, 'merged.json');
   mkdirSync(partDir, { recursive: true });
-  writeFileSync(join(partDir, 'direction.component.ts'), source);
-  writeFileSync(mergedFile, JSON.stringify({ ...readJson(mergedFile), [part]: { variant: 'a', decidedBy: 'user' } }));
+  writeFileMaking(join(partDir, 'direction.component.ts'), source);
+  writeFileMaking(mergedFile, JSON.stringify({ ...readJson(mergedFile), [part]: { variant: 'a', decidedBy: 'user' } }));
   const edit = agent('edit', '--product', product, '--part', part);
   if (edit.status !== 0) throw new Error(edit.stderr);
 
   const dir = sketchDir({ product, sketch });
   const after = join(dir, 'a', 'direction.component.ts');
-  writeFileSync(after, update(readFileSync(after, 'utf8')));
+  writeFileMaking(after, update(readFileSync(after, 'utf8')));
   const sketchFile = join(dir, 'sketch.json');
-  writeFileSync(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready', mode: 'work-out' }));
+  writeFileMaking(sketchFile, JSON.stringify({ ...readJson(sketchFile), status: 'ready', mode: 'work-out' }));
   await page.goto(`${base}/#${product}/${sketch}`);
 
   return page.locator('[data-change-ready] [data-change-cases]');
@@ -3000,7 +2993,7 @@ export const switches = { interaction: ['none', 'hover'] } as const;
 
 const checkManyRecordsChange = async (page) => {
   const parts = ['components/film-hot', 'components/film-same'];
-  writeFileSync(
+  writeFileMaking(
     join(scratch, 'many-films.json'),
     JSON.stringify(Array.from({ length: 12 }, (_, index) => ({ title: `Many ${index}` }))),
   );
@@ -3116,14 +3109,14 @@ export default class Icons {}
 };
 
 cpSync(fixture, scratch, { recursive: true });
-writeFileSync(join(scratch, 'package.json'), JSON.stringify({ name: 'flow-01-tomflix', private: true }));
+writeFileMaking(join(scratch, 'package.json'), JSON.stringify({ name: 'flow-01-tomflix', private: true }));
 cpSync(join(workspace, 'node_modules', '@angular', 'core'), join(scratch, 'node_modules', '@angular', 'core'), {
   recursive: true,
   dereference: true,
 });
 cpSync(sketchDir(CASES[0]), `${sketchDir(CASES[0])}-zweit`, { recursive: true });
 const plantCardA = join(sketchDir(CASES[1]), 'a', 'direction.component.ts');
-writeFileSync(
+writeFileMaking(
   plantCardA,
   `import { Component } from '@angular/core';
 
@@ -3144,7 +3137,7 @@ export default class PlantCardBoardComponent {}
 );
 mkdirSync(join(design, 'tomflix', 'sketches', 'components-filmkarte', 'd'));
 const filmCard = join(design, 'tomflix', 'sketches', 'components-filmkarte', 'sketch.json');
-writeFileSync(
+writeFileMaking(
   filmCard,
   JSON.stringify({ ...readJson(filmCard), direction: { variant: 'z', decidedAt: new Date().toISOString() } }, null, 2),
 );
@@ -3152,9 +3145,9 @@ writeFileSync(
 const LONG_PART = 'components/preisliste-mit-staffelpreisen-und-mengenrabatt';
 const longMergedFile = join(design, 'tomflix', 'merged.json');
 const longMerged = readJson(longMergedFile);
-writeFileSync(longMergedFile, JSON.stringify({ ...longMerged, [LONG_PART]: Object.values(longMerged)[0] }, null, 2));
+writeFileMaking(longMergedFile, JSON.stringify({ ...longMerged, [LONG_PART]: Object.values(longMerged)[0] }, null, 2));
 mkdirSync(join(design, 'tomflix', LONG_PART), { recursive: true });
-writeFileSync(
+writeFileMaking(
   join(design, 'tomflix', LONG_PART, 'direction.component.ts'),
   "import { Component } from '@angular/core';\n\n@Component({ selector: 'et-long', template: '<p>Lang</p>' })\nexport default class LongComponent {}\n",
 );

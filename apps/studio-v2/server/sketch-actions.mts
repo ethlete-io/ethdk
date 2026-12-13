@@ -145,8 +145,25 @@ export const readJson = <T,>(file: string): T => {
 
 const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
+const isMissingFile = (error: unknown) => error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
+/** True for an error from a design file another process removes, copies or rewrites while it is read. */
+export const isMidWriteError = (error: unknown) =>
+  error instanceof SyntaxError ||
+  isMissingFile(error) ||
+  (error instanceof Error && 'code' in error && error.code === 'EACCES');
+
+const entriesOf = (path: string) => {
+  try {
+    return readdirSync(path);
+  } catch (error) {
+    if (isMissingFile(error)) return [];
+    throw error;
+  }
+};
+
 export const subdirectories = (path: string) =>
-  existsSync(path) ? readdirSync(path).filter((name) => statSync(join(path, name)).isDirectory()) : [];
+  entriesOf(path).filter((name) => statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() ?? false);
 
 /** A sketch folder of Studio v1 (a shared/ folder or a baseline): dead data no Studio v2 code reads. */
 export const isOldLayoutSketch = (sketchDir: string) =>
