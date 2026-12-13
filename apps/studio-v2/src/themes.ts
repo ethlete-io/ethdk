@@ -50,6 +50,31 @@ export const NEUTRAL_INK_THEME: ColorTheme = {
   },
 };
 
+export const STAND_IN_ACCENT_THEME: ColorTheme = {
+  name: 'studio-stand-in-accent',
+  isDefault: false,
+  primary: {
+    color: {
+      default: '13 148 136',
+      hover: '15 118 110',
+      focus: '15 118 110',
+      active: '17 94 89',
+      disabled: '153 204 199',
+    },
+    onColor: {
+      default: '255 255 255',
+      disabled: '240 250 249',
+    },
+    inkColor: {
+      default: '15 118 110',
+      hover: '17 94 89',
+      focus: '17 94 89',
+      active: '19 78 74',
+      disabled: '120 160 156',
+    },
+  },
+};
+
 export const DANGER_THEME: ColorTheme = {
   name: 'danger',
   type: 'error',

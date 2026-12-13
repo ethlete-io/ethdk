@@ -82,6 +82,16 @@ export const withSurfaceFallback = <C, S>(
     : { colorThemes: colorThemes.length ? colorThemes : [color], surfaceThemes: [surface] };
 };
 
+/** `themes` plus `standIn(color)` when no colour theme registers the picked `color`, so a picked name always draws. */
+export const withColorStandIn = <C extends { name: string }, S>(
+  themes: Required<ThemeSet<C, S>>,
+  color: string | null | undefined,
+  standIn: (name: string) => C,
+): Required<ThemeSet<C, S>> =>
+  !color || themes.colorThemes.some((theme) => theme.name === color)
+    ? themes
+    : { ...themes, colorThemes: [...themes.colorThemes, standIn(color)] };
+
 /** The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback. */
 export const cellThemesOf = <C, S>(
   direction: ThemeExports<C, S>,

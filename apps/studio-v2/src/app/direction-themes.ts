@@ -19,19 +19,33 @@ import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { ViewLog } from './view-log';
 import { NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
-import { NEUTRAL_INK_THEME } from '../themes';
+import { NEUTRAL_INK_THEME, STAND_IN_ACCENT_THEME } from '../themes';
 import {
   cellThemesOf,
   mergedThemesOf,
   ThemeExports,
   ThemeSet,
   themesOf,
+  withColorStandIn,
   withSurfaceFallback,
 } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
 
 const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME };
+
+const colorStandIns = new Map<string, ColorTheme>();
+
+const colorStandInOf = (name: string) => {
+  let theme = colorStandIns.get(name);
+  if (!theme) colorStandIns.set(name, (theme = { ...STAND_IN_ACCENT_THEME, name }));
+
+  return theme;
+};
+
+/** `themes` with a stand-in accent for a picked colour name the product lists in its config but no theme part defines. */
+export const withPickedColor = (themes: Required<DirectionThemes>, picked: PartTheme | null) =>
+  withColorStandIn(themes, picked?.color, colorStandInOf);
 
 export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme> & {
   default: T;
@@ -191,13 +205,11 @@ export const loadDirection = (
 
       const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
       const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
-      const themeRules = themes ? directionThemeRules(themes, params.entry) : null;
 
       return {
         type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
         themes,
-        themeRules,
-        themeStyles: themeRules === null ? null : parentScoped(themeRules),
+        themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
         switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
         samples,
         hostSamples,

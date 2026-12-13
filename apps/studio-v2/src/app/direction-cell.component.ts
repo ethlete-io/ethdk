@@ -70,6 +70,7 @@ import {
   LoadedDirection,
   loadCellThemes,
   partThemeClasses,
+  withPickedColor,
   timeOf,
 } from './direction-themes';
 import { switchValueProviders } from './hosted-switches';
@@ -1243,8 +1244,11 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const drawing = this.drawing();
       const drawingThemes = this.drawingThemes.hasValue() ? this.drawingThemes.value() : null;
+      const loaded = this.loaded();
+      const themes = loaded ? loaded.themes : drawingThemes;
+      const entry = loaded ? this.entry() : drawing?.entry;
       const rules = [
-        this.loaded()?.themeRules ?? (drawingThemes ? directionThemeRules(drawingThemes, drawing?.entry) : ''),
+        themes ? directionThemeRules(withPickedColor(themes, this.fixedTheme()), entry) : '',
         drawing?.styles ?? '',
       ].join('\n');
 

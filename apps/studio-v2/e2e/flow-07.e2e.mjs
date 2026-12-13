@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,17 +17,30 @@ const packageUserCase = 'package-import user shows the rebuild inside its host';
 const partsCase = 'element copy change shows each part before and after and merges all';
 const bannerCase = 'missing package.json banner grows with a long product path';
 const glowCase = 'a drawing paints nothing outside its cell frame';
+const accentCase = 'a picked accent the consumer only names in its config holds in a merged part view';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase].includes(values.case)
+  ![noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase, accentCase].includes(
+    values.case,
+  )
 )
   throw new Error(`Unknown Flow 07 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
 
 // Each rebuild case consumes the open rebuild note, so a case only passes on a fresh SDK root of its own.
 if (!values.case) {
-  for (const name of [noteCase, rebuildCase, axisCase, usersCase, packageUserCase, partsCase, bannerCase, glowCase])
+  for (const name of [
+    noteCase,
+    rebuildCase,
+    axisCase,
+    usersCase,
+    packageUserCase,
+    partsCase,
+    bannerCase,
+    glowCase,
+    accentCase,
+  ])
     execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--case', name], { stdio: 'inherit' });
   process.exit(0);
 }
@@ -794,6 +807,42 @@ const playProductBanner = async (page, base) => {
   }
 };
 
+const radioGroup = 'components/radio-group';
+
+const seedAccent = () => {
+  const design = designRootOf(project);
+  write(design, 'config.json', {
+    products: {
+      [product]: {
+        base: '@ethlete/components',
+        themes: { surface: ['dark', 'dark-elevated', 'dark-elevated-2'], color: ['accent'] },
+      },
+    },
+  });
+  write(join(design, product), 'merged.json', { [chip]: { variant: 'a' } });
+  const external = join(designRootOf(sdk), 'sdk');
+  cpSync(
+    fileURLToPath(new URL(`../../../.ethlete/design/sdk/${radioGroup}`, import.meta.url)),
+    join(external, radioGroup),
+    { recursive: true },
+  );
+  write(external, 'merged.json', { [radioGroup]: { variant: 'a' } });
+};
+
+const playAccent = async (page, base) => {
+  await page.goto(`${base}#${encodeURIComponent(`sdk:${radioGroup}`)}`);
+  const circle = page.locator('[data-part-case="checked"] .et-radio-circle');
+  await expect(circle).toHaveCount(1, { timeout: 60_000 });
+  const colorOf = () => circle.evaluate((element) => getComputedStyle(element).borderColor);
+  await expect.poll(colorOf, { timeout: 30_000 }).toBe('rgb(23, 23, 23)');
+  await page.getByLabel('Akzent').selectOption('accent');
+  await page.waitForTimeout(1000);
+  const picked = await colorOf();
+  assert.notEqual(picked, 'rgb(23, 23, 23)', 'the checked radio still shows the picked accent after 1 s');
+  if (process.env['STUDIO_V2_FLOW07_ACCENT_SHOT'])
+    await page.locator('[data-part-case="checked"]').screenshot({ path: process.env['STUDIO_V2_FLOW07_ACCENT_SHOT'] });
+};
+
 let server;
 let browser;
 try {
@@ -803,6 +852,7 @@ try {
     rmSync(join(project, 'package.json'));
   }
   if (runs(glowCase)) seedGlow();
+  if (runs(accentCase)) seedAccent();
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
@@ -872,6 +922,10 @@ document.head.append(style);
   if (runs(glowCase)) {
     await playGlow(page, base);
     console.log(`PASS ${glowCase}`);
+  }
+  if (runs(accentCase)) {
+    await playAccent(page, base);
+    console.log(`PASS ${accentCase}`);
   }
   assert.deepEqual(errors, []);
 } finally {
