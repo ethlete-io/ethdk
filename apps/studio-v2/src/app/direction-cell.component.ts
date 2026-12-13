@@ -22,7 +22,6 @@ import {
   Component,
   computed,
   createComponent,
-  CSP_NONCE,
   effect,
   ElementRef,
   EnvironmentInjector,
@@ -41,6 +40,8 @@ import {
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { drawsNothing } from './blank-drawing';
+import { ScopeSheets } from './scope-sheet-host';
+import { SCOPE_SHEET_ATTRIBUTE } from './scope-sheets.mjs';
 import { LayoutFact, LayoutKind, settledLayoutFacts$ } from './clipped-content';
 import { layoutReportOf } from './layout-report.mjs';
 import { folderChangesEntry } from './change-folders.mjs';
@@ -64,7 +65,7 @@ import { failureLineOf, germanRenderErrorOf, hostPartOf, partOfSketch, switchLab
 import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
-  directionThemeStyles,
+  directionThemeRules,
   loadDirection,
   LoadedDirection,
   loadCellThemes,
@@ -538,7 +539,7 @@ export class DirectionCellComponent {
   private environmentInjector = inject(EnvironmentInjector);
   private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
-  private nonce = inject(CSP_NONCE, { optional: true });
+  private scopeSheets = inject(ScopeSheets);
   private directionSteps = inject(DirectionSteps, { optional: true });
 
   public direction = input.required<DirectionSummary>();
@@ -1240,19 +1241,20 @@ export class DirectionCellComponent {
       const scope = this.themeScope()?.nativeElement;
       const drawing = this.drawing();
       const drawingThemes = this.drawingThemes.hasValue() ? this.drawingThemes.value() : null;
-      const css = [
-        this.loaded()?.themeStyles ?? (drawingThemes ? directionThemeStyles(drawingThemes, drawing?.entry) : ''),
-        drawing?.styles ? `@scope { ${drawing.styles} }` : '',
+      const rules = [
+        this.loaded()?.themeRules ?? (drawingThemes ? directionThemeRules(drawingThemes, drawing?.entry) : ''),
+        drawing?.styles ?? '',
       ].join('\n');
 
-      if (!scope || !css.trim()) return;
+      if (!scope || !rules.trim()) return;
 
-      const style = this.renderer.createElement('style');
+      const sheet = this.scopeSheets.share(rules);
 
-      if (this.nonce) this.renderer.setAttribute(style, 'nonce', this.nonce);
-      this.renderer.setTextContent(style, css);
-      this.renderer.insertBefore(scope, style, scope.firstChild);
-      onCleanup(() => this.renderer.removeChild(scope, style));
+      this.renderer.setAttribute(scope, SCOPE_SHEET_ATTRIBUTE, sheet.id);
+      onCleanup(() => {
+        this.renderer.removeAttribute(scope, SCOPE_SHEET_ATTRIBUTE);
+        sheet.release();
+      });
     });
   }
 

@@ -51,8 +51,8 @@ export const directionThemeInjector = (themes: DirectionThemes, parent: Injector
 
 declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 
-/** A prelude-less `@scope`: the `<style>` holding it must be a child of the element the themes apply to. */
-export const directionThemeStyles = (themes: DirectionThemes, entry?: string | null) => {
+/** The theme rules for a scope root, written against `:scope`: wrap them in an `@scope`. */
+export const directionThemeRules = (themes: DirectionThemes, entry?: string | null) => {
   const themeCss = entry && !resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE) ? workspaceThemeCss : productThemeCss;
 
   const css = [themeCss({ surfaceThemes: themes.surfaceThemes ?? [], colorThemes: themes.colorThemes ?? [] })];
@@ -61,8 +61,14 @@ export const directionThemeStyles = (themes: DirectionThemes, entry?: string | n
   if (themeCss !== workspaceThemeCss && themes.surfaceThemes?.includes(NEUTRAL_LIGHT_SURFACE))
     css.push(workspaceThemeCss({ surfaceThemes: [NEUTRAL_LIGHT_SURFACE], colorThemes: [] }));
 
-  return `@scope {\n${css.join('\n').replaceAll(':root', ':scope')}\n}`;
+  return css.join('\n').replaceAll(':root', ':scope');
 };
+
+/** A prelude-less `@scope`: the `<style>` holding it must be a child of the element the themes apply to. */
+export const directionThemeStyles = (themes: DirectionThemes, entry?: string | null) =>
+  parentScoped(directionThemeRules(themes, entry));
+
+const parentScoped = (rules: string) => `@scope {\n${rules}\n}`;
 
 const importThemeParts = (entries: string[]) =>
   Promise.all(entries.map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>));
@@ -158,11 +164,13 @@ export const loadDirection = (
 
       const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
       const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
+      const themeRules = themes ? directionThemeRules(themes, params.entry) : null;
 
       return {
         type: (piece && componentTypesOf({ piece }).length ? piece : module.default) as Type<unknown>,
         themes,
-        themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
+        themeRules,
+        themeStyles: themeRules === null ? null : parentScoped(themeRules),
         switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
         samples,
         hostSamples,
