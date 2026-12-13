@@ -169,36 +169,21 @@ const placedSurfaceOf = ({ surface, raise }: PlacedColorPair, surfaces: Contrast
   return surfaces.find((entry) => entry.type === named.type && entry.elevation === elevation) ?? named;
 };
 
-/** The colour themes and surface levels a drawing renders a tonal part on; `null` is the default one, `'all'` every one. */
-export type RenderedTonal = {
-  colors: readonly (string | null)[] | 'all';
-  surfaces: readonly (string | null)[] | 'all';
-};
-
-const isRendered = (rendered: readonly (string | null)[] | 'all', theme: { name: string; isDefault?: boolean }) =>
-  rendered === 'all' || rendered.includes(theme.name) || (!!theme.isDefault && rendered.includes(null));
-
-/**
- * The colour themes whose text misses AA on its own tint (SDK badge, chip), with the surfaces it does on; `rendered`
- * narrows both to what a drawing shows.
- */
-export const tonalContrastFindingsOf = (themes: ContrastThemes, rendered?: RenderedTonal): ContrastFinding[] => {
+/** The colour themes whose text misses AA on its own tint (SDK badge, chip), with the surfaces it does on. */
+export const tonalContrastFindingsOf = (themes: ContrastThemes): ContrastFinding[] => {
   const surfaceThemes = themes.surfaceThemes ?? [];
   const colorThemes = themes.colorThemes ?? [];
   const swapTargets = new Set(surfaceThemes.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
 
   return colorThemes
     .filter((theme) => theme.isDefault || !swapTargets.has(theme.name))
-    .filter((theme) => !rendered || isRendered(rendered.colors, theme))
     .flatMap((theme): ContrastFinding[] => {
-      const places = surfaceThemes
-        .filter((surface) => !rendered || isRendered(rendered.surfaces, surface))
-        .flatMap((surface) => {
-          const drawn = drawnThemeOf(surface, { chosen: theme, themes: colorThemes });
-          const ratio = drawn ? tonalRatioOf(drawn, surface) : null;
+      const places = surfaceThemes.flatMap((surface) => {
+        const drawn = drawnThemeOf(surface, { chosen: theme, themes: colorThemes });
+        const ratio = drawn ? tonalRatioOf(drawn, surface) : null;
 
-          return drawn && isBelow(ratio, TEXT_RATIO) ? [{ surface: surface.name, drawn: drawn.name, ratio }] : [];
-        });
+        return drawn && isBelow(ratio, TEXT_RATIO) ? [{ surface: surface.name, drawn: drawn.name, ratio }] : [];
+      });
 
       return places.length ? [{ kind: 'tonal-text', theme: theme.name, threshold: TEXT_RATIO, places }] : [];
     });

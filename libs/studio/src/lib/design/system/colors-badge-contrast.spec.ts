@@ -1,7 +1,5 @@
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { colorThemes, surfaceThemes } from './__fixtures__/colors-badge-contrast/direction.component';
-import { ContrastThemes, tonalContrastFindingsOf } from './theme-contrast';
 import { contrastProblemsOfFile } from './v2-theme-levels';
 
 const COLOURS = join(__dirname, '__fixtures__/colors-badge-contrast/direction.component.ts');
@@ -23,19 +21,6 @@ describe('colours check on the tint inherited SDK parts draw', () => {
     const messages = contrastProblemsOfFile(COLOURS).map(({ message }) => message);
 
     expect(messages.some((message) => message.startsWith('colour theme brand-on-light: text on its tint'))).toBe(false);
-  });
-
-  it('names only the colour themes and surfaces a drawing renders', () => {
-    const themes = { surfaceThemes, colorThemes } as ContrastThemes;
-    const all = tonalContrastFindingsOf(themes);
-    const rendered = tonalContrastFindingsOf(themes, { colors: ['success'], surfaces: ['dark-elevated', null] });
-
-    expect(all.length).toBeGreaterThan(1);
-    expect(rendered).toHaveLength(1);
-    expect(rendered[0]).toMatchObject({ kind: 'tonal-text', theme: 'success' });
-    expect(rendered[0]?.kind === 'tonal-text' && rendered[0].places.map(({ surface }) => surface)).toEqual([
-      'dark-elevated',
-    ]);
   });
 
   it('keeps a remedy on the colour theme it measured, never another one', () => {
