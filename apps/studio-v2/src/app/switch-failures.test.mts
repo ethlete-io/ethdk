@@ -2,13 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLE_LABELS, sampleLabelOf } from './axis-rows.mts';
 import { folderChangesEntry } from './change-folders.mts';
-import {
-  failureLineOf,
-  germanRenderErrorOf,
-  hostPartOf,
-  partOfSketch,
-  switchLabelOf,
-} from './switch-failures.mts';
+import { failureLineOf, germanRenderErrorOf, hostPartOf, partOfSketch, switchLabelOf } from './switch-failures.mts';
 
 const title = (name: string) => ({ title: name });
 

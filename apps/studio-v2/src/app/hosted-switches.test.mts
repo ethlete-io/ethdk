@@ -4,12 +4,7 @@ import { test } from 'node:test';
 import { Component, Input, input, provideZonelessChangeDetection } from '@angular/core';
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
-import {
-  bindSwitchValues,
-  componentTypesOf,
-  switchBindingTypesOf,
-  switchValueProviders,
-} from './hosted-switches.ts';
+import { bindSwitchValues, componentTypesOf, switchBindingTypesOf, switchValueProviders } from './hosted-switches.ts';
 
 class Badge {
   public size = input('md');

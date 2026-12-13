@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import {
-  clampedRadiusLabel,
-  spacingExampleStepsOf,
-  spacingMeasureLabel,
-  typeScaleOf,
-} from './foundation-example.mts';
+import { clampedRadiusLabel, spacingExampleStepsOf, spacingMeasureLabel, typeScaleOf } from './foundation-example.mts';
 import { cssOf } from '../../server/source-css.mts';
 
 test('product-a uses distinct measured distances from its merged 4px ladder', () => {
