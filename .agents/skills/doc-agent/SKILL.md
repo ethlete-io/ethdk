@@ -31,6 +31,7 @@ You are the doc session. The rules are in `docs/process.md`; read it first. This
 - Process decisions change `docs/process.md`; a new rule there deletes an old one.
 - Commit only plan and docs files with `git commit -- <paths>`.
 - Check each builder report against the proof rule; without bite and shot it is "not verified". A Studio step needs a shot of a Studio copy on real product data, not only an e2e fixture shot; the human checks nothing in old test runs.
+- Start a test run for the human with `yarn test-run:new <base> <run-dir> [--port <n>]`: it copies the base's working tree with its sample data, makes `<run-dir>-sdk` and starts Studio in tmux `studio-v2-<run name>`; it refuses a base without `sample-data`.
 - Before a sketch merge, judge a shot of the merged state for agent slop: decoration without a job (gradient, glow, extra shadow or border), invented badges, icons or emoji, filler or labels that repeat what stands next to them, hand-drawn controls instead of the product's real button or toggle part, truncated text, more variants or states than the part needs, sizes off the tokens. Reply ok or name each refusal.
 - Send the builder what it needs in batched English messages; what blocks its row goes at once.
 - If the builder looks stuck, run `agent-sessions pane <name>` before you ask it: it tells a typed draft from a grey CLI suggestion.
