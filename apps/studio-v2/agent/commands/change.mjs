@@ -72,7 +72,6 @@ import {
   agentCommand,
   changeContainerTextOf,
   describeCommandOf,
-  deleteOldLayoutSketch,
   describeThenOf,
   newControlTextOf,
   openSketchesOf,
@@ -494,7 +493,6 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   const [layer = '', name = ''] = part.split('/');
   const sketch = `${layer}-${name}`;
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  deleteOldLayoutSketch(designRoot, product, sketch);
   const stillDiscarded = discardedChangesOf(designRoot, product).filter((entry) => entry.part !== part);
   if (stillDiscarded.length !== discardedChangesOf(designRoot, product).length)
     writeJson(discardedChangesFileOf(designRoot, product), stillDiscarded);

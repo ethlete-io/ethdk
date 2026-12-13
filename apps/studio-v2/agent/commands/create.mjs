@@ -41,7 +41,6 @@ import {
   agentCommand,
   describedText,
   layers,
-  deleteOldLayoutSketch,
   openSketchesOf,
   pieceOfDirection,
   piecedLayers,
@@ -142,7 +141,6 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     product,
     themeCssModule: themeCssModuleOf(resolve(project ?? process.cwd()), workspaceRoot),
   });
-  deleteOldLayoutSketch(designRoot, product, sketch);
   mkdirSync(dirname(sketchDir), { recursive: true });
   try {
     mkdirSync(sketchDir);

@@ -164,14 +164,7 @@ const entriesOf = (path: string) => {
 export const subdirectories = (path: string) =>
   entriesOf(path).filter((name) => statSync(join(path, name), { throwIfNoEntry: false })?.isDirectory() ?? false);
 
-/** A sketch folder of Studio v1 (a shared/ folder or a baseline): dead data no Studio v2 code reads. */
-export const isOldLayoutSketch = (sketchDir: string) =>
-  existsSync(join(sketchDir, 'shared')) ||
-  (existsSync(join(sketchDir, 'sketch.json')) &&
-    'baseline' in readJson<Record<string, unknown>>(join(sketchDir, 'sketch.json')));
-
 export const isLayoutV2Sketch = (sketchDir: string) =>
-  !isOldLayoutSketch(sketchDir) &&
   subdirectories(sketchDir).some((key) => existsSync(join(sketchDir, key, 'direction.component.ts')));
 
 export const directionKeysOf = (sketchDir: string, json: SketchJson) =>

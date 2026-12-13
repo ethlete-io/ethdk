@@ -221,7 +221,6 @@ test('Studio lists only sketches in the v2 layout', (t) => {
     .map(({ id }) => id);
 
   assert.ok(ids.includes('foundations-farben'));
-  assert.ok(!ids.includes('pages-overview'));
 });
 
 test('--help describes the complete agent loop, the describe limits and fetching a named website', (t) => {
@@ -742,31 +741,11 @@ test('wait after a theme merge starts no contrast pass, and contrast is no comma
 });
 
 test('create of the first page names what the product still lacks', (t) => {
-  const { project, designRoot } = copyProject(t);
-  rmSync(sketchDirOf(designRoot, product, 'pages-overview'), { recursive: true });
+  const { project } = copyProject(t);
   const first = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
   assert.match(first, /Still missing in tomflix/u);
   const second = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'about');
   assert.doesNotMatch(second, /Still missing in tomflix/u);
-});
-
-test('a Studio v1 sketch folder stays out of wait, and create of its part deletes it', (t) => {
-  const { project, designRoot } = copyProject(t);
-  const dir = sketchDirOf(designRoot, product, 'pages-start');
-  mkdirSync(join(dir, 'shared'), { recursive: true });
-  writeFileSync(
-    join(dir, 'sketch.json'),
-    JSON.stringify({ target: 'pages/start', status: 'in progress', baseline: {}, rounds: [] }),
-  );
-
-  const once = run(project, 'wait', '--once', '--product', product);
-  assert.doesNotMatch(once.stdout + once.stderr, /pages-start|old layout|old-sketches/u);
-
-  const created = succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'start');
-  assert.match(created, /Deleted the Studio v1 sketch folder tomflix\/pages-start/u);
-  assert.match(created, /Created tomflix\/pages-start r1 for pages\/start\./u);
-  assert.equal(existsSync(join(dir, 'shared')), false);
-  assert.equal(existsSync(join(designRoot, product, 'old-sketches')), false);
 });
 
 test('create of a page names copy and the one-direction case', (t) => {

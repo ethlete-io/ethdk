@@ -4,13 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommandOf } from '../../server/agent-line.mts';
 import { isFolderName, jsonText } from '../../server/http.mts';
-import {
-  designRootOf,
-  isOldLayoutSketch,
-  readJson,
-  sketchDirOf,
-  subdirectories,
-} from '../../server/sketch-actions.mts';
+import { designRootOf, readJson, sketchDirOf, subdirectories } from '../../server/sketch-actions.mts';
 import { namedPieceIn } from '../../server/merged-parts.mts';
 import { readyKeysOf } from '../../server/sketch-ready.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
@@ -126,20 +120,6 @@ export const workspaceRoot = fileURLToPath(new URL('../../../..', import.meta.ur
 
 export const layers = ['foundations', 'components', 'elements', 'pages'];
 
-/**
- * Deletes a Studio v1 sketch folder that holds the name a new sketch needs; Studio v2 never reads it.
- * @param {string} designRoot
- * @param {string} product
- * @param {string} sketch
- */
-export function deleteOldLayoutSketch(designRoot, product, sketch) {
-  const dir = sketchDirOf(designRoot, product, sketch);
-  if (!isOldLayoutSketch(dir)) return;
-
-  rmSync(dir, { recursive: true, force: true });
-  console.log(`Deleted the Studio v1 sketch folder ${product}/${sketch}: Studio v2 does not read it.`);
-}
-
 export const piecedLayers = ['foundations', 'elements'];
 
 export class UsageError extends Error {}
@@ -194,7 +174,7 @@ export function projectRootAbove(start) {
 export function openSketchesOf(designRoot, product) {
   return subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
     const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
-    if (!existsSync(file) || isOldLayoutSketch(sketchDirOf(designRoot, product, sketch))) return [];
+    if (!existsSync(file)) return [];
     const target = /** @type {SketchJson} */ (readJson(file)).target?.split('@')[0];
 
     return target ? [{ sketch, target }] : [];
