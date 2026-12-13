@@ -114,6 +114,111 @@ describe('merge waits on awaited sub-sketches', () => {
       reason: 'Erst die Teile mergen: components/article-hero.',
     });
   });
+
+  const TOMFLIX_HEADER = `import { Component, input } from '@angular/core';
+
+@Component({
+  selector: 'et-tomflix-header',
+  template: \`
+    <header class="top">
+      <et-logo-mark />
+      <nav aria-label="Hauptnavigation">
+        <a href="#" [attr.aria-current]="aktiv() === 'home' ? 'page' : null">Home</a>
+        <a href="#" [attr.aria-current]="aktiv() === 'bibliothek' ? 'page' : null">Bibliothek</a>
+      </nav>
+    </header>
+  \`,
+})
+export class Header {
+  aktiv = input<'home' | 'bibliothek'>('home');
+}
+
+@Component({ selector: 'et-variant-tomflix-pages-header-a', template: \`<et-tomflix-header />\`, imports: [Header] })
+export default class DirectionComponent {}
+`;
+
+  const headerBlock = (target: string): SketchJson => ({
+    target,
+    status: 'ready',
+    createdAt: '2026-12-12T01:06:43.953Z',
+    parent: { sketch: 'pages-home', direction: 'a' },
+    rounds: [{ key: 'r1' }],
+    variantInfo: { a: { round: 'r1' } },
+  });
+
+  const designWithHeader = (context: { after: (fn: () => void) => void }, sketches: Record<string, SketchJson>) => {
+    const designRoot = designWith(context, sketches);
+    writeFileMaking(
+      join(sketchDirOf(designRoot, product, 'pages-header'), 'a', 'direction.component.ts'),
+      TOMFLIX_HEADER,
+    );
+
+    return designRoot;
+  };
+
+  // B1607: tomflix-b1283b drew Home and Bibliothek as two hand links in the header block; nothing asked for a nav-item.
+  test('a ready header block with two hand links waits for a nav-item sub-sketch before it merges', (t) => {
+    const designRoot = designWithHeader(t, {
+      'pages-home': pickedPage(['pages/header']),
+      'pages-header': headerBlock('pages/header'),
+    });
+    const header = readJson<SketchJson>(join(sketchDirOf(designRoot, product, 'pages-header'), 'sketch.json'));
+
+    assert.deepEqual(awaitedBlocksOf(designRoot, product, 'pages-header', header), {
+      blocks: ['components/nav-item'],
+      repeats: { 'components/nav-item': 'a ×2 "Home", "Bibliothek"' },
+    });
+    assert.deepEqual(merge(designRoot, 'pages-header'), {
+      ok: false,
+      reason: 'Wartet auf Unterskizzen: components/nav-item.',
+    });
+  });
+
+  test('a picked component with two hand links waits for its nav-item, then for its merge', (t) => {
+    const component: SketchJson = {
+      target: 'components/header',
+      status: 'ready',
+      createdAt: '2026-12-12T01:06:43.953Z',
+      rounds: [{ key: 'r1' }],
+      variantInfo: { a: { round: 'r1' } },
+      direction: { variant: 'a', decidedAt: '2026-12-12T02:00:00.000Z' },
+    };
+    const designRoot = designWith(t, { 'components-header': component });
+    writeFileMaking(
+      join(sketchDirOf(designRoot, product, 'components-header'), 'a', 'direction.component.ts'),
+      TOMFLIX_HEADER,
+    );
+
+    assert.deepEqual(merge(designRoot, 'components-header'), {
+      ok: false,
+      reason: 'Wartet auf Unterskizzen: components/nav-item.',
+    });
+
+    writeFileMaking(
+      join(sketchDirOf(designRoot, product, 'components-nav-item'), 'sketch.json'),
+      `${JSON.stringify({ ...headerBlock('components/nav-item'), status: 'in progress', parent: { sketch: 'components-header', direction: 'a' } }, null, 2)}\n`,
+    );
+
+    assert.equal(awaitedBlocksOf(designRoot, product, 'components-header', component), null);
+    assert.deepEqual(merge(designRoot, 'components-header'), {
+      ok: false,
+      reason: 'Erst die Teile mergen: components/nav-item.',
+    });
+  });
+
+  test('a header block still in progress, or one without repeated links, awaits nothing', (t) => {
+    const designRoot = designWithHeader(t, {
+      'pages-home': pickedPage(['pages/header']),
+      'pages-header': { ...headerBlock('pages/header'), status: 'in progress' },
+      'components-footer': headerBlock('components/footer'),
+    });
+
+    assert.equal(
+      awaitedBlocksOf(designRoot, product, 'pages-header', { ...headerBlock('pages/header'), status: 'in progress' }),
+      null,
+    );
+    assert.equal(awaitedBlocksOf(designRoot, product, 'components-footer', headerBlock('components/footer')), null);
+  });
 });
 
 describe('axes', () => {

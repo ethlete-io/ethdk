@@ -173,6 +173,92 @@ export const clickTargetHintOf = (source: string): string | null => {
   return kinds.map(kindLabelOf).join(', ');
 };
 
+/** A link or button a part draws by hand more than once side by side, and the sub-part that should draw it once. */
+export type RepeatedClickTarget = { block: string; label: string };
+
+const REPEATABLE_TAGS = new Set(['a', 'button']);
+const NAV_ROLES = /^(?:navigation|tablist|menubar|menu|toolbar)$/u;
+const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+const isNav = (element: TmplAstElement) => element.name === 'nav' || NAV_ROLES.test(attributeOf(element, 'role') ?? '');
+
+type RepeatedGroup = { element: TmplAstElement; inLoop: boolean; inNav: boolean; inList: boolean; texts: string[] };
+
+const itemNameOf = ({ element, inNav, inList }: RepeatedGroup) => {
+  const ownClass = classOf(element);
+
+  if (inNav) return 'nav-item';
+  if (ownClass && FOLDER_NAME.test(ownClass)) return ownClass;
+  if (inList) return 'list-item';
+
+  return element.name === 'a' ? 'link-item' : 'button-item';
+};
+
+/**
+ * The hand-drawn links and buttons of a part that repeat in one nav, list or row: two or more siblings of one shape
+ * (only their text and current state differ), one per `li` of a list, or one inside an `@for`. Each names the
+ * `components/` sub-part that draws the item once.
+ */
+export const repeatedClickTargetsOf = (source: string): RepeatedClickTarget[] => {
+  const groups = new Map<string, RepeatedGroup>();
+  const containers = new Map<TmplAstNode[], number>();
+  const visit = (
+    nodes: TmplAstNode[],
+    context: { row: TmplAstNode[]; inLoop: boolean; inNav: boolean; inList: boolean },
+  ) => {
+    for (const node of nodes) {
+      if (node instanceof TmplAstElement && isClickTarget(node)) {
+        if (!REPEATABLE_TAGS.has(node.name)) continue;
+
+        const container = containers.get(context.row) ?? containers.size;
+        containers.set(context.row, container);
+        const key = `${container}|${signatureOf(node)}`;
+        const known = groups.get(key);
+
+        if (known) known.texts.push(textOf(node));
+        else groups.set(key, { ...context, element: node, texts: [textOf(node)] });
+        continue;
+      }
+
+      const isElement = node instanceof TmplAstElement;
+      const isListItem = isElement && node.name === 'li';
+      const children = nestedOf(node);
+
+      visit(children, {
+        row: isListItem ? context.row : children,
+        inLoop: context.inLoop || node instanceof TmplAstForLoopBlock,
+        inNav: context.inNav || (isElement && isNav(node)),
+        inList: isListItem || (context.inList && !isElement),
+      });
+    }
+  };
+
+  for (const template of templatesOf(source)) {
+    const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
+
+    if (!errors?.length) visit(nodes, { row: nodes, inLoop: false, inNav: false, inList: false });
+  }
+
+  const repeated = new Map<string, RepeatedClickTarget>();
+
+  for (const group of groups.values()) {
+    if (group.texts.length < 2 && !group.inLoop) continue;
+
+    const block = `components/${itemNameOf(group)}`;
+    const label = kindLabelOf({
+      tag: group.element.name,
+      name: `${group.element.name}${classOf(group.element) ? `.${classOf(group.element)}` : ''}`,
+      count: group.texts.length,
+      inLoop: group.inLoop,
+      texts: group.texts,
+    });
+
+    repeated.set(block, { block, label: repeated.has(block) ? `${repeated.get(block)?.label}, ${label}` : label });
+  }
+
+  return [...repeated.values()];
+};
+
 const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
 const HAND_WIRED_STATES = /export\s+const\s+switches\s*=\s*\{[^}]*\binteraction\s*:/u;
 

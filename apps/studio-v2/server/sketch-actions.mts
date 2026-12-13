@@ -34,6 +34,7 @@ import {
   overrideUserUpdatesOf,
 } from './sdk-override-users.mts';
 import { lookupPart } from '../agent/part-lookup.mjs';
+import { repeatedClickTargetsOf } from './click-targets.mts';
 import type { SketchScope } from '../src/app/sketch.types.ts';
 import type { Recheck } from './sketch-recheck.mts';
 import type { CheckedPart } from './sketch-checking.mts';
@@ -961,8 +962,11 @@ export const openChildrenOf = (
   });
 };
 
-/** What a picked page still waits for before it merges: a sub-sketch per block, or the names of its blocks. */
-export type AwaitedBlocks = { blocks: string[] } | { unnamed: true };
+/**
+ * What a picked page or component still waits for before it merges: a sub-sketch per block, or the names of its
+ * blocks. `repeats` labels the hand-drawn links or buttons a block of a component draws once.
+ */
+export type AwaitedBlocks = { blocks: string[]; repeats?: Record<string, string> } | { unnamed: true };
 
 const sketchesWithJsonOf = (designRoot: string, product: string) =>
   subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
@@ -971,10 +975,66 @@ const sketchesWithJsonOf = (designRoot: string, product: string) =>
     return existsSync(file) ? [{ sketch, json: readJson<SketchJson>(file) }] : [];
   });
 
+const missingBlocksOf = (
+  designRoot: string,
+  product: string,
+  json: SketchJson,
+  others: { json: SketchJson }[],
+  blocks: string[],
+) => {
+  const openTargets = new Set(others.map(({ json: other }) => other.target?.split('@')[0]));
+  const discarded = new Set((json.discarded ?? []).map(({ name }) => name));
+
+  return blocks.filter(
+    (block) =>
+      !openTargets.has(block) &&
+      !discarded.has(block) &&
+      lookupPart(designRoot, product, block.split('/')[1] ?? '').kind === 'missing',
+  );
+};
+
+const pickedOrReadyDirectionOf = (designRoot: string, product: string, sketch: string, json: SketchJson) =>
+  json.direction?.variant ??
+  (json.parent && json.status === 'ready'
+    ? mergedDirectionOf(sketchDirOf(designRoot, product, sketch), json)
+    : undefined);
+
+const awaitedRepeatedItemsOf = (
+  designRoot: string,
+  product: string,
+  sketch: string,
+  json: SketchJson,
+): AwaitedBlocks | null => {
+  const target = json.target?.split('@')[0] ?? '';
+  const picked = pickedOrReadyDirectionOf(designRoot, product, sketch, json);
+  const entry = picked && join(sketchDirOf(designRoot, product, sketch), picked, 'direction.component.ts');
+
+  if (!entry || !existsSync(entry)) return null;
+
+  const repeated = repeatedClickTargetsOf(readFileSync(entry, 'utf8')).filter(({ block }) => block !== target);
+  const blocks = missingBlocksOf(
+    designRoot,
+    product,
+    json,
+    sketchesWithJsonOf(designRoot, product),
+    repeated.map(({ block }) => block),
+  );
+
+  return blocks.length
+    ? {
+        blocks,
+        repeats: Object.fromEntries(
+          repeated.filter(({ block }) => blocks.includes(block)).map(({ block, label }) => [block, label]),
+        ),
+      }
+    : null;
+};
+
 /**
  * The blocks of the picked page `sketch` the agent still has to turn into sub-sketches: no open sketch draws them, none
  * was discarded, and no merged part or SDK control has their name. `unnamed` when the page names no blocks and has no
- * sub-sketch yet. `null` once nothing is awaited.
+ * sub-sketch yet. A picked component, or a page block once ready, awaits a sub-part for each link or button it draws by
+ * hand more than once in a row. `null` once nothing is awaited.
  */
 export const awaitedBlocksOf = (
   designRoot: string,
@@ -982,7 +1042,10 @@ export const awaitedBlocksOf = (
   sketch: string,
   json: SketchJson,
 ): AwaitedBlocks | null => {
-  if (!json.direction || json.parent || json.change || !json.target?.startsWith('pages/')) return null;
+  if (json.change || !json.target) return null;
+  if (json.target.startsWith('components/') || (json.parent && json.target.startsWith('pages/')))
+    return product === SDK_PRODUCT ? null : awaitedRepeatedItemsOf(designRoot, product, sketch, json);
+  if (!json.direction || json.parent || !json.target.startsWith('pages/')) return null;
 
   const others = sketchesWithJsonOf(designRoot, product);
 
@@ -991,14 +1054,7 @@ export const awaitedBlocksOf = (
       ? null
       : { unnamed: true };
 
-  const openTargets = new Set(others.map(({ json: other }) => other.target?.split('@')[0]));
-  const discarded = new Set((json.discarded ?? []).map(({ name }) => name));
-  const blocks = json.blocks.filter(
-    (block) =>
-      !openTargets.has(block) &&
-      !discarded.has(block) &&
-      lookupPart(designRoot, product, block.split('/')[1] ?? '').kind === 'missing',
-  );
+  const blocks = missingBlocksOf(designRoot, product, json, others, json.blocks);
 
   return blocks.length ? { blocks } : null;
 };

@@ -584,17 +584,24 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     }
 
   const awaited = awaitedBlocksOf(designRoot, name, sketch, json);
-  if (json.direction && awaited && 'blocks' in awaited)
+  const awaitedDirection = json.direction?.variant ?? mergedDirectionOf(dir, json);
+  if (awaitedDirection && awaited && 'blocks' in awaited)
     for (const block of awaited.blocks) {
       const [layer, blockName = ''] = block.split('/');
       const next = `create --product ${name} --parent ${sketch} --layer ${layer} --name ${blockName}`;
-      work.set(`pick ${label} ${json.direction.decidedAt} ${block}`, {
+      const repeats = awaited.repeats?.[block];
+      const why = repeats
+        ? `direction ${awaitedDirection} of ${label} draws ${repeats} by hand: one ${block} draws the item once, and the merge waits for that sub-sketch`
+        : `the block ${block} has no merged part${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}`;
+      const lead = json.direction
+        ? `The user picked direction ${awaitedDirection} of ${label}`
+        : `Sub-sketch ${label} is ready`;
+      work.set(`pick ${label} ${json.direction?.decidedAt ?? awaitedDirection} ${block}`, {
         next,
         detail:
-          `The user picked direction ${json.direction.variant} of ${label}: the block ${block} has no merged part` +
-          `${buildsOnSdk(designRoot, name) ? ' and no SDK hit' : ''}. Run ${agentCommand} create --product ${name} ` +
+          `${lead}: ${why}. Run ${agentCommand} create --product ${name} ` +
           `--parent ${sketch} --layer ${layer} --name ${blockName}: it draws the block from the markup of the picked ` +
-          `direction ${json.direction.variant} (${join(dir, json.direction.variant)}).`,
+          `direction ${awaitedDirection} (${join(dir, awaitedDirection)}).`,
       });
     }
 

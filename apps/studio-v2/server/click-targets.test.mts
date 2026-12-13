@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { clickTargetHintOf, stateTargetExportOf, stateTargets } from './click-targets.mts';
+import { clickTargetHintOf, repeatedClickTargetsOf, stateTargetExportOf, stateTargets } from './click-targets.mts';
 
 const partOf = (template: string, body = '') =>
   `@Component({ selector: 'et-x', template: \`${template}\` })\nexport class X {${body}}\n`;
@@ -115,5 +115,25 @@ test('an open element sketch with one telephone link keeps its automatic interac
       code: `${source}\nexport const ɵetStateTarget = {"tag":"a","attributes":[["href","tel:+491771727220"]]};\n`,
       map: null,
     },
+  );
+});
+
+test('hand links or buttons repeated in a nav, list or row each name the sub-part that draws the item once', () => {
+  assert.deepEqual(repeatedClickTargetsOf(HEADER), [
+    { block: 'components/nav-item', label: 'a in @for "{{ item.label }}"' },
+  ]);
+  assert.deepEqual(
+    repeatedClickTargetsOf(partOf('<ul><li><a href="#">Eins</a></li><li><a href="#">Zwei</a></li></ul>')),
+    [{ block: 'components/list-item', label: 'a ×2 "Eins", "Zwei"' }],
+  );
+  assert.deepEqual(
+    repeatedClickTargetsOf(partOf('<div><button class="chip">Neu</button><button class="chip">Alt</button></div>')),
+    [{ block: 'components/chip', label: 'button.chip ×2 "Neu", "Alt"' }],
+  );
+  assert.deepEqual(
+    repeatedClickTargetsOf(
+      partOf('<a class="more" href="#">Mehr</a><button et-button>A</button><button et-button>B</button>'),
+    ),
+    [],
   );
 });
