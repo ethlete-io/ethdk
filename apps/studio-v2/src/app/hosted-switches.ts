@@ -35,7 +35,7 @@ const inputNodeOf = (instance: object, privateName: string) =>
     null) as InputNode | null;
 
 // Workaround: Angular 22.2 has no public API to override an input a host template binds, so this patches the
-// component def's factory and setInput and writes signal inputs through SIGNAL. server/hosted-switches.test.mts fails
+// component def's factory and setInput and writes signal inputs through SIGNAL. hosted-switches.test.mts fails
 // when an Angular update breaks it.
 const bind = (def: ComponentDef, factory: (type?: unknown) => object) => {
   const setInput = def.setInput;
