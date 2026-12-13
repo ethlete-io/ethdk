@@ -2,8 +2,10 @@
   --et-font-family: var(--font-ui);
 }
 
-/* A product cell never inherits the shell's font: until the product sets its typography, it starts in Inter. */
-[data-direction-root] {
+/* A product cell never inherits the shell's font: until the product sets its typography, it starts in Inter.
+   The case-width probe must render in the same font, or its hugged frame clips the cell. */
+[data-direction-root],
+[data-sk-measure-case] {
   --et-font-family: 'Inter', sans-serif;
   font-family: var(--et-font-family);
 }

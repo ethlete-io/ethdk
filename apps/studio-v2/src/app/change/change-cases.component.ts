@@ -2,6 +2,7 @@ import {
   booleanAttribute,
   Component,
   computed,
+  DOCUMENT,
   effect,
   ElementRef,
   inject,
@@ -24,6 +25,7 @@ import {
   defaultIfEmpty,
   defer,
   EMPTY,
+  fromEvent,
   map,
   Observable,
   of,
@@ -185,6 +187,7 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
 })
 export class ChangeCasesComponent {
   private parentInjector = inject(Injector);
+  private document = inject(DOCUMENT);
   private compareRenders = injectCompareCaseRenders();
   private measureWidths = injectCaseWidths();
 
@@ -213,6 +216,7 @@ export class ChangeCasesComponent {
   protected mounted = signal<ReadonlySet<string>>(new Set());
   protected beforeWidths = signal<Readonly<Record<string, number>>>({});
   private widestCase = signal<number | null>(null);
+  private widest$: Observable<number | null> | null = null;
   protected huggedWidth = computed(() => (this.hugCases() ? this.widestCase() : null));
 
   private widthList = computed(() => this.widths(), {
@@ -320,6 +324,15 @@ export class ChangeCasesComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+
+    // The hidden probe never loads a web font itself: it measures with the fallback until a shown cell loads it.
+    fromEvent(this.document.fonts, 'loadingdone')
+      .pipe(
+        switchMap(() => this.widest$ ?? EMPTY),
+        tap((widest) => this.widestCase.set(widest)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
   }
 
   protected keepBeforeWidth(key: string, width: number) {
@@ -410,6 +423,7 @@ export class ChangeCasesComponent {
         reduce((widest, slice) => Math.max(widest, ...slice), 0),
         map((widest) => (widest > 0 ? widest : null)),
       );
+      this.widest$ = widest$;
 
       return concat(
         of({ ...compared, cases: null, widest: null }),

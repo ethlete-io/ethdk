@@ -684,10 +684,16 @@ const playSecondCompared = async (page, merge) => {
     async () => (await unchanged.getByRole('button', { name: 'Notiz zur Richtung' }).count()) === 1,
     'unchanged sketch: the drawing takes a note',
   );
-  const unchangedWidth = await unchanged.locator('[data-sk-frame]').evaluate((frame) => frame.style.width);
+  const hug = await unchanged.locator('[data-sk-frame]').evaluate((frame) => {
+    frame.setAttribute('data-sk-measure-width', '');
+    const content = Math.ceil(parseFloat(getComputedStyle(frame).width));
+    frame.removeAttribute('data-sk-measure-width');
+
+    return { frame: parseFloat(frame.style.width), content };
+  });
   expect(
-    unchangedWidth === '1440px',
-    `unchanged sketch: the drawing has the widest product width (${unchangedWidth || 'none'})`,
+    Math.abs(hug.frame - hug.content) <= 1,
+    `unchanged sketch: the drawing hugs its widest case (frame ${hug.frame}px, case ${hug.content}px)`,
   );
   expect(
     (await unchanged.locator('[data-direction-clipped]').count()) === 0,
