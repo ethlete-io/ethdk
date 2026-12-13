@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
 
@@ -32,6 +33,13 @@ const agentScript = fileURLToPath(new URL('../agent/sketch-agent.mjs', import.me
 const product = 'tomflix';
 const leaked = 'rgb(255, 0, 0)';
 const keep = process.env['STUDIO_V2_STYLE_LEAK_LOG'] ?? null;
+const logoCase = 'a merged logo never shows the colour of a page sketch';
+const utilityCase = "a drawing utility takes the product spacing, not Studio's";
+const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
+if (values.case && ![logoCase, utilityCase].includes(values.case))
+  throw new Error(`Unknown style leak case: ${values.case}`);
+const runs = (name) => !values.case || values.case === name;
+const productSpacing = '0.7rem';
 
 const logoPart = `import { Component } from '@angular/core';
 
@@ -59,6 +67,25 @@ import { LogoMark } from '@design/foundations/logo';
   imports: [LogoMark],
   template: '<header><a class="word" href="/">t<et-logo-mark class="o" />mflix</a></header>',
   styles: \`.word { font-size: 32px; } .word .o { color: ${leaked}; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const spacingPart = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-tomflix-spacing-board',
+  template: '<p>Abstand</p>',
+  styles: \`:host { --et-spacing: ${productSpacing}; }\`,
+})
+export default class DirectionComponent {}
+`;
+
+const utilityDirection = (key, padding = 'p-4') => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-utility-card-${key}',
+  template: '<article class="${padding} rounded-md" data-utility-card>Karte</article>',
 })
 export default class DirectionComponent {}
 `;
@@ -176,6 +203,61 @@ const playFlow = async (page) => {
   expect(log.includes('view    tomflix'), `the view log names the views (${log.length} chars)`);
   if (keep) writeFileSync(keep, log);
 };
+const playUtilityCase = async (page) => {
+  mkdirSync(join(design, product, 'foundations', 'spacing'), { recursive: true });
+  writeFileSync(join(design, product, 'foundations', 'spacing', 'direction.component.ts'), spacingPart);
+  const merged = readJson(join(design, product, 'merged.json'));
+  merged['foundations/spacing'] = { variant: 'a', decidedBy: 'user', at: '2026-12-13T08:00:00.000Z' };
+  writeFileSync(join(design, product, 'merged.json'), JSON.stringify(merged, null, 2));
+  const created = agent('create', '--product', product, '--layer', 'components', '--name', 'utility-card');
+  expect(created.status === 0, `the agent creates components/utility-card ${created.stderr}`);
+  for (const key of ['a', 'b', 'c'])
+    if (existsSync(join(design, product, 'sketches', 'components-utility-card', key)))
+      writeFileSync(
+        join(design, product, 'sketches', 'components-utility-card', key, 'direction.component.ts'),
+        utilityDirection(key),
+      );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openPart(page, 'components/utility-card');
+  const card = page.locator('et-direction-cell[data-direction="a"] [data-direction-root] [data-utility-card]');
+  await waitFor(async () => (await card.count()) > 0, 'components/utility-card a renders its card');
+  const expected = await page.evaluate(
+    (spacing) => `${4 * parseFloat(spacing) * parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+    productSpacing,
+  );
+  const paddingOf = async (wanted) => {
+    let padding = '';
+    for (const started = Date.now(); padding !== wanted && Date.now() - started < 10000;) {
+      padding = await card
+        .first()
+        .evaluate((element) => getComputedStyle(element).paddingTop)
+        .catch(() => '');
+      if (padding !== wanted) await new Promise((done) => setTimeout(done, 100));
+    }
+    return padding;
+  };
+  const padding = await paddingOf(expected);
+  expect(padding === expected, `p-4 in a drawing pads ${expected}, 4 x --et-spacing ${productSpacing} (${padding})`);
+  writeFileSync(
+    join(design, product, 'sketches', 'components-utility-card', 'a', 'direction.component.ts'),
+    utilityDirection('a', 'p-7'),
+  );
+  const grown = `${(parseFloat(expected) / 4) * 7}px`;
+  const live = await paddingOf(grown);
+  expect(live === grown, `a class the agent adds while Studio is open pads ${grown} without a reload (${live})`);
+  const studioP4 = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.className = 'p-4';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).paddingTop;
+    probe.remove();
+    return value;
+  });
+  expect(studioP4 !== expected, `p-4 outside a drawing keeps Studio's spacing (${studioP4})`);
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -217,7 +299,8 @@ try {
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
 
-  await playFlow(page);
+  if (runs(logoCase)) await playFlow(page);
+  if (runs(utilityCase)) await playUtilityCase(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

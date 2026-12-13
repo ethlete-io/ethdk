@@ -172,7 +172,7 @@ export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
 };
 
 const interactionRole = 'Interaction (mix only, e.g. color-mix 12-20%)';
-const surfaceTokensByRole = [
+export const surfaceTokensByRole = [
   ['Background', ['--et-surface-background', '--et-surface-background-solid', '--et-surface-next-background']],
   [
     'Text',
@@ -188,7 +188,7 @@ const surfaceTokensByRole = [
   ['Border', ['--et-surface-border', '--et-surface-border-solid']],
   [interactionRole, ['--et-surface-tint', '--et-surface-interaction-solid']],
 ] as const;
-const accentTokens = [
+export const accentTokens = [
   '--et-tone-fill',
   '--et-tone-on-fill',
   '--et-tone-text',

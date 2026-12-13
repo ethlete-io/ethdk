@@ -34,6 +34,7 @@ export const STUDIO_PLUGIN_SHAPES: Readonly<Record<string, PluginShape>> = {
   'studio-v2-project-assets': { enforce: 'pre', resolveId: true },
   'studio-v2-product-samples': { enforce: 'pre', resolveId: true, transform: true },
   'studio-v2-product-fonts': { transformIndexHtml: true },
+  'studio-v2-drawing-utilities': { transformIndexHtml: true },
   'studio-v2-sketch-part-hosts': { enforce: 'pre', transform: 'pre' },
   'studio-v2-sketch-store': { resolveId: 'pre', load: true, hotUpdate: 'post' },
   'studio-v2-own-component-ids': { enforce: 'post', transform: true },

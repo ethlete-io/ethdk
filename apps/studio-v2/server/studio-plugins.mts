@@ -1,5 +1,6 @@
 import type { HmrContext, Plugin } from 'vite';
 import { drawingSortRoute } from './drawing-sort-route.mts';
+import { drawingUtilitiesRoute } from './drawing-utilities.mts';
 import { mergedPartUsersRoute } from './merged-part-users-route.mts';
 import { partCasesRoute } from './part-cases-route.mts';
 import { ownComponentIds } from './own-component-ids.mts';
@@ -34,6 +35,7 @@ export const studioServer = (options: StudioServerOptions) => {
       projectAssets(),
       productSamples(projectRoot),
       productFonts(projectRoot),
+      drawingUtilitiesRoute(projectRoot),
       sketchPartHosts(projectRoot, sdkRoot),
       sketchStore(projectRoot, sdkRoot),
       sdkCheckoutsRoute(projectRoot, sdkRoot),
