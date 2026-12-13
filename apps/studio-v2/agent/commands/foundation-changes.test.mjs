@@ -124,7 +124,6 @@ describe('a direction that changes a merged foundation', () => {
 });
 
 describe('users drawn in a foundation change sketch', () => {
-  const script = fileURLToPath(new URL('../sketch-agent.mjs', import.meta.url));
   const fixture = fileURLToPath(
     new URL('../../../../libs/studio/src/lib/design/__fixtures__/product-a-colors/.ethlete/design', import.meta.url),
   );
@@ -147,20 +146,26 @@ export default class DirectionComponent {}
     merged['foundations/spacing'] = { variant: 'a', round: 'r1', decidedBy: 'user', at: '2026-12-10T14:00:00.000Z' };
     writeFileSync(join(product, 'merged.json'), JSON.stringify(merged));
 
-    const created = spawnSync(process.execPath, [script, 'surface-names', '--product', 'product-a'], {
-      cwd: project,
-      encoding: 'utf8',
-    });
-    assert.equal(created.status, 0, created.stderr);
-    const sketchRoot = join(product, 'sketches', 'surface-names');
-    const json = JSON.parse(readFileSync(join(sketchRoot, 'sketch.json'), 'utf8'));
-    writeFileSync(
+    const sketchRoot = join(product, 'sketches', 'spacing-change');
+    writeFileMaking(
       join(sketchRoot, 'sketch.json'),
-      JSON.stringify({ ...json, change: { ...json.change, parts: [{ part: 'foundations/spacing', direction: 'a' }] } }),
+      JSON.stringify({
+        target: 'changes/spacing-change',
+        status: 'in progress',
+        rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+        variantInfo: { a: { round: 'r1', note: '' } },
+        mode: 'work-out',
+        change: {
+          part: 'changes/spacing-change',
+          title: 'Abstand',
+          notes: [],
+          parts: [{ part: 'foundations/spacing', direction: 'a' }],
+        },
+      }),
     );
-    writeFileSync(join(sketchRoot, 'a', 'direction.component.ts'), spacingPart('0.6rem'));
+    writeFileMaking(join(sketchRoot, 'a', 'direction.component.ts'), spacingPart('0.6rem'));
 
-    const sketch = readDesign(project).sketches.find(({ id }) => id === 'surface-names');
+    const sketch = readDesign(project).sketches.find(({ id }) => id === 'spacing-change');
     assert.ok(sketch?.directions.length);
     for (const direction of sketch.directions) assert.equal(direction.scale['--et-spacing'], '0.6rem');
   });

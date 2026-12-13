@@ -603,14 +603,16 @@ const checkV2Theme = async (options: { target: string; product: string }) => {
   const lineOf = (problem: Problem) => `${problem.rule} ${relative(target, problem.file)}: ${problem.message}`;
   const entry = readConfig(target)?.products?.[product];
   const onSdk = product === 'sdk' || baseOf(entry) === 'sdk';
+  const onBase = (problem: Problem) => onSdk || !isSdkRule(problem.rule);
   const lines = [
-    ...surfaceNameProblemsOf(productDir),
     ...surfaceLevelProblemsOf(productDir, surfaceLevelMinDeltaEOf(entry?.surfaceLevelMinDeltaE)),
     ...(await contrastProblemsOf(productDir)),
   ]
-    .filter((problem) => onSdk || !isSdkRule(problem.rule))
+    .filter(onBase)
     .map(lineOf);
-  const hints = deadPageLinkProblemsOf(productDir).map(lineOf);
+  const hints = [...surfaceNameProblemsOf(productDir).filter(onBase), ...deadPageLinkProblemsOf(productDir)].map(
+    lineOf,
+  );
 
   for (const line of [...lines, ...hints]) console.log(line);
 

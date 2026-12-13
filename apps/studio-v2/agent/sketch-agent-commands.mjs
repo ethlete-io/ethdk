@@ -19,7 +19,6 @@ import {
   sdkChange,
   shareStyle,
   startRound1,
-  surfaceNames,
   useElement,
 } from './commands/change.mjs';
 import { createProduct, createSketch, printUnusedFonts } from './commands/create.mjs';
@@ -89,7 +88,6 @@ The project defaults to the current directory. A product is a folder under
   use-element --product <p> --element elements/<name>   (one change of every merged part that copies the element)
   drop-restyles --product <p>   (one change that removes every unused control restyle)
   share-style --product <p> [--selector '[et-button].x']   (one change that moves a control restyle of several parts into one element)
-  surface-names --product <p>   (one change that names each surface theme after its type and level, with every use)
   rebuild --product <p> --part <layer>/<name> --note <id> [--publish <map.json>]   (a note on one case of a matrix part)
   rebuild-round --product <p> --part <layer>/<name> --note <id>   (round 1 on the published rebuild)
   sample --product <p> --records <file> --shape <Type> --name <record> [--field key=value]... [--media key=<assets file>]...
@@ -208,7 +206,6 @@ const commandOptions = {
   override: ['product', 'component', 'reason'],
   'use-element': ['product', 'element'],
   'drop-restyles': ['product'],
-  'surface-names': ['product'],
   'share-style': ['product', 'selector'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
@@ -280,7 +277,6 @@ async function main(argv) {
     command === 'override' ||
     command === 'use-element' ||
     command === 'drop-restyles' ||
-    command === 'surface-names' ||
     command === 'share-style' ||
     command === 'round' ||
     command === 'addressed' ||
@@ -417,9 +413,6 @@ async function main(argv) {
       break;
     case 'drop-restyles':
       dropRestyles(/** @type {{ designRoot: string; product: string }} */ (options));
-      break;
-    case 'surface-names':
-      await surfaceNames(/** @type {{ designRoot: string; product: string }} */ (options));
       break;
     case 'share-style':
       shareStyle(/** @type {{ designRoot: string; product: string; selector?: string }} */ (options));

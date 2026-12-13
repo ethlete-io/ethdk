@@ -89,8 +89,8 @@ describe('checkDesign on a Studio v2 product', () => {
     const { code, lines } = await run(productA(), ['--product', 'product-a']);
     const file = '.ethlete/design/product-a/foundations/colors/direction.component.ts';
     const scheme =
-      'in the SDK scheme (<type> at 0, <type>-elevated, <type>-elevated-<n>, <type>-sunken below 0). Rename it ' +
-      "with the sketch tool's surface-names command: one change renames every surface theme and each use of it.";
+      'in the SDK scheme (<type> at 0, <type>-elevated, <type>-elevated-<n>, <type>-sunken below 0); a rename ' +
+      'changes the theme and each use of it.';
 
     expect(code).toBe(1);
     expect(lines.filter((line) => line.startsWith('SURFACE-NAMES'))).toEqual([
@@ -98,6 +98,24 @@ describe('checkDesign on a Studio v2 product', () => {
       `SURFACE-NAMES ${file}: surface theme card (light, elevation 1) is named light-elevated ${scheme}`,
       `SURFACE-NAMES ${file}: surface theme raised (light, elevation 2) is named light-elevated-2 ${scheme}`,
     ]);
+  });
+
+  it('passes a theme whose levels stand apart but whose names are off the SDK scheme, with each name as a hint', async () => {
+    const target = productA();
+    const file = join(target, '.ethlete/design/product-a/foundations/colors/direction.component.ts');
+    const level = (name: string, elevation: number, background: string) =>
+      `{ name: '${name}', type: 'light', elevation: ${elevation}, background: '${background}', border: '${background}' }`;
+
+    writeFileSync(
+      file,
+      `export const surfaceThemes = [${level('page', 0, '255 255 255')}, ` +
+        `${level('card', 1, '228 228 231')}, ${level('raised', 2, '200 200 205')}];\n`,
+    );
+    const { code, lines } = await run(target, ['--product', 'product-a']);
+
+    expect(code).toBe(0);
+    expect(lines.filter((line) => line.startsWith('SURFACE-NAMES'))).toHaveLength(3);
+    expect(lines.at(-1)).toBe('0 finding(s) and 3 hints; the other checks of a Studio v2 product run in Studio.');
   });
 
   it('reports nothing from the surface level rule for a part check', async () => {
@@ -236,7 +254,8 @@ describe('checkDesign on a Studio v2 product', () => {
     writeFileSync(start, readFileSync(start, 'utf8').replace('<main>', '<main><a href="/workshop">Workshop</a>'));
 
     const { lines } = await run(target, ['--product', 'product-a']);
-    const failing = lines.filter((line) => /^(SURFACE-|CONTRAST)/u.test(line));
+    const failing = lines.filter((line) => /^(SURFACE-LEVELS|CONTRAST)/u.test(line));
+    const hinted = lines.filter((line) => /^(SURFACE-NAMES|DEAD-LINK)/u.test(line));
 
     expect(lines.filter((line) => line.startsWith('DEAD-LINK'))).toEqual([
       'DEAD-LINK .ethlete/design/product-a/pages/start/direction.component.ts: link /workshop opens no ' +
@@ -244,7 +263,7 @@ describe('checkDesign on a Studio v2 product', () => {
         'an existing page.',
     ]);
     expect(lines.at(-1)).toBe(
-      `${failing.length} finding(s) and 1 hint; the other checks of a Studio v2 product run in Studio.`,
+      `${failing.length} finding(s) and ${hinted.length} hints; the other checks of a Studio v2 product run in Studio.`,
     );
   });
 
