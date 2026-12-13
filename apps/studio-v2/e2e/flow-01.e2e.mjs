@@ -1393,6 +1393,30 @@ const checkAgentCreate = async (page) => {
     stepShown,
     `a cell whose direction is still drawn shows its step, not "Leer": ${JSON.stringify(await drawnCells())}`,
   );
+  const cellA = page.locator('[data-round="r1"] et-direction-cell:not([data-width])[data-direction="a"]');
+  const described = agent(
+    ...['describe', '--product', 'tomflix', '--sketch', 'elements-agent-suche', '--direction', 'a'],
+    ...['--description', 'Schmal', '--cost', 'klein'],
+  );
+  expect(described.status === 0, `the agent describes direction a before its file exists ${described.stderr}`);
+  await page.waitForTimeout(1500);
+  expect(
+    (await cellA.locator('[data-direction-progress]').innerText()) === 'zeichnet a',
+    'the step "zeichnet a" stays after the description is written and before direction.component.ts exists',
+  );
+  if (shots) await cellA.screenshot({ path: `${shots}-zeichnet-until-file.png` });
+  writeFileMaking(
+    join(sketchDir({ product: 'tomflix', sketch: 'elements-agent-suche' }), 'a', 'direction.component.ts'),
+    `import { Component } from '@angular/core';
+
+@Component({ selector: 'et-variant-suche-a', template: '<p>Suche</p>' })
+export default class SucheComponent {}
+`,
+  );
+  await waitFor(
+    async () => (await cellA.locator('[data-direction-progress]').count()) === 0,
+    'the step "zeichnet a" ends once direction.component.ts exists',
+  );
   const session = spawnSync(
     process.execPath,
     [

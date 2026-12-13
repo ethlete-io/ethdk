@@ -19,6 +19,8 @@ type SketchProgress = {
   isChecking: boolean;
   readyAt: string | undefined;
   drawsAfterReady: boolean;
+  awaitingFile: Set<string>;
+  written: Set<string>;
 };
 
 export const DONE_STEP = 'fertig, wartet auf dich';
@@ -72,6 +74,8 @@ export const sketchProgress = (options: {
         isChecking: false,
         readyAt: undefined,
         drawsAfterReady: false,
+        awaitingFile: new Set(),
+        written: new Set(),
       };
       sketches.set(key, progress);
     }
@@ -101,9 +105,17 @@ export const sketchProgress = (options: {
     );
 
   const forgetDescribedDrawings = (progress: SketchProgress, described: Map<string, string>) => {
-    const finished = [...described].filter(([direction, text]) => progress.described.get(direction) !== text);
+    const finished = [...described]
+      .filter(([direction, text]) => progress.described.get(direction) !== text)
+      .map(([direction]) => direction);
+    const stays = finished.filter((direction) => !progress.written.has(direction));
 
-    progress.steps = progress.steps.filter((step) => !finished.some(([direction]) => step === `zeichnet ${direction}`));
+    for (const direction of finished) progress.written.delete(direction);
+    for (const direction of stays)
+      if (progress.steps.includes(`zeichnet ${direction}`)) progress.awaitingFile.add(direction);
+    progress.steps = progress.steps.filter(
+      (step) => !finished.some((direction) => step === `zeichnet ${direction}` && !stays.includes(direction)),
+    );
   };
 
   const hostsSubSketch = (product: string, id: string, direction: string) =>
@@ -280,6 +292,7 @@ export const sketchProgress = (options: {
       if (!DIRECTION_KEY.test(inner) || rest.length === 0) return;
 
       const listed = progress.rounds === 0 || progress.directions.has(inner);
+      let drew = false;
 
       if (
         listed &&
@@ -290,10 +303,18 @@ export const sketchProgress = (options: {
         !(progress.isReady && writtenBefore(file, progress.readyAt))
       ) {
         push(progress, `zeichnet ${inner}`, inner);
+        drew = true;
         if (progress.isReady) progress.drawsAfterReady = true;
       }
 
       const entry = join(options.designRoot, product, area, id, inner, 'direction.component.ts');
+
+      if (drew && file === entry) {
+        if (progress.awaitingFile.delete(inner))
+          progress.steps = progress.steps.filter((step) => step !== `zeichnet ${inner}`);
+        else progress.written.add(inner);
+      }
+
       const compiles = existsSync(entry) ? await options.compiles(entry) : true;
 
       if (!compiles) {

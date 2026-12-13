@@ -585,7 +585,7 @@ test('a sub-sketch the agent just created shows no stroke while its direction a 
   }
 });
 
-test('a sketch the agent just created names each of its directions as drawn until the agent describes it', async () => {
+test('a sketch the agent just created names each of its directions as drawn until the agent describes it and writes the file', async () => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-progress-'));
   const sketchDir = join(designRoot, 'product-a', 'sketches', 'elements-search');
   const sketchFile = join(sketchDir, 'sketch.json');
@@ -611,6 +611,15 @@ test('a sketch the agent just created names each of its directions as drawn unti
       sketch({ a: { round: 'r1' }, b: { round: 'r1', description: 'Schmal', cost: 'klein' }, c: { round: 'r1' } }),
     );
     await progress.changed(sketchFile);
+    assert.deepEqual(progress.stateOf('product-a', 'elements-search').steps, [
+      'zeichnet a',
+      'zeichnet b',
+      'zeichnet c',
+    ]);
+
+    const entry = join(sketchDir, 'b', 'direction.component.ts');
+    writeFileSync(entry, 'export default class B {}');
+    await progress.changed(entry);
     assert.deepEqual(progress.stateOf('product-a', 'elements-search').steps, ['zeichnet a', 'zeichnet c']);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
@@ -643,6 +652,37 @@ test('the steps of a stopped agent end, and the session watch reports the stop',
 
     assert.deepEqual(progress.stateOf('product-a', 'pages-start').steps, []);
     assert.equal(changes.mock.callCount(), 1);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('"zeichnet a" stays after the description is written and ends when direction.component.ts exists', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'product-a', 'sketches', 'elements-badge');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const entry = join(sketchDir, 'a', 'direction.component.ts');
+  const sketch = (variant: object) => JSON.stringify({ status: 'in progress', variantInfo: { a: variant } });
+  const stepsOf = (tracker: ReturnType<typeof sketchProgress>) => tracker.stateOf('product-a', 'elements-badge').steps;
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(sketchFile, sketch({}));
+    const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    progress.know('product-a', 'elements-badge', sketchFile);
+
+    const draft = join(sketchDir, 'a', 'notes.txt');
+    writeFileSync(draft, 'draft');
+    await progress.changed(draft);
+    assert.deepEqual(stepsOf(progress), ['zeichnet a']);
+
+    writeFileSync(sketchFile, sketch({ description: 'Schmal', cost: 'klein' }));
+    await progress.changed(sketchFile);
+    assert.deepEqual(stepsOf(progress), ['zeichnet a']);
+
+    writeFileSync(entry, 'export default class A {}');
+    await progress.changed(entry);
+    assert.deepEqual(stepsOf(progress), []);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }
