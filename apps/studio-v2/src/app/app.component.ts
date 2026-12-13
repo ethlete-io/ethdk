@@ -634,63 +634,83 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                         }
                         @for (direction of sketch.directions; track direction.key) {
                           @if (direction.round === round.key && !skipped.includes(direction.key)) {
-                            <et-direction-cell
-                              [direction]="direction"
-                              [foundationPart]="sketch.target"
-                              [frameWidth]="width?.width ?? ownFrameWidthOf(sketch)"
-                              [attr.data-width]="width?.name ?? null"
-                              [fitToRow]="!!width"
-                              [rowShare]="
-                                changeRowShareOf(sketch, { round: round.key, skipped, withBefore: !!(before && last) })
-                              "
-                              [label]="
-                                before
-                                  ? 'nachher ' + direction.key + (width ? ' ' + width.name : '')
-                                  : changedPartOf(sketch, direction.key)
-                              "
-                              [sketchKey]="sketch.product + '/' + sketch.id"
-                              [pickable]="
-                                last &&
-                                (!sketch.change || sketch.mode === 'three-directions') &&
-                                !(skipped.length && round.key === sketch.rounds[0]?.key)
-                              "
-                              [picked]="sketch.picks[round.key] === direction.key"
-                              [notes]="directionNotes(sketch, direction.key)"
-                              [discarded]="sketch.discarded"
-                              [widthHint]="width ? null : widthHintFor(sketch, direction.key)"
-                              (choose)="pick(sketch, direction.key)"
-                              (note)="
-                                writeNote(sketch, {
-                                  direction: direction.key,
-                                  text: $event.text,
-                                  point: $event.point,
-                                  width: width?.name ?? null,
-                                })
-                              "
-                              notable
-                            />
-                            @if (!width && standsAlone(sketch)) {
-                              @for (checkWidth of CHECK_WIDTHS_OF(sketch.productWidths); track checkWidth) {
-                                <et-direction-cell
-                                  [direction]="direction"
-                                  [foundationPart]="sketch.target"
-                                  [frameWidth]="checkWidth"
-                                  [attr.data-width]="'w' + checkWidth"
-                                  [sketchKey]="sketch.product + '/' + sketch.id"
-                                  [discarded]="sketch.discarded"
-                                  (contentWidth)="
-                                    recordContentWidth(sketch, {
-                                      direction: direction.key,
-                                      width: checkWidth,
-                                      contentWidth: $event,
-                                    })
-                                  "
-                                  class="pointer-events-none fixed top-0 left-0 opacity-0"
-                                  data-width-check
-                                  headless
-                                />
+                            <div
+                              [class.contents]="!containerViewOf(sketch, direction.key)"
+                              class="flex min-w-0 flex-col gap-space-4"
+                            >
+                              <et-direction-cell
+                                [direction]="direction"
+                                [foundationPart]="sketch.target"
+                                [frameWidth]="width?.width ?? ownFrameWidthOf(sketch)"
+                                [attr.data-width]="width?.name ?? null"
+                                [fitToRow]="!!width"
+                                [rowShare]="
+                                  changeRowShareOf(sketch, {
+                                    round: round.key,
+                                    skipped,
+                                    withBefore: !!(before && last),
+                                  })
+                                "
+                                [label]="
+                                  before
+                                    ? 'nachher ' + direction.key + (width ? ' ' + width.name : '')
+                                    : changedPartOf(sketch, direction.key)
+                                "
+                                [sketchKey]="sketch.product + '/' + sketch.id"
+                                [pickable]="
+                                  last &&
+                                  (!sketch.change || sketch.mode === 'three-directions') &&
+                                  !(skipped.length && round.key === sketch.rounds[0]?.key)
+                                "
+                                [picked]="sketch.picks[round.key] === direction.key"
+                                [notes]="directionNotes(sketch, direction.key)"
+                                [discarded]="sketch.discarded"
+                                [widthHint]="width ? null : widthHintFor(sketch, direction.key)"
+                                (choose)="pick(sketch, direction.key)"
+                                (note)="
+                                  writeNote(sketch, {
+                                    direction: direction.key,
+                                    text: $event.text,
+                                    point: $event.point,
+                                    width: width?.name ?? null,
+                                  })
+                                "
+                                (containerQuery)="
+                                  recordContainerQuery(sketch, { direction: direction.key, set: $event })
+                                "
+                                notable
+                              />
+                              @if (!width && standsAlone(sketch)) {
+                                @for (checkWidth of CHECK_WIDTHS_OF(sketch.productWidths); track checkWidth) {
+                                  <et-direction-cell
+                                    [direction]="direction"
+                                    [foundationPart]="sketch.target"
+                                    [frameWidth]="checkWidth"
+                                    [attr.data-width]="'w' + checkWidth"
+                                    [sketchKey]="sketch.product + '/' + sketch.id"
+                                    [discarded]="sketch.discarded"
+                                    [class]="
+                                      containerViewOf(sketch, direction.key)
+                                        ? 'block min-w-0'
+                                        : 'pointer-events-none fixed top-0 left-0 opacity-0'
+                                    "
+                                    [label]="'Container ' + checkWidth + ' px'"
+                                    [fixedValues]="containerViewOf(sketch, direction.key) ? {} : null"
+                                    [headless]="!containerViewOf(sketch, direction.key)"
+                                    [fitToStage]="containerViewOf(sketch, direction.key)"
+                                    [attr.data-container-view]="containerViewOf(sketch, direction.key) ? '' : null"
+                                    (contentWidth)="
+                                      recordContentWidth(sketch, {
+                                        direction: direction.key,
+                                        width: checkWidth,
+                                        contentWidth: $event,
+                                      })
+                                    "
+                                    data-width-check
+                                  />
+                                }
                               }
-                            }
+                            </div>
                           }
                         }
                       </div>
@@ -996,6 +1016,7 @@ export class AppComponent implements DirectionSteps {
   private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
   private followingRound = signal(false);
   private contentWidths = signal<Record<string, Record<number, number>>>({});
+  private containerQueries = signal<Record<string, boolean>>({});
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
   protected matrixTheme = signal<Partial<PartTheme>>({
@@ -1723,6 +1744,15 @@ export class AppComponent implements DirectionSteps {
   ) {
     const key = `${sketch.product}/${sketch.id}/${direction}`;
     this.contentWidths.update((all) => ({ ...all, [key]: { ...all[key], [width]: contentWidth } }));
+  }
+
+  protected recordContainerQuery(sketch: SketchSummary, { direction, set }: { direction: string; set: boolean }) {
+    const key = `${sketch.product}/${sketch.id}/${direction}`;
+    this.containerQueries.update((all) => ({ ...all, [key]: set }));
+  }
+
+  protected containerViewOf(sketch: SketchSummary, direction: string) {
+    return this.standsAlone(sketch) && !!this.containerQueries()[`${sketch.product}/${sketch.id}/${direction}`];
   }
 
   protected widthHintFor(sketch: SketchSummary, direction: string) {

@@ -121,6 +121,15 @@ const sizeContainedWidthOf = (
   return fitFrameWidthOf(frame, renderer);
 };
 
+const setsContainerType = (scope: HTMLElement) => {
+  const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if (getComputedStyle(node as Element).containerType !== 'normal') return true;
+
+  return false;
+};
+
 const fitFrameWidthOf = (frame: HTMLElement, renderer: NonNullable<ReturnType<typeof injectRenderer>>) => {
   renderer.setAttribute(frame, 'data-sk-measure-width', '');
   const width = parseFloat(getComputedStyle(frame).width);
@@ -562,6 +571,8 @@ export class DirectionCellComponent {
   /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
   public naturalWidth = output<number>();
   public contentWidth = output<number>();
+  /** Whether the drawn part sets `container-type`, so its `@container` rules answer to the frame width. */
+  public containerQuery = output<boolean>();
   public intrinsicWidth = output<number>();
   /** The height in px the cell shows its drawing at, scaled, on every change. */
   public shownHeight = output<number>();
@@ -654,6 +665,7 @@ export class DirectionCellComponent {
   protected measuredLayout = signal(false);
   private reportedLayout: string | null = null;
   private reportedContentWidth: number | null = null;
+  private reportedContainerQuery: boolean | null = null;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
   private entry = computed(() => this.direction().entry);
@@ -1046,6 +1058,7 @@ export class DirectionCellComponent {
           this.layout.set(facts);
           this.measuredLayout.set(true);
           if (this.frameWidth() !== null) this.emitContentWidth(Math.ceil(target.scope.scrollWidth));
+          this.emitContainerQuery(setsContainerType(target.scope));
           this.blank.set(
             !this.renderError() && [target.scope, target.example].every((drawn) => !drawn || drawsNothing(drawn)),
           );
@@ -1240,6 +1253,13 @@ export class DirectionCellComponent {
   protected stopPlacing() {
     this.placing.set(false);
     this.point.set(null);
+  }
+
+  private emitContainerQuery(containerQuery: boolean) {
+    if (containerQuery === this.reportedContainerQuery) return;
+
+    this.reportedContainerQuery = containerQuery;
+    this.containerQuery.emit(containerQuery);
   }
 
   private emitContentWidth(width: number) {

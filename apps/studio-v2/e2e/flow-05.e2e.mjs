@@ -17,10 +17,13 @@ const reviewCase = 'ready page shows every width in full with the line; merge le
 const combinedCase = 'a combined round names why Noch eine Runde is disabled until a note is saved';
 const clipCase = 'a clip only at 320 px stays out of the round and ready still reports it';
 const scrollCase = 'opening a sketch and starting a round scroll to the active round';
+const containerViewCase = 'a component sketch whose direction sets container-type shows it at each container width';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase, scrollCase, clipCase].includes(values.case)
+  ![gridCase, oneWidthCase, freeCase, reviewCase, combinedCase, scrollCase, clipCase, containerViewCase].includes(
+    values.case,
+  )
 )
   throw new Error(`Unknown Flow 05 case: ${values.case}`);
 
@@ -58,6 +61,34 @@ const narrowClip = (product, key) => `import { Component } from '@angular/core';
 export default class StartPage {}
 `;
 
+const headerDirection = (product, key, containerType) => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-site-header-${key}',
+  template: '<header class="top"><nav><a href="#">Start</a><a href="#">Preise</a><a href="#">Modding</a><a href="#">Kontakt</a></nav></header>',
+  styles: ':host { display: block; ${containerType ? 'container-type: inline-size;' : ''} font: 14px sans-serif; } nav { display: flex; gap: 24px; } @container (min-width: 800px) { nav { gap: 96px; } }',
+})
+export default class HeaderComponent {}
+`;
+
+const seedComponent = (designRoot, product) => {
+  const dir = sketchDirOf(designRoot, product, 'components-site-header');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/site-header',
+      status: 'in progress',
+      rounds: [{ key: 'r1', title: 'Runde 1' }],
+      variantInfo: { a: { round: 'r1' }, b: { round: 'r1' } },
+    }),
+  );
+  for (const key of ['a', 'b']) {
+    mkdirSync(join(dir, key), { recursive: true });
+    writeFileSync(join(dir, key, 'direction.component.ts'), headerDirection(product, key, key === 'a'));
+  }
+};
+
 const seedPage = (designRoot, product, workedOut, ready, combined, clip) => {
   const sketch = 'pages-start';
   const dir = sketchDirOf(designRoot, product, sketch);
@@ -92,9 +123,10 @@ const seedPage = (designRoot, product, workedOut, ready, combined, clip) => {
   }
 };
 
-const seed = (project, product, presets, workedOut, ready, combined, clip) => {
+const seed = (project, product, presets, workedOut, ready, combined, clip, component) => {
   const designRoot = designRootOf(project);
-  seedPage(designRoot, product, workedOut, ready, combined, clip);
+  if (component) seedComponent(designRoot, product);
+  else seedPage(designRoot, product, workedOut, ready, combined, clip);
   writeFileSync(
     join(designRoot, 'config.json'),
     JSON.stringify({ products: { [product]: { base: '@ethlete/components', presets } } }),
@@ -386,7 +418,33 @@ const playScroll = async (page, base) => {
   await inView(third, 'a new round shows itself');
 };
 
+const playContainerView = async (page, base) => {
+  await page.goto(base);
+  await page.locator('nav button[aria-label="components/site-header"]').click();
+  const round = page.locator('[data-round="r1"]');
+  const containerCells = round.locator('et-direction-cell[data-container-view]');
+  await expect(containerCells, 'the container-type direction a shows a cell per container width').toHaveCount(3);
+  await expect(containerCells.locator('[data-sk-head-name]'), 'each cell names its container width').toHaveText([
+    'Container 320 px',
+    'Container 390 px',
+    'Container 1440 px',
+  ]);
+
+  for (const width of [320, 390, 1440]) {
+    const frame = round.locator(`et-direction-cell[data-container-view][data-width="w${width}"] [data-sk-frame]`);
+    await frame.locator('nav').waitFor();
+    assert.equal(await frame.evaluate((element) => element.offsetWidth), width, `the frame is ${width} px wide`);
+  }
+  await expect(
+    round.locator('et-direction-cell[data-width-check]:not([data-container-view])'),
+    'direction b sets no container-type and keeps its hidden width check cells',
+  ).toHaveCount(3);
+};
+
 const runs = [
+  ...(!values.case || values.case === containerViewCase
+    ? [{ name: containerViewCase, product: 'tomflix', presets: widths, play: playContainerView, component: true }]
+    : []),
   ...(!values.case || values.case === clipCase
     ? [{ name: clipCase, product: 'tomflix', presets: widths, play: playClip, workedOut: true, clip: true }]
     : []),
@@ -418,7 +476,16 @@ try {
     const project = mkdtempSync(join(tmpdir(), 'studio-v2-flow05-'));
     let server;
     try {
-      const designRoot = seed(project, run.product, run.presets, run.workedOut, run.ready, run.combined, run.clip);
+      const designRoot = seed(
+        project,
+        run.product,
+        run.presets,
+        run.workedOut,
+        run.ready,
+        run.combined,
+        run.clip,
+        run.component,
+      );
       process.env['STUDIO_V2_PROJECT'] = project;
       server = await createServer({
         configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
