@@ -112,7 +112,7 @@ const directionCellOf = async (
     .waitFor({ timeout: wait })
     .catch(() => undefined);
   if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return revealed(place.first());
-  return revealed(round.last());
+  return (await round.count()) ? revealed(round.last()) : round.last();
 };
 
 const SIDEBAR_CLEARANCE = 480;
@@ -120,8 +120,11 @@ const SIDEBAR_CLEARANCE = 480;
 const revealed = async (cell: Locator) => {
   await cell.evaluate((element, clearance) => {
     if (!element.hasAttribute('data-width-check')) return;
-    const { style } = element as unknown as { style: { opacity: string; zIndex: string; left: string } };
+    const { style } = element as unknown as {
+      style: { opacity: string; zIndex: string; left: string; pointerEvents: string };
+    };
     style.opacity = '1';
+    style.pointerEvents = 'auto';
     style.zIndex = '2147483647';
     style.left = `${clearance}px`;
   }, SIDEBAR_CLEARANCE);

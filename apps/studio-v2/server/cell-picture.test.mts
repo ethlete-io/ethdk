@@ -258,6 +258,33 @@ test('a cell that never finishes loading is named and the other cells still get 
   assert.deepEqual(unshown, [{ direction: 'a', width: null, reason: 'the cell did not finish loading within 1.5 s' }]);
 });
 
+test('a direction the round folds as not chosen is named, not waited on, and the drawn cell still gets its picture', async (t) => {
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body><section data-round>${LOADING_CELL('a', 0)}
+      <details data-unchosen><summary>b, c nicht gew&auml;hlt</summary></details></section>`,
+  );
+
+  const started = Date.now();
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'blog',
+    'components-hero',
+    ['a', 'b'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.ok(Date.now() - started < 20000, 'the folded direction is not waited on for the 30 s locator timeout');
+  assert.deepEqual(
+    pictures.map(({ direction }) => direction),
+    ['a'],
+  );
+  assert.deepEqual(unshown, [{ direction: 'b', width: null, reason: 'the direction has no visible drawing' }]);
+});
+
 const USER_PREVIEW = (width: string) => `
   <et-direction-cell data-direction="a" data-width="${width}" style="display:block">
     <div data-sk-frame><p data-cell-loading style="margin:0;width:240px;height:40px">Lädt …</p></div>
@@ -467,6 +494,43 @@ const SWITCH_ROUND = `<!doctype html><body style="margin:0"><section data-round>
         drawing.textContent = button.dataset.value;
       });
 </script>`;
+
+const CHECK_SWITCH_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  ${SWITCH_CELL('g', ['nichts', 'neu'])
+    .replace('data-direction="g"', 'data-direction="g" data-width="w320" data-width-check')
+    .replace(
+      'style="display:block"',
+      'style="display:block;position:fixed;top:0;left:0;opacity:0;pointer-events:none"',
+    )}
+</section>
+<script>
+  for (const button of document.querySelectorAll('[data-switch] button'))
+    button.addEventListener('click', () => {
+      const drawing = document.querySelector('[data-drawing]');
+      drawing.style.background = button.dataset.value === 'neu' ? '#c33' : '#999';
+      drawing.textContent = button.dataset.value;
+    });
+</script>`;
+
+test('a switch of the hidden check cell is clicked through, so its cases are pictured', async (t) => {
+  const designRoot = await servedCells(t, CHECK_SWITCH_ROUND);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'tomflix',
+    'components-x',
+    ['g'],
+    designRoot,
+    [{ name: 'w320', width: 320, height: 844 }],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.ok(
+    pictures.some(({ switchCase }) => switchCase),
+    'the neu case is pictured',
+  );
+});
 
 test('two directions that differ only in a new switch value get different pictures', async (t) => {
   const designRoot = await servedCells(t, SWITCH_ROUND);
