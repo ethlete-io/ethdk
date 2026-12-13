@@ -396,7 +396,7 @@ const playUtilityCase = async (page) => {
 const playUnpickedCase = async (page) => {
   writeFileSync(
     join(design, 'config.json'),
-    JSON.stringify({ products: { [product]: { themes: { surface: ['dark', 'dark-elevated'], color: ['accent'] } } } }),
+    JSON.stringify({ products: { [product]: { themes: { surface: ['surface-1', 'surface-2'], color: ['accent'] } } } }),
   );
   const created = agent('create', '--product', product, '--layer', 'components', '--name', 'unpicked-card');
   expect(created.status === 0, `the agent creates components/unpicked-card ${created.stderr}`);

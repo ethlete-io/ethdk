@@ -22,6 +22,7 @@ import { DARK_ELEVATED_2_SURFACE, DARK_ELEVATED_SURFACE, DARK_SURFACE, NEUTRAL_L
 import { NEUTRAL_INK_THEME, STAND_IN_ACCENT_THEME } from '../themes';
 import {
   cellThemesOf,
+  configSurfaceDefinitionsOf,
   configSurfacesOf,
   isConfigSurfacesEntry,
   mergedThemesOf,
@@ -40,14 +41,15 @@ const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME
 const surfaceStandIns = new Map<string, SurfaceTheme[]>();
 const standInSurfaces = new WeakSet<SurfaceTheme>();
 
-const surfaceStandInsFor = (names: string[]) => {
-  const key = names.join(',');
+const surfaceStandInsFor = (entries: string[]) => {
+  const key = entries.find(isConfigSurfacesEntry) ?? '';
   let themes = surfaceStandIns.get(key);
   if (!themes) {
-    themes = surfaceStandInsOf(names, {
-      dark: [DARK_SURFACE, DARK_ELEVATED_SURFACE, DARK_ELEVATED_2_SURFACE],
-      light: NEUTRAL_LIGHT_SURFACE,
-    });
+    themes = surfaceStandInsOf(
+      configSurfacesOf(entries),
+      { dark: [DARK_SURFACE, DARK_ELEVATED_SURFACE, DARK_ELEVATED_2_SURFACE], light: NEUTRAL_LIGHT_SURFACE },
+      configSurfaceDefinitionsOf(entries),
+    );
     themes.forEach((theme) => standInSurfaces.add(theme));
     surfaceStandIns.set(key, themes);
   }
@@ -59,9 +61,9 @@ const isCellFallbackSurface = (theme: SurfaceTheme) => theme === CELL_FALLBACK.s
 
 /** The cell fallback: stand-ins for the surfaces the product's config lists, else Studio's neutral light surface. */
 const cellFallbackOf = (entries: string[]) => {
-  const names = configSurfacesOf(entries);
+  const surfaces = surfaceStandInsFor(entries);
 
-  return names.length ? { ...CELL_FALLBACK, surfaces: surfaceStandInsFor(names) } : CELL_FALLBACK;
+  return surfaces.length ? { ...CELL_FALLBACK, surfaces } : CELL_FALLBACK;
 };
 
 const colorStandIns = new Map<string, ColorTheme>();

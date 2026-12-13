@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellThemesOf } from '../src/app/theme-exports.mts';
+import { cellThemesOf, configSurfaceDefinitionsOf, configSurfacesOf } from '../src/app/theme-exports.mts';
 import { drawingUtilities } from './drawing-utilities.mts';
 import {
   drawingUtilityLines,
   productScaleVarsOf,
+  productThemeImportsOf,
   productThemeTokenLines,
   themeCssModuleOf,
   themeExportsOf,
@@ -256,4 +257,26 @@ test('the create output names no colour utility for a token the product does not
 
   assert.match(text, /bg-surface-background/u);
   assert.doesNotMatch(text, /surface-tint|tone-fill/u);
+});
+
+test('the configured surfaces travel with the type and elevation an open sketch defines for them', () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'product-theme-'));
+  try {
+    const design = fileURLToPath(new URL('../e2e/fixture-project/.ethlete/design', import.meta.url));
+    cpSync(join(design, 'tomflix'), join(designRoot, 'tomflix'), { recursive: true });
+    writeFileSync(
+      join(designRoot, 'config.json'),
+      JSON.stringify({ products: { tomflix: { themes: { surface: ['surface-1', 'surface-2', 'dark'] } } } }),
+    );
+
+    const entries = productThemeImportsOf(designRoot, 'tomflix');
+
+    assert.deepEqual(configSurfacesOf(entries), ['surface-1', 'surface-2', 'dark']);
+    assert.deepEqual(configSurfaceDefinitionsOf(entries), [
+      { name: 'surface-1', type: 'dark', elevation: 0 },
+      { name: 'surface-2', type: 'dark', elevation: 1 },
+    ]);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
 });

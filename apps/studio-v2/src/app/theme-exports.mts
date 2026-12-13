@@ -101,34 +101,59 @@ export const cellThemesOf = <C, S>(
 
 const CONFIG_SURFACES = 'studio:config-surfaces?';
 
-/** A theme entry that names the surfaces a product lists in its config; it imports nothing. */
-export const configSurfacesEntryOf = (names: readonly string[]) =>
-  `${CONFIG_SURFACES}${names.map(encodeURIComponent).join(',')}`;
+/** What a surface theme definition says about itself: its colour scheme and elevation. */
+export type SurfaceDefinition = { name: string; type: string; elevation: number };
+
+/**
+ * A theme entry that names the surfaces a product lists in its config, with the definitions found for them; it
+ * imports nothing.
+ */
+export const configSurfacesEntryOf = (names: readonly string[], definitions: readonly SurfaceDefinition[] = []) =>
+  `${CONFIG_SURFACES}${new URLSearchParams({ names: JSON.stringify(names), definitions: JSON.stringify(definitions) })}`;
 
 export const isConfigSurfacesEntry = (entry: string) => entry.startsWith(CONFIG_SURFACES);
 
+const configSurfacesParamOf = <T,>(entries: readonly string[], key: 'names' | 'definitions'): T[] => {
+  const entry = entries.find(isConfigSurfacesEntry);
+  const value = entry && new URLSearchParams(entry.slice(CONFIG_SURFACES.length)).get(key);
+
+  return value ? (JSON.parse(value) as T[]) : [];
+};
+
 /** The surface names a theme entry list carries in its config-surfaces entry. */
-export const configSurfacesOf = (entries: readonly string[]) =>
-  entries
-    .find(isConfigSurfacesEntry)
-    ?.slice(CONFIG_SURFACES.length)
-    .split(',')
-    .filter(Boolean)
-    .map(decodeURIComponent) ?? [];
+export const configSurfacesOf = (entries: readonly string[]) => configSurfacesParamOf<string>(entries, 'names');
+
+/** The surface definitions a theme entry list carries in its config-surfaces entry. */
+export const configSurfaceDefinitionsOf = (entries: readonly string[]) =>
+  configSurfacesParamOf<SurfaceDefinition>(entries, 'definitions');
+
+/** The colour scheme and elevation of each named surface in `surfaceThemes`; anything else is left out. */
+export const surfaceDefinitionsOf = (surfaceThemes: readonly unknown[]): SurfaceDefinition[] =>
+  surfaceThemes.flatMap((theme) => {
+    const { name, type, elevation } = (theme && typeof theme === 'object' ? theme : {}) as Partial<SurfaceDefinition>;
+
+    return typeof name === 'string' && typeof type === 'string' && typeof elevation === 'number'
+      ? [{ name, type, elevation }]
+      : [];
+  });
 
 type StandInSurface = { name: string; type: string; elevation: number; isDefault?: boolean };
 
 /**
- * One stand-in surface per configured name, the first the default: from the dark levels when the name says dark,
- * else from the light one, so a product without a theme part draws on its own first surface.
+ * One stand-in surface per configured name, the first the default. A name with a definition takes the level of its
+ * type and elevation; a name without one takes the neutral surface.
  */
 export const surfaceStandInsOf = <S extends StandInSurface>(
   names: readonly string[],
   { dark, light }: { dark: readonly S[]; light: S },
+  definitions: readonly SurfaceDefinition[] = [],
 ): S[] =>
   names.map((name, index) => {
-    const levels = /dark/iu.test(name) ? dark : [light];
-    const level = levels[Math.min(index, levels.length - 1)] ?? light;
+    const definition = definitions.find((entry) => entry.name === name);
+    if (!definition) return { ...light, name, elevation: index, isDefault: index === 0 };
 
-    return { ...level, name, elevation: index, isDefault: index === 0 };
+    const levels = definition.type === dark[0]?.type ? dark : [light];
+    const level = levels[Math.min(Math.max(definition.elevation, 0), levels.length - 1)] ?? light;
+
+    return { ...level, name, elevation: definition.elevation, isDefault: index === 0 };
   });

@@ -1,11 +1,18 @@
-import { build } from 'esbuild';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { build, buildSync, type BuildOptions } from 'esbuild';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { configSurfacesEntryOf, mergedThemesOf, type ThemeExports } from '../src/app/theme-exports.mts';
-import { mergedNamesOf } from './merged-parts.mts';
+import {
+  configSurfacesEntryOf,
+  mergedThemesOf,
+  type SurfaceDefinition,
+  surfaceDefinitionsOf,
+  type ThemeExports,
+  themesOf,
+} from '../src/app/theme-exports.mts';
+import { exportsThemes, mergedNamesOf } from './merged-parts.mts';
 import { cssOf } from './source-css.mts';
 
 export { exportsThemes } from './merged-parts.mts';
@@ -39,19 +46,70 @@ const configuredSurfacesOf = (designRoot: string, product: string): string[] => 
   return Array.isArray(surface) ? surface.filter((name): name is string => typeof name === 'string') : [];
 };
 
+const definitionCache = new Map<string, { mtime: number; definitions: SurfaceDefinition[] }>();
+
+const definitionsOfThemeFile = (file: string): SurfaceDefinition[] => {
+  if (!exportsThemes(readFileSync(file, 'utf8'))) return [];
+  try {
+    return surfaceDefinitionsOf(themesOf(themeExportsSyncOf(file))?.surfaceThemes ?? []);
+  } catch {
+    return [];
+  }
+};
+
+const surfaceDefinitionsInFile = (file: string): SurfaceDefinition[] => {
+  const mtime = statSync(file).mtimeMs;
+  const cached = definitionCache.get(file);
+  if (cached?.mtime === mtime) return cached.definitions;
+
+  const definitions = definitionsOfThemeFile(file);
+  definitionCache.set(file, { mtime, definitions });
+
+  return definitions;
+};
+
+const sortedDirsOf = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(dir, entry.name))
+        .sort()
+    : [];
+
+/**
+ * The surface definitions the product's open sketches draw: the colour scheme and elevation of each surface a
+ * direction exports, the first direction's where several define one name.
+ */
+export const sketchSurfaceDefinitionsOf = (designRoot: string, product: string): SurfaceDefinition[] => {
+  const definitions = new Map<string, SurfaceDefinition>();
+  for (const sketch of sortedDirsOf(join(designRoot, product, 'sketches')))
+    for (const direction of sortedDirsOf(sketch)) {
+      const file = join(direction, PART_ENTRY);
+      if (!existsSync(file)) continue;
+      for (const definition of surfaceDefinitionsInFile(file))
+        if (!definitions.has(definition.name)) definitions.set(definition.name, definition);
+    }
+
+  return [...definitions.values()];
+};
+
 /**
  * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
  * the page's lifetime, so an unchanged URL would keep the theme of before a merge. The surfaces the product's config
- * lists follow as a config-surfaces entry, the cell's stand-in while no theme part registers a surface.
+ * lists follow as a config-surfaces entry with their definitions, the cell's stand-in while no theme part registers
+ * a surface.
  */
 export const productThemeImportsOf = (designRoot: string, product: string, changed?: ChangedParts): string[] => {
   const surfaces = configuredSurfacesOf(designRoot, product);
+  const definitions = surfaces.length
+    ? sketchSurfaceDefinitionsOf(designRoot, product).filter(({ name }) => surfaces.includes(name))
+    : [];
 
   return [
     ...productThemeEntriesOf(designRoot, product, changed).map(
       (file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`,
     ),
-    ...(surfaces.length ? [configSurfacesEntryOf(surfaces)] : []),
+    ...(surfaces.length ? [configSurfacesEntryOf(surfaces, definitions)] : []),
   ];
 };
 
@@ -171,7 +229,7 @@ export const themeVarsOf = async (
   return themeVarsFromCss(themeCss(themes));
 };
 
-export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
+const themeBuildOptionsOf = (entry: string) => {
   const source = ts.createSourceFile(entry, readFileSync(entry, 'utf8'), ts.ScriptTarget.Latest, true);
   const themeSource = source.statements
     .filter((statement) => !ts.isClassDeclaration(statement) || !ts.getDecorators(statement)?.length)
@@ -181,17 +239,20 @@ export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
     fileName: entry,
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
   });
-  const { outputFiles } = await build({
+
+  return {
     stdin: { contents: outputText, resolveDir: dirname(entry), sourcefile: entry },
     bundle: true,
     format: 'iife',
     globalName: 'themePart',
     write: false,
-  });
+  } satisfies BuildOptions;
+};
 
-  return JSON.parse(
+const themeExportsFromBundle = (entry: string, bundle: string | undefined) =>
+  JSON.parse(
     runInNewContext(
-      `${outputFiles[0]?.text}\nJSON.stringify({ themes: themePart.themes, surfaceThemes: themePart.surfaceThemes, colorThemes: themePart.colorThemes })`,
+      `${bundle}\nJSON.stringify({ themes: themePart.themes, surfaceThemes: themePart.surfaceThemes, colorThemes: themePart.colorThemes })`,
       undefined,
       {
         filename: entry,
@@ -200,6 +261,17 @@ export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
       },
     ) as string,
   ) as ThemeExports;
+
+export const themeExportsOf = async (entry: string): Promise<ThemeExports> => {
+  const { outputFiles } = await build(themeBuildOptionsOf(entry));
+
+  return themeExportsFromBundle(entry, outputFiles[0]?.text);
+};
+
+const themeExportsSyncOf = (entry: string): ThemeExports => {
+  const { outputFiles } = buildSync(themeBuildOptionsOf(entry));
+
+  return themeExportsFromBundle(entry, outputFiles[0]?.text);
 };
 
 const interactionRole = 'Interaction (mix only, e.g. color-mix 12-20%)';
