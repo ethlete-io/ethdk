@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { contrastLabelOf, lowContrastOf, type Rgba } from '../src/app/text-contrast.mts';
-import { type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
+import { type DirectionFacts, type PassFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 
 const directionOf = (key: string, overrides: Partial<DirectionFacts> = {}): DirectionFacts => ({
   key,
@@ -549,6 +549,57 @@ test('contrast blocks an SDK badge whose text misses AA on its tint or on its fi
       severity: 'block',
     },
   ]);
+});
+
+test('a tonal badge unreadable on its tint gets the one rendered contrast block, no second tint hint', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ready-one-contrast-'));
+  const productDir = join(root, 'p');
+
+  try {
+    mkdirSync(join(productDir, 'foundations'), { recursive: true });
+    cpSync(
+      join(import.meta.dirname, '../../../libs/studio/src/lib/design/system/__fixtures__/colors-badge-contrast'),
+      join(productDir, 'foundations/colors'),
+      { recursive: true },
+    );
+    writeFileSync(join(productDir, 'merged.json'), JSON.stringify({ 'foundations/colors': {} }));
+
+    const low = lowContrastOf({
+      text: [120, 150, 110, 1],
+      opacity: 1,
+      backgrounds: [
+        [60, 90, 50, 0.4],
+        [46, 28, 33, 1],
+      ],
+      base: [27, 13, 17, 1],
+      fontPx: 12,
+      weight: 600,
+    });
+    assert.ok(low);
+    const direction = directionOf('a', {
+      source: '<div etProvideSurface="dark-elevated"><et-badge color="success">Neu</et-badge></div>',
+      layout: [{ kind: 'contrast', label: contrastLabelOf('et-badge "Neu"', low) }],
+    });
+    const sketch = {
+      designRoot: root,
+      product: 'p',
+      sketchDir: join(productDir, 'sketches/components-badge'),
+      json: {} as NonNullable<PassFacts['sketch']>['json'],
+      themeOwner: { designRoot: root, product: 'p' },
+      files: new Map<string, string>(),
+    };
+    const findings = runReadyChecks(
+      [direction],
+      { ...PASS, sketch },
+      READY_CHECKS.filter(({ id }) => id.includes('contrast')),
+    );
+
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0]?.severity, 'block');
+    assert.match(findings[0]?.message ?? '', /^Richtung a: Kontrast unter WCAG AA: et-badge "Neu"/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 // B1355: typography left with light text on the paper after the colours went from dark to light.
