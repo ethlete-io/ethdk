@@ -1233,7 +1233,7 @@ const checkLogoColours = async () => {
   rmSync(sketchDir({ product: 'farn', sketch: 'foundations-colors' }), { recursive: true, force: true });
 };
 
-// Uses the real tomflix-b1283 logo/colours fixtures, merges both through Studio's /api/pick + /api/merge.
+// Uses the logo/colours fixtures, merges both through Studio's /api/pick + /api/merge.
 const checkFirstPartFoundations = async (page) => {
   const product = 'kino';
   const configFile = join(design, 'config.json');
@@ -1252,12 +1252,8 @@ const checkFirstPartFoundations = async (page) => {
     const merged = await page.request.post(`${base}/api/merge`, { data: { product, sketch } });
     expect(picked.ok() && merged.ok(), `${product}: Studio merges foundations/${name} ${await merged.text()}`);
   };
-  await merge('logo', readFileSync(new URL('tomflix-b1283-logo.direction.component.ts.txt', fixtures), 'utf8'), 'b');
-  await merge(
-    'colors',
-    readFileSync(new URL('tomflix-b1283-colors.direction.component.ts.txt', fixtures), 'utf8'),
-    'c',
-  );
+  await merge('logo', readFileSync(new URL('placeholder-logo.direction.component.ts.txt', fixtures), 'utf8'), 'b');
+  await merge('colors', readFileSync(new URL('placeholder-colors.direction.component.ts.txt', fixtures), 'utf8'), 'c');
 
   const afterColours = agent('wait', '--product', product, '--once').stdout;
   expect(
