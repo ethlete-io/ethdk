@@ -7,7 +7,7 @@ import { debounceTime, exhaustMap, fromEvent, merge, Subject, switchMap, tap, ti
 type ViewLogEvent = { at: number; kind: string; view: string | null } & Record<string, unknown>;
 type DesignClass = { type: WeakRef<{ ɵcmp?: { id?: string } }>; url: string };
 type Sheet = { origin: string; ids: string[]; selectors: string; foreign?: true; shared?: true };
-type SheetContext = { urls: Map<string, Set<string>>; inDocument: boolean };
+type SheetContext = { urls: Map<string, Set<string>>; shownIds: () => ReadonlySet<string> | null };
 
 const DESIGN_CLASSES = 'ɵetStudioDesignClasses';
 const DIRECTION_CHANGED_EVENT = 'studio:direction-changed';
@@ -15,6 +15,7 @@ const FLUSH_MS = 1000;
 const SETTLE_MS = 400;
 const LATE_SNAPSHOT_MS = 3000;
 const COMPONENT_ATTRIBUTE = /_ng(?:content|host)-([\w-]+?-c\d+)/gu;
+const COMPONENT_ATTRIBUTE_PREFIXES = ['_nghost-', '_ngcontent-'] as const;
 
 const shortUrlOf = (url: string) => {
   const at = url.indexOf('/.ethlete/design/');
@@ -40,6 +41,32 @@ const queryAll = <T extends Element = Element>(root: ParentNode, selector: strin
   // eslint-disable-next-line ethlete/no-dom-query -- the view log inspects design cells and stylesheets Angular has no handle on.
   [...root.querySelectorAll<T>(selector)];
 
+const shownComponentIdsOf = (root: ParentNode) => {
+  const ids = new Set<string>();
+
+  for (const element of queryAll(root, '*'))
+    for (const { name } of element.attributes) {
+      const prefix = COMPONENT_ATTRIBUTE_PREFIXES.find((start) => name.startsWith(start));
+      if (prefix) ids.add(name.slice(prefix.length));
+    }
+
+  return ids;
+};
+
+const once = <T>(read: () => T) => {
+  let value: { read: T } | null = null;
+
+  return () => (value ??= { read: read() }).read;
+};
+
+const clickTargetOf = (target: EventTarget | null) => {
+  if (!(target instanceof Element)) return '?';
+
+  const text = target.textContent?.trim().replace(/\s+/gu, ' ').slice(0, 40);
+
+  return `${target.tagName.toLowerCase()}${text ? ` "${text}"` : ''}`;
+};
+
 const closestCell = (element: Element) =>
   // eslint-disable-next-line ethlete/no-dom-query -- the view log inspects design cells and stylesheets Angular has no handle on.
   element.closest('et-direction-cell');
@@ -56,6 +83,7 @@ export class ViewLog {
   private round: string | null = null;
   private lastSheets = '';
   private shownErrors = new Set<string>();
+  private lastClick: { at: number; target: string } | null = null;
 
   private queued$ = new Subject<void>();
   private settle$ = new Subject<void>();
@@ -118,6 +146,7 @@ export class ViewLog {
       .subscribe();
 
     this.watchStyles();
+    this.watchLongTasks();
     this.watchHistory();
     this.watchHmr();
 
@@ -187,7 +216,7 @@ export class ViewLog {
   }
 
   /** The design module `style` came from, or null for a stylesheet of Studio itself. */
-  private sheetOf(style: HTMLStyleElement, { urls, inDocument }: SheetContext): Sheet | null {
+  private sheetOf(style: HTMLStyleElement, { urls, shownIds }: SheetContext): Sheet | null {
     const ids = [
       ...new Set([...(style.textContent ?? '').matchAll(COMPONENT_ATTRIBUTE)].map((match) => match[1] ?? '')),
     ];
@@ -203,12 +232,10 @@ export class ViewLog {
     };
 
     if (new Set(owners).size > 1) sheet.shared = true;
-    if (
-      inDocument &&
-      ids.length &&
-      !ids.some((id) => queryAll(this.document, `[_nghost-${id}],[_ngcontent-${id}]`).length)
-    )
-      sheet.foreign = true;
+
+    const shown = ids.length ? shownIds() : null;
+
+    if (shown && !ids.some((id) => shown.has(id))) sheet.foreign = true;
 
     return sheet;
   }
@@ -224,7 +251,8 @@ export class ViewLog {
   private snapshot(reason: string, always = false) {
     const urls = this.urlsById();
     const styles = queryAll<HTMLStyleElement>(this.document, 'style');
-    const sheets = styles.flatMap((style) => this.sheetOf(style, { urls, inDocument: true }) ?? []);
+    const shownIds = once(() => shownComponentIdsOf(this.document));
+    const sheets = styles.flatMap((style) => this.sheetOf(style, { urls, shownIds }) ?? []);
     const signature = JSON.stringify(sheets);
 
     if (always || signature !== this.lastSheets)
@@ -272,6 +300,8 @@ export class ViewLog {
     // eslint-disable-next-line ethlete/no-native-observers -- no Angular signal utility reports stylesheets added to or removed from document.head
     new MutationObserver((records) => {
       const urls = this.urlsById();
+      const shownIds = once(() => shownComponentIdsOf(this.document));
+      const removed = () => null;
 
       for (const record of records) {
         for (const [nodes, kind] of [
@@ -280,11 +310,35 @@ export class ViewLog {
         ] as const)
           for (const node of nodes) {
             if (!(node instanceof HTMLStyleElement)) continue;
-            const sheet = this.sheetOf(node, { urls, inDocument: kind === 'style+' });
+            const sheet = this.sheetOf(node, { urls, shownIds: kind === 'style+' ? shownIds : removed });
             if (sheet) this.log(kind, sheet);
           }
       }
     }).observe(this.document.head, { childList: true });
+  }
+
+  private watchLongTasks() {
+    fromEvent<MouseEvent>(this.window, 'click', { capture: true, passive: true })
+      .pipe(
+        tap((event) => (this.lastClick = { at: Date.now(), target: clickTargetOf(event.target) })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+
+    if (!this.window.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) return;
+
+    // eslint-disable-next-line ethlete/no-native-observers -- no Angular signal utility reports main-thread long tasks
+    const observer = new PerformanceObserver((list) => {
+      for (const task of list.getEntries())
+        this.log('longtask', {
+          at: Math.round(performance.timeOrigin + task.startTime),
+          duration: Math.round(task.duration),
+          ...(this.lastClick ? { lastClick: this.lastClick.at, clicked: this.lastClick.target } : {}),
+        });
+    });
+
+    observer.observe({ type: 'longtask', buffered: true });
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   private watchHistory() {

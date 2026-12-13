@@ -87,9 +87,10 @@ const withSource = (entry: ViewLogEntry): ViewLogEntry => {
   return { ...entry, ...designPlaceOf(file), source: hashOf(file) };
 };
 
-const KINDS = new Set(['view', 'round', 'styles', 'style+', 'style-', 'cell', 'hmr', 'error']);
+const KINDS = new Set(['view', 'round', 'styles', 'style+', 'style-', 'cell', 'hmr', 'error', 'longtask']);
 
-const entriesOf = (body: unknown): ViewLogEntry[] => {
+/** The view events of a `POST /api/view-log` body; events of an unknown kind are dropped. */
+export const entriesOf = (body: unknown): ViewLogEntry[] => {
   const events = (body as { events?: unknown } | null)?.events;
 
   return Array.isArray(events)
@@ -182,6 +183,14 @@ export const formatViewLog = (entries: readonly ViewLogEntry[]) =>
         return [`${time} hmr     ${String(entry['file'] ?? '')} (${String(entry['from'] ?? '')})${view}`];
       case 'error':
         return [`${time} error   ${String(entry['message'] ?? '')}${view}`];
+      case 'longtask': {
+        const click =
+          typeof entry['lastClick'] === 'number'
+            ? `, ${entry['at'] - entry['lastClick']} ms after click on ${String(entry['clicked'] ?? '?')}`
+            : '';
+
+        return [`${time} long    ${String(entry['duration'] ?? '?')} ms${click}${view}`];
+      }
       default:
         return [`${time} ${entry.kind}`];
     }

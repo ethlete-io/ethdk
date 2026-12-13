@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { appendViewLog, designPlaceOf, formatViewLog, readViewLog, viewLogFileOf } from './view-log.mts';
+import { appendViewLog, designPlaceOf, entriesOf, formatViewLog, readViewLog, viewLogFileOf } from './view-log.mts';
 
 test('the view log sits beside the design folder, next to the step times', () => {
   assert.equal(viewLogFileOf('/p/.ethlete/design'), '/p/.ethlete/logs/studio-view.jsonl');
@@ -63,4 +63,26 @@ test('reads back only the last minutes and prints a foreign sheet with its origi
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('keeps a long task with its view and the click before it', () => {
+  const at = Date.parse('2026-12-13T18:00:00Z');
+  const entries = entriesOf({
+    events: [
+      {
+        at,
+        kind: 'longtask',
+        view: 'tomflix/components-poster-card',
+        duration: 2204,
+        lastClick: at - 300,
+        clicked: 'button "Mergen"',
+      },
+    ],
+  });
+
+  assert.equal(entries.length, 1);
+  assert.match(
+    formatViewLog(entries)[0] ?? '',
+    / long {4}2204 ms, 300 ms after click on button "Mergen" \(in tomflix\/components-poster-card\)$/u,
+  );
 });

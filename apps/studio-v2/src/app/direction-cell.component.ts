@@ -1,6 +1,20 @@
 import { DOCUMENT } from '@angular/common';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { animationFrames, fromEvent, map, of, switchMap, take, tap } from 'rxjs';
+import {
+  animationFrames,
+  concatMap,
+  EMPTY,
+  firstValueFrom,
+  from,
+  fromEvent,
+  map,
+  of,
+  reduce,
+  switchMap,
+  take,
+  tap,
+  timer,
+} from 'rxjs';
 import {
   ApplicationRef,
   booleanAttribute,
@@ -75,6 +89,17 @@ import { DirectionSummary, NotePoint, NoteSummary } from './sketch.types';
 declare const STUDIO_V2_SDK_SCOPE: SdkScope;
 
 export type DirectionNote = { text: string; point: NotePoint | null };
+
+let renderTurns = Promise.resolve();
+
+/** Resolves in a task of its own after every earlier turn, so cells whose directions load together render one per task. */
+const nextRenderTurn = () => {
+  const turn = renderTurns.then(() => firstValueFrom(timer(0)).then(() => undefined));
+
+  renderTurns = turn;
+
+  return turn;
+};
 
 const MAX_SWITCH_CHIPS = 8;
 const CROP_MARGIN = 24;
@@ -720,7 +745,8 @@ export class DirectionCellComponent {
           }
         : undefined;
     },
-    loader: ({ params }) => loadDirection(params, this.parentInjector),
+    loader: ({ params }) =>
+      loadDirection(params, this.parentInjector).then((loaded) => nextRenderTurn().then(() => loaded)),
   });
 
   protected missingImport = computed(() => {
@@ -1148,15 +1174,23 @@ export class DirectionCellComponent {
       if (switches && this.sharedValues()) untracked(() => this.switchesShown.emit({ switches, values }));
     });
 
-    effect(() => {
+    const switchCheck = computed(() => {
       const loaded = this.loaded();
 
-      if (!loaded) return;
+      if (!loaded) return null;
 
-      const switches = this.keptFixedValues() || this.crop() ? null : loaded.switches;
-
-      untracked(() => this.switchFailures.set(switches ? this.switchFailuresOf(loaded, switches) : []));
+      return { loaded, switches: this.keptFixedValues() || this.crop() ? null : loaded.switches };
     });
+
+    toObservable(switchCheck)
+      .pipe(
+        switchMap((check) =>
+          check ? (check.switches ? this.switchFailuresOf$(check.loaded, check.switches) : of([])) : EMPTY,
+        ),
+        tap((failures) => this.switchFailures.set(failures)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
 
     effect(() => {
       const [product, sketch] = this.sketchKey().split('/');
@@ -1302,7 +1336,8 @@ export class DirectionCellComponent {
     return loaded.stateTarget && STATE_INPUT in values ? { [STATE_INPUT]: values[STATE_INPUT] } : {};
   }
 
-  private switchFailuresOf(loaded: LoadedDirection, switches: DirectionSwitches) {
+  /** Renders every switch combination off-screen, one per task, so a sketch with many cells never blocks the page. */
+  private switchFailuresOf$(loaded: LoadedDirection, switches: DirectionSwitches) {
     const problems = switchProblemsOf(
       { drawn: loaded.switchTypes ?? [loaded.type], others: loaded.ownTypes },
       loaded.stateTarget
@@ -1310,24 +1345,29 @@ export class DirectionCellComponent {
         : switches,
     );
 
-    if (problems.length) return problems;
-    if (!Object.keys(switches).length) return [];
+    if (problems.length) return of(problems);
+    if (!Object.keys(switches).length) return of([]);
 
-    return switchCombinationsOf(switches).flatMap((values) => {
+    return from(switchCombinationsOf(switches)).pipe(
+      concatMap((values) => timer(0).pipe(map(() => this.switchFailureOf(loaded, values)))),
+      reduce((failures, failure) => (failure ? [...failures, failure] : failures), [] as string[]),
+    );
+  }
+
+  private switchFailureOf(loaded: LoadedDirection, values: SwitchValues) {
+    try {
+      const ref = this.instantiate(loaded, values);
+
       try {
-        const ref = this.instantiate(loaded, values);
-
-        try {
-          ref.changeDetectorRef.detectChanges();
-        } finally {
-          ref.destroy();
-        }
-
-        return [];
-      } catch (error) {
-        return [`${switchLabelOf(values, sampleLabelOf)} wirft: ${this.renderErrorOf(error, loaded)}`];
+        ref.changeDetectorRef.detectChanges();
+      } finally {
+        ref.destroy();
       }
-    });
+
+      return null;
+    } catch (error) {
+      return `${switchLabelOf(values, sampleLabelOf)} wirft: ${this.renderErrorOf(error, loaded)}`;
+    }
   }
 
   private renderErrorOf(error: unknown, loaded: LoadedDirection) {
