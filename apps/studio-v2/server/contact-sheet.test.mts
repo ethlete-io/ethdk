@@ -111,6 +111,18 @@ test('the phone cell of the product-a leistungen page, 390 x 7775, fits on one s
   for (const item of sheets.flatMap((sheet) => sheet.items)) assert.ok(item.scale >= MIN_SCALE, item.label);
 });
 
+test('the tomflix logo board, 427 x 3144, splits into strips of equal height instead of leaving a near-empty tail', () => {
+  const strips = sheetLayoutsOf([{ label: 'a Logo', width: 427, height: 3144 }]).flatMap((sheet) => sheet.items);
+
+  assert.deepEqual(
+    strips.map(({ label }) => label),
+    ['a Logo (1/2)', 'a Logo (2/2)'],
+  );
+  for (const strip of strips) assert.ok(strip.height >= SHEET_SIZE / 3, `${strip.label} is ${strip.height}px high`);
+  const [first, second] = strips;
+  assert.equal(second?.sourceTop, Math.round((first?.height ?? 0) / (first?.scale ?? 1)));
+});
+
 test('a second ready of a page where only direction c changed puts only c on a sheet', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'contact-sheet-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

@@ -26,7 +26,8 @@ export type ContactSheet = { file: string; labels: string[] };
 
 /**
  * Packs pictures into sheets of at most `SHEET_SIZE` px a side, each picture at `MIN_SCALE` or more. A picture taller
- * than a sheet shrinks towards that scale, and what still does not fit is cut into strips laid out next to each other.
+ * than a sheet shrinks towards that scale, and what still does not fit is cut into strips of equal height laid out next
+ * to each other.
  * Pictures of one `group` share rows under a header of their own, and a group never shares a row with another.
  */
 export const sheetLayoutsOf = (sizes: Size[]): SheetLayout[] => {
@@ -37,15 +38,16 @@ export const sheetLayoutsOf = (sizes: Size[]): SheetLayout[] => {
     const width = Math.round(size.width * scale);
     const height = Math.round(size.height * scale);
     const count = Math.ceil(height / tallest);
+    const stripHeight = Math.ceil(height / count);
 
     return Array.from({ length: count }, (_, index) => ({
       picture,
       group: size.group,
       label: count > 1 ? `${size.caption ?? size.label} (${index + 1}/${count})` : (size.caption ?? size.label),
       scale,
-      sourceTop: Math.round((index * tallest) / scale),
+      sourceTop: Math.round((index * stripHeight) / scale),
       width,
-      height: Math.min(tallest, height - index * tallest),
+      height: Math.min(stripHeight, height - index * stripHeight),
     }));
   });
 
