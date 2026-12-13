@@ -328,8 +328,6 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
   const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);
-  // Last await before markReady: the theme import queues node's MODULE_TYPELESS_PACKAGE_JSON warning, and any later
-  // await lets it print ahead of ready's refusal on stderr.
   const themeVars = await themeVarsOf(themeCssModuleOf(resolve(themeProject), workspaceRoot));
   const result = timeStep('ready checks', () =>
     markReady({

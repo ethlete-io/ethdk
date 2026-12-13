@@ -111,6 +111,7 @@ describe('a direction that changes a merged foundation', () => {
         );
 
       const ready = readyOf(project, 'components-poster-card');
+      assert.doesNotMatch(ready.stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
 
       if (spacing) {
         assert.equal(ready.status, 0, ready.stderr);
