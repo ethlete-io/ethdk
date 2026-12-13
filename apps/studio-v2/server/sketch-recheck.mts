@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { jsonText } from './http.mts';
 import { readJson, sketchDirOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
 
 export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string; adaptedAt?: string };
@@ -13,8 +14,6 @@ export type CasesReply =
   { kind: 'saved' } | { kind: 'rechecked'; recheck: Recheck } | { kind: 'ignored'; reason: string };
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, at) => id === b[at]);
-
-const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
 const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints): Recheck => {
   const ids = [...new Set([...Object.keys(saved), ...Object.keys(now)])];

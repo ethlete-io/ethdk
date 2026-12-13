@@ -21,6 +21,7 @@ import {
   partUserUpdatesOf,
   sdkImportPathOf,
 } from './merged-parts.mts';
+import { jsonText } from './http.mts';
 import { pascalCaseOf, writeNamedPiece } from './named-piece.mts';
 import { exportsThemes } from './product-theme.mts';
 import { productWidthsOf } from './product-widths.mts';
@@ -142,8 +143,6 @@ export const readJson = <T,>(file: string): T => {
     });
   }
 };
-
-const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
 const isMissingFile = (error: unknown) => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 

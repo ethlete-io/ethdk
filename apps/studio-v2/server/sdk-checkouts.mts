@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { jsonText } from './http.mts';
 
 export type SdkCheckouts = { checkouts: string[]; picks: Record<string, string> };
 
@@ -50,7 +51,7 @@ export const readSdkCheckouts = (file: string): SdkCheckouts => {
 const write = (file: string, held: SdkCheckouts) => {
   mkdirSync(dirname(file), { recursive: true });
   const draft = `${file}.${process.pid}.tmp`;
-  writeFileSync(draft, JSON.stringify(held, null, 2) + '\n');
+  writeFileSync(draft, jsonText(held));
   renameSync(draft, file);
 
   return held;

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import postcss, { type ChildNode } from 'postcss';
 import ts from 'typescript';
 import { sdkUsageMarkupOf } from '../agent/part-lookup.mjs';
+import { jsonText } from './http.mts';
 import { mergedPartsOf } from './merged-parts.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { partSdkUsesOf, sdkClassesInMarkupOf, sdkUseOf } from './sdk-use.mts';
@@ -19,7 +20,6 @@ import {
 
 const SDK_MODULE = '@ethlete/components';
 
-const jsonText = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const COMPONENTS_LAYER = 'components';
 
 export type SdkOverride = { className: string; reason: string; sdkVersion: string };

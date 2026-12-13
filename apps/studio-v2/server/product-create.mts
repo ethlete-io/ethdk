@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasSdkComponents } from '../agent/part-lookup.mjs';
-import { isFolderName } from './http.mts';
+import { isFolderName, jsonText } from './http.mts';
 import { SDK_BASE } from './sdk-base.mts';
 import { designRootOf } from './sketch-actions.mts';
 
@@ -60,7 +60,7 @@ export const createProduct = (projectRoot: string, body: ProductCreateBody): Pro
   mkdirSync(join(designRoot, name), { recursive: true });
   const file = configFileOf(designRoot);
   const draft = `${file}.${process.pid}.tmp`;
-  writeFileSync(draft, JSON.stringify(config, null, 2) + '\n');
+  writeFileSync(draft, jsonText(config));
   renameSync(draft, file);
 
   return productBasesOf(projectRoot);

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { basename, dirname, extname, join, posix } from 'node:path';
 import type { AssetDimensions } from './asset-groups.mts';
 import { generateSizes } from './generate-sizes.mts';
+import { jsonText } from './http.mts';
 
 export const GENERATED_DIR = '.generated';
 
@@ -101,7 +102,7 @@ export const storeSource = async (
   for (const { file } of previous?.sizes ?? [])
     if (!sizes.some((size) => size.file === file)) rmSync(join(generatedDir, file), { force: true });
   for (const { file, bytes: sizeBytes } of sizes) writeFileSync(join(generatedDir, file), sizeBytes);
-  writeFileSync(sidecarFileOf(target), JSON.stringify(sidecar, null, 2) + '\n');
+  writeFileSync(sidecarFileOf(target), jsonText(sidecar));
 
   return {
     written: [target, ...sizes.map(({ file }) => join(generatedDir, file)), sidecarFileOf(target)],

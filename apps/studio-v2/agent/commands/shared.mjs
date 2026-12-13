@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommandOf } from '../../server/agent-line.mts';
-import { isFolderName } from '../../server/http.mts';
+import { isFolderName, jsonText } from '../../server/http.mts';
 import {
   designRootOf,
   isOldLayoutSketch,
@@ -157,7 +157,7 @@ export function requireName(option, value) {
  * @param {unknown} value
  */
 export function writeJson(file, value) {
-  writeText(file, JSON.stringify(value, null, 2) + '\n');
+  writeText(file, jsonText(value));
 }
 
 /**
