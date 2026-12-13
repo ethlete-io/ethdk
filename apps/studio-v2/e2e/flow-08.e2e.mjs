@@ -486,12 +486,17 @@ const playSdkView = async (base) => {
     const cells = tab.locator('[data-axis-grid] et-direction-cell');
     const buttons = cells.locator('[data-direction-root] button[et-button]');
     const labels = () => buttons.allInnerTexts();
+    let cellCount = 0;
     await expect
-      .poll(async () => (await cells.count()) > 1 && (await buttons.count()) === (await cells.count()), {
-        message: 'every theme cell of the SDK view renders the button',
-      })
+      .poll(
+        async () => {
+          cellCount = await cells.count();
+
+          return cellCount > 1 && (await buttons.count()) === cellCount;
+        },
+        { message: 'every theme cell of the SDK view renders the button' },
+      )
       .toBe(true);
-    const cellCount = await cells.count();
     await tab.waitForTimeout(500);
     console.log(`sdk view: ${cellCount} cells, ${new Set(loads).size} entry loads`);
     assert.equal(
@@ -499,7 +504,7 @@ const playSdkView = async (base) => {
       1,
       `the SDK view loads the button class once for ${cellCount} cells: ${loads.join(' ')}`,
     );
-    assert.deepEqual(await labels(), Array(cellCount).fill('Merken'));
+    await expect.poll(labels).toEqual(Array(cellCount).fill('Merken'));
     assert.deepEqual(collisions, [], 'no component ID collision');
 
     writeFileSync(join(designRoot, product, 'sample-data', 'films.ts'), 'export default { changed: true };\n');
