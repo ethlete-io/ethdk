@@ -313,6 +313,15 @@ const playAxes = async (page, base) => {
     '--cost',
     'Gering',
   );
+  const sketchJson = join(dir, 'sketches', sketch, 'sketch.json');
+  const described = readJson(sketchJson);
+  write(join(dir, 'sketches', sketch), 'sketch.json', {
+    ...described,
+    variantInfo: {
+      ...described.variantInfo,
+      b: { ...described.variantInfo.b, readyHints: ['Rahmen zu schwach', 'Rahmen zu schwach', 'Kontrast'] },
+    },
+  });
   await page.goto(`${base}?consumer=${product}#${encodeURIComponent(`sdk:${toggle}`)}`);
   await page.locator('et-sketch-tree').waitFor();
   await expect(page.locator('[data-scope-grid]')).toHaveCount(0);
@@ -320,6 +329,8 @@ const playAxes = async (page, base) => {
   const scopeGrid = page.locator('[data-scope-grid]');
   await expect(scopeGrid.locator('[data-direction-description]')).toHaveText('Stärkerer Fokusrahmen');
   await expect(scopeGrid.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
+  await expect(scopeGrid.locator('[data-direction-ready-hint]')).toHaveText(['Rahmen zu schwach (2x)', 'Kontrast']);
+  await expect(scopeGrid.locator('[data-scope-form] [data-direction-ready-hint]')).toHaveCount(0);
   if (process.env['STUDIO_V2_FLOW07_SCOPE_SHOT']) {
     await scopeGrid.locator('[data-grid-col="b"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SCOPE_SHOT'] });
@@ -329,6 +340,7 @@ const playAxes = async (page, base) => {
   await expect(grid).toHaveCount(1);
   await expect(grid.locator('[data-direction-description]')).toHaveText('Stärkerer Fokusrahmen');
   await expect(grid.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
+  await expect(grid.locator('[data-direction-ready-hint]')).toHaveText(['Rahmen zu schwach (2x)', 'Kontrast']);
   const heads = grid.locator('[data-axis-row]');
   const variantRows = ['filled', 'tonal', 'outline', 'text', 'danger'];
   const themeRows = [surface, raised, 'error'];
