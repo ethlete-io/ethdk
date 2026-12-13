@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { withCounts } from '../src/app/layout-hint.mts';
 import { requiredFoundationOf } from './foundations.mts';
 import { changedFixedValuesOf } from './first-part-foundations.mts';
@@ -9,7 +11,14 @@ import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
-import { importLineOf, type MergedPart, pieceInputsOf } from './merged-parts.mts';
+import { importLineOf, type MergedPart, openChangesUsedBy, pieceInputsOf } from './merged-parts.mts';
+import { duplicateTextMessagesOf } from './duplicate-text.mts';
+import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
+import { renderedTonalOf } from './rendered-tonal.mts';
+import { sampleSetsOf } from './sample-sets.mts';
+import { shadowedOverrideDeclarationsOf } from './sdk-override.mts';
+import type { SketchJson } from './sketch-actions.mts';
+import { contrastMessagesOf, inheritedContrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
@@ -44,6 +53,16 @@ export type DirectionFacts = {
     Partial<Pick<ReturnType<typeof tokenProblemsInCss>, 'replacements' | 'copiedUndefinedVars'>>;
 };
 
+/** The sketch a ready pass checks; checks that read the sketch or the product folder skip without it. */
+export type SketchFacts = {
+  designRoot: string;
+  product: string;
+  sketchDir: string;
+  json: SketchJson;
+  themeOwner: { designRoot: string; product: string };
+  files: ReadonlyMap<string, string>;
+};
+
 export type PassFacts = {
   mergedParts: MergedPart[];
   productHasTheme: boolean;
@@ -63,6 +82,7 @@ export type PassFacts = {
   sdkHosts?: SdkHosts;
   controlParts?: ControlPart[];
   product?: string;
+  sketch?: SketchFacts;
 };
 
 export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
@@ -146,6 +166,61 @@ const ownSectionHintsOf = (
     severity: 'hint' as const,
   }));
 };
+
+const NAMED_CLASS_EXPORT = /^export\s+class\s+\w+/mu;
+
+const blockHintsOf = ({ designRoot, product, json }: SketchFacts): ReadyFinding[] => {
+  if (!json.target?.startsWith('pages/') || json.parent || json.change) return [];
+  if (json.blocks === undefined)
+    return [
+      {
+        message:
+          'Die Seite hat keine Blockliste: nenne jeden sichtbaren Block mit ready --blocks <layer>/<name>,... ' +
+          '(oder none) und schlag jeden mit lookup nach.',
+        severity: 'hint',
+      },
+    ];
+
+  return json.blocks.map((block) => {
+    const name = block.split('/')[1] ?? block;
+    const found = lookupPart(designRoot, product, name);
+    const line =
+      found.kind === 'missing' && found.catalog.length
+        ? `${block}: missing: no SDK name match (lookup ${name} lists the SDK catalog)`
+        : (lookupLinesOf(found, block)[0] ?? block);
+
+    return { message: `Block ${line}`, severity: 'hint' };
+  });
+};
+
+export const inheritedContrastHintsOf = (
+  productDir: string,
+  directions: readonly Pick<DirectionFacts, 'key' | 'source'>[],
+): ReadyFinding[] => {
+  const lines = new Map<string, string[]>();
+
+  for (const { key, source } of directions) {
+    const rendered = renderedTonalOf(source);
+    if (!rendered) continue;
+
+    for (const message of inheritedContrastMessagesOf(productDir, rendered))
+      lines.set(message, [...(lines.get(message) ?? []), key]);
+  }
+
+  return [...lines].map(([message, keys]): ReadyFinding => ({
+    severity: 'hint',
+    message: `Richtung ${keys.join(', ')}: ${message}${keys.length > 1 ? ` (${keys.length}x)` : ''}`,
+  }));
+};
+
+const fileFindingsOf = (
+  files: ReadonlyMap<string, string>,
+  messagesOf: (file: string) => string[],
+  severity: ReadyFinding['severity'],
+): ReadyFinding[] =>
+  [...files].flatMap(([key, file]) =>
+    messagesOf(file).map((message): ReadyFinding => ({ severity, message: `Richtung ${key}: ${message}` })),
+  );
 
 export const READY_CHECKS: readonly ReadyCheck[] = [
   {
@@ -583,6 +658,99 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         })),
       );
     },
+  },
+  {
+    id: 'page-blocks',
+    runPass: (_, { sketch }) => (sketch ? blockHintsOf(sketch) : []),
+  },
+  {
+    id: 'logo-piece',
+    runPass: (directions, { part }) =>
+      part === LOGO_PART
+        ? directions
+            .filter(({ source }) => !NAMED_CLASS_EXPORT.test(source))
+            .map(({ key }) => ({
+              message:
+                `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+                'Teile nutzen es über @design/foundations/logo.',
+              severity: 'hint' as const,
+            }))
+        : [],
+  },
+  {
+    id: 'inherited-contrast',
+    runPass: (directions, { sketch }) =>
+      sketch ? inheritedContrastHintsOf(join(sketch.themeOwner.designRoot, sketch.themeOwner.product), directions) : [],
+  },
+  {
+    id: 'shadowed-override',
+    runPass: (directions, { sketch }) => {
+      const className = sketch?.json.change?.override?.className;
+      if (!sketch || !className) return [];
+
+      return directions.flatMap(({ key, source }) =>
+        shadowedOverrideDeclarationsOf(join(sketch.designRoot, '..', '..'), className, source).map(
+          ({ shown, own, winner }) => ({
+            severity: 'hint' as const,
+            message: `Richtung ${key}: \`${own}\` in ${shown} wirkt nicht, weil weiter unten in derselben Regel \`${winner}\` steht. Ändere diese Deklaration, statt eine davor einzufügen.`,
+          }),
+        ),
+      );
+    },
+  },
+  {
+    id: 'surface-levels',
+    runPass: (_, { sketch, base }) =>
+      sketch && base !== null
+        ? fileFindingsOf(
+            sketch.files,
+            (file) => surfaceLevelMessagesOf(sketch.themeOwner.designRoot, sketch.themeOwner.product, file),
+            'block',
+          )
+        : [],
+  },
+  {
+    id: 'empty-image',
+    runPass: (directions, { sketch, part }) => {
+      const sets = sketch ? sampleSetsOf(sketch.designRoot, sketch.product) : [];
+      if (!sketch || !sets.length) return [];
+
+      return directions.flatMap(({ key, source }) =>
+        emptyImageAreaMessagesOf(source, { product: sketch.product, part: part ?? '<layer>/<name>', sets }).map(
+          (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
+        ),
+      );
+    },
+  },
+  {
+    id: 'duplicate-text',
+    runPass: (directions) =>
+      directions.flatMap(({ key, source }) =>
+        duplicateTextMessagesOf(source).map((message): ReadyFinding => ({
+          severity: 'hint',
+          message: `Richtung ${key}: ${message}`,
+        })),
+      ),
+  },
+  {
+    id: 'theme-contrast',
+    runPass: (_, { sketch }) => (sketch ? fileFindingsOf(sketch.files, contrastMessagesOf, 'block') : []),
+  },
+  {
+    id: 'open-change',
+    runPass: (directions, { sketch, part }) =>
+      sketch
+        ? directions.flatMap(({ key, where }) =>
+            openChangesUsedBy(sketch.designRoot, sketch.product, join(sketch.designRoot, where), part).map(
+              ({ part: changed, sketch: changeSketch }) => ({
+                message:
+                  `Richtung ${key} nutzt die offene Änderung von ${changed} (Skizze ${changeSketch}) und ist gegen sie geprüft: ` +
+                  `der Nutzer merged ${changeSketch} vor dieser Skizze, wann er will. Dräng ihn nicht zum Merge.`,
+                severity: 'hint' as const,
+              }),
+            ),
+          )
+        : [],
   },
 ];
 

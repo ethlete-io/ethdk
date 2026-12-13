@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { inheritedContrastHintsOf } from './sketch-ready.mts';
+import { inheritedContrastHintsOf } from './ready-checks.mts';
 
 const COLOURS = join(
   import.meta.dirname,

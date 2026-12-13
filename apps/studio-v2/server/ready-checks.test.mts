@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 30);
+  assert.equal(ids.length, 39);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -615,7 +615,10 @@ test('a logo of a product without colours draws with its own colours, never with
     subSketch: null,
   };
   const messagesOf = (css: string, overrides = {}) =>
-    runReadyChecks([directionOf('a', { css: [css] })], { ...pass, ...overrides }).map(({ message }) => message);
+    runReadyChecks([directionOf('a', { css: [css], source: 'export class LogoMark {}' })], {
+      ...pass,
+      ...overrides,
+    }).map(({ message }) => message);
 
   assert.deepEqual(
     messagesOf(':host { --logo-background: #10241a; --logo-text: #f2f5ee; } p { color: var(--logo-text); }'),

@@ -1,15 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { hasMergedColours } from './logo-colours.mts';
-import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { join, relative } from 'node:path';
-import {
-  changeSkipsModeChoice,
-  mergedNamesOf,
-  mergedPartsOf,
-  namedPieceIn,
-  openChangesUsedBy,
-  usedPieceOf,
-} from './merged-parts.mts';
+import { changeSkipsModeChoice, mergedNamesOf, mergedPartsOf, namedPieceIn, usedPieceOf } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
 import { productWidthsOf } from './product-widths.mts';
 import {
@@ -21,8 +13,8 @@ import {
   type ThemeVars,
 } from './product-theme.mts';
 import { baseOf } from './sdk-base.mts';
-import { installedSdkVarsOf, shadowedOverrideDeclarationsOf } from './sdk-override.mts';
-import { type DirectionFacts, type ReadyFinding, runReadyChecks } from './ready-checks.mts';
+import { installedSdkVarsOf } from './sdk-override.mts';
+import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
 import { hintsByDirectionOf } from './ready-direction-hints.mts';
 import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
 import { sdkHostsOf } from './sdk-hosts.mts';
@@ -39,11 +31,6 @@ import {
   SDK_PRODUCT,
   sketchDirOf,
 } from './sketch-actions.mts';
-import { duplicateTextMessagesOf } from './duplicate-text.mts';
-import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
-import { sampleSetsOf } from './sample-sets.mts';
-import { contrastMessagesOf, inheritedContrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
-import { renderedTonalOf } from './rendered-tonal.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
 export const tokenProblemsOf = (
@@ -96,30 +83,6 @@ export const readyKeysOf = (sketchDir: string, json: SketchJson) => {
   return picked && keys.includes(picked) ? [picked] : keys;
 };
 
-const blockHintsOf = (designRoot: string, product: string, json: SketchJson): ReadyFinding[] => {
-  if (!json.target?.startsWith('pages/') || json.parent || json.change) return [];
-  if (json.blocks === undefined)
-    return [
-      {
-        message:
-          'Die Seite hat keine Blockliste: nenne jeden sichtbaren Block mit ready --blocks <layer>/<name>,... ' +
-          '(oder none) und schlag jeden mit lookup nach.',
-        severity: 'hint',
-      },
-    ];
-
-  return json.blocks.map((block) => {
-    const name = block.split('/')[1] ?? block;
-    const found = lookupPart(designRoot, product, name);
-    const line =
-      found.kind === 'missing' && found.catalog.length
-        ? `${block}: missing: no SDK name match (lookup ${name} lists the SDK catalog)`
-        : (lookupLinesOf(found, block)[0] ?? block);
-
-    return { message: `Block ${line}`, severity: 'hint' };
-  });
-};
-
 const STATEMENT_START = /^\s*((?:export\s+)?(?:const|let|var|function|type|interface|enum)\s+[\w$]+)/;
 
 const misplacedStatementOf = (source: string, decoratorLine: number) => {
@@ -157,93 +120,6 @@ const userStepOf = (json: SketchJson) =>
 /** A ready refusal, or the hints the ready pass found without blocking. */
 export type ReadyResult =
   { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string; hints?: string[] };
-
-const openChangeHintsOf = (
-  options: { designRoot: string; product: string },
-  directions: readonly { key: string; where: string }[],
-  ownPart: string | undefined,
-) =>
-  directions.flatMap(({ key, where }) =>
-    openChangesUsedBy(options.designRoot, options.product, join(options.designRoot, where), ownPart).map(
-      ({ part, sketch }) =>
-        `Richtung ${key} nutzt die offene Änderung von ${part} (Skizze ${sketch}) und ist gegen sie geprüft: ` +
-        `der Nutzer merged ${sketch} vor dieser Skizze, wann er will. Dräng ihn nicht zum Merge.`,
-    ),
-  );
-
-const NAMED_CLASS_EXPORT = /^export\s+class\s+\w+/mu;
-
-export const inheritedContrastHintsOf = (
-  productDir: string,
-  directions: Pick<DirectionFacts, 'key' | 'source'>[],
-): ReadyFinding[] => {
-  const lines = new Map<string, string[]>();
-
-  for (const { key, source } of directions) {
-    const rendered = renderedTonalOf(source);
-    if (!rendered) continue;
-
-    for (const message of inheritedContrastMessagesOf(productDir, rendered))
-      lines.set(message, [...(lines.get(message) ?? []), key]);
-  }
-
-  return [...lines].map(([message, keys]): ReadyFinding => ({
-    severity: 'hint',
-    message: `Richtung ${keys.join(', ')}: ${message}${keys.length > 1 ? ` (${keys.length}x)` : ''}`,
-  }));
-};
-
-const logoPieceHintsOf = (ownPart: string | undefined, directions: DirectionFacts[]): ReadyFinding[] =>
-  ownPart === 'foundations/logo'
-    ? directions
-        .filter(({ source }) => !NAMED_CLASS_EXPORT.test(source))
-        .map(({ key }) => ({
-          message:
-            `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
-            'Teile nutzen es über @design/foundations/logo.',
-          severity: 'hint' as const,
-        }))
-    : [];
-
-const shadowedOverrideFindingsOf = (designRoot: string, sketchDir: string, json: SketchJson): ReadyFinding[] => {
-  const className = json.change?.override?.className;
-  if (!className) return [];
-
-  return readyKeysOf(sketchDir, json).flatMap((key) =>
-    shadowedOverrideDeclarationsOf(
-      join(designRoot, '..', '..'),
-      className,
-      readFileSync(join(sketchDir, key, 'direction.component.ts'), 'utf8'),
-    ).map(({ shown, own, winner }) => ({
-      severity: 'hint' as const,
-      message: `Richtung ${key}: \`${own}\` in ${shown} wirkt nicht, weil weiter unten in derselben Regel \`${winner}\` steht. Ändere diese Deklaration, statt eine davor einzufügen.`,
-    })),
-  );
-};
-
-const emptyImageFindingsOf = (
-  options: { designRoot: string; product: string },
-  entries: ReadonlyMap<string, string>,
-  part: string,
-): ReadyFinding[] => {
-  const sets = sampleSetsOf(options.designRoot, options.product);
-
-  return sets.length
-    ? [...entries].flatMap(([key, sourceFile]) =>
-        emptyImageAreaMessagesOf(readFileSync(sourceFile, 'utf8'), { product: options.product, part, sets }).map(
-          (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
-        ),
-      )
-    : [];
-};
-
-const duplicateTextFindingsOf = (entries: ReadonlyMap<string, string>): ReadyFinding[] =>
-  [...entries].flatMap(([key, sourceFile]) =>
-    duplicateTextMessagesOf(readFileSync(sourceFile, 'utf8')).map((message): ReadyFinding => ({
-      severity: 'hint',
-      message: `Richtung ${key}: ${message}`,
-    })),
-  );
 
 export const markReady = (options: {
   designRoot: string;
@@ -378,53 +254,37 @@ export const markReady = (options: {
           createSub: `create --product ${options.product} --parent ${options.sketch} --layer components`,
         }
       : null;
-  const findings = [
-    ...runReadyChecks(directions, {
-      mergedParts: parts,
-      productHasTheme,
-      productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
-      productHasSpacing,
-      productScale,
-      piece,
-      part: ownPart,
-      isSdk: options.product === SDK_PRODUCT,
-      sdkOverride: Boolean(json.change?.override),
-      base,
-      subSketch,
-      verbose: options.verbose,
-      phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
-      sdkHosts: base === 'sdk' ? sdkHostsOf(options.designRoot) : undefined,
-      controlParts: base === 'sdk' ? sdkControlPartsOf(options.designRoot) : undefined,
+  const findings = runReadyChecks(directions, {
+    mergedParts: parts,
+    productHasTheme,
+    productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
+    productHasSpacing,
+    productScale,
+    piece,
+    part: ownPart,
+    isSdk: options.product === SDK_PRODUCT,
+    sdkOverride: Boolean(json.change?.override),
+    base,
+    subSketch,
+    verbose: options.verbose,
+    phoneWidth: Math.min(...productWidthsOf(options.designRoot, options.product).map(({ width }) => width)),
+    sdkHosts: base === 'sdk' ? sdkHostsOf(options.designRoot) : undefined,
+    controlParts: base === 'sdk' ? sdkControlPartsOf(options.designRoot) : undefined,
+    product: options.product,
+    sketch: {
+      designRoot: options.designRoot,
       product: options.product,
-    }),
-    ...blockHintsOf(options.designRoot, options.product, json),
-    ...logoPieceHintsOf(ownPart, directions),
-    ...inheritedContrastHintsOf(join(themeOwner.designRoot, themeOwner.product), directions),
-    ...shadowedOverrideFindingsOf(options.designRoot, sketchDir, json),
-    ...(base === null
-      ? []
-      : [...entries].flatMap(([key, sourceFile]) =>
-          surfaceLevelMessagesOf(themeOwner.designRoot, themeOwner.product, sourceFile).map(
-            (message): ReadyFinding => ({ severity: 'block', message: `Richtung ${key}: ${message}` }),
-          ),
-        )),
-    ...emptyImageFindingsOf(options, entries, ownPart ?? '<layer>/<name>'),
-    ...duplicateTextFindingsOf(entries),
-    ...[...entries].flatMap(([key, sourceFile]) =>
-      contrastMessagesOf(sourceFile).map((message): ReadyFinding => ({
-        severity: 'block',
-        message: `Richtung ${key}: ${message}`,
-      })),
-    ),
-  ];
+      sketchDir,
+      json,
+      themeOwner,
+      files: entries,
+    },
+  });
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
 
   if (blocks.length) {
     const refusedHints = [
-      ...new Set([
-        ...findings.filter(({ severity }) => severity !== 'block').map(({ message }) => message),
-        ...openChangeHintsOf(options, directions, ownPart),
-      ]),
+      ...new Set(findings.filter(({ severity }) => severity !== 'block').map(({ message }) => message)),
     ];
 
     return { ok: false, reason: blocks.join('\n'), ...(refusedHints.length ? { hints: refusedHints } : {}) };
@@ -446,9 +306,7 @@ export const markReady = (options: {
       ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
       : { ...current, status: 'ready', readyAt: new Date().toISOString() };
 
-  const hints = [
-    ...new Set([...findings.map(({ message }) => message), ...openChangeHintsOf(options, directions, ownPart)]),
-  ];
+  const hints = [...new Set(findings.map(({ message }) => message))];
   const previous = new Set(current.readyHints);
   const knownHints = hints.filter((hint) => previous.has(hint));
   const readyHints = [...new Set([...previous, ...hints])];
