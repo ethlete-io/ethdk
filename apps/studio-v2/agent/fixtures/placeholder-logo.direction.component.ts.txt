@@ -1,0 +1,71 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: `
+    <svg viewBox="0 0 64 64" role="img" aria-label="Tomflix">
+      <circle cx="32" cy="32" r="29" fill="currentColor" />
+      @for (h of holes; track h.x) {
+        <circle [attr.cx]="h.x" [attr.cy]="h.y" r="7.5" class="hole" />
+      }
+      <circle cx="32" cy="32" r="3.5" class="hole" />
+    </svg>
+  `,
+  styles: `
+    :host { display: inline-block; inline-size: 1em; block-size: 1em; }
+    svg { display: block; inline-size: 100%; block-size: 100%; }
+    .hole { fill: var(--logo-cut, var(--studio-placeholder-background, var(--et-surface-background))); }
+  `,
+})
+export class LogoMark {
+  protected readonly holes = [0, 72, 144, 216, 288].map((deg) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return { x: 32 + 16 * Math.cos(rad), y: 32 + 16 * Math.sin(rad) };
+  });
+}
+
+@Component({
+  selector: 'et-tomflix-logo-board',
+  imports: [LogoMark],
+  template: `
+    <section class="stage dark">
+      <div class="beam"></div>
+      <span class="word">t<et-logo-mark class="o" />mflix</span>
+    </section>
+    <div class="row">
+      <section class="stage light small">
+        <span class="word">t<et-logo-mark class="o" />mflix</span>
+      </section>
+      <section class="stage dark small sizes">
+        <et-logo-mark style="font-size: 64px" />
+        <et-logo-mark style="font-size: 32px" />
+        <et-logo-mark style="font-size: 16px" />
+      </section>
+    </div>
+  `,
+  styles: `
+    :host {
+      display: block; container-type: inline-size;
+      --bg: var(--studio-placeholder-background, var(--et-surface-background));
+      --fg: var(--studio-placeholder-text, var(--et-surface-text));
+      font-family: 'Outfit', sans-serif;
+    }
+    .stage { position: relative; overflow: hidden; display: grid; place-items: center; padding: 104px 32px; border-radius: 12px; }
+    .dark { background: var(--fg); color: var(--bg); --logo-cut: var(--fg); }
+    .light { background: var(--bg); color: var(--fg); --logo-cut: var(--bg); border: 1px solid var(--studio-placeholder-border, var(--et-surface-border)); }
+    .beam {
+      position: absolute; inset: 0;
+      background: conic-gradient(from 245deg at 0% 50%, transparent 0deg, color-mix(in srgb, var(--bg) 14%, transparent) 25deg, transparent 50deg);
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    .small { padding: 48px 24px; }
+    .word { position: relative; display: inline-flex; align-items: baseline; font-weight: 800; font-size: 128px; letter-spacing: -0.04em; line-height: 1; }
+    .small .word { font-size: 64px; }
+    .o { font-size: 0.56em; margin: 0 0.04em; align-self: baseline; transform: translateY(0.04em); }
+    .sizes { display: flex; align-items: center; justify-content: center; gap: 24px; }
+    @container (max-width: 640px) { .row { grid-template-columns: 1fr; } .word { font-size: 80px; } }
+  `,
+})
+export default class DirectionComponent {}
+
+export const switches = {} as const;

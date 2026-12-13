@@ -1045,9 +1045,7 @@ test('wait wakes for a note in a new comments directory and starts no round befo
 
 test('wait reports a whole-sketch note as a round request with the round command, a direction note does not', (t) => {
   const { project, designRoot } = copyProject(t);
-  const real = JSON.parse(
-    readFileSync(new URL('./fixtures/tomflix-b1283-whole-sketch-note.json', import.meta.url), 'utf8'),
-  );
+  const real = JSON.parse(readFileSync(new URL('./fixtures/whole-sketch-note.json', import.meta.url), 'utf8'));
   const open = { ...real };
   delete open.addressed;
   open.part = 'elements/header';
@@ -3095,7 +3093,7 @@ test('a second wait prints the brief and rules it already told only with --verbo
   assert.match(waitOnce('--verbose'), /Brief of tomflix\/pages-home/u);
 });
 
-test('B1283 (33): the picked direction of the first component starts spacing and typography from its values', (t) => {
+test('the picked direction of the first component starts spacing and typography from its values', (t) => {
   const { project, designRoot } = copyProject(t);
   rmSync(join(designRoot, product, 'merged.json'));
   succeeds(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');

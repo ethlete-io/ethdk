@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { rebuildDirOf, writeCaseNote } from './part-cases.mts';
 import {
@@ -12,9 +12,11 @@ import {
   inputNamesOf,
   publishRebuild,
   readPublishedRebuild,
+  rebuildRoundSketchOf,
   rebuildStateOf,
   rebuildViewOf,
   writeRebuildVerdicts,
+  type PublishedRebuild,
 } from './part-rebuild.mts';
 import { designRootOf } from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
@@ -372,4 +374,76 @@ test('round 1 drafts its directions without the shared styles of an SDK board wi
   });
 
   assert.deepEqual(result, { ok: true, hints: [] });
+});
+
+describe('round 1 of a published rebuild', () => {
+  const rest = { surface: null, color: null };
+  const rebuild: PublishedRebuild = {
+    owner: 'sdk',
+    part: 'components/example',
+    note: 'N1',
+    consumer: { project: '/consumer', product: 'example' },
+    revision: 2,
+    publishedAt: '2026-12-09T10:00:00.000Z',
+    after: 'revisions/2/after/direction.component.ts',
+    cases: [
+      {
+        id: 'filled-rest',
+        before: { inputs: { variant: 'filled' }, interaction: 'rest', theme: rest },
+        after: { inputs: { variant: 'filled', loading: false }, interaction: 'rest', theme: rest },
+      },
+      {
+        id: 'danger-rest',
+        before: { inputs: { variant: 'filled', color: 'danger' }, interaction: 'rest', theme: rest },
+        after: {
+          inputs: { variant: 'filled', loading: false },
+          interaction: 'rest',
+          theme: { surface: null, color: 'error' },
+        },
+      },
+      {
+        id: 'tonal-focus',
+        before: { inputs: { variant: 'tonal' }, interaction: 'focus', theme: rest },
+        after: { inputs: { variant: 'tonal', loading: false }, interaction: 'focus-visible', theme: rest },
+      },
+    ],
+  };
+  const forms = [
+    { inputs: { variant: 'filled', loading: false }, caseId: 'filled-rest', theme: rest },
+    { inputs: { variant: 'filled', loading: false }, caseId: 'danger-rest', theme: { surface: null, color: 'error' } },
+    { inputs: { variant: 'tonal', loading: false }, caseId: 'tonal-focus', theme: { surface: 'raised', color: null } },
+  ];
+  const now = new Date('2026-12-09T11:00:00.000Z');
+
+  test('round 1 on a published rebuild has three directions and the scope of the noted case', () => {
+    const json = rebuildRoundSketchOf(rebuild, { id: 'tonal-focus', theme: { surface: 'raised', color: null } }, now);
+
+    assert.deepEqual(
+      { variantInfo: json.variantInfo, mode: json.mode, change: json.change, scope: json.scope },
+      {
+        variantInfo: { a: { round: 'r1', note: '' }, b: { round: 'r1', note: '' }, c: { round: 'r1', note: '' } },
+        mode: 'three-directions',
+        change: { part: 'components/example', notes: ['N1'] },
+        scope: {
+          note: 'N1',
+          caseId: 'tonal-focus',
+          theme: { surface: 'raised', color: null },
+          forms,
+          touches: ['interaction:focus-visible', 'surface:raised'],
+          consumer: { project: '/consumer', product: 'example' },
+        },
+      },
+    );
+  });
+
+  test('the scope keeps the theme the rebuild maps the noted case to over the theme the note was written in', () => {
+    const json = rebuildRoundSketchOf(
+      rebuild,
+      { id: 'danger-rest', theme: { surface: 'raised', color: 'brand' } },
+      now,
+    );
+
+    assert.deepEqual(json.scope?.theme, { surface: 'raised', color: 'error' });
+    assert.deepEqual(json.scope?.touches, ['interaction:rest', 'surface:raised', 'color:error']);
+  });
 });

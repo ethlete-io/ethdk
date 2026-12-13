@@ -1410,3 +1410,13 @@ describe('parent look', () => {
     assert.equal(parentLookOf(designRoot, product, sketch), null);
   });
 });
+
+test('the empty direction shell imports the SDK buttons only with the SDK base', () => {
+  const sdk = emptyDirectionSource('et-a', undefined, true);
+  const none = emptyDirectionSource('et-a', undefined, false);
+
+  assert.match(sdk, /import \{ ButtonComponent, InputComponent \} from '@ethlete\/components';/u);
+  assert.match(sdk, /imports: \[ButtonComponent, InputComponent\]/u);
+  assert.doesNotMatch(none, /@ethlete|ButtonComponent|imports:/u);
+  assert.match(none, /selector: 'et-a'/u);
+});
