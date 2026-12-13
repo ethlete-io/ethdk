@@ -1,0 +1,12 @@
+{
+  "products": {
+    "product-a": {
+      "styles": [".ethlete/design/product-a/themes.css"],
+      "themes": {
+        "color": ["test-error", "test-success", "test-warning"],
+        "colorTypes": { "test-error": "error", "test-success": "success", "test-warning": "warning" }
+      },
+      "presets": { "desktop": { "width": 1280, "height": 800 } }
+    }
+  }
+}

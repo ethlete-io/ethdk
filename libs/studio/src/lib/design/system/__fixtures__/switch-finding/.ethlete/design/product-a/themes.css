@@ -1,0 +1,11 @@
+@layer base {
+  .et-color--test-error {
+    --et-color-theme-type: error;
+  }
+  .et-color--test-success {
+    --et-color-theme-type: success;
+  }
+  .et-color--test-warning {
+    --et-color-theme-type: warning;
+  }
+}

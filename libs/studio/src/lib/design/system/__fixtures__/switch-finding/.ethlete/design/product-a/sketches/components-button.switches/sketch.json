@@ -1,0 +1,14 @@
+{
+  "target": "components/button@switches",
+  "status": "ready",
+  "createdAt": "2026-12-07T09:05:26.184Z",
+  "createdBy": {
+    "cmd": "design sketch new components/button --variants a --name switches --product product-a",
+    "session": "fixture"
+  },
+  "baseline": {},
+  "rounds": [
+    { "key": "r1", "title": "", "note": "Declares the switches", "author": "claude-sonnet-5-5", "session": "fixture" }
+  ],
+  "variantInfo": { "a": { "authors": ["claude-sonnet-5-5"], "session": "fixture", "round": "r1" } }
+}
