@@ -1,4 +1,4 @@
-import { cssOf, templatesOf, withoutComments } from './source-css.mts';
+import { cssOf, declarationsOf, flatRulesOf, templatesOf } from './source-css.mts';
 
 export type PartSource = { part: string; source: string };
 
@@ -15,17 +15,10 @@ const MIN_LOOK_DECLARATIONS = 3;
 
 type Rule = { selector: string; className: string; declarations: Map<string, string> };
 
-const declarationsOf = (body: string) =>
-  body.split(';').flatMap((declaration) => {
-    const colon = declaration.indexOf(':');
-    if (colon < 0) return [];
-    const property = declaration.slice(0, colon).trim().toLowerCase();
-    const value = declaration
-      .slice(colon + 1)
-      .trim()
-      .replace(/\s+/gu, ' ')
-      .toLowerCase();
-    return property && value ? [[property, value] as const] : [];
+const lookDeclarationsOf = (body: string) =>
+  declarationsOf(body).flatMap(({ property, value }) => {
+    const look = value.replace(/\s+/gu, ' ').toLowerCase();
+    return property && look ? [[property, look] as const] : [];
   });
 
 const usedClassesOf = (source: string) =>
@@ -69,12 +62,12 @@ const interactiveClassesOf = (source: string) =>
 const rulesOf = (source: string) => {
   const rules = new Map<string, Rule>();
   for (const css of cssOf(source))
-    for (const [, selectors = '', body = ''] of withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/gu))
-      for (const selector of selectors.split(',').map((entry) => entry.trim())) {
+    for (const { selectors, body } of flatRulesOf(css))
+      for (const selector of selectors) {
         const className = CLASS_SELECTOR.exec(selector)?.[2];
         if (!className) continue;
         const rule = rules.get(selector) ?? { selector, className, declarations: new Map() };
-        for (const [property, value] of declarationsOf(body)) rule.declarations.set(property, value);
+        for (const [property, value] of lookDeclarationsOf(body)) rule.declarations.set(property, value);
         rules.set(selector, rule);
       }
   return [...rules.values()];

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { withoutComments } from './source-css.mts';
 import type { MergedPart } from './merged-parts.mts';
-import { cssOf, templatesOf } from './source-css.mts';
+import { cssOf, declarationsOf, flatRulesOf, templatesOf } from './source-css.mts';
 
 export type RepeatedPiece = { name: string; part: string; partName: string };
 
@@ -22,11 +21,8 @@ const usedClassesOf = (source: string) =>
     ),
   );
 
-const declarationsOf = (body: string) =>
-  body
-    .split(';')
-    .map((declaration) => declaration.trim().replace(/\s+/gu, ' ').toLowerCase())
-    .filter((declaration) => declaration.includes(':'));
+const lookDeclarationsOf = (body: string) =>
+  declarationsOf(body).map(({ property, value }) => `${property}: ${value.replace(/\s+/gu, ' ').toLowerCase()}`);
 
 /**
  * The declarations of each class that a single-class selector styles and a piece's template uses, sorted into one
@@ -38,12 +34,12 @@ const classRulesOf = (fullSource: string): ClassRules => {
   const declarations = new Map<string, string[]>();
 
   for (const css of cssOf(source)) {
-    for (const [, selectors = '', body = ''] of withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-      for (const selector of selectors.split(',').map((entry) => entry.trim())) {
+    for (const { selectors, body } of flatRulesOf(css)) {
+      for (const selector of selectors) {
         const name = /^\.([\w-]+)$/u.exec(selector)?.[1];
 
         if (name && used.has(name))
-          declarations.set(name, [...(declarations.get(name) ?? []), ...declarationsOf(body)]);
+          declarations.set(name, [...(declarations.get(name) ?? []), ...lookDeclarationsOf(body)]);
       }
     }
   }

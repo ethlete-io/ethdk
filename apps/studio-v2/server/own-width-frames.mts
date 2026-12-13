@@ -1,7 +1,6 @@
 import { parseTemplate, TmplAstBoundText, TmplAstElement, type TmplAstNode, TmplAstText } from '@angular/compiler';
-import { withoutComments } from './source-css.mts';
-import { cssOf, templatesOf } from './source-css.mts';
-import { nestedOf } from './sub-sketch-candidates.mts';
+import { type CssDeclaration, cssOf, declarationsOf, flatRulesOf, templatesOf } from './source-css.mts';
+import { attributeOf, nestedOf } from './sub-sketch-candidates.mts';
 
 export type OwnWidthCopy = { line: number; label: string | undefined; width: number | undefined };
 
@@ -14,8 +13,7 @@ const PIXELS = /^(\d+(?:\.\d+)?)px$/u;
 const WIDTH_PROPERTIES = new Set(['width', 'inline-size']);
 const MAX_WIDTH_PROPERTIES = new Set(['max-width', 'max-inline-size']);
 
-type Declaration = { property: string; value: string };
-type ClassRule = { classes: string[]; declarations: Declaration[] };
+type ClassRule = { classes: string[]; declarations: CssDeclaration[] };
 type Placed = { element: TmplAstElement; path: TmplAstNode[]; siblings: TmplAstNode[][] };
 
 const boardOf = (source: string) =>
@@ -24,28 +22,14 @@ const boardOf = (source: string) =>
     .filter((chunk) => chunk.startsWith('@Component('))
     .find((chunk) => /\bexport\s+default\s+class\b/u.test(chunk));
 
-const declarationsOf = (body: string): Declaration[] =>
-  body.split(';').flatMap((entry) => {
-    const colon = entry.indexOf(':');
-
-    return colon > 0
-      ? [{ property: entry.slice(0, colon).trim().toLowerCase(), value: entry.slice(colon + 1).trim() }]
-      : [];
-  });
-
 const classRulesOf = (board: string): ClassRule[] =>
   cssOf(board).flatMap((css) =>
-    [...withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/gu)].flatMap(([, selectors = '', body = '']) =>
+    flatRulesOf(css).flatMap(({ selectors, body }) =>
       selectors
-        .split(',')
-        .map((selector) => selector.trim())
         .filter((selector) => /^(?:\.[\w-]+)+$/u.test(selector))
         .map((selector) => ({ classes: selector.slice(1).split('.'), declarations: declarationsOf(body) })),
     ),
   );
-
-const attributeOf = (element: TmplAstElement, name: string) =>
-  element.attributes.find((attribute) => attribute.name === name)?.value;
 
 const pixelsOf = (value: string) => {
   const match = PIXELS.exec(value.replace(/\s*!important$/u, '').trim());
@@ -53,7 +37,7 @@ const pixelsOf = (value: string) => {
   return match ? Number(match[1]) : undefined;
 };
 
-const boundWidthsOf = (element: TmplAstElement): Declaration[] =>
+const boundWidthsOf = (element: TmplAstElement): CssDeclaration[] =>
   element.inputs.flatMap(({ name, value }) => {
     const binding = /^style\.([\w-]+?)(?:\.px)?$/u.exec(name);
     const literal = ((value as { source?: string | null }).source ?? '').trim().replace(/^['"]|['"]$/gu, '');

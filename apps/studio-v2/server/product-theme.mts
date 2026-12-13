@@ -72,10 +72,10 @@ export const themeCssModuleOf = (projectRoot: string, workspaceRoot: string) =>
     join(workspaceRoot, 'libs', 'core', 'design', 'theme-css.ts'),
   ].find((file) => existsSync(file)) ?? null;
 
-const declarationsOf = (css: string) =>
+const customPropertiesOf = (css: string) =>
   new Map([...css.matchAll(/(--[\w-]+)\s*:\s*([^;{}]*)/gu)].map(([, name = '', value = '']) => [name, value.trim()]));
 
-export const declaredVarsOf = (css: string) => new Set(declarationsOf(css).keys());
+export const declaredVarsOf = (css: string) => new Set(customPropertiesOf(css).keys());
 
 const SCALE_VAR = /^--et-(?:spacing|radius-[a-z0-9]+|font-family(?:-heading)?)$/u;
 
@@ -87,7 +87,7 @@ export const SDK_SCALE_VARS = [
 ];
 
 const scaleDeclarationsOf = (file: string) =>
-  [...declarationsOf(cssOf(readFileSync(file, 'utf8')).join('\n'))].filter(([name]) => SCALE_VAR.test(name));
+  [...customPropertiesOf(cssOf(readFileSync(file, 'utf8')).join('\n'))].filter(([name]) => SCALE_VAR.test(name));
 
 /** The `--et-spacing`, `--et-radius-*` and `--et-font-family*` values one part file declares. */
 export const scaleVarsOfPart = (file: string): Record<string, string> =>
@@ -113,7 +113,7 @@ export const productScaleVarsOf = (
 export type ThemeVars = { defined: ReadonlySet<string>; channels: ReadonlySet<string> };
 
 export const themeVarsFromCss = (css: string): ThemeVars => {
-  const declarations = declarationsOf(css);
+  const declarations = customPropertiesOf(css);
   const isChannel = (value: string, seen: Set<string>): boolean => {
     const reference = /^var\((--[\w-]+)\)$/u.exec(value)?.[1];
 

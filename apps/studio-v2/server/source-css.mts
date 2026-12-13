@@ -5,6 +5,25 @@ type CssBlocks = { selectors: string[]; declarations: string[] };
 
 export const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
+export type CssDeclaration = { property: string; value: string };
+
+/** The `property: value` pairs of a declaration block, the property lower-cased, both trimmed. */
+export const declarationsOf = (body: string): CssDeclaration[] =>
+  body.split(';').flatMap((entry) => {
+    const colon = entry.indexOf(':');
+
+    return colon > 0
+      ? [{ property: entry.slice(0, colon).trim().toLowerCase(), value: entry.slice(colon + 1).trim() }]
+      : [];
+  });
+
+/** The rules of a CSS text without nesting: each rule's comma-separated selectors and its declaration block. */
+export const flatRulesOf = (css: string) =>
+  [...withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selectors = '', body = '']) => ({
+    selectors: selectors.split(',').map((selector) => selector.trim()),
+    body,
+  }));
+
 export const cssBlocksOf = (css: string): CssBlocks => {
   const selectors: string[] = [];
   const declarations: string[] = [];

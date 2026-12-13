@@ -7,7 +7,7 @@ export type PartRecolour = { part: string; where: string[] };
 
 type PartElement = { part: string; tag: string; classes: Set<string>; id: string | undefined; attributes: Set<string> };
 
-type CssDeclaration = { selector: string; property: string };
+type SelectorProperty = { selector: string; property: string };
 
 const RECOLOURING = /^(?:color|fill|stroke|background(?:-color|-image)?|--[\w-]+)$/u;
 const PART_IMPORT =
@@ -35,8 +35,8 @@ const importedTagsOf = (source: string, parts: readonly MergedPart[]) => {
   return tags;
 };
 
-const declarationsOf = (css: string): CssDeclaration[] => {
-  const rules: CssDeclaration[] = [];
+const selectorPropertiesOf = (css: string): SelectorProperty[] => {
+  const rules: SelectorProperty[] = [];
   const stack: string[] = [];
   let buffer = '';
 
@@ -107,7 +107,7 @@ const partElementsOf = (source: string, tags: ReadonlyMap<string, string>) => {
 
       if (node instanceof TmplAstElement && part) {
         const attribute = (name: string) => node.attributes.find((entry) => entry.name === name)?.value;
-        const inlineStyle = declarationsOf(`x{${attribute('style') ?? ''}}`).map(({ property }) => property);
+        const inlineStyle = selectorPropertiesOf(`x{${attribute('style') ?? ''}}`).map(({ property }) => property);
 
         elements.push({
           part,
@@ -161,7 +161,7 @@ export const partRecoloursOf = (source: string, css: readonly string[], parts: r
   for (const { part, tag, bindings } of elements) {
     for (const binding of bindings) add(part, `<${tag} ${binding}>`);
   }
-  for (const { selector: list, property } of css.flatMap(declarationsOf)) {
+  for (const { selector: list, property } of css.flatMap(selectorPropertiesOf)) {
     if (!RECOLOURING.test(property)) continue;
 
     for (const selector of list.split(',').map((entry) => entry.trim())) {
