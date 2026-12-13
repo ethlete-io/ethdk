@@ -253,7 +253,7 @@ const FOUNDATION_EXAMPLE_VARS = [
       }
       @if (switchFailures().length) {
         <ul
-          class="m-0 flex list-none flex-col gap-space-1 p-0 text-ui-xs text-et-surface-text-muted"
+          class="m-0 flex max-w-2xl list-none flex-col gap-space-1 p-0 text-ui-xs text-et-surface-text-muted"
           data-switch-failures
         >
           @for (failure of switchFailures(); track $index) {

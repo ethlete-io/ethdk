@@ -524,6 +524,23 @@ const playInvisibleSwitch = async (page, base) => {
     'size ist ein input() von RatingBadge, aber die Zelle zeichnet RatingBoard: der Schalter ändert nichts',
   );
   await expect(ready).not.toContainText('kein input()');
+  const hint = await failures.locator('li').evaluate((li) => {
+    const box = li.getBoundingClientRect();
+    const cell = li.closest('[data-direction]').getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(li).lineHeight);
+
+    return {
+      right: box.right,
+      cellRight: cell.right,
+      scroll: li.scrollWidth,
+      width: li.clientWidth,
+      lines: box.height / lineHeight,
+    };
+  });
+
+  expect(hint.right, 'the hint stays inside its cell column').toBeLessThanOrEqual(hint.cellRight + 1);
+  expect(hint.scroll, 'the hint text is not cut at the right edge').toBeLessThanOrEqual(hint.width + 1);
+  expect(hint.lines, 'the long hint wraps onto several lines').toBeGreaterThan(1.5);
   if (process.env['STUDIO_V2_FLOW04_SHOT']) await ready.screenshot({ path: process.env['STUDIO_V2_FLOW04_SHOT'] });
 };
 
