@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 40);
+  assert.equal(ids.length, 39);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -525,6 +525,30 @@ test('shared-styles keeps quiet about ViewEncapsulation.None in an SDK override,
   );
 
   assert.deepEqual(findings, []);
+});
+
+// B1599: the saitenatelier warning badge, measured in a live cell: tonal on its tint over paper, and filled.
+test('contrast blocks an SDK badge whose text misses AA on its tint or on its fill in the rendered cell', () => {
+  const paper: Rgba = [250, 246, 238, 1];
+  const warning: Rgba = [176, 112, 24, 1];
+  const measure = (label: string, text: Rgba, backgrounds: Rgba[]) => {
+    const low = lowContrastOf({ text, opacity: 1, backgrounds, base: [255, 255, 255, 1], fontPx: 12, weight: 600 });
+
+    return low ? [{ kind: 'contrast' as const, label: contrastLabelOf(label, low) }] : [];
+  };
+  const layout = [
+    ...measure('span "Wartet"', warning, [[176, 112, 24, 0.16], paper]),
+    ...measure('span "Wartet"', [255, 255, 255, 1], [warning]),
+  ];
+
+  assert.deepEqual(runReadyChecks([directionOf('a', { layout })], PASS, checkOf('contrast')), [
+    {
+      message:
+        'Richtung a: Kontrast unter WCAG AA: span "Wartet" 3.1:1 (braucht 4.5:1), span "Wartet" 4:1 (braucht 4.5:1) - ' +
+        'nimm eine Textfarbe aus den Flächen-Tokens des Produkts (Text, gedämpft, dezent) statt eigener Farbe oder opacity.',
+      severity: 'block',
+    },
+  ]);
 });
 
 // B1355: typography left with light text on the paper after the colours went from dark to light.

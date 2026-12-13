@@ -15,11 +15,10 @@ import { importLineOf, type MergedPart, openChangesUsedBy, pieceInputsOf } from 
 import { literalColourClassesOf, literalColourClassMessageOf } from './literal-colour-classes.mts';
 import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
-import { renderedTonalOf } from './rendered-tonal.mts';
 import { sampleSetsOf } from './sample-sets.mts';
 import { shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import type { SketchJson } from './sketch-actions.mts';
-import { contrastMessagesOf, inheritedContrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
+import { contrastMessagesOf, surfaceLevelMessagesOf } from './surface-level-check.mts';
 import { copiedExportsOf, markupOriginOf } from './ready-markup.mts';
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
@@ -194,26 +193,6 @@ const blockHintsOf = ({ designRoot, product, json }: SketchFacts): ReadyFinding[
 
     return { message: `Block ${line}`, severity: 'hint' };
   });
-};
-
-export const inheritedContrastHintsOf = (
-  productDir: string,
-  directions: readonly Pick<DirectionFacts, 'key' | 'source'>[],
-): ReadyFinding[] => {
-  const lines = new Map<string, string[]>();
-
-  for (const { key, source } of directions) {
-    const rendered = renderedTonalOf(source);
-    if (!rendered) continue;
-
-    for (const message of inheritedContrastMessagesOf(productDir, rendered))
-      lines.set(message, [...(lines.get(message) ?? []), key]);
-  }
-
-  return [...lines].map(([message, keys]): ReadyFinding => ({
-    severity: 'hint',
-    message: `Richtung ${keys.join(', ')}: ${message}${keys.length > 1 ? ` (${keys.length}x)` : ''}`,
-  }));
 };
 
 const fileFindingsOf = (
@@ -697,11 +676,6 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
               severity: 'hint' as const,
             }))
         : [],
-  },
-  {
-    id: 'inherited-contrast',
-    runPass: (directions, { sketch }) =>
-      sketch ? inheritedContrastHintsOf(join(sketch.themeOwner.designRoot, sketch.themeOwner.product), directions) : [],
   },
   {
     id: 'shadowed-override',
