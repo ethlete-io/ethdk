@@ -378,11 +378,12 @@ const playPick = (kept) => async (page, base) => {
   assert.ok(againLine?.includes(`work out only direction d in ${join(dir, 'd')}`), `${label}: ${again}`);
 };
 
-const sizeSwitchOf = (source) =>
+const sizeSwitchOf = (source, { visible = false } = {}) =>
   `import { ElementRef as ɵElementRef, effect as ɵeffect, inject as ɵinject, input as ɵinput } from '@angular/core';\n${source.replace(
     /export class (\w+) \{/u,
     "export class $1 {\n  public size = ɵinput('md');\n  private ɵhost = ɵinject(ɵElementRef);\n" +
-      "  private ɵsized = ɵeffect(() => this.ɵhost.nativeElement.setAttribute('data-size', this.size()));",
+      "  private ɵsized = ɵeffect(() => this.ɵhost.nativeElement.setAttribute('data-size', this.size()));" +
+      (visible ? "\n  private ɵlook = ɵeffect(() => (this.ɵhost.nativeElement.style.color = 'crimson'));" : ''),
   )}\nexport const switches = { size: ['md', 'sm'] } as const;\n`;
 
 const workOutSizedB = async (page, base, kept) => {
@@ -488,7 +489,8 @@ const readySizedB = async (page, base) => {
   await expect.poll(() => readJson(sketchFile).mode).toBe('work-out');
   agent('wait', '--once', '--product', product);
   const entry = join(dir, 'b', 'direction.component.ts');
-  writeFileSync(entry, sizeSwitchOf(readFileSync(entry, 'utf8')));
+  // A change that looks the same in a user folds it into the "unverändert" line once ready has pictured it.
+  writeFileSync(entry, sizeSwitchOf(readFileSync(entry, 'utf8'), { visible: true }));
   agent(
     'describe',
     '--product',
