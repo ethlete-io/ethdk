@@ -393,6 +393,52 @@ test('the ready picture of an unchanged foundation is the board of its nachher c
   assert.deepEqual(sizeOf(pictures[0]?.file), { width: 320, height: 80 });
 });
 
+const LOGO_SURFACE = (background: string) => `
+  <div style="background:${background};padding:16px" data-board-logo-surface>
+    <div data-board-logo-piece>${[16, 128]
+      .map(
+        (size) =>
+          `<figure style="margin:0"><div style="font-size:${size}px;line-height:1">Mark</div><figcaption>LogoMark · ${size}px</figcaption></figure>`,
+      )
+      .join('')}</div>
+  </div>`;
+
+test('the ready pictures of a foundation hold each board section its cell shows, such as the logo cases on each surface', async (t) => {
+  const board =
+    '<div data-sk-frame style="width:fit-content"><div data-direction-root><div style="width:320px;height:80px;background:#36c"></div></div></div>';
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-round>
+      <et-direction-cell data-direction="a" style="display:block">
+        ${board}
+        <et-foundation-board style="display:block">
+          <section data-board-logo><h3>Logo</h3>${LOGO_SURFACE('#111')}${LOGO_SURFACE('#fff')}</section>
+        </et-foundation-board>
+      </et-direction-cell>
+    </section>`,
+  );
+  foundationSketch(designRoot, 'foundations/logo');
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'shop',
+    'foundations-logo',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(
+    pictures.map(({ board }) => board ?? 'drawing'),
+    ['drawing', 'Logo'],
+  );
+  const logo = sizeOf(pictures[1]?.file);
+  assert.ok(logo.height > 2 * 128, `the logo board should show both surfaces, got ${logo.height}px`);
+});
+
 test('the running Studio is found whatever TMPDIR the asking process has', async (t) => {
   const designRoot = await servedCells(t, CROPPED_CELL);
   const foreign = mkdtempSync(join(tmpdir(), 'foreign-tmpdir-'));

@@ -62,6 +62,7 @@ export type CellPicture = {
   overflow: string[];
   switchCase?: string;
   unforced?: string;
+  board?: string;
 };
 export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
 export type CellProblem = { direction: string; problem: string };
@@ -503,6 +504,49 @@ const pinFrame = async (page: Page, frame: Locator, width: number) => {
   await settled(page);
 };
 
+const BOARD_SECTIONS = 'et-foundation-board section:has(> h3)';
+const EXAMPLE_SECTIONS = `${FOUNDATION_EXAMPLE} [data-foundation-example]`;
+
+const boardPicturesOf = async ({
+  cell,
+  pictured,
+  folder,
+  stem,
+}: {
+  cell: Locator;
+  pictured: Locator;
+  folder: string;
+  stem: string;
+}) => {
+  const found: { file: string; board: string }[] = [];
+  const sections = [
+    ...(await cell.locator(BOARD_SECTIONS).filter({ visible: true }).all()),
+    ...(await cell.locator(EXAMPLE_SECTIONS).filter({ visible: true }).all()),
+  ];
+  for (const section of sections) {
+    const inside = await section.evaluate(
+      (element, shown) => element === shown || (shown?.contains(element) ?? false),
+      await pictured.elementHandle(),
+    );
+    if (inside) continue;
+    const heading = (
+      (await section
+        .locator(':scope > h3')
+        .first()
+        .textContent({ timeout: 1000 })
+        .catch(() => null)) ?? ''
+    )
+      .replace(/\s+/gu, ' ')
+      .trim();
+    const board = heading || 'Beispiel';
+    const file = join(folder, `${stem}-board-${found.length + 1}-${fileNameOf(board).slice(0, 40)}.png`);
+    await section.scrollIntoViewIfNeeded();
+    await section.screenshot({ path: file, timeout: 15000 });
+    found.push({ file, board });
+  }
+  return found;
+};
+
 const isFoundationSketch = (sketchDir: string) => {
   const file = join(sketchDir, 'sketch.json');
   if (!existsSync(file)) return false;
@@ -666,7 +710,8 @@ const overflowOf = (frame: Locator) =>
  * Renders each direction's cell in the running Studio for `studioDesignRoot` (the design root itself, or for an SDK
  * sketch the design root of the project Studio runs for) and saves it as a PNG. With `widths` (a pages sketch) it
  * pictures the direction's cell of each width and names the outermost elements wider than that frame. A foundation's
- * picture is its board: the drawing, or the example grid when the cell shows only that (icons).
+ * picture is its board: the drawing, or the example grid when the cell shows only that (icons), plus one picture
+ * (`board`) per board section or example its cell shows beside it.
  * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds one
  * cell may take to show. With `caseWidth`, a cell without a width of its own is pictured in a frame of that width.
  */
@@ -821,6 +866,16 @@ export const cellPicturesOf = async (
         });
         pictures.push(...cases.found.map((casePicture) => ({ direction, width, overflow: [], ...casePicture })));
         for (const reason of cases.unreached) unshown.push({ direction, width, reason });
+        if (foundation) {
+          await imagesLoaded(cell);
+          const boards = await boardPicturesOf({
+            cell,
+            pictured: shown,
+            folder,
+            stem: `${product}-${sketch}-${direction}`,
+          });
+          pictures.push(...boards.map((boardPicture) => ({ direction, width, overflow: [], ...boardPicture })));
+        }
       }
       const seen = drawnProblems.get(direction) ?? new Set();
       if (await failure.count()) {

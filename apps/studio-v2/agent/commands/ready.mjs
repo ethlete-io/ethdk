@@ -148,8 +148,8 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   );
 
   const lines = [];
-  for (const { direction, width, file, overflow, switchCase, unforced } of pictures) {
-    const cell = `${width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction}${switchCase ? ` with ${switchCase}` : ''}`;
+  for (const { direction, width, file, overflow, switchCase, unforced, board } of pictures) {
+    const cell = `${width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction}${switchCase ? ` with ${switchCase}` : ''}${board ? `, board ${board}` : ''}`;
     lines.push({
       text: `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
       picture: true,
@@ -181,13 +181,15 @@ function startContactSheets(product, sketch, pictures) {
   const first = pictures[0];
   if (!first) return null;
   const { pictures: labelled } = sheetPicturesOf(
-    pictures.map(({ direction, width, file, switchCase, unforced }) => ({
-      label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}`,
+    pictures.map(({ direction, width, file, switchCase, unforced, board }) => ({
+      label: `${width ? `${direction} ${width.name} ${width.width}` : direction}${switchCase ? ` ${switchCase}` : ''}${board ? ` ${board}` : ''}`,
       group: direction,
       scope: width?.name ?? '',
       switchCase,
       keep: !!unforced,
-      caption: [width ? `${width.name} ${width.width}` : '', switchCase ?? ''].filter(Boolean).join(' ') || 'start',
+      caption:
+        [width ? `${width.name} ${width.width}` : '', switchCase ?? '', board ?? ''].filter(Boolean).join(' ') ||
+        'start',
       file,
     })),
   );
