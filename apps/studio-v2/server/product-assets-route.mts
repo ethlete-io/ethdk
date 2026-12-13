@@ -3,6 +3,7 @@ import { extname, join, posix, relative, sep } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { Plugin } from 'vite';
 import { assetGroupsOf, sourceGroupOf } from './asset-groups.mts';
+import { designMediaHandler } from './design-media.mts';
 import { GENERATED_DIR, isGeneratedPath, storeSource } from './asset-sources.mts';
 import { assetCounterOf, assetTargetOf, productAssetsOf, sampleMediaOf } from './product-assets.mts';
 import { SAMPLE_DATA_DIR } from './product-samples.mts';
@@ -83,6 +84,9 @@ export const productAssetsHandler =
 export const productAssetsRoute = (roots: { project: string; sdk: string | null }): Plugin => ({
   name: 'studio-v2-product-assets',
   configureServer(server) {
+    const designRoots = [roots.project, ...(roots.sdk ? [roots.sdk] : [])].map(designRootOf);
+
+    server.middlewares.use(designMediaHandler(() => designRoots));
     server.middlewares.use(
       '/api/product-assets',
       productAssetsHandler((product) => designRootOf(product === SDK_PRODUCT && roots.sdk ? roots.sdk : roots.project)),
