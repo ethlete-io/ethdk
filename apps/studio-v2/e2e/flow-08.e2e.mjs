@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,10 +25,11 @@ const fanCase = 'a page change work-out fans one axis, the product width by defa
 const waitsForCase = 'a page names the open edit sketch of a part it uses and links to it';
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
+const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase].includes(values.case)
+  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase, scrollCase].includes(values.case)
 )
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
@@ -529,10 +539,67 @@ const playSdkView = async (base) => {
   }
 };
 
+const scrollablePart = 'components/scrollable';
+
+const seedScrollable = () => {
+  const from = fileURLToPath(new URL('../../../.ethlete/design/sdk/components/scrollable', import.meta.url));
+  const dir = join(designRoot, product, scrollablePart);
+  mkdirSync(dir, { recursive: true });
+  for (const file of ['scrollable.ts', 'scrollable.css']) cpSync(join(from, file), join(dir, file));
+  const mergedFile = join(designRoot, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({ ...readJson(mergedFile), [scrollablePart]: { variant: 'a', decidedBy: 'user' } }),
+  );
+  const sdk = join(project, 'node_modules', '@ethlete', 'components');
+  symlinkSync(fileURLToPath(new URL('../../../libs/components/design', import.meta.url)), join(sdk, 'design'));
+  writeFileSync(
+    join(sdk, 'package.json'),
+    JSON.stringify({
+      name: '@ethlete/components',
+      exports: { './package.json': './package.json', '.': './src/index.ts', './design/*': './design/*.ts' },
+    }),
+  );
+};
+
+// A cell must scroll in both directions, as the component does in the app.
+const playScrollable = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+    await tab.goto(base);
+    await tab.locator(`nav button[data-product="${product}"][aria-label="${scrollablePart} · gemergt"]`).click();
+    const scrollerOf = (id) =>
+      tab.locator(`[data-part-matrix] [data-part-case="${id}"] [data-direction-root] .et-scrollable-container`);
+    for (const [id, delta, offset] of [
+      ['horizontal-start', [240, 0], 'scrollLeft'],
+      ['vertical-start', [0, 240], 'scrollTop'],
+    ]) {
+      const scroller = scrollerOf(id);
+      await scroller.waitFor();
+      await scroller.scrollIntoViewIfNeeded();
+      await tab.waitForTimeout(300);
+      await scroller.hover();
+      await tab.mouse.wheel(...delta);
+      await expect
+        .poll(() => scroller.evaluate((element, key) => element[key], offset), {
+          message: `the wheel scrolls ${id} by its ${offset}`,
+        })
+        .toBeGreaterThan(0);
+    }
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-scrollable.png` });
+    console.log(`PASS ${scrollCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
   if (runs(linksCase)) seedLinks();
+  if (runs(scrollCase)) seedScrollable();
   process.env['STUDIO_V2_PROJECT'] = project;
   server = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -628,6 +695,7 @@ try {
     await playFan(`http://127.0.0.1:${port}/#${product}/${pageSketch}`);
   }
   if (runs(sdkViewCase)) await playSdkView(`http://127.0.0.1:${port}/`);
+  if (runs(scrollCase)) await playScrollable(`http://127.0.0.1:${port}/`);
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

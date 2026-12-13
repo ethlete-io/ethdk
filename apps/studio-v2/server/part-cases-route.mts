@@ -21,6 +21,7 @@ import { sendJson } from './http.mts';
 
 type RenderedBoard = Omit<PartCaseDrawing, 'entry'>;
 type LegacyDrawingBoard = LegacyBoard & {
+  widths?: unknown;
   render: (inputs: Record<string, unknown>) => RenderedBoard | Promise<RenderedBoard>;
   frame?: (body: string, inputs: Record<string, unknown>) => string;
 };
@@ -46,6 +47,12 @@ const legacyBoardOf = async (server: ViteDevServer, entry: string) => {
   const board = module.default;
 
   return board?.states && board.grid && typeof board.render === 'function' ? board : null;
+};
+
+export const caseWidthOf = (widths: unknown) => {
+  const first: unknown = Array.isArray(widths) ? widths[0] : undefined;
+
+  return typeof first === 'number' && Number.isInteger(first) && first > 0 ? first : null;
 };
 
 export const partCasesRoute = (roots: PartRoots): Plugin => ({
@@ -82,6 +89,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
             ),
           );
         const { themes, themeEntries } = source;
+        const caseWidth = board ? caseWidthOf(board.widths) : null;
         const notes = partCaseNotesOf(source.designRoot, address, roots.project);
         const rebuild = rebuildViewOf(
           source.designRoot,
@@ -100,7 +108,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           notes,
           rebuild,
           widths: address.part.startsWith('pages/') ? productWidthsOf(source.designRoot, address.product) : [],
-          ...(drawings ? { drawings } : {}),
+          ...(drawings ? { drawings, caseWidth } : {}),
         });
       })().catch(next);
     });

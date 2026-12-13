@@ -32,6 +32,7 @@ export type PartCasesReply = {
   themeEntries: string[];
   notes: PartCaseNote[];
   drawings?: Record<string, PartCaseDrawing>;
+  caseWidth?: number | null;
   rebuild?: RebuildView | null;
   widths?: { name: string; width: number; height: number }[];
 };

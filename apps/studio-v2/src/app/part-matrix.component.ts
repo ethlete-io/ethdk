@@ -92,7 +92,7 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
                       [fixedInteraction]="view.interaction"
-                      [frameWidth]="cell.column.width ?? caseFrame.width()"
+                      [frameWidth]="cell.column.width ?? matrix().caseWidth ?? caseFrame.width()"
                       [frameHeight]="cell.column.height ?? null"
                       [fitToStage]="fold() !== null"
                       [headless]="fold() !== null"
@@ -231,7 +231,9 @@ export class PartMatrixComponent {
   protected shownRows = computed(() => this.openRows().slice(0, this.renderedRowCount()));
   private caseFrameKeys = computed(() =>
     this.openRows().flatMap(({ cells }) =>
-      cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
+      cells.flatMap(({ column, preview }) =>
+        preview && column.width === null && !this.matrix().caseWidth ? [preview.key] : [],
+      ),
     ),
   );
   protected caseFrame = caseFrameGroupOf({
