@@ -25,7 +25,7 @@ import { userWidthsOf } from './user-widths.mjs';
 import { createActionGate } from './action-gate.mjs';
 import { pendingUsesOf } from './pending-uses.mjs';
 import { AxisGridComponent } from './axis-grid.component';
-import { AxisPick } from './axis-rows.mjs';
+import { AxisPick, AxisWidth } from './axis-rows.mjs';
 import { CaseKeeperComponent } from './change/case-keeper.component';
 import { ChangeCasesComponent } from './change/change-cases.component';
 import { DrawingSortListComponent } from './change/drawing-sort-list.component';
@@ -75,6 +75,7 @@ const TREE_STATUS: Partial<Record<string, TreeRowStatus>> = {
   checking: 'checking',
 };
 
+const NO_WIDTHS: AxisWidth[] = [];
 const keyOf = (sketch: SketchSummary) => sketch.product + '/' + sketch.id;
 
 const isOldFormat = (sketch: SketchSummary) =>
@@ -1688,7 +1689,7 @@ export class AppComponent implements DirectionSteps {
 
   protected axisFanOf(sketch: SketchSummary) {
     if (sketch.mode !== 'work-out') return null;
-    if (sketch.scope) return { scope: sketch.scope, widths: [] };
+    if (sketch.scope) return { scope: sketch.scope, widths: NO_WIDTHS };
 
     return sketch.change && sketch.widths.length > 1 ? { scope: null, widths: sketch.widths } : null;
   }
