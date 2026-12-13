@@ -85,6 +85,7 @@ describe('sampleTextsOf', () => {
     expect(
       textsOf({
         'fixtures.ts': "export const photo = 'https://store.example/real.jpg';",
+        'sample-data/items.ts': "import poster from './media/p.png';\nexport default { one: { poster: poster } };\n",
         'assets/actual.png': '',
         'shared/images.ts': "export const poster = 'https://other.example/poster.jpg';",
         'components/card/card.ts': part(
@@ -137,6 +138,15 @@ describe('sampleTextsOf', () => {
         `,
       }),
     ).toEqual(['components/card/card.ts "https://other.example/u7"']);
+  });
+
+  it('takes the image fields from the product sample data, not from the field name', () => {
+    expect(
+      textsOf({
+        'sample-data/items.ts': "import hero from './media/hero.png';\nexport default { one: { hero: hero } };\n",
+        'components/card/card.ts': part('', "{ default: { hero: 'https://other.example/h1', cover: 'Dark night' } }"),
+      }),
+    ).toEqual(['components/card/card.ts "https://other.example/h1"', 'components/card/card.ts "Dark night"']);
   });
 
   it('judges no library, a product another product extends as its base', () => {

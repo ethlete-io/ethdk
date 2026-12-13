@@ -4,7 +4,8 @@ import { Problem } from '../problem';
 import { isLibraryProduct } from '../library-product';
 import { ResolvedProduct } from '../resolve-product';
 import { perSource, sourceFileOf } from '../ts-source';
-import { cssImageValuesOf, isImageProp, isProductImage, markupImageValuesOf } from './sample-text-images';
+import { cssImageValuesOf, isProductImage, markupImageValuesOf } from './sample-text-images';
+import { imageFieldsOf } from './sample-image-fields';
 import { sampleSourcesOf } from './sample-text-sources';
 
 export const SAMPLE_TEXT_RULE = 'SAMPLE-TEXT';
@@ -90,12 +91,13 @@ const isImageValue = (value: string) =>
 const IMAGE_INTERPOLATION = /\uE000(\d+)\uE000/gu;
 
 type FindSamples = {
+  imageFields: Set<string>;
   source: string;
   file: string;
   resolveBinding: ReturnType<ReturnType<typeof sampleSourcesOf>>;
 };
 
-const samplesOf = ({ source, file, resolveBinding }: FindSamples): Sample[] => {
+const samplesOf = ({ imageFields, source, file, resolveBinding }: FindSamples): Sample[] => {
   const syntax = loadTypeScript();
   const definition = definitionOf(source);
 
@@ -104,7 +106,7 @@ const samplesOf = ({ source, file, resolveBinding }: FindSamples): Sample[] => {
   const found: Sample[] = [];
   const visited = new Map<string, Set<ts.Node>>();
   const imageProps = new Set<string>();
-  const isImageField = (name: string) => isImageProp(name) || imageProps.has(name);
+  const isImageField = (name: string) => imageFields.has(name) || imageProps.has(name);
   const visit = ({ node, file: from, text, image }: { node: ts.Node; file: string; text: boolean; image: boolean }) => {
     const key = `${from}\0${text}\0${image}`;
     const seen = visited.get(key) ?? new Set<ts.Node>();
@@ -246,12 +248,18 @@ export const sampleTextsOf = (product: ResolvedProduct): Problem[] => {
   if (isLibraryProduct(product)) return [];
 
   const fixtures = fixturesOf(product);
+  const imageFields = imageFieldsOf(product);
   const resolveFor = sampleSourcesOf(product);
 
   return product.parts
     .filter((part) => part.origin !== 'base' && part.layer !== 'foundations')
     .flatMap((part) => {
-      const samples = samplesOf({ source: part.source, file: part.file, resolveBinding: resolveFor(part.file) });
+      const samples = samplesOf({
+        imageFields,
+        source: part.source,
+        file: part.file,
+        resolveBinding: resolveFor(part.file),
+      });
       const seen = new Set<string>();
 
       if (part.css && part.cssSource)

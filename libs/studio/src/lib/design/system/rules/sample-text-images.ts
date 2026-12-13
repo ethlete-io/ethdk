@@ -6,11 +6,6 @@ import { ResolvedProduct } from '../resolve-product';
 const CSS_URL = /\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/giu;
 const IMAGE_TAG = /<(?:img|source|video)\b(?:[^'"<>]|"[^"]*"|'[^']*')*>/giu;
 const IMAGE_ATTRIBUTE = /\s(?:src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu;
-const IMAGE_PROP =
-  /^(?:src|poster(?:Url)?|(?:image|cover|thumb(?:nail)?|background|backdrop)(?:Src|Url|Image)?|url)$/iu;
-
-export const isImageProp = (name: string) => IMAGE_PROP.test(name);
-
 const matchedValue = ([, doubleQuoted, singleQuoted, bare]: RegExpMatchArray) =>
   (doubleQuoted ?? singleQuoted ?? bare ?? '').trim();
 
