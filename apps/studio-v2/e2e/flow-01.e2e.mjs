@@ -2921,7 +2921,7 @@ export const switches = { interaction: ['none', 'hover'] } as const;
 `,
     update: (copy) => copy.replace('/* change */', 'color: #ba493f;'),
   });
-  await view.locator('[data-change-case]').first().waitFor();
+  await view.locator('[data-change-count]').waitFor();
   const labels = await view
     .locator('[data-change-case]')
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-change-case')));
@@ -2978,7 +2978,7 @@ export default class FilmCard {
     source: source('film-hot'),
     update: (copy) => copy.replace('/* change */', '.hot { color: #ba493f; }'),
   });
-  await hot.locator('[data-change-case]').first().waitFor();
+  await hot.locator('[data-change-count]').waitFor();
   const equal = hot.locator('[data-change-equal]');
   const summary = await equal.innerText();
   const overflow = await equal.evaluate((element) => ({
