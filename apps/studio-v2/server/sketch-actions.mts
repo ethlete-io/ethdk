@@ -1531,6 +1531,29 @@ const discardChange = (
   return { ok: true };
 };
 
+/** Removes an open sketch that has no open parent and changes no merged part; merged parts stay untouched. */
+const discardTopLevel = (
+  options: { designRoot: string; product: string; sketch: string; reason: string; write: OwnWrite },
+  found: { json: SketchJson },
+): ActionResult => {
+  if (!options.reason.trim()) return refuse('Der Grund fehlt.');
+
+  const openChildren = openChildrenOf(options.designRoot, options.product, options.sketch);
+  if (openChildren.length) return refuse(`Erst die Teile verwerfen oder mergen: ${openChildren.join(', ')}.`);
+
+  const at = new Date().toISOString();
+
+  for (const { id, note } of openNotesOf(options.designRoot, options.product, found.json))
+    options.write(
+      join(notesDirOf(options.designRoot, options.product), `${id}.json`),
+      jsonText({ ...note, addressed: { by: 'user', reason: 'discard', addressedAt: at } }),
+    );
+
+  rmSync(sketchDirOf(options.designRoot, options.product, options.sketch), { recursive: true, force: true });
+
+  return { ok: true };
+};
+
 export const discardedChangesFileOf = (designRoot: string, product: string) =>
   join(designRoot, product, 'discarded-changes.json');
 
@@ -1559,8 +1582,7 @@ export const discardSketch = (options: {
 
   if (json.change && !json.parent) return discardChange(options, found);
 
-  if (!parentSketch || !parent || !isChildOfOpenSketch(json, parent.json))
-    return refuse('Nur ein Teil eines offenen Sketches lässt sich verwerfen.');
+  if (!parentSketch || !parent || !isChildOfOpenSketch(json, parent.json)) return discardTopLevel(options, found);
 
   const reason = options.reason.trim();
 

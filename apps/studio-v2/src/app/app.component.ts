@@ -288,13 +288,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     {{ reason.text }}
                   </p>
                 }
-                @if (sketch.parent?.ofOpenSketch || sketch.change) {
-                  <et-discard-dialog
-                    [name]="sketch.change?.title ?? sketch.target?.split('@')?.[0] ?? sketch.id"
-                    [lastNote]="openRoundNotes()[sketch.product + '/' + sketch.id]?.trim() || sketch.lastNote"
-                    (discard)="discard(sketch, $event)"
-                  />
-                }
+                <et-discard-dialog
+                  [name]="sketch.change?.title ?? sketch.target?.split('@')?.[0] ?? sketch.id"
+                  [lastNote]="openRoundNotes()[sketch.product + '/' + sketch.id]?.trim() || sketch.lastNote"
+                  (discard)="discard(sketch, $event)"
+                />
                 @if (reasons.info; as reason) {
                   <p [attr.data-reason]="reason.kind" class="m-0 max-w-full text-ui-sm text-et-surface-text-muted">
                     {{ reason.text }}

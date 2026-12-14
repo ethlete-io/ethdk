@@ -395,6 +395,24 @@ describe('discard', () => {
     ]);
   });
 
+  test('discard removes a top-level open sketch, merged parts stay, open sub-sketches block it', (context) => {
+    const { designRoot } = projectWithSubSketches(context, 'search-capsule');
+    const mergedBefore = existsSync(join(designRoot, product, 'elements'));
+
+    assert.equal(discardSketch({ designRoot, product, sketch: parent, reason: 'weg', write }).ok, false);
+    assert.ok(existsSync(sketchDirOf(designRoot, product, parent)));
+
+    discardSketch({ designRoot, product, sketch: 'elements-search-capsule', reason: 'keine Kapsel', write });
+
+    assert.deepEqual(discardSketch({ designRoot, product, sketch: parent, reason: '  ', write }), {
+      ok: false,
+      reason: 'Der Grund fehlt.',
+    });
+    assert.deepEqual(discardSketch({ designRoot, product, sketch: parent, reason: 'Streuner', write }), { ok: true });
+    assert.equal(existsSync(sketchDirOf(designRoot, product, parent)), false);
+    assert.equal(existsSync(join(designRoot, product, 'elements')), mergedBefore);
+  });
+
   test('discarding the last open sub-sketch puts the parent into work-out, as a merge does', (context) => {
     const { designRoot } = projectWithSubSketches(context, 'search-capsule');
 
