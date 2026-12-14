@@ -19,8 +19,13 @@ export const startStudio = async ({ sdk, project, port, runDir, env }) => {
     stdio: 'ignore',
   });
   studio.unref();
+  let exited;
+  studio.on('exit', (code, signal) => (exited = signal ?? code));
+  const logTail = () =>
+    existsSync(out) ? readFileSync(out, 'utf8').trimEnd().split('\n').slice(-20).join('\n') : '(no log)';
   const launcher = join(project, 'node_modules/.ethlete-studio/sketch-agent.mjs');
   for (let waited = 0; waited < 300; waited += 2) {
+    if (exited !== undefined) throw new Error(`Studio exited (${exited}) before it came up; ${out}:\n${logTail()}`);
     const got = port ?? portOfLog(existsSync(out) ? readFileSync(out, 'utf8') : '');
     const up =
       got !== undefined &&
@@ -31,5 +36,5 @@ export const startStudio = async ({ sdk, project, port, runDir, env }) => {
     if (up && existsSync(launcher)) return { studio, port: got };
     await new Promise((resolveWait) => setTimeout(resolveWait, 2000));
   }
-  throw new Error(`Studio did not come up with ${launcher}; see ${out}`);
+  throw new Error(`Studio did not come up with ${launcher}; ${out}:\n${logTail()}`);
 };
