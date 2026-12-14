@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fontBoardOf, scaleBoardOf, spacingTokenFactorsOf, spacingUseCountsOf } from './foundation-board.mts';
+import {
+  accentRowsOf,
+  fontBoardOf,
+  scaleBoardOf,
+  spacingTokenFactorsOf,
+  spacingUseCountsOf,
+} from './foundation-board.mts';
 import { typeScaleOf } from './foundation-example.mts';
 import { spacingFactorsOf } from '../../server/spacing-factors.mts';
 
@@ -122,5 +128,29 @@ test('spacing uses are counted by factor in both calc orders', () => {
       'a{gap:calc(var(--et-spacing) * 4)} b{margin:calc(var(--et-spacing)*4) calc(2 * var(--et-spacing))}',
     ),
     { 2: 1, 4: 2 },
+  );
+});
+
+test('the accent board shows each chosen accent on a surface as the variant that surface draws, never a swap target row', () => {
+  const themes = [{ name: 'brand', isDefault: true }, { name: 'brand-on-light' }, { name: 'info' }];
+  const surfaces: { name: string; colorThemeVariants?: Partial<Record<string, string>> }[] = [
+    { name: 'dark' },
+    { name: 'light', colorThemeVariants: { brand: 'brand-on-light' } },
+  ];
+  const drawnOf = (surface: (typeof surfaces)[number], chosen: (typeof themes)[number]) => {
+    const variant = surface.colorThemeVariants?.[chosen.name];
+
+    return variant === undefined ? chosen : (themes.find(({ name }) => name === variant) ?? null);
+  };
+
+  assert.deepEqual(
+    accentRowsOf(surfaces, themes, drawnOf).map(({ theme, places }) => [
+      theme.name,
+      places.map(({ surface, drawn }) => `${surface.name}:${drawn.name}`),
+    ]),
+    [
+      ['brand', ['dark:brand', 'light:brand-on-light']],
+      ['info', ['dark:info', 'light:info']],
+    ],
   );
 });

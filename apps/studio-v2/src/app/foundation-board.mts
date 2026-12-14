@@ -115,3 +115,29 @@ export const fontBoardOf = (
         weights: weights.length ? weights : DEFAULT_WEIGHTS,
       };
     });
+
+/**
+ * Each accent the product chooses with the surfaces it shows on and the theme each surface draws in its place
+ * (`drawnOf`, the surface's `colorThemeVariants` swap); a theme only ever swapped in has no row of its own.
+ */
+export const accentRowsOf = <
+  Surface extends { colorThemeVariants?: Partial<Record<string, string>> },
+  Theme extends { name: string; isDefault?: boolean },
+>(
+  surfaces: Surface[],
+  themes: Theme[],
+  drawnOf: (surface: Surface, chosen: Theme) => Theme | null,
+) => {
+  const swapTargets = new Set(surfaces.flatMap((surface) => Object.values(surface.colorThemeVariants ?? {})));
+
+  return themes
+    .filter((theme) => theme.isDefault || !swapTargets.has(theme.name))
+    .map((theme) => ({
+      theme,
+      places: surfaces.flatMap((surface) => {
+        const drawn = drawnOf(surface, theme);
+
+        return drawn ? [{ surface, drawn }] : [];
+      }),
+    }));
+};

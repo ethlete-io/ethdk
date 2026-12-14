@@ -32,6 +32,7 @@ import {
   BOARD_ROLE_LABELS,
   colourBoardOf,
   cssColorOf,
+  drawnThemeOf,
   MARK_RATIO,
   TEXT_RATIO,
   toneOf,
@@ -46,7 +47,7 @@ import {
   productThemesOf,
   timeOf,
 } from './direction-themes';
-import { fontBoardOf, scaleBoardOf, spacingUseCountsOf } from './foundation-board.mjs';
+import { accentRowsOf, fontBoardOf, scaleBoardOf, spacingUseCountsOf } from './foundation-board.mjs';
 import { TypeScale } from './foundation-example.mjs';
 import { FoundationScaleBoardComponent } from './foundation-scale-board.component';
 import { componentTypesOf } from './hosted-switches';
@@ -178,12 +179,11 @@ export type FoundationBoardDirection =
                     class="flex flex-col gap-space-2 rounded-control-md border border-solid border-transparent p-space-3"
                     data-board-accent-place
                   >
-                    <span [style.color]="place.muted" class="text-ui-xs">auf {{ place.surface }}</span>
+                    <span [style.color]="place.muted" class="text-ui-xs">
+                      auf {{ place.surface }}{{ place.drawn ? ' · als ' + place.drawn : '' }}
+                    </span>
                     <span class="flex items-center gap-space-2">
-                      <span
-                        [style.background-color]="accent.fill.background"
-                        class="block size-6 shrink-0 rounded-full"
-                      ></span>
+                      <span [style.background-color]="place.swatch" class="block size-6 shrink-0 rounded-full"></span>
                       <span [style.color]="place.muted" class="text-ui-xs tabular-nums">
                         Fläche {{ place.fill.ratio }}{{ place.fill.note ? ' · ' + place.fill.note : '' }}
                       </span>
@@ -573,7 +573,7 @@ const tonesOf = (theme: BoardColorTheme) =>
   TONES.flatMap((tone) => {
     const swatch = theme[tone];
 
-    return swatch ? [{ name: tone === 'primary' ? theme.name : `${theme.name} · ${tone}`, swatch }] : [];
+    return swatch ? [{ name: tone === 'primary' ? theme.name : `${theme.name} · ${tone}`, tone, swatch }] : [];
   });
 
 const labelledPairOf = (colours: { text: string | undefined; background: string; threshold: number; note: string }) => {
@@ -631,32 +631,46 @@ const colourSectionsOf = (themes: ContrastThemes, minDeltaE: number | null) => {
         }),
     })),
     surfaceNames: surfaces.map(({ name }) => name),
-    accents: colorThemes.flatMap(tonesOf).map(({ name, swatch }) => {
-      const { fill, onFill, text } = toneOf(swatch);
+    accents: accentRowsOf(surfaces, colorThemes, (surface, chosen) =>
+      drawnThemeOf(surface, { chosen, themes: colorThemes }),
+    ).flatMap(({ theme, places }) =>
+      tonesOf(theme).map(({ name, tone, swatch }) => {
+        const { fill, onFill } = toneOf(swatch);
 
-      return {
-        name,
-        fill: labelledPairOf({ text: onFill.rest, background: fill.rest, threshold: TEXT_RATIO, note: 'unter AA' }),
-        places: surfaces.map((surface) => ({
-          surface: surface.name,
-          background: cssColorOf(surface.background),
-          border: surface.border === undefined ? null : cssColorOf(surface.border),
-          muted: cssColorOf(surface.colorMuted),
-          fill: labelledPairOf({
-            text: fill.rest,
-            background: surface.background,
-            threshold: MARK_RATIO,
-            note: 'hebt sich kaum ab',
+        return {
+          name,
+          fill: labelledPairOf({ text: onFill.rest, background: fill.rest, threshold: TEXT_RATIO, note: 'unter AA' }),
+          places: places.flatMap(({ surface, drawn }) => {
+            const drawnSwatch = drawn[tone];
+            if (!drawnSwatch) return [];
+            const drawnTone = toneOf(drawnSwatch);
+
+            return [
+              {
+                surface: surface.name,
+                drawn: drawn.name === theme.name ? null : drawn.name,
+                swatch: cssColorOf(drawnTone.fill.rest),
+                background: cssColorOf(surface.background),
+                border: surface.border === undefined ? null : cssColorOf(surface.border),
+                muted: cssColorOf(surface.colorMuted),
+                fill: labelledPairOf({
+                  text: drawnTone.fill.rest,
+                  background: surface.background,
+                  threshold: MARK_RATIO,
+                  note: 'hebt sich kaum ab',
+                }),
+                tone: labelledPairOf({
+                  text: drawnTone.text.rest,
+                  background: surface.background,
+                  threshold: TEXT_RATIO,
+                  note: 'hier nicht nutzbar',
+                }),
+              },
+            ];
           }),
-          tone: labelledPairOf({
-            text: text.rest,
-            background: surface.background,
-            threshold: TEXT_RATIO,
-            note: 'hier nicht nutzbar',
-          }),
-        })),
-      };
-    }),
+        };
+      }),
+    ),
   };
 };
 
