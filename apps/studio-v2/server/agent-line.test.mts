@@ -33,6 +33,13 @@ test('the line sends a search to Grep and Glob and an asset removal to asset-rem
   assert.match(agentLineOf(), /remove an asset file only with the tool's asset-remove command, never rm/u);
 });
 
+test('the line sends reading a task output to the Read tool (radwerk-2 S13)', () => {
+  assert.match(
+    agentLineOf(),
+    /Read a file, also a task's output file, with the Read tool, never cat, head, tail or sed/u,
+  );
+});
+
 test("the line lets the designer read the product's sample data and points to the Sample data lines", () => {
   assert.match(agentLineOf(), /except a product's sample-data folder: the tool's Sample data lines name its records/u);
   assert.match(agentLineOf(), /never invent records of your own/u);

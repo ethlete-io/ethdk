@@ -454,6 +454,7 @@ test('the help names asset-remove and the Grep and Glob tools for a search', (t)
   const help = succeeds(project, '--help');
   assert.match(help, /asset-remove --product <p> <assets file>\.\.\. .*never rm them yourself/su);
   assert.match(help, /Search files with the Grep and Glob tools, never grep or git grep in Bash\./u);
+  assert.match(help, /Read a file, also a task's output file, with the Read tool, never cat, head, tail or sed/u);
 });
 
 test('a new sketch names its ready step in create, open and wait --once', (t) => {

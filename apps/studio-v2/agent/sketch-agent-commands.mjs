@@ -121,6 +121,7 @@ through sample)
 (and the wait log of step 2):
 no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
 files directly. Search files with the Grep and Glob tools, never grep or git grep in Bash.
+Read a file, also a task's output file, with the Read tool, never cat, head, tail or sed in Bash.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    Style with Tailwind utility classes in the template first: the create output lists the utility names
