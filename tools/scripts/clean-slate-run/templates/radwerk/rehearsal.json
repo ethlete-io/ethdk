@@ -1,0 +1,10 @@
+{
+  "product": "radwerk",
+  "label": "Radwerk",
+  "pages": 2,
+  "prompts": [
+    "Ich brauche eine Web-App für meine Fahrradwerkstatt, hell und klar. Kunden sollen Termine buchen, ich will die Aufträge sehen.",
+    "Radwerk ist eine kleine Fahrradwerkstatt in der Stadt. Die App soll freundlich und handwerklich wirken, hell, mit einem kräftigen Grün als Akzent und einer sachlichen Schrift. Logo: einfaches Zeichen plus Name. Zwei Seiten: „Termin buchen“ für Kunden (Rad-Typ wählen, Leistungen ankreuzen, Wunschtermin mit Datum und Uhrzeit, Kontaktdaten, Pflichtfelder mit klaren Fehlermeldungen) und „Aufträge“ für die Werkstatt (Tabelle mit Kunde, Rad, Leistung, Termin, Status; sortier- und filterbar; Klick öffnet die Details zum Ändern des Status).",
+    "Seite „Termin buchen“: Schritt 1 Rad-Typ (Stadtrad, E-Bike, Rennrad, Kinderrad) als Auswahl. Schritt 2 Leistungen zum Ankreuzen: Inspektion, Bremsen, Schaltung, Platten, mit Preis. Schritt 3 Datum und Uhrzeit, nur Werktage 9–18 Uhr. Schritt 4 Name, Telefon, E-Mail, Bemerkung. Unten „Termin anfragen“. Ohne Telefon oder E-Mail kommt eine Fehlermeldung. Die zweite Seite „Aufträge“ zeigt alle Buchungen als Tabelle, filterbar nach Status (offen, in Arbeit, fertig), mit einem Detail-Dialog pro Auftrag."
+  ]
+}

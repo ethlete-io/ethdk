@@ -1,0 +1,10 @@
+{
+  "product": "hoerbar",
+  "label": "Hörbar",
+  "pages": 2,
+  "prompts": [
+    "Bau mir eine Podcast-App, dunkel. Erstmal Startseite und Folgenseite.",
+    "Ich möchte eine Podcast-App namens Hörbar. Zielgruppe sind Leute, die abends Hörspiele und Wissenspodcasts hören, also eher ruhig und gemütlich, nicht grell. Dunkles Design, ein warmer Akzent (eher Bernstein als Neon), eine gut lesbare, leicht runde Schrift. Ich brauche ein Logo mit Schriftzug. Seiten: eine Startseite mit großem Karussell für neue Folgen und Reihen nach Kategorien, und eine Folgenseite mit Cover, Beschreibung, Player-Leiste und der Episodenliste der Reihe.",
+    "Die Startseite von Hörbar: oben die Navigation mit Start, Entdecken, Bibliothek. Darunter ein Karussell mit fünf neuen Folgen, je mit Cover, Titel und Dauer. Dann drei Reihen: „Weiterhören“ mit Fortschritt, „Hörspiele“, „Wissen“, jeweils horizontal scrollbar. Klick auf ein Cover öffnet die Folgenseite: Cover groß, Titel, Reihe, Beschreibung, Tabs „Folgen“ und „Über die Reihe“, unten eine feste Player-Leiste."
+  ]
+}

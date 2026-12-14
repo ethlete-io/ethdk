@@ -1,0 +1,7 @@
+{
+  "products": {
+    "radwerk": {
+      "base": "@ethlete/components"
+    }
+  }
+}

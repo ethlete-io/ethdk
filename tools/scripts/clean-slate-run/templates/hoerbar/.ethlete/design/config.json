@@ -1,0 +1,7 @@
+{
+  "products": {
+    "hoerbar": {
+      "base": "@ethlete/components"
+    }
+  }
+}
