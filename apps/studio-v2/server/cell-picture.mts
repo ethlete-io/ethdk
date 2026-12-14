@@ -873,7 +873,7 @@ export const cellPicturesOf = async (
           direction,
           width,
           reason: `${reason} within ${wait / 1000} s${cause}`,
-          cause: errors.length > 0,
+          ...(errors.length ? { cause: true } : {}),
         });
         continue;
       }
