@@ -943,6 +943,14 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 mit der Typografie (foundations/typography); die Skizze erscheint dann hier links.
               </p>
             </section>
+          } @else if (design.hasValue() && !products().length) {
+            <section class="flex max-w-2xl flex-col gap-space-2" data-no-products>
+              <h2 class="m-0 font-ui-strong text-ui-lg text-et-surface-text">Noch kein Produkt</h2>
+              <p class="m-0 text-ui-sm text-et-surface-text-muted">
+                Erster Schritt: Leg links mit + ein Produkt an (Name und Base). Danach sagst du dem Design-Agenten im
+                Terminal, was er bauen soll; die Skizze erscheint dann hier links.
+              </p>
+            </section>
           } @else if (design.error()) {
             <p class="m-0 text-ui-sm text-et-surface-text-muted" role="alert" data-design-error>
               Studio kann die Entwürfe nicht laden. Läuft der Studio-Server noch?
