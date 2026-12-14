@@ -74,10 +74,9 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 
 - Suspect (Codex, s5copy, 08.12.): a round copy a->d keeps `<et-piece-a />` and `et-piece-a.css` when a direction has its own piece.ts with a CSS import. Reproduced only on hand-built files; no tomflix-clean or tomflix-flow sketch uses that layout. Reopen when a real sketch does.
 
-- C1 review edge cases (Codex, 2a4659cf98, 08.12.; see `.claude/handoffs/agent-results/c1-review.md` while it lives): a
-  selector change while the cell is loaded; a deleted helper stays cached; a `?child=` path can leave the folder (local
-  dev only); a commented or type-only import resolves; the tag regex also renames attribute values; `export default`
-  Board by name; `templateUrl` hosts; an old v1 folder sorts first; a separate SDK checkout as host.
+- Suspect (C1 review edges, 14.12.): a `?child=` path can leave the folder (loopback, crafted URL only), the tag regex
+  also renames attribute values, an old v1 folder sorts first, a separate SDK checkout as host; still in the code,
+  unreached on real data (21 hosted sketches scanned).
 - Look (Flow 07 A, 09.12.): the old v1 button drawings ignore the surface background, so surface-2 is hard to see in
   the matrix.
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
@@ -91,8 +90,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   uses. Waits for the scope gate; the text fix (round lines name the tag to keep) ships instead.
 - Flow 09 f9r2 F-A (09.12., Suspect): for "rechts eine Suchkapsel" the agent drew the capsule inline without lookup;
   the sub-sketch also needs a parent pick first, which the plan's step list does not name.
-- Flow 09 f9r2 O2 (09.12.): right after a discard, lookup still offers "or create --parent"; a catalog hit gives no
-  import line, so the agent greps `node_modules`.
 - Flow 09 fo1 B (09.12.): a discard rewrites or stubs the parent's import of the discarded child, so the parent
   draws without it at once; today the cell names the missing child until the agent redraws.
 - Look (Flow 06 f5c6r F2, 09.12.): each grid row has two "Notiz zur Richtung" buttons (whole direction and this
