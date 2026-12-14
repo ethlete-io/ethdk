@@ -521,7 +521,14 @@ const deadLinkDirection = (key, extra = '', extraStyles = '') => `import { Compo
 export default class DirectionComponent {}
 `;
 
-const DESIGNER_HINT_TEXTS = ['hat kein Ziel', 'Richtung a:', 'Richtung b:', 'Abgeschnitten', 'Kontrast unter WCAG AA'];
+const DESIGNER_HINT_TEXTS = [
+  'hat kein Ziel',
+  'Richtung a:',
+  'Richtung b:',
+  'Abgeschnitten',
+  'Kontrast unter WCAG AA',
+  'Zu breit für',
+];
 
 const playDesignerHintsCase = async (page) => {
   const sketchId = 'components-home';
@@ -571,8 +578,9 @@ const playDesignerHintsCase = async (page) => {
     join(sketchDir(sketchId), 'b', 'direction.component.ts'),
     deadLinkDirection(
       'b',
-      '<div class="clip"><p>Oben</p><p>Unten</p></div><p class="pale">Hell</p>',
-      ' .clip { height: 20px; overflow: hidden; } .pale { color: rgb(200, 200, 200); background: rgb(250, 250, 250); }',
+      '<div class="clip"><p>Oben</p><p>Unten</p></div><p class="pale">Hell</p><div class="wide">Breit</div>',
+      ' .clip { height: 20px; overflow: hidden; } .pale { color: rgb(200, 200, 200); background: rgb(250, 250, 250); }' +
+        ' .wide { width: 900px; }',
     ),
   );
   const cellB = page.locator('et-direction-cell[data-direction="b"]').first();
@@ -582,7 +590,7 @@ const playDesignerHintsCase = async (page) => {
   const afterLayout = await shownHints();
   expect(
     afterLayout.length === 0,
-    `Studio shows Tom no clipping or contrast hint of a cell (${afterLayout.join(' | ')})`,
+    `Studio shows Tom no clipping, contrast or width hint of a cell (${afterLayout.join(' | ')})`,
   );
 };
 

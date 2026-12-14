@@ -38,7 +38,7 @@ import { DirectionCellComponent } from './direction-cell.component';
 import { ElementCellsComponent } from './element-cells.component';
 import { DirectionGridComponent } from './direction-grid.component';
 import { caseFrameWidthOf } from './case-frame.mjs';
-import { checkWidthsOf, widthHintOf } from './width-check.mjs';
+import { checkWidthsOf } from './width-check.mjs';
 import { FREE_COLUMN, narrowCheckColumnsOf, userRoundColumnsOf, widthColumnsOf } from './round-columns.mjs';
 import { StudioLogoComponent } from './logo/studio-logo.component';
 import { NoteOutcome } from './notes/note-outcome';
@@ -666,7 +666,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                                 [picked]="sketch.picks[round.key] === direction.key"
                                 [notes]="directionNotes(sketch, direction.key)"
                                 [discarded]="sketch.discarded"
-                                [widthHint]="width ? null : widthHintFor(sketch, direction.key)"
                                 (choose)="pick(sketch, direction.key)"
                                 (note)="
                                   writeNote(sketch, {
@@ -700,13 +699,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                                     [headless]="!containerViewOf(sketch, direction.key)"
                                     [fitToStage]="containerViewOf(sketch, direction.key)"
                                     [attr.data-container-view]="containerViewOf(sketch, direction.key) ? '' : null"
-                                    (contentWidth)="
-                                      recordContentWidth(sketch, {
-                                        direction: direction.key,
-                                        width: checkWidth,
-                                        contentWidth: $event,
-                                      })
-                                    "
                                     data-width-check
                                   />
                                 }
@@ -1016,7 +1008,6 @@ export class AppComponent implements DirectionSteps {
   private contentSize = signalElementDimensions(this.content);
   private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
   private followingRound = signal(false);
-  private contentWidths = signal<Record<string, Record<number, number>>>({});
   private containerQueries = signal<Record<string, boolean>>({});
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
@@ -1739,14 +1730,6 @@ export class AppComponent implements DirectionSteps {
     return this.standsAlone(sketch) ? caseFrameWidthOf(sketch.productWidths) : null;
   }
 
-  protected recordContentWidth(
-    sketch: SketchSummary,
-    { direction, width, contentWidth }: { direction: string; width: number; contentWidth: number },
-  ) {
-    const key = `${sketch.product}/${sketch.id}/${direction}`;
-    this.contentWidths.update((all) => ({ ...all, [key]: { ...all[key], [width]: contentWidth } }));
-  }
-
   protected recordContainerQuery(sketch: SketchSummary, { direction, set }: { direction: string; set: boolean }) {
     const key = `${sketch.product}/${sketch.id}/${direction}`;
     this.containerQueries.update((all) => ({ ...all, [key]: set }));
@@ -1754,16 +1737,6 @@ export class AppComponent implements DirectionSteps {
 
   protected containerViewOf(sketch: SketchSummary, direction: string) {
     return this.standsAlone(sketch) && !!this.containerQueries()[`${sketch.product}/${sketch.id}/${direction}`];
-  }
-
-  protected widthHintFor(sketch: SketchSummary, direction: string) {
-    const measured = this.contentWidths()[`${sketch.product}/${sketch.id}/${direction}`] ?? {};
-
-    return widthHintOf(
-      checkWidthsOf(sketch.productWidths).flatMap((width) =>
-        measured[width] === undefined ? [] : [{ width, contentWidth: measured[width] }],
-      ),
-    );
   }
 
   protected cellWidthsOf(sketch: SketchSummary): (SketchSummary['widths'][number] | null)[] {

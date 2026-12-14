@@ -510,7 +510,7 @@ const FOUNDATION_EXAMPLE_VARS = [
         </div>
       </div>
     </div>
-    @if (direction().description || direction().cost || blank() || failedOverGood() || stepOutside() || widthHint()) {
+    @if (direction().description || direction().cost || blank() || failedOverGood() || stepOutside()) {
       <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
         @if (direction().description; as description) {
           <p class="m-0" data-direction-description>{{ description }}</p>
@@ -544,9 +544,6 @@ const FOUNDATION_EXAMPLE_VARS = [
               Leer: die Richtung rendert nichts.
             </p>
           }
-        }
-        @if (widthHint(); as hint) {
-          <p class="m-0 w-fit text-et-tone-fill" data-width-hint>{{ hint }}</p>
         }
       </div>
     }
@@ -642,7 +639,6 @@ export class DirectionCellComponent {
   public discarded = input<{ name: string }[]>([]);
   /** Switch values a parent row sets for several cells at once; the cell then shows no switches of its own. */
   public sharedValues = input<SwitchValues | null>(null);
-  public widthHint = input<string | null>(null);
   /** Reports the width the frame takes on `intrinsicWidth` while it has no `frameWidth`; 0 when nothing renders. */
   public reportsWidth = input(false, { transform: booleanAttribute });
   /** The least width `intrinsicWidth` reports for a fitted drawing that clips its content or holds a modal overlay. */
@@ -657,7 +653,6 @@ export class DirectionCellComponent {
   public slotWidth = output<number>();
   /** With `fitToRow` or `fitToStage` and no `frameWidth`: the unscaled width the drawing takes, on every change. */
   public naturalWidth = output<number>();
-  public contentWidth = output<number>();
   /** Whether the drawn part sets `container-type`, so its `@container` rules answer to the frame width. */
   public containerQuery = output<boolean>();
   public intrinsicWidth = output<number>();
@@ -741,7 +736,6 @@ export class DirectionCellComponent {
   protected switchFailures = signal<string[]>([]);
   protected measuredLayout = signal(false);
   private reportedLayout: string | null = null;
-  private reportedContentWidth: number | null = null;
   private reportedContainerQuery: boolean | null = null;
   private reportedSwitchFailures = false;
   private changedAt = signal(0);
@@ -1166,7 +1160,6 @@ export class DirectionCellComponent {
           const { target, facts } = measured;
           this.layout.set(facts);
           this.measuredLayout.set(true);
-          if (this.frameWidth() !== null) this.emitContentWidth(Math.ceil(target.scope.scrollWidth));
           this.emitContainerQuery(setsContainerType(target.scope));
           this.blank.set(
             !this.renderError() && [target.scope, target.example].every((drawn) => !drawn || drawsNothing(drawn)),
@@ -1381,13 +1374,6 @@ export class DirectionCellComponent {
 
     this.reportedContainerQuery = containerQuery;
     this.containerQuery.emit(containerQuery);
-  }
-
-  private emitContentWidth(width: number) {
-    if (width === this.reportedContentWidth) return;
-
-    this.reportedContentWidth = width;
-    this.contentWidth.emit(width);
   }
 
   private ownSwitchValuesOf({
