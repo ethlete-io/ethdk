@@ -246,7 +246,7 @@ const main = async () => {
   const standInSettings = join(runDir, 'stand-in-settings.json');
   writeFileSync(
     standInSettings,
-    `${JSON.stringify({ permissions: { allow: ['Read', `Bash(node ${join(runDir, 'stand-in.mjs')}:*)`], deny: ['Edit', 'Write', 'WebFetch', 'WebSearch'] } }, null, 2)}\n`,
+    `${JSON.stringify({ permissions: { allow: ['Read', `Bash(node ${join(runDir, 'stand-in.mjs')}:*)`, 'Bash(node stand-in.mjs:*)'], deny: ['Edit', 'Write', 'WebFetch', 'WebSearch'] } }, null, 2)}\n`,
   );
   const brief = readFileSync(join(TEMPLATES, 'stand-in-brief.md'), 'utf8')
     .replaceAll('{{label}}', template.label)

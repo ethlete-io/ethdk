@@ -31,7 +31,7 @@ node {{standIn}} part-note <layer>/<name> "<text>"          a note on a merged p
 node {{standIn}} discard <sketch> "<reason>"                throw a sketch away
 ```
 
-Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
+Run each command as its own Bash call, never chained with `&&` or `;`. Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
 and merge only sketches whose status is "ready". A sketch with one direction gets picked and merged too
 when it is ready and fine.
 

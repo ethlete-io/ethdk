@@ -22,6 +22,11 @@ const projectOf = (context: TestContext) => {
 
 const script = '/checkout/apps/studio-v2/agent/sketch-agent.mjs';
 
+test('the line asks for one tool command per Bash call and files through Write and Edit', () => {
+  assert.match(agentLineOf(), /each tool command as its own Bash call, without &&, ;, pipes or shell variables/u);
+  assert.match(agentLineOf(), /with the Write and Edit tools, never with shell redirects, heredocs or sed/u);
+});
+
 test('creates AGENTS.md with the line', (context) => {
   const { root, file } = projectOf(context);
 
