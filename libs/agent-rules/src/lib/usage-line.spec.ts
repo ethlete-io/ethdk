@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatCodex, latestCodexSample } from '../../content/mods/plugins/usage-line/hooks/codex';
-import { formatUsage, statusTextOf } from '../../content/mods/plugins/usage-line/hooks/format';
+import { formatContext, formatUsage, statusTextOf } from '../../content/mods/plugins/usage-line/hooks/format';
 import { rateLimitsFileOf, rateLimitsKey } from '../../content/mods/plugins/usage-line/hooks/rate-limits';
 
 const resetsAt = '2026-11-27T00:40:00.000Z';
@@ -40,6 +40,20 @@ const hhmm = (seconds: number) => {
   const date = new Date(seconds * 1000);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 };
+
+describe('usage-line context meter', () => {
+  it('marks the fill at 70, 85 and 95 percent of a budget capped at 200k', () => {
+    expect(formatContext({ tokens: 100_000, window: 1_000_000 })).toBe('🟢 context 100k/200k (50%)');
+    expect(formatContext({ tokens: 140_000, window: 200_000 })).toBe('🟡 context 140k/200k (70%)');
+    expect(formatContext({ tokens: 175_000, window: 200_000 })).toBe('🟠 context 175k/200k (88%)');
+    expect(formatContext({ tokens: 190_000, window: 1_000_000 })).toBe('🔴 context 190k/200k (95%)');
+  });
+
+  it('uses a smaller window as the budget and shows nothing before a reading', () => {
+    expect(formatContext({ tokens: 50_000, window: 100_000 })).toBe('🟢 context 50k/100k (50%)');
+    expect(formatContext({ window: 200_000 })).toBeUndefined();
+  });
+});
 
 describe('usage-line codex limit', () => {
   const text = `{"type":"other"}\n${rolloutLine}\nbroken {"rate_limits"\n`;

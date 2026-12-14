@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code';
 
 import { latestCodexSample, formatCodex } from './codex';
 import type { CodexSample } from './codex';
-import { formatUsage, statusTextOf } from './format';
+import { formatContext, formatUsage, statusTextOf } from './format';
 import { RATE_LIMITS_FILE, rateLimitsFileOf, rateLimitsKey } from './rate-limits';
 
 const usage = atom({ plugin: 'usage-line', key: 'usage' } as const, null);
@@ -70,7 +70,7 @@ export const register: Register = (on) => {
     const now = await $.clock.now();
     await writeRateLimits($, e.rateLimits, now).catch(() => undefined);
     await refreshCodex($, now).catch(() => undefined);
-    const parts = [formatUsage(e.rateLimits), formatCodex(codexSample, now)].filter(Boolean);
+    const parts = [formatContext(e.context), formatUsage(e.rateLimits), formatCodex(codexSample, now)].filter(Boolean);
     const text = parts.length > 0 ? parts.join(' · ') : null;
     await update($, usage, () => text).catch(() => undefined);
     return next(e);

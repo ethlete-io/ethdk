@@ -397,6 +397,14 @@ describe('context-warning inside a sub-agent', () => {
     expect(context).toContain('Hand back now');
   });
 
+  it('a sub-agent over 150k gets the hand-back line', () => {
+    const context =
+      runSubagentHook({ event: 'PostToolBatch', tokens: 160_000 })?.hookSpecificOutput.additionalContext ?? '';
+
+    expect(context).toContain('Hand back now');
+    expect(context).toContain('Sub-agent ~160k/200k (80%)');
+  });
+
   it('warns early at 120k and hands back at 150k', () => {
     expect(
       runSubagentHook({ event: 'PostToolBatch', tokens: 125_000 })?.hookSpecificOutput.additionalContext,

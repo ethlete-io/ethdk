@@ -11,6 +11,16 @@ function clock(iso: string | undefined) {
 
 const percent = (limit: RateLimit | undefined) => (limit ? String(limit.percentUsed) : '?');
 
+const CONTEXT_BUDGET_CAP = 200_000;
+
+export function formatContext(context: { tokens?: number; window: number }) {
+  if (context.tokens === undefined) return undefined;
+  const budget = Math.min(context.window, CONTEXT_BUDGET_CAP);
+  const percent = Math.round((context.tokens / budget) * 100);
+  const mark = percent >= 95 ? '🔴' : percent >= 85 ? '🟠' : percent >= 70 ? '🟡' : '🟢';
+  return `${mark} context ${Math.round(context.tokens / 1000)}k/${Math.round(budget / 1000)}k (${percent}%)`;
+}
+
 export function formatUsage(limits: RateLimit[]) {
   const fiveHour = limits.find((limit) => limit.kind === 'five_hour');
   const sevenDay = limits.find((limit) => limit.kind === 'seven_day');
