@@ -842,17 +842,9 @@ const playAccent = async (page, base) => {
 
 const logo = 'foundations/logo';
 
-const seedLogo = () => {
-  const local = join(designRootOf(project), product);
-  const merged = readJson(join(local, 'merged.json'));
-  write(local, 'merged.json', {
-    ...merged,
-    [logo]: { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' },
-  });
-  write(
-    join(local, logo),
-    'direction.component.ts',
-    `import { Component } from '@angular/core';
+const logoSketch = 'foundations-logo';
+
+const logoSource = `import { Component } from '@angular/core';
 @Component({
   selector: 'et-logo-mark',
   template: '<span class="mark"><svg class="disc" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" /></svg><span class="word">tomflix</span></span>',
@@ -861,8 +853,27 @@ const seedLogo = () => {
 export class LogoMark {}
 @Component({ selector: 'et-logo-board', template: '<et-logo-mark />', imports: [LogoMark] })
 export default class DirectionComponent {}
-`,
-  );
+`;
+
+const seedLogo = () => {
+  const local = join(designRootOf(project), product);
+  const merged = readJson(join(local, 'merged.json'));
+  write(local, 'merged.json', {
+    ...merged,
+    [logo]: { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' },
+  });
+  write(join(local, logo), 'direction.component.ts', logoSource);
+  write(join(local, 'sketches', logoSketch), 'sketch.json', {
+    target: logo,
+    status: 'in progress',
+    createdAt: '2026-12-13T23:42:26.583Z',
+    rounds: [{ key: 'r1', title: 'Runde 1', note: '' }],
+    variantInfo: { a: { round: 'r1', note: '' } },
+    change: { part: logo, notes: [] },
+    mode: 'work-out',
+    wayOpen: true,
+  });
+  write(join(local, 'sketches', logoSketch, 'a'), 'direction.component.ts', logoSource);
 };
 
 const LOGO_VIEWPORT_WIDTHS = [1300, 1400, 1500, 1600, 1700, 1800];
@@ -877,7 +888,11 @@ const logoCuts = (page) =>
         const right = mark.getBoundingClientRect().right;
         const outside = right > panelBox.right - padding + 1;
 
-        return outside || panel.scrollWidth > panel.clientWidth + 1
+        const board = panel.closest('[data-board-logo]');
+        const clipped =
+          panelBox.right > board.getBoundingClientRect().right + 1 || board.scrollWidth > board.clientWidth + 1;
+
+        return outside || clipped || panel.scrollWidth > panel.clientWidth + 1
           ? [{ panel: index, markRight: Math.round(right), panelRight: Math.round(panelBox.right) }]
           : [];
       });
@@ -894,6 +909,17 @@ const playLogo = async (page, base) => {
   }
   if (process.env['STUDIO_V2_FLOW07_LOGO_SHOT'])
     await page.locator('[data-board-logo]').screenshot({ path: process.env['STUDIO_V2_FLOW07_LOGO_SHOT'] });
+};
+
+const playLogoSketch = async (page, base) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${base}#${encodeURIComponent(`${product}/${logoSketch}`)}`);
+  await expect(page.locator('[data-board-logo-render] et-logo-mark').first()).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('[data-board-logo]')).toHaveCount(2);
+  assert.deepEqual(await logoCuts(page), [], 'in the sketch every logo mark sits whole inside its surface panel');
+  if (process.env['STUDIO_V2_FLOW07_LOGO_SKETCH_SHOT'])
+    await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_LOGO_SKETCH_SHOT'] });
 };
 
 const realSdkDesign = fileURLToPath(new URL('../../../.ethlete/design/sdk', import.meta.url));
@@ -1021,6 +1047,7 @@ document.head.append(style);
   }
   if (runs(logoCase)) {
     await playLogo(page, base);
+    await playLogoSketch(page, base);
     console.log(`PASS ${logoCase}`);
   }
   if (runs(accentCase)) {

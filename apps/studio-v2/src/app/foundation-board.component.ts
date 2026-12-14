@@ -250,16 +250,16 @@ export type FoundationBoardDirection =
       </section>
     }
     @if (logo(); as logo) {
-      <section #logoScope class="flex flex-col gap-space-4 overflow-x-auto" data-board-logo>
+      <section #logoScope class="flex w-min flex-col gap-space-4 overflow-x-auto" data-board-logo>
         <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Logo</h3>
-        <div class="flex flex-wrap gap-space-4">
+        <div class="flex flex-col gap-space-4">
           @for (surface of logo.surfaces; track surface.name) {
             <div
               [class]="surface.className"
               [style.background-color]="surface.background"
               [style.color]="surface.text"
               [attr.data-board-logo-surface]="surface.type"
-              class="flex min-w-fit flex-[1_1_min(100%,56rem)] flex-col gap-space-3 rounded-control-md p-space-5"
+              class="flex flex-col gap-space-3 rounded-control-md p-space-5"
             >
               @if (surface.label) {
                 <span [style.color]="surface.muted" class="text-ui-sm">{{ surface.label }}</span>
@@ -287,7 +287,8 @@ export type FoundationBoardDirection =
   encapsulation: ViewEncapsulation.None,
   imports: [NgComponentOutlet],
   host: {
-    class: 'mb-space-4 flex max-w-[100cqw] flex-col gap-space-7 [contain:inline-size]',
+    class: 'mb-space-4 flex flex-col gap-space-7',
+    '[class]': 'widthCap()',
     'data-foundation-board': '',
   },
 })
@@ -468,6 +469,8 @@ export class FoundationBoardComponent {
       });
     },
   });
+
+  protected widthCap = computed(() => (this.logoModule.hasValue() ? '' : 'max-w-[100cqw] [contain:inline-size]'));
 
   protected logo = computed(() => {
     if (!this.logoModule.hasValue()) return null;
