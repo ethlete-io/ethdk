@@ -1,3 +1,5 @@
+import { commandParts, sedPartWrites } from './sed-guard.mjs';
+
 export const PROMPT_COUNT = 3;
 export const NO_PROGRESS_TURNS = 3;
 
@@ -266,33 +268,20 @@ const ruleMatches = (rule, part) => {
   return new RegExp(`^${pattern}$`, 'u').test(part);
 };
 
-/** Whether a Bash command runs without a prompt under `permissions`: every `&&`, `;` or `|` part must match an allow rule and no deny rule, and a redirect into a file is refused. */
+/** Whether a Bash command runs without a prompt under `permissions` and the sed guard: every `&&`, `;` or `|` part must match an allow rule and no deny rule, a sed part must not write, and a redirect into a file is refused. */
 export const bashAllowed = (command, permissions) => {
   const stripped = command.replace(/\d?>&\d|\d?>\s*\/dev\/null/gu, '');
   if (/>/u.test(stripped.replace(/(['"]).*?\1/gu, ''))) return false;
-  const parts = [];
-  let part = '';
-  let quote = null;
-  for (let i = 0; i < command.length; i++) {
-    const ch = command[i];
-    if (quote) {
-      if (ch === quote) quote = null;
-      part += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      part += ch;
-    } else if (ch === ';' || ch === '|' || (ch === '&' && command[i + 1] === '&')) {
-      parts.push(part);
-      part = '';
-      if (ch !== ';' && command[i + 1] === ch) i++;
-    } else part += ch;
-  }
-  parts.push(part);
-  return parts
-    .map((p) => p.trim())
-    .every(
-      (p) =>
-        !permissions.deny.some((rule) => ruleMatches(rule, p)) &&
-        permissions.allow.some((rule) => ruleMatches(rule, p)),
-    );
+  return commandParts(command).every(
+    (p) =>
+      !sedPartWrites(p) &&
+      !permissions.deny.some((rule) => ruleMatches(rule, p)) &&
+      permissions.allow.some((rule) => ruleMatches(rule, p)),
+  );
 };
+
+/** The designer's settings file: its permissions and the sed guard as a Bash PreToolUse hook. */
+export const designerSettings = (agent, guard) => ({
+  permissions: designerPermissions(agent),
+  hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node ${guard}` }] }] },
+});

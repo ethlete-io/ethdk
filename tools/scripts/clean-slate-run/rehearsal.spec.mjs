@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   bashAllowed,
   designerPermissions,
+  designerSettings,
   nextRunOf,
   promptsOfSpec,
   reportOf,
@@ -171,6 +174,9 @@ test('the designer may run read-only shell commands, as in radwerk-5 S1', () => 
     'ls .ethlete/design',
     'find .ethlete -name "*.ts"',
     `cat ${file} | wc -l`,
+    "sed -n '252,$p' types/ethlete-components.d.ts",
+    "sed -n '/new w/p;/s\\/w/p' review.ts",
+    "sed -n -e '1,5p' -e '/wrap/p' window.ts",
   ]) {
     assert.equal(bashAllowed(command, permissions), true, command);
   }
@@ -187,7 +193,30 @@ test('the designer still may not write through the shell', () => {
     'find . -name x -exec rm {} ;',
     `rm ${file}`,
     `cat ${file} && rm ${file}`,
+    `sed -n '1,5w out.ts' ${file}`,
+    `sed -n '/card/W out.ts' ${file}`,
+    `sed -n '$e touch x' ${file}`,
+    `sed -n '1r secret' ${file}`,
+    `sed -n 's/a/b/w out.ts' ${file}`,
+    `sed -n 's/a/b/e' ${file}`,
+    `sed -n -e p -e '1w out.ts' ${file}`,
+    `sed -n -f script.sed ${file}`,
   ]) {
     assert.equal(bashAllowed(command, permissions), false, command);
   }
+});
+
+test('the sed guard hook refuses a writing sed script and lets a read through', () => {
+  const settings = designerSettings('node node_modules/.ethlete-studio/sketch-agent.mjs', '/run/sed-guard.mjs');
+  assert.deepEqual(settings.hooks.PreToolUse[0], {
+    matcher: 'Bash',
+    hooks: [{ type: 'command', command: 'node /run/sed-guard.mjs' }],
+  });
+  const guard = (command) =>
+    spawnSync(process.execPath, [join(import.meta.dirname, 'sed-guard.mjs')], {
+      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+    }).status;
+  assert.equal(guard("sed -n '1,5w out.ts' a.ts"), 2);
+  assert.equal(guard("grep x a.ts && sed -n 's/a/b/w o' a.ts"), 2);
+  assert.equal(guard("sed -n '1,5p' a.ts"), 0);
 });

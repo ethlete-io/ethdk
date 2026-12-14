@@ -16,7 +16,14 @@ import {
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { designerPermissions, nextRunOf, reportNameOf, reportOf, stallsOf, throughOf } from './rehearsal.mjs';
+import {
+  designerSettings as designerSettingsOf,
+  nextRunOf,
+  reportNameOf,
+  reportOf,
+  stallsOf,
+  throughOf,
+} from './rehearsal.mjs';
 
 const USAGE =
   'usage: yarn test-run:rehearse <hoerbar|radwerk> [--prompt 1-3] [--budget <minutes>] [--model <designer model, default: the CLI default>] [--stand-in-model <model>=sonnet] [--runs <dir>] [--port <n>]';
@@ -238,8 +245,12 @@ const main = async () => {
     `${JSON.stringify({ port, product, project, sdk, commit, prompt, startedAt }, null, 2)}\n`,
   );
   copyFileSync(join(import.meta.dirname, 'stand-in.mjs'), join(runDir, 'stand-in.mjs'));
+  copyFileSync(join(import.meta.dirname, 'sed-guard.mjs'), join(runDir, 'sed-guard.mjs'));
   const designerSettings = join(runDir, 'designer-settings.json');
-  writeFileSync(designerSettings, `${JSON.stringify({ permissions: designerPermissions(AGENT) }, null, 2)}\n`);
+  writeFileSync(
+    designerSettings,
+    `${JSON.stringify(designerSettingsOf(AGENT, join(runDir, 'sed-guard.mjs')), null, 2)}\n`,
+  );
   const standInSettings = join(runDir, 'stand-in-settings.json');
   writeFileSync(
     standInSettings,
