@@ -38,12 +38,17 @@ export class LogoMark {
 @Component({
   selector: 'et-hoerbar-logo-board',
   template: `
-    <et-logo-mark size="xl" class="justify-center rounded-[16px] bg-[var(--logo-background)] px-[24px] py-[56px]" />
-    <et-logo-mark size="md" class="justify-center rounded-[16px] bg-[var(--logo-background)] p-[24px]" />
+    <et-logo-mark class="justify-center rounded-[16px] bg-[var(--logo-background)] px-[24px] py-[56px]" size="xl" />
+    <et-logo-mark class="justify-center rounded-[16px] bg-[var(--logo-background)] p-[24px]" size="md" />
   `,
   imports: [LogoMark],
   styles: `
-    :host { display: grid; gap: 16px; padding: 24px; container-type: inline-size; }
+    :host {
+      display: grid;
+      gap: 16px;
+      padding: 24px;
+      container-type: inline-size;
+    }
   `,
 })
 export default class DirectionComponent {}

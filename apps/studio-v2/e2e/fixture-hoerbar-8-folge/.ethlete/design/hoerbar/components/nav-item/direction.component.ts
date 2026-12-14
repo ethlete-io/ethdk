@@ -5,9 +5,9 @@ import { Component, input } from '@angular/core';
   template: `
     <a
       [href]="href()"
-      class="relative block px-3 py-3 text-[15px] font-semibold"
       [class]="active() ? 'text-surface-text active' : 'text-[var(--muted)]'"
       [attr.aria-current]="active() ? 'page' : null"
+      class="relative block px-3 py-3 text-[15px] font-semibold"
       >{{ label() }}</a
     >
   `,
@@ -25,8 +25,13 @@ import { Component, input } from '@angular/core';
       border-radius: 3px 3px 0 0;
       background: var(--et-tone-fill);
     }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(1.12); }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover {
+      filter: brightness(1.12);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   `,
 })
 export class NavItem {
@@ -37,9 +42,15 @@ export class NavItem {
 
 @Component({
   selector: 'et-hoerbar-nav-item-board',
-  template: `<et-hoerbar-nav-item label="Entdecken" href="/entdecken" [active]="active()" class="inline-block" />`,
+  template: `<et-hoerbar-nav-item [active]="active()" class="inline-block" label="Entdecken" href="/entdecken" />`,
   imports: [NavItem],
-  styles: `:host { display: block; padding: 16px; background: var(--et-surface-background); }`,
+  styles: `
+    :host {
+      display: block;
+      padding: 16px;
+      background: var(--et-surface-background);
+    }
+  `,
 })
 export default class DirectionComponent {
   active = input(false);

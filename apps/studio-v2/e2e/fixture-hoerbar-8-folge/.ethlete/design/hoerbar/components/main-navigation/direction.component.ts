@@ -8,9 +8,11 @@ export type MainNavigationItem = 'start' | 'entdecken' | 'bibliothek';
   selector: 'et-hoerbar-main-navigation',
   template: `
     <header class="block border-b border-[var(--line)] bg-surface-background text-surface-text">
-      <div class="mx-auto flex max-w-[1280px] flex-col gap-3 px-4 pt-4 @3xl:flex-row @3xl:items-center @3xl:gap-12 @3xl:px-10 @3xl:py-4">
-        <a href="/" aria-label="Hörbar Startseite" class="self-start"><et-logo-mark size="md" /></a>
-        <nav aria-label="Hauptnavigation" class="-mx-3 flex gap-1">
+      <div
+        class="mx-auto flex max-w-[1280px] flex-col gap-3 px-4 pt-4 @3xl:flex-row @3xl:items-center @3xl:gap-12 @3xl:px-10 @3xl:py-4"
+      >
+        <a class="self-start" href="/" aria-label="Hörbar Startseite"><et-logo-mark size="md" /></a>
+        <nav class="-mx-3 flex gap-1" aria-label="Hauptnavigation">
           @for (item of items; track item.key) {
             <et-hoerbar-nav-item [label]="item.label" [href]="item.href" [active]="active() === item.key" />
           }
@@ -26,8 +28,13 @@ export type MainNavigationItem = 'start' | 'entdecken' | 'bibliothek';
       container-type: inline-size;
       font-family: var(--et-font-family), sans-serif;
     }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(1.12); }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover {
+      filter: brightness(1.12);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   `,
 })
 export class MainNavigation {
@@ -45,7 +52,13 @@ export class MainNavigation {
   selector: 'et-hoerbar-main-navigation-board',
   template: `<et-hoerbar-main-navigation [active]="active()" />`,
   imports: [MainNavigation],
-  styles: `:host { display: block; container-type: inline-size; background: var(--et-surface-background); }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      background: var(--et-surface-background);
+    }
+  `,
 })
 export default class DirectionComponent {
   active = input<MainNavigationItem | null>('start');

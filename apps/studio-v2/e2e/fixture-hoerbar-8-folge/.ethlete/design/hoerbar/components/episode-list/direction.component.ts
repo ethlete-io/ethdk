@@ -33,7 +33,14 @@ export class EpisodeList {
   selector: 'et-hoerbar-episode-list-board',
   template: `<et-hoerbar-episode-list [episodes]="seriesEpisodes()" [current]="episode()" />`,
   imports: [EpisodeList],
-  styles: `:host { display: block; container-type: inline-size; padding: 16px; background: var(--et-surface-background); }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      padding: 16px;
+      background: var(--et-surface-background);
+    }
+  `,
 })
 export default class DirectionComponent {
   episode = input.required<Episode>();

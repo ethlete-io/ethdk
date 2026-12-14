@@ -6,10 +6,10 @@ import type { Episode } from '@samples';
 @Component({
   selector: 'et-hoerbar-player-bar',
   template: `
-    <aside aria-label="Player" class="block border-t border-[var(--line)] bg-[var(--raised)] text-surface-text">
+    <aside class="block border-t border-[var(--line)] bg-[var(--raised)] text-surface-text" aria-label="Player">
       <et-progress-bar [value]="progress()" class="block" />
       <div class="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-3 @3xl:gap-6 @3xl:px-10">
-        <img [src]="episode().cover" alt="" class="size-12 shrink-0 rounded-md object-cover" />
+        <img [src]="episode().cover" class="size-12 shrink-0 rounded-md object-cover" alt="" />
         <div class="flex min-w-0 grow flex-col">
           <span class="truncate text-[15px] font-semibold">{{ episode().title }}</span>
           <span class="truncate text-[13px] text-[var(--muted)]"
@@ -18,10 +18,10 @@ import type { Episode } from '@samples';
         </div>
         <et-hoerbar-skip-button [seconds]="-15" (skip)="seek.emit($event)" class="hidden @3xl:block" />
         <button
-          type="button"
           [attr.aria-label]="playing() ? 'Pause' : 'Abspielen'"
           (click)="playing.set(!playing())"
           class="grid size-12 shrink-0 place-items-center rounded-full bg-tone-fill text-[18px] text-tone-on-fill"
+          type="button"
         >
           {{ playing() ? '❚❚' : '▶' }}
         </button>
@@ -39,8 +39,13 @@ import type { Episode } from '@samples';
       container-type: inline-size;
       font-family: var(--et-font-family), sans-serif;
     }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(1.12); }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover {
+      filter: brightness(1.12);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   `,
 })
 export class PlayerBar {
@@ -58,7 +63,13 @@ export class PlayerBar {
   selector: 'et-hoerbar-player-bar-board',
   template: `<et-hoerbar-player-bar [episode]="episode()" [playing]="playing()" />`,
   imports: [PlayerBar],
-  styles: `:host { display: block; container-type: inline-size; background: var(--et-surface-background); }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      background: var(--et-surface-background);
+    }
+  `,
 })
 export default class DirectionComponent {
   episode = input.required<Episode>();

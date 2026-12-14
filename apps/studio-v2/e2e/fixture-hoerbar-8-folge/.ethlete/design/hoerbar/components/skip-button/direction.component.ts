@@ -4,7 +4,14 @@ import { ButtonComponent } from '@ethlete/components';
 @Component({
   selector: 'et-hoerbar-skip-button',
   template: `
-    <button et-button variant="transparent" size="sm" type="button" [attr.aria-label]="label()" (click)="skip.emit(seconds())">
+    <button
+      [attr.aria-label]="label()"
+      (click)="skip.emit(seconds())"
+      et-button
+      variant="transparent"
+      size="sm"
+      type="button"
+    >
       {{ seconds() < 0 ? '−' + -seconds() : '+' + seconds() }}
     </button>
   `,
@@ -29,7 +36,13 @@ export class SkipButton {
     </div>
   `,
   imports: [SkipButton],
-  styles: `:host { display: block; padding: 16px; background: var(--et-surface-background); }`,
+  styles: `
+    :host {
+      display: block;
+      padding: 16px;
+      background: var(--et-surface-background);
+    }
+  `,
 })
 export default class DirectionComponent {}
 

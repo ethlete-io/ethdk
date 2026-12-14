@@ -12,10 +12,12 @@ import type { Episode, Series } from '@samples';
   template: `
     <et-hoerbar-main-navigation />
 
-    <main class="mx-auto flex max-w-[1280px] flex-col gap-8 px-4 pt-5 pb-10 @3xl:gap-12 @3xl:px-10 @3xl:pt-10 @3xl:pb-16">
-      <a href="/" class="self-start text-[14px] font-semibold text-[var(--muted)]">← Zurück zur Startseite</a>
+    <main
+      class="mx-auto flex max-w-[1280px] flex-col gap-8 px-4 pt-5 pb-10 @3xl:gap-12 @3xl:px-10 @3xl:pt-10 @3xl:pb-16"
+    >
+      <a class="self-start text-[14px] font-semibold text-[var(--muted)]" href="/">← Zurück zur Startseite</a>
 
-      <et-hoerbar-episode-hero [episode]="episode()" [(playing)]="playing" />
+      <et-hoerbar-episode-hero [(playing)]="playing" [episode]="episode()" />
 
       <et-tab-group size="md">
         <et-tab label="Folgen">
@@ -29,7 +31,7 @@ import type { Episode, Series } from '@samples';
       </et-tab-group>
     </main>
 
-    <et-hoerbar-player-bar [episode]="episode()" [(playing)]="playing" class="sticky bottom-0 z-10" />
+    <et-hoerbar-player-bar [(playing)]="playing" [episode]="episode()" class="sticky bottom-0 z-10" />
   `,
   imports: [TabGroupComponent, TabComponent, MainNavigation, EpisodeHero, EpisodeList, SeriesInfo, PlayerBar],
   styles: `
@@ -42,8 +44,13 @@ import type { Episode, Series } from '@samples';
       background: var(--et-surface-background);
       color: var(--et-surface-text);
     }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(1.12); }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover {
+      filter: brightness(1.12);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   `,
 })
 export default class DirectionComponent {
@@ -64,4 +71,3 @@ export default class DirectionComponent {
 }
 
 export const switches = {} as const;
-
