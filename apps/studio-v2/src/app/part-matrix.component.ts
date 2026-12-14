@@ -233,9 +233,11 @@ export class PartMatrixComponent {
   private renderedRowCount = revealedCount({ total: () => this.openRows().length, step: 1 });
   protected shownRows = computed(() => this.openRows().slice(0, this.renderedRowCount()));
   private caseFrameKeys = computed(() =>
-    this.openRows().flatMap(({ cells }) =>
-      cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
-    ),
+    this.rows()
+      .slice(0, MATRIX_ROW_LIMIT)
+      .flatMap(({ cells }) =>
+        cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
+      ),
   );
   protected caseFrame = caseFrameGroupOf({
     keys: this.caseFrameKeys,

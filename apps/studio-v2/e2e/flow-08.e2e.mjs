@@ -646,6 +646,47 @@ const playFluidParts = async (base) => {
         await tab
           .locator('[data-part-matrix]')
           .screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-${part.replace('/', '-')}.png` });
+      if (part.startsWith('components/table')) {
+        const widthsOf = () =>
+          roots.evaluateAll((all) => all.map((root) => Math.round(root.getBoundingClientRect().width)));
+        const defaultWidths = await widthsOf();
+        const defaultCount = defaultWidths.length;
+        await tab.locator('[data-more-cases]').click();
+        await expect
+          .poll(async () => (await widthsOf()).length, { message: `${part} shows its further cases` })
+          .toBeGreaterThan(defaultCount);
+        await expect
+          .poll(
+            async () => {
+              await tab.waitForTimeout(300);
+
+              return [...new Set(await widthsOf())];
+            },
+            {
+              message: `every ${part} case keeps the default view width of ${defaultWidths[0]} px with all cases shown`,
+              timeout: 10_000,
+            },
+          )
+          .toEqual([...new Set(defaultWidths)]);
+        const longValue = tab.locator('[data-part-matrix] [data-part-case="long-value"] [data-direction-root]');
+        await longValue.waitFor();
+        await expect
+          .poll(
+            () =>
+              longValue.evaluate((root) =>
+                [...root.querySelectorAll('*')].some(
+                  (element) =>
+                    getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth,
+                ),
+              ),
+            { message: `the ${part} long-value case still shows its ellipsis` },
+          )
+          .toBe(true);
+        if (process.env['STUDIO_V2_E2E_SHOTS'])
+          await tab
+            .locator('[data-part-matrix]')
+            .screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-${part.replace('/', '-')}-all-cases.png` });
+      }
     }
     console.log(`PASS ${fluidCase}`);
   } finally {
