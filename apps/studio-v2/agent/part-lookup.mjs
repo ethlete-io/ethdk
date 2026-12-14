@@ -9,6 +9,7 @@ import { boundStateOf, writeNamedPiece } from '../server/named-piece.mts';
 import { productWidthsLineOf, productWidthsOf } from '../server/product-widths.mts';
 import { controlPartsOf } from '../server/control-parts.mts';
 import { installedSdkBundleOf, isThemePart, partSdkUseOf, sdkNameOf } from '../server/sdk-use.mts';
+import { sdkPartMatchOf, sdkPartWordsOf } from '../server/sdk-part-names.mts';
 
 const SELECTOR = /\bselector\s*:\s*(['"`])([^'"`]+)\1/gu;
 
@@ -395,7 +396,9 @@ export const partNameOf = (name) => name.trim().toLowerCase().replace(/^et-/u, '
 
 /** @typedef {{ name: string; constant: string | null }} SdkIcon */
 
-/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[]; valueImports: string[] } | { kind: 'open'; part: string; sketch: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[] } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[] } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
+/** @typedef {import('../server/sdk-part-names.mts').SdkPartMatch} SdkPartMatch */
+
+/** @typedef {{ kind: 'merged'; part: string; source: string; pieces: string[]; valueImports: string[] } | { kind: 'open'; part: string; sketch: string; pieces: string[] } | { kind: 'board'; part: string; source: string; product: string; state: string | undefined } | { kind: 'theme'; part: string; source: string } | { kind: 'sdk'; hits: SdkExport[]; icons: SdkIcon[]; via?: SdkPartMatch } | { kind: 'missing'; catalog: SdkExport[]; icons: SdkIcon[]; maybe?: SdkPartMatch } | { kind: 'discarded'; target: string; from: string; reason: string; catalog: SdkExport[]; icons: SdkIcon[] }} FoundPart */
 
 /** @param {ts.BindingName} binding @returns {string[]} */
 const bindingNamesOf = (binding) =>
@@ -470,6 +473,65 @@ const pageWidthsLineOf = (designRoot, product, part) => {
   }
 };
 
+/** @param {SdkExport[]} sdk @param {string} part */
+const sdkHitsOf = (sdk, part) => sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${part}`));
+
+/** @param {SdkExport[]} sdk @returns {Set<string>} the SDK part names (`carousel` for `et-carousel` and `[etCarousel]`) */
+const sdkPartNamesOf = (sdk) =>
+  new Set(
+    sdk.flatMap(({ selector }) =>
+      selectorNamesOf(selector).flatMap((name) => (name.startsWith('et-') ? [name.slice('et-'.length)] : [])),
+    ),
+  );
+
+/**
+ * The SDK components and directives a building block's name names, when the product builds on the SDK: those whose
+ * selector is `et-<name>`, else those its words or a synonym name for sure (`hero-carousel` → `et-carousel`, with
+ * `via`); `maybe` names the SDK parts a word names only sometimes (`slider`).
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} name
+ * @returns {{ hits: SdkExport[]; via: SdkPartMatch | null; maybe: SdkPartMatch | null }}
+ */
+export const sdkPartsNamedBy = (designRoot, product, name) => {
+  const wanted = partNameOf(name);
+  if (!buildsOnSdk(designRoot, product)) return { hits: [], via: null, maybe: null };
+  const sdk = sdkExportsOf(designRoot);
+  const exact = sdkHitsOf(sdk, wanted);
+  if (exact.length || wanted.includes('/')) return { hits: exact, via: null, maybe: null };
+  const { sure, maybe } = sdkPartMatchOf(wanted, sdkPartNamesOf(sdk));
+  const hits = (sure?.parts ?? []).flatMap((part) => sdkHitsOf(sdk, part));
+
+  return { hits: [...new Set(hits)], via: hits.length ? sure : null, maybe };
+};
+
+/**
+ * One line per word of a sketch brief that names an SDK part, with the part and its import; empty when the product
+ * does not build on the SDK or no word names one.
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} brief
+ */
+export const briefSdkLinesOf = (designRoot, product, brief) => {
+  if (!buildsOnSdk(designRoot, product)) return [];
+  const sdk = sdkExportsOf(designRoot);
+  const lines = sdkPartWordsOf(brief, sdkPartNamesOf(sdk)).map(({ word, parts, sure }) => {
+    const named = parts.map((part) => `components/${part}`).join(' or ');
+    if (!sure) return `  ${word}: maybe ${named}; run lookup ${parts[0]} and check whether it fits`;
+    const classes = [
+      ...new Set(parts.flatMap((part) => sdkHitsOf(sdk, part)).flatMap(({ className }) => className ?? [])),
+    ];
+    return `  ${word}: ${named}${classes.length ? ` (import { ${classes.join(', ')} } from '@ethlete/components')` : ''}`;
+  });
+
+  return lines.length
+    ? [
+        'SDK parts for the building blocks of the brief: use each as it is, or as the base of an own part; never rebuild it (ready refuses a rebuild):',
+        ...lines,
+      ]
+    : [];
+};
+
 /**
  * @param {string} designRoot
  * @param {string} product
@@ -512,13 +574,13 @@ const findPart = (designRoot, product, name) => {
   const onSdk = buildsOnSdk(designRoot, product);
   const sdk = onSdk ? sdkExportsOf(designRoot) : [];
   const icons = onSdk ? sdkIconsOf(designRoot) : [];
-  const hits = sdk.filter(({ selector }) => selectorNamesOf(selector).includes(`et-${wanted}`));
-  if (hits.length) return { kind: 'sdk', hits, icons };
+  const { hits, via, maybe } = sdkPartsNamedBy(designRoot, product, name);
+  if (hits.length) return { kind: 'sdk', hits, icons, ...(via ? { via } : {}) };
   const catalog = sdk.filter(({ isDirective }) => !isDirective);
   const discarded = discardedPartsOf(designRoot, product).find(({ name: target }) => isWanted(target));
   return discarded
     ? { kind: 'discarded', target: discarded.name, from: discarded.from, reason: discarded.reason, catalog, icons }
-    : { kind: 'missing', catalog, icons };
+    : { kind: 'missing', catalog, icons, ...(maybe ? { maybe } : {}) };
 };
 
 /**
@@ -583,26 +645,47 @@ export const lookupLinesOf = (found, name) => {
       `${name}: merged theme part ${found.part}${found.source}: its tokens reach every cell; do not sub-sketch it; ` +
         `change it with edit --part ${found.part}`,
     ];
-  if (found.kind === 'sdk')
+  if (found.kind === 'sdk') {
+    const via = found.via;
+    const named = via
+      ? ` ${namedPartsOf(via)} (${via.words.map((word) => JSON.stringify(word)).join(', ')} in the name)`
+      : '';
+    const ownPart = via
+      ? `an own ${name} takes it as its base and draws it inside; never rebuild it (ready refuses a rebuild)`
+      : "else sketch the product's own part";
     return found.hits.map(({ className, selector, inputs, purpose, content }) => {
       const origin = className
         ? `import { ${className} } from '@ethlete/components'; selector ${selector}`
         : `selector ${selector}`;
       const inputsLine = `${inputs.length ? `; inputs ${inputs.join(', ')}` : ''}${contentNoteOf(content)}`;
       const guidance = purpose
-        ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Fits? Use it; else sketch the product's own part`
-        : ": fits? use it; else sketch the product's own part";
-      return `${name}: sdk, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
+        ? `; purpose: ${purpose.replace(/([^.!?])$/u, '$1.')} Fits? Use it; ${ownPart}`
+        : `: fits? use it; ${ownPart}`;
+      return `${name}: sdk${named}, in @ethlete/components: ${origin}${inputsLine}${guidance}`;
     });
+  }
   if (found.kind === 'discarded')
     return [
       `${name}: discarded ${found.target} in ${found.from}: ${JSON.stringify(found.reason)}; never sub-sketch it ` +
         'again: propose an SDK control for its job, or go on without it',
     ];
+  const maybe = found.maybe ? [maybeLineOf(found.maybe, name)] : [];
   if (found.catalog.length)
-    return [`${name}: missing: no SDK name match. Review @ethlete/components:`, ...found.catalog.map(catalogLineOf)];
-  return [`${name}: missing: create --parent a sub-sketch for it`];
+    return [
+      `${name}: missing: no SDK name match. Review @ethlete/components:`,
+      ...maybe,
+      ...found.catalog.map(catalogLineOf),
+    ];
+  return [`${name}: missing: create --parent a sub-sketch for it`, ...maybe];
 };
+
+/** @param {SdkPartMatch} match */
+const namedPartsOf = ({ parts }) => parts.map((part) => `components/${part}`).join(' or ');
+
+/** @param {SdkPartMatch} maybe @param {string} name */
+const maybeLineOf = (maybe, name) =>
+  `${name}: maybe ${namedPartsOf(maybe)} (${maybe.words.map((word) => JSON.stringify(word)).join(', ')} in the name): ` +
+  `run lookup ${maybe.parts[0]}; if one fits, use it or build ${name} on it`;
 
 /** @param {[string, ReturnType<typeof lookupPart>][]} looked */
 export const lookupNextLineOf = (looked) => {
@@ -655,8 +738,9 @@ export const lookupOutputOf = (looked, usersByPart) => {
         ? `${name}: missing: no SDK name match (SDK catalog below)`
         : (lookupLinesOf(found, name)[0] ?? '');
     const usedBy = 'part' in found ? [`Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`] : [];
+    const maybe = found.kind === 'missing' && found.maybe ? [maybeLineOf(found.maybe, name)] : [];
 
-    return [summary, ...usedBy, ...(found.widthsLine ? [found.widthsLine] : [])];
+    return [summary, ...maybe, ...usedBy, ...(found.widthsLine ? [found.widthsLine] : [])];
   });
   const hitDetails = ordered.flatMap(([name, found]) =>
     found.kind === 'sdk' ? lookupLinesOf(found, name).slice(1) : [],

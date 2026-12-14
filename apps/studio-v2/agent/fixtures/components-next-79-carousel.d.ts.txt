@@ -1,0 +1,452 @@
+/**
+ * The default carousel: a scroll-snapping track of slides with labelled previous/next controls, slide
+ * dots, optional autoplay with the pause control that requires, and seamless looping.
+ *
+ * It is the [scrollable](/components/scrollable) configured as a carousel, so the sliding is native
+ * scrolling - touch swipe, momentum, trackpad and keyboard all come from the platform rather than from a
+ * transform this component animates. `itemSize` is what makes it show one slide at a time (the default)
+ * or a peeking multi-item view.
+ *
+ * Slides are **data plus a template**, not elements you project: seamless looping needs each slide
+ * rendered more than once - a clone either side of the seam - and a clone has to be a live view rather
+ * than a copy of a DOM subtree, or anything interactive inside it would be dead. Binding the slides to the
+ * template is also what types it, so `let-slide` is your slide type.
+ *
+ * The carousel semantics live on this element (it is the `role="region"` labelled as a carousel), and it
+ * renders the slide wrapper itself, so slide roles, labels and the clone marking are guaranteed.
+ *
+ * @example
+ * <et-carousel loop autoplay>
+ *   <ng-template [etCarouselSlide]="teams()" let-team>
+ *     <h3>{{ team.name }}</h3>
+ *   </ng-template>
+ * </et-carousel>
+ */
+export declare class CarouselComponent {
+  /** The headless carousel behind this component: `count()`, `goTo()`, `next()`, `previous()` and the rest. */
+  carousel: CarouselDirective;
+  private autoplayDirective;
+  private hostElement;
+  /**
+   * How much of the track one slide takes: `'full'` (the default) is one slide per view; `'half'`,
+   * `'third'` and `'quarter'` show several at once, and `'auto'` lets each slide size itself so the next
+   * one peeks in. Accepts the scrollable's per-breakpoint form, so a phone can show one and a desktop three.
+   */
+  itemSize: import("@angular/core").InputSignal<ScrollableItemSize | Record<string, ScrollableItemSize>>;
+  /**
+   * Advance the carousel on its own. Opt-in, and it renders the pause control that requires (WCAG 2.2.2)
+   * along with the countdown ring around the active dot. @default false
+   */
+  autoplay: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  /** Render the previous/next controls. @default true */
+  showControls: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  /** Render the slide dots, which double as the autoplay progress indicator. @default true */
+  showDots: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  track: import("@angular/core").Signal<ScrollableDirective>;
+  protected isAutoplayEnabled: import("@angular/core").Signal<boolean>;
+  protected isAutoplayRunning: import("@angular/core").Signal<boolean>;
+  protected autoplayDuration: import("@angular/core").Signal<number>;
+  protected slideTemplate: import("@angular/core").Signal<import("@angular/core").TemplateRef<any> | null>;
+  protected slideViews: import("@angular/core").Signal<CarouselSlideView[]>;
+  protected dots: import("@angular/core").Signal<{
+    index: number;
+    isActive: boolean;
+    label: string;
+  }[]>;
+  constructor();
+  static ɵfac: i0.ɵɵFactoryDeclaration<CarouselComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<CarouselComponent, "et-carousel", never, {
+    "itemSize": {
+      "alias": "itemSize";
+      "required": false;
+      "isSignal": true;
+    };
+    "autoplay": {
+      "alias": "autoplay";
+      "required": false;
+      "isSignal": true;
+    };
+    "showControls": {
+      "alias": "showControls";
+      "required": false;
+      "isSignal": true;
+    };
+    "showDots": {
+      "alias": "showDots";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {}, never, never, true, [{
+    directive: typeof CarouselDirective;
+    inputs: {
+      "loop": "loop";
+      "labels": "labels";
+      "slideAlign": "slideAlign";
+      "transition": "transition";
+      "transitionDriver": "transitionDriver";
+      "activeIndex": "activeIndex";
+    };
+    outputs: {
+      "activeIndexChange": "activeIndexChange";
+    };
+  }, {
+    directive: typeof CarouselAutoplayDirective;
+    inputs: {
+      "autoplayTime": "autoplayTime";
+      "pauseOnHover": "pauseOnHover";
+      "pauseOnFocus": "pauseOnFocus";
+      "pauseOnOffScreen": "pauseOnOffScreen";
+      "playOnInit": "playOnInit";
+    };
+    outputs: {};
+  }]>;
+}
+/**
+ * Turns a `[etScrollable]` into a carousel: which slide is current, moving between them, seamless
+ * looping, and the landmark semantics a carousel needs. The sliding itself stays native scrolling - that
+ * is what gives touch, swipe momentum and keyboard scrolling for free - so this directive adds meaning
+ * and continuity, not movement.
+ *
+ * Apply it on the scrollable element (`<et-scrollable etCarousel etScrollableSnap itemSize="full">`), or use the
+ * default `<et-carousel>`, which is that composition with controls, chrome and rendered slides.
+ *
+ * @example
+ * <et-scrollable etCarousel etScrollableSnap itemSize="full" #carousel="etCarousel">
+ *   <div etCarouselItem>…</div>
+ *   <div etCarouselItem>…</div>
+ * </et-scrollable>
+ * <button (click)="carousel.previous()">Back</button>
+ */
+export declare class CarouselDirective {
+  private injectedLabels;
+  private prefersReducedMotion;
+  private styleManager;
+  private hostElement;
+  private reportError;
+  private ownScrollable;
+  /**
+   * Cross the seam without showing it: the track carries clones of the slides either side of the real
+   * run, and the scroll offset is shifted a whole track's length whenever it drifts into them - on
+   * `scrollend`, never mid-animation, and never while a finger is down. `next()` past the last slide and
+   * `previous()` before the first then simply keep scrolling, and both controls stay operable.
+   *
+   * Seamless looping needs rendered clones, so it applies to `<et-carousel>` (which renders the slides)
+   * and to carousels with more slides than fit a viewport. Everywhere else `loop` stays a wrapping
+   * *jump* back to the other end - a hand-built carousel over a bare scrollable owns its own DOM, and a
+   * carousel whose slides all fit has no seam to cross. @default true
+   */
+  loop: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  /**
+   * Where the current slide comes to rest. `'start'` lines it up with the start of the track; `'center'`
+   * puts it in the middle, so a multi-item layout reads as *one* current slide with its neighbours peeking
+   * either side rather than as a row that happens to be cut off.
+   *
+   * It makes no difference at `itemSize="full"`, where a slide fills the track either way. Centring the
+   * first or last slide needs content beyond it, so it comes into its own on a looping carousel - which is
+   * also where the transitions read best, since `--et-carousel-slide-progress` is measured from the centre.
+   * @default 'start'
+   */
+  slideAlign: import("@angular/core").InputSignal<CarouselSlideAlign>;
+  /**
+   * The look of the movement: `'none'` is the plain scroll, `'dim'` fades the neighbouring slides, `'wipe'`
+   * uncovers each slide from the edge it travels towards, and `'custom'` only fills `--et-carousel-slide-progress`
+   * (`-1` entering, `0` centred, `1` left) for your own CSS. @default 'none'
+   */
+  transition: import("@angular/core").InputSignal<CarouselTransition>;
+  /**
+   * What fills `--et-carousel-slide-progress`. `'auto'` uses the scroll-driven `view()` timeline where
+   * the browser has one and a scroll listener batched into a frame where it doesn't (Firefox, as of this
+   * writing), so an effect looks the same everywhere. `'scroll-timeline'` and `'js'` pin it; `'none'`
+   * leaves the property alone, for a page that would rather have the plain scroll.
+   *
+   * `prefers-reduced-motion` resolves to `'none'` whatever this says. @default 'auto'
+   */
+  transitionDriver: import("@angular/core").InputSignal<CarouselTransitionDriver>;
+  /**
+   * Per-instance overrides for the carousel's strings, merged over the injected `CAROUSEL_LABELS`.
+   * Prefer `provideCarouselLabels` for app-wide localization.
+   */
+  labels: import("@angular/core").InputSignal<Partial<CarouselLabels> | null>;
+  /**
+   * The current slide (0-based). Two-way bindable: it follows the controls, dots, autoplay and swipes, and
+   * setting it scrolls to that slide like `goTo()`. A value that names no slide (out of range, fractional, `NaN`)
+   * snaps back to the current slide.
+   */
+  activeIndex: import("@angular/core").ModelSignal<number>;
+  private contentScrollable;
+  /** The strings in effect here: the injected label set with this instance's `labels` applied. */
+  resolvedLabels: import("@angular/core").Signal<CarouselLabels>;
+  /**
+   * How many slides the carousel holds. Clones don't count - from the slides array where there is one,
+   * which is also immediate, and from the track's children for a hand-built carousel.
+   */
+  count: import("@angular/core").Signal<number>;
+  private slidesPerView;
+  /** Whether the track is a seamless loop right now, rather than one that jumps back at the ends. */
+  isLooping: import("@angular/core").Signal<boolean>;
+  /**
+   * The child a programmatic scroll is heading for.
+   *
+   * The observed index below comes from an IntersectionObserver, which reports a frame or two late - so
+   * while a scroll is in flight it still names the slide the carousel is leaving. Stepping from that is
+   * what made a second click during the first one's animation go nowhere, or retarget the scroll backwards
+   * mid-flight. Everything therefore steps from where the carousel is *going*, and this is cleared once the
+   * scrolling settles or the reader takes over.
+   */
+  private requestedDomIndex;
+  private readSettled;
+  /** Whether the first slide is the current one. True once per lap on a looping carousel. */
+  isAtStart: import("@angular/core").Signal<boolean>;
+  /** Whether the last slide is the current one. True once per lap on a looping carousel. */
+  isAtEnd: import("@angular/core").Signal<boolean>;
+  /** Whether `previous()` would move - false at the first slide without `loop`. */
+  canGoPrevious: import("@angular/core").Signal<boolean>;
+  /** Whether `next()` would move - false at the last slide without `loop`. */
+  canGoNext: import("@angular/core").Signal<boolean>;
+  /**
+   * Which driver is filling `--et-carousel-slide-progress`, with `'auto'` resolved against what the
+   * browser implements and `prefers-reduced-motion` overriding everything.
+   */
+  resolvedTransitionDriver: import("@angular/core").Signal<CarouselResolvedTransitionDriver>;
+  constructor();
+  /** Go to the next slide. On a looping carousel it simply keeps scrolling; otherwise it wraps. */
+  next(): void;
+  /** Go to the previous slide. On a looping carousel it simply keeps scrolling; otherwise it wraps. */
+  previous(): void;
+  /**
+   * Scroll a slide into view by index. Indices that name no slide (out of range, fractional, `NaN`) are ignored.
+   *
+   * On a looping carousel it goes the shorter way round - the clones mean the same slide exists a whole
+   * track either side, so slide 5 of 6 is one step back from slide 1, not five forward.
+   */
+  goTo(index: number): void;
+  private isSlideIndex;
+  private goToDomIndex;
+  private scrollOriginOf;
+  private nearestDomIndexOf;
+  private stepDomIndex;
+  static ɵfac: i0.ɵɵFactoryDeclaration<CarouselDirective, never>;
+  static ɵdir: i0.ɵɵDirectiveDeclaration<CarouselDirective, "[etCarousel]", ["etCarousel"], {
+    "loop": {
+      "alias": "loop";
+      "required": false;
+      "isSignal": true;
+    };
+    "slideAlign": {
+      "alias": "slideAlign";
+      "required": false;
+      "isSignal": true;
+    };
+    "transition": {
+      "alias": "transition";
+      "required": false;
+      "isSignal": true;
+    };
+    "transitionDriver": {
+      "alias": "transitionDriver";
+      "required": false;
+      "isSignal": true;
+    };
+    "labels": {
+      "alias": "labels";
+      "required": false;
+      "isSignal": true;
+    };
+    "activeIndex": {
+      "alias": "activeIndex";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {
+    "activeIndex": "activeIndexChange";
+  }, ["contentScrollable"], never, true, never>;
+}
+export declare class SliderComponent {
+  support: {
+    errorColorTheme: import("@angular/core").Signal<import("@ethlete/core").ColorTheme>;
+    warningColorTheme: import("@angular/core").Signal<import("@ethlete/core").ColorTheme | null>;
+    formFieldDir: FormFieldDirective;
+    errorId: import("@angular/core").Signal<string>;
+    warningId: import("@angular/core").Signal<string>;
+    hintId: import("@angular/core").Signal<string>;
+    errorContent: import("@angular/core").WritableSignal<import("@angular/core").ElementRef<HTMLElement> | undefined>;
+    warningContent: import("@angular/core").WritableSignal<import("@angular/core").ElementRef<HTMLElement> | undefined>;
+    hintContent: import("@angular/core").WritableSignal<import("@angular/core").ElementRef<HTMLElement> | undefined>;
+    counterContent: import("@angular/core").WritableSignal<import("@angular/core").ElementRef<HTMLElement> | undefined>;
+    errorAnimatable: import("@angular/core").WritableSignal<import("@ethlete/core").AnimatableDirective | undefined>;
+    warningAnimatable: import("@angular/core").WritableSignal<import("@ethlete/core").AnimatableDirective | undefined>;
+    hintAnimatable: import("@angular/core").WritableSignal<import("@ethlete/core").AnimatableDirective | undefined>;
+    effectiveErrors: import("@angular/core").Signal<readonly import("@angular/forms/signals").ValidationError.WithOptionalFieldTree[]>;
+    semanticSupportState: import("@angular/core").Signal<import("@ethlete/components").SupportContentState>;
+    displaysError: import("@angular/core").Signal<boolean>;
+    displaysWarning: import("@angular/core").Signal<boolean>;
+    shouldRenderSupport: import("@angular/core").Signal<boolean>;
+    shouldRenderError: import("@angular/core").Signal<boolean>;
+    shouldRenderWarning: import("@angular/core").Signal<boolean>;
+    shouldRenderHint: import("@angular/core").Signal<boolean>;
+    errorActive: import("@angular/core").Signal<boolean>;
+    warningActive: import("@angular/core").Signal<boolean>;
+    hintActive: import("@angular/core").Signal<boolean>;
+    errorState: import("@angular/core").Signal<"leaving" | "active">;
+    warningState: import("@angular/core").Signal<"leaving" | "active">;
+    hintState: import("@angular/core").Signal<"leaving" | "active">;
+    errorDirection: import("@angular/core").Signal<import("@ethlete/components").SupportTransitionDirection>;
+    warningDirection: import("@angular/core").Signal<import("@ethlete/components").SupportTransitionDirection>;
+    hintDirection: import("@angular/core").Signal<import("@ethlete/components").SupportTransitionDirection>;
+    visibleErrors: import("@angular/core").Signal<readonly import("@angular/forms/signals").ValidationError.WithOptionalFieldTree[]>;
+    visibleWarnings: import("@angular/core").Signal<readonly import("@ethlete/components").FieldWarning[]>;
+    supportHeight: import("@angular/core").Signal<number | null>;
+    supportCanAnimate: import("@angular/core").Signal<boolean>;
+  };
+  protected slider: SliderDirective;
+  /** Labelled ticks need room next to the track - the stylesheet reserves it off this flag. */
+  protected hasMarkLabels: import("@angular/core").Signal<boolean>;
+  canAnimate: {
+    state: import("@angular/core").Signal<boolean>;
+  };
+  protected thumbLabelContext(index: number): SliderThumbLabelContext;
+  focus(options?: FocusOptions): void;
+  static ɵfac: i0.ɵɵFactoryDeclaration<SliderComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<SliderComponent, "et-slider", never, {}, {}, never, ["*", "et-hint"], true, [{
+    directive: typeof FormFieldDirective;
+    inputs: {};
+    outputs: {};
+  }, {
+    directive: typeof SliderDirective;
+    inputs: {
+      "value": "value";
+      "mixed": "mixed";
+      "mixedLabel": "mixedLabel";
+      "touched": "touched";
+      "disabled": "disabled";
+      "readonly": "readonly";
+      "invalid": "invalid";
+      "errors": "errors";
+      "required": "required";
+      "name": "name";
+      "min": "min";
+      "max": "max";
+      "step": "step";
+      "orientation": "orientation";
+      "marks": "marks";
+      "snapToMarks": "snapToMarks";
+      "aria-label": "aria-label";
+      "aria-labelledby": "aria-labelledby";
+      "hidden": "hidden";
+      "warnings": "warnings";
+    };
+    outputs: {
+      "valueChange": "valueChange";
+      "mixedChange": "mixedChange";
+      "touchedChange": "touchedChange";
+      "touch": "touch";
+    };
+  }, {
+    directive: typeof i1$1.ProvideColorDirective;
+    inputs: {
+      "etProvideColor": "color";
+    };
+    outputs: {};
+  }]>;
+}
+export declare class ScrollableComponent {
+  scrollableDir: ScrollableDirective;
+  renderMasks: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  maskVariant: import("@angular/core").InputSignal<ScrollableMaskVariant>;
+  showLoadingTemplate: import("@angular/core").InputSignalWithTransform<boolean, unknown>;
+  loadingTemplatePosition: import("@angular/core").InputSignal<ScrollableLoadingTemplatePosition>;
+  scrollableRole: import("@angular/core").InputSignal<string | null>;
+  scrollableClass: import("@angular/core").InputSignal<string | null>;
+  intersectionChange: import("@angular/core").OutputRef<ScrollableIntersectionChange[]>;
+  scrollStateChange: import("@angular/core").OutputRef<ScrollableScrollState>;
+  private scrollContainerEl;
+  private scrollObserver;
+  protected overlayChrome: import("@angular/core").Signal<undefined[]>;
+  protected footerChrome: import("@angular/core").Signal<undefined[]>;
+  protected footerHasButtons: import("@angular/core").Signal<boolean>;
+  protected footerHasNavigation: import("@angular/core").Signal<boolean>;
+  canAnimate: {
+    state: import("@angular/core").Signal<boolean>;
+  };
+  constructor();
+  static ɵfac: i0.ɵɵFactoryDeclaration<ScrollableComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<ScrollableComponent, "et-scrollable", never, {
+    "renderMasks": {
+      "alias": "renderMasks";
+      "required": false;
+      "isSignal": true;
+    };
+    "maskVariant": {
+      "alias": "maskVariant";
+      "required": false;
+      "isSignal": true;
+    };
+    "showLoadingTemplate": {
+      "alias": "showLoadingTemplate";
+      "required": false;
+      "isSignal": true;
+    };
+    "loadingTemplatePosition": {
+      "alias": "loadingTemplatePosition";
+      "required": false;
+      "isSignal": true;
+    };
+    "scrollableRole": {
+      "alias": "scrollableRole";
+      "required": false;
+      "isSignal": true;
+    };
+    "scrollableClass": {
+      "alias": "scrollableClass";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {
+    "intersectionChange": "intersectionChange";
+    "scrollStateChange": "scrollStateChange";
+  }, never, ["*"], true, [{
+    directive: typeof ScrollableDirective;
+    inputs: {
+      "itemSize": "itemSize";
+      "direction": "direction";
+      "scrollMode": "scrollMode";
+      "scrollOrigin": "scrollOrigin";
+      "scrollMargin": "scrollMargin";
+      "renderScrollbars": "renderScrollbars";
+    };
+    outputs: {};
+  }, {
+    directive: typeof i1$1.ProvideColorDirective;
+    inputs: {
+      "etProvideColor": "color";
+    };
+    outputs: {};
+  }]>;
+}
+/**
+ * A generic content container - the padded, bordered or shadowed box every dashboard reaches for.
+ * Content is yours; the card only owns the surrounding chrome.
+ *
+ * @example
+ * <et-card variant="elevated">
+ *   <h3>Revenue</h3>
+ *   <p>$12,400 this month</p>
+ * </et-card>
+ */
+export declare class CardComponent {
+  variant: import("@angular/core").InputSignal<CardVariant>;
+  static ɵfac: i0.ɵɵFactoryDeclaration<CardComponent, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<CardComponent, "et-card", never, {
+    "variant": {
+      "alias": "variant";
+      "required": false;
+      "isSignal": true;
+    };
+  }, {}, never, ["*"], true, [{
+    directive: typeof i1$1.ProvideSurfaceDirective;
+    inputs: {
+      "etProvideSurface": "surface";
+    };
+    outputs: {};
+  }]>;
+}

@@ -8,7 +8,7 @@ import { AGENT_LAUNCHER } from '../server/agent-line.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
 import { DIRECTION_ENTRY } from '../server/sketch-store.mts';
 import { partSource, sdkProject } from '../server/sdk-use.fixture.mts';
-import { lookupOutputOf, lookupPart, sdkComponentsOf } from './part-lookup.mjs';
+import { briefSdkLinesOf, lookupOutputOf, lookupPart, sdkComponentsOf } from './part-lookup.mjs';
 
 test('lookup of a merged board without a piece suggests editing through the project launcher', (t) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'studio-part-lookup-'));
@@ -238,4 +238,79 @@ test('lookup of a part an open sketch draws gives its import line (tomflix-b1283
     /^continue-watching: open components\/continue-watching in sketch components-continue-watching, not merged yet: import \{ ContinueWatching \} from '@design\/components\/continue-watching'/u,
   );
   assert.doesNotMatch(lines.join('\n'), /create --parent a sub-sketch/u);
+});
+
+describe('lookup finds an SDK part under another name (tomflix-1214 hero-carousel)', () => {
+  const carouselProject = (t) => {
+    const project = mkdtempSync(join(tmpdir(), 'studio-part-lookup-carousel-'));
+    t.after(() => rmSync(project, { recursive: true, force: true }));
+    const designRoot = join(project, '.ethlete', 'design');
+    mkdirSync(designRoot, { recursive: true });
+    writeFileSync(join(project, 'package.json'), '{ "name": "app" }');
+    writeFileSync(
+      join(designRoot, 'config.json'),
+      JSON.stringify({ products: { 'app-a': { base: '@ethlete/components' } } }),
+    );
+    const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+    mkdirSync(join(sdkDir, 'types'), { recursive: true });
+    writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "1.0.0-next.79" }');
+    copyFileSync(
+      fileURLToPath(new URL('./fixtures/components-next-79-carousel.d.ts.txt', import.meta.url)),
+      join(sdkDir, 'types', 'ethlete-components.d.ts'),
+    );
+    return (name) => lookupOutputOf([[name, lookupPart(designRoot, 'app-a', name)]], new Map());
+  };
+
+  test('lookup hero-carousel names components/carousel and its import', (t) => {
+    const lines = carouselProject(t)('hero-carousel');
+
+    assert.match(
+      lines[0] ?? '',
+      /^hero-carousel: sdk components\/carousel \("carousel" in the name\), in @ethlete\/components: import \{ CarouselComponent \} from '@ethlete\/components'; selector et-carousel;/u,
+    );
+    assert.match(lines[0] ?? '', /an own hero-carousel takes it as its base/u);
+    assert.doesNotMatch(lines.join('\n'), /missing|create --parent a sub-sketch/u);
+  });
+
+  test('a synonym of the table names the SDK part', (t) => {
+    assert.match(carouselProject(t)('film-slideshow')[0] ?? '', /^film-slideshow: sdk components\/carousel /u);
+  });
+
+  test('a word that names an SDK part only sometimes is a hint, never an SDK hit', (t) => {
+    const lines = carouselProject(t)('title-slider');
+
+    assert.match(lines[0] ?? '', /^title-slider: missing/u);
+    assert.equal(
+      lines[1],
+      'title-slider: maybe components/slider or components/carousel or components/scrollable ("slider" in the name): ' +
+        'run lookup slider; if one fits, use it or build title-slider on it',
+    );
+  });
+});
+
+test('create --brief names the SDK part for each building block of the brief (tomflix-1214 start page)', (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-part-lookup-brief-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = join(project, '.ethlete', 'design');
+  mkdirSync(designRoot, { recursive: true });
+  writeFileSync(join(project, 'package.json'), '{ "name": "app" }');
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { 'app-a': { base: '@ethlete/components' } } }),
+  );
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "1.0.0-next.79" }');
+  copyFileSync(
+    fileURLToPath(new URL('./fixtures/components-next-79-carousel.d.ts.txt', import.meta.url)),
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+  );
+  const brief =
+    'Startseite meiner Bluray-Bibliothek (Filme und Serien): Hero mit Carousel und Ambilight-Effekt, ' +
+    'dazu Netflix-artige Slider wie Neu bei Filmen, Neu bei Serien usw.';
+
+  assert.deepEqual(briefSdkLinesOf(designRoot, 'app-a', brief).slice(1), [
+    "  carousel: components/carousel (import { CarouselComponent, CarouselDirective } from '@ethlete/components')",
+    '  slider: maybe components/slider or components/carousel or components/scrollable; run lookup slider and check whether it fits',
+  ]);
 });
