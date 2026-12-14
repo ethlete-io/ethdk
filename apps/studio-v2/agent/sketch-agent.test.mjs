@@ -1635,6 +1635,41 @@ test('a round on a worked-out change needs ready: addressed names it and the lin
   assert.ok(!summary.progress.includes('fertig, wartet auf dich'), summary.progress.join());
 });
 
+test('addressed takes the round wait lists by its number as well as by its key', (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { round: 'r1' }, 'alles etwas ruhiger');
+  requestRound(designRoot);
+  assert.match(
+    succeeds(project, 'open', '--product', product),
+    new RegExp(`^Round request ${product}/${sketch} r2 `, 'mu'),
+  );
+
+  const addressed = succeeds(project, 'addressed', '--product', product, '--sketch', sketch, '--round', '2');
+
+  assert.match(addressed, new RegExp(`^Addressed ${product}/${sketch} round r2\\.$`, 'mu'));
+  assert.equal(readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')).roundRequest, undefined);
+});
+
+test('addressed on a round that is not open names the open round', (t) => {
+  const { project, designRoot } = copyProject(t);
+  addNote(designRoot, { round: 'r1' }, 'alles etwas ruhiger');
+  requestRound(designRoot);
+
+  const { status, stdout, stderr } = run(
+    project,
+    'addressed',
+    '--product',
+    product,
+    '--sketch',
+    sketch,
+    '--round',
+    '3',
+  );
+
+  assert.equal(status, 1, stdout);
+  assert.match(stderr, new RegExp(`No open round request for ${product}/${sketch} r3: the open round is r2\\.`, 'u'));
+});
+
 test('a worked-out change merges the direction of its newest round', (t) => {
   const { project, designRoot } = copyProject(t);
   const part = 'foundations/colors';

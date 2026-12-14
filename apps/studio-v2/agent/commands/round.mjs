@@ -335,8 +335,9 @@ export async function sortDrawingCommand({ designRoot, product, sketch, drawing,
 }
 
 /** @param {AddressedOptions} options */
-export function markAddressed({ designRoot, product, sketch, note, round }) {
-  if ((note === undefined) === (round === undefined)) throw new Error('Provide exactly one of --note or --round.');
+export function markAddressed({ designRoot, product, sketch, note, round: given }) {
+  if ((note === undefined) === (given === undefined)) throw new Error('Provide exactly one of --note or --round.');
+  const round = given !== undefined && /^\d+$/u.test(given) ? `r${given}` : given;
 
   const label = `${product}/${sketch}`;
   const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
@@ -345,7 +346,10 @@ export function markAddressed({ designRoot, product, sketch, note, round }) {
   const json = /** @type {SketchJson} */ (readJson(file));
   const { roundRequest } = json;
   if (round !== undefined && (!roundRequest || lastRoundOf(json) !== round)) {
-    throw new Error(`No open round request for ${label} ${round}.`);
+    throw new Error(
+      `No open round request for ${label} ${round}` +
+        (roundRequest ? `: the open round is ${lastRoundOf(json)}.` : '.'),
+    );
   }
 
   const ids = round === undefined ? [note] : (roundRequest?.comments ?? []);
