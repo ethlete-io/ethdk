@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, type Browser } from '@playwright/test';
@@ -306,4 +307,47 @@ test('a view of one part lists only the findings inside that part', async () => 
   assert.equal((await factsOf(siblings)).length, 1);
   assert.deepEqual(await factsOf(siblings, 'et-row'), []);
   assert.equal((await factsOf(siblings, 'et-hero')).length, 1);
+});
+
+const segmentedCss = ['segmented-button-group', 'segmented-button']
+  .map((name) =>
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          `../../../../libs/components/src/lib/forms/selection-list/segmented-button-group/${name}.component.css`,
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    ),
+  )
+  .join('\n');
+
+const segments = (fill: string) => `
+<style>${segmentedCss}</style>
+<style>
+  body{margin:0;background:rgb(255 255 255)}
+  #frame{--et-surface-text:rgb(23 23 23);--et-surface-text-muted:rgb(82 82 82);--et-surface-tint:rgb(82 82 82);--et-tone-fill:${fill};--et-tone-on-fill:rgb(255 255 255)}
+</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px">
+    <et-segmented-button-group class="et-segmented-button-group" role="radiogroup">
+      <div class="et-segmented-button-group-buttons">
+        <et-segmented-button class="et-segmented-button" role="radio" aria-checked="true">
+          <div class="et-segmented-button-bg"></div><span class="et-segmented-button-label">Alle</span>
+        </et-segmented-button>
+        <et-segmented-button class="et-segmented-button" role="radio" aria-checked="false">
+          <div class="et-segmented-button-bg"></div><span class="et-segmented-button-label">Neu</span>
+        </et-segmented-button>
+      </div>
+    </et-segmented-button-group>
+  </main>
+</div>`;
+
+test('a selected segment measures its text on the fill layer painted behind it, not on the track', async () => {
+  assert.deepEqual(await factsOf(segments('rgb(23 23 23)')), []);
+});
+
+test('a selected segment whose fill layer is as light as its text still warns', async () => {
+  assert.deepEqual(await factsOf(segments('rgb(240 240 240)')), ['contrast:span "Alle" 1.1:1 (braucht 4.5:1)']);
 });

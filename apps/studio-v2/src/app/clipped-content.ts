@@ -307,6 +307,34 @@ const isExempt = (element: Element, style: CSSStyleDeclaration) => {
   return false;
 };
 
+const isPositioned = ({ position }: CSSStyleDeclaration) => position === 'absolute' || position === 'fixed';
+
+const paintsBehind = (layer: Element, child: Element) => {
+  const style = getComputedStyle(layer);
+  if (!isPositioned(style)) return false;
+  if (Number.parseInt(style.zIndex, 10) < 0) return true;
+
+  const childStyle = getComputedStyle(child);
+
+  return (
+    style.zIndex === 'auto' &&
+    childStyle.position !== 'static' &&
+    childStyle.zIndex === 'auto' &&
+    !!(layer.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING)
+  );
+};
+
+const covers = (layer: Element, { x, y }: { x: number; y: number }) => {
+  const box = layer.getBoundingClientRect();
+
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+};
+
+const backdropsOf = ({ parent, child }: { parent: Element; child: Element }, point: { x: number; y: number }) =>
+  [...parent.children]
+    .filter((layer) => layer !== child && covers(layer, point) && paintsBehind(layer, child))
+    .reverse();
+
 const INTERACTING = ':hover, :active, :focus-visible';
 
 const isPassing = (element: Element, root: HTMLElement) => {
@@ -363,12 +391,18 @@ const textFactsOf = (root: HTMLElement) => {
 
     const backgrounds: Rgba[] = [];
     let unknown = false;
-    for (let up: Element | null = element; up; up = up.parentElement) {
-      const { background, image } = layerOf(up);
-      if (image) unknown = true;
-      if (unknown || !background) break;
-      backgrounds.push(background);
-      if (background[3] >= 1) break;
+    const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    walk: for (let up: Element | null = element, child: Element | null = null; up; child = up, up = up.parentElement) {
+      const behind = child ? backdropsOf({ parent: up, child }, centre) : [];
+      for (const layer of [...behind, up]) {
+        const { background, image, opacity } = layerOf(layer);
+        if (image) unknown = true;
+        if (unknown || !background) break walk;
+        const painted: Rgba =
+          layer === up ? background : [background[0], background[1], background[2], background[3] * opacity];
+        backgrounds.push(painted);
+        if (painted[3] >= 1) break walk;
+      }
     }
     if (unknown) continue;
 
