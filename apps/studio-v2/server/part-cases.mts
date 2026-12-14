@@ -69,7 +69,7 @@ export const caseContextOf = (note: NoteFile): CaseContext | null => {
 
 const partEntryOf = (dir: string, part: string) => join(dir, part, DIRECTION_ENTRY);
 const legacyEntryOf = (dir: string, part: string) => join(dir, part, `${basename(part)}.ts`);
-const hasLegacyGrid = (file: string) => existsSync(file) && /\bgrid\s*[:,}]/u.test(readFileSync(file, 'utf8'));
+const hasLegacyBoard = (file: string) => existsSync(file) && /\bstates\s*[:,}]/u.test(readFileSync(file, 'utf8'));
 const LIVE_DIR = 'live';
 export const liveEntryOf = (dir: string, part: string) => {
   const file = join(dir, LIVE_DIR, `${part}.component.ts`);
@@ -97,7 +97,7 @@ export const partCatalogueOf = ({ project, sdk }: PartRoots) => {
       const hasCurrent = Object.hasOwn(current, part);
       const file = partEntryOf(hasCurrent ? join(dir, SDK_MERGED_DIR) : dir, part);
       const legacy = legacyEntryOf(dir, part);
-      const board = existsSync(file) ? file : !hasCurrent && hasLegacyGrid(legacy) ? legacy : null;
+      const board = existsSync(file) ? file : !hasCurrent && hasLegacyBoard(legacy) ? legacy : null;
       if (!board || (!external && board === file)) continue;
       const entry = board === legacy ? (liveEntryOf(dir, part) ?? legacy) : board;
       const indexed = hasCurrent ? current[part] : merged[part];
@@ -135,7 +135,7 @@ export const partCaseSourceOf = ({ project, sdk }: PartRoots, { product, part, c
   const boardDir = join(dir, ...(v2 ? [SDK_MERGED_DIR] : []), part);
   const file = join(boardDir, DIRECTION_ENTRY);
   const legacy = legacyEntryOf(dir, part);
-  const entry = existsSync(file) ? file : !v2 && hasLegacyGrid(legacy) ? legacy : null;
+  const entry = existsSync(file) ? file : !v2 && hasLegacyBoard(legacy) ? legacy : null;
   if (!entry) return null;
 
   const config = products[consumer]?.themes;

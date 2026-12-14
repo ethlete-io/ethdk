@@ -90,6 +90,17 @@ test('draws a legacy SDK board with the live component beside the part folder, a
   assert.equal(source?.live, live);
 });
 
+test('lists a merged legacy SDK board that has states but no grid', (t) => {
+  const roots = fixture(t);
+  const legacyPart = 'foundations/ungridded';
+  const board = join(roots.dir, legacyPart, 'ungridded.ts');
+  mkdirSync(dirname(board), { recursive: true });
+  writeFileSync(board, 'export default { states: { rest: {} }, render: () => ({}) };');
+  writeFileSync(join(roots.dir, 'merged.json'), JSON.stringify({ [legacyPart]: { variant: 'a' } }));
+  assert.equal(partCatalogueOf(roots).parts.find(({ part }) => part === legacyPart)?.entry, board);
+  assert.equal(partCaseSourceOf(roots, { ...address, part: legacyPart })?.entry, board);
+});
+
 test('gives every catalogue part the fields of a design part, so the shell can read its widths', (t) => {
   const [part] = partCatalogueOf(fixture(t)).parts;
   assert.ok(part);
