@@ -24,6 +24,7 @@ import {
   writeFileMaking,
   writeNote,
   writePartNote,
+  notesOwnerOf,
 } from '../../server/sketch-actions.mts';
 import {
   recordReportedLines,
@@ -86,6 +87,7 @@ import {
 } from './shared.mjs';
 
 /** @import { PlannedSketch, SketchJson, WorkEntry, WorkOptions } from './shared.mjs' */
+/** @import { NoteFile } from '../../server/sketch-actions.mts' */
 
 /**
  * Marks the work keys `told` of the design root as told to the agent, so no later `wait` wakes for them.
@@ -190,7 +192,7 @@ export async function openWork(options) {
         }
         const candidates = [...new Set([...namedControlsOf([note.text]), ...usedControls])];
         const next = `lookup --product ${name} ${[part, ...candidates].join(' ')}`;
-        const sdkHint = sdkChangeHintOf(designRoot, name, part, [JSON.stringify(note.text)]);
+        const sdkHint = sdkChangeHintOf(designRoot, name, part, [note]);
         work.set(`part note ${name} ${id}`, {
           next,
           detail:
@@ -435,8 +437,12 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     });
   } else if (json.change && json.mode && json.status !== 'ready') {
     const keys = directionKeysOf(dir, json);
-    const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note.text]));
-    const asked = json.change.notes.map((id) => JSON.stringify(notes.get(id) ?? '')).join(', ');
+    const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note]));
+    const changeNotes = json.change.notes.map(
+      (id) => /** @type {Pick<NoteFile, 'text' | 'by'>} */ (notes.get(id) ?? { text: '' }),
+    );
+    const asked = changeNotes.map(({ text }) => JSON.stringify(text)).join(', ');
+    const askedBy = notesOwnerOf(changeNotes);
     const picked = json.mode === 'work-out' ? json.direction?.variant : undefined;
     const workKey = keys.find((key) => roundOf(json, key) === lastRoundOf(json)) ?? 'a';
     const workFrom = json.variantInfo?.[workKey]?.from;
@@ -452,9 +458,9 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
           (json.mode === 'work-out' ? `${finishTextOf(name, sketch)} ` : '') +
           (picked
             ? `Change ${label} mode work-out: the user picked direction ${picked}: work out only direction ${picked} ` +
-              `in ${join(dir, picked)}${asked ? ` for the user's notes ${asked}` : ''}; draw no other direction. `
+              `in ${join(dir, picked)}${asked ? ` for ${askedBy} ${asked}` : ''}; draw no other direction. `
             : json.mode === 'work-out'
-              ? `Change ${label} mode work-out: ${asked ? `apply the user's notes ${asked} to` : 'work out'} ` +
+              ? `Change ${label} mode work-out: ${asked ? `apply ${askedBy} ${asked} to` : 'work out'} ` +
                 `direction ${workKey} in ${join(dir, workKey)} ` +
                 (workFrom
                   ? `(${workKey} starts as a copy of ${workFrom}). `
@@ -462,7 +468,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
               : json.scope
                 ? roundScopeTextOf(label, keys, asked, json.change.part, json.scope)
                 : `Change ${label} mode three-directions: draw ${keys.filter((key) => roundOf(json, key) === lastRoundOf(json)).join(', ')} as clearly different ` +
-                  `${asked ? `ways to apply the user's notes ${asked}` : 'ways to change it'} ` +
+                  `${asked ? `ways to apply ${askedBy} ${asked}` : 'ways to change it'} ` +
                   `(each starts as the merged ${json.change.part}) and run describe for each. `) +
           (containerText ? `${containerText} ` : '') +
           (json.change.override
@@ -478,8 +484,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
             ? ` It waits for the SDK change ${json.waitsFor.product}/${json.waitsFor.sketch}: the user merges it first.`
             : json.sdkMerged
               ? ` ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}: draw the after state with it.`
-              : sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])
-                ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, asked ? [asked] : [])}.`
+              : sdkChangeHintOf(designRoot, name, json.change.part, changeNotes)
+                ? `\n${sdkChangeHintOf(designRoot, name, json.change.part, changeNotes)}.`
                 : '') +
           (importsMerged.length ? `\n${subPartImportsTextOf(designRoot, name, importsMerged)}` : '') +
           (json.mode === 'work-out' ? clickTargetTextOf(join(dir, workKey, DIRECTION_ENTRY)) : ''),
@@ -787,11 +793,12 @@ export async function placeholderEditsOf({ designRoot, product }) {
           text,
           on: { round: lastRoundOf(json) },
           write: writeFileMaking,
+          by: 'studio',
         });
         if (!result.ok) throw new Error(result.reason);
       } else {
         if (!openPartNotesOf(designRoot, name, part).some(({ note }) => note.text === text)) {
-          const result = writePartNote({ designRoot, product: name, part, text, write: writeFileMaking });
+          const result = writePartNote({ designRoot, product: name, part, text, write: writeFileMaking, by: 'studio' });
           if (!result.ok) throw new Error(result.reason);
         }
         await editPart({ designRoot, product: name, part });

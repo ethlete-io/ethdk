@@ -66,7 +66,14 @@ export async function foundationChangeEditsOf({ designRoot, product: only }) {
       const text =
         `Ein Teil braucht andere feste Werte: ${wanted}. Zeige für jeden Verwender der Grundlage Vorher/Nachher; ` +
         'die Teile nutzen die Werte nur über var().';
-      const result = writePartNote({ designRoot, product, part: foundation, text, write: writeFileMaking });
+      const result = writePartNote({
+        designRoot,
+        product,
+        part: foundation,
+        text,
+        write: writeFileMaking,
+        by: 'studio',
+      });
       if (!result.ok) throw new Error(result.reason);
       await editPart({ designRoot, product, part: foundation });
       work.push({

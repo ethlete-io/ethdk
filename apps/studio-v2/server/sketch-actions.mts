@@ -108,6 +108,7 @@ export type NoteFile = {
   sketch?: { target: string; variant: string; createdAt?: string; whole?: true; round?: string };
   text: string;
   createdAt: string;
+  by?: 'studio';
   addressed?: { by: 'user' | 'agent'; reason: string; addressedAt: string; round?: string };
   resolved?: { by: 'user'; resolvedAt: string };
 };
@@ -464,6 +465,7 @@ export const writeNote = (options: {
   on: NoteOn;
   text: string;
   write: OwnWrite;
+  by?: 'studio';
 }): ActionResult => {
   const found = sketchJsonOf(options.designRoot, options.product, options.sketch);
   const text = options.text.trim();
@@ -494,12 +496,20 @@ export const writeNote = (options: {
     },
     text,
     createdAt: now.toISOString(),
+    ...(options.by ? { by: options.by } : {}),
   };
 
   options.write(join(notesDirOf(options.designRoot, options.product), `${noteIdOf(now)}.json`), jsonText(note));
 
   return { ok: true };
 };
+
+export const notesOwnerOf = (notes: Pick<NoteFile, 'by'>[]) =>
+  notes.length && notes.every(({ by }) => by === 'studio')
+    ? "Studio's notes"
+    : notes.some(({ by }) => by === 'studio')
+      ? "the user's and Studio's notes"
+      : "the user's notes";
 
 /**
  * Writes a note on a merged part; with an open change of the part, the note belongs to that change's sketch. A note on
@@ -511,6 +521,7 @@ export const writePartNote = (options: {
   part: string;
   text: string;
   write: OwnWrite;
+  by?: 'studio';
 }): ActionResult => {
   const text = options.text.trim();
   const mergedFile = join(options.designRoot, options.product, 'merged.json');
@@ -527,7 +538,14 @@ export const writePartNote = (options: {
     return refuse('Diesen gemergten Part gibt es nicht.');
 
   const now = new Date();
-  const note: NoteFile = { part: options.part, state: 'rest', size: 'fitted', text, createdAt: now.toISOString() };
+  const note: NoteFile = {
+    part: options.part,
+    state: 'rest',
+    size: 'fitted',
+    text,
+    createdAt: now.toISOString(),
+    ...(options.by ? { by: options.by } : {}),
+  };
 
   if (inherited) {
     const started = overrideSdkComponent({ ...options, reason: text, by: 'user', note: { id: noteIdOf(now), note } });

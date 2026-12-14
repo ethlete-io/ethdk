@@ -21,6 +21,7 @@ import {
   subdirectories,
   withBoardSelector,
   writeFileMaking,
+  notesOwnerOf,
 } from '../../server/sketch-actions.mts';
 import {
   elementCopiesOf,
@@ -92,7 +93,7 @@ import { recordPlannedWork, writePlanned } from './work.mjs';
  * @param {string} designRoot
  * @param {string} product
  * @param {string} part
- * @param {string[]} [quotedNotes] the user's notes, quoted directly above the hint
+ * @param {Pick<import('../../server/sketch-actions.mts').NoteFile, 'text' | 'by'>[]} [quotedNotes] quoted directly above the hint
  */
 export function sdkChangeHintOf(designRoot, product, part, quotedNotes = []) {
   if (!buildsOnSdk(designRoot, product)) return '';
@@ -100,7 +101,10 @@ export function sdkChangeHintOf(designRoot, product, part, quotedNotes = []) {
   if (!used.length) return '';
   const names = used.map(({ name }) => name);
   const listed = used.map(({ selector, className }) => (className ? `${selector} (${className})` : selector));
-  const quote = quotedNotes.length ? `The user's note: ${quotedNotes.join(', ')}\n` : '';
+  const owner = notesOwnerOf(quotedNotes);
+  const quote = quotedNotes.length
+    ? `${owner.charAt(0).toUpperCase()}${owner.slice(1)}: ${quotedNotes.map(({ text }) => JSON.stringify(text)).join(', ')}\n`
+    : '';
   return (
     `${quote}SDK components in ${product}/${part}: ${listed.join(', ')}. ` +
     `If this note asks to change ${used.map(({ selector }) => selector).join(' or ')} in the SDK, run sdk-change first; ` +
@@ -108,6 +112,10 @@ export function sdkChangeHintOf(designRoot, product, part, quotedNotes = []) {
     `--part ${part} --component ${names.length === 1 ? names[0] : `<one of ${names.join(', ')}>`}`
   );
 }
+
+/** @param {string} part @param {Pick<import('../../server/sketch-actions.mts').NoteFile, 'text' | 'by'>} note */
+const noteLineOf = (part, note) =>
+  `${note.by === 'studio' ? "Studio's" : "The user's"} note on ${part}: ${JSON.stringify(note.text)}`;
 
 /** @param {string} name */
 const sdkPieceNameOf = (name) =>
@@ -252,15 +260,14 @@ export async function sdkChange({ designRoot, project, product, part, component 
   });
   writeJson(changeFile, { ...change, waitsFor: { product: SDK_PRODUCT, sketch } });
 
-  const texts = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note.text]));
+  const byId = new Map(notesOf(designRoot, product).map(({ id, note }) => [id, note]));
   const hasNote = change.change.notes.length > 0;
   console.log(
     `Created SDK sketch ${SDK_PRODUCT}/${sketch} for components/${found.name} in ${sketchDir}: a, b and c start as ` +
       `today's ${found.selector}${found.className ? ` (${found.className})` : ''} as ${product}/${part} uses it.`,
   );
   console.log(`The product change ${product}/${changeSketch} waits for it until the user merges it in Studio.`);
-  for (const id of change.change.notes)
-    console.log(`The user's note on ${part}: ${JSON.stringify(texts.get(id) ?? '')}`);
+  for (const id of change.change.notes) console.log(noteLineOf(part, byId.get(id) ?? { text: '' }));
   if (found.inputs.length) console.log(`Inputs today: ${found.inputs.join(', ')}.`);
   console.log(
     themeLines.length
@@ -537,7 +544,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   console.log(
     `Created edit sketch ${product}/${sketch} for the merged part ${part}: direction a is ${valuesOnly ? 'its values without the drawing' : 'a copy of it'}.`,
   );
-  for (const { note } of notes) console.log(`The user's note on ${part}: ${JSON.stringify(note.text)}`);
+  for (const { note } of notes) console.log(noteLineOf(part, note));
   const containerText = changeContainerTextOf(containers);
   if (containerText) console.log(containerText);
   const sdkHint = timeStep('sdk hint', () => sdkChangeHintOf(designRoot, product, part));
@@ -546,6 +553,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (!isTheme) printNamedPieceRule(layer);
   timeStep('print merged parts', () => printMergedParts(designRoot, product, { ownPart: part }));
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
+  const askedBy = notesOwnerOf(notes.map(({ note }) => note));
   const sortStep = await timeStep('sort step', () => sortStepOf(designRoot, product, sketch, json));
   if (sortStep) console.log(sortStep);
   const directions = way === 'directions';
@@ -570,11 +578,11 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
       ? `Next: edit a in ${sketchDir}. ${readyStepOf(sketchDir, json, product, sketch)} The user merges it in Studio.`
       : directions
         ? `Next: draw ${keys.join(', ')} in ${sketchDir} as clearly different ways to ` +
-          `${asked ? `apply the user's notes ${asked}` : `change ${part}`} ` +
+          `${asked ? `apply ${askedBy} ${asked}` : `change ${part}`} ` +
           `(each starts as the merged ${part}); run ${describeCommandOf(product, sketch)} for each. ` +
           `${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, chosenJson, product, sketch)} ` +
           'The user picks one in Studio.'
-        : `Next: apply the user's notes ${asked} to direction a in ${join(sketchDir, 'a')} now. ` +
+        : `Next: apply ${askedBy} ${asked} to direction a in ${join(sketchDir, 'a')} now. ` +
           `${newControlTextOf(product)} ${NEW_STATE_SWITCH_TEXT} ${readyStepOf(sketchDir, chosenJson, product, sketch)} ` +
           'The user merges it in Studio.',
   );
