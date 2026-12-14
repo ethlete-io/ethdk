@@ -183,6 +183,26 @@ const clipCuttingOf = (element: Element, { root, scale }: { root: HTMLElement; s
   return null;
 };
 
+const ownTextBoxOf = (element: Element) => {
+  const texts = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+  const range = element.ownerDocument.createRange();
+
+  if (texts[0] && texts.at(-1)) {
+    range.setStartBefore(texts[0]);
+    range.setEndAfter(texts.at(-1) as Node);
+  }
+
+  return range.getBoundingClientRect();
+};
+
+const cutsOwnText = (element: Element, { clip }: { clip: DOMRect }) => {
+  if (!hasOwnText(element)) return false;
+
+  const style = getComputedStyle(element);
+
+  return transformsItself(style) || isCut(ownTextBoxOf(element), clip);
+};
+
 const doesNotWrap = (style: CSSStyleDeclaration) =>
   style.textWrapMode === 'nowrap' || style.whiteSpace === 'nowrap' || style.whiteSpace === 'pre';
 
@@ -453,8 +473,8 @@ const overpaintFactsOf = (root: HTMLElement) => {
 };
 
 /**
- * The leaf elements of a drawing whose layout breaks: `cut` reaches past the direction root or past a clipping
- * ancestor, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
+ * The leaf elements of a drawing whose layout breaks: `cut` is text whose glyphs reach past the direction root or
+ * past a clipping ancestor (an image or surface running past the edge is bleed, not `cut`), `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
  * is text under WCAG AA against its background, `faded` is text dimmed by an opacity at rest. An element
  * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. A text element that is
  * cut only because its container is too wide is not `cut` when the same clip box cuts an element whose own content
@@ -487,7 +507,8 @@ export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: Layout
 
     if (!box.width || !box.height || isHiddenOnPurpose(element, root)) continue;
 
-    const cut = clipCuttingOf(element, { root, scale });
+    const clipCut = clipCuttingOf(element, { root, scale });
+    const cut = clipCut && cutsOwnText(element, clipCut) ? clipCut : null;
     const kind = cut ? 'cut' : kindOf(element);
 
     if (!kind) continue;

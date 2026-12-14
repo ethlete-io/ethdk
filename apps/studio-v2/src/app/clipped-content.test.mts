@@ -83,12 +83,12 @@ test('a scroller wider than the root still reports its cut children', async () =
 
 const slide = `
 <style>body{margin:0}.slide{flex:none;width:320px;height:200px;position:relative;overflow:hidden}
-.copy{position:absolute;left:20px;top:0}.art{display:block;width:320px;height:40px}</style>
+.copy{position:absolute;left:20px;top:0}.art{display:block;width:320px;height:40px;margin:0;white-space:nowrap;text-indent:290px}</style>
 <div id="frame" style="width:320px;height:200px;position:relative">
   <main id="root" style="width:320px;height:200px">
     <div style="display:flex;overflow-x:auto;width:320px">
-      <article class="slide"><h2>Title</h2><div class="copy"><img class="art" alt="" width="320" height="40"></div></article>
-      <article class="slide"><h2>Title</h2><div class="copy"><img class="art" alt="" width="320" height="40"></div></article>
+      <article class="slide"><h2>Title</h2><div class="copy"><p class="art">Banner</p></div></article>
+      <article class="slide"><h2>Title</h2><div class="copy"><p class="art">Banner</p></div></article>
     </div>
   </main>
 </div>`;
@@ -97,9 +97,27 @@ test('a cut element is named by path, cell width, clipper and overhang', async (
   const facts = await factsOf(slide);
 
   assert.deepEqual(facts, [
-    'cut:article.slide:nth-child(1) > div.copy > img.art bei 320px, abgeschnitten von article.slide:nth-child(1) (overflow: hidden) um 20px',
-    'cut:article.slide:nth-child(2) > div.copy > img.art bei 320px, abgeschnitten von article.slide:nth-child(2) (overflow: hidden) um 20px',
+    'cut:article.slide:nth-child(1) > div.copy > p.art "Banner" bei 320px, abgeschnitten von article.slide:nth-child(1) (overflow: hidden) um 20px',
+    'cut:article.slide:nth-child(2) > div.copy > p.art "Banner" bei 320px, abgeschnitten von article.slide:nth-child(2) (overflow: hidden) um 20px',
   ]);
+});
+
+const bleed = (leaf: string) => `
+<style>body{margin:0}.slide{flex:none;width:320px;height:200px;position:relative;overflow:hidden}
+.copy{position:absolute;left:20px;top:0}.art{display:block;width:320px;height:40px}</style>
+<div id="frame" style="width:320px;height:200px;position:relative">
+  <main id="root" style="width:320px;height:200px">
+    <article class="slide"><div class="copy">${leaf}</div></article>
+  </main>
+</div>`;
+
+test('an image or a surface running past the cell edge is bleed and reports nothing', async () => {
+  assert.deepEqual(await factsOf(bleed('<img class="art" alt="" width="320" height="40">')), []);
+  assert.deepEqual(await factsOf(bleed('<div class="art" style="background:red"></div>')), []);
+});
+
+test('a text box running past the cell edge with its glyphs inside reports nothing', async () => {
+  assert.deepEqual(await factsOf(bleed('<p class="art" style="margin:0">Hi</p>')), []);
 });
 
 const fadeIn = (rest: string) => `
@@ -271,18 +289,15 @@ test('a percent fill inside its narrow track reports nothing', async () => {
   assert.deepEqual(await factsOf(fills(100)), []);
 });
 
-test('a percent fill wider than its track and the cell is reported', async () => {
-  const facts = await factsOf(fills(140));
-
-  assert.equal(facts.length, 1);
-  assert.match(facts[0] ?? '', /^cut:.*abgeschnitten vom Rand der Zelle um 40px/);
+test('a percent fill wider than its track and the cell is a surface and reports nothing', async () => {
+  assert.deepEqual(await factsOf(fills(140)), []);
 });
 
 const siblings = `
 <style>body{margin:0}et-hero,et-row{display:block;width:390px}et-hero{height:40px}</style>
 <div id="frame" style="width:390px;height:300px;position:relative">
   <main id="root" style="width:390px;height:300px">
-    <et-hero><span style="display:block;margin-left:380px;width:60px;height:20px">Hero</span></et-hero>
+    <et-hero><span style="display:block;margin-left:380px;width:60px;height:20px;white-space:nowrap">Hero</span></et-hero>
     <et-row><span style="display:block;width:60px;height:20px">Row</span></et-row>
   </main>
 </div>`;
