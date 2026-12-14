@@ -45,12 +45,13 @@ test('the runner lists each direction with its checks in order', () => {
   );
 });
 
-test('a cut element blocks while shortened or spilling text only hints', () => {
+test('a cut element blocks while scroll-cut, shortened or spilling text only hints', () => {
   const findings = runReadyChecks(
     [
       directionOf('a', {
         layout: [
           { kind: 'cut', label: 'p "Unten"' },
+          { kind: 'scroll', label: 'span.label "Kinderrad"' },
           { kind: 'ellipsis', label: 'span "Ein sehr langer Titel"' },
           { kind: 'spill', label: 'p "Beschreibung"' },
         ],
@@ -64,6 +65,11 @@ test('a cut element blocks while shortened or spilling text only hints', () => {
       message:
         'Richtung a: im Studio abgeschnitten: p "Unten" - gib dem Inhalt Platz: verkleinere das Element bei dieser Breite oder lass den abschneidenden Container wachsen.',
       severity: 'block',
+    },
+    {
+      message:
+        'Richtung a: am Rand eines Scroll-Bereichs angeschnitten, ganz lesbar erst nach Scrollen: span.label "Kinderrad" - so gewollt, wenn der Streifen scrollen soll; sonst gib den Einträgen Platz (Umbruch, kürzere Texte).',
+      severity: 'hint',
     },
     { message: 'Richtung a: mit … gekürzt: span "Ein sehr langer Titel"', severity: 'hint' },
     { message: 'Richtung a: Text läuft über die eigene Box: p "Beschreibung"', severity: 'hint' },

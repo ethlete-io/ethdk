@@ -115,6 +115,7 @@ export type ReadyCheck = { id: string } & (
 );
 
 const LAYOUT_HINTS = {
+  scroll: 'am Rand eines Scroll-Bereichs angeschnitten, ganz lesbar erst nach Scrollen',
   ellipsis: 'mit … gekürzt',
   spill: 'Text läuft über die eigene Box',
 } as const;
@@ -272,11 +273,20 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
       const cutSummary = omitted
         ? `${cut.slice(0, CLIPPED_LABEL_LIMIT).join(', ')} +${omitted} more (--verbose)`
         : cut.join(', ');
-      const hints = (['ellipsis', 'spill'] as const).flatMap((kind) => {
+      const hints = (['scroll', 'ellipsis', 'spill'] as const).flatMap((kind) => {
         const labels = labelsOf(layout, kind);
+        const advice =
+          kind === 'scroll'
+            ? ' - so gewollt, wenn der Streifen scrollen soll; sonst gib den Einträgen Platz (Umbruch, kürzere Texte).'
+            : '';
 
         return labels.length
-          ? [{ message: `Richtung ${key}: ${LAYOUT_HINTS[kind]}: ${labels.join(', ')}`, severity: 'hint' as const }]
+          ? [
+              {
+                message: `Richtung ${key}: ${LAYOUT_HINTS[kind]}: ${labels.join(', ')}${advice}`,
+                severity: 'hint' as const,
+              },
+            ]
           : [];
       });
 

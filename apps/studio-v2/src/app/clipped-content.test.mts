@@ -82,6 +82,29 @@ test('a scroller wider than the root still reports its cut children', async () =
   assert.ok((await factsOf(wide)).length > 0);
 });
 
+const segmentStrip = `
+<style>body{margin:0;font:16px sans-serif}.track{display:flex;width:304px;overflow-x:auto;overflow-y:hidden}
+.buttons{display:grid;grid-auto-flow:column;grid-auto-columns:max-content;gap:2px;padding:3px;flex:1 0 auto}
+.segment{display:flex;padding:4px 14px;white-space:nowrap}.label{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}</style>
+<div id="frame" style="width:390px;height:300px;position:relative">
+  <main id="root" style="width:390px;height:300px;padding:0 43px;box-sizing:border-box">
+    <div class="track"><div class="buttons">
+      <span class="segment"><span class="label">Stadtrad</span></span>
+      <span class="segment"><span class="label">E-Bike</span></span>
+      <span class="segment"><span class="label">Rennrad</span></span>
+      <span class="segment"><span class="label">Kinderrad</span></span>
+    </div></div>
+  </main>
+</div>`;
+
+test('a text cut mid-word at the edge of a scroller at rest reports a scroll hint (radwerk-6 Rad-Typ strip)', async () => {
+  const facts = await factsOf(segmentStrip);
+
+  assert.deepEqual(facts, [
+    'scroll:div.track > div.buttons > span.segment > span.label "Kinderrad" bei 390px, abgeschnitten von div.track (overflow: auto hidden) um 41px',
+  ]);
+});
+
 const slide = `
 <style>body{margin:0}.slide{flex:none;width:320px;height:200px;position:relative;overflow:hidden}
 .copy{position:absolute;left:20px;top:0}.art{display:block;width:320px;height:40px;margin:0;white-space:nowrap;text-indent:290px}</style>

@@ -18,7 +18,7 @@ import { frameScaleOf } from './own-part';
 import { overpaintsOf, PaintedBox } from './overpaint.mjs';
 import { contrastLabelOf, lowContrastOf, Rgba } from './text-contrast.mjs';
 
-export type LayoutKind = 'cut' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint';
+export type LayoutKind = 'cut' | 'scroll' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint';
 
 export type LayoutFact = {
   kind: LayoutKind;
@@ -193,6 +193,28 @@ const ownTextBoxOf = (element: Element) => {
   }
 
   return range.getBoundingClientRect();
+};
+
+const straddles = ([low, high]: [number, number], edge: number) => low < edge - TOLERANCE && high > edge + TOLERANCE;
+
+/** The scroller whose visible edge runs through the element's own text at rest, so the text reads only after a scroll. */
+const scrollEdgeCutOf = (element: Element, root: HTMLElement) => {
+  if (!hasOwnText(element)) return null;
+
+  const text = ownTextBoxOf(element);
+
+  for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
+    const { x, y } = scrollsOn(parent);
+    if (!x && !y) continue;
+
+    const area = parent.getBoundingClientRect();
+    const cutX = x && (straddles([text.left, text.right], area.left) || straddles([text.left, text.right], area.right));
+    const cutY = y && (straddles([text.top, text.bottom], area.top) || straddles([text.top, text.bottom], area.bottom));
+
+    if (cutX || cutY) return { box: text, clip: area, clipper: parent as Element };
+  }
+
+  return null;
 };
 
 const cutsOwnText = (element: Element, { clip }: { clip: DOMRect }) => {
@@ -508,7 +530,8 @@ const overpaintFactsOf = (root: HTMLElement) => {
 
 /**
  * The leaf elements of a drawing whose layout breaks: `cut` is text whose glyphs reach past the direction root or
- * past a clipping ancestor (an image or surface running past the edge is bleed, not `cut`), `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
+ * past a clipping ancestor (an image or surface running past the edge is bleed, not `cut`), `scroll` is text the
+ * visible edge of a scroller runs through at rest, `ellipsis` is shortened by text-overflow, `spill` has text running out of its own visible box, `contrast`
  * is text under WCAG AA against its background, `faded` is text dimmed by an opacity at rest. An element
  * that rotates or scales itself counts with its layout box, so a rotated corner is not `cut`. A text element that is
  * cut only because its container is too wide is not `cut` when the same clip box cuts an element whose own content
@@ -543,15 +566,18 @@ export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: Layout
 
     const clipCut = clipCuttingOf(element, { root, scale });
     const cut = clipCut && cutsOwnText(element, clipCut) ? clipCut : null;
-    const kind = cut ? 'cut' : kindOf(element);
+    const scrollCut = cut ? null : scrollEdgeCutOf(element, root);
+    const shown = cut ?? scrollCut;
+    const kind = cut ? 'cut' : (kindOf(element) ?? (scrollCut ? 'scroll' : null));
 
     if (!kind) continue;
 
     const fact: LayoutFact = {
       kind,
-      label: cut
-        ? cutLabelOf(element, { cut, root, cellWidth: root.getBoundingClientRect().width / scale })
-        : labelOf(element),
+      label:
+        shown && (kind === 'cut' || kind === 'scroll')
+          ? cutLabelOf(element, { cut: shown, root, cellWidth: root.getBoundingClientRect().width / scale })
+          : labelOf(element),
       ...inFrame(box),
       cutEdges: cut ? cutEdgesOf(inFrame(cut.box), inFrame(cut.clip)) : [],
     };
