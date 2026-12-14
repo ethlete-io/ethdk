@@ -757,7 +757,9 @@ const colourEditTextOf = (part, css) => {
     const swaps = placeholders.map(({ token, label }) => `${token} → ${label}`).join(', ');
     return `Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (${swaps}).`;
   }
-  const logoColours = foundationOf(part)?.ownColours ? logoColoursOf(css) : [];
+  const logoColours = foundationOf(part)?.ownColours
+    ? logoColoursOf(css).filter(({ value }) => !value.includes('var(--'))
+    : [];
   if (!logoColours.length) return null;
   const own = logoColours.map(({ name, value }) => `--logo-${name} ${value}`).join(', ');
   return `Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (${own}).`;

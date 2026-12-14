@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -64,4 +64,19 @@ test('a note Studio writes after the colour merge names Studio, never the user',
   assert.ok(waited.includes(`Studio's note`), waited);
   assert.ok(!waited.includes(`user's note on ${logo}`), waited);
   assert.ok(!waited.includes(`user's notes ${quoted}`), waited);
+});
+
+test('a merged logo drawn with product tokens opens no colour edit', (t) => {
+  const { project, designRoot, edit } = projectWithMergedLogo(
+    t,
+    '--logo-background: var(--et-surface-background-solid); --logo-accent: var(--et-tone-fill);',
+  );
+
+  const waited = waitOnce(project, 2);
+  assert.equal(existsSync(edit), false, waited);
+  assert.deepEqual(
+    notesOf(designRoot, product).filter(({ note }) => note.part === logo),
+    [],
+  );
+  assert.doesNotMatch(waited, /eigenen Logo-Farben/u);
 });
