@@ -67,6 +67,15 @@ try {
     })
     .toBe(0);
   await expect(page.locator('[data-direction-failed]'), 'foundations/colors throws in no cell').toHaveCount(0);
+  const light = page.locator('[data-part-case="surface-light"] [data-direction-root]').first();
+  const widths = await light.evaluate((root) => ({
+    frame: root.closest('[data-sk-frame]')?.getBoundingClientRect().width ?? 0,
+    board: root.querySelector('.sdk-colors')?.getBoundingClientRect().width ?? 0,
+  }));
+  assert.ok(
+    widths.frame > 0 && Math.abs(widths.board - widths.frame) <= 1,
+    `the light surface board fills its cell (${widths.board} of ${widths.frame} px)`,
+  );
   if (process.env['STUDIO_V2_FLOW11_SHOT']) await page.screenshot({ path: process.env['STUDIO_V2_FLOW11_SHOT'] });
   assert.deepEqual(errors, []);
   console.log('PASS the SDK navigation lists every SDK board, also without a grid');
