@@ -32,7 +32,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Already built beyond the plan, kept (Tom 07.12., Q1): F8 theme tokens by role in create, F9b ready refuses clipped content, F10 create refuses a second open sketch, create --parent refuses merged or SDK names (1444f7fffa).
 - saitenatelier site-header, Mobil row (b1493 shot, 11.12.): the cell cuts the menu icon at its right edge.
 - Assets view (b1558-s3 shot, 11.12.): an opaque raster sample (poster) shows twice on the dark/light backdrop that only transparent assets need; a sample tile's long file name wraps into 7 hyphen-broken lines, the record ("1917") would be the better title.
-- Suspect (11.12., builder): flow-01 flakes with "Target page closed" while waiting for "Runde 2 tomflix e"; vite logged "Expected } but found EOF" just before. The fake agent writes direction e non-atomically while vite compiles it. Seen twice. Open question: does a real agent's half-written file also take the Studio page down? If so, it is a Studio defect, not only a fixture one.
 - Assets view (b1572 shot, 11.12.): a small poster without generated sizes says "Quelle + 0 Größen"; the count line repeats what the empty list shows.
 - Suspect (B1574, 11.12.): an override scaffold differs from vorher only when a user is listed but `sdkUsageMarkupOf` returns null (`elementOf` gives `<button et-button>`, `overrideSourceOf` gives `<et-${name} />`); no tomflix data reaches it.
 - A cell error in the desktop cell is scaled down with the cell and unreadable; its prefix "Error:" is English in the German UI (b1558-s2 shot, 11.12.).
@@ -109,8 +108,9 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still
   listed round 2.
 - Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
-- B1307 (09.12.): a part with no case widths and no users (tomflix hero-banner) gets an "unbekannt" column; measure it
-  at the product widths instead.
+- Look (B1674 probe, 14.12.): a round wider than the main pane (tomflix rating-badge, 4916 px in 2076 px) gives no sign
+  that it scrolls sideways; Electron scrollbar not checked.
+- Look (B1307 shot, 14.12.): the film-card 936 px column is 632 px wide and draws its badge scaled down.
 - B1303 (09.12.): the rail shows the product avatar "Sd" right above the "SDK" checkouts button; two near-identical
   labels side by side.
 
