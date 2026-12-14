@@ -79,6 +79,8 @@ import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { revealNextTab } from './reveal-own-part.mjs';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSteps } from './progress/direction-steps';
+import { FailedModuleWatch } from './failed-module-watch';
+import { missingModuleNoteOf } from './failed-modules.mjs';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
@@ -537,7 +539,7 @@ const FOUNDATION_EXAMPLE_VARS = [
         }
         @if (failedOverGood()) {
           <p
-            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+            [attr.data-direction-progress]="drawingStep() && !failureAlert() ? '' : null"
             class="m-0 w-fit"
             role="status"
             data-direction-failed
@@ -546,8 +548,8 @@ const FOUNDATION_EXAMPLE_VARS = [
           </p>
         } @else if (stepOutside()) {
           <p
-            [attr.role]="missingImport() ? 'alert' : 'status'"
-            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
+            [attr.role]="failureAlert() ? 'alert' : 'status'"
+            [attr.data-direction-progress]="drawingStep() && !failureAlert() ? '' : null"
             class="m-0 w-fit"
             data-direction-failed
           >
@@ -616,6 +618,7 @@ export class DirectionCellComponent {
   private renderer = injectRenderer();
   private scopeSheets = inject(ScopeSheets);
   private directionSteps = inject(DirectionSteps, { optional: true });
+  private failedModules = inject(FailedModuleWatch);
 
   public direction = input.required<DirectionSummary>();
   public sketchKey = input.required<string>();
@@ -815,7 +818,7 @@ export class DirectionCellComponent {
       loadDirection(params, this.parentInjector).then((loaded) => nextRenderTurn().then(() => loaded)),
   });
 
-  protected missingImport = computed(() => {
+  public missingImport = computed(() => {
     const error = this.component.error();
     const missing = this.discarded().map(({ name }) => name);
 
@@ -824,11 +827,20 @@ export class DirectionCellComponent {
       : null;
   });
 
-  private loadError = computed(() => {
+  public missingModule = computed(() => {
     const error = this.component.error();
 
-    return error ? (this.missingImport() ?? String(error)) : null;
+    return error && FAILED_IMPORT.test(String(error)) ? missingModuleNoteOf([...this.failedModules.missing()]) : null;
   });
+
+  private loadError = computed(() => {
+    const error = this.component.error();
+    const missingModule = this.missingModule();
+
+    return error ? (this.missingImport() ?? (missingModule ? `${missingModule} (${error})` : String(error))) : null;
+  });
+
+  protected failureAlert = computed(() => this.missingImport() ?? this.missingModule());
 
   protected failed = computed(() => !!this.loadError() || !!this.renderError());
   protected drawingStep = computed(() => this.directionSteps?.stepOf(this.sketchKey(), this.direction().key) ?? null);
@@ -836,7 +848,7 @@ export class DirectionCellComponent {
   protected stepOutside = computed(() => this.failed() && !this.renderedRoot());
   protected failureNote = computed(
     () =>
-      this.missingImport() ??
+      this.failureAlert() ??
       this.drawingStep() ??
       failureLineOf({ error: this.renderError(), renderedRoot: !!this.renderedRoot() }),
   );
