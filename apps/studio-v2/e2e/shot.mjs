@@ -10,13 +10,35 @@ const [source, route, out, width = '1600', height = '1200'] = process.argv.slice
 if (!source || !route || !out) {
   console.error(
     'usage: node apps/studio-v2/e2e/shot.mjs <project dir> <product>/<route> <out.png> [width] [height]\n' +
-      '  route: the Studio v2 hash route, e.g. hoerbar/foundations-logo (a sketch) or hoerbar/foundations/logo',
+      '  route: a sketch (hoerbar/foundations-logo) or a part (hoerbar/foundations/logo, also hoerbar:foundations/logo)',
   );
   process.exit(2);
 }
 if (!existsSync(join(source, '.ethlete/design/config.json'))) {
   console.error(`shot: ${source} has no .ethlete/design/config.json`);
   process.exit(2);
+}
+
+class UnknownRoute extends Error {}
+
+async function studioKeyOf(wanted) {
+  const json = (path) => fetch(`${base}${path}`).then((res) => res.json());
+  const [design, catalogue] = await Promise.all([json('/api/design'), json('/api/part-catalogue')]);
+  const sketches = (design.sketches ?? []).map((sketch) => `${sketch.product}/${sketch.id}`);
+  const parts = [...(design.parts ?? []), ...(catalogue.parts ?? [])].map((part) => `${part.product}:${part.part}`);
+  const [product, ...rest] = wanted.split(/[/:]/);
+  const asPart = `${product}:${rest.join('/')}`;
+  if (wanted.startsWith('empty:') || wanted.startsWith('assets:')) return wanted;
+  if (sketches.includes(wanted)) return wanted;
+  if (parts.includes(asPart)) return asPart;
+
+  const known = [...sketches, ...parts.map((part) => part.replace(':', '/'))].filter((key) =>
+    key.startsWith(`${product}/`),
+  );
+  throw new UnknownRoute(
+    `no sketch or part ${wanted} in ${source}; Studio would show another one.\n` +
+      (known.length ? `  known in ${product}: ${known.join(', ')}` : `  no product ${product}`),
+  );
 }
 
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
@@ -62,9 +84,11 @@ try {
     if (Date.now() - started > 90_000) throw new Error(`Studio v2 did not answer on :${port}`);
   }
 
+  const key = await studioKeyOf(route);
+
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: Number(width), height: Number(height) }, locale: 'de-DE' });
-  await page.goto(`${base}/#${encodeURIComponent(route)}`);
+  await page.goto(`${base}/#${encodeURIComponent(key)}`);
   await page
     .locator('[data-direction-root]')
     .first()
@@ -75,7 +99,7 @@ try {
   console.log(`shot: ${route} -> ${out}`);
 } catch (error) {
   console.error(`shot: ${error.message}`);
-  code = 1;
+  code = error instanceof UnknownRoute ? 2 : 1;
 } finally {
   await browser?.close();
   if (server?.pid) {
