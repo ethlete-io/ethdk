@@ -141,6 +141,15 @@ const expectOtherEditsKeepCells = async (page, view) => {
   await page.waitForTimeout(1500);
 };
 
+const designState = (page) =>
+  page.request
+    .get(`${base}/api/design`)
+    .then((reply) => reply.json())
+    .then(({ products = [], sketches = [] }) => ({
+      products,
+      sketches: sketches.map((sketch) => `${sketch.product}:${sketch.id}`),
+    }));
+
 const drawingsOf = (page) => page.locator('et-direction-cell [data-direction-root] > :not(style)');
 
 const markDrawings = (page) =>
@@ -1264,6 +1273,12 @@ const checkFirstPartFoundations = async (page) => {
 
   rmSync(configFile);
   rmSync(join(design, product), { recursive: true, force: true });
+  await waitFor(
+    async () =>
+      !(await designState(page)).products.includes(product) &&
+      (await page.locator(`nav ul[aria-label="${product}"]`).count()) === 0,
+    `the parts list drops ${product} after its config and folder are removed`,
+  );
 };
 
 const checkReadyHintsAtDirection = async (page) => {
@@ -1666,7 +1681,15 @@ const checkThemeColour = async (page) => {
   const entry = join(design, 'tomflix', 'sketches', 'foundations-farben-zweit', 'a', 'direction.component.ts');
 
   await page.locator('nav button[aria-label="foundations-farben-zweit · foundations/colors"]').click();
-  await page.locator('h2', { hasText: 'foundations/colors' }).waitFor();
+  await page
+    .locator('h2', { hasText: 'foundations/colors' })
+    .waitFor()
+    .catch(async (error) => {
+      const { products, sketches } = await designState(page);
+      console.log(`hash at the failure: ${await page.evaluate(() => location.hash)}`);
+      console.log(`/api/design at the failure: products ${products.join(', ')}; sketches ${sketches.join(', ')}`);
+      throw error;
+    });
   await waitFor(async () => (await drawingsOf(page).count()) === 3, 'the three colour directions render');
   await markDrawings(page);
   writeFileMaking(
