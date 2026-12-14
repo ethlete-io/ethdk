@@ -29,6 +29,7 @@ const sdkViewCase = 'an inherited SDK component loads its class once and shows a
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
 const liveCase = 'an SDK scrollable, carousel and dialog run as the real components in their case cells';
 const fluidCase = 'a table and an action sheet take a readable width in their case cells, with no header cut';
+const containedCase = 'an edit sketch of a part whose own element is size-contained shows it wider than 0 px';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
@@ -42,6 +43,7 @@ if (
     scrollCase,
     fluidCase,
     liveCase,
+    containedCase,
   ].includes(values.case)
 )
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
@@ -722,6 +724,89 @@ const playFluidParts = async (base) => {
   }
 };
 
+const containedPart = 'components/site-header';
+const containedSketch = 'components-site-header';
+
+const containedPartSource = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-test-site-header',
+  template: \`
+    <header class="topbar flex items-center justify-between px-5 py-4">
+      <strong class="logo">Radwerk</strong>
+      <a class="link text-[0.9375rem] font-semibold" href="/mein-termin">Mein Termin</a>
+    </header>
+  \`,
+  styles: \`
+    :host { display: block; container-type: inline-size; }
+    .topbar { border-bottom: 1px solid var(--et-surface-border); }
+    @container (min-width: 900px) {
+      .topbar { padding-inline: 2.5rem; }
+    }
+  \`,
+})
+export class SiteHeader {}
+
+export const switches = {} as const;
+
+@Component({ selector: 'et-test-site-header-board', imports: [SiteHeader], template: '<et-test-site-header />' })
+export default class SiteHeaderBoard {}
+`;
+
+const seedContainedPart = () => {
+  const dir = join(designRoot, product, containedPart);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'direction.component.ts'), containedPartSource);
+  const mergedFile = join(designRoot, product, 'merged.json');
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({ ...readJson(mergedFile), [containedPart]: { variant: 'a', decidedBy: 'user' } }),
+  );
+};
+
+// No merged page uses the part yet, so its edit sketch shows the cell alone, with no width of its own.
+const playContainedPart = async (base) => {
+  const noted = await asTom('/api/part-note', { part: containedPart, text: 'Die Farben des Produkts nehmen' });
+  assert.ok(noted.ok, `Tom's note on ${containedPart}: ${JSON.stringify(noted)}`);
+  agent('wait', '--once', '--product', product);
+  agent('edit', '--product', product, '--part', containedPart);
+  agent(
+    'describe',
+    ...['--product', product, '--sketch', containedSketch, '--direction', 'a'],
+    ...['--description', 'Der Kopf in den Produktfarben', '--cost', 'Gering'],
+  );
+
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+    await tab.goto(`${base}#${encodeURIComponent(`${product}/${containedSketch}`)}`);
+    const cell = tab
+      .locator(
+        'section[data-round] et-direction-cell[data-direction="a"]:not([data-width-check]):not([data-change-before])',
+      )
+      .first();
+    const link = cell.locator('[data-direction-root] .link');
+    await link.waitFor({ state: 'attached' });
+    const frame = cell.locator('[data-sk-frame]');
+    await expect
+      .poll(() => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width)), {
+        message: `the ${containedPart} cell is wider than 0 px`,
+        timeout: 10_000,
+      })
+      .toBeGreaterThan(0);
+    const frameRight = await frame.evaluate((element) => element.getBoundingClientRect().right);
+    const linkRight = await link.evaluate((element) => element.getBoundingClientRect().right);
+    assert.ok(linkRight <= frameRight + 0.5, `"Mein Termin" ends inside its cell: ${linkRight} > ${frameRight}`);
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await cell.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-contained-edit-sketch.png` });
+  } finally {
+    await browser.close();
+  }
+  const ready = await agentWithStudio('ready', '--product', product, '--sketch', containedSketch);
+  assert.ok(!ready.includes('bei 0px'), `ready reads no cell of ${containedPart} at 0 px: ${ready}`);
+  console.log(`PASS ${containedCase}`);
+};
+
 // A cell must scroll in both directions, as the component does in the app.
 const playScrollable = async (base) => {
   const browser = await chromium.launch();
@@ -843,6 +928,7 @@ try {
   if (runs(scrollCase)) seedScrollable();
   if (runs(liveCase)) seedLive();
   if (runs(fluidCase)) seedFluidParts();
+  if (runs(containedCase)) seedContainedPart();
   process.env['STUDIO_V2_PROJECT'] = project;
   server = await createServer({
     configFile: fileURLToPath(new URL('../vite.config.mts', import.meta.url)),
@@ -941,6 +1027,7 @@ try {
   if (runs(scrollCase)) await playScrollable(`http://127.0.0.1:${port}/`);
   if (runs(liveCase)) await playLive(`http://127.0.0.1:${port}/`);
   if (runs(fluidCase)) await playFluidParts(`http://127.0.0.1:${port}/`);
+  if (runs(containedCase)) await playContainedPart(`http://127.0.0.1:${port}/`);
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

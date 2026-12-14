@@ -136,16 +136,6 @@ const widthLeftIn = ({
   return contentEnd - cellStart - parseFloat(cellStyle.paddingRight);
 };
 
-const sizeContainedWidthOf = (
-  { root, frame }: { root: HTMLElement; frame: HTMLElement },
-  renderer: NonNullable<ReturnType<typeof injectRenderer>>,
-) => {
-  if (getComputedStyle(root).containerType === 'normal') return null;
-
-  // On the frame, outside the observed theme scope: a write inside it wakes the cell's mutation effects.
-  return fitFrameWidthOf(frame, renderer);
-};
-
 const setsContainerType = (scope: HTMLElement) => {
   const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
 
@@ -153,6 +143,20 @@ const setsContainerType = (scope: HTMLElement) => {
     if (getComputedStyle(node as Element).containerType !== 'normal') return true;
 
   return false;
+};
+
+const sizeContainedWidthOf = (
+  { root, frame }: { root: HTMLElement; frame: HTMLElement },
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>,
+) => {
+  if (getComputedStyle(root).containerType === 'normal' && !setsContainerType(root)) return null;
+
+  // On the frame, outside the observed theme scope: a write inside it wakes the cell's mutation effects.
+  renderer.setAttribute(frame, 'data-sk-measure-contained', '');
+  const width = fitFrameWidthOf(frame, renderer);
+  renderer.removeAttribute(frame, 'data-sk-measure-contained');
+
+  return width;
 };
 
 const loadsImageIn = (root: HTMLElement) => {

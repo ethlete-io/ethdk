@@ -185,6 +185,7 @@ body {
   }
 
   [data-sk-measure-width] [data-direction-root] > *,
+  [data-sk-measure-contained] [data-direction-root] *,
   [data-sk-measure-case] > * {
     container-type: normal !important;
   }
