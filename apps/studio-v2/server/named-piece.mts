@@ -328,6 +328,17 @@ const itemTypeOf = (statement: string | undefined) => {
   return first === undefined ? null : literalTypeOf(first);
 };
 
+/** The first item and its type of an inline array literal of plain literals, or null. */
+const inlineItemOf = (expression: string) => {
+  const value = expression.trim();
+  if (!value.startsWith('[') || closingIndexOf(value, 0, '[', ']') !== value.length - 1) return null;
+
+  const first = topLevelItemsOf(value.slice(1, -1))[0];
+  const type = first === undefined ? null : literalTypeOf(first);
+
+  return first !== undefined && type && !first.startsWith('{') ? { first, type } : null;
+};
+
 const withCalledNames = (html: string, names: Set<string>) => {
   const called = (expression: string) =>
     expression.replace(EXPRESSION_TOKEN, (token) => (names.has(token) ? `${token}()` : token));
@@ -355,13 +366,19 @@ const pieceWithInputsOf = (
   const items = new Set<string>();
   const declarations: string[] = [];
   const models: string[] = [];
+  let hasInlineItem = false;
 
   for (const name of freeNamesOf(element.html)) {
     const iterated = loops.get(name);
     const type = iterated === undefined ? null : itemTypeOf(fields.get(iterated));
+    const inline = iterated === undefined || type ? null : inlineItemOf(iterated);
     const state = SIGNAL_FIELD.exec(fields.get(name) ?? '');
 
-    if (type) {
+    if (inline) {
+      hasInlineItem = true;
+      items.add(name);
+      declarations.push(`readonly ${name} = input<${inline.type}>(${inline.first})`);
+    } else if (type) {
       items.add(name);
       declarations.push(`readonly ${name} = input.required<${type}>()`);
     } else if (iterated === undefined && state && !state[0].includes('this.')) {
@@ -369,7 +386,7 @@ const pieceWithInputsOf = (
     } else return null;
   }
 
-  if (!items.size) return null;
+  if (!items.size || (hasInlineItem && models.length)) return null;
 
   return {
     html: withCalledNames(element.html, items),
@@ -464,12 +481,18 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
     fields && !UNSUPPORTED_WITH_MEMBERS.test(html) && hasBalancedBlocks(html)
       ? fieldsForNames(fields, freeNamesOf(html))
       : null;
-  const asItIs = [...partElements, ...mainElements].find(isTakenAsItIs);
-  const withInputs = asItIs
-    ? undefined
-    : partElements
-        .map((element) => ({ element, piece: pieceWithInputsOf(template, element, fields) }))
-        .find((candidate) => candidate.piece !== null);
+  const firstInLoop = partElements[0] && enclosingLoopsOf(template, partElements[0].start).size > 0;
+  const firstWithInputs = firstInLoop
+    ? { element: partElements[0], piece: pieceWithInputsOf(template, partElements[0], fields) }
+    : undefined;
+  const asItIs = firstWithInputs?.piece ? undefined : [...partElements, ...mainElements].find(isTakenAsItIs);
+  const withInputs = firstWithInputs?.piece
+    ? firstWithInputs
+    : asItIs
+      ? undefined
+      : partElements
+          .map((element) => ({ element, piece: pieceWithInputsOf(template, element, fields) }))
+          .find((candidate) => candidate.piece !== null);
   const withFields =
     asItIs || withInputs
       ? undefined

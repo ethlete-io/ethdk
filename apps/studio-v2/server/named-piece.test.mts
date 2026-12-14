@@ -192,15 +192,19 @@ export default class DirectionComponent {
   assert.equal(namedPieceSourceOf(chips, 'tomflix', 'components/genre-chip'), null);
 });
 
-test('takes the piece from a later part element when the first one sits in an @for', () => {
+test('takes the first part element of the tomflix board when it sits in an @for over inline literals', () => {
   const tomflixBoard = readFileSync(
     join(import.meta.dirname, '__fixtures__/rating-badge-for-loop/direction.component.ts'),
     'utf8',
   );
-  const source = namedPieceSourceOf(tomflixBoard, 'tomflix', 'components/rating-badge');
+  const source = namedPieceSourceOf(tomflixBoard, 'tomflix', 'components/rating-badge') ?? '';
+  const piece = source.slice(0, source.indexOf('export class RatingBadge'));
 
-  assert.match(source ?? '', /export class RatingBadge \{\}/u);
-  assert.match(source ?? '', /aria-label="Bewertung 8,2 von 10, 12\.480 Stimmen"/u);
+  assert.match(source, /export class RatingBadge \{\n {2}readonly r = input<string>\('8,2'\);\n\}/u);
+  assert.match(source, /import \{ Component, input \} from '@angular\/core';/u);
+  assert.match(piece, /<span \[attr\.aria-label\]="'Bewertung ' \+ r\(\) \+ ' von 10'" class="badge">/u);
+  assert.match(piece, /\{\{ ?r\(\) ?\}\}/u);
+  assert.doesNotMatch(piece, /12\.480 Stimmen/u);
 });
 
 test('takes the lone wrapped element of the first section when no element has the part class', () => {
