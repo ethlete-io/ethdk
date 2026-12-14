@@ -139,55 +139,17 @@ jobs:
         run: yarn nx run storybook-e2e:test
 
       - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-01.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-02.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-03.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-04.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-05.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-06.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-07.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-08.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-09.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-10.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-11.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-12.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-13.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-14.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-15.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-16.e2e.mjs
-
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        run: node apps/studio-v2/e2e/flow-17.e2e.mjs
+        name: Studio v2 flows
+        shell: bash
+        run: |
+          failed=()
+          for flow in apps/studio-v2/e2e/flow-*.e2e.mjs; do
+            echo "::group::$flow"
+            node "$flow" || failed+=("$flow")
+            echo "::endgroup::"
+          done
+          for flow in "${failed[@]}"; do echo "::error title=studio-v2 e2e::$flow failed"; done
+          [ "${#failed[@]}" -eq 0 ]
 
       - name: Report the runner load
         if: always()
