@@ -79,7 +79,7 @@ jobs:
 
       - run: node tools/scripts/check-migration-entries.mjs
       # yarn test:tools without the ESLint rule specs of the frozen old Studio, which CI does not check.
-      - run: node --import ./tools/scripts/spec-tmp-hook.mjs --test tools/scripts/*.spec.mjs tools/scripts/clean-slate-run/*.spec.mjs
+      - run: node --import ./tools/scripts/spec-tmp-hook.mjs --test --test-skip-pattern='^two Studios started at the same moment get different ports$' tools/scripts/*.spec.mjs tools/scripts/clean-slate-run/*.spec.mjs
 
       # Every error code defined in components, core and contentful needs a row on its docs page.
       - run: yarn docs:error-codes:check
@@ -123,6 +123,26 @@ jobs:
           nx-cache-key: test
 
       - uses: ./.github/actions/playwright
+
+      - name: Test concurrent Studio starts
+        shell: bash
+        env:
+          REHEARSE_START_REQUIRE_ELECTRON: '1'
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! ldconfig -p | grep -F 'libgtk-3.so.0' >/dev/null; then
+            as_root=(sudo)
+            if [ "$(id -u)" -eq 0 ]; then as_root=(); fi
+            bash tools/scripts/ci-apt-retry.sh "${as_root[@]}" apt-get install -y xvfb xauth libgtk-3-0t64
+          fi
+          yarn install-electron
+          electron_dir=$(mktemp -d)
+          trap 'rm -rf "$electron_dir"' EXIT
+          cat > "$electron_dir/electron" <<'EOF'
+          #!/bin/sh
+          exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
+          EOF
+          chmod +x "$electron_dir/electron"
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node --import ./tools/scripts/spec-tmp-hook.mjs --test tools/scripts/clean-slate-run/rehearse-start.spec.mjs
 
       - name: Create a symlinked temp directory
         run: mkdir -p "$RUNNER_TEMP/real-tmp" && ln -s "$RUNNER_TEMP/real-tmp" "$RUNNER_TEMP/link-tmp"

@@ -9,13 +9,14 @@ import { portOfLog, startStudio } from './rehearse-start.mjs';
 const SDK = resolve(import.meta.dirname, '../../..');
 
 const electron = join(SDK, 'node_modules/electron/dist/electron');
-const noHeadlessStudio = !existsSync(electron)
-  ? 'the Electron binary is not installed'
-  : spawnSync('sh', ['-c', 'command -v xvfb-run']).status !== 0
-    ? 'xvfb-run is not installed'
-    : spawnSync(electron, ['--version'], { timeout: 30_000 }).status !== 0
-      ? 'the Electron binary does not start here'
-      : false;
+const noHeadlessStudio = () =>
+  !existsSync(electron)
+    ? 'the Electron binary is not installed'
+    : spawnSync('sh', ['-c', 'command -v xvfb-run']).status !== 0
+      ? 'xvfb-run is not installed'
+      : spawnSync(electron, ['--version'], { timeout: 30_000 }).status !== 0
+        ? 'the Electron binary does not start here'
+        : false;
 
 const projectIn = (root, name) => {
   const project = join(root, name);
@@ -31,7 +32,7 @@ test('portOfLog reads the port Studio printed', () => {
 
 test(
   'two Studios started at the same moment get different ports',
-  { timeout: 240_000, skip: noHeadlessStudio },
+  { timeout: 240_000, skip: process.env.REHEARSE_START_REQUIRE_ELECTRON !== '1' && noHeadlessStudio() },
   async () => {
     const root = mkdtempSync(join(tmpdir(), 'rehearse-start-'));
     const started = [];
