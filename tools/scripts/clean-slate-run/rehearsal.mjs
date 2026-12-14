@@ -233,3 +233,66 @@ export const reportOf = (run) => {
   lines.push('');
   return lines.join('\n');
 };
+
+const READ_ONLY_BASH = ['sed -n', 'grep', 'rg', 'git grep', 'head', 'tail', 'cat', 'wc', 'ls', 'find'];
+const WRITING_BASH = ['sed *-i*', 'sed *--in-place*', 'find *-exec*', 'find *-ok*', 'find *-delete*', 'find *-fprint*'];
+
+/** The designer's permission rules: the sketch agent and the read-only shell commands; the writing forms of sed and find stay denied. */
+export const designerPermissions = (agent) => ({
+  allow: [
+    'Read',
+    'Edit',
+    'Write',
+    'Glob',
+    'Grep',
+    'TodoWrite',
+    `Bash(${agent}:*)`,
+    ...READ_ONLY_BASH.map((c) => `Bash(${c}:*)`),
+  ],
+  deny: ['WebFetch', 'WebSearch', ...WRITING_BASH.map((c) => `Bash(${c})`)],
+});
+
+const ruleMatches = (rule, part) => {
+  const body = /^Bash\((.*)\)$/u.exec(rule)?.[1];
+  if (body === undefined) return false;
+  if (body.endsWith(':*')) {
+    const prefix = body.slice(0, -2);
+    return part === prefix || part.startsWith(`${prefix} `);
+  }
+  const pattern = body
+    .split('*')
+    .map((s) => s.replace(/[.+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${pattern}$`, 'u').test(part);
+};
+
+/** Whether a Bash command runs without a prompt under `permissions`: every `&&`, `;` or `|` part must match an allow rule and no deny rule, and a redirect into a file is refused. */
+export const bashAllowed = (command, permissions) => {
+  const stripped = command.replace(/\d?>&\d|\d?>\s*\/dev\/null/gu, '');
+  if (/>/u.test(stripped.replace(/(['"]).*?\1/gu, ''))) return false;
+  const parts = [];
+  let part = '';
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      part += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      part += ch;
+    } else if (ch === ';' || ch === '|' || (ch === '&' && command[i + 1] === '&')) {
+      parts.push(part);
+      part = '';
+      if (ch !== ';' && command[i + 1] === ch) i++;
+    } else part += ch;
+  }
+  parts.push(part);
+  return parts
+    .map((p) => p.trim())
+    .every(
+      (p) =>
+        !permissions.deny.some((rule) => ruleMatches(rule, p)) &&
+        permissions.allow.some((rule) => ruleMatches(rule, p)),
+    );
+};

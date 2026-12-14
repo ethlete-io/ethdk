@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { nextRunOf, promptsOfSpec, reportOf, stallsOf, throughOf, tokensOf } from './rehearsal.mjs';
+import {
+  bashAllowed,
+  designerPermissions,
+  nextRunOf,
+  promptsOfSpec,
+  reportOf,
+  stallsOf,
+  throughOf,
+  tokensOf,
+} from './rehearsal.mjs';
 
 const spec = readFileSync(new URL('../../../plans/studio-v2/rehearsal.md', import.meta.url), 'utf8');
 const templateOf = (product) =>
@@ -149,4 +158,36 @@ test('the report holds the prompt, each exchange verbatim, the stalls and the to
   ])
     assert.ok(report.includes(part), part);
   assert.equal(tokensOf(turns).total.cost_usd, 0.75);
+});
+
+test('the designer may run read-only shell commands, as in radwerk-5 S1', () => {
+  const permissions = designerPermissions('node node_modules/.ethlete-studio/sketch-agent.mjs');
+  const file = '.ethlete/design/radwerk/sketches/pages-termin-buchen/b/direction.component.ts';
+  for (const command of [
+    `sed -n '/class="card/p;/class="eyebrow/p' ${file}`,
+    `grep -rn eyebrow ${file}`,
+    'git grep --no-index card .ethlete',
+    `head -40 ${file}`,
+    'ls .ethlete/design',
+    'find .ethlete -name "*.ts"',
+    `cat ${file} | wc -l`,
+  ]) {
+    assert.equal(bashAllowed(command, permissions), true, command);
+  }
+});
+
+test('the designer still may not write through the shell', () => {
+  const permissions = designerPermissions('node node_modules/.ethlete-studio/sketch-agent.mjs');
+  const file = '.ethlete/design/radwerk/sketches/pages-termin-buchen/b/direction.component.ts';
+  for (const command of [
+    `sed -i 's/a/b/' ${file}`,
+    `sed -n -i p ${file}`,
+    `sed -n p ${file} > out.ts`,
+    'find . -delete',
+    'find . -name x -exec rm {} ;',
+    `rm ${file}`,
+    `cat ${file} && rm ${file}`,
+  ]) {
+    assert.equal(bashAllowed(command, permissions), false, command);
+  }
 });
