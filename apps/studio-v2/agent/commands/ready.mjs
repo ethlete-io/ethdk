@@ -168,7 +168,9 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     });
   }
   for (const { direction, problem } of problems)
-    lines.push({ text: `Problem in cell ${direction}: ${problem}. Fix it in the direction, ready refuses it.` });
+    lines.push({
+      text: `Problem in cell ${direction}: ${problem.replace(/\.$/u, '')}. Fix it in the direction, ready refuses it.`,
+    });
   if (missing) lines.push({ text: `No picture of the cell: ${missing}.` });
 
   return { pictures, problems, lines, failure: failed ? missing : null };

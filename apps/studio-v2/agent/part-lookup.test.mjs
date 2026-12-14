@@ -331,6 +331,12 @@ describe('lookup finds an SDK part under another name (tomflix-1214 hero-carouse
     assert.doesNotMatch(lines.join('\n'), /missing|create --parent a sub-sketch/u);
   });
 
+  test('a component without content slots names the template its example takes (hoerbar-5 B1656 carousel)', (t) => {
+    const [line = ''] = carouselProject(t)('hero-carousel');
+
+    assert.match(line, /; content: only <ng-template \[etCarouselSlide\]>; any other child is dropped/u);
+  });
+
   test('a synonym of the table names the SDK part', (t) => {
     assert.match(carouselProject(t)('film-slideshow')[0] ?? '', /^film-slideshow: sdk components\/carousel /u);
   });

@@ -100,7 +100,7 @@ describe('describe of a drawn cell', () => {
     });
 
     const output = printed.mock.calls.map(({ arguments: [line] }) => String(line)).join('\n');
-    assert.match(output, /Problem in cell a: .*NG0955.*"Poster B" at index "0" and "6"/u);
+    assert.match(output, /Problem in cell a: .*NG0955.*"Poster B" at index "0" and "6"\. Fix it/u);
     assert.match(output, /Problem in cell a: kaputtes Bild <img alt="Plakat: Poster B">/u);
     assert.match(output, /Problem in cell a: kaputtes Bild <img alt="Plakat: undefined">/u);
   });

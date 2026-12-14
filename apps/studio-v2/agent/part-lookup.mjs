@@ -68,6 +68,12 @@ const contentSelectorsAfter = (dts, from) => {
   return rest && rest !== 'never' ? /** @type {string[]} */ (JSON.parse(rest)) : [];
 };
 
+/** @param {string[]} selectors @param {string} jsdoc @returns {string[]} the slots, or the templates the example projects when it has none */
+const contentOf = (selectors, jsdoc) =>
+  selectors.length
+    ? selectors
+    : [...new Set([...jsdoc.matchAll(/<ng-template (\[?et\w+\]?)/gu)].map(([, slot = '']) => `<ng-template ${slot}>`))];
+
 /** @type {Map<string, Map<string, string>>} */
 const typeAliasesByDts = new Map();
 
@@ -132,9 +138,8 @@ const inputWithValuesOf = (dts, body, input) => {
 
 /** @param {string} dts @returns {SdkExport[]} */
 const exportsOfDeclarations = (dts) => {
-  const purposes = new Map(
-    [...dts.matchAll(EXPORTED_CLASS)].map(([, jsdoc = '', name = '']) => [name, purposeOf(jsdoc)]),
-  );
+  const jsdocs = new Map([...dts.matchAll(EXPORTED_CLASS)].map(([, jsdoc = '', name = '']) => [name, jsdoc]));
+  const purposes = new Map([...jsdocs].map(([name, jsdoc]) => [name, purposeOf(jsdoc)]));
   const found = [];
   for (const match of dts.matchAll(DECLARATION)) {
     const [whole, kind, className = '', selector = ''] = match;
@@ -152,7 +157,13 @@ const exportsOfDeclarations = (dts) => {
       inputs,
       purpose,
       isDirective: kind === 'dir',
-      content: kind === 'cmp' ? contentSelectorsAfter(dts, dts.indexOf('{', inputsFrom) + inputsBlock.length) : [],
+      content:
+        kind === 'cmp'
+          ? contentOf(
+              contentSelectorsAfter(dts, dts.indexOf('{', inputsFrom) + inputsBlock.length),
+              jsdocs.get(className) ?? '',
+            )
+          : [],
     });
   }
   return found;
