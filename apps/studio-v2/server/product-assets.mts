@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { ICONS_PART } from '../src/app/foundations.mts';
 import { imageDimensionsOf } from './image-size.mts';
 import type { AssetDimensions } from './asset-groups.mts';
-import { type GeneratedAssetSize, generatedSizesOf, isGeneratedPath } from './asset-sources.mts';
+import { GENERATED_DIR, type GeneratedAssetSize, generatedSizesOf, isGeneratedPath } from './asset-sources.mts';
 import { fontFaceOf } from './product-fonts.mts';
 import { type PartsSampleConfig, SAMPLE_DATA_DIR, SAMPLE_SHAPES } from './product-samples.mts';
 
@@ -307,6 +307,42 @@ export const unusedFontFamiliesOf = (designRoot: string, product: string) => {
   const used = new Set(fonts.filter(({ users }) => users.length).map(({ font }) => font?.family));
 
   return [...new Set(fonts.map(({ font }) => font?.family ?? ''))].filter((family) => !used.has(family)).sort();
+};
+
+export type AssetRemoval = { removed: string[]; refused: { path: string; reason: string }[] };
+
+/**
+ * Deletes `assets/<path>` files of a product that no merged part or sketch uses, with their generated sizes. A path may
+ * also start with `.ethlete/design/<product>/assets/`. A used, unknown or outside path is refused and stays.
+ */
+export const removeProductAssets = (designRoot: string, product: string, paths: readonly string[]): AssetRemoval => {
+  const assetsDir = join(designRoot, product, 'assets');
+  const prefix = `.ethlete/design/${product}/assets/`;
+  const assets = new Map(productAssetsOf(designRoot, product).map((asset) => [asset.path, asset]));
+  const result: AssetRemoval = { removed: [], refused: [] };
+
+  for (const given of paths) {
+    const path = given.replace(/^\.\//u, '').replace(/^@?assets\//u, '');
+    const relativePath = path.startsWith(prefix) ? path.slice(prefix.length) : path;
+    const target = assetTargetOf(assetsDir, relativePath);
+    const asset = assets.get(relativePath);
+    if (!target || !asset) {
+      result.refused.push({ path: given, reason: `no file assets/${relativePath} in product ${product}` });
+      continue;
+    }
+    if (asset.users.length) {
+      result.refused.push({ path: given, reason: `assets/${relativePath} is used by ${asset.users.join(', ')}` });
+      continue;
+    }
+    const generatedDir = join(dirname(target), GENERATED_DIR);
+    for (const size of generatedSizesOf(assetsDir, relativePath, urlOf) ?? [])
+      rmSync(join(assetsDir, size.path), { force: true });
+    rmSync(join(generatedDir, `${basename(target)}.json`), { force: true });
+    rmSync(target, { force: true });
+    result.removed.push(`assets/${relativePath}`);
+  }
+
+  return result;
 };
 
 /** The absolute file an upload to `assets/<path>` writes; null when the path is empty, absolute or leaves the folder. */

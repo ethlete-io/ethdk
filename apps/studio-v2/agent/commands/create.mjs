@@ -20,7 +20,7 @@ import {
   subSketchPieceSource,
 } from '../../server/sketch-actions.mts';
 import { elementCopiesOf, sharedControlStylesOf, unusedRestylesOf } from '../../server/element-copies.mts';
-import { unusedFontFamiliesOf } from '../../server/product-assets.mts';
+import { productAssetsOf, unusedFontFamiliesOf } from '../../server/product-assets.mts';
 import { fontFamiliesOf } from '../../server/product-fonts.mts';
 import { changedClickTargetPartsOf } from '../../server/reported-merges.mts';
 import { drawingUtilityLines, productThemeTokenLines, themeCssModuleOf } from '../../server/product-theme.mts';
@@ -419,11 +419,16 @@ export function printUnusedFonts(designRoot, product, except) {
   const unused = unusedFontFamiliesOf(designRoot, product).filter(
     (family) => family.toLowerCase() !== except?.toLowerCase(),
   );
-  if (unused.length)
-    console.log(
-      `Unused fonts: ${unused.join(', ')} (no merged part or sketch uses them: ` +
-        `delete their files from ${join(designRoot, product, 'assets', 'fonts')}).`,
-    );
+  if (!unused.length) return;
+
+  const families = new Set(unused);
+  const files = productAssetsOf(designRoot, product)
+    .filter(({ font }) => font && families.has(font.family))
+    .map(({ path }) => path);
+  console.log(
+    `Unused fonts: ${unused.join(', ')} (no merged part or sketch uses them: ` +
+      `remove them with ${agentCommand} asset-remove --product ${product} ${files.join(' ')}).`,
+  );
 }
 
 /** @param {number} count @param {string} noun */

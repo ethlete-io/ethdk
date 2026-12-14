@@ -401,7 +401,59 @@ test('create names the unused fonts and where an own font goes', (t) => {
 
   const created = succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'fussleiste');
   assert.match(created, /<Family>-<weight>-<style>\.woff2 into \S+\/assets\/fonts/u);
-  assert.match(created, /Unused fonts: Instrument Sans, Manrope/u);
+  assert.match(
+    created,
+    /Unused fonts: Instrument Sans, Manrope \(.*asset-remove --product tomflix fonts\/instrument-sans-400-normal\.woff2 fonts\/manrope-400-normal\.woff2\)/u,
+  );
+});
+
+test('asset-remove deletes the unused fonts of hoerbar-5 S1 and keeps a used one', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const productDir = join(designRoot, 'hoerbar');
+  const fonts = join(productDir, 'assets', 'fonts');
+  mkdirSync(fonts, { recursive: true });
+  const unused = [
+    'quicksand-400-normal.woff2',
+    'quicksand-600-normal.woff2',
+    'quicksand-700-normal.woff2',
+    'varela-round-400-normal.woff2',
+  ];
+  for (const file of [...unused, 'nunito-400-normal.woff2']) writeFileSync(join(fonts, file), 'font');
+  writeFileMaking(join(productDir, 'foundations', 'typography', DIRECTION_ENTRY), "const family = 'Nunito';");
+  writeFileSync(join(productDir, 'merged.json'), JSON.stringify({ 'foundations/typography': { variant: 'a' } }));
+
+  const removed = run(
+    project,
+    'asset-remove',
+    '--product',
+    'hoerbar',
+    ...unused.map((file) => `.ethlete/design/hoerbar/assets/fonts/${file}`),
+  );
+  assert.equal(removed.status, 0, removed.stderr);
+  for (const file of unused) {
+    assert.match(removed.stdout, new RegExp(`Removed assets/fonts/${file.replace('.', '\\.')}`, 'u'));
+    assert.equal(existsSync(join(fonts, file)), false);
+  }
+
+  const kept = run(
+    project,
+    'asset-remove',
+    '--product',
+    'hoerbar',
+    'fonts/nunito-400-normal.woff2',
+    'fonts/gone.woff2',
+  );
+  assert.equal(kept.status, 1);
+  assert.match(kept.stderr, /Kept: assets\/fonts\/nunito-400-normal\.woff2 is used by foundations\/typography\./u);
+  assert.match(kept.stderr, /Kept: no file assets\/fonts\/gone\.woff2 in product hoerbar\./u);
+  assert.equal(existsSync(join(fonts, 'nunito-400-normal.woff2')), true);
+});
+
+test('the help names asset-remove and the Grep and Glob tools for a search', (t) => {
+  const { project } = copyProject(t);
+  const help = succeeds(project, '--help');
+  assert.match(help, /asset-remove --product <p> <assets file>\.\.\. .*never rm them yourself/su);
+  assert.match(help, /Search files with the Grep and Glob tools, never grep or git grep in Bash\./u);
 });
 
 test('a new sketch names its ready step in create, open and wait --once', (t) => {

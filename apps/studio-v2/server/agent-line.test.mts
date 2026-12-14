@@ -28,6 +28,11 @@ test('the line asks for one tool command per Bash call and files through Write a
   assert.match(agentLineOf(), /Theme tokens lines: never search node_modules or the SDK for them/u);
 });
 
+test('the line sends a search to Grep and Glob and an asset removal to asset-remove (hoerbar-5 S1, S2)', () => {
+  assert.match(agentLineOf(), /Search files with the Grep and Glob tools, never grep or git grep in Bash/u);
+  assert.match(agentLineOf(), /remove an asset file only with the tool's asset-remove command, never rm/u);
+});
+
 test("the line lets the designer read the product's sample data and points to the Sample data lines", () => {
   assert.match(agentLineOf(), /except a product's sample-data folder: the tool's Sample data lines name its records/u);
   assert.match(agentLineOf(), /never invent records of your own/u);

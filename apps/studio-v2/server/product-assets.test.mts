@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import sharp from 'sharp';
 import { assetRequestOf, productAssetsHandler } from './product-assets-route.mts';
-import { assetTargetOf, productAssetsOf, unusedFontFamiliesOf } from './product-assets.mts';
+import { assetTargetOf, productAssetsOf, removeProductAssets, unusedFontFamiliesOf } from './product-assets.mts';
 
 const withDesignRoot = (run: (designRoot: string) => void) => {
   const designRoot = mkdtempSync(join(tmpdir(), 'product-assets-'));
@@ -83,6 +83,29 @@ test('names the font families no part or direction uses', () =>
 
     assert.deepEqual(unusedFontFamiliesOf(designRoot, 'shop'), ['Instrument Sans', 'Manrope']);
     assert.deepEqual(unusedFontFamiliesOf(designRoot, 'none'), []);
+  }));
+
+test('removes an unused image with its generated sizes and refuses a path outside assets', () =>
+  withDesignRoot((designRoot) => {
+    const assets = join(designRoot, 'shop', 'assets');
+    write(join(assets, 'hero.png'), 'png');
+    const hash = createHash('sha256').update('png').digest('hex');
+    const sizes = [200, 400].map((width) => ({ file: `hero.png-${width}.webp`, width, height: width }));
+    for (const { file } of sizes) write(join(assets, '.generated', file), 'webp');
+    write(
+      join(assets, '.generated', 'hero.png.json'),
+      JSON.stringify({ source: 'hero.png', hash, dimensions: { width: 200, height: 200 }, widths: [200, 400], sizes }),
+    );
+
+    const result = removeProductAssets(designRoot, 'shop', ['hero.png', '../merged.json']);
+
+    assert.deepEqual(result.removed, ['assets/hero.png']);
+    assert.deepEqual(
+      result.refused.map(({ path }) => path),
+      ['../merged.json'],
+    );
+    assert.deepEqual(readdirSync(join(assets, '.generated')), []);
+    assert.deepEqual(readdirSync(assets), ['.generated']);
   }));
 
 const getAssets = (designRoot: string, product: string) => {

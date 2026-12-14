@@ -5,6 +5,7 @@ import { designRootOf, SDK_PRODUCT, sdkRootOf } from '../server/sketch-actions.m
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
 import { mergedPartUsersOf } from '../server/merged-parts.mts';
+import { removeProductAssets } from '../server/product-assets.mts';
 import { productTaskOf } from '../server/product-task.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
 import { recordAgentSession } from '../server/agent-session.mts';
@@ -80,6 +81,8 @@ The project defaults to the current directory. A product is a folder under
   describe --product <p> --sketch <id> --direction <key> --description <text> --cost <text>   (--description: at most ${DESCRIPTION_MAX} characters; --cost: at most ${COST_MAX} characters)
   ready --product <p> --sketch <id> [--blocks <layer>/<name>,... | none] [--verbose]   (a pages sketch: the blocks of the page, see create)
   font --product <p> --family "<Family>" [--weights 400,700] [--styles normal,italic]   (fetches an open-licence Fontsource font)
+  asset-remove --product <p> <assets file>...   (deletes files in assets/ that no part or sketch uses, e.g. fonts/<file>.woff2;
+         never rm them yourself)
   task --product <p> <layer>/<name>   (what implementing a merged part in the app takes: its data inputs by shape, never sample values)
   edit --product <p> --part <layer>/<name> [--way fix|directions]   (fix: a clear note, applied to a; directions: draw a, b, c)
   sort --product <p> --sketch <id> --drawing <id> --to <destination>   (an old drawing of a page change; --to ${DESTINATION_USAGE})
@@ -115,7 +118,7 @@ Write files only in the direction folders this tool prints and the product's ass
 through sample)
 (and the wait log of step 2):
 no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
-files directly.
+files directly. Search files with the Grep and Glob tools, never grep or git grep in Bash.
 
 1. Run create, then fill only template and styles in each direction.component.ts.
    Style with Tailwind utility classes in the template first: the create output lists the utility names
@@ -201,6 +204,7 @@ const commandOptions = {
   edit: ['product', 'part', 'way'],
   sort: ['product', 'sketch', 'drawing', 'to'],
   font: ['product', 'family', 'weights', 'styles'],
+  'asset-remove': ['product'],
   'sdk-change': ['product', 'part', 'component'],
   override: ['product', 'component', 'reason'],
   'use-element': ['product', 'element'],
@@ -230,7 +234,7 @@ async function main(argv) {
   }
 
   const { values, positionals } = parseArgs({
-    allowPositionals: command === 'lookup' || command === 'task',
+    allowPositionals: command === 'lookup' || command === 'task' || command === 'asset-remove',
     args,
     options: Object.fromEntries(
       ['project', ...(commandOptions[command] ?? [])].map((name) => [
@@ -273,6 +277,7 @@ async function main(argv) {
     command === 'create' ||
     command === 'edit' ||
     command === 'font' ||
+    command === 'asset-remove' ||
     command === 'sdk-change' ||
     command === 'override' ||
     command === 'use-element' ||
@@ -433,6 +438,14 @@ async function main(argv) {
       for (const file of written) console.log(`Wrote ${file}`);
       console.log(`Web fonts: ${fontFamiliesOf(productDir).join(', ')} (use them by family name in font-family).`);
       printUnusedFonts(options.designRoot, flags.product ?? '', family);
+      break;
+    }
+    case 'asset-remove': {
+      if (!positionals.length) throw new UsageError('asset-remove needs at least one file in assets/.');
+      const { removed, refused } = removeProductAssets(options.designRoot, flags.product ?? '', positionals);
+      for (const path of removed) console.log(`Removed ${path}`);
+      for (const { reason } of refused) console.error(`Kept: ${reason}.`);
+      if (refused.length) process.exitCode = 1;
       break;
     }
     case 'copy':
