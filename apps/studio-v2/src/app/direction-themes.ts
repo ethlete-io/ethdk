@@ -200,7 +200,7 @@ export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes
     surfaceThemes: themes.surfaceThemes?.filter((theme) => !isCellFallbackSurface(theme)),
   };
 
-const cellThemesSeen = new Map<string, DirectionThemes>();
+const cellThemesSeen = new Map<string, Required<ThemeSet<ColorTheme, SurfaceTheme>> & DirectionThemes>();
 
 /** The themes `loadCellThemes` last resolved for `entries`, so a re-created cell can theme itself in its first frame. */
 export const seenCellThemes = (entries: string[] | null | undefined) =>
