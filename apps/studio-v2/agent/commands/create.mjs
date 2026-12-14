@@ -386,7 +386,8 @@ function printPageFoundationsHint(designRoot, product) {
       (foundations.some(({ part }) => part === COLOURS_PART)
         ? ` (${PAGE_COLOUR_PREFIX}* each a plain #rrggbb colour)`
         : '') +
-      '. The directions may differ in them. ready refuses a direction without them. After the user picks a ' +
+      '. A font token names a Web fonts family listed below (or Inter), never a system font: Studio shows any other ' +
+      'in a fallback. The directions may differ in them. ready refuses a direction without them. After the user picks a ' +
       'direction, Studio merges these foundations from its values; nobody asks the user, and you create none of ' +
       'them yourself.',
   );

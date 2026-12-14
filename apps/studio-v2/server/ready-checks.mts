@@ -650,9 +650,9 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'page-foundations',
-    run: ({ key, css }, { pageFoundations }) => {
+    run: ({ key, css }, { pageFoundations, product }) => {
       if (!pageFoundations?.length) return [];
-      const { missing, unreadable } = missingPageFoundationTokensOf(css, pageFoundations);
+      const { missing, unreadable, unavailable } = missingPageFoundationTokensOf(css, pageFoundations);
 
       return [
         ...(missing.length
@@ -663,6 +663,12 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
             ]
           : []),
         ...(unreadable.length ? [`Richtung ${key}: ${unreadable.join(', ')} braucht eine Farbe als #rrggbb.`] : []),
+        ...unavailable.map(
+          ({ token, family, fonts }) =>
+            `Richtung ${key}: ${token} nennt die Schrift ${family}, die weder Studio noch das Produkt lädt; ` +
+            `die Zelle zeigt sie in einer anderen Schrift. Nimm eine geladene (${fonts.join(', ')}) oder hole ` +
+            `eine neue: font --product ${product ?? '<product>'} --family "${family}".`,
+        ),
       ];
     },
   },

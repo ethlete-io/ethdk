@@ -22,6 +22,7 @@ import {
   subdirectories,
 } from './sketch-actions.mts';
 import { jsonText } from './http.mts';
+import { fontFamiliesOf } from './product-fonts.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { cssOf } from './source-css.mts';
 
@@ -36,7 +37,25 @@ const TOKENS_OF: Readonly<Record<string, readonly string[]>> = {
   [COLOURS_PART]: PAGE_COLOUR_ROLES.map((role) => `${PAGE_COLOUR_PREFIX}${role}`),
 };
 
-export type PageFoundation = { part: string; tokens: readonly string[] };
+/** `fonts` is set on the typography foundation: the families a direction may name in its font tokens. */
+export type PageFoundation = { part: string; tokens: readonly string[]; fonts?: readonly string[] };
+
+const STUDIO_FONTS = ['Inter'];
+const FONT_KEYWORDS = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'math',
+  'emoji',
+  'fangsong',
+]);
 
 const openTargetsOf = (designRoot: string, product: string) =>
   subdirectories(join(designRoot, product, 'sketches')).flatMap((sketch) => {
@@ -61,7 +80,11 @@ export const isFirstPageSketch = (json: SketchJson) =>
  * holds them.
  */
 export const pageFoundationsOf = (designRoot: string, product: string): PageFoundation[] => [
-  ...unsettledFirstPartFoundationsOf(designRoot, product).map((part) => ({ part, tokens: TOKENS_OF[part] ?? [] })),
+  ...unsettledFirstPartFoundationsOf(designRoot, product).map((part) => ({
+    part,
+    tokens: TOKENS_OF[part] ?? [],
+    ...(part === TYPOGRAPHY_PART ? { fonts: [...STUDIO_FONTS, ...fontFamiliesOf(join(designRoot, product))] } : {}),
+  })),
   ...(lacksColours(designRoot, product) ? [{ part: COLOURS_PART, tokens: TOKENS_OF[COLOURS_PART] ?? [] }] : []),
 ];
 
@@ -73,12 +96,31 @@ const declaredOf = (css: readonly string[]) =>
     ]),
   );
 
-/** The tokens of `foundations` the css of a direction does not declare, and the colour roles that are no #rrggbb. */
+const familiesOf = (stack: string) =>
+  stack
+    .split(',')
+    .map((family) => family.trim().replace(/^(['"])(.*)\1$/u, '$2'))
+    .filter((family) => family && !FONT_KEYWORDS.has(family.toLowerCase()) && !/^var\(/u.test(family));
+
+/**
+ * The tokens of `foundations` the css of a direction does not declare, the colour roles that are no #rrggbb, and the
+ * font families a font token names that neither Studio nor the product loads.
+ */
 export const missingPageFoundationTokensOf = (css: readonly string[], foundations: readonly PageFoundation[]) => {
   const declared = declaredOf(css);
   const tokens = foundations.flatMap(({ tokens: wanted }) => wanted);
+  const unavailable = foundations.flatMap(({ tokens: wanted, fonts }) =>
+    fonts
+      ? wanted.flatMap((token) =>
+          familiesOf(declared.get(token) ?? '')
+            .filter((family) => !fonts.some((known) => known.toLowerCase() === family.toLowerCase()))
+            .map((family) => ({ token, family, fonts })),
+        )
+      : [],
+  );
 
   return {
+    unavailable,
     missing: tokens.filter((token) => !declared.get(token)),
     unreadable: tokens.filter((token) => {
       const value = declared.get(token);

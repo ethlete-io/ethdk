@@ -114,3 +114,25 @@ test('the pick of a first page in Studio merges the foundations its direction pr
   assert.deepEqual(mergePickedPageFoundations({ designRoot, product, sketch, write: writeFileSync }), []);
   assert.ok(existsSync(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')));
 });
+
+test('ready refuses a first page whose font token names a family nothing loads', (context) => {
+  const { designRoot } = freshProduct(context, proposals.replace("'Inter', sans-serif", "'Georgia', serif"));
+  const result = readyOf(designRoot);
+
+  assert.equal(result.ok, false);
+  assert.match(
+    result.ok ? '' : result.reason,
+    /--et-font-family nennt die Schrift Georgia.*Inter.*font --product mediathek/u,
+  );
+});
+
+test('ready takes a font token that names a font file of the product', (context) => {
+  const { designRoot } = freshProduct(context, proposals.replace("'Inter', sans-serif", "'Fraunces', serif"));
+  const fonts = join(designRoot, product, 'assets', 'fonts');
+  mkdirSync(fonts, { recursive: true });
+  writeFileSync(join(fonts, 'fraunces-400-normal.woff2'), '');
+
+  const result = readyOf(designRoot);
+
+  assert.doesNotMatch(result.ok ? '' : result.reason, /Schrift/u);
+});
