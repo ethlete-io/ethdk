@@ -155,3 +155,58 @@ test('ready takes the --brand-* colours a first page proposed before the logo me
 
   assert.doesNotMatch(result.ok ? '' : result.reason, /feste Farben/u);
 });
+
+const readyAt = (designRoot: string, product: string, sketch: string) =>
+  markReady({
+    designRoot,
+    product,
+    sketch,
+    compileErrorOf: () => null,
+    layoutOf: () => [],
+    switchFailuresOf: () => [],
+    typeErrorsOf: () => new Map<string, string>(),
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
+    themeVars: { defined: new Set<string>(), channels: new Set<string>() },
+    write: writeFileSync,
+  });
+
+const drawSecondPage = (designRoot: string, product: string) => {
+  const from = sketchDirOf(designRoot, product, 'pages-auftraege');
+  const to = sketchDirOf(designRoot, product, 'pages-rechnungen');
+  mkdirSync(join(to, 'a'), { recursive: true });
+  writeFileSync(join(to, 'a', 'direction.component.ts'), readFileSync(join(from, 'a', 'direction.component.ts')));
+  const json = readJson<SketchJson>(join(from, 'sketch.json'));
+  writeFileSync(
+    join(to, 'sketch.json'),
+    JSON.stringify({ ...json, target: 'pages/rechnungen', status: 'draft', direction: undefined, recheck: undefined }),
+  );
+};
+
+test('ready takes the --brand-* colours of a page drawn after the logo pick, until the colours merge', (context) => {
+  const { designRoot, product: radwerk } = radwerkAfterLogoMerge(context);
+  drawSecondPage(designRoot, radwerk);
+
+  const result = readyAt(designRoot, radwerk, 'pages-rechnungen');
+
+  assert.doesNotMatch(result.ok ? '' : result.reason, /feste Farben/u);
+});
+
+test('ready refuses --brand-* colours on a page once the product colours are merged', (context) => {
+  const { designRoot, product: radwerk } = radwerkAfterLogoMerge(context);
+  drawSecondPage(designRoot, radwerk);
+  const productDir = join(designRoot, radwerk);
+  mkdirSync(join(productDir, 'foundations', 'colors'), { recursive: true });
+  writeFileSync(join(productDir, 'foundations', 'colors', 'direction.component.ts'), '');
+  const merged = readJson<Record<string, unknown>>(join(productDir, 'merged.json'));
+  writeFileSync(
+    join(productDir, 'merged.json'),
+    JSON.stringify({
+      ...merged,
+      'foundations/colors': { hash: 'x', variant: 'a', decidedBy: 'user', at: '2026-12-14T08:00:00.000Z' },
+    }),
+  );
+
+  const result = readyAt(designRoot, radwerk, 'pages-rechnungen');
+
+  assert.match(result.ok ? '' : result.reason, /feste Farben/u);
+});
