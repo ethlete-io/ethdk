@@ -50,7 +50,7 @@ import { injectCaseWidths, injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
 import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
 import { freshFontFaces } from './fonts-settled.mjs';
-import { batchesOf, timeSliced } from './time-sliced.mjs';
+import { batchesOf, COMPARE_BATCH, timeSliced } from './time-sliced.mjs';
 
 type ChangeCase = ChangeCaseEntry & { changed: boolean; interaction: CaseInteraction | null };
 type CompareRequest = {
@@ -63,7 +63,6 @@ type CompareRequest = {
 type ComparedSoFar = { cases: ChangeCase[] | null; widest: number | null; done: number; total: number };
 
 const WIDTH_BATCH = 10;
-const COMPARE_BATCH = 4;
 
 const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', active: 'Gedrückt' };
 

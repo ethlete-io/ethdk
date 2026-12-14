@@ -37,3 +37,6 @@ export const timeSliced = <T, R>(items: readonly T[], run: (item: T) => R, budge
 
 export const batchesOf = <T,>(items: readonly T[], size: number) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+
+/** Cases compared per slice: one, so no task holds more than a single case's snapshots. */
+export const COMPARE_BATCH = 1;

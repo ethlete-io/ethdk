@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lastValueFrom, toArray } from 'rxjs';
-import { batchesOf, timeSliced } from './time-sliced.mts';
+import { batchesOf, COMPARE_BATCH, timeSliced } from './time-sliced.mts';
 
 const busy = (ms: number) => {
   for (const started = performance.now(); performance.now() - started < ms;);
@@ -73,4 +73,24 @@ test('timeSliced errors with what the work throws', async () => {
 test('batchesOf splits into consecutive batches', () => {
   assert.deepEqual(batchesOf([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   assert.deepEqual(batchesOf([], 4), []);
+});
+
+test('the compare loop yields after every case', async () => {
+  const cases = Array.from({ length: 8 }, (_, index) => index);
+  const slices = await lastValueFrom(
+    timeSliced(
+      batchesOf(cases, COMPARE_BATCH),
+      (batch) => {
+        busy(5);
+
+        return batch.length;
+      },
+      1,
+    ).pipe(toArray()),
+  );
+
+  assert.deepEqual(
+    slices.map((slice) => slice.reduce((sum, size) => sum + size, 0)),
+    cases.map(() => 1),
+  );
 });
