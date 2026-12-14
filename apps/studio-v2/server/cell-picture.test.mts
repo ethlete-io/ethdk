@@ -86,6 +86,29 @@ const servedCells = async (t: { after: (fn: () => void) => void }, html: string)
   return designRoot;
 };
 
+const FRACTIONAL_CELL = `<!doctype html><body style="margin:0;background:#0f0f0f">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding-top:100.6px">
+    <div data-sk-frame style="width:300px;height:808.75px;background:#fff">
+      <div data-direction-root><div style="height:808.75px;background:#fff">Page</div></div>
+    </div>
+  </et-direction-cell>
+</section>`;
+
+test('the picture of a cell at a fractional offset starts and ends on the cell, never on the page behind it', async (t) => {
+  const designRoot = await servedCells(t, FRACTIONAL_CELL);
+
+  const { pictures, missing } = await cellPicturesOf(designRoot, 'blog', 'pages-orders', ['a'], designRoot, [], 10000);
+
+  assert.equal(missing, null);
+  const { width, height, data } = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  const redOf = (x: number, y: number) => data[(y * width + x) * 4];
+  assert.deepEqual(
+    { top: redOf(0, 0), topRight: redOf(width - 1, 0), bottom: redOf(0, height - 1), height },
+    { top: 255, topRight: 255, bottom: 255, height: 808 },
+  );
+});
+
 test('the next cell picture removes eight-day-old folders and keeps fresh folders', async (t) => {
   const designRoot = await servedCells(t, CROPPED_CELL);
   const pictureRoot = join(scratch, 'studio-v2-pictures');

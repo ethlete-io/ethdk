@@ -425,7 +425,7 @@ const switchCasePicturesOf = async ({
   const { cases, unreached: walked } = await switchCasesOf(page, cell);
   const unreached = [...walked];
   const found: { file: string; switchCase: string; unforced?: string }[] = [];
-  const start = await shown.screenshot({ timeout: 15000 });
+  const start = await paintedShotOf(shown);
   const press = async (value: SwitchCase) => {
     await pickSwitchValue(page, cell, value);
     await settled(page);
@@ -438,7 +438,7 @@ const switchCasePicturesOf = async ({
   const picture = async (name: string, value: SwitchCase | null) => {
     await page.evaluate('document.fonts.ready');
     const file = join(folder, `${stem}-${found.length + 1}-${fileNameOf(name).slice(0, 60)}.png`);
-    const taken = await shown.screenshot({ path: file, timeout: 15000 });
+    const taken = await paintedShotOf(shown, { path: file });
     const unapplied =
       value?.key === STATE_SWITCH && value.label !== 'rest' && taken.equals(start)
         ? !(await forceAppliedOf(cell, value.label))
@@ -482,9 +482,9 @@ const switchCasePicturesOf = async ({
     let pictured = false;
     for (const record of [null, ...kinds]) {
       if (record) await press(record);
-      const base = await shown.screenshot({ timeout: 15000 });
+      const base = await paintedShotOf(shown);
       await press(value);
-      const changed = !base.equals(await shown.screenshot({ timeout: 15000 }));
+      const changed = !base.equals(await paintedShotOf(shown));
       if (changed) {
         await picture(casePictureName(value, record), value);
         pictured = true;
@@ -556,7 +556,7 @@ const boardPicturesOf = async ({
     const board = heading || 'Beispiel';
     const file = join(folder, `${stem}-board-${found.length + 1}-${fileNameOf(board).slice(0, 40)}.png`);
     await section.scrollIntoViewIfNeeded();
-    await section.screenshot({ path: file, timeout: 15000 });
+    await paintedShotOf(section, { path: file });
     found.push({ file, board });
   }
   return found;
@@ -879,7 +879,7 @@ export const cellPicturesOf = async (
         await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       }
       const file = join(folder, `${product}-${sketch}-${direction}${width ? `-${width.name}` : ''}.png`);
-      await timeStep(`picture ${cellName}`, () => shown.screenshot({ path: file, timeout: 15000 }), 15000);
+      await timeStep(`picture ${cellName}`, () => paintedShotOf(shown, { path: file }), 15000);
       const written = new Date();
       utimesSync(folder, written, written);
       pictures.push({ direction, width, file, overflow: width ? await overflowOf(frame) : [] });
@@ -1166,6 +1166,35 @@ const areaAt = (box: CropBox, mate: CropBox | null): Area => {
   const other = paintedAreaOf(mate);
 
   return { ...own, width: Math.min(own.width, other.width), height: Math.min(own.height, other.height) };
+};
+
+type ShotOptions = { path?: string; timeout?: number };
+
+/**
+ * An element picture cut at the edges Chromium paints: Playwright's own element shot starts one pixel above a box whose
+ * top is fractional from .5 up and shows that row as the page behind it.
+ */
+const paintedShotOf = async (element: Locator, options: ShotOptions = {}): Promise<Buffer> => {
+  const page = element.page();
+  const view = page.viewportSize();
+  await element.scrollIntoViewIfNeeded();
+  const box = await element.boundingBox();
+  const area = box && box.width && box.height ? paintedAreaOf(box) : null;
+  const fits =
+    area &&
+    view &&
+    area.x >= 0 &&
+    area.y >= 0 &&
+    area.x + area.width <= view.width &&
+    area.y + area.height <= view.height;
+  if (!area || !fits) return element.screenshot({ ...options, timeout: options.timeout ?? 15000 });
+  const scroll = await page.evaluate<{ x: number; y: number }>('({ x: scrollX, y: scrollY })');
+
+  return page.screenshot({
+    ...options,
+    clip: { ...area, x: area.x + scroll.x, y: area.y + scroll.y },
+    timeout: options.timeout ?? 15000,
+  });
 };
 
 const sizeOfCrop = async (crop: Locator) => {
