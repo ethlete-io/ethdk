@@ -74,38 +74,45 @@ const playBookingPage = (t: TestContext, render: Render) => {
 const statusOf = (designRoot: string) =>
   JSON.parse(readFileSync(join(designRoot, PRODUCT, 'sketches', SKETCH, 'sketch.json'), 'utf8')).status;
 
-test('radwerk-1 S14: a re-render that finds no change keeps the booking page locked until Gesehen', (t) => {
-  const played = playBookingPage(t, 'equal');
+const LOCKED_RENDERS = ['changed', 'unrendered', 'none'] as const;
 
-  assert.match(played.afterRender, /^refused: /u);
-  assert.equal(played.ready, true);
-  assert.match(played.afterAgentReady, /^refused: .*„Gesehen, wieder bereit“/u);
-  assert.equal(played.seen, true);
-  assert.equal(played.afterSeen, 'merged');
+test('radwerk-1: a re-render that finds no change sets the booking page ready, so it merges without Gesehen', (t) => {
+  const designRoot = radwerkWithReadyBookingPage(t);
+  studioRenders(designRoot, 'equal');
+  markUsersChecking(designRoot, PRODUCT, 'components/site-header');
+  studioRenders(designRoot, 'equal');
+
+  assert.equal(statusOf(designRoot), 'ready');
+  assert.equal(merge(designRoot), 'merged');
 });
 
-test('radwerk-1: the booking page behaves the same whatever the re-render finds, or before it ran', (t) => {
-  const first = playBookingPage(t, 'equal');
+for (const render of LOCKED_RENDERS) {
+  test(`radwerk-1 S14: with render ${render} the booking page stays locked until Gesehen`, (t) => {
+    const played = playBookingPage(t, render);
 
-  for (const render of ['changed', 'unrendered', 'none'] as const)
-    assert.deepEqual(playBookingPage(t, render), first, `render ${render} differs from render equal`);
-});
+    assert.match(played.afterRender, /^refused: /u);
+    assert.equal(played.ready, true);
+    assert.match(played.afterAgentReady, /^refused: .*„Gesehen, wieder bereit“/u);
+    assert.equal(played.seen, true);
+    assert.equal(played.afterSeen, 'merged');
+  });
+}
 
 test('radwerk-1: the refusal names the merged part the sketch is checked against', (t) => {
-  const played = playBookingPage(t, 'equal');
+  const played = playBookingPage(t, 'changed');
 
   for (const refusal of [played.afterSiteHeaderMerge, played.afterRender, played.afterAgentReady])
     assert.match(refusal, /components\/site-header/u);
 });
 
-test('radwerk-1: the same re-render twice leaves the lock as it was', (t) => {
+test('radwerk-1: the same changed re-render twice leaves the lock as it was', (t) => {
   const designRoot = radwerkWithReadyBookingPage(t);
   studioRenders(designRoot, 'equal');
   markUsersChecking(designRoot, PRODUCT, 'components/site-header');
 
-  studioRenders(designRoot, 'equal');
+  studioRenders(designRoot, 'changed');
   const first = [statusOf(designRoot), merge(designRoot)];
-  studioRenders(designRoot, 'equal');
+  studioRenders(designRoot, 'changed');
 
   assert.deepEqual([statusOf(designRoot), merge(designRoot)], first);
   assert.equal(first[0], 'checking');

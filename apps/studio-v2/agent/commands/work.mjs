@@ -343,13 +343,13 @@ function combinedWorkOutTextOf(label, round, dir, json) {
 function adaptTextOf(label, dir, json) {
   const recheck = json.recheck;
   if (json.status !== 'checking' || !recheck || recheck.adaptedAt) return '';
+  if (!recheck.changed.length && !recheck.unresolved.length) return '';
   const key = mergedDirectionOf(dir, json);
   if (!key) return '';
-  const cases =
-    [
-      ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
-      ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
-    ].join('; ') || 'every case renders as before, so adapt nothing unless the change below requires it';
+  const cases = [
+    ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
+    ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
+  ].join('; ');
   const part = [...new Set(checkedPartsOf(json).map((checked) => checked.part))].join(' and ');
   const change = mergedChangeTextOf(dir, json);
   return (
