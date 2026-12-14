@@ -233,6 +233,7 @@ test('one candidate hint groups directions and skips classes confined to a non-p
     '    <div class="note"><b>3</b></div>',
     '    <section class="rail"><et-header /><et-footer /></section>',
     '  `,',
+    '  styles: `.top, .film-tile, .stat, .own, .shared, .loop { display: block; }`,',
     '})',
     'export default class Direction {}',
   ].join('\n');
@@ -293,6 +294,7 @@ test('a split page names its own section with headline and phone link as a part 
     '      <et-contact-channels />',
     '    </main>',
     '  `,',
+    '  styles: `.intro { display: block; }`,',
     '})',
     'export default class Kontakt {}',
   ].join('\n');

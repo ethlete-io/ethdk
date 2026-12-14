@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { repeatedClickTargetsOf } from './click-targets.mts';
 import { type DirectionFacts, runReadyChecks } from './ready-checks.mts';
-import { partBlocksOf, repeatedItemHintsOf, repeatedItemsOf, sectionHeadsOf } from './sub-sketch-candidates.mts';
+import {
+  ownSectionsOf,
+  partBlocksOf,
+  repeatedItemHintsOf,
+  repeatedItemsOf,
+  sectionHeadsOf,
+  subSketchCandidatesOf,
+} from './sub-sketch-candidates.mts';
 
-const componentOf = (template: string) =>
-  `@Component({ selector: 'et-x', template: \`${template}\` })\nexport class X {}\n`;
+const componentOf = (template: string, styles = '') =>
+  `@Component({ selector: 'et-x', template: \`${template}\`, styles: \`${styles}\` })\nexport class X {}\n`;
 
-const richOf = (template: string) =>
-  repeatedItemsOf(componentOf(template))
+const richOf = (template: string, styles = '') =>
+  repeatedItemsOf(componentOf(template, styles))
     .filter(({ rich }) => rich)
     .map(({ name }) => name);
 
@@ -22,6 +30,7 @@ test('a card and an entry repeated in a loop are rich items', () => {
         '<p>{{ t.text }}</p></div></a>}</div>' +
         '<div class="question-list">@for (q of questions; track q.q) {<details><summary>{{ q.q }}</summary>' +
         '<p>{{ q.a }}</p></details>}</div></section>',
+      '.tile { display: block; }',
     ),
     ['tile', 'question-entry'],
   );
@@ -30,7 +39,7 @@ test('a card and an entry repeated in a loop are rich items', () => {
 test('three same-shaped siblings written by hand are an item, two or differing shapes are not', () => {
   const link = (label: string) => `<a href="#${label}"><i etIcon="app-a-icon"></i> ${label}</a>`;
 
-  assert.deepEqual(richOf(`<nav class="jump">${link('one')}${link('two')}${link('three')}</nav>`), ['jump-link']);
+  assert.deepEqual(richOf(`<nav class="jump">${link('one')}${link('two')}${link('three')}</nav>`), ['nav-item']);
   assert.deepEqual(richOf(`<nav class="jump">${link('one')}${link('two')}</nav>`), []);
   assert.deepEqual(
     richOf(
@@ -57,7 +66,7 @@ test('plain text links, single elements, label rows, groups and SDK buttons are 
     items.filter(({ rich }) => rich),
     [],
   );
-  assert.equal(items.find(({ name }) => name === 'nav-link')?.signature, 'nav>a[text]');
+  assert.equal(items.find(({ name }) => name === 'nav-item')?.signature, 'nav>a[text]');
 });
 
 test('a hand-written link list and a looped one share a signature', () => {
@@ -74,6 +83,7 @@ test('ready names a rich repeated item as its own part and a link list two parts
   const teaser = componentOf(
     '<div class="tile-grid">@for (t of tiles; track t.id) {<a class="tile" href="/x"><img [src]="t.img" alt="" />' +
       '<h3>{{ t.title }}</h3></a>}</div><nav>@for (l of links; track l) {<a [href]="l">{{ l }}</a>}</nav>',
+    '.tile { display: block; }',
   );
   const footer = componentOf('<nav><a href="/a">A</a><a href="/b">B</a><a href="/c">C</a></nav>');
 
@@ -86,8 +96,8 @@ test('ready names a rich repeated item as its own part and a link list two parts
     [
       'Wiederholter Eintrag mit eigenem Inhalt: tile (a: in @for; Bild, Überschrift) - Kandidat für ein eigenes Teil: ' +
         `${createSub} --name tile; dieses Teil nutzt es dann für jeden Eintrag.`,
-      'Gleicher Eintrag in mehreren Teilen: nav-link (a: in @for; Text; auch in components/footer) - Kandidat für ein ' +
-        'gemeinsames Teil: create --product app-a --layer components --name nav-link; alle diese Teile nutzen es dann.',
+      'Gleicher Eintrag in mehreren Teilen: nav-item (a: in @for; Text; auch in components/footer) - Kandidat für ein ' +
+        'gemeinsames Teil: create --product app-a --layer components --name nav-item; alle diese Teile nutzen es dann.',
     ],
   );
   assert.deepEqual(
@@ -108,6 +118,7 @@ test('ready hints a rich looped item and a link list a merged part repeats, with
       '<section class="teaser"><div class="tile-grid">@for (t of tiles; track t.id) {<a class="tile" href="/x">' +
         '<img [src]="t.img" alt="" /><h3>{{ t.title }}</h3></a>}</div>' +
         '<nav>@for (l of links; track l) {<a [href]="l">{{ l }}</a>}</nav></section>',
+      '.tile { display: block; }',
     ),
     css: [],
     typeError: undefined,
@@ -133,7 +144,7 @@ test('ready hints a rich looped item and a link list a merged part repeats, with
       findings.map(({ message, severity }) => `${severity}: ${message.split(' - ')[0]}`),
       [
         'hint: Wiederholter Eintrag mit eigenem Inhalt: tile (a: in @for; Bild, Überschrift)',
-        'hint: Gleicher Eintrag in mehreren Teilen: nav-link (a: in @for; Text; auch in components/footer)',
+        'hint: Gleicher Eintrag in mehreren Teilen: nav-item (a: in @for; Text; auch in components/footer)',
       ],
     );
   } finally {
@@ -241,4 +252,30 @@ test('ready names the blocks of a bundling part and a section head other merged 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const fixtureOf = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
+
+test('a ready hint names a sub-part like the required sub-part, never from a utility class: hoerbar-7, radwerk-5', () => {
+  const episodes = fixtureOf('hoerbar-episode-list.fixture.txt');
+  const orders = fixtureOf('radwerk-orders-table-looped.fixture.txt');
+  const names = (source: string) => repeatedItemsOf(source).map(({ name }) => name);
+
+  assert.deepEqual(names(episodes), ['episode-item', 'placeholder-item']);
+  assert.deepEqual(names(orders), ['column-header', 'row']);
+  assert.ok(names(episodes).includes(repeatedClickTargetsOf(episodes)[0]?.block.replace('components/', '') ?? ''));
+  assert.ok(names(orders).includes(repeatedClickTargetsOf(orders)[0]?.block.replace('components/', '') ?? ''));
+});
+
+test('a page block with only a utility class is named by its tag or its loop, not by the class', () => {
+  const page = componentOf(
+    '<et-x></et-x><section class="mt-4"><h2>Titel</h2><p>Text</p></section>' +
+      '<div class="flex"><h3>A</h3><p>a</p></div><div class="flex"><h3>B</h3><p>b</p></div>',
+  );
+
+  assert.deepEqual(
+    ownSectionsOf(page, new Set()).map(({ name }) => name),
+    ['section', 'div', 'div'],
+  );
+  assert.deepEqual(subSketchCandidatesOf(page, { isPage: true, known: new Set() }), []);
 });

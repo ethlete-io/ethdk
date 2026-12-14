@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { designRootOf, readJson, SDK_MERGED_DIR, type SketchJson, sketchDirOf } from './sketch-actions.mts';
-import { attributeOf, classOf, nestedOf } from './sub-sketch-candidates.mts';
+import { attributeOf, classOf, isNav, nestedOf, semanticPartNameOf } from './sub-sketch-candidates.mts';
 import { cssOf, templatesOf } from './source-css.mts';
 
 export type ClickTargetKind = { tag: string; name: string; count: number; inLoop: boolean; texts: string[] };
@@ -177,10 +177,6 @@ export const clickTargetHintOf = (source: string): string | null => {
 export type RepeatedClickTarget = { block: string; label: string };
 
 const REPEATABLE_TAGS = new Set(['a', 'button']);
-const NAV_ROLES = /^(?:navigation|tablist|menubar|menu|toolbar)$/u;
-const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-
-const isNav = (element: TmplAstElement) => element.name === 'nav' || NAV_ROLES.test(attributeOf(element, 'role') ?? '');
 
 type RepeatedGroup = {
   element: TmplAstElement;
@@ -192,25 +188,11 @@ type RepeatedGroup = {
   texts: string[];
 };
 
-const singularOf = (collection: string | undefined) =>
-  collection
-    ?.match(/([a-z][a-z0-9]*)\W*$/iu)?.[1]
-    ?.replace(/ies$/u, 'y')
-    .replace(/s$/u, '')
-    .replace(/([a-z])([A-Z])/gu, '$1-$2')
-    .toLowerCase();
-
-const isStyledClass = (name: string, css: readonly string[]) =>
-  new RegExp(`\\.${name}(?![\\w-])`, 'u').test(css.join('\n'));
-
 const itemNameOf = ({ element, inNav, inList, inHeaderCell, collection }: RepeatedGroup, css: readonly string[]) => {
-  const ownClass = classOf(element);
-  const item = singularOf(collection);
   const role = inHeaderCell ? 'header' : inList ? 'item' : element.name === 'a' ? 'link' : 'button';
+  const name = semanticPartNameOf({ element, inNav, collection, role }, css);
 
-  if (inNav) return 'nav-item';
-  if (ownClass && FOLDER_NAME.test(ownClass) && isStyledClass(ownClass, css)) return ownClass;
-  if (item && FOLDER_NAME.test(`${item}-${role}`)) return `${item}-${role}`;
+  if (name) return name;
   if (inHeaderCell) return 'column-header';
   if (inList) return 'list-item';
 

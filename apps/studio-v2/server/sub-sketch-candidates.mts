@@ -6,7 +6,7 @@ import {
   type TmplAstNode,
   TmplAstText,
 } from '@angular/compiler';
-import { templatesOf } from './source-css.mts';
+import { cssOf, templatesOf } from './source-css.mts';
 
 type SubSketchCandidate = { count: number; inLoop: boolean; roots: Set<TmplAstNode | undefined> };
 
@@ -31,6 +31,44 @@ export const attributeOf = (element: TmplAstElement, name: string) =>
 
 export const classOf = (element: TmplAstElement) => attributeOf(element, 'class')?.trim().split(/\s+/u)[0] || undefined;
 
+const NAV_ROLES = /^(?:navigation|tablist|menubar|menu|toolbar)$/u;
+const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+export const isNav = (element: TmplAstElement) =>
+  element.name === 'nav' || NAV_ROLES.test(attributeOf(element, 'role') ?? '');
+
+const collectionItemOf = (collection: string | undefined) =>
+  collection
+    ?.match(/([a-z][a-z0-9]*)\W*$/iu)?.[1]
+    ?.replace(/ies$/u, 'y')
+    .replace(/s$/u, '')
+    .replace(/([a-z])([A-Z])/gu, '$1-$2')
+    .toLowerCase();
+
+const isStyledClass = (name: string, css: readonly string[]) =>
+  new RegExp(`\\.${name}(?![\\w-])`, 'u').test(css.join('\n'));
+
+const styledClassOf = (element: TmplAstElement, css: readonly string[]) => {
+  const own = classOf(element);
+
+  return own && FOLDER_NAME.test(own) && isStyledClass(own, css) ? own : undefined;
+};
+
+/**
+ * The name of the sub-part that draws an element once, from a semantic source: `nav-item` in a nav, the first class
+ * when the part's own CSS styles it, the looped collection in singular plus the role; undefined otherwise.
+ */
+export const semanticPartNameOf = (
+  { element, inNav, collection, role }: { element: TmplAstElement; inNav?: boolean; collection?: string; role: string },
+  css: readonly string[],
+) => {
+  const item = collectionItemOf(collection);
+
+  if (inNav) return 'nav-item';
+
+  return styledClassOf(element, css) ?? (item && FOLDER_NAME.test(`${item}-${role}`) ? `${item}-${role}` : undefined);
+};
+
 /**
  * Plain HTML blocks with children that repeat, by their first class: inside an `@for`, or twice or more in the
  * template. For non-page sketches, a class confined to one piece root stays part of that piece.
@@ -53,8 +91,9 @@ export const subSketchCandidatesOf = (
     if (name) owned.add(name);
   }
 
+  const css = cssOf(source);
   const visit = (node: TmplAstNode, inLoop: boolean, piece?: TmplAstNode) => {
-    const name = isPlainBlock(node) ? classOf(node) : undefined;
+    const name = isPlainBlock(node) ? styledClassOf(node, css) : undefined;
 
     if (name && !owned.has(name)) {
       const entry = found.get(name) ?? { count: 0, inLoop: false, roots: new Set<TmplAstNode | undefined>() };
@@ -139,19 +178,18 @@ const isRich = (slots: readonly ItemSlot[]) => slots.length >= 2 && slots.some((
 
 const LIST_TAGS = new Set(['ol', 'ul', 'dl']);
 
-const singularOf = (collection: string | undefined) =>
-  collection
-    ?.match(/(\w+)\W*$/u)?.[1]
-    ?.replace(/ies$/u, 'y')
-    .replace(/s$/u, '');
+const itemNameOf = (
+  item: TmplAstElement,
+  parent: TmplAstElement | undefined,
+  css: readonly string[],
+  collection?: string,
+) => {
+  const role = item.name === 'th' ? 'header' : (ITEM_ROLE[item.name] ?? item.name);
+  const semantic = semanticPartNameOf({ element: item, inNav: !!parent && isNav(parent), collection, role }, css);
+  if (semantic) return semantic;
+  const base = (parent && (styledClassOf(parent, css) ?? parent.name)) ?? 'list';
 
-const itemNameOf = (item: TmplAstElement, parent: TmplAstElement | undefined, collection?: string) => {
-  const own = classOf(item);
-  if (own) return own;
-  const listBase = parent && LIST_TAGS.has(parent.name) ? singularOf(collection) : undefined;
-  const base = (parent && (classOf(parent) ?? listBase ?? parent.name)) ?? 'list';
-
-  return `${base.replace(/-(list|grid)$/u, '')}-${ITEM_ROLE[item.name] ?? item.name}`;
+  return `${base.replace(/-(list|grid)$/u, '')}-${role}`;
 };
 
 /**
@@ -160,10 +198,11 @@ const itemNameOf = (item: TmplAstElement, parent: TmplAstElement | undefined, co
  */
 export const repeatedItemsOf = (source: string): RepeatedItem[] => {
   const items = new Map<string, RepeatedItem>();
+  const css = cssOf(source);
   const add = (element: TmplAstElement, parent: TmplAstElement | undefined, collection?: string) => {
     const inLoop = collection !== undefined;
     const slots = slotsOf(element.children);
-    const name = itemNameOf(element, parent, collection);
+    const name = itemNameOf(element, parent, css, collection);
     const signature = `${parent?.name ?? ''}>${element.name}[${slots.join(',')}]`;
     if (!items.has(name)) items.set(name, { name, signature, slots, inLoop, rich: isRich(slots) });
   };
@@ -223,6 +262,7 @@ const contentOf = (block: TmplAstElement): string[] => {
  * outermost one with its headings and controls, by its first class or tag.
  */
 export const ownSectionsOf = (source: string, known: ReadonlySet<string>): { name: string; content: string[] }[] => {
+  const css = cssOf(source);
   const sections: { name: string; content: string[] }[] = [];
 
   for (const template of templatesOf(source)) {
@@ -233,7 +273,7 @@ export const ownSectionsOf = (source: string, known: ReadonlySet<string>): { nam
       if (node instanceof TmplAstForLoopBlock) return;
       const tree = subtreeOf(node);
       if (isPlainBlock(node) && !tree.some(isPartTag)) {
-        const name = classOf(node) ?? node.name;
+        const name = styledClassOf(node, css) ?? node.name;
         const content = contentOf(node);
         if (!known.has(name) && (content.length || textOf(node))) sections.push({ name, content });
 
