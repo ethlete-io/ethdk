@@ -1181,6 +1181,91 @@ test('every episode of the hoerbar episode page is pictured when the episodes fi
   );
 });
 
+const HOERBAR_AXIS_ROUND = `<!doctype html><body style="margin:0"><section data-round>
+  <et-axis-grid style="display:block">
+    <et-select data-axis-select="rows"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Breite</div></et-select>
+    <div data-round-grid></div>
+  </et-axis-grid>
+</section>
+<script>
+  const episodes = ${JSON.stringify(HOERBAR_EPISODES)};
+  const choices = ['episode', 'Thema', 'Breite'];
+  const trigger = document.querySelector('[role="combobox"]');
+  const grid = document.querySelector('[data-round-grid]');
+  const drawn = ([name, series]) => '<ol>' + episodes
+    .filter((episode) => episode[1] === series)
+    .map(([other, , number, heading, meta]) => '<li><span class="' + (other === name ? 'rounded-full bg-accent' : 'rounded-full') + '">' + number + '</span><b>' + heading + '</b><small>' + meta + '</small></li>')
+    .join('') + '</ol>';
+  const cellOf = (width, episode) => '<et-direction-cell data-direction="a" data-width="' + width + '" style="display:inline-block;vertical-align:top"><div data-sk-frame style="width:180px"><div data-direction-root><div class="card">' + drawn(episode) + '</div></div></div></et-direction-cell>';
+  const show = (choice) => {
+    trigger.textContent = choice;
+    const columns = choice === 'episode' ? episodes.map(([name]) => name) : choice === 'Thema' ? ['hell', 'dunkel'] : ['phone', 'desktop'];
+    const cells = choice === 'episode' ? episodes.map((episode) => cellOf('desktop', episode)) : columns.map((column) => cellOf(choice === 'Breite' ? column : 'desktop', episodes[0]));
+    grid.innerHTML = columns.map((column, index) => '<span data-grid-col="' + index + '">' + column + '</span>').join('') + '<div data-grid-row="0">' + cells.join('') + '</div>';
+  };
+  const close = () => document.querySelector('[data-panel]')?.remove();
+  trigger.addEventListener('click', () => {
+    if (document.querySelector('[data-panel]')) return close();
+    const panel = document.createElement('div');
+    panel.setAttribute('data-panel', '');
+    panel.style.cssText = 'position:fixed;top:300px;left:10px;background:#fff';
+    for (const choice of choices) {
+      const option = document.createElement('div');
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(choice === trigger.textContent));
+      option.style.cssText = 'height:20px;width:120px';
+      option.textContent = choice;
+      option.addEventListener('click', () => {
+        fetch('/api/axes', { method: 'POST', body: JSON.stringify({ rows: choice }) });
+        show(choice);
+        close();
+      });
+      panel.append(option);
+    }
+    document.body.append(panel);
+  });
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
+  show('Breite');
+</script>`;
+
+test('every episode of an episode page drawn as an axis grid is pictured, and its axis pick is never saved', async (t) => {
+  const saved: string[] = [];
+  const server = createServer((request, reply) => {
+    if (request.url?.startsWith('/api/')) saved.push(request.url);
+    reply.setHeader('content-type', 'text/html').end(HOERBAR_AXIS_ROUND);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+  t.after(() => {
+    server.close();
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  recordStudioUrl(designRoot, server.address());
+  const widths = [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'desktop', width: 1440, height: 900 },
+  ];
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'hoerbar',
+    'pages-folge',
+    ['a'],
+    designRoot,
+    widths,
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(
+    pictures.map(({ switchCase, width }) => `${switchCase ?? 'start'} ${width?.name}`),
+    ['start phone', ...HOERBAR_EPISODES.slice(1).map(([name]) => `episode=${name} desktop`), 'start desktop'],
+  );
+  assert.deepEqual(saved, []);
+});
+
 test('a cell Studio cannot render fails the pictures with the cell named, not a quiet gap', async (t) => {
   const server = createServer((request, reply) => {
     if (request.method === 'HEAD') reply.end();

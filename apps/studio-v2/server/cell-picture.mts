@@ -272,7 +272,7 @@ const walkedOptionsOf = async (page: Page) => {
   }
 };
 
-const closeSelect = async (page: Page, cell: Locator, key: string) => {
+const closeSelect = async (page: Page, trigger: Locator) => {
   const options = page.locator(OPTIONS);
   await page.keyboard.press('Escape');
   const closed = await options
@@ -283,7 +283,7 @@ const closeSelect = async (page: Page, cell: Locator, key: string) => {
       () => false,
     );
   if (!closed) {
-    await selectTriggerOf(cell, key).click({ timeout: 5000 });
+    await trigger.click({ timeout: 5000 });
     await options.first().waitFor({ state: 'hidden', timeout: 5000 });
   }
 };
@@ -299,7 +299,7 @@ const selectCasesOf = async (
   const walked = await walkedOptionsOf(page);
   const { home, complete } = walked;
   const labels = complete ? walked.labels : walked.labels.slice(0, UNENDING_LIST_VALUES);
-  await closeSelect(page, cell, key);
+  await closeSelect(page, selectTriggerOf(cell, key));
   const homeIndex = labels.indexOf(home);
 
   return {
@@ -347,9 +347,11 @@ const drawnStructureOf = (cell: Locator) =>
 const switchButtonOf = (cell: Locator, key: string, index: number) =>
   cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] button`).nth(index);
 
-const clickSwitchValue = async (page: Page, cell: Locator, { key, index, label, select }: SwitchCase) => {
-  if (!select) return switchButtonOf(cell, key, index).click();
-  await selectTriggerOf(cell, key).click();
+const clickSwitchValue = async (page: Page, cell: Locator, { key, index, label, select }: SwitchCase) =>
+  select ? pickOption(page, selectTriggerOf(cell, key), key, label) : switchButtonOf(cell, key, index).click();
+
+const pickOption = async (page: Page, trigger: Locator, key: string, label: string) => {
+  await trigger.click();
   const options = page.locator(OPTIONS);
   await options.first().waitFor({ timeout: 5000 });
   let view = await scrollOptionsBy(page, 'top');
@@ -511,6 +513,128 @@ const switchCasePicturesOf = async ({
       await picture(casePictureName(value, null), value);
       await restore(value);
     }
+  }
+
+  return { found, unreached, limited };
+};
+
+const AXIS_GRID_MARK = 'data-picturing-axes';
+const AXIS_SELECT = '[data-axis-select="rows"] [role="combobox"]';
+const AXIS_LABEL = 'Achse';
+const AXIS_NON_INPUTS = ['Breite', 'Thema'];
+const AXIS_ROUTE = '**/api/axes';
+const DRAWN = '[data-sk-frame] [data-direction-root] > :not(style)';
+
+type AxisPicture = { file: string; switchCase: string; widthName: string | null };
+
+/**
+ * Pictures the values of each input an axis grid can fan out, as the grid draws them, under the record budget of
+ * switchCasePicturesOf: an axis grid cell has no switches, its values are reached only by picking the input as the axis.
+ * The pick is held back from Studio's server, so it never lands in sketch.json, and the start axis is picked again.
+ */
+const axisCasePicturesOf = async ({
+  page,
+  cell,
+  folder,
+  stem,
+  wait,
+  budget,
+}: {
+  page: Page;
+  cell: Locator;
+  folder: string;
+  stem: string;
+  wait: number;
+  budget: number;
+}) => {
+  const found: AxisPicture[] = [];
+  const unreached: string[] = [];
+  const limited: string[] = [];
+  const marked = await cell.evaluate((element, mark) => {
+    const grid = element.closest('et-axis-grid');
+    grid?.setAttribute(mark, '');
+    return !!grid;
+  }, AXIS_GRID_MARK);
+  if (!marked) return { found, unreached, limited };
+
+  const grid = page.locator(`et-axis-grid[${AXIS_GRID_MARK}]`);
+  const trigger = grid.locator(AXIS_SELECT);
+  const options = page.locator(OPTIONS);
+  let home: string | null = null;
+  let input = '';
+  await page.route(AXIS_ROUTE, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  try {
+    if (!(await trigger.count())) return { found, unreached, limited };
+    await trigger.click({ timeout: 5000 });
+    await options.first().waitFor({ timeout: 5000 });
+    const walked = await walkedOptionsOf(page);
+    await closeSelect(page, trigger);
+    home = walked.home;
+    const structures = new Set([await drawnStructureOf(cell)]);
+
+    for (input of walked.labels.filter((label) => label !== walked.home && !AXIS_NON_INPUTS.includes(label))) {
+      await pickOption(page, trigger, AXIS_LABEL, input);
+      await page.mouse.move(-1, -1);
+      const cells = grid.locator('[data-grid-row] et-direction-cell');
+      await cells
+        .first()
+        .waitFor({ timeout: wait })
+        .catch(() => undefined);
+      const labels = (await grid.locator('[data-grid-col]').allTextContents()).map((label) =>
+        label.replace(/\s+/gu, ' ').trim(),
+      );
+      const count = await cells.count();
+      const records = count >= RECORD_SWITCH_MIN;
+      const kindLimit = count <= budget - found.length ? Infinity : MAX_RECORD_KINDS;
+      const skipped: string[] = [];
+
+      for (let index = 0; index < count; index++) {
+        const label = labels[index] ?? String(index + 1);
+        if (found.length >= budget) {
+          skipped.push(label);
+          continue;
+        }
+        const valueCell = cells.nth(index);
+        await valueCell
+          .locator(DRAWN)
+          .first()
+          .waitFor({ timeout: wait })
+          .catch(() => undefined);
+        await imagesLoaded(valueCell);
+        await page.evaluate('document.fonts.ready');
+        await settled(page);
+        const structure = await drawnStructureOf(valueCell);
+        const isNew = !structures.has(structure);
+        const unseen = isNew && structures.size <= kindLimit;
+        if (records && isNew && !unseen) skipped.push(label);
+        structures.add(structure);
+        if (records && !unseen) continue;
+        const crop = valueCell.locator('[data-part-crop]');
+        const shown = (await crop.count()) ? crop.first() : valueCell.locator('[data-sk-frame]');
+        const switchCase = `${input}=${label}`;
+        const file = join(folder, `${stem}-axis-${found.length + 1}-${fileNameOf(switchCase).slice(0, 60)}.png`);
+        await paintedShotOf(shown, { path: file });
+        found.push({ file, switchCase, widthName: await valueCell.getAttribute('data-width') });
+      }
+      if (skipped.length) {
+        limited.push(
+          `${skipped.length} of ${count} ${input} values not pictured: they draw more different pictures than the ${MAX_SWITCH_CASES} a cell gets, so only ${MAX_RECORD_KINDS} drawn kinds are pictured; not pictured: ${skipped.slice(0, 6).join(', ')}${skipped.length > 6 ? ', ...' : ''}; pick ${input} in Studio's ${AXIS_LABEL} select to see it`,
+        );
+      }
+    }
+  } catch (error) {
+    unreached.push(
+      `the ${input ? `${input} values` : 'inputs'} of the axis grid were not pictured: picking them in the ${AXIS_LABEL} select failed (${firstLineOf(error)})`,
+    );
+  } finally {
+    if (home && input) await pickOption(page, trigger, AXIS_LABEL, home).catch(() => undefined);
+    await page.unroute(AXIS_ROUTE);
+    await grid.evaluate((element, mark) => element.removeAttribute(mark), AXIS_GRID_MARK).catch(() => undefined);
+    await cell
+      .locator(DRAWN)
+      .first()
+      .waitFor({ timeout: wait })
+      .catch(() => undefined);
   }
 
   return { found, unreached, limited };
@@ -928,6 +1052,27 @@ export const cellPicturesOf = async (
         pictures.push(...cases.found.map((casePicture) => ({ direction, width, overflow: [], ...casePicture })));
         for (const reason of cases.unreached) unshown.push({ direction, width, reason });
         for (const reason of cases.limited) unshown.push({ direction, width, reason, cause: true });
+        if (!(await cell.locator('[data-switches] [data-switch]').count())) {
+          const axes = await axisCasePicturesOf({
+            page,
+            cell,
+            folder,
+            stem: `${product}-${sketch}-${direction}`,
+            wait,
+            budget: MAX_SWITCH_CASES - cases.found.length,
+          });
+          pictures.push(
+            ...axes.found.map(({ file, switchCase, widthName }) => ({
+              direction,
+              width: widths.find(({ name }) => name === widthName) ?? width,
+              overflow: [],
+              file,
+              switchCase,
+            })),
+          );
+          for (const reason of axes.unreached) unshown.push({ direction, width, reason });
+          for (const reason of axes.limited) unshown.push({ direction, width, reason, cause: true });
+        }
         if (foundation) {
           await imagesLoaded(cell);
           const boards = await boardPicturesOf({
