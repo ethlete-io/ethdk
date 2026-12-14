@@ -592,6 +592,39 @@ test('a cell left empty by a render error names that error in the missing-pictur
   assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*NG0950: Input is required/u);
 });
 
+const HIDDEN_DRAWING = `<!doctype html><body style="margin:0">
+<section data-round>
+  <details data-users>
+    <summary>Nutzer</summary>
+    <et-direction-cell data-direction="a" style="display:block;padding:24px">
+      <div data-sk-frame style="width:600px"><div data-direction-root><header>Hörbar</header></div></div>
+    </et-direction-cell>
+  </details>
+</section>`;
+
+test('a cell whose drawing is hidden names what hides it instead of a bare timeout', async (t) => {
+  const designRoot = await servedCells(t, HIDDEN_DRAWING);
+
+  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
+
+  assert.equal(unshown.length, 1);
+  assert.match(
+    unshown[0]?.reason ?? '',
+    /^the cell did not show within 3 s: the cell draws <header>, but it stays invisible at 0 x 0 px, hidden by a closed details$/u,
+  );
+});
+
+test('a view without a cell of the direction says so instead of a bare timeout', async (t) => {
+  const designRoot = await servedCells(t, '<!doctype html><body><section data-round></section>');
+
+  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
+
+  assert.equal(
+    unshown[0]?.reason,
+    'the cell did not show within 3 s: Studio shows no cell of this direction in the view',
+  );
+});
+
 const EMPTY_WITH_FAILURE = `<!doctype html><body style="margin:0">
 <section data-round>
   <et-direction-cell data-direction="a" style="display:block;padding:24px">

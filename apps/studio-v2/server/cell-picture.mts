@@ -134,6 +134,33 @@ const directionCellOf = async (
   return (await round.count()) ? revealed(round.last()) : round.last();
 };
 
+const unshownStateOf = async (cell: Locator) => {
+  if (!(await cell.count())) return 'Studio shows no cell of this direction in the view';
+
+  return cell
+    .first()
+    .evaluate((element) => {
+      const frame = element.querySelector('[data-sk-frame]');
+      if (!frame) return 'the cell shows no frame';
+      const root = frame.querySelector('[data-direction-root]');
+      const drawn = [...(root?.children ?? [])].find((child) => child.localName !== 'style');
+      if (!drawn) return 'the frame of the cell stays empty';
+      const view = element.ownerDocument.defaultView;
+      let hider = '';
+      for (let node: Element | null = drawn; node && !hider; node = node.parentElement) {
+        const style = view?.getComputedStyle(node);
+        const name = [node.localName, ...[...node.classList].slice(0, 2)].join('.');
+        if (node.localName === 'details' && !(node as unknown as { open: boolean }).open) hider = `a closed ${name}`;
+        else if (style?.display === 'none') hider = `${name} with display: none`;
+        else if (style?.visibility === 'hidden') hider = `${name} with visibility: hidden`;
+      }
+      const box = drawn.getBoundingClientRect();
+
+      return `the cell draws <${drawn.localName}>, but it stays invisible at ${Math.round(box.width)} x ${Math.round(box.height)} px${hider ? `, hidden by ${hider}` : ''}`;
+    })
+    .catch(() => 'the cell left the view while Studio waited for it');
+};
+
 const SIDEBAR_CLEARANCE = 480;
 const DESIGN_URL_ROOT = '/.ethlete/design/';
 
@@ -1000,7 +1027,8 @@ export const cellPicturesOf = async (
           ...failedRequests.filter((request) => request.includes(DESIGN_URL_ROOT)),
           ...switchFailuresOf(designRoot, product, sketch, direction, openedAt).filter(isLoadFailure),
         ];
-        const cause = errors.length ? `: ${errors.join('; ')}` : '';
+        const state = errors.length ? errors.join('; ') : loading ? '' : await unshownStateOf(cell);
+        const cause = state ? `: ${state}` : '';
         unshown.push({
           direction,
           width,
