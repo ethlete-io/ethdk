@@ -111,12 +111,38 @@ process.exit(existsSync(${JSON.stringify(dir)} + '/exit-' + host) ? Number(readF
   return { dir, repo, env, runHeavy, remoteCalls, entries, hold };
 };
 
+const DEADLINE_MS = 30_000;
+
 const waitForLock = (lock) => {
-  for (let i = 0; i < 100; i++) {
+  for (const started = Date.now(); Date.now() - started < DEADLINE_MS;) {
     if (spawnSync('flock', ['-n', lock, 'true']).status !== 0) return;
     spawnSync('sleep', ['0.05']);
   }
   assert.fail(`${lock} was never taken`);
+};
+
+const startHeavy = ({ repo, env }, args) => {
+  const child = spawn(process.execPath, [heavy, 'run', ...args], { cwd: repo, env, detached: true });
+  holders.add(child);
+  const run = { out: '', err: '' };
+  child.stdout.on('data', (d) => (run.out += d));
+  child.stderr.on('data', (d) => (run.err += d));
+  const closed = new Promise((r) => child.on('close', (code, signal) => r(code ?? signal)));
+  run.waitFor = async (pattern) => {
+    for (const started = Date.now(); !pattern.test(run.err) && Date.now() - started < DEADLINE_MS;)
+      await new Promise((r) => setTimeout(r, 50));
+    assert.match(run.err, pattern);
+  };
+  run.end = () => {
+    let timer;
+    const late = new Promise((r) => (timer = setTimeout(() => r('still running'), DEADLINE_MS)));
+    return Promise.race([closed, late]).finally(() => clearTimeout(timer));
+  };
+  run.stop = async () => {
+    child.kill('SIGTERM');
+    assert.ok([143, 'SIGTERM'].includes(await run.end()), `heavy.mjs ignored SIGTERM while waiting:\n${run.err}`);
+  };
+  return run;
 };
 
 test('a command goes to the machine of its job class', () => {
@@ -399,22 +425,14 @@ test('a --movable build runs on rack while tank is loaded', () => {
   assert.equal(ctx.entries()[0].machine, 'rack');
 });
 
-test('a build without --movable waits for a loaded tank', () => {
+test('a build without --movable waits for a loaded tank', async () => {
   const ctx = setup();
-  ctx.env.HEAVY_SLOTS = '1';
-  const lock = join(ctx.dir, 'lock.lock');
-  holders.add(spawn('flock', [lock, 'sleep', '1'], { detached: true, stdio: 'ignore' }));
-  waitForLock(lock);
-  const started = Date.now();
-  const result = spawnSync(process.execPath, [heavy, 'run', '--', 'sh', '-c', 'echo build-ran-local'], {
-    cwd: ctx.repo,
-    env: ctx.env,
-    encoding: 'utf8',
-    timeout: 20_000,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /build-ran-local/);
-  assert.ok(Date.now() - started > 500);
+  const tank = loadTank(ctx);
+  const run = startHeavy(ctx, ['--', 'sh', '-c', 'echo build-ran-local']);
+  await run.waitFor(/all 1 slots are taken/);
+  process.kill(-tank.pid, 'SIGKILL');
+  assert.equal(await run.end(), 0, run.err);
+  assert.match(run.out, /build-ran-local/);
   assert.deepEqual(ctx.remoteCalls(), []);
 });
 
@@ -461,27 +479,17 @@ test('with every slot on every machine taken a run waits for the first free one'
     ctx.hold(join(ctx.dir, lock));
     waitForLock(join(ctx.dir, lock));
   }
-  const child = spawn(process.execPath, [heavy, 'run', '--movable', '--', 'sh', '-c', 'echo e2e-ran-local'], {
-    cwd: ctx.repo,
-    env: ctx.env,
-    detached: true,
-  });
-  holders.add(child);
-  let out = '';
-  let err = '';
-  child.stdout.on('data', (d) => (out += d));
-  child.stderr.on('data', (d) => (err += d));
-  const done = new Promise((r) => child.on('close', r));
-  for (let i = 0; i < 100 && !/all 4 slots are taken/.test(err); i++) await new Promise((r) => setTimeout(r, 50));
-  assert.match(err, /all 4 slots are taken/);
+  const run = startHeavy(ctx, ['--movable', '--', 'sh', '-c', 'echo e2e-ran-local']);
+  await run.waitFor(/all 4 slots are taken/);
   process.kill(-tank.pid, 'SIGKILL');
-  assert.equal(await done, 0, err);
-  assert.match(out, /e2e-ran-local/);
-  assert.match(err, /rack, mac slots are taken, running on tank/);
+  assert.equal(await run.end(), 0, run.err);
+  assert.match(run.out, /e2e-ran-local/);
+  assert.match(run.err, /rack, mac slots are taken, running on tank/);
 });
 
-test('a --cpus run never falls back to an unlimited tank run', () => {
-  const { dir, repo, env, runHeavy, remoteCalls, hold } = setup();
+test('a --cpus run never falls back to an unlimited tank run', async () => {
+  const ctx = setup();
+  const { dir, runHeavy, remoteCalls, hold } = ctx;
   const limited = ['--on', 'rack', '--cpus', '0.25', '--', 'sh', '-c', 'echo ran-unlimited'];
   writeFileSync(join(dir, 'exit-rack'), String(NO_VERDICT_EXIT));
   const noVerdict = runHeavy(limited);
@@ -493,14 +501,10 @@ test('a --cpus run never falls back to an unlimited tank run', () => {
     hold(join(dir, `lock.rack-${n}.lock`));
     waitForLock(join(dir, `lock.rack-${n}.lock`));
   }
-  const busy = spawnSync(process.execPath, [heavy, 'run', ...limited], {
-    cwd: repo,
-    env,
-    encoding: 'utf8',
-    timeout: 3000,
-  });
-  assert.doesNotMatch(busy.stdout, /ran-unlimited/);
-  assert.match(busy.stderr, /slots are taken/);
+  const busy = startHeavy(ctx, limited);
+  await busy.waitFor(/all 2 slots are taken/);
+  await busy.stop();
+  assert.doesNotMatch(busy.out, /ran-unlimited/);
 });
 
 test('a run that may draw in a browser never goes to the Mac', () => {
@@ -516,15 +520,37 @@ test('a run that may draw in a browser never goes to the Mac', () => {
   assert.equal(jobMayNeedLinuxBrowser(['yarn', 'build'], dir), false);
 });
 
-test('a vitest related run on a loaded tank with rack down waits on tank, never on the Mac', () => {
+test('a vitest related run on a loaded tank with rack down waits on tank, never on the Mac', async () => {
   const ctx = setup();
   loadTank(ctx);
   writeFileSync(join(ctx.dir, 'probe-rack'), 'free_kb=3145728 disk=C:\n');
-  const result = spawnSync(
-    process.execPath,
-    [heavy, 'run', '--movable', '--', 'npx', 'vitest', 'related', '--run', 'a.ts', 'b.spec.ts'],
-    { cwd: ctx.repo, env: ctx.env, encoding: 'utf8', timeout: 4000 },
-  );
-  assert.deepEqual(ctx.remoteCalls(), [], result.stderr);
-  assert.match(result.stderr, /rack has 3\.0 GB free on C:, skipping it/);
+  const run = startHeavy(ctx, [
+    '--movable',
+    '--',
+    'sh',
+    '-c',
+    'exit 0',
+    'vitest',
+    'related',
+    '--run',
+    'a.ts',
+    'b.spec.ts',
+  ]);
+  await run.waitFor(/all 1 slots are taken/);
+  await run.stop();
+  assert.deepEqual(ctx.remoteCalls(), [], run.err);
+  assert.match(run.err, /rack has 3\.0 GB free on C:, skipping it/);
+});
+
+test('a run waiting for a slot ends on the first SIGTERM, whenever it lands in the poll cycle', async () => {
+  const ctx = setup();
+  loadTank(ctx);
+  ctx.env.HEAVY_ROUTE = 'off';
+  for (let i = 0; i < 10; i++) {
+    const run = startHeavy(ctx, ['--', 'sh', '-c', 'echo ran-after-sigterm']);
+    await run.waitFor(/all 1 slots are taken/);
+    await new Promise((r) => setTimeout(r, i * 15));
+    await run.stop();
+    assert.doesNotMatch(run.out, /ran-after-sigterm/);
+  }
 });

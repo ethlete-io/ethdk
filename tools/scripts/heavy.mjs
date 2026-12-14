@@ -80,7 +80,7 @@ const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart 
     'printf \'{"pid":%s,%s\' "$$" "${HEAVY_INFO#\\{}" > "$1"; printf \'[heavy] %s\\n\' "$2" >> "$3"; printf x >&3; exec 3>&-; shift 3; exec "$@"';
   let child;
   const forward = (signal) => {
-    interrupted = true;
+    interrupted = signal;
     if (!child) return;
     for (const pid of descendants(child.pid)) {
       try {
@@ -294,6 +294,11 @@ const run = async (command, wanted, remoteOpts) => {
             return code;
           }
           continue;
+        }
+        if (code === busyExit && interrupted) {
+          const stopped = 128 + (signalNumber[interrupted] ?? 0);
+          entry.finish(stopped);
+          return stopped;
         }
         if (code !== busyExit) {
           entry.finish(code);
