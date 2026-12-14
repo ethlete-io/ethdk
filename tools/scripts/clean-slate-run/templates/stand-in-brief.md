@@ -32,7 +32,8 @@ node {{standIn}} part-note <layer>/<name> "<text>"          a note on a merged p
 node {{standIn}} discard <sketch> "<reason>"                throw a sketch away
 ```
 
-Run each command as its own Bash call, never chained with `&&` or `;`. Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
+Run each command as its own Bash call: one `node {{standIn}}` call for one sketch, never chained with `&&` or `;`,
+never after a `cd`, never in a `for` loop over sketches (the allow list refuses all three). Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
 and merge only sketches whose status is "ready". A sketch with one direction gets picked and merged too
 when it is ready and fine. A sketch whose status says "waits on seen" was adapted to a merged change: look at
 its pictures, then run `seen` on it; it is ready again and can be merged.
