@@ -78,17 +78,19 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
         const board = source.legacy ? await legacyBoardOf(server, source.entry) : null;
         const cases = board ? legacyCasesOf(board) : source.legacy ? [] : readPartCases(source);
         const drawings =
-          board &&
-          Object.fromEntries(
-            await Promise.all(
-              cases.map(async ({ id, inputs }) => {
-                const drawing = await board.render(inputs);
-                const body = board.frame?.(drawing.body, inputs) ?? drawing.body;
+          board && source.live
+            ? {}
+            : board &&
+              Object.fromEntries(
+                await Promise.all(
+                  cases.map(async ({ id, inputs }) => {
+                    const drawing = await board.render(inputs);
+                    const body = board.frame?.(drawing.body, inputs) ?? drawing.body;
 
-                return [id, { body, styles: forceInteractions(drawing.styles), entry: source.entry }];
-              }),
-            ),
-          );
+                    return [id, { body, styles: forceInteractions(drawing.styles), entry: source.entry }];
+                  }),
+                ),
+              );
         const { themes, themeEntries } = source;
         const caseWidth = board ? caseWidthOf(board.widths) : null;
         const notes = partCaseNotesOf(source.designRoot, address, roots.project);

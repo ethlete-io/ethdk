@@ -27,13 +27,22 @@ const waitsForCase = 'a page names the open edit sketch of a part it uses and li
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
+const liveCase = 'an SDK scrollable and carousel run as the real components in their case cells';
 const fluidCase = 'a table and an action sheet take a readable width in their case cells, with no header cut';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
-  ![leavesFirstCase, pageViewCase, fanCase, waitsForCase, linksCase, sdkViewCase, scrollCase, fluidCase].includes(
-    values.case,
-  )
+  ![
+    leavesFirstCase,
+    pageViewCase,
+    fanCase,
+    waitsForCase,
+    linksCase,
+    sdkViewCase,
+    scrollCase,
+    fluidCase,
+    liveCase,
+  ].includes(values.case)
 )
   throw new Error(`Unknown Flow 08 case: ${values.case}`);
 const runs = (name) => !values.case || values.case === name;
@@ -571,6 +580,23 @@ const seedSdkBoard = (name, part, edit = (source) => source) => {
 
 const seedScrollable = () => seedSdkBoard('scrollable', scrollablePart);
 
+const carouselPart = 'components/carousel';
+
+const seedLive = () => {
+  for (const [name, part] of [
+    ['scrollable', scrollablePart],
+    ['carousel', carouselPart],
+  ]) {
+    seedSdkBoard(name, part);
+    const live = join(designRoot, product, 'live', `${part}.component.ts`);
+    mkdirSync(join(live, '..'), { recursive: true });
+    cpSync(
+      fileURLToPath(new URL(`../../../.ethlete/design/sdk/live/components/${name}.component.ts`, import.meta.url)),
+      live,
+    );
+  }
+};
+
 const fluidParts = [
   ['table', 'components/table', 480],
   ['action-sheet', 'components/action-sheet', 390],
@@ -727,11 +753,55 @@ const playScrollable = async (base) => {
   }
 };
 
+const playLive = async (base) => {
+  const browser = await chromium.launch();
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+    await tab.goto(base);
+    const cellOf = (id) => tab.locator(`[data-part-matrix] [data-part-case="${id}"] [data-direction-root]`);
+    await tab.locator(`nav button[data-product="${product}"][aria-label="${scrollablePart} · gemergt"]`).click();
+    const scrollable = cellOf('horizontal-start');
+    const scroller = scrollable.locator('.et-scrollable-container');
+    await scroller.waitFor();
+    await scroller.scrollIntoViewIfNeeded();
+    await expect(
+      scrollable.locator('.et-scrollable-button--start'),
+      'the start button waits at the start',
+    ).toBeDisabled();
+    await scroller.hover();
+    await tab.mouse.wheel(240, 0);
+    await expect(
+      scrollable.locator('.et-scrollable-button--start'),
+      'a scroll away from the start turns the start button on',
+    ).toBeEnabled();
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-scrollable.png` });
+
+    await tab.locator(`nav button[data-product="${product}"][aria-label="${carouselPart} · gemergt"]`).click();
+    const carousel = cellOf('first-slide');
+    const track = carousel.locator('.et-carousel-track .et-scrollable-container');
+    await track.waitFor();
+    await carousel.scrollIntoViewIfNeeded();
+    const before = await track.evaluate((element) => element.scrollLeft);
+    await carousel.locator('[etCarouselNext]').click();
+    await expect
+      .poll(() => track.evaluate((element) => element.scrollLeft), { message: 'a click on next moves the track' })
+      .toBeGreaterThan(before);
+    await expect(carousel.locator('.et-carousel-dot').nth(1)).toHaveAttribute('data-active', '');
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-carousel.png` });
+    console.log(`PASS ${liveCase}`);
+  } finally {
+    await browser.close();
+  }
+};
+
 let server;
 try {
   seed(project, designRoot);
   if (runs(linksCase)) seedLinks();
   if (runs(scrollCase)) seedScrollable();
+  if (runs(liveCase)) seedLive();
   if (runs(fluidCase)) seedFluidParts();
   process.env['STUDIO_V2_PROJECT'] = project;
   server = await createServer({
@@ -829,6 +899,7 @@ try {
   }
   if (runs(sdkViewCase)) await playSdkView(`http://127.0.0.1:${port}/`);
   if (runs(scrollCase)) await playScrollable(`http://127.0.0.1:${port}/`);
+  if (runs(liveCase)) await playLive(`http://127.0.0.1:${port}/`);
   if (runs(fluidCase)) await playFluidParts(`http://127.0.0.1:${port}/`);
 } finally {
   await server?.close();

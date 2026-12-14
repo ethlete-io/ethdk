@@ -70,6 +70,26 @@ test('reads an indexed SDK board using the selected consumer themes', (t) => {
   assert.equal(partCatalogueOf(roots).parts[0]?.entry, source.entry);
 });
 
+test('draws a legacy SDK board with the live component beside the part folder, and keeps the board for its cases', (t) => {
+  const roots = fixture(t);
+  const legacyPart = 'components/legacy';
+  const board = join(roots.dir, legacyPart, 'legacy.ts');
+  const live = join(roots.dir, 'live', `${legacyPart}.component.ts`);
+  mkdirSync(dirname(board), { recursive: true });
+  writeFileSync(board, 'export default { states: {}, grid: { rows: {}, columns: [] }, render: () => ({}) };');
+  writeFileSync(join(roots.dir, 'merged.json'), JSON.stringify({ [legacyPart]: { variant: 'a' } }));
+  const entryOf = () => partCatalogueOf(roots).parts.find(({ part }) => part === legacyPart)?.entry;
+  assert.equal(entryOf(), board);
+  assert.equal(partCaseSourceOf(roots, { ...address, part: legacyPart })?.live, null);
+
+  mkdirSync(dirname(live), { recursive: true });
+  writeFileSync(live, '');
+  assert.equal(entryOf(), live);
+  const source = partCaseSourceOf(roots, { ...address, part: legacyPart });
+  assert.equal(source?.entry, board);
+  assert.equal(source?.live, live);
+});
+
 test('gives every catalogue part the fields of a design part, so the shell can read its widths', (t) => {
   const [part] = partCatalogueOf(fixture(t)).parts;
   assert.ok(part);
