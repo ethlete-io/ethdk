@@ -676,8 +676,7 @@ const playGlow = async (page, base) => {
   const frame = cell.locator('[data-sk-frame]');
   await expect(cell.locator('[data-direction-root] [data-glow]')).toBeVisible();
   await expect(cell).toHaveAttribute('data-layout-measured', '');
-  await expect(cell).toContainText('Kontrast unter WCAG AA: 1 Element');
-  await expect(cell).toContainText('3.5:1');
+  await expect(cell).not.toContainText('Kontrast');
   await frame.scrollIntoViewIfNeeded();
   const box = await frame.boundingBox();
   const { width, height } = page.viewportSize();
