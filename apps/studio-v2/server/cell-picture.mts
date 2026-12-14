@@ -905,8 +905,9 @@ const overflowOf = (frame: Locator) =>
  * pictures the direction's cell of each width and names the outermost elements wider than that frame. A foundation's
  * picture is its board: the drawing, or the example grid when the cell shows only that (icons), plus one picture
  * (`board`) per board section or example its cell shows beside it.
- * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds one
- * cell may take to show. With `caseWidth`, a cell without a width of its own is pictured in a frame of that width.
+ * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds Studio
+ * may take to show a cell, and again the milliseconds a shown cell may take to draw. With `caseWidth`, a cell without a
+ * width of its own is pictured in a frame of that width.
  */
 export const cellPicturesOf = async (
   designRoot: string,
@@ -1000,7 +1001,7 @@ export const cellPicturesOf = async (
           ? folded.or(blank)
           : folded;
 
-      const left = Math.max(1, deadline - Date.now());
+      const left = (await cell.count()) ? wait : Math.max(1, deadline - Date.now());
       const shows = await timeStep(
         `compile and render cell ${cellName}`,
         () => rendered.or(unavailable).first().waitFor({ timeout: left }),

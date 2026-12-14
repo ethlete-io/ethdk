@@ -291,6 +291,44 @@ test('a cell that never finishes loading is named and the other cells still get 
   assert.deepEqual(unshown, [{ direction: 'a', width: null, reason: 'the cell did not finish loading within 1.5 s' }]);
 });
 
+const PAGE_CELL = (width: string, px: number, drawn: boolean) => `
+  <et-direction-cell data-direction="c" data-width="${width}" style="display:block">
+    <div data-sk-frame style="width:${px}px">
+      ${drawn ? `<div data-direction-root><div style="height:120px;background:#36c">Termin buchen</div></div>` : ''}
+    </div>
+  </et-direction-cell>`;
+
+test('a page cell Studio shows only after the find wait still gets its own wait to draw, as radwerk-8 phone 390', async (t) => {
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body><section data-round>${PAGE_CELL('phone', 390, false)}${PAGE_CELL('desktop', 1440, true)}</section>
+    <script>setTimeout(() => {
+      document.querySelector('[data-width="phone"] [data-sk-frame]').innerHTML =
+        '<div data-direction-root><div style="height:120px;background:#36c">Termin buchen</div></div>';
+    }, 1300);</script>`,
+  );
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'radwerk',
+    'pages-termin-buchen',
+    ['c'],
+    designRoot,
+    [
+      { name: 'phone', width: 390, height: 844 },
+      { name: 'desktop', width: 1440, height: 900 },
+    ],
+    1000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(
+    pictures.map(({ width }) => width?.name),
+    ['phone', 'desktop'],
+  );
+});
+
 test('a direction the round folds as not chosen is named, not waited on, and the drawn cell still gets its picture', async (t) => {
   const designRoot = await servedCells(
     t,
