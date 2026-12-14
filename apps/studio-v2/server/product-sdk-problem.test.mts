@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { productSdkProblemOf } from './product-sdk-problem.mts';
 import { projectSdk } from './project-sdk.mts';
 
 const sourceOfProductSdk = fileURLToPath(new URL('../src/app/product-sdk.ts', import.meta.url));
@@ -97,4 +98,21 @@ test('a product with package.json carries no error', async () => {
 
   assert.ok(result);
   assert.match(result.code, /export const productSdkProblem[^=]*= null;/u);
+});
+
+test('a product with package.json but no installed @ethlete packages warns, naming node_modules and the fix', () => {
+  const workspaceRoot = join(scratch, 'warn', 'workspace');
+  const projectRoot = join(scratch, 'warn', 'product');
+
+  mkdirSync(projectRoot, { recursive: true });
+  writeFileSync(join(projectRoot, 'package.json'), '{ "name": "product" }');
+
+  const problem = productSdkProblemOf(workspaceRoot, projectRoot);
+
+  assert.ok(problem);
+  assert.ok(problem.includes(join(projectRoot, 'node_modules')));
+  assert.match(problem, /Installation/u);
+
+  mkdirSync(join(projectRoot, 'node_modules', '@ethlete', 'core'), { recursive: true });
+  assert.equal(productSdkProblemOf(workspaceRoot, projectRoot), null);
 });
