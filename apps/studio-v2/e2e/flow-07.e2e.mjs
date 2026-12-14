@@ -19,6 +19,7 @@ const bannerCase = 'missing package.json banner grows with a long product path';
 const glowCase = 'a drawing paints nothing outside its cell frame';
 const accentCase = 'a picked accent the consumer only names in its config holds in a merged part view';
 const sdkBoardsCase = 'every merged SDK board renders its cells without a throw';
+const logoCase = 'a logo board keeps its widest mark whole inside every surface panel';
 const allCases = [
   noteCase,
   rebuildCase,
@@ -30,6 +31,7 @@ const allCases = [
   glowCase,
   accentCase,
   sdkBoardsCase,
+  logoCase,
 ];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (values.case && !allCases.includes(values.case)) throw new Error(`Unknown Flow 07 case: ${values.case}`);
@@ -838,6 +840,62 @@ const playAccent = async (page, base) => {
     await page.locator('[data-part-case="checked"]').screenshot({ path: process.env['STUDIO_V2_FLOW07_ACCENT_SHOT'] });
 };
 
+const logo = 'foundations/logo';
+
+const seedLogo = () => {
+  const local = join(designRootOf(project), product);
+  const merged = readJson(join(local, 'merged.json'));
+  write(local, 'merged.json', {
+    ...merged,
+    [logo]: { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' },
+  });
+  write(
+    join(local, logo),
+    'direction.component.ts',
+    `import { Component } from '@angular/core';
+@Component({
+  selector: 'et-logo-mark',
+  template: '<span class="mark"><svg class="disc" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" /></svg><span class="word">tomflix</span></span>',
+  styles: ':host { display: inline-block; font-family: sans-serif; } .mark { display: inline-flex; align-items: center; gap: 0.32em; line-height: 1; } .disc { width: 1.15em; height: 1.15em; fill: currentColor; } .word { font-weight: 800; }',
+})
+export class LogoMark {}
+@Component({ selector: 'et-logo-board', template: '<et-logo-mark />', imports: [LogoMark] })
+export default class DirectionComponent {}
+`,
+  );
+};
+
+const LOGO_VIEWPORT_WIDTHS = [1300, 1400, 1500, 1600, 1700, 1800];
+
+const logoCuts = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-board-logo-surface]')].flatMap((panel, index) => {
+      const panelBox = panel.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(panel).paddingRight);
+
+      return [...panel.querySelectorAll('[data-board-logo-render] et-logo-mark')].flatMap((mark) => {
+        const right = mark.getBoundingClientRect().right;
+        const outside = right > panelBox.right - padding + 1;
+
+        return outside || panel.scrollWidth > panel.clientWidth + 1
+          ? [{ panel: index, markRight: Math.round(right), panelRight: Math.round(panelBox.right) }]
+          : [];
+      });
+    }),
+  );
+
+const playLogo = async (page, base) => {
+  await page.goto(`${base}#${encodeURIComponent(`${product}:${logo}`)}`);
+  await expect(page.locator('[data-board-logo-render] et-logo-mark').first()).toBeVisible({ timeout: 60_000 });
+  for (const width of LOGO_VIEWPORT_WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    assert.deepEqual(await logoCuts(page), [], `at ${width}px every logo mark sits whole inside its surface panel`);
+  }
+  if (process.env['STUDIO_V2_FLOW07_LOGO_SHOT'])
+    await page.locator('[data-board-logo]').screenshot({ path: process.env['STUDIO_V2_FLOW07_LOGO_SHOT'] });
+};
+
 const realSdkDesign = fileURLToPath(new URL('../../../.ethlete/design/sdk', import.meta.url));
 const SKIPPED_SDK_ENTRIES = new Set(['sketches', 'comments', 'tsconfig.json']);
 
@@ -886,6 +944,7 @@ try {
   if (runs(glowCase)) seedGlow();
   if (runs(accentCase)) seedAccent();
   if (runs(sdkBoardsCase)) seedSdkBoards();
+  if (runs(logoCase)) seedLogo();
   if (runs(packageUserCase)) {
     const legacy = join(project, 'node_modules', '@ethlete', 'legacy-button-fixture');
     write(legacy, 'package.json', { name: '@ethlete/legacy-button-fixture', exports: './index.mjs' });
@@ -959,6 +1018,10 @@ document.head.append(style);
   if (runs(sdkBoardsCase)) {
     await playSdkBoards(page, base);
     console.log(`PASS ${sdkBoardsCase}`);
+  }
+  if (runs(logoCase)) {
+    await playLogo(page, base);
+    console.log(`PASS ${logoCase}`);
   }
   if (runs(accentCase)) {
     await playAccent(page, base);
