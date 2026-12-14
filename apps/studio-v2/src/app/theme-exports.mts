@@ -92,6 +92,37 @@ export const withColorStandIn = <C extends { name: string }, S>(
     ? themes
     : { ...themes, colorThemes: [...themes.colorThemes, standIn(color)] };
 
+type DefaultableSurface = { name: string; isDefault?: boolean };
+
+/**
+ * `surfaceThemes` with the one named `name` as their only default, so a cell stands on it whatever the colour scheme;
+ * `standIn` joins as that default when no theme registers the name. `flagged` gives a theme with the asked flag.
+ */
+export const withDefaultSurface = <S extends DefaultableSurface>(
+  surfaceThemes: readonly S[],
+  name: string | undefined,
+  standIn: S | undefined,
+  flagged: (theme: S, isDefault: boolean) => S,
+): S[] => {
+  const registered = surfaceThemes.some((theme) => theme.name === name);
+  if (!name || (!registered && !standIn)) return [...surfaceThemes];
+
+  const themes = surfaceThemes.map((theme) => flagged(theme, theme.name === name));
+
+  return registered || !standIn ? themes : [flagged(standIn, true), ...themes];
+};
+
+/** `themes` plus `standIn(surface)` when no surface theme registers the picked `surface`, so a picked name draws. */
+export const withSurfaceStandIn = <C, S extends { name: string }>(
+  themes: Required<ThemeSet<C, S>>,
+  surface: string | null | undefined,
+  standIn: (name: string) => S | undefined,
+): Required<ThemeSet<C, S>> => {
+  const added = surface && !themes.surfaceThemes.some((theme) => theme.name === surface) ? standIn(surface) : undefined;
+
+  return added ? { ...themes, surfaceThemes: [...themes.surfaceThemes, added] } : themes;
+};
+
 /** The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback. */
 export const cellThemesOf = <C, S>(
   direction: ThemeExports<C, S>,

@@ -175,7 +175,7 @@ test('finds a cell note written through a symlinked project path from the real p
   );
 });
 
-test('offers the theme names the consumer registers over its config list', async (t) => {
+test('offers the theme names the consumer registers, then the configured names no theme part registers', async (t) => {
   const roots = fixture(t);
   const fallback = { surface: ['raised'], color: [] };
   assert.deepEqual(await registeredThemesOf(roots.project, 'example', fallback), fallback);
@@ -187,7 +187,7 @@ test('offers the theme names the consumer registers over its config list', async
     "export const surfaceThemes = [{ name: 'surface-1' }];\nexport const colorThemes = [{ name: 'accent' }];\n",
   );
   assert.deepEqual(await registeredThemesOf(roots.project, 'example', fallback), {
-    surface: ['surface-1'],
+    surface: ['surface-1', 'raised'],
     color: ['accent'],
   });
 });

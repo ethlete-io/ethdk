@@ -7,7 +7,9 @@ import {
   surfaceDefinitionsOf,
   surfaceStandInsOf,
   withColorStandIn,
+  withDefaultSurface,
   withSurfaceFallback,
+  withSurfaceStandIn,
 } from './theme-exports.mts';
 
 const standIn = (name: string) => ({ name, standIn: true });
@@ -92,5 +94,51 @@ test('a product without a theme part stands on stand-ins of its configured surfa
       ['dark-elevated', '32 32 32', false],
       ['paper', '255 255 255', false],
     ],
+  );
+});
+
+const flagged = <S extends { isDefault?: boolean }>(theme: S, isDefault: boolean) => ({ ...theme, isDefault });
+const merged = [
+  { name: 'day', type: 'light', isDefault: true },
+  { name: 'night', type: 'dark', isDefault: true },
+];
+
+test('a merged theme with a light and a dark default stands on the first configured surface only', () => {
+  assert.deepEqual(
+    withDefaultSurface(merged, 'night', { name: 'night', type: 'light', isDefault: false }, flagged).map(
+      ({ name, isDefault }) => [name, isDefault],
+    ),
+    [
+      ['day', false],
+      ['night', true],
+    ],
+  );
+});
+
+test('a first configured surface no theme registers joins as the only default through its stand-in', () => {
+  assert.deepEqual(
+    withDefaultSurface(merged, 'midnight', { name: 'midnight', type: 'dark', isDefault: false }, flagged).map(
+      ({ name, isDefault }) => [name, isDefault],
+    ),
+    [
+      ['midnight', true],
+      ['day', false],
+      ['night', false],
+    ],
+  );
+});
+
+test('without a configured surface or a stand-in the defaults stay', () => {
+  assert.deepEqual(withDefaultSurface(merged, undefined, undefined, flagged), merged);
+  assert.deepEqual(withDefaultSurface(merged, 'midnight', undefined, flagged), merged);
+});
+
+test('a picked surface name no theme registers draws with its stand-in', () => {
+  const picked = withSurfaceStandIn(themes, 'midnight', (name) => ({ name, standIn: true }));
+
+  assert.deepEqual(picked.surfaceThemes, [{ name: 'light' }, { name: 'midnight', standIn: true }]);
+  assert.equal(
+    withSurfaceStandIn(themes, 'light', (name) => ({ name })),
+    themes,
   );
 });

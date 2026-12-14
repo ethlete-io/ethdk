@@ -31,10 +31,12 @@ import {
   ThemeSet,
   themesOf,
   withColorStandIn,
+  withDefaultSurface,
   withSurfaceFallback,
+  withSurfaceStandIn,
 } from './theme-exports.mjs';
 
-export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme>;
+export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme> & { surfaceStandIns?: SurfaceTheme[] };
 
 const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME };
 
@@ -66,6 +68,36 @@ const cellFallbackOf = (entries: string[]) => {
   return surfaces.length ? { ...CELL_FALLBACK, surfaces } : CELL_FALLBACK;
 };
 
+const flaggedCopies = new WeakMap<SurfaceTheme, SurfaceTheme>();
+
+const flaggedSurface = (theme: SurfaceTheme, isDefault: boolean) => {
+  if (!!theme.isDefault === isDefault) return theme;
+
+  let copy = flaggedCopies.get(theme);
+  if (!copy) {
+    copy = { ...theme, isDefault };
+    flaggedCopies.set(theme, copy);
+    flaggedCopies.set(copy, theme);
+  }
+
+  return copy;
+};
+
+const onConfiguredSurface = (
+  themes: Required<ThemeSet<ColorTheme, SurfaceTheme>>,
+  { entries, ownThemes = false }: { entries: string[]; ownThemes?: boolean },
+): Required<DirectionThemes> => {
+  const surfaceStandIns = surfaceStandInsFor(entries);
+  const surfaceThemes = withDefaultSurface(
+    themes.surfaceThemes,
+    configSurfacesOf(entries)[0],
+    ownThemes ? undefined : surfaceStandIns[0],
+    flaggedSurface,
+  );
+
+  return { ...themes, surfaceThemes, surfaceStandIns };
+};
+
 const colorStandIns = new Map<string, ColorTheme>();
 
 const colorStandInOf = (name: string) => {
@@ -75,9 +107,17 @@ const colorStandInOf = (name: string) => {
   return theme;
 };
 
-/** `themes` with a stand-in accent for a picked colour name the product lists in its config but no theme part defines. */
-export const withPickedColor = (themes: Required<DirectionThemes>, picked: PartTheme | null) =>
-  withColorStandIn(themes, picked?.color, colorStandInOf);
+/**
+ * `themes` with a stand-in for a picked colour or surface name the product lists in its config but no theme part
+ * defines.
+ */
+export const withPickedColor = (
+  themes: Required<ThemeSet<ColorTheme, SurfaceTheme>> & DirectionThemes,
+  picked: PartTheme | null,
+) =>
+  withSurfaceStandIn(withColorStandIn(themes, picked?.color, colorStandInOf), picked?.surface, (name) =>
+    themes.surfaceStandIns?.find((theme) => theme.name === name),
+  );
 
 export type DirectionModule<T = unknown> = ThemeExports<ColorTheme, SurfaceTheme> & {
   default: T;
@@ -161,7 +201,9 @@ export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes
   };
 
 export const loadCellThemes = (entries: string[]) =>
-  loadPartThemes(entries).then((themes) => withSurfaceFallback(themes, cellFallbackOf(entries)));
+  loadPartThemes(entries).then((themes) =>
+    onConfiguredSurface(withSurfaceFallback(themes, cellFallbackOf(entries)), { entries }),
+  );
 
 export const partThemeClasses = (theme: PartTheme | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {
@@ -235,7 +277,11 @@ export const loadDirection = (
       parentInjector
         .get(ViewLog)
         .logCellLoad({ entry: params.entry, url, host: host?.entry ?? null, types: componentTypesOf(module) });
-      const themes = cellThemesOf(themesOf(own) ? own : module, themeParts, cellFallbackOf(params.productThemes));
+      const source = themesOf(own) ? own : module;
+      const themes = onConfiguredSurface(cellThemesOf(source, themeParts, cellFallbackOf(params.productThemes)), {
+        entries: params.productThemes,
+        ownThemes: !!themesOf(source),
+      });
       const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
       if (switchTypes) bindSwitchValues(switchBindingTypesOf(switchTypes, host ? module.default : null));

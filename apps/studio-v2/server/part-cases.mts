@@ -148,12 +148,22 @@ const namesOf = (themes: unknown[] | undefined) =>
     theme && typeof theme === 'object' && 'name' in theme && typeof theme.name === 'string' ? [theme.name] : [],
   );
 
-/** The theme names the consumer's theme parts register; the config lists stand in when it has no theme part. */
-export const registeredThemesOf = async (project: string, consumer: string, fallback: PartThemeChoices) => {
+const withConfigured = (registered: string[], configured: string[]) => [
+  ...registered,
+  ...configured.filter((name) => !registered.includes(name)),
+];
+
+/** The theme names the consumer's theme parts register, then the names its config lists that no theme part registers. */
+export const registeredThemesOf = async (project: string, consumer: string, configured: PartThemeChoices) => {
   const entries = productThemeEntriesOf(designRootOf(project), consumer);
   const themes = entries.length ? mergedThemesOf(await Promise.all(entries.map(themeExportsOf))) : null;
 
-  return themes ? { surface: namesOf(themes.surfaceThemes), color: namesOf(themes.colorThemes) } : fallback;
+  return themes
+    ? {
+        surface: withConfigured(namesOf(themes.surfaceThemes), configured.surface),
+        color: withConfigured(namesOf(themes.colorThemes), configured.color),
+      }
+    : configured;
 };
 
 export const readPartCases = (source: { inventory: string; themes: PartThemeChoices }): PartCase[] => {

@@ -470,6 +470,105 @@ const playForcedCase = async (page) => {
   expect(rest !== tint, `a card at rest keeps its background (${rest})`);
 };
 
+const themePart = `import { Component } from '@angular/core';
+
+export const surfaceThemes = [
+  { name: 'day', type: 'light', elevation: 0, isDefault: true, background: '200 230 200', color: '10 10 10', colorMuted: '60 60 60', colorSubtle: '80 80 80', border: '150 150 150' },
+  { name: 'night', type: 'dark', elevation: 0, isDefault: true, background: '20 24 40', color: '240 240 240', colorMuted: '180 180 180', colorSubtle: '160 160 160', border: '60 60 80' },
+];
+
+@Component({ selector: 'et-variant-${product}-foundations-palette', template: '' })
+export default class DirectionComponent {}
+`;
+
+const tilePart = `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-plain-tile',
+  template: '<p data-plain-tile style="margin: 0">Kachel</p>',
+})
+export default class DirectionComponent {}
+`;
+
+const groundOf = (locator) =>
+  locator.first().evaluate((element) => {
+    let ground = element.closest('[data-direction-root]');
+    while (ground && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(ground).backgroundColor))
+      ground = ground.parentElement;
+
+    return ground ? getComputedStyle(ground).backgroundColor : '';
+  });
+
+const playMergedThemeCase = async (page) => {
+  const mergedFile = join(design, product, 'merged.json');
+  const merged = readJson(mergedFile);
+  writeFileSync(
+    join(design, 'config.json'),
+    JSON.stringify({ products: { [product]: { themes: { surface: ['night', 'midnight'], color: ['accent'] } } } }),
+  );
+  for (const [part, source] of [
+    ['foundations/palette', themePart],
+    ['components/plain-tile', tilePart],
+  ]) {
+    mkdirSync(join(design, product, part), { recursive: true });
+    writeFileSync(join(design, product, part, 'direction.component.ts'), source);
+  }
+  writeFileSync(
+    join(design, product, 'components/plain-tile', 'cases.json'),
+    JSON.stringify([
+      {
+        id: 'base',
+        row: 'base',
+        column: 'base',
+        inputs: {},
+        interaction: 'rest',
+        theme: { surface: null, color: null },
+      },
+    ]),
+  );
+  writeFileSync(
+    mergedFile,
+    JSON.stringify({
+      ...merged,
+      'foundations/palette': { variant: 'a', decidedBy: 'user', at: '2026-12-14T08:00:00.000Z' },
+      'components/plain-tile': { variant: 'a', decidedBy: 'user', at: '2026-12-14T08:00:00.000Z' },
+    }),
+  );
+
+  await page.reload();
+  await page.locator('nav button[aria-label="components/plain-tile · gemergt"]').click();
+  const tile = page.locator('[data-part-case="base"] [data-direction-root] [data-plain-tile]');
+  await waitFor(async () => (await tile.count()) > 0, 'components/plain-tile shows its base case');
+  await page.waitForTimeout(500);
+  const unpicked = await groundOf(tile);
+  expect(
+    unpicked === 'rgb(20, 24, 40)',
+    `with a light and a dark default, the cell stands on night, the first configured surface (${unpicked})`,
+  );
+  if (shots) await page.screenshot({ path: `${shots}-merged-theme.png` });
+
+  const picker = page.getByLabel('Oberfläche');
+  const offered = await picker.locator('option').allTextContents();
+  expect(offered.includes('midnight'), `the surface pick offers midnight, a configured-only surface (${offered})`);
+  if (offered.includes('midnight')) {
+    await picker.selectOption('midnight');
+    await page.waitForTimeout(1000);
+    const picked = await tile
+      .first()
+      .evaluate((element) => getComputedStyle(element).getPropertyValue('--et-surface-background').trim());
+    expect(
+      picked === 'rgb(255 255 255)',
+      `a picked surface no theme part registers takes its stand-in's background (${picked})`,
+    );
+    if (shots) await page.screenshot({ path: `${shots}-picked-surface.png` });
+  }
+
+  writeFileSync(mergedFile, JSON.stringify(merged));
+  for (const part of ['foundations/palette', 'components/plain-tile'])
+    rmSync(join(design, product, part), { recursive: true, force: true });
+  rmSync(join(design, 'config.json'));
+};
+
 let server = null;
 let browser = null;
 const consoleLines = [];
@@ -517,6 +616,7 @@ try {
   await playStyleLeak(page);
   await playUtilityCase(page);
   await playForcedCase(page);
+  await playMergedThemeCase(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);
