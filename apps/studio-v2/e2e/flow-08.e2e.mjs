@@ -173,6 +173,25 @@ const asTom = async (route, body) => {
 
   return { status: response.status, ...(await response.json()) };
 };
+// `agent` blocks this process, the dev server's too: a folder it makes before the watcher watches the product folder
+// never reaches Studio, so a case that starts right after listen would miss its first sketch.
+const watchesProductFolder = async (watcher) => {
+  const probe = join(designRoot, product, '.watch-probe');
+  let seen = () => undefined;
+  const sees = (file) => file === probe && seen();
+  const writes = setInterval(() => writeFileSync(probe, `${Date.now()}`), 100);
+
+  try {
+    await new Promise((done) => {
+      seen = done;
+      watcher.on('add', sees).on('change', sees);
+    });
+  } finally {
+    clearInterval(writes);
+    watcher.off('add', sees).off('change', sees);
+    rmSync(probe, { force: true });
+  }
+};
 
 const playPageView = async (base) => {
   const browser = await chromium.launch();
@@ -936,6 +955,7 @@ try {
     server: { host: '127.0.0.1', port, strictPort: true },
   });
   await server.listen();
+  await watchesProductFolder(server.watcher);
 
   if (runs(pageViewCase)) await playPageView(`http://127.0.0.1:${port}/`);
   if (runs(waitsForCase)) await playWaitsFor(`http://127.0.0.1:${port}/`);
