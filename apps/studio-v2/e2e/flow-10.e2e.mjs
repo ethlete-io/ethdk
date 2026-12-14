@@ -490,6 +490,102 @@ const tilePart = `import { Component } from '@angular/core';
 export default class DirectionComponent {}
 `;
 
+const deadLinkDirection = (key, extra = '', extraStyles = '') => `import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-variant-${product}-components-home-${key}',
+  template: \`
+    <div class="page">
+      <header class="top">
+        <nav class="nav">
+          <a class="current" href="#">Start</a>
+          <a href="#">Filme</a>
+          <a href="#">Serien</a>
+          <a href="#">Bibliothek</a>
+        </nav>
+        <button class="search" type="button"><span>Suchen</span></button>
+      </header>
+      <section class="hero">
+        <div class="actions">
+          <button type="button">Details ansehen</button>
+          <button type="button">Trailer</button>
+        </div>
+      </section>
+      <section class="row">
+        <div class="row-head"><h2>Neu bei Filmen</h2><a href="#">Alle anzeigen</a></div>
+      </section>${extra}
+    </div>
+  \`,
+  styles: \`.nav, .actions, .row-head { display: flex; gap: 16px; }${extraStyles}\`,
+})
+export default class DirectionComponent {}
+`;
+
+const DESIGNER_HINT_TEXTS = ['hat kein Ziel', 'Richtung a:', 'Richtung b:', 'Abgeschnitten', 'Kontrast unter WCAG AA'];
+
+const playDesignerHintsCase = async (page) => {
+  const sketchId = 'components-home';
+  const created = agent(
+    'create',
+    '--product',
+    product,
+    '--layer',
+    'components',
+    '--name',
+    'home',
+    '--directions',
+    'a,b',
+  );
+  expect(created.status === 0, `the agent creates components/home ${created.stderr}`);
+  for (const key of ['a', 'b']) {
+    writeFileSync(join(sketchDir(sketchId), key, 'direction.component.ts'), deadLinkDirection(key));
+    agent(
+      ...['describe', '--product', product, '--sketch', sketchId, '--direction', key],
+      ...['--description', `Startseite ${key}`, '--cost', 'klein'],
+    );
+  }
+  const ready = agent('ready', '--product', product, '--sketch', sketchId);
+  const said = ready.stdout + ready.stderr;
+  expect(
+    ['Start', 'Filme', 'Serien', 'Bibliothek', 'Suchen', 'Details ansehen', 'Trailer', 'Alle anzeigen'].every((label) =>
+      new RegExp(`Richtung a: „${label}“ \\(Z\\. \\d+\\) hat kein Ziel`, 'u').test(said),
+    ),
+    `ready names every dead link of the sketch to the designer (exit ${ready.status}): ${said.slice(0, 1500)}`,
+  );
+
+  await page.reload();
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  await openSketch(page, 'components/home');
+  await page.locator('et-direction-cell[data-direction="a"] [data-direction-root] .nav').first().waitFor();
+  await page.locator('et-direction-cell[data-direction="a"] [data-direction-description]').first().waitFor();
+  await page.waitForTimeout(1500);
+  const shownHints = async () => {
+    const text = await page.locator('body').innerText();
+    return DESIGNER_HINT_TEXTS.filter((hint) => text.includes(hint));
+  };
+  const afterReady = await shownHints();
+  expect(afterReady.length === 0, `Studio shows Tom no designer hint of the ready pass (${afterReady.join(' | ')})`);
+  if (shots) await page.screenshot({ path: `${shots}-designer-hints.png` });
+
+  writeFileSync(
+    join(sketchDir(sketchId), 'b', 'direction.component.ts'),
+    deadLinkDirection(
+      'b',
+      '<div class="clip"><p>Oben</p><p>Unten</p></div><p class="pale">Hell</p>',
+      ' .clip { height: 20px; overflow: hidden; } .pale { color: rgb(200, 200, 200); background: rgb(250, 250, 250); }',
+    ),
+  );
+  const cellB = page.locator('et-direction-cell[data-direction="b"]').first();
+  await cellB.locator('[data-direction-root] .pale').waitFor();
+  await waitFor(async () => (await cellB.locator('[data-clipped-outline]').count()) > 0, 'cell b measured its clip');
+  await page.waitForTimeout(1000);
+  const afterLayout = await shownHints();
+  expect(
+    afterLayout.length === 0,
+    `Studio shows Tom no clipping or contrast hint of a cell (${afterLayout.join(' | ')})`,
+  );
+};
+
 const groundOf = (locator) =>
   locator.first().evaluate((element) => {
     let ground = element.closest('[data-direction-root]');
@@ -610,15 +706,27 @@ try {
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
 
-  await playUnpickedCase(page);
-  await playFlow(page);
-  await playSampleMedia(page);
-  await playStyleLeak(page);
-  await playUtilityCase(page);
-  await playForcedCase(page);
-  await playMergedThemeCase(page);
+  const cases = {
+    unpicked: playUnpickedCase,
+    flow: playFlow,
+    'sample-media': playSampleMedia,
+    'style-leak': playStyleLeak,
+    utility: playUtilityCase,
+    forced: playForcedCase,
+    'merged-theme': playMergedThemeCase,
+    'designer-hints': playDesignerHintsCase,
+  };
+  const only = process.argv.includes('--case') ? process.argv[process.argv.indexOf('--case') + 1] : null;
+  if (only && !cases[only]) throw new Error(`no case ${only}; cases: ${Object.keys(cases).join(', ')}`);
+  for (const [name, play] of Object.entries(cases)) if (!only || name === only) await play(page);
 } catch (error) {
   failures.push(String(error));
+  if (shots)
+    await browser
+      ?.contexts()[0]
+      ?.pages()[0]
+      ?.screenshot({ path: `${shots}-failure.png` })
+      .catch(() => undefined);
   console.log(`FAIL ${error}`);
   console.log(`console at the failure:\n${consoleLines.slice(-8).join('\n').slice(0, 1500)}`);
 } finally {

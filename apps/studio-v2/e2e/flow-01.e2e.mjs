@@ -505,7 +505,16 @@ export default class BlankComponent {}
   }
   if (index === 0) {
     const cellE = cellOf('e');
-    const clippedNotice = (cell) => cell.locator('[data-direction-clipped]');
+    const clippedNotice = (cell) => cell.locator('[data-clipped-outline]');
+    const readyOutput = () => {
+      const run = agent('ready', '--product', product, '--sketch', testCase.sketch);
+      return run.stdout + run.stderr;
+    };
+    const readySays = async (text) => {
+      for (const started = Date.now(); Date.now() - started < 15000; await page.waitForTimeout(250))
+        if (readyOutput().includes(text)) return true;
+      return false;
+    };
     writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
       `import { Component } from '@angular/core';
@@ -543,12 +552,10 @@ import { AccordionComponent } from '@ethlete/components';
 export default class ClippedComponent {}
 `,
     );
-    await clippedNotice(cellE).waitFor();
+    await clippedNotice(cellE).first().waitFor();
     expect(
-      await clippedNotice(cellE)
-        .innerText()
-        .then((text) => text.includes('p.late "Unten"') && text.endsWith('(unten)')),
-      `${product}: a cell names a line past a clipping card and where it is cut, not content hidden on purpose`,
+      !(await cellE.innerText()).includes('Abgeschnitten'),
+      `${product}: a cell outlines a clipped line but names no check result to Tom`,
     );
     expect((await clippedNotice(cellD).count()) === 0, `${product}: a cell whose drawing fits shows no clipped notice`);
     await cellD
@@ -582,21 +589,14 @@ export default class ClippedComponent {}
     );
     await page.mouse.move(0, 0);
     const cutMarks = await cellE.evaluate((cell) => {
-      const notice = cell.querySelector('[data-direction-clipped]');
-      const toneProbe = cell.ownerDocument.createElement('span');
-      toneProbe.style.color = 'var(--et-tone-fill)';
-      notice.append(toneProbe);
-      const tone = getComputedStyle(toneProbe).color;
-      toneProbe.remove();
       return {
         outlines: cell.querySelectorAll('[data-clipped-outline]').length,
         edges: [...cell.querySelectorAll('[data-cut-edge]')].map((edge) => edge.getAttribute('data-cut-edge')),
-        toned: getComputedStyle(notice).color === tone,
       };
     });
     expect(
-      cutMarks.outlines === 1 && cutMarks.edges.join() === 'bottom' && cutMarks.toned,
-      `${product}: a clipped element is outlined with a mark on its cut edge without hovering, and the notice is in the tone colour ${JSON.stringify(cutMarks)}`,
+      cutMarks.outlines === 1 && cutMarks.edges.join() === 'bottom',
+      `${product}: a clipped element is outlined with a mark on its cut edge without hovering ${JSON.stringify(cutMarks)}`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-clipped.png` });
     const clippedReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
@@ -618,24 +618,10 @@ export default class ForcedComponent {}
 `,
     );
     renameSync(join(dir, 'e', 'forced.tmp'), join(dir, 'e', 'direction.component.ts'));
-    for (
-      const started = Date.now();
-      Date.now() - started < 15000 &&
-      !(
-        await clippedNotice(cellE)
-          .innerText()
-          .catch(() => '')
-      ).includes('ab 20');
-    )
-      await page.waitForTimeout(100);
+    const forced = await readySays('span.price "ab 20 Euro"');
     expect(
-      await clippedNotice(cellE)
-        .innerText()
-        .then(
-          (text) =>
-            text.includes('span.price "ab 20 Euro"') && text.endsWith('(rechts)') && !text.includes('Saitenwechsel'),
-        ),
-      `${product}: a cell names the element whose own content forces the width, not text only stretched by its container ${await clippedNotice(cellE).innerText()}`,
+      forced && !readyOutput().includes('Saitenwechsel'),
+      `${product}: ready names the element whose own content forces the width, not text only stretched by its container ${readyOutput()}`,
     );
     writeFileMaking(
       join(dir, 'e', 'direction.component.ts'),
@@ -709,12 +695,10 @@ export default class ContainedComponent {}
 export default class ShortenedComponent {}
 `,
     );
-    const hint = cellE.locator('[data-direction-layout-hint="ellipsis"]');
-    await hint.waitFor();
+    const shortened = await readySays('Ein sehr langer Titel');
     expect(
-      (await hint.innerText()) === 'Mit … gekürzt: 1 Element – p "Ein sehr langer Titel, der nicht in die "' &&
-        (await clippedNotice(cellE).count()) === 0,
-      `${product}: a cell with text shortened by an ellipsis shows a hint, not the clipped notice`,
+      shortened && !readyOutput().includes('im Studio abgeschnitten') && !(await cellE.innerText()).includes('gekürzt'),
+      `${product}: ready names text shortened by an ellipsis, not as clipped, and the cell names none ${readyOutput()}`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-layout-hint.png` });
     writeFileMaking(
@@ -729,28 +713,10 @@ export default class ShortenedComponent {}
 export default class FaintComponent {}
 `,
     );
-    const contrastHint = cellE.locator('[data-direction-layout-hint="contrast"]');
-    await contrastHint.waitFor();
-    const contrastText = await contrastHint.innerText();
+    await readySays('Richtung e: Kontrast unter WCAG AA');
     expect(
-      contrastText ===
-        'Kontrast unter WCAG AA: 2 Elemente – p "Hell" 1.5:1 (braucht 4.5:1), p "Blass" 1.8:1 (braucht 4.5:1)',
-      `${product}: a cell names each text under WCAG AA against its background with the measured ratio, faded text included: ${contrastText}`,
-    );
-    const [hintTop, frameBottom] = await cellE.evaluate((cell) => [
-      cell.querySelector('[data-direction-layout-hint="contrast"]').getBoundingClientRect().top,
-      cell.querySelector('[data-sk-frame]').getBoundingClientRect().bottom,
-    ]);
-    expect(
-      hintTop >= frameBottom - 1,
-      `${product}: a cell's warning sits below its drawing, not above it: ${hintTop} < ${frameBottom}`,
-    );
-    const fadedHint = cellE.locator('[data-direction-layout-hint="faded"]');
-    await fadedHint.waitFor();
-    const fadedText = await fadedHint.innerText();
-    expect(
-      fadedText === 'Per opacity gedämpft: 2 Elemente – p "Blass" (opacity 0.3), p "Leise" (opacity 0.9)',
-      `${product}: a cell names text dimmed by opacity at rest, even when its contrast holds: ${fadedText}`,
+      !(await cellE.innerText()).includes('Kontrast') && !(await cellE.innerText()).includes('opacity'),
+      `${product}: a cell shows Tom no contrast numbers`,
     );
     if (shots) await cellE.screenshot({ path: `${shots}-contrast.png` });
     const contrastReady = agent('ready', '--product', product, '--sketch', testCase.sketch);
@@ -1344,16 +1310,14 @@ const checkReadyHintsAtDirection = async (page) => {
   );
   await page.locator('nav button[data-product="tomflix"][aria-label="elements/ready-hint"]').click();
   await page.locator('h2', { hasText: 'elements/ready-hint' }).waitFor();
-  const hintOf = (key) =>
-    page.locator(
-      `[data-round="r1"] et-direction-cell[data-direction="${key}"]:not([data-width]) [data-direction-ready-hint]`,
-    );
-  const shown = await settles(async () => (await hintOf('a').count()) === 1, 15000);
+  await page
+    .locator('[data-round="r1"] et-direction-cell[data-direction="a"] [data-direction-description]')
+    .first()
+    .waitFor();
   expect(
-    shown && (await hintOf('a').innerText()).startsWith('{{ title }} is shown 2 times'),
-    `the ready hint of direction a stands in its column: ${await hintOf('a').allInnerTexts()}`,
+    !(await page.locator('body').innerText()).includes('is shown 2 times'),
+    'the ready hint of direction a stays with the designer, Studio shows Tom none',
   );
-  expect((await hintOf('b').count()) === 0, 'direction b, which ready had no hint for, shows none');
   rmSync(dir, { recursive: true, force: true });
 };
 

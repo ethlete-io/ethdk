@@ -342,8 +342,7 @@ const playAxes = async (page, base) => {
   const scopeGrid = page.locator('[data-scope-grid]');
   await expect(scopeGrid.locator('[data-direction-description]')).toHaveText('Stärkerer Fokusrahmen');
   await expect(scopeGrid.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
-  await expect(scopeGrid.locator('[data-direction-ready-hint]')).toHaveText(['Rahmen zu schwach (2x)', 'Kontrast']);
-  await expect(scopeGrid.locator('[data-scope-form] [data-direction-ready-hint]')).toHaveCount(0);
+  await expect(scopeGrid.getByText('Rahmen zu schwach')).toHaveCount(0);
   if (process.env['STUDIO_V2_FLOW07_SCOPE_SHOT']) {
     await scopeGrid.locator('[data-grid-col="b"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_SCOPE_SHOT'] });
@@ -353,7 +352,7 @@ const playAxes = async (page, base) => {
   await expect(grid).toHaveCount(1);
   await expect(grid.locator('[data-direction-description]')).toHaveText('Stärkerer Fokusrahmen');
   await expect(grid.locator('[data-direction-cost]')).toHaveText('Aufwand: Gering');
-  await expect(grid.locator('[data-direction-ready-hint]')).toHaveText(['Rahmen zu schwach (2x)', 'Kontrast']);
+  await expect(grid.getByText('Rahmen zu schwach')).toHaveCount(0);
   const heads = grid.locator('[data-axis-row]');
   const variantRows = ['filled', 'tonal', 'outline', 'text', 'danger'];
   const themeRows = [surface, raised, 'error'];

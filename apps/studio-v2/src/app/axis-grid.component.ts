@@ -26,7 +26,6 @@ import { DirectionCellComponent } from './direction-cell.component';
 import { SwitchValues } from './direction-switches';
 import { loadDirection, productThemesOf } from './direction-themes';
 import { cellDirectionOf } from './grid-head-hints.mjs';
-import { withCounts } from './layout-hint.mjs';
 import { GridCellDirective, GridRowHeadDirective, RoundGridComponent } from './round-grid.component';
 import { scopeInteractionOf } from './scope-rows.mjs';
 import { DirectionSummary, SketchScope } from './sketch.types';
@@ -66,7 +65,7 @@ const SINGLE_CELL = 'single';
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-loading>Lädt…</p>
       } @else if (partView() && !pick()) {
         <et-direction-cell
-          [direction]="singleDirection()"
+          [direction]="cellDirection()"
           [sketchKey]="sketchKey()"
           [frameWidth]="frame()?.width ?? caseFrame.width()"
           [attr.data-width]="frame()?.name ?? null"
@@ -80,16 +79,13 @@ const SINGLE_CELL = 'single';
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
         @let summary = direction();
-        @if (summary.description || summary.cost || headHints().length) {
+        @if (summary.description || summary.cost) {
           <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
             @if (summary.description; as description) {
               <p class="m-0" data-direction-description>{{ description }}</p>
             }
             @if (summary.cost; as cost) {
               <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
-            }
-            @for (hint of headHints(); track hint) {
-              <p class="m-0" data-direction-ready-hint>{{ hint }}</p>
             }
           </div>
         }
@@ -178,8 +174,6 @@ export class AxisGridComponent {
   protected readonly STATE_INPUT = STATE_INPUT;
   protected readonly SINGLE_CELL = SINGLE_CELL;
   protected cellDirection = computed(() => cellDirectionOf(this.direction()));
-  protected singleDirection = computed(() => ({ ...this.cellDirection(), readyHints: this.direction().readyHints }));
-  protected headHints = computed(() => withCounts(this.direction().readyHints ?? []));
 
   private source = computed(
     () => {

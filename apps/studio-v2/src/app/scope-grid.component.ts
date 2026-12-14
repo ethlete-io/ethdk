@@ -2,7 +2,6 @@ import { Component, computed, input, output, ViewEncapsulation } from '@angular/
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { DirectionCellComponent } from './direction-cell.component';
 import { cellDirectionOf } from './grid-head-hints.mjs';
-import { withCounts } from './layout-hint.mjs';
 import { scopeRowsOf } from './scope-rows.mjs';
 import { DirectionSummary, SketchScope } from './sketch.types';
 
@@ -37,9 +36,6 @@ import { DirectionSummary, SketchScope } from './sketch.types';
           @if (direction.cost; as cost) {
             <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
           }
-          @for (hint of headHints().get(direction.key); track hint) {
-            <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-ready-hint>{{ hint }}</p>
-          }
         </div>
       }
       @for (row of rows(); track row.key) {
@@ -72,10 +68,6 @@ export class ScopeGridComponent {
   public choose = output<string>();
 
   protected cellDirections = computed(() => this.directions().map((direction) => cellDirectionOf(direction)));
-  protected headHints = computed(
-    () =>
-      new Map(this.directions().map((direction) => [direction.key, withCounts(direction.readyHints ?? [])] as const)),
-  );
   protected rows = computed(() => scopeRowsOf(this.scope()));
   protected template = computed(() => `max-content repeat(${Math.max(1, this.directions().length)}, max-content)`);
 }

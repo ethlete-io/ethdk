@@ -42,7 +42,7 @@ import { injectRenderer, signalElementMutations } from '@ethlete/core';
 import { drawsNothing } from './blank-drawing';
 import { ScopeSheets } from './scope-sheet-host';
 import { SCOPE_SHEET_ATTRIBUTE } from './scope-sheets.mjs';
-import { LayoutFact, LayoutKind, settledLayoutFacts$ } from './clipped-content';
+import { LayoutFact, settledLayoutFacts$ } from './clipped-content';
 import { layoutReportOf } from './layout-report.mjs';
 import { folderChangesEntry } from './change-folders.mjs';
 import { onDirectionChange } from './direction-changes';
@@ -78,7 +78,6 @@ import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSteps } from './progress/direction-steps';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
-import { layoutHintOf, withCounts } from './layout-hint.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
 import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
@@ -270,15 +269,6 @@ const fitFrameWidthOf = (frame: HTMLElement, renderer: NonNullable<ReturnType<ty
 
 const FAILED_IMPORT =
   /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/u;
-
-const LAYOUT_TITLES: readonly (readonly [LayoutKind, string])[] = [
-  ['cut', 'Abgeschnitten'],
-  ['ellipsis', 'Mit … gekürzt'],
-  ['spill', 'Text läuft über'],
-  ['contrast', 'Kontrast unter WCAG AA'],
-  ['faded', 'Per opacity gedämpft'],
-  ['overpaint', 'Deko malt über fremde Sektion'],
-];
 
 const sameEntries = (a: string[], b: string[]) =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
@@ -520,16 +510,7 @@ const FOUNDATION_EXAMPLE_VARS = [
         </div>
       </div>
     </div>
-    @if (
-      direction().description ||
-      direction().cost ||
-      layout().length ||
-      blank() ||
-      failedOverGood() ||
-      stepOutside() ||
-      widthHint() ||
-      readyHints().length
-    ) {
+    @if (direction().description || direction().cost || blank() || failedOverGood() || stepOutside() || widthHint()) {
       <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
         @if (direction().description; as description) {
           <p class="m-0" data-direction-description>{{ description }}</p>
@@ -566,23 +547,6 @@ const FOUNDATION_EXAMPLE_VARS = [
         }
         @if (widthHint(); as hint) {
           <p class="m-0 w-fit text-et-tone-fill" data-width-hint>{{ hint }}</p>
-        }
-        @for (group of layoutGroups(); track group.kind) {
-          <p
-            [attr.data-direction-clipped]="group.kind === 'cut' ? '' : null"
-            [attr.data-direction-layout-hint]="group.kind === 'cut' ? null : group.kind"
-            [class.text-et-tone-fill]="
-              group.kind !== 'ellipsis' && group.kind !== 'spill' && group.kind !== 'overpaint'
-            "
-            (mouseenter)="outlined.set(group.kind)"
-            (mouseleave)="outlined.set(null)"
-            class="m-0 w-fit"
-          >
-            {{ group.hint }}
-          </p>
-        }
-        @for (hint of readyHints(); track hint) {
-          <p class="m-0 w-fit" data-direction-ready-hint>{{ hint }}</p>
         }
       </div>
     }
@@ -726,8 +690,7 @@ export class DirectionCellComponent {
   private renderError = signal<string | null>(null);
   private partName = computed(() => partOfSketch(this.sketchKey().split('/')[1] ?? ''));
   protected blank = signal(false);
-  protected layout = signal<LayoutFact[]>([]);
-  protected outlined = signal<LayoutKind | null>(null);
+  private layout = signal<LayoutFact[]>([]);
   protected ownPart = signal<OwnPartBox[]>([]);
   private ownPartMeasured = signal(false);
   protected ownPartDim = computed(() => dimPathOf(this.ownPart()));
@@ -758,16 +721,7 @@ export class DirectionCellComponent {
     return source ? cropBoxOf([source]) : null;
   });
   private shownLayout = computed(() => insideCropOf(this.layout(), this.cropBox()));
-  private layoutOf = (kind: LayoutKind) => this.shownLayout().filter((fact) => fact.kind === kind);
-  protected outlinedFacts = computed(() =>
-    this.shownLayout().filter((fact) => fact.kind === 'cut' || fact.kind === this.outlined()),
-  );
-  protected readyHints = computed(() => (this.fitToRow() ? [] : withCounts(this.direction().readyHints ?? [])));
-  protected layoutGroups = computed(() =>
-    LAYOUT_TITLES.map(([kind, title]) => ({ kind, facts: this.layoutOf(kind), title }))
-      .filter(({ facts }) => facts.length > 0)
-      .map(({ kind, facts, title }) => ({ kind, hint: layoutHintOf(title, facts) })),
-  );
+  protected outlinedFacts = computed(() => this.shownLayout().filter((fact) => fact.kind === 'cut'));
   protected scaledView = computed(() => {
     const box = this.cropBox();
     const frame = this.measuredFrameSize();
