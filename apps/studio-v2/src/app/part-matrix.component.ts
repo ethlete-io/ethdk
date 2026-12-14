@@ -92,13 +92,15 @@ type CellNote = DirectionNote & { caseId: string; theme: PartTheme };
                       [fixedValues]="view.inputs"
                       [fixedTheme]="view.theme"
                       [fixedInteraction]="view.interaction"
-                      [frameWidth]="cell.column.width ?? matrix().caseWidth ?? caseFrame.width()"
+                      [frameWidth]="cell.column.width ?? caseFrame.width()"
                       [frameHeight]="cell.column.height ?? null"
                       [fitToStage]="fold() !== null"
                       [headless]="fold() !== null"
                       [sketchKey]="cellKey()"
                       [notes]="view.notes"
                       [fluidMinWidth]="matrix().smallestWidth ?? null"
+                      [leastWidth]="matrix().caseWidth ?? null"
+                      [uncutMaxWidth]="matrix().largestWidth ?? null"
                       (note)="save.emit({ ...$event, caseId: view.caseId, theme: view.theme })"
                       (intrinsicWidth)="caseFrame.report(view.key, $event)"
                       reportsWidth
@@ -232,9 +234,7 @@ export class PartMatrixComponent {
   protected shownRows = computed(() => this.openRows().slice(0, this.renderedRowCount()));
   private caseFrameKeys = computed(() =>
     this.openRows().flatMap(({ cells }) =>
-      cells.flatMap(({ column, preview }) =>
-        preview && column.width === null && !this.matrix().caseWidth ? [preview.key] : [],
-      ),
+      cells.flatMap(({ column, preview }) => (preview && column.width === null ? [preview.key] : [])),
     ),
   );
   protected caseFrame = caseFrameGroupOf({

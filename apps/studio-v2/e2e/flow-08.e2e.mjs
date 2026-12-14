@@ -27,7 +27,7 @@ const waitsForCase = 'a page names the open edit sketch of a part it uses and li
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
-const fluidCase = 'a table and an action sheet take a readable width in their case cells';
+const fluidCase = 'a table and an action sheet take a readable width in their case cells, with no header cut';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
@@ -610,6 +610,38 @@ const playFluidParts = async (base) => {
           { message: `every ${part} case cell is at least ${least} px wide`, timeout: 10_000 },
         )
         .toBeGreaterThanOrEqual(least);
+      if (part.startsWith('components/table'))
+        await expect
+          .poll(
+            async () => {
+              await tab.waitForTimeout(300);
+
+              return roots.evaluateAll((all) =>
+                all.flatMap((root) =>
+                  [...root.querySelectorAll('th, [role="columnheader"], [role="columnheader"] *')]
+                    .filter((cell) => {
+                      const style = getComputedStyle(cell);
+                      if (style.overflowX === 'visible') return false;
+                      const range = document.createRange();
+                      range.selectNodeContents(cell);
+                      const box = cell.getBoundingClientRect();
+
+                      return (
+                        cell.scrollWidth > cell.clientWidth ||
+                        range.getBoundingClientRect().right >
+                          box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) + 0.01
+                      );
+                    })
+                    .map(
+                      (cell) =>
+                        `${root.closest('[data-part-case]')?.getAttribute('data-part-case')}: ${cell.textContent?.trim()}`,
+                    ),
+                ),
+              );
+            },
+            { message: `no header cell in a ${part} case is cut`, timeout: 10_000 },
+          )
+          .toEqual([]);
       if (process.env['STUDIO_V2_E2E_SHOTS'])
         await tab
           .locator('[data-part-matrix]')

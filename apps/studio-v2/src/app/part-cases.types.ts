@@ -34,6 +34,7 @@ export type PartCasesReply = {
   drawings?: Record<string, PartCaseDrawing>;
   caseWidth?: number | null;
   smallestWidth?: number;
+  largestWidth?: number;
   rebuild?: RebuildView | null;
   widths?: { name: string; width: number; height: number }[];
 };

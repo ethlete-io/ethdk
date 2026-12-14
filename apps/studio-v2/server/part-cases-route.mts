@@ -101,6 +101,7 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           cases,
         );
 
+        const productWidths = productWidthsOf(source.designRoot, address.product).map(({ width }) => width);
         sendJson(res, 200, {
           ...address,
           cases,
@@ -109,7 +110,8 @@ export const partCasesRoute = (roots: PartRoots): Plugin => ({
           notes,
           rebuild,
           widths: address.part.startsWith('pages/') ? productWidthsOf(source.designRoot, address.product) : [],
-          smallestWidth: Math.min(...productWidthsOf(source.designRoot, address.product).map(({ width }) => width)),
+          smallestWidth: Math.min(...productWidths),
+          largestWidth: Math.max(...productWidths),
           ...(drawings ? { drawings, caseWidth } : {}),
         });
       })().catch(next);

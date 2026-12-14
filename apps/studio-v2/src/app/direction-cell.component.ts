@@ -195,6 +195,71 @@ const fitCaseWidthOf = ({
   return fluid ? fluidMinWidth : width;
 };
 
+// scrollWidth rounds to whole px, so a text a fraction wider than its box shows an ellipsis at an equal scrollWidth.
+const overflowsBox = (element: HTMLElement, style: CSSStyleDeclaration) => {
+  if (element.scrollWidth > element.clientWidth) return true;
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  const content = range.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+
+  return (
+    content.width > 0 &&
+    (content.right > box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) + 0.01 ||
+      content.left < box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) - 0.01)
+  );
+};
+
+const cutsTextIn = (root: HTMLElement) => {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node as HTMLElement;
+    const style = getComputedStyle(element);
+    if ((style.overflowX === 'hidden' || style.overflowX === 'clip') && overflowsBox(element, style)) return true;
+  }
+
+  return false;
+};
+
+/** The least frame width from `from` up to `to` at which no element in `root` cuts its content; `from` when even `to` cuts it. */
+const uncutWidthOf = ({
+  root,
+  frame,
+  from,
+  to,
+  renderer,
+}: {
+  root: HTMLElement;
+  frame: HTMLElement;
+  from: number;
+  to: number;
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>;
+}) => {
+  if (from >= to) return from;
+
+  const { width, containerType } = frame.style;
+  const cutsAt = (candidate: number) => {
+    renderer.setCssProperty(frame, 'width', String(candidate) + 'px');
+    return cutsTextIn(root);
+  };
+  renderer.setCssProperty(frame, 'container-type', 'inline-size');
+  let uncut = from;
+  if (cutsAt(from) && !cutsAt(to)) {
+    let cut = from;
+    uncut = to;
+    while (uncut - cut > 1) {
+      const middle = Math.floor((cut + uncut) / 2);
+      if (cutsAt(middle)) cut = middle;
+      else uncut = middle;
+    }
+  }
+  renderer.setCssProperty(frame, 'width', width || null);
+  renderer.setCssProperty(frame, 'container-type', containerType || null);
+
+  return uncut;
+};
+
 const fitFrameWidthOf = (frame: HTMLElement, renderer: NonNullable<ReturnType<typeof injectRenderer>>) => {
   renderer.setAttribute(frame, 'data-sk-measure-width', '');
   const width = parseFloat(getComputedStyle(frame).width);
@@ -618,6 +683,10 @@ export class DirectionCellComponent {
   public reportsWidth = input(false, { transform: booleanAttribute });
   /** The least width `intrinsicWidth` reports for a fitted drawing that clips its content or holds a modal overlay. */
   public fluidMinWidth = input<number | null>(null);
+  /** The width `intrinsicWidth` starts from instead of the fitted width, e.g. the part's declared case width. */
+  public leastWidth = input<number | null>(null);
+  /** Grows the reported `intrinsicWidth` until no content is cut, up to this width. */
+  public uncutMaxWidth = input<number | null>(null);
 
   public choose = output();
   /** The width, in the frame's own px, of the widest instance of the part a cropped cell measured. */
@@ -990,13 +1059,25 @@ export class DirectionCellComponent {
       const free = this.frameWidth() === null;
       const width = root && frame && free ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
       const reportsWidth = this.reportsWidth();
+      const least = this.leastWidth();
+      const uncutMaxWidth = this.uncutMaxWidth();
+      const fitted = (root: HTMLElement, frame: HTMLElement) => {
+        const from =
+          least ??
+          width ??
+          fitCaseWidthOf({ root, frame, renderer: this.renderer, fluidMinWidth: this.fluidMinWidth() });
+
+        return uncutMaxWidth === null
+          ? from
+          : uncutWidthOf({ root, frame, from, to: uncutMaxWidth, renderer: this.renderer });
+      };
       const intrinsic =
         reportsWidth && free
           ? root && frame
             ? // A framed cell reports no more, so a report before its images are in would lock the group frame too narrow.
               loadsImageIn(root)
               ? null
-              : (width ?? fitCaseWidthOf({ root, frame, renderer: this.renderer, fluidMinWidth: this.fluidMinWidth() }))
+              : fitted(root, frame)
             : this.failed() || !this.renderable()
               ? 0
               : null
