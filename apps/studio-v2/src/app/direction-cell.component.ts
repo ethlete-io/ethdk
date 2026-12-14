@@ -796,8 +796,6 @@ export class DirectionCellComponent {
 
     return !!entry && workspaceRoot !== `${projectRoot}/` && resolvesProductSdk(entry, STUDIO_V2_SDK_SCOPE);
   });
-  // The theme rules sit in an implicit @scope, which matches only descendants of the scope root.
-  private themeClasses = computed(() => partThemeClasses(this.fixedTheme()));
   private drawingThemes = resource({
     params: () => (this.drawing() ? this.productThemes() : undefined),
     loader: ({ params }) => loadCellThemes(params),
@@ -874,6 +872,11 @@ export class DirectionCellComponent {
         ? previous.value
         : null),
   });
+
+  // The theme rules sit in an implicit @scope, which matches only descendants of the scope root.
+  private themeClasses = computed(() =>
+    partThemeClasses(this.fixedTheme(), this.loaded()?.themes ?? this.cellThemes()),
+  );
 
   protected themesPending = computed(
     () => !!this.drawing() && !this.loaded() && !this.cellThemes() && this.drawingThemes.isLoading(),

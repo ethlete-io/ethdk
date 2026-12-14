@@ -21,6 +21,7 @@ import { ViewLog } from './view-log';
 import { DARK_ELEVATED_2_SURFACE, DARK_ELEVATED_SURFACE, DARK_SURFACE, NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
 import { NEUTRAL_INK_THEME, SEMANTIC_STAND_IN_THEMES, STAND_IN_ACCENT_THEME } from '../themes';
 import {
+  cellAccentOf,
   cellThemesOf,
   configSurfaceDefinitionsOf,
   configSurfacesOf,
@@ -221,9 +222,9 @@ export const loadCellThemes = (entries: string[]) =>
       return themes;
     });
 
-export const partThemeClasses = (theme: PartTheme | null) =>
+export const partThemeClasses = (theme: PartTheme | null, themes?: DirectionThemes | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {
-    const name = theme?.[kind];
+    const name = kind === 'color' ? cellAccentOf(themes, theme) : theme?.surface;
 
     return name
       ? [

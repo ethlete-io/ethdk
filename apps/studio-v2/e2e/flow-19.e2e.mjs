@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const workspace = fileURLToPath(new URL('../../..', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixture-radwerk-colour-variants', import.meta.url));
+const config = fileURLToPath(new URL('../vite.config.mts', import.meta.url));
+const root = mkdtempSync(join(tmpdir(), 'studio-v2-flow19-'));
+const project = join(root, 'radwerk');
+const sdk = mkdtempSync(join(tmpdir(), 'studio-v2-flow19-sdk-'));
+const args = process.argv.slice(2);
+const only = args.includes('--case') ? args[args.indexOf('--case') + 1] : null;
+const shots = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--case');
+const port = await new Promise((done) => {
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1', () => {
+    const { port: free } = probe.address();
+    probe.close(() => done(free));
+  });
+});
+const base = `http://127.0.0.1:${port}`;
+const env = { ...process.env, STUDIO_V2_SDK: sdk, STUDIO_V2_PROJECT: project, STUDIO_V2_PORT: String(port) };
+
+const failures = [];
+const expect = (ok, message) => {
+  if (!ok) failures.push(message);
+};
+
+const inkUnder = (button, colorClass) =>
+  button.evaluate((element, name) => {
+    const probe = element.cloneNode(true);
+    probe.classList.add(name);
+    element.after(probe);
+    const ink = getComputedStyle(probe).color;
+    probe.remove();
+
+    return ink;
+  }, colorClass);
+
+const cases = {
+  'page-default-accent': { route: 'radwerk/pages-auftraege', button: 'et-radwerk-orders-table button[et-button]' },
+  'component-default-accent': {
+    route: 'radwerk/components-orders-table',
+    button: 'et-radwerk-orders-table button[et-button]',
+  },
+};
+if (only && !cases[only]) throw new Error(`no case ${only}; cases: ${Object.keys(cases).join(', ')}`);
+
+let server;
+let browser;
+try {
+  cpSync(fixture, project, { recursive: true });
+  const configFile = join(project, '.ethlete/design/config.json');
+  writeFileSync(configFile, JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), port }));
+
+  server = spawn(
+    join(workspace, 'node_modules/.bin/vite'),
+    ['--config', config, '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    { cwd: workspace, env, stdio: 'ignore', detached: true },
+  );
+  for (let started = Date.now(); ; await new Promise((done) => setTimeout(done, 200))) {
+    if (
+      await fetch(`${base}/api/design`).then(
+        (res) => res.ok,
+        () => false,
+      )
+    )
+      break;
+    assert.ok(Date.now() - started < 90_000, `Studio answers on :${port}`);
+  }
+
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+
+  for (const [name, { route, button: selector }] of Object.entries(cases)) {
+    if (only && name !== only) continue;
+
+    await page.goto(`${base}/#${encodeURIComponent(route)}`);
+    const button = page
+      .locator(`et-direction-cell [data-direction-root] ${selector}`)
+      .filter({ hasText: 'Details', visible: true })
+      .first();
+    await button.waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1_500);
+    const ink = await button.evaluate((element) => getComputedStyle(element).color);
+    const deep = await inkUnder(button, 'et-color--brand-deep');
+    const brand = await inkUnder(button, 'et-color--brand');
+
+    expect(deep !== brand, `${name}: brand and brand-deep draw different inks (${brand})`);
+    expect(
+      ink === deep,
+      `${name}: the "Details" button on a surface with colorThemeVariants { brand: 'brand-deep' } draws brand-deep ${deep}, not ${ink === brand ? `brand ${brand}` : ink}`,
+    );
+    if (shots) await page.screenshot({ path: `${shots}-${name}.png` });
+  }
+
+  assert.deepEqual(failures, [], failures.join('\n'));
+  console.log('flow-19 ok');
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) process.kill(-server.pid, 'SIGTERM');
+  rmSync(root, { recursive: true, force: true });
+  rmSync(sdk, { recursive: true, force: true });
+}

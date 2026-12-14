@@ -1,0 +1,36 @@
+{
+  "pages/termin-buchen": {
+    "services": {
+      "shape": "Service",
+      "records": "services",
+      "list": true
+    }
+  },
+  "pages/auftraege": {
+    "orders": {
+      "shape": "Order",
+      "records": "orders",
+      "list": true
+    }
+  },
+  "components/orders-table": {
+    "orders": {
+      "shape": "Order",
+      "records": "orders",
+      "list": true
+    }
+  },
+  "components/order-dialog": {
+    "order": {
+      "shape": "Order",
+      "records": "orders"
+    }
+  },
+  "components/booking-summary": {
+    "services": {
+      "shape": "Service",
+      "records": "services",
+      "list": true
+    }
+  }
+}

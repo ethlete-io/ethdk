@@ -140,6 +140,26 @@ export const withSurfaceStandIn = <C, S extends { name: string }>(
   return added ? { ...themes, surfaceThemes: [...themes.surfaceThemes, added] } : themes;
 };
 
+type VariantSurface = { name: string; isDefault?: boolean; colorThemeVariants?: Partial<Record<string, string>> };
+
+/**
+ * The colour theme a cell draws its accent with: the picked colour, else the default one, swapped for the
+ * `colorThemeVariants` entry of the picked surface, else the default surface. `null` when nothing is picked and no
+ * entry swaps the default, so the cell's `:scope` rules already draw it.
+ */
+export const cellAccentOf = (
+  themes: ThemeSet<{ name: string; isDefault?: boolean }, VariantSurface> | null | undefined,
+  picked: { surface?: string | null; color?: string | null } | null | undefined,
+) => {
+  const surface = picked?.surface
+    ? themes?.surfaceThemes?.find((theme) => theme.name === picked.surface)
+    : themes?.surfaceThemes?.find((theme) => theme.isDefault);
+  const chosen = picked?.color || themes?.colorThemes?.find((theme) => theme.isDefault)?.name;
+  const variant = chosen && chosen !== 'surface' ? surface?.colorThemeVariants?.[chosen] : undefined;
+
+  return variant ?? picked?.color ?? null;
+};
+
 /**
  * The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback; a
  * semantic type neither registers takes the fallback's stand-in.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  cellAccentOf,
   cellThemesOf,
   configSurfaceDefinitionsOf,
   configSurfacesEntryOf,
@@ -168,4 +169,22 @@ test('a stand-in whose name a product theme of another type takes stays out', ()
   const named = { name: 'stand-in-warning' };
 
   assert.deepEqual(cellThemesOf({}, [{ colorThemes: [named] }], fallback).colorThemes, [named, semantic[0]]);
+});
+
+test("a cell draws the accent its surface's colorThemeVariants swap the chosen one for", () => {
+  const variants = {
+    colorThemes: [{ name: 'brand', isDefault: true }, { name: 'brand-deep' }, { name: 'info' }],
+    surfaceThemes: [
+      { name: 'light', isDefault: true, colorThemeVariants: { brand: 'brand-deep' } },
+      { name: 'dark', colorThemeVariants: { info: 'brand' } },
+      { name: 'plain' },
+    ],
+  };
+
+  assert.equal(cellAccentOf(variants, null), 'brand-deep');
+  assert.equal(cellAccentOf(variants, { surface: null, color: 'info' }), 'info');
+  assert.equal(cellAccentOf(variants, { surface: 'dark', color: 'info' }), 'brand');
+  assert.equal(cellAccentOf(variants, { surface: 'dark', color: null }), null);
+  assert.equal(cellAccentOf(variants, { surface: 'plain', color: 'brand' }), 'brand');
+  assert.equal(cellAccentOf({ ...variants, colorThemes: [] }, null), null);
 });
