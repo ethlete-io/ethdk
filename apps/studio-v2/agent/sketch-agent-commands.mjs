@@ -99,6 +99,8 @@ The project defaults to the current directory. A product is a folder under
          in a designer comment, gets a hint; --media moves the image out of assets/, --part wires the records to the part's
          input: one case per record, with --as-list one case whose input is the array of all records, e.g. a start page
          that shows the whole item list, declared as input.required<Item[]>())
+  sample --product <p> --part <layer>/<name> --input <name> --remove | --rename <new input>   (drop the sample wiring
+         of an input, or move it to the input's new name; the records stay)
   sample --product <p> --list   (the images in assets/ that --media can move)
   log [--minutes <n>]   (what Studio showed in the last n minutes, default 5: views, cells, design stylesheets, HMR, errors)
 
@@ -212,7 +214,20 @@ const commandOptions = {
   'share-style': ['product', 'selector'],
   rebuild: ['product', 'part', 'note', 'publish'],
   'rebuild-round': ['product', 'part', 'note'],
-  sample: ['product', 'records', 'shape', 'name', 'field', 'media', 'part', 'input', 'list', 'as-list'],
+  sample: [
+    'product',
+    'records',
+    'shape',
+    'name',
+    'field',
+    'media',
+    'part',
+    'input',
+    'list',
+    'as-list',
+    'remove',
+    'rename',
+  ],
 };
 
 /** @type {string | null} */
@@ -246,7 +261,7 @@ async function main(argv) {
             name === 'verbose' ||
             name === 'new-product' ||
             (command === 'lookup' && name === 'catalog') ||
-            (command === 'sample' && (name === 'list' || name === 'as-list')) ||
+            (command === 'sample' && (name === 'list' || name === 'as-list' || name === 'remove')) ||
             (command === 'round' && name === 'directions')
               ? 'boolean'
               : 'string',

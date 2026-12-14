@@ -38,7 +38,10 @@ export const germanRenderErrorOf = (
   const unknown = /NG0303.*?set value of the '([^']+)' input/su.exec(text);
 
   if (unknown)
-    return `${part}: Der Input ${unknown[1]} wird gesetzt, ist aber kein input() der Komponente. Deklariere ihn mit input() oder entferne die Verdrahtung.`;
+    return (
+      `${part}: Der Input ${unknown[1]} wird gesetzt, ist aber kein input() der Komponente. Deklariere ihn mit ` +
+      `input() oder entferne die Verdrahtung (sample --part ${part} --input ${unknown[1]} --remove).`
+    );
 
   return `${part}: Die Komponente wirft beim Rendern: ${text.replace(DOCS_LINK, '').trim()}`;
 };

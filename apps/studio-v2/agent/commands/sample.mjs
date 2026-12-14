@@ -32,6 +32,8 @@ import { UsageError, agentCommand } from './shared.mjs';
  *   input?: string;
  *   list?: boolean;
  *   'as-list'?: boolean;
+ *   remove?: boolean;
+ *   rename?: string;
  * }} SampleOptions
  */
 
@@ -257,6 +259,62 @@ export const partsWithInput = (parts, part, input, shape, records, name, list) =
 };
 
 /**
+ * The parts config with `input` of `part` removed, or moved to `to`; a part left without inputs is dropped.
+ *
+ * @param {PartsSampleConfig} parts
+ * @param {string} part
+ * @param {string} input
+ * @param {string} [to]
+ * @returns {PartsSampleConfig}
+ */
+export const partsWithoutInput = (parts, part, input, to) => {
+  const wired = parts[part] ?? {};
+  if (!Object.hasOwn(wired, input)) {
+    const names = Object.keys(wired);
+    throw new UsageError(
+      `${part} has no sample wiring on input ${input}; wired: ${names.length ? names.join(', ') : 'nothing'}.`,
+    );
+  }
+  if (to !== undefined && Object.hasOwn(wired, to))
+    throw new UsageError(`${part} input ${to} is wired already; remove it first with --input ${to} --remove.`);
+
+  const kept = Object.fromEntries(
+    Object.entries(wired).flatMap(([name, config]) =>
+      name !== input ? [[name, config]] : to !== undefined ? [[to, config]] : [],
+    ),
+  );
+  const rest = Object.fromEntries(Object.entries(parts).filter(([name]) => name !== part));
+
+  return Object.keys(kept).length ? { ...rest, [part]: kept } : rest;
+};
+
+/**
+ * Removes or renames one wiring of sample-data/parts.json.
+ *
+ * @param {string} productDir
+ * @param {string} part
+ * @param {string} input
+ * @param {string} [to]
+ */
+const unwire = (productDir, part, input, to) => {
+  const partsFile = join(productDir, SAMPLE_DATA_DIR, 'parts.json');
+  /** @type {PartsSampleConfig} */
+  const parts = existsSync(partsFile) ? JSON.parse(readFileSync(partsFile, 'utf8')) : {};
+  writeFileSync(partsFile, JSON.stringify(partsWithoutInput(parts, part, input, to), null, 2) + '\n');
+
+  console.log(
+    to === undefined
+      ? `Removed the sample wiring of ${part} input ${input}; its records stay in ${SAMPLE_DATA_DIR}/.`
+      : `Renamed the sample wiring of ${part} input ${input} to ${to}.`,
+  );
+  console.log(
+    to === undefined
+      ? `Next: in ${part}, drop ${input} or give it a default; Studio no longer sets it from sample data.`
+      : `Next: in ${part}, declare ${to} in place of ${input}; Studio sets ${to} from the same records.`,
+  );
+};
+
+/**
  * Prints the product's images in assets/ that no merged part or sketch imports: the files --media can move.
  *
  * @param {string} designRoot
@@ -399,6 +457,16 @@ export async function sampleCommand(options) {
   const { designRoot, product, records = '', shape = '', name = '', part, input } = options;
   const asList = options['as-list'] === true;
   if (options.list) return printSampleCandidates(designRoot, product);
+  if (options.remove || options.rename !== undefined) {
+    if (options.remove && options.rename !== undefined)
+      throw new UsageError('Pass either --remove or --rename <new input>, not both.');
+    if (!part || !input || !IDENTIFIER.test(input))
+      throw new UsageError(`${options.remove ? '--remove' : '--rename'} needs --part <layer>/<name> --input <name>.`);
+    if (options.rename !== undefined && !IDENTIFIER.test(options.rename))
+      throw new UsageError('--rename needs the new input name, e.g. --rename item.');
+
+    return unwire(join(designRoot, product), part, input, options.rename);
+  }
   if (!isFolderName(records)) throw new UsageError('sample needs --records <file name>, e.g. --records items.');
   if (!IDENTIFIER.test(shape)) throw new UsageError('sample needs --shape <TypeName>, e.g. --shape Item.');
   if (!name) throw new UsageError('sample needs --name <record name>, e.g. --name first.');

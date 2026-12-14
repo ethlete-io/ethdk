@@ -230,6 +230,89 @@ test('sample --as-list wires every record as one list and the shape holds every 
   }
 });
 
+const hoerbarSeriesTile = () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-agent-unwire-'));
+  const samples = join(project, '.ethlete/design/hoerbar/sample-data');
+  mkdirSync(samples, { recursive: true });
+  writeFileSync(join(project, '.ethlete/design/config.json'), '{}\n');
+  writeFileSync(join(samples, 'shapes.ts'), 'export type Series = { title: string; host: string };\n');
+  writeFileSync(
+    join(samples, 'series.ts'),
+    "import type { Series } from './shapes';\n\nexport default {\n  nachtschicht: { title: 'Nachtschicht', host: 'A' },\n} satisfies Record<string, Series>;\n",
+  );
+  const wired = { shape: 'Series', records: 'series' };
+  writeFileSync(
+    join(samples, 'parts.json'),
+    `${JSON.stringify({ 'pages/home': { series: { ...wired, list: true } }, 'components/series-tile': { series: wired, seriesItem: wired } }, null, 2)}\n`,
+  );
+
+  return project;
+};
+
+/** @param {string[]} args @param {string} project */
+const hoerbarAgent = (project, args) =>
+  spawnSync(process.execPath, [script, 'sample', '--project', project, '--product', 'hoerbar', ...args], {
+    encoding: 'utf8',
+  });
+
+/** @param {string} project @param {string} part */
+const wiredInputsOf = (project, part) =>
+  partSamplesOf(join(project, '.ethlete/design'), 'hoerbar', part).inputs.map(({ input }) => input);
+
+test('sample --remove drops the old series wiring of hoerbar-5 series-tile and keeps seriesItem and the page', () => {
+  const project = hoerbarSeriesTile();
+  try {
+    const run = hoerbarAgent(project, ['--part', 'components/series-tile', '--input', 'series', '--remove']);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /Removed the sample wiring of components\/series-tile input series/u);
+    assert.deepEqual(wiredInputsOf(project, 'components/series-tile'), ['seriesItem']);
+    assert.deepEqual(wiredInputsOf(project, 'pages/home'), ['series']);
+
+    const again = hoerbarAgent(project, ['--part', 'components/series-tile', '--input', 'series', '--remove']);
+    assert.notEqual(again.status, 0);
+    assert.match(again.stderr, /components\/series-tile has no sample wiring on input series; wired: seriesItem/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('sample --rename moves a wiring to the new input name and refuses a name that is wired already', () => {
+  const project = hoerbarSeriesTile();
+  try {
+    const taken = hoerbarAgent(project, [
+      '--part',
+      'components/series-tile',
+      '--input',
+      'series',
+      '--rename',
+      'seriesItem',
+    ]);
+    assert.notEqual(taken.status, 0);
+    assert.match(taken.stderr, /input seriesItem is wired already/u);
+
+    assert.equal(
+      hoerbarAgent(project, ['--part', 'components/series-tile', '--input', 'seriesItem', '--remove']).status,
+      0,
+    );
+    const run = hoerbarAgent(project, ['--part', 'components/series-tile', '--input', 'series', '--rename', 'item']);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /Renamed the sample wiring of components\/series-tile input series to item/u);
+    assert.deepEqual(wiredInputsOf(project, 'components/series-tile'), ['item']);
+
+    const parts = JSON.parse(readFileSync(join(project, '.ethlete/design/hoerbar/sample-data/parts.json'), 'utf8'));
+    assert.deepEqual(parts['components/series-tile'], { item: { shape: 'Series', records: 'series' } });
+
+    assert.equal(hoerbarAgent(project, ['--part', 'components/series-tile', '--input', 'item', '--remove']).status, 0);
+    assert.equal(
+      'components/series-tile' in
+        JSON.parse(readFileSync(join(project, '.ethlete/design/hoerbar/sample-data/parts.json'), 'utf8')),
+      false,
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
 const item = (key, n) =>
   `  ${key}: { title: '${key}', cover: cover${n}, coverSmall: small${n}, banner: banner${n} },\n`;
 

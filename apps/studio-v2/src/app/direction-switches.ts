@@ -57,7 +57,10 @@ export const switchProblemsOf = (
                 `${types.map((type) => type.name).join(', ')}: der Schalter ändert nichts. Gib dem gezeichneten ` +
                 'Teil den input() oder zeichne die Komponente mit dem input() als Hauptkomponente.',
             ]
-          : [`${key} ist kein input() der Komponente: deklariere ihn mit input() oder entferne die Verdrahtung`]),
+          : [
+              `${key} ist kein input() der Komponente: deklariere ihn mit input() oder entferne die Verdrahtung ` +
+                `(Beispieldaten: sample --part <layer>/<name> --input ${key} --remove, oder --rename <neuer Name>)`,
+            ]),
       ...(Array.isArray(values) && values.length ? [] : [`${key} hat keine Werte`]),
     ];
   });
