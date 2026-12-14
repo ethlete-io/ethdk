@@ -5,7 +5,7 @@ import { Component, Input, input, provideZonelessChangeDetection } from '@angula
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { bindSwitchValues, componentTypesOf, switchBindingTypesOf, switchValueProviders } from './hosted-switches.ts';
-import { hostOnlySamplesOf, loadHostSamples } from './hosted-samples.mts';
+import { hostOnlySamplesOf, hostStartValuesOf, loadHostSamples } from './hosted-samples.mts';
 
 class Logo {}
 Component({ selector: 'et-logo', template: '<i>logo</i>' })(Logo);
@@ -72,4 +72,54 @@ test('without the host samples the required host input stays empty, which was th
 test('the host sample of an input the part declares itself is not a host-only sample', () => {
   assert.deepEqual(hostOnlySamplesOf({ titles: [['own']] }, hostSamples), {});
   assert.deepEqual(hostOnlySamplesOf({}, hostSamples), hostSamples);
+});
+
+type Order = { id: string };
+
+class OrderCard {
+  public order = input.required<Order>();
+}
+Input({ alias: 'order', required: true, isSignal: true } as Input)(OrderCard.prototype, 'order');
+Component({ selector: 'et-order-card', template: '<b>{{ order().id }}</b>' })(OrderCard);
+
+class OrderList {
+  public orders = input.required<Order[]>();
+}
+Input({ alias: 'orders', required: true, isSignal: true } as Input)(OrderList.prototype, 'orders');
+Component({
+  selector: 'et-order-list',
+  imports: [OrderCard],
+  template: '@for (order of orders(); track order.id) {<et-order-card [order]="order" />}',
+})(OrderList);
+
+const renderList = async (values: Record<string, unknown>) => {
+  class Cell {}
+  Component({
+    selector: 'et-cell',
+    imports: [OrderList],
+    providers: switchValueProviders(values),
+    template: '<et-order-list />',
+  })(Cell);
+  bindSwitchValues(switchBindingTypesOf(componentTypesOf({ default: OrderCard }), OrderList));
+
+  return renderApplication(
+    (context) => bootstrapApplication(Cell, { providers: [provideZonelessChangeDetection()] }, context),
+    { document: '<et-cell></et-cell>' },
+  );
+};
+
+test('a change of a card previewed in its user list fills the required orders of the list from its samples', async () => {
+  const orders = [{ id: 'A-1041' }, { id: 'A-1042' }];
+  const userHost = { entry: '/radwerk/components/auftrags-liste/direction.component.ts', query: 'child=a' };
+  const values = hostStartValuesOf(userHost, {
+    switchTypes: [OrderCard],
+    hostSamples: hostOnlySamplesOf({ order: orders }, { orders: [orders] }),
+  });
+
+  assert.deepEqual(values, { orders });
+  assert.match(await renderList(values), /<b>A-1041<\/b>.*<b>A-1042<\/b>/su);
+});
+
+test('a cell without a host takes no host samples', () => {
+  assert.deepEqual(hostStartValuesOf(null, { switchTypes: [OrderCard], hostSamples }), {});
 });

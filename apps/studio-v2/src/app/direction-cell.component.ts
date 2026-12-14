@@ -75,6 +75,7 @@ import {
   timeOf,
 } from './direction-themes';
 import { switchValueProviders } from './hosted-switches';
+import { hostStartValuesOf } from './hosted-samples.mjs';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSteps } from './progress/direction-steps';
@@ -1415,7 +1416,7 @@ export class DirectionCellComponent {
     interaction: string | null;
   }) {
     const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
-    const hostValues = loaded?.switchTypes && this.host()?.parent ? sampleStartOf(loaded.hostSamples) : {};
+    const hostValues = loaded ? hostStartValuesOf(this.host(), loaded) : {};
 
     if (loaded?.switchTypes && fixed) return { ...hostValues, ...fixedValues };
     if (loaded?.switchTypes && this.host()?.parent)
@@ -1423,7 +1424,7 @@ export class DirectionCellComponent {
         ...hostValues,
         ...startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType)),
       };
-    if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
+    if (loaded?.switchTypes) return this.host() ? hostValues : startSwitchValuesOf(loaded.switches, {});
     if (loaded && fixed)
       return {
         ...sampleStartOf(loaded.samples),
