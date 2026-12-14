@@ -27,7 +27,7 @@ const waitsForCase = 'a page names the open edit sketch of a part it uses and li
 const linksCase = 'a link in a page opens its page or asks before leaving, a link elsewhere does nothing';
 const sdkViewCase = 'an inherited SDK component loads its class once and shows a changed user part without a reload';
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
-const liveCase = 'an SDK scrollable and carousel run as the real components in their case cells';
+const liveCase = 'an SDK scrollable, carousel and dialog run as the real components in their case cells';
 const fluidCase = 'a table and an action sheet take a readable width in their case cells, with no header cut';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
@@ -581,11 +581,13 @@ const seedSdkBoard = (name, part, edit = (source) => source) => {
 const seedScrollable = () => seedSdkBoard('scrollable', scrollablePart);
 
 const carouselPart = 'components/carousel';
+const dialogPart = 'components/dialog';
 
 const seedLive = () => {
   for (const [name, part] of [
     ['scrollable', scrollablePart],
     ['carousel', carouselPart],
+    ['dialog', dialogPart],
   ]) {
     seedSdkBoard(name, part);
     const live = join(designRoot, product, 'live', `${part}.component.ts`);
@@ -813,6 +815,21 @@ const playLive = async (base) => {
     await expect.poll(visible, { message: 'the middle case shows the slide its dot names' }).toBe(2);
     if (process.env['STUDIO_V2_E2E_SHOTS'])
       await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-carousel-middle.png` });
+
+    await tab.locator(`nav button[data-product="${product}"][aria-label="${dialogPart} · gemergt"]`).click();
+    const body = cellOf('long-body').locator('.et-overlay-body');
+    await body.waitFor();
+    await body.scrollIntoViewIfNeeded();
+    const topDivider = () => body.evaluate((element) => getComputedStyle(element).borderBlockStartColor);
+    await expect
+      .poll(topDivider, { message: 'the long body hides its top divider at its start' })
+      .toBe('rgba(0, 0, 0, 0)');
+    await body.evaluate((element) => element.scrollBy({ top: 200 }));
+    await expect
+      .poll(topDivider, { message: 'the scrolled long body shows its top divider' })
+      .not.toBe('rgba(0, 0, 0, 0)');
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-dialog-long-body.png` });
     console.log(`PASS ${liveCase}`);
   } finally {
     await browser.close();
