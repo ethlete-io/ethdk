@@ -598,10 +598,13 @@ const contentNoteOf = (content) =>
   content.length && !content.includes('*') ? `; content: only ${content.join(', ')}; any other child is dropped` : '';
 
 /** @param {SdkExport} sdkExport */
-const catalogLineOf = ({ selector, purpose, content }) => {
+const catalogLineOf = ({ selector, purpose, content, inputs }) => {
   const note = contentNoteOf(content).slice(2);
   const about = purpose && note ? `${purpose} C${note.slice(1)}` : purpose || note;
-  return `  ${selector}${about ? `: ${about}` : ''}`;
+  const choices = inputs.filter((input) => input.includes(': '));
+  const values = choices.length ? `inputs ${choices.join(', ')}` : '';
+  const described = [about, values].filter(Boolean).join('; ');
+  return `  ${selector}${described ? `: ${described}` : ''}`;
 };
 
 /**
