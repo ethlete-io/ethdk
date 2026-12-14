@@ -10,12 +10,15 @@ export type HeaderSection = 'entdecken' | 'hoerspiele' | 'wissen' | 'liste';
   selector: 'et-hoerbar-header',
   template: `
     <header class="flex items-center justify-between gap-6 px-5 py-4 font-sans @4xl:px-12">
-      <a href="#" class="no-underline block h-9" aria-label="Hörbar – Startseite">
+      <a class="no-underline block h-9" href="#" aria-label="Hörbar – Startseite">
         <et-logo-mark />
       </a>
       @if (back()) {
-        <a href="#" class="no-underline flex items-center gap-2 text-[15px] font-semibold text-surface-text-muted hover:text-surface-text">
-          <i etIcon="et-chevron" class="back h-4 w-4"></i>
+        <a
+          class="no-underline flex items-center gap-2 text-[15px] font-semibold text-surface-text-muted hover:text-surface-text"
+          href="#"
+        >
+          <i class="back h-4 w-4" etIcon="et-chevron"></i>
           Zurück zur Übersicht
         </a>
       } @else {
@@ -30,8 +33,13 @@ export type HeaderSection = 'entdecken' | 'hoerspiele' | 'wissen' | 'liste';
   imports: [IconDirective, LogoMark, NavItem],
   providers: [provideIcons(CHEVRON_ICON)],
   styles: `
-    :host { display: block; container-type: inline-size; }
-    .back { transform: rotate(-90deg); }
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+    .back {
+      transform: rotate(-90deg);
+    }
   `,
 })
 export class Header {
@@ -56,7 +64,12 @@ export class Header {
     </div>
   `,
   imports: [Header],
-  styles: `:host { display: block; container-type: inline-size; }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+  `,
 })
 export default class DirectionComponent {
   readonly back = input(false);

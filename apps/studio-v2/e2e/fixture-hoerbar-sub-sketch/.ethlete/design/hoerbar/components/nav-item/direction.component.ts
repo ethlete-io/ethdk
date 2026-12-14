@@ -6,13 +6,19 @@ import { Component, input } from '@angular/core';
   template: `
     <a
       [href]="href()"
-      class="no-underline block max-w-full truncate rounded-sm font-sans text-[16px] font-semibold hover:text-surface-text focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-tone-fill"
       [class.text-tone-text]="active()"
       [class.text-surface-text-muted]="!active()"
       [attr.aria-current]="active() ? 'page' : null"
-    >{{ label() }}</a>
+      class="no-underline block max-w-full truncate rounded-sm font-sans text-[16px] font-semibold hover:text-surface-text focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-tone-fill"
+      >{{ label() }}</a
+    >
   `,
-  styles: `:host { display: inline-block; max-width: 100%; }`,
+  styles: `
+    :host {
+      display: inline-block;
+      max-width: 100%;
+    }
+  `,
 })
 export class NavItem {
   readonly label = input('Entdecken');
@@ -28,7 +34,12 @@ export class NavItem {
     </div>
   `,
   imports: [NavItem],
-  styles: `:host { display: block; container-type: inline-size; }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+  `,
 })
 export default class DirectionComponent {
   readonly active = input(false);

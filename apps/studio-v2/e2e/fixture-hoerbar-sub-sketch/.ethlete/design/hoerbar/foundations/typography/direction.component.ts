@@ -4,7 +4,11 @@ import { Component } from '@angular/core';
   selector: 'et-hoerbar-typography-board',
   template: ``,
   styles: `
-    :host { display: block; --et-font-family: 'Nunito', sans-serif; --et-font-family-heading: 'Nunito', sans-serif; }
+    :host {
+      display: block;
+      --et-font-family: 'Nunito', sans-serif;
+      --et-font-family-heading: 'Nunito', sans-serif;
+    }
   `,
 })
 export default class DirectionComponent {}

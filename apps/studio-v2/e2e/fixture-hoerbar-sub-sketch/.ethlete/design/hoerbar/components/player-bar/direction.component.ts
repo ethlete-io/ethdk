@@ -27,41 +27,60 @@ const MOON = {
   selector: 'et-hoerbar-player-bar',
   template: `
     @if (episode(); as ep) {
-    <section
-      class="grid gap-3 border-t border-surface-border bg-surface-next-background px-5 py-3 font-sans text-surface-text @3xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-8 @4xl:px-12"
-      aria-label="Player"
-    >
-      <div class="flex min-w-0 items-center gap-3">
-        <img class="h-12 w-12 shrink-0 rounded-md object-cover" [src]="ep.cover" alt="" />
-        <span class="grid min-w-0">
-          <span class="truncate font-bold">{{ ep.title }}</span>
-          <span class="truncate text-[14px] text-surface-text-muted">{{ ep.series }} · Folge {{ ep.number }}</span>
-        </span>
-      </div>
-      <div class="grid gap-1">
-        <div class="flex items-center justify-center gap-2">
-          <button et-button variant="transparent" size="md" aria-label="15 Sekunden zurück" (click)="skip.emit(-15)"><i etIcon="skip-back"></i></button>
-          <button et-button variant="filled" size="lg" [attr.aria-label]="playing() ? 'Pause' : 'Abspielen'" (click)="playingChange.emit(!playing())">
-            <i [etIcon]="playing() ? 'et-pause' : 'et-play'"></i>
+      <section
+        class="grid gap-3 border-t border-surface-border bg-surface-next-background px-5 py-3 font-sans text-surface-text @3xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] @3xl:items-center @3xl:gap-8 @4xl:px-12"
+        aria-label="Player"
+      >
+        <div class="flex min-w-0 items-center gap-3">
+          <img [src]="ep.cover" class="h-12 w-12 shrink-0 rounded-md object-cover" alt="" />
+          <span class="grid min-w-0">
+            <span class="truncate font-bold">{{ ep.title }}</span>
+            <span class="truncate text-[14px] text-surface-text-muted">{{ ep.series }} · Folge {{ ep.number }}</span>
+          </span>
+        </div>
+        <div class="grid gap-1">
+          <div class="flex items-center justify-center gap-2">
+            <button (click)="skip.emit(-15)" et-button variant="transparent" size="md" aria-label="15 Sekunden zurück">
+              <i etIcon="skip-back"></i>
+            </button>
+            <button
+              [attr.aria-label]="playing() ? 'Pause' : 'Abspielen'"
+              (click)="playingChange.emit(!playing())"
+              et-button
+              variant="filled"
+              size="lg"
+            >
+              <i [etIcon]="playing() ? 'et-pause' : 'et-play'"></i>
+            </button>
+            <button (click)="skip.emit(30)" et-button variant="transparent" size="md" aria-label="30 Sekunden vor">
+              <i etIcon="skip-forward"></i>
+            </button>
+          </div>
+          <div class="flex items-center gap-3 text-[13px] text-surface-text-muted">
+            <span class="w-12 text-right tabular-nums">{{ elapsed() }}</span>
+            <et-slider [value]="progress()" class="flex-1" aria-label="Position in der Folge" />
+            <span class="w-12 tabular-nums">{{ total() }}</span>
+          </div>
+        </div>
+        <div class="hidden items-center justify-end gap-2 @3xl:flex">
+          <button (click)="speed.emit()" et-button variant="transparent" size="sm" aria-label="Abspieltempo">
+            1,0×
           </button>
-          <button et-button variant="transparent" size="md" aria-label="30 Sekunden vor" (click)="skip.emit(30)"><i etIcon="skip-forward"></i></button>
+          <button (click)="sleepTimer.emit()" et-button variant="transparent" size="sm">
+            <i etIcon="moon"></i>Schlaftimer
+          </button>
         </div>
-        <div class="flex items-center gap-3 text-[13px] text-surface-text-muted">
-          <span class="w-12 text-right tabular-nums">{{ elapsed() }}</span>
-          <et-slider class="flex-1" [value]="progress()" aria-label="Position in der Folge" />
-          <span class="w-12 tabular-nums">{{ total() }}</span>
-        </div>
-      </div>
-      <div class="hidden items-center justify-end gap-2 @3xl:flex">
-        <button et-button variant="transparent" size="sm" aria-label="Abspieltempo" (click)="speed.emit()">1,0×</button>
-        <button et-button variant="transparent" size="sm" (click)="sleepTimer.emit()"><i etIcon="moon"></i>Schlaftimer</button>
-      </div>
-    </section>
+      </section>
     }
   `,
   imports: [ButtonComponent, IconDirective, SliderComponent],
   providers: [provideIcons(PLAY_ICON, PAUSE_ICON, SKIP_BACK, SKIP_FORWARD, MOON)],
-  styles: `:host { display: block; container-type: inline-size; }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+  `,
 })
 export class PlayerBar {
   readonly episode = input<Episode>();
@@ -91,7 +110,12 @@ function formatTime(seconds: number) {
     </div>
   `,
   imports: [PlayerBar],
-  styles: `:host { display: block; container-type: inline-size; }`,
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+  `,
 })
 export default class DirectionComponent {
   readonly episode = input.required<Episode>();
