@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { createLogger, defineConfig, searchForWorkspaceRoot } from 'vite';
+import { guardOptimizerReloads } from './server/optimizer-reload-guard.mts';
 import { studioServerHost } from './server/studio-server-plugin.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -50,6 +51,7 @@ export default defineConfig({
   root,
   define: { STUDIO_V2_SDK_SCOPE: JSON.stringify(sdkScope) },
   css: { postcss: { plugins: [tailwindcss()] } },
+  customLogger: watchesProjectOnly ? guardOptimizerReloads(createLogger()) : undefined,
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v2-${port}-${projectCacheKey}`,
   plugins: [
     ...studio.plugins,

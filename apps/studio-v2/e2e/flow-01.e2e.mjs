@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
 import { writeFileMaking } from '../server/sketch-actions.mts';
+import { watchOptimizerReloads } from '../server/optimizer-reload-guard.mts';
 
 const PRODUCT_COPY = /saite|werkstatt|gitarre|konzert/i;
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
@@ -190,21 +191,19 @@ const startServer = async () => {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   });
-  let log = '';
-  server.stdout.on('data', (chunk) => (log += chunk));
-  server.stderr.on('data', (chunk) => (log += chunk));
+  const output = watchOptimizerReloads(server, (line) => expect(false, line));
   await waitFor(
     () => {
-      if (server.exitCode !== null) throw new Error(`server exited:\n${log}`);
+      if (server.exitCode !== null) throw new Error(`server exited:\n${output.log}`);
       return fetch(`${base}/`).then(
         (res) => res.ok,
         () => false,
       );
     },
-    `server on :${port}\n${log}`,
+    `server on :${port}\n${output.log}`,
     60000,
   );
-  server.on('exit', () => log && !serverStopping && console.log(log));
+  server.on('exit', () => output.log && !serverStopping && console.log(output.log));
   return server;
 };
 
