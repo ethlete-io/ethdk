@@ -499,7 +499,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
             }
             @let adapted = adaptedPairOf(sketch);
             @if (adapted) {
-              <section class="mb-space-5 flex flex-col gap-space-2" data-adapted>
+              <section #adaptedElement class="mb-space-5 flex flex-col gap-space-2" data-adapted>
                 <div class="flex items-center gap-space-3">
                   <h3 class="m-0 text-ui-sm text-et-surface-text-muted">Basis geändert: vorher / nachher</h3>
                 </div>
@@ -1003,13 +1003,14 @@ export class AppComponent implements DirectionSteps {
   private scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private header = viewChild<ElementRef<HTMLElement>>('header');
   private roundSections = viewChildren<ElementRef<HTMLElement>>('roundElement');
+  private adaptedSection = viewChild<ElementRef<HTMLElement>>('adaptedElement');
   private content = viewChild<ElementRef<HTMLElement>>('content');
   protected readonly PRODUCT_SDK_PROBLEM = productSdkProblem;
   protected readonly MERGED_FROM_OF = mergedFromOf;
   protected readonly CHECK_WIDTHS_OF = checkWidthsOf;
   private contentSize = signalElementDimensions(this.content);
   private pendingRoundScroll = signal<{ key: string | null; minRounds: number } | null>({ key: null, minRounds: 0 });
-  private followingRound = signal(false);
+  private followingRound = signal<'opened' | 'new-round' | null>(null);
   private containerQueries = signal<Record<string, boolean>>({});
   private initialQuery = new URLSearchParams(this.location.search);
   private sdkConsumer = signal(this.initialQuery.get('consumer'));
@@ -1408,7 +1409,7 @@ export class AppComponent implements DirectionSteps {
         return;
 
       this.pendingRoundScroll.set(null);
-      afterNextRender(() => this.followRound(), { injector });
+      afterNextRender(() => this.followRound(pending.minRounds ? 'new-round' : 'opened'), { injector });
     });
 
     effect(() => {
@@ -1982,16 +1983,16 @@ export class AppComponent implements DirectionSteps {
       .subscribe();
   }
 
-  private followRound() {
+  private followRound(reason: 'opened' | 'new-round') {
     const scroller = this.scroller()?.nativeElement;
     if (!scroller) return;
 
-    this.followingRound.set(true);
+    this.followingRound.set(reason);
     this.alignActiveRound();
     merge(timer(2500), ...['wheel', 'pointerdown', 'keydown', 'touchstart'].map((type) => fromEvent(scroller, type)))
       .pipe(
         take(1),
-        tap(() => this.followingRound.set(false)),
+        tap(() => this.followingRound.set(null)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
@@ -1999,7 +2000,9 @@ export class AppComponent implements DirectionSteps {
 
   private alignActiveRound() {
     const scroller = this.scroller()?.nativeElement;
-    const round = this.roundSections().at(-1)?.nativeElement;
+    const round =
+      (this.followingRound() === 'opened' ? this.adaptedSection()?.nativeElement : null) ??
+      this.roundSections().at(-1)?.nativeElement;
     if (!scroller || !round) return;
 
     const header = this.header()?.nativeElement.offsetHeight ?? 0;
