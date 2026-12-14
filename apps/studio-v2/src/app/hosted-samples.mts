@@ -19,3 +19,57 @@ export const loadHostSamples = (
     samples: own,
     hostSamples: host,
   }));
+
+type Switches = Readonly<Record<string, readonly unknown[]>>;
+
+type SwitchState = Record<string, unknown>;
+
+type HostSwitches = { own: Switches | null; host: Switches | null };
+
+const drives = ({ own, host }: HostSwitches, key: string) =>
+  !!own?.[key] && !!host?.[key] && own[key].length === host[key].length;
+
+/**
+ * The host values a sub-part's own switch values drive: an own switch the host also has, with as many values, sets the
+ * host's switch to the value at the same place, so a part's `fehler: [false, true]` turns its page's `['aus', 'an']`.
+ */
+export const drivenHostValuesOf = (switches: HostSwitches, values: SwitchState): SwitchState =>
+  Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => {
+      const index = drives(switches, key) ? (switches.own?.[key]?.indexOf(value) ?? -1) : -1;
+
+      return index >= 0 ? [[key, switches.host?.[key]?.[index]]] : [];
+    }),
+  );
+
+const MAX_HOST_STATES = 64;
+
+function* combinationsOf(entries: [string, readonly unknown[]][], state: SwitchState = {}): Generator<SwitchState> {
+  const [first, ...rest] = entries;
+
+  if (!first) {
+    yield state;
+
+    return;
+  }
+
+  for (const value of first[1]) yield* combinationsOf(rest, { ...state, [first[0]]: value });
+}
+
+/**
+ * The first host state that shows the sub-part, such as an open dialog: the host's own start first, then each
+ * combination of the host switches the part does not drive. Empty when the start shows it or no state does.
+ */
+export const shownHostStateOf = (switches: HostSwitches, shows: (state: SwitchState) => boolean): SwitchState => {
+  const free = Object.entries(switches.host ?? {}).filter(([key]) => !drives(switches, key));
+
+  if (!free.length || shows({})) return {};
+
+  let tried = 0;
+  for (const state of combinationsOf(free)) {
+    if (++tried > MAX_HOST_STATES) break;
+    if (shows(state)) return state;
+  }
+
+  return {};
+};

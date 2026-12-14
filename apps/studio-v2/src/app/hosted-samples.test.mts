@@ -5,7 +5,7 @@ import { Component, Input, input, provideZonelessChangeDetection } from '@angula
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { bindSwitchValues, componentTypesOf, switchValueProviders } from './hosted-switches.ts';
-import { hostStartValuesOf, loadHostSamples } from './hosted-samples.mts';
+import { drivenHostValuesOf, hostStartValuesOf, loadHostSamples, shownHostStateOf } from './hosted-samples.mts';
 
 class Logo {}
 Component({ selector: 'et-logo', template: '<i>logo</i>' })(Logo);
@@ -129,4 +129,46 @@ test('a change of a card previewed in its user list fills the required orders of
 
 test('a host without samples starts with no values', () => {
   assert.deepEqual(hostStartValuesOf({}), {});
+});
+
+const pageSwitches = { filter: ['alle', 'offen'], dialog: ['zu', 'offen'], fehler: ['aus', 'an'] } as const;
+
+test("a sub-part's own switch drives its page's switch of the same name at the same place", () => {
+  const own = { fehler: [false, true], size: ['sm', 'lg'] } as const;
+
+  assert.deepEqual(drivenHostValuesOf({ own, host: pageSwitches }, { fehler: true, size: 'lg' }), { fehler: 'an' });
+  assert.deepEqual(drivenHostValuesOf({ own, host: pageSwitches }, { fehler: false }), { fehler: 'aus' });
+  assert.deepEqual(drivenHostValuesOf({ own: { fehler: [1, 2, 3] }, host: pageSwitches }, { fehler: 2 }), {});
+  assert.deepEqual(drivenHostValuesOf({ own, host: null }, { fehler: true }), {});
+});
+
+test('a page starts in the first state that shows the sub-part, over the switches the part does not drive', () => {
+  const tried: Record<string, unknown>[] = [];
+  const shows = (state: Record<string, unknown>) => {
+    tried.push(state);
+
+    return state['dialog'] === 'offen';
+  };
+
+  assert.deepEqual(shownHostStateOf({ own: { fehler: [false, true] }, host: pageSwitches }, shows), {
+    filter: 'alle',
+    dialog: 'offen',
+  });
+  assert.deepEqual(tried[0], {}, "the page's own start is tried first");
+  assert.ok(tried.every((state) => !('fehler' in state)));
+});
+
+test('a page that shows the sub-part at its start, or in no state, keeps its start', () => {
+  assert.deepEqual(
+    shownHostStateOf({ own: null, host: pageSwitches }, () => true),
+    {},
+  );
+  assert.deepEqual(
+    shownHostStateOf({ own: null, host: pageSwitches }, () => false),
+    {},
+  );
+  assert.deepEqual(
+    shownHostStateOf({ own: null, host: null }, () => false),
+    {},
+  );
 });

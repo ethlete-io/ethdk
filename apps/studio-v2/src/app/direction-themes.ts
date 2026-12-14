@@ -312,6 +312,7 @@ export const loadDirection = (
         switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
         samples,
         hostValues: host ? hostStartValuesOf(hostSamples) : {},
+        hostSwitches: host ? (module.switches ?? null) : null,
         stateTarget,
         stateOwners: stateTarget ? componentTypesOf(own) : [],
         switchTypes: switchTypes as Type<unknown>[] | null,

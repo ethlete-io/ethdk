@@ -16,6 +16,17 @@ export const iconsOf = (module: Record<string, unknown>) => [
 
 export const iconNamesOf = (module: Record<string, unknown>) => iconsOf(module).map(({ name }) => name);
 
+export const holdsOwnPart = (root: HTMLElement, selector: string) => {
+  if (!selector) return false;
+
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if ((node as Element).matches(selector)) return true;
+
+  return false;
+};
+
 /**
  * The boxes, relative to `frame`, of the outermost elements under `root` that match `selector`; an icon counts as
  * the nearest ancestor with text, so a crop shows what it labels.

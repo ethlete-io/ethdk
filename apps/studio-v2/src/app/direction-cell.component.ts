@@ -60,6 +60,7 @@ import {
   switchProblemsOf,
   SwitchValues,
 } from './direction-switches';
+import { drivenHostValuesOf, shownHostStateOf } from './hosted-samples.mjs';
 import { sampleLabelOf, STATE_INPUT } from './axis-rows.mjs';
 import {
   failureLineOf,
@@ -90,7 +91,7 @@ import { FailedModuleWatch } from './failed-module-watch';
 import { missingModuleNoteOf } from './failed-modules.mjs';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
 import { caseTargetOf, drawingChildrenOf } from './change/case-interaction';
-import { dimPathOf, elementBoxOf, frameScaleOf, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
+import { dimPathOf, elementBoxOf, frameScaleOf, holdsOwnPart, ownPartBoxesOf, ownPartSelectorOf } from './own-part';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
 import { fitScaleOf, MIN_STAGE_FIT } from './stage-scale.mjs';
 import { foundationOf, LOGO_PART, RADIUS_PART } from './foundations.mjs';
@@ -822,7 +823,9 @@ export class DirectionCellComponent {
         : undefined;
     },
     loader: ({ params }) =>
-      loadDirection(params, this.parentInjector).then((loaded) => nextRenderTurn().then(() => loaded)),
+      loadDirection(params, this.parentInjector).then((loaded) =>
+        nextRenderTurn().then(() => this.withShownHostState(loaded)),
+      ),
   });
 
   protected missingImport = computed(() => {
@@ -1524,14 +1527,48 @@ export class DirectionCellComponent {
     }
   }
 
+  private withShownHostState(loaded: LoadedDirection): LoadedDirection {
+    const switchTypes = loaded.switchTypes;
+
+    if (!switchTypes || !loaded.hostSwitches) return loaded;
+
+    const selector = ownPartSelectorOf(switchTypes, []);
+    const values = startSwitchValuesOf(loaded.switches, {});
+    const shows = (state: SwitchValues) => {
+      try {
+        const ref = this.instantiate({ ...loaded, hostValues: { ...loaded.hostValues, ...state } }, values);
+
+        try {
+          ref.changeDetectorRef.detectChanges();
+
+          return holdsOwnPart(ref.location.nativeElement, selector);
+        } finally {
+          ref.destroy();
+        }
+      } catch {
+        return false;
+      }
+    };
+    const state = shownHostStateOf({ own: loaded.switches, host: loaded.hostSwitches }, shows);
+
+    return Object.keys(state).length ? { ...loaded, hostValues: { ...loaded.hostValues, ...state } } : loaded;
+  }
+
   private instantiate(
-    loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes' | 'stateTarget' | 'hostValues'>,
+    loaded: Pick<
+      LoadedDirection,
+      'type' | 'injector' | 'switchTypes' | 'stateTarget' | 'hostValues' | 'switches' | 'hostSwitches'
+    >,
     values: SwitchValues,
   ) {
+    const hostValues = {
+      ...loaded.hostValues,
+      ...drivenHostValuesOf({ own: loaded.switches, host: loaded.hostSwitches }, values),
+    };
     const ref = createComponent(loaded.type, {
       environmentInjector: this.environmentInjector,
       elementInjector: loaded.switchTypes
-        ? Injector.create({ providers: switchValueProviders(values, loaded.hostValues), parent: loaded.injector })
+        ? Injector.create({ providers: switchValueProviders(values, hostValues), parent: loaded.injector })
         : loaded.injector,
     });
 

@@ -1,0 +1,49 @@
+{
+  "pages/auftraege": {
+    "orders": {
+      "shape": "Order",
+      "records": "orders",
+      "list": true
+    }
+  },
+  "components/status-filter": {
+    "orders": {
+      "shape": "Order",
+      "records": "orders",
+      "list": true
+    }
+  },
+  "components/orders-table": {
+    "orders": {
+      "shape": "Order",
+      "records": "orders",
+      "list": true
+    }
+  },
+  "components/order-detail-dialog": {
+    "order": {
+      "shape": "Order",
+      "records": "orders"
+    }
+  },
+  "components/service-picker": {
+    "services": {
+      "shape": "Service",
+      "records": "services",
+      "list": true
+    }
+  },
+  "pages/termin-buchen": {
+    "services": {
+      "shape": "Service",
+      "records": "services",
+      "list": true
+    }
+  },
+  "components/order-item": {
+    "order": {
+      "shape": "Order",
+      "records": "orders"
+    }
+  }
+}

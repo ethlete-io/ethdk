@@ -1,0 +1,9 @@
+{
+  "target": "pages/termin-buchen",
+  "status": "in progress",
+  "createdAt": "2026-12-14T11:10:00.000Z",
+  "rounds": [{ "key": "r1", "title": "Runde 1", "note": "" }],
+  "variantInfo": { "a": { "round": "r1", "note": "" } },
+  "change": { "part": "pages/termin-buchen", "notes": [] },
+  "direction": { "variant": "a", "decidedAt": "2026-12-14T11:10:01.000Z" }
+}
