@@ -72,6 +72,10 @@ try {
     frame: root.closest('[data-sk-frame]')?.getBoundingClientRect().width ?? 0,
     board: root.querySelector('.sdk-colors')?.getBoundingClientRect().width ?? 0,
   }));
+  const shadowColor = await light.evaluate((root) =>
+    getComputedStyle(root).getPropertyValue('--et-shadow-color').trim(),
+  );
+  assert.ok(shadowColor, 'the light surface cell has a shadow colour, so Resting and Raised cast shadows');
   assert.ok(
     widths.frame > 0 && Math.abs(widths.board - widths.frame) <= 1,
     `the light surface board fills its cell (${widths.board} of ${widths.frame} px)`,

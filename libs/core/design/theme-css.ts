@@ -16,6 +16,8 @@ export type ThemeCssSurfaceTheme = {
   colorMuted: Rgb;
   colorSubtle: Rgb;
   border: Rgb;
+  /** The colour shadows on this surface mix from. Defaults to near-black on light and black on dark surfaces. */
+  shadowColor?: Rgb;
 };
 
 type ThemeCssSwatch = {
@@ -347,6 +349,8 @@ const pushForcedSchemeSurfaceVars = (
 };
 
 // Matches `resolveSurfaceByElevation`, so the next level is the surface `etAutoSurface` would pick.
+const DEFAULT_SHADOW_COLOR: Record<ThemeCssSurfaceTheme['type'], Rgb> = { light: '23 23 23', dark: '0 0 0' };
+
 const nextLevelOf = (theme: ThemeCssSurfaceTheme, themes: ThemeCssSurfaceTheme[]) =>
   themes.find((candidate) => candidate.type === theme.type && candidate.elevation === theme.elevation + 1);
 
@@ -364,6 +368,9 @@ const pushSurfaceVars = (
   vars.push(`${indent}--${runtimePrefix}-surface-border: ${colorOf(theme.border)};`);
   vars.push(`${indent}--${runtimePrefix}-surface-type: ${theme.type};`);
   vars.push(`${indent}--${runtimePrefix}-surface-elevation: ${theme.elevation};`);
+  vars.push(
+    `${indent}--${runtimePrefix}-shadow-color: ${colorOf(theme.shadowColor ?? DEFAULT_SHADOW_COLOR[theme.type])};`,
+  );
 
   const variants = Object.entries(theme.colorThemeVariants ?? {}).filter(
     (entry): entry is [string, string] => typeof entry[1] === 'string',

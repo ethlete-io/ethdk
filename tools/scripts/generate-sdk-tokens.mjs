@@ -73,19 +73,11 @@ const unknownTargets = Object.keys(overrides.values ?? {}).filter(
 
 if (unknownTargets.length) throw new Error(`Overrides name themes outside the set: ${unknownTargets.join(', ')}`);
 
-const SHADOW_COLOR = { light: 'rgb(23 23 23)', dark: 'rgb(0 0 0)' };
-
 const withoutUtilityColors = (css) =>
   css
     .replace(/^:root \{\n[\s\S]*?\n\}\n/gm, '')
     .replace(/\n\s*\/\* Dynamic Tailwind[\s\S]*?\*\/\n/g, '\n')
     .replace(/^\s*--color-et-[^;]*;\n/gm, '');
-
-const withShadowColor = (css) =>
-  css.replace(
-    /^(\s*)--et-surface-type: (light|dark);\n\s*--et-surface-elevation: [\d.]+;/gm,
-    (match, indent, type) => `${match}\n${indent}--et-shadow-color: ${SHADOW_COLOR[type]};`,
-  );
 
 const inkOf = (css, theme) => {
   const body = css.match(new RegExp(`\\.et-color--${theme}[ ,][\\s\\S]*?\\{\\n([\\s\\S]*?)\\n\\s*\\}`))?.[1];
@@ -217,7 +209,7 @@ const faces = relative(dirname(file), resolve(root, '.ethlete/design/sdk/foundat
   /^(?!\.)/,
   './',
 );
-const source = `${header}\n@import '${faces}';\n${withElevatedFill(withSchemeInk(withShadowColor(withoutUtilityColors(themeCss({ surfaceThemes, colorThemes })))))}\n${BASE}`;
+const source = `${header}\n@import '${faces}';\n${withElevatedFill(withSchemeInk(withoutUtilityColors(themeCss({ surfaceThemes, colorThemes }))))}\n${BASE}`;
 const formatted = await format(source, { ...(await resolveConfig(file)), filepath: file });
 
 if (check) {

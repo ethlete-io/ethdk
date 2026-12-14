@@ -171,6 +171,16 @@ describe('themeCss on real app themes', () => {
     expect(appB).toContain('--color-bb-surface-text: var(--et-surface-text);');
   });
 
+  it('gives every surface a shadow colour, so a resting card casts a shadow on it', () => {
+    expect(ruleOf(appA, '.et-surface--app-a-dark-inset')).toContain('--et-shadow-color: rgb(0 0 0);');
+    expect(
+      surfaceThemeCss([{ ...APP_A_SURFACES[0]!, type: 'light', name: 'light' }], { runtimePrefix: 'et' }),
+    ).toContain('--et-shadow-color: rgb(23 23 23);');
+    expect(surfaceThemeCss([{ ...APP_A_SURFACES[0]!, shadowColor: '1 2 3' }], { runtimePrefix: 'et' })).toContain(
+      '--et-shadow-color: rgb(1 2 3);',
+    );
+  });
+
   it('aliases the current tone to its rest state and lets the reserved surface tone follow the surface', () => {
     expect(appB).toContain('--et-tone-fill: var(--et-tone-fill-rest);');
     expect(appB).toContain('--et-tone-text: var(--et-tone-text-rest, var(--et-tone-fill-rest));');

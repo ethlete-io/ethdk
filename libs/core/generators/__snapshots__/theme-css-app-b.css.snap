@@ -43,6 +43,7 @@
   --et-surface-border: rgb(48 48 46);
   --et-surface-type: dark;
   --et-surface-elevation: 0;
+  --et-shadow-color: rgb(0 0 0);
   --et-surface-tint: rgb(151 151 148);
   --et-surface-control-text: rgb(151 151 148);
   --et-surface-control-text-hover: rgb(202 202 198);
@@ -60,6 +61,7 @@
   --et-surface-border: rgb(72 72 68);
   --et-surface-type: dark;
   --et-surface-elevation: 1;
+  --et-shadow-color: rgb(0 0 0);
   --et-surface-next-background: color-mix(in srgb, var(--et-surface-tint, var(--et-surface-text)) 9%, var(--et-surface-background));
 }
 
@@ -71,6 +73,7 @@
   --et-surface-border: rgb(48 48 46);
   --et-surface-type: dark;
   --et-surface-elevation: 0;
+  --et-shadow-color: rgb(0 0 0);
   --et-surface-tint: rgb(151 151 148);
   --et-surface-control-text: rgb(151 151 148);
   --et-surface-control-text-hover: rgb(202 202 198);
