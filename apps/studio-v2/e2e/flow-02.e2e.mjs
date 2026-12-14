@@ -496,11 +496,14 @@ const playCase = async (page, { product, parent, children }, index) => {
       /^button: sdk, in @ethlete\/components.*[Ff]its\? [Uu]se it; else sketch the product's own part/mu.test(
         looked.stdout,
       ) &&
-      children.every((child) => looked.stdout.includes(`${child}: missing`)) &&
+      children.every(
+        (child) =>
+          looked.stdout.includes(`${child}: missing`) || looked.stdout.includes(`an own ${child} takes it as its base`),
+      ) &&
       agent('lookup', '--product', product, 'fixture-chip').stdout.startsWith(
         'fixture-chip: sdk, in @ethlete/components',
       ),
-    `${product}: lookup with the base offers button as an SDK component and every sub-sketch name as missing ${looked.stdout}`,
+    `${product}: lookup with the base offers button as an SDK component and every sub-sketch name as missing or built on an SDK part ${looked.stdout}`,
   );
   rmSync(join(design, 'config.json'));
 
