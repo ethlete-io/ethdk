@@ -272,6 +272,7 @@ export const markReady = (options: {
     productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
     productHasSpacing,
     pageFoundations: isFirstPageSketch(json) ? pageFoundationsOf(options.designRoot, options.product) : [],
+    firstPage: isFirstPageSketch(json),
     productScale,
     baseCss,
     piece,

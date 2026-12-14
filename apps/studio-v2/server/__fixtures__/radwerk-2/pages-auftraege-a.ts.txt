@@ -1,0 +1,126 @@
+import { Component, computed, input, signal } from '@angular/core';
+import { SegmentedButtonComponent, SegmentedButtonGroupComponent } from '@ethlete/components';
+import type { Order } from '@samples';
+import { LogoMark } from '@design/foundations/logo';
+
+type Filter = 'alle' | Order['status'];
+
+const sortKey = (o: Order) => o.date.split('.').reverse().join('') + o.time;
+
+@Component({
+  selector: 'et-variant-radwerk-pages-auftraege-a',
+  template: `
+    <header class="border-b border-[var(--line)]">
+      <div class="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-4">
+        <et-logo-mark />
+        <span class="text-[14px] text-[var(--muted)]">Werkstatt</span>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-[1120px] px-5 py-8">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 class="text-[28px] font-bold leading-tight tracking-[-0.01em]">Aufträge</h1>
+          <p class="mt-1 text-[var(--muted)]">{{ orders().length }} Aufträge · {{ count('offen') }} offen · {{ count('in Arbeit') }} in Arbeit</p>
+        </div>
+        <et-segmented-button-group [value]="filter()">
+          <et-segmented-button value="alle" (click)="filter.set('alle')">Alle</et-segmented-button>
+          <et-segmented-button value="offen" (click)="filter.set('offen')">Offen</et-segmented-button>
+          <et-segmented-button value="in Arbeit" (click)="filter.set('in Arbeit')">In Arbeit</et-segmented-button>
+          <et-segmented-button value="fertig" (click)="filter.set('fertig')">Fertig</et-segmented-button>
+        </et-segmented-button-group>
+      </div>
+
+      <div class="head mt-8 hidden px-4 pb-2 text-[13px] font-semibold uppercase tracking-[0.05em] text-[var(--muted)]">
+        <span>Termin</span><span>Kunde</span><span>Fahrrad</span><span>Leistungen</span><span>Status</span>
+      </div>
+
+      @for (day of days(); track day.date) {
+        <h2 class="mb-2 mt-6 text-[15px] font-semibold">{{ day.date }}</h2>
+        <ul class="overflow-hidden rounded-lg border border-[var(--line)]">
+          @for (o of day.items; track o.email + o.time) {
+            <li class="row grid grid-cols-[56px_1fr_auto] gap-x-4 gap-y-1 px-4 py-3">
+              <span class="font-semibold tabular-nums">{{ o.time }}</span>
+              <span>
+                <span class="font-medium">{{ o.customer }}</span><br />
+                <span class="text-[14px] text-[var(--muted)]">{{ o.phone }}</span>
+              </span>
+              <span>{{ o.bike }}</span>
+              <span>
+                {{ o.services }}
+                @if (o.note) {<br /><span class="text-[14px] text-[var(--muted)]">„{{ o.note }}“</span>}
+              </span>
+              <span><span class="pill rounded-full px-3 py-1 text-[13px] font-semibold" [attr.data-status]="o.status">{{ o.status }}</span></span>
+            </li>
+          }
+        </ul>
+      }
+    </main>
+  `,
+  imports: [LogoMark, SegmentedButtonGroupComponent, SegmentedButtonComponent],
+  styles: `
+    :host {
+      --et-font-family: Inter, sans-serif;
+      --et-spacing: 4px;
+      --et-radius-xs: 4px;
+      --et-radius-sm: 6px;
+      --et-radius-md: 10px;
+      --et-radius-lg: 14px;
+      --et-radius-xl: 20px;
+      --et-radius-full: 999px;
+      --brand-background: #ffffff;
+      --brand-text: #1c2733;
+      --brand-accent: #0b7a75;
+      --brand-open-bg: #fdf0d5;
+      --brand-open-text: #7a4a00;
+      --brand-work-bg: #def0ee;
+      --brand-work-text: #0a5c58;
+      --brand-done-bg: #eceff3;
+      --brand-done-text: #4a5563;
+      --line: var(--studio-placeholder-border, var(--et-surface-border));
+      --muted: var(--studio-placeholder-text-muted, var(--et-surface-text-muted));
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family);
+      font-size: 16px;
+      color: var(--brand-text);
+      background: var(--brand-background);
+    }
+    .row { border-top: 1px solid var(--line); }
+    .row:first-child { border-top: 0; }
+    .row > :nth-child(3), .row > :nth-child(4) { grid-column: 2 / 3; }
+    .row > :nth-child(5) { grid-column: 3; grid-row: 1; }
+    @container (min-width: 900px) {
+      .head { display: grid; grid-template-columns: 72px 1.2fr 0.8fr 1.6fr 120px; gap: 16px; }
+      .row { grid-template-columns: 72px 1.2fr 0.8fr 1.6fr 120px; align-items: start; }
+      .row > :nth-child(n) { grid-column: auto; grid-row: auto; }
+    }
+    .pill[data-status='offen'] { background: var(--brand-open-bg); color: var(--brand-open-text); }
+    .pill[data-status='in Arbeit'] { background: var(--brand-work-bg); color: var(--brand-work-text); }
+    .pill[data-status='fertig'] { background: var(--brand-done-bg); color: var(--brand-done-text); }
+  `,
+})
+export default class DirectionComponent {
+  orders = input.required<Order[]>();
+  filter = signal<Filter>('alle');
+
+  count(status: Order['status']) {
+    return this.orders().filter((o) => o.status === status).length;
+  }
+
+  days = computed(() => {
+    const f = this.filter();
+    const list = this.orders()
+      .filter((o) => f === 'alle' || o.status === f)
+      .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+    const groups: { date: string; items: Order[] }[] = [];
+    for (const o of list) {
+      const last = groups.at(-1);
+      if (last?.date === o.date) last.items.push(o);
+      else groups.push({ date: o.date, items: [o] });
+    }
+    return groups;
+  });
+}
+
+export const switches = {} as const;

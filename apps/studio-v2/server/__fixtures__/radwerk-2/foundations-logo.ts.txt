@@ -1,0 +1,48 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: `
+    <span class="mark inline-flex items-center gap-[0.5em]" aria-label="Radwerk">
+      <svg class="wheel" viewBox="0 0 32 32" aria-hidden="true">
+        <circle class="rim" cx="16" cy="16" r="13" stroke-width="3" />
+        <circle class="hub" cx="16" cy="16" r="3" />
+        <path d="M16 3v26M3 16h26M6.8 6.8l18.4 18.4M25.2 6.8 6.8 25.2" stroke-width="1.5" />
+      </svg>
+      <span class="text-[1.25em] font-bold tracking-[-0.02em]">Rad<span class="accent">werk</span></span>
+    </span>
+  `,
+  styles: `
+    :host {
+      --logo-background: #ffffff;
+      --logo-text: #1c2733;
+      --logo-accent: #0b7a75;
+      display: inline-block;
+      font-family: Inter, sans-serif;
+    }
+    .mark { color: var(--logo-text); }
+    .wheel { width: 1.6em; height: 1.6em; }
+    .rim { fill: none; stroke: var(--logo-accent); }
+    .hub { fill: var(--logo-accent); }
+    .wheel path { stroke: var(--logo-accent); }
+    .accent { color: var(--logo-accent); }
+  `,
+})
+export class LogoMark {}
+
+@Component({
+  selector: 'et-radwerk-logo-board',
+  template: `
+    <div class="grid gap-[24px] p-[32px] grid-cols-[repeat(auto-fit,_minmax(240px,_1fr))]">
+      <div class="grid place-items-center min-h-[160px]"><et-logo-mark class="text-[28px]" /></div>
+      <div class="grid place-items-center min-h-[160px]"><et-logo-mark /></div>
+    </div>
+  `,
+  imports: [LogoMark],
+  styles: `
+    :host { display: block; container-type: inline-size; }
+  `,
+})
+export default class DirectionComponent {}
+
+export const switches = {} as const;

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Worker } from 'node:worker_threads';
+import { radwerkAfterLogoMerge } from './__fixtures__/radwerk-2.mts';
 import { tomflixWithGenreChipUsers } from './__fixtures__/tomflix-genre-chip-users.mts';
 import { markUsersChecking } from './sketch-checking.mts';
 import { SKETCH_CASES, takeSketchCases } from './sketch-recheck.mts';
@@ -69,14 +70,27 @@ test('a case that does not render keeps the sketch checking as unresolved, never
   assert.deepEqual([json.recheck.changed, json.recheck.unresolved], [[], ['b-narrow']]);
 });
 
-test('a checking sketch without a saved base stays checking with every case unresolved', (t) => {
+test('a checking sketch without a saved base stays checking with every rendered case changed', (t) => {
   const designRoot = checkingWatchlist(t, null);
 
-  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
+  takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', { ...BASE, 'b-narrow': null });
 
   const json = sketchJsonOf(designRoot, 'pages-watchlist');
   assert.equal(json.status, 'checking');
-  assert.deepEqual(json.recheck.unresolved, ['b-narrow', 'b-wide']);
+  assert.deepEqual([json.recheck.changed, json.recheck.unresolved], [['b-wide'], ['b-narrow']]);
+});
+
+test('a page whose ready base Studio never saved does not count its rendered cases as no longer rendering', (t) => {
+  const { designRoot, product, sketch } = radwerkAfterLogoMerge(t);
+
+  takeSketchCases(designRoot, product, sketch, {
+    'orders=alle orders@390': 'auftraege phone',
+    'orders=alle orders@1440': 'auftraege desktop',
+  });
+
+  const json = JSON.parse(readFileSync(join(designRoot, product, 'sketches', sketch, 'sketch.json'), 'utf8'));
+  assert.equal(json.status, 'checking');
+  assert.deepEqual(json.recheck.unresolved, []);
 });
 
 test('a sketch that is neither ready nor checking is left as it is', (t) => {

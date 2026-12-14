@@ -7,6 +7,7 @@ import { mergePickedPageFoundations } from './page-foundations.mts';
 import { designRootOf, readJson, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 import { markReady } from './sketch-ready.mts';
 import { sketchStore } from './sketch-store.mts';
+import { radwerkAfterLogoMerge } from './__fixtures__/radwerk-2.mts';
 
 const product = 'mediathek';
 const sketch = 'pages-start';
@@ -135,4 +136,22 @@ test('ready takes a font token that names a font file of the product', (context)
   const result = readyOf(designRoot);
 
   assert.doesNotMatch(result.ok ? '' : result.reason, /Schrift/u);
+});
+
+test('ready takes the --brand-* colours a first page proposed before the logo merge, until the colours merge', (context) => {
+  const { designRoot, product: radwerk, sketch: auftraege } = radwerkAfterLogoMerge(context);
+  const result = markReady({
+    designRoot,
+    product: radwerk,
+    sketch: auftraege,
+    compileErrorOf: () => null,
+    layoutOf: () => [],
+    switchFailuresOf: () => [],
+    typeErrorsOf: () => new Map<string, string>(),
+    templateCheckOf: () => ({ errors: new Map<string, string[]>(), unusedImports: new Map<string, string[]>() }),
+    themeVars: { defined: new Set<string>(), channels: new Set<string>() },
+    write: writeFileSync,
+  });
+
+  assert.doesNotMatch(result.ok ? '' : result.reason, /feste Farben/u);
 });

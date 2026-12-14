@@ -77,6 +77,7 @@ export type PassFacts = {
   productHasSpacing: boolean;
   /** The foundations a first page proposes on its :host while the product lacks them. */
   pageFoundations?: readonly PageFoundation[];
+  firstPage?: boolean;
   /** The css of a change sketch's base part; the own-css utility check leaves its declarations alone. */
   baseCss?: readonly string[];
   productScale?: Readonly<Record<string, string>>;
@@ -621,11 +622,12 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'token-lint',
     run: (
       { key, where, source, css, tokens },
-      { base, productHasTheme, productHasColours = true, part, pageFoundations },
+      { base, productHasTheme, productHasColours = true, part, pageFoundations, firstPage },
     ) => {
       const styles = css.join('\n');
       const ownLogoColours = !productHasColours && !!foundationOf(part)?.ownColours;
-      const proposesColours = !!pageFoundations?.some((entry) => entry.part === COLOURS_PART);
+      const proposesColours =
+        !!pageFoundations?.some((entry) => entry.part === COLOURS_PART) || (!productHasColours && !!firstPage);
       const checked = ownLogoColours
         ? css.map(withoutLogoColours)
         : proposesColours
