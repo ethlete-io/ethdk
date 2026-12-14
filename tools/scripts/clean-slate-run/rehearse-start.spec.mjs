@@ -22,11 +22,13 @@ test('portOfLog reads the port Studio printed', () => {
 test('two Studios started at the same moment get different ports', { timeout: 240_000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'rehearse-start-'));
   const started = [];
+  const tmp = join(root, 'tmp');
+  mkdirSync(tmp);
   try {
     const runs = ['a', 'b'].map((name) => {
       const runDir = join(root, `run-${name}`);
       mkdirSync(runDir);
-      return startStudio({ sdk: SDK, project: projectIn(root, name), runDir, env: process.env });
+      return startStudio({ sdk: SDK, project: projectIn(root, name), runDir, env: { ...process.env, TMPDIR: tmp } });
     });
     for (const result of await Promise.allSettled(runs)) {
       if (result.status === 'fulfilled') started.push(result.value);
