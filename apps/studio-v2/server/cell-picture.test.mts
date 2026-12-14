@@ -1106,10 +1106,12 @@ test('a select list that does not end within the scroll steps is named in unshow
   assert.match(unshown[0]?.reason ?? '', /title list did not end within \d+ scroll steps/u);
 });
 
+const MANY_TITLES = [...TITLES, ...TITLES.map((title) => `${title} II`)];
+
 const DISTINCT_TITLES_ROUND = SELECT_ROUND.replace(
   "card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;",
   "card.innerHTML = '<i>'.repeat(index) + title + '</i>'.repeat(index);",
-);
+).replace(`const titles = ${JSON.stringify(TITLES)};`, `const titles = ${JSON.stringify(MANY_TITLES)};`);
 
 test('select values whose drawn kind is past the picture limit are named in unshown, not dropped quietly', async (t) => {
   const designRoot = await servedCells(t, DISTINCT_TITLES_ROUND);
@@ -1127,7 +1129,56 @@ test('select values whose drawn kind is past the picture limit are named in unsh
   const pictured = pictures.filter(({ switchCase }) => switchCase?.startsWith('title=')).length;
   assert.equal(pictured, 4);
   assert.equal(unshown.length, 1);
-  assert.match(unshown[0]?.reason ?? '', /title values not pictured.*Fargo/u);
+  const [cell] = unshown;
+  assert.ok(cell);
+  assert.match(cell.reason, /^15 of 20 title values not pictured: .*Fargo/u);
+  assert.doesNotMatch(unshownTextOf(cell), /Studio tool error|Studio defect/u);
+});
+
+const HOERBAR_EPISODES = [
+  ['nachtschicht-1', 'Nachtschicht', '1', 'Station 4', 'Gehört'],
+  ['nachtschicht-2', 'Nachtschicht', '2', 'Zimmer 12', '39 Min.'],
+  ['nachtschicht-3', 'Nachtschicht', '3', 'Übergabe', '44 Min.'],
+  ['kosmos-kompakt-14', 'Kosmos kompakt', '14', 'Warum Sterne funkeln', '12 Min.'],
+  ['kosmos-kompakt-15', 'Kosmos kompakt', '15', 'Der Mond wandert', '14 Min.'],
+  ['das-alte-haus-1', 'Das alte Haus', '1', 'Der Schlüssel', '51 Min.'],
+  ['das-alte-haus-2', 'Das alte Haus', '2', 'Briefe im Dachboden', '48 Min.'],
+  ['kopfsache-31', 'Kopfsache', '31', 'Aufschieben lernen', '27 Min.'],
+  ['kopfsache-32', 'Kopfsache', '32', 'Das Gedächtnis lügt', '31 Min.'],
+  ['tiefsee-7', 'Tiefsee', '7', 'Leuchten im Dunkeln', '22 Min.'],
+];
+
+const HOERBAR_FOLGE_ROUND = SELECT_ROUND.replace(
+  "card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;",
+  `const [, series] = episodes[index];
+        card.innerHTML = '<ol class="flex flex-col pt-2">' + episodes
+          .filter((episode) => episode[1] === series)
+          .map(([name, , number, heading, meta]) => '<li class="border-b"><span class="' + (name === title ? 'rounded-full bg-accent' : 'rounded-full') + '">' + number + '</span><b>' + heading + '</b><small>' + meta + '</small></li>')
+          .join('') + '</ol>';`,
+).replace(
+  `const titles = ${JSON.stringify(TITLES)};`,
+  `const episodes = ${JSON.stringify(HOERBAR_EPISODES)}; const titles = episodes.map(([name]) => name);`,
+);
+
+test('every episode of the hoerbar episode page is pictured when the episodes fit the picture limit', async (t) => {
+  const designRoot = await servedCells(t, HOERBAR_FOLGE_ROUND);
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'hoerbar',
+    'pages-folge',
+    ['g'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(unshown, []);
+  assert.deepEqual(
+    pictures.map(({ switchCase }) => switchCase ?? 'start'),
+    ['start', ...HOERBAR_EPISODES.slice(1).map(([name]) => `title=${name}`)],
+  );
 });
 
 test('a cell Studio cannot render fails the pictures with the cell named, not a quiet gap', async (t) => {

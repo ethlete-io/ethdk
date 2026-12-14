@@ -461,8 +461,10 @@ const switchCasePicturesOf = async ({
   const structures = new Set([await drawnStructureOf(cell)]);
   const kinds: SwitchCase[] = [];
   const skipped: SwitchCase[] = [];
+  const records = cases.filter((value) => value.records);
+  const kindLimit = records.length <= MAX_SWITCH_CASES - (cases.length - records.length) ? Infinity : MAX_RECORD_KINDS;
 
-  for (const record of cases.filter(({ records }) => records)) {
+  for (const record of records) {
     if (found.length >= MAX_SWITCH_CASES) {
       skipped.push(record);
       continue;
@@ -470,7 +472,7 @@ const switchCasePicturesOf = async ({
     await press(record);
     const structure = await drawnStructureOf(cell);
     const isNew = !structures.has(structure);
-    const unseen = isNew && structures.size <= MAX_RECORD_KINDS;
+    const unseen = isNew && structures.size <= kindLimit;
     if (isNew && !unseen) skipped.push(record);
     structures.add(structure);
     if (unseen) {
@@ -479,11 +481,13 @@ const switchCasePicturesOf = async ({
     }
     await restore(record);
   }
+  const limited: string[] = [];
   const skippedKeys = [...new Set(skipped.map(({ key }) => key))];
   for (const key of skippedKeys) {
     const labels = skipped.filter((value) => value.key === key).map(({ label }) => label);
-    unreached.push(
-      `${key} values not pictured, past the limit of ${MAX_RECORD_KINDS} drawn kinds or ${MAX_SWITCH_CASES} pictures: ${labels.slice(0, 6).join(', ')}${labels.length > 6 ? ', ...' : ''}`,
+    const total = records.filter((value) => value.key === key).length + 1;
+    limited.push(
+      `${labels.length} of ${total} ${key} values not pictured: they draw more different pictures than the ${MAX_SWITCH_CASES} a cell gets, so only ${MAX_RECORD_KINDS} drawn kinds are pictured; not pictured: ${labels.slice(0, 6).join(', ')}${labels.length > 6 ? ', ...' : ''}; pick one in Studio's ${key} switch to see it`,
     );
   }
   for (const value of cases.filter(({ records }) => !records)) {
@@ -509,7 +513,7 @@ const switchCasePicturesOf = async ({
     }
   }
 
-  return { found, unreached };
+  return { found, unreached, limited };
 };
 
 const UNCAPPED_SCREEN_STYLE = '[data-cell-screen]{max-height:none!important;overflow-y:visible!important}';
@@ -923,6 +927,7 @@ export const cellPicturesOf = async (
         });
         pictures.push(...cases.found.map((casePicture) => ({ direction, width, overflow: [], ...casePicture })));
         for (const reason of cases.unreached) unshown.push({ direction, width, reason });
+        for (const reason of cases.limited) unshown.push({ direction, width, reason, cause: true });
         if (foundation) {
           await imagesLoaded(cell);
           const boards = await boardPicturesOf({
