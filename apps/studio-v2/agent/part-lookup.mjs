@@ -725,20 +725,48 @@ export const lookupNextLineOf = (looked) => {
 
 const LOOKUP_KIND_ORDER = ['merged', 'open', 'board', 'theme', 'sdk', 'missing', 'discarded'];
 
+/** @param {string} text */
+const nameWordsOf = (text) =>
+  text
+    .replace(KEBAB_BOUNDARY, '$1-$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/u)
+    .filter((word) => word.length > 1 && word !== 'et')
+    .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+
+/**
+ * The catalog entries whose selector shares a word with one of the names (`poster-card` → `et-card`, `et-match-card`),
+ * and those that hold only an icon (`search` → `[et-icon-button]`).
+ * @param {SdkExport[]} catalog
+ * @param {string[]} names
+ */
+const catalogMatchesOf = (catalog, names) => {
+  const wanted = new Set(names.flatMap((name) => nameWordsOf(partNameOf(name))));
+  return catalog.filter(
+    ({ selector, content }) =>
+      (content.length === 1 && content[0] === '[etIcon]') ||
+      selectorNamesOf(selector)
+        .flatMap(nameWordsOf)
+        .some((word) => wanted.has(word)),
+  );
+};
+
 /**
  * The lookup output starts with the product's own hits and their users, then SDK and missing hits. The `Next:` line
- * precedes the remaining SDK hit details and the SDK catalog.
+ * precedes the remaining SDK hit details and, for a missing part, the SDK components whose selector shares a word with
+ * its name; `fullCatalog` lists the whole SDK catalog instead.
  * @param {[string, ReturnType<typeof lookupPart>][]} looked
  * @param {Map<string, string[]>} usersByPart
+ * @param {{ fullCatalog?: boolean }} [options]
  */
-export const lookupOutputOf = (looked, usersByPart) => {
+export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false } = {}) => {
   const ordered = [...looked].sort(
     ([, a], [, b]) => LOOKUP_KIND_ORDER.indexOf(a.kind) - LOOKUP_KIND_ORDER.indexOf(b.kind),
   );
   const summaries = ordered.flatMap(([name, found]) => {
     const summary =
       found.kind === 'missing' && found.catalog.length
-        ? `${name}: missing: no SDK name match (SDK catalog below)`
+        ? `${name}: missing: no SDK name match (SDK components below)`
         : (lookupLinesOf(found, name)[0] ?? '');
     const usedBy = 'part' in found ? [`Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`] : [];
     const maybe = found.kind === 'missing' && found.maybe ? [maybeLineOf(found.maybe, name)] : [];
@@ -748,12 +776,26 @@ export const lookupOutputOf = (looked, usersByPart) => {
   const hitDetails = ordered.flatMap(([name, found]) =>
     found.kind === 'sdk' ? lookupLinesOf(found, name).slice(1) : [],
   );
-  const catalog = ordered.find(
+  const unmatched = ordered.filter(
     ([, found]) => (found.kind === 'missing' || found.kind === 'discarded') && found.catalog.length,
-  )?.[1];
-  const catalogLines =
-    catalog && 'catalog' in catalog ? ['Review @ethlete/components:', ...catalog.catalog.map(catalogLineOf)] : [];
+  );
+  const catalog = unmatched[0]?.[1];
+  const fullList = catalog && 'catalog' in catalog ? catalog.catalog : [];
+  const unmatchedNames = unmatched.map(([name]) => name);
+  const shown = fullCatalog ? fullList : catalogMatchesOf(fullList, unmatchedNames);
+  const fullListLine = `Full SDK catalog: ${agentCommandOf()} lookup --catalog ${unmatchedNames.join(' ')}`;
+  const catalogLines = !fullList.length
+    ? []
+    : fullCatalog
+      ? ['Review @ethlete/components:', ...shown.map(catalogLineOf)]
+      : shown.length
+        ? [
+            `SDK components whose selector shares a word with ${unmatchedNames.join(', ')}, and those that hold only an icon:`,
+            ...shown.map(catalogLineOf),
+            fullListLine,
+          ]
+        : [`No SDK selector shares a word with ${unmatchedNames.join(', ')}.`, fullListLine];
   const listed = ordered.flatMap(([, found]) => (found.kind === 'sdk' ? found.hits : []));
-  const iconLine = iconSlotLineOf(ordered, [...listed, ...(catalog && 'catalog' in catalog ? catalog.catalog : [])]);
+  const iconLine = iconSlotLineOf(ordered, [...listed, ...shown]);
   return [...summaries, lookupNextLineOf(looked), ...hitDetails, ...catalogLines, ...iconLine];
 };

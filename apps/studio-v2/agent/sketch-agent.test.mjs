@@ -1290,7 +1290,12 @@ test('lookup of many names prints one line per name first, product hits before t
   assert.ok(head[0]?.startsWith('header: open'), head.join('\n'));
   const badgeAt = lines.findIndex((line) => line.startsWith('badge: sdk'));
   assert.ok(badgeAt > 0 && badgeAt < lines.findIndex((line) => line.startsWith('hero: missing')), head.join('\n'));
-  assert.equal(lines.filter((line) => line === 'Review @ethlete/components:').length, 1);
+  assert.equal(
+    lines.filter((line) => /^(SDK components whose selector|No SDK selector) shares a word/u.test(line)).length,
+    1,
+  );
+  const catalog = run(project, 'lookup', '--product', product, '--catalog', ...names).stdout.split('\n');
+  assert.equal(catalog.filter((line) => line === 'Review @ethlete/components:').length, 1);
 });
 
 test('wait reports a note written while no wait ran', (t) => {

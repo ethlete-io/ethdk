@@ -134,10 +134,45 @@ test('the SDK catalog of a missing part lists the allowed values of each compone
     join(sdkDir, 'types', 'ethlete-components.d.ts'),
   );
 
-  const output = lookupOutputOf([['header', lookupPart(designRoot, 'tomflix', 'header')]], new Map()).join('\n');
+  const output = lookupOutputOf([['header', lookupPart(designRoot, 'tomflix', 'header')]], new Map(), {
+    fullCatalog: true,
+  }).join('\n');
 
   assert.match(output, /\[et-button\]: .*variant: 'filled' \| 'outline' \| 'tonal' \| 'transparent'/u);
   assert.match(output, /\[et-button\]: .*size: 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'/u);
+});
+
+test('lookup of a missing part lists only the SDK components that share a word with its name', (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-part-lookup-matches-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = join(project, '.ethlete', 'design');
+  mkdirSync(designRoot, { recursive: true });
+  writeFileSync(join(project, 'package.json'), '{ "name": "app" }');
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }),
+  );
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "1.0.0-next.80" }');
+  const component = (/** @type {string} */ name, /** @type {string} */ selector) =>
+    `/** ${name} purpose. */\nexport declare class ${name} {\n` +
+    `  static ɵcmp: i0.ɵɵComponentDeclaration<${name}, "${selector}", never, {}, {}, never, never, true, never>;\n}\n`;
+  const fillers = Array.from({ length: 60 }, (_, index) => component(`Filler${index}Component`, `et-filler-${index}`));
+  writeFileSync(
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+    [component('CardComponent', 'et-card'), component('AccordionComponent', 'et-accordion'), ...fillers].join('\n'),
+  );
+  const lookedUp = (/** @type {{ fullCatalog?: boolean }} */ options) =>
+    lookupOutputOf([['poster-card', lookupPart(designRoot, 'tomflix', 'poster-card')]], new Map(), options).join('\n');
+
+  const output = lookedUp({});
+
+  assert.match(output, /^ {2}et-card: CardComponent purpose\.$/mu);
+  assert.doesNotMatch(output, /et-accordion|et-filler-/u);
+  assert.match(output, /lookup --catalog poster-card$/mu);
+  assert.ok(output.length < 4096, `lookup output is ${output.length} bytes`);
+  assert.match(lookedUp({ fullCatalog: true }), /^ {2}et-accordion: AccordionComponent purpose\.$/mu);
 });
 
 test('lookup of a page names the widths of its product', (t) => {

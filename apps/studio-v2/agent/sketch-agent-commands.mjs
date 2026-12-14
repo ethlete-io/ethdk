@@ -70,7 +70,7 @@ The project defaults to the current directory. A product is a folder under
          given, such as legal text, an imprint or a list, needs one direction: --directions a)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   create --new-product --product <p> ...   (starts product <p> in a project that has other products)
-  lookup --product <p> <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch)
+  lookup --product <p> [--catalog] <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch; --catalog lists every SDK component)
   open [--product <p>] [--verbose]
   wait [--product <p>] [--timeout <seconds>] [--once] [--verbose]
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
@@ -188,7 +188,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 /** @type {Record<string, string[]>} */
 const commandOptions = {
   create: ['product', 'layer', 'name', 'directions', 'parent', 'brief', 'new-product'],
-  lookup: ['product'],
+  lookup: ['product', 'catalog'],
   task: ['product'],
   open: ['product', 'verbose'],
   wait: ['product', 'timeout', 'once', 'verbose'],
@@ -241,6 +241,7 @@ async function main(argv) {
             name === 'once' ||
             name === 'verbose' ||
             name === 'new-product' ||
+            (command === 'lookup' && name === 'catalog') ||
             (command === 'sample' && (name === 'list' || name === 'as-list')) ||
             (command === 'round' && name === 'directions')
               ? 'boolean'
@@ -329,7 +330,8 @@ async function main(argv) {
       const usersByPart = looked.some(([, found]) => 'part' in found)
         ? mergedPartUsersOf(designRoot, product)
         : new Map();
-      for (const line of lookupOutputOf(looked, usersByPart)) console.log(line);
+      for (const line of lookupOutputOf(looked, usersByPart, { fullCatalog: Boolean(options.catalog) }))
+        console.log(line);
       break;
     }
     case 'task': {
