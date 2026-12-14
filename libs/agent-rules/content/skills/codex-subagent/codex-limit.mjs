@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Print how much of the Codex 5h and weekly limit is left and when each resets.
- * Exit code 1 at 5% or less of the 5h window or at the weekly limit, 2 without data, and 0 otherwise.
+ * Exit code 1 at 5% or less of the 5h window or at the weekly limit, 2 without data or with a sample older than
+ * the 5h window, and 0 otherwise.
  *
  * Usage: node codex-limit.mjs [--json]
  */
@@ -13,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 
 const SCAN_FILES = 12;
 const FIVE_HOUR_RESERVE_PERCENT = 5;
+const STALE_AFTER_MS = 5 * 60 * 60 * 1000;
 
 /** Reads the `codex` rate limits out of one rollout line, or undefined when the line carries none. */
 export function parseRateLimitLine(line) {
@@ -43,7 +45,9 @@ export function limitStatus(sample, now) {
   if (!sample) return undefined;
   const fiveHour = windowStatus(sample.primary, now);
   const week = windowStatus(sample.secondary, now);
-  return { fiveHour, week, exhausted: Boolean(fiveHour?.exhausted || week?.exhausted), sampledAt: sample.at };
+  const stale = now - sample.at > STALE_AFTER_MS;
+  const exhausted = !stale && Boolean(fiveHour?.exhausted || week?.exhausted);
+  return { fiveHour, week, exhausted, stale, sampledAt: sample.at };
 }
 
 function rolloutFiles(root) {
@@ -87,7 +91,11 @@ function clock(ms, now) {
 export function formatStatus(status, now) {
   const part = (label, window) =>
     window ? `${label} ${window.leftPercent}% left, resets ${clock(window.resetsAt, now)}` : `${label} unknown`;
-  const verdict = status.exhausted ? 'exhausted: use a Claude subagent' : 'ok';
+  const verdict = status.stale
+    ? `unknown (last sample ${clock(status.sampledAt, now)}, a limit can reset early), treat Codex as available`
+    : status.exhausted
+      ? 'exhausted: use a Claude subagent'
+      : 'ok';
   return `${part('5h', status.fiveHour)}\n${part('week', status.week)}\nverdict: ${verdict}`;
 }
 
@@ -100,7 +108,7 @@ function main() {
     process.exit(2);
   }
   console.log(process.argv.includes('--json') ? JSON.stringify(status) : formatStatus(status, now));
-  process.exit(status.exhausted ? 1 : 0);
+  process.exit(status.stale ? 2 : status.exhausted ? 1 : 0);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

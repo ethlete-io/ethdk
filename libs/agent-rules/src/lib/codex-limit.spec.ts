@@ -48,4 +48,16 @@ describe('codex-limit', () => {
     expect(status?.exhausted).toBe(true);
     expect(formatStatus(status as never, preflightAt)).toContain('verdict: exhausted');
   });
+
+  // B1695: the week window was reset early on 14.12.; the last sample before it still said 100 % used.
+  it('treats the B1695 sample from 11.12. as unknown on 15.12., not exhausted', () => {
+    const staleLine = readFileSync(join(__dirname, 'codex-limit-b1695.jsonl'), 'utf8');
+    const checkedAt = Date.parse('2026-12-14T23:09:00.000Z');
+    const status = limitStatus(parseRateLimitLine(staleLine), checkedAt);
+
+    expect(status?.week?.leftPercent).toBe(0);
+    expect(status?.stale).toBe(true);
+    expect(status?.exhausted).toBe(false);
+    expect(formatStatus(status as never, checkedAt)).toContain('treat Codex as available');
+  });
 });

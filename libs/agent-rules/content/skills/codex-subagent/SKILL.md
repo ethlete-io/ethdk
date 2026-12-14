@@ -22,8 +22,9 @@ everything else, a Claude subagent stays the cheaper choice.
 Run `node <skill-dir>/codex-limit.mjs` before every Codex start. It prints the share left of the
 5h and the weekly limit with their reset times, from the rollout files under `~/.codex`. Exit
 code 1 means a window is exhausted: do not start Codex, use a Claude subagent instead, and do not
-ask first. Exit code 2 means no data; start Codex as usual. The numbers come from the last Codex
-call, so a window that has passed its reset time counts as full.
+ask first. Exit code 2 means no data, or a last sample older than 5 hours (a limit can reset
+early); start Codex as usual. The numbers come from the last Codex call, so a window that has
+passed its reset time counts as full.
 
 ## The call
 
