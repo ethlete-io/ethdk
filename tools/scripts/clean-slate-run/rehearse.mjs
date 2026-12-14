@@ -19,7 +19,7 @@ import { join, relative, resolve } from 'node:path';
 import { nextRunOf, reportNameOf, reportOf, stallsOf, throughOf } from './rehearsal.mjs';
 
 const USAGE =
-  'usage: yarn test-run:rehearse <hoerbar|radwerk> [--prompt 1-3] [--budget <minutes>] [--model <model>] [--runs <dir>] [--port <n>]';
+  'usage: yarn test-run:rehearse <hoerbar|radwerk> [--prompt 1-3] [--budget <minutes>] [--model <designer model, default: the CLI default>] [--stand-in-model <model>=sonnet] [--runs <dir>] [--port <n>]';
 const SDK = resolve(import.meta.dirname, '../../..');
 const TEMPLATES = join(import.meta.dirname, 'templates');
 const REPORTS = join(SDK, 'plans/rehearsals');
@@ -28,11 +28,17 @@ const TURN_LIMIT_MS = 40 * 60 * 1000;
 const AGENT = 'node node_modules/.ethlete-studio/sketch-agent.mjs';
 
 const argsOf = (argv) => {
-  const options = { budget: 120, model: 'sonnet', runs: join(homedir(), 'dev/rehearsals') };
+  const options = {
+    budget: 120,
+    model: undefined,
+    'stand-in-model': 'sonnet',
+    runs: join(homedir(), 'dev/rehearsals'),
+  };
   const positional = [];
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
-    if (['--prompt', '--budget', '--model', '--runs', '--port'].includes(arg)) options[arg.slice(2)] = argv[++index];
+    if (['--prompt', '--budget', '--model', '--stand-in-model', '--runs', '--port'].includes(arg))
+      options[arg.slice(2)] = argv[++index];
     else if (arg.startsWith('-')) return { error: USAGE };
     else positional.push(arg);
   }
@@ -115,13 +121,16 @@ const childEnv = (extra) => {
 };
 
 /** One `claude -p` turn; resolves with its parsed result once it exits or its time is up. */
+const liveChildren = new Set();
+
 const claudeTurn = ({ message, sessionId, cwd, settings, model, log, limitMs, env }) =>
   new Promise((done) => {
-    const args = ['-p', message, '--model', model, '--output-format', 'stream-json', '--verbose'];
+    const args = ['-p', message, ...(model ? ['--model', model] : []), '--output-format', 'stream-json', '--verbose'];
     args.push('--permission-mode', 'dontAsk', '--settings', settings, '--setting-sources', 'project,local');
     args.push('--strict-mcp-config');
     if (sessionId) args.push('--resume', sessionId);
     const child = spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    liveChildren.add(child);
     let buffer = '';
     let stderr = '';
     const turn = { sessionId, text: '', denials: [], usage: {}, costUsd: 0, isError: false };
@@ -154,6 +163,7 @@ const claudeTurn = ({ message, sessionId, cwd, settings, model, log, limitMs, en
     });
     child.stderr.on('data', (chunk) => (stderr += chunk));
     child.on('close', (code) => {
+      liveChildren.delete(child);
       clearTimeout(timer);
       done({ ...turn, exitCode: turn.timedOut ? 0 : (code ?? 1), error: stderr.trim() || undefined });
     });
@@ -203,6 +213,7 @@ const main = async () => {
     process.exit(2);
   }
   const { product, model, budget } = options;
+  const standInModel = options['stand-in-model'];
   const template = JSON.parse(readFileSync(join(TEMPLATES, product, 'rehearsal.json'), 'utf8'));
   const date = new Date().toLocaleDateString('sv-SE');
   const next = nextRunOf(existsSync(REPORTS) ? readdirSync(REPORTS) : [], product);
@@ -243,6 +254,18 @@ const main = async () => {
     .replaceAll('{{standIn}}', join(runDir, 'stand-in.mjs'));
 
   const studio = await startStudio({ sdk, project, port, runDir });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    process.once(signal, () => {
+      console.error(`rehearse: ${signal}, stopping Studio and the running turn`);
+      for (const child of liveChildren) child.kill('SIGTERM');
+      try {
+        process.kill(-studio.pid, 'SIGTERM');
+      } catch (error) {
+        console.error(`rehearse: Studio ${studio.pid} already gone: ${error.message}`);
+      }
+      process.exit(130);
+    });
+  }
   const productDir = join(project, '.ethlete/design', product);
   const deadline = Date.now() + budget * 60 * 1000;
   const turns = [];
@@ -295,7 +318,7 @@ const main = async () => {
         sessionId: standInSession,
         cwd: runDir,
         settings: standInSettings,
-        model,
+        model: standInModel,
         log: join(runDir, 'transcripts', `stand-in-${String(index).padStart(3, '0')}.jsonl`),
         limitMs: Math.min(10 * 60 * 1000, Math.max(deadline - Date.now(), 60 * 1000)),
         env: childEnv({}),
@@ -327,6 +350,7 @@ const main = async () => {
     promptText,
     runDir,
     model,
+    standInModel,
     budgetMinutes: budget,
     minutes: Math.round((Date.now() - Date.parse(startedAt)) / 60000),
     endedBy,

@@ -130,7 +130,7 @@ test('the report holds the prompt, each exchange verbatim, the stalls and the to
     prompt: 1,
     promptText: 'Bau mir eine Podcast-App.',
     runDir: '/runs/x',
-    model: 'sonnet',
+    standInModel: 'sonnet',
     budgetMinutes: 60,
     minutes: 61,
     endedBy: 'budget',
@@ -145,6 +145,7 @@ test('the report holds the prompt, each exchange verbatim, the stalls and the to
     '> Eine runde.',
     'budget',
     '| total | 2 | 13 | 5 |',
+    'designer CLI default, stand-in sonnet',
   ])
     assert.ok(report.includes(part), part);
   assert.equal(tokensOf(turns).total.cost_usd, 0.75);
