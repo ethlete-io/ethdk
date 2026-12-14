@@ -301,6 +301,9 @@ const sameFoundationExample = (a: FoundationDirectionExample | null, b: Foundati
     a.icons === b.icons &&
     JSON.stringify([a.scale, a.ownScale, a.typeScale]) === JSON.stringify([b.scale, b.ownScale, b.typeScale]));
 
+const sameBoardDirection = (a: FoundationBoardDirection | null, b: FoundationBoardDirection | null) =>
+  a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
+
 const FOUNDATION_EXAMPLE_VARS = [
   '--et-spacing',
   ...['xs', 'sm', 'md', 'lg', 'xl', 'full'].map((step) => '--et-radius-' + step),
@@ -895,46 +898,49 @@ export class DirectionCellComponent {
   protected radiusIsOwned = computed(
     () => this.foundationPart() !== RADIUS_PART && !!this.directionSteps?.productHasPart(this.sketchKey(), RADIUS_PART),
   );
-  protected boardDirection = computed<FoundationBoardDirection | null>(() => {
-    const example = this.foundationExample();
-    const loaded = this.loaded();
-    const entry = this.entry();
+  protected boardDirection = computed<FoundationBoardDirection | null>(
+    () => {
+      const example = this.foundationExample();
+      const loaded = this.loaded();
+      const entry = this.entry();
 
-    if (this.foundationPart() === LOGO_PART)
-      return loaded && entry && !this.drawing() && !this.drawingStep() && !this.failed()
-        ? { kind: 'logo', entry, themes: this.productThemes(), changedAt: this.direction().changedAt }
-        : null;
-
-    switch (example?.kind) {
-      case 'colours':
-        return {
-          kind: 'colours',
-          themes: example.themes as Extract<FoundationBoardDirection, { kind: 'colours' }>['themes'],
-        };
-      case 'scale': {
-        const styles = (loaded?.ownType as { ɵcmp?: { styles?: string[] } } | undefined)?.ɵcmp?.styles ?? [];
-
-        return Object.keys(example.ownScale).length
-          ? {
-              kind: 'scale',
-              ownScale: example.ownScale,
-              spacingFactors: spacingTokenFactorsOf(styles.join('\n')),
-              themes: example.themes as Extract<FoundationBoardDirection, { kind: 'scale' }>['themes'],
-              entry,
-            }
+      if (this.foundationPart() === LOGO_PART)
+        return loaded && entry && !this.drawing() && !this.drawingStep() && !this.failed()
+          ? { kind: 'logo', entry, themes: this.productThemes(), changedAt: this.direction().changedAt }
           : null;
-      }
-      case 'type': {
-        const fonts = Object.fromEntries(
-          Object.entries(example.scale).filter(([name]) => name.startsWith('--et-font-family')),
-        );
 
-        return Object.keys(fonts).length ? { kind: 'type', fonts, typeScale: example.typeScale ?? null } : null;
+      switch (example?.kind) {
+        case 'colours':
+          return {
+            kind: 'colours',
+            themes: example.themes as Extract<FoundationBoardDirection, { kind: 'colours' }>['themes'],
+          };
+        case 'scale': {
+          const styles = (loaded?.ownType as { ɵcmp?: { styles?: string[] } } | undefined)?.ɵcmp?.styles ?? [];
+
+          return Object.keys(example.ownScale).length
+            ? {
+                kind: 'scale',
+                ownScale: example.ownScale,
+                spacingFactors: spacingTokenFactorsOf(styles.join('\n')),
+                themes: example.themes as Extract<FoundationBoardDirection, { kind: 'scale' }>['themes'],
+                entry,
+              }
+            : null;
+        }
+        case 'type': {
+          const fonts = Object.fromEntries(
+            Object.entries(example.scale).filter(([name]) => name.startsWith('--et-font-family')),
+          );
+
+          return Object.keys(fonts).length ? { kind: 'type', fonts, typeScale: example.typeScale ?? null } : null;
+        }
+        default:
+          return null;
       }
-      default:
-        return null;
-    }
-  });
+    },
+    { equal: sameBoardDirection },
+  );
   private switches = computed(() => this.loaded()?.switches ?? null);
   private keptFixedValues = computed(() => this.fixedValues(), { equal: sameSwitchValues });
   private switchSource = computed(() => ({

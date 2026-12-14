@@ -176,6 +176,8 @@ export class DirectionGridComponent {
     this.directions().map((direction) => ({ key: direction.key, label: `Richtung ${direction.key}` })),
   );
 
+  private bareDirections = new WeakMap<DirectionSummary, DirectionSummary>();
+  private hostedDirections = new WeakMap<DirectionSummary, Map<string, DirectionSummary>>();
   private slots = signal<Record<string, Record<string, number>>>({});
 
   private heights = signal<Record<string, Record<string, number>>>({});
@@ -251,12 +253,28 @@ export class DirectionGridComponent {
   }
 
   protected bare(direction: DirectionSummary): DirectionSummary {
-    return { ...direction, description: null, cost: null, readyHints: [] };
+    let bare = this.bareDirections.get(direction);
+
+    if (!bare) {
+      bare = { ...direction, description: null, cost: null, readyHints: [] };
+      this.bareDirections.set(direction, bare);
+    }
+
+    return bare;
   }
 
   protected inHost(direction: DirectionSummary, part: string): DirectionSummary {
-    const host = direction.users?.find((user) => user.part === part)?.host ?? null;
+    const hosted = this.hostedDirections.get(direction) ?? new Map<string, DirectionSummary>();
+    let inHost = hosted.get(part);
 
-    return { ...direction, host, description: null, cost: null, readyHints: [] };
+    if (!inHost) {
+      const host = direction.users?.find((user) => user.part === part)?.host ?? null;
+
+      inHost = { ...direction, host, description: null, cost: null, readyHints: [] };
+      hosted.set(part, inHost);
+      this.hostedDirections.set(direction, hosted);
+    }
+
+    return inHost;
   }
 }
