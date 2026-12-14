@@ -15,7 +15,9 @@ type SwitchValues = Record<string, unknown>;
 
 type DefinedComponent = { ɵcmp?: ComponentDef; ɵfac?: (type?: unknown) => object };
 
-const SWITCH_VALUES = new InjectionToken<SwitchValues>('SWITCH_VALUES');
+type ValueSets = { own: SwitchValues; host: SwitchValues };
+
+const SWITCH_VALUES = new InjectionToken<ValueSets>('SWITCH_VALUES');
 const valuesOfInstance = new WeakMap<object, SwitchValues>();
 const bound = new WeakSet<ComponentDef>();
 
@@ -37,14 +39,16 @@ const inputNodeOf = (instance: object, privateName: string) =>
 // Workaround: Angular 22.2 has no public API to override an input a host template binds, so this patches the
 // component def's factory and setInput and writes signal inputs through SIGNAL. hosted-switches.test.mts fails
 // when an Angular update breaks it.
-const bind = (def: ComponentDef, factory: (type?: unknown) => object) => {
+const bind = (def: ComponentDef, { factory, role }: { factory: (type?: unknown) => object; role: keyof ValueSets }) => {
   const setInput = def.setInput;
 
   def.factory = (type) => {
     const instance = factory(type);
-    const values = inject(SWITCH_VALUES, { optional: true });
+    const valueSets = inject(SWITCH_VALUES, { optional: true });
 
-    if (!values) return instance;
+    if (!valueSets) return instance;
+
+    const values = valueSets[role];
 
     valuesOfInstance.set(instance, values);
     for (const [key, value] of Object.entries(values)) {
@@ -78,23 +82,19 @@ export const componentTypesOf = (module: Record<string, unknown>) =>
   Object.values(module).filter((value) => typeof value === 'function' && 'ɵcmp' in value);
 
 /**
- * Makes every instance of `types` created under `switchValueProviders(values)` take `values` for the inputs it has,
- * over what its host binds; an input no value names keeps the host's binding.
+ * Makes every instance of `types` created under `switchValueProviders(values, hostValues)` take `values` for the inputs
+ * it has, over what its host binds, and the instance of `hostRoot` take `hostValues` for its inputs, such as the
+ * required sample data of a page. An input no value names keeps the host's binding.
  */
-export const bindSwitchValues = (types: unknown[]) => {
-  for (const type of types as DefinedComponent[]) {
-    const def = type.ɵcmp;
-    const factory = def?.factory ?? type.ɵfac;
+export const bindSwitchValues = (types: unknown[], hostRoot: unknown = null) => {
+  for (const [type, role] of [...types.map((type) => [type, 'own'] as const), [hostRoot, 'host'] as const]) {
+    const def = (type as DefinedComponent | null)?.ɵcmp;
+    const factory = def?.factory ?? (type as DefinedComponent | null)?.ɵfac;
 
-    if (def && factory && !bound.has(def)) bind(def, factory);
+    if (def && factory && !bound.has(def)) bind(def, { factory, role });
   }
 };
 
-/**
- * The types that take the switch values: the direction's own components, and for a hosted direction also the host's
- * root, whose required inputs (sample data such as `titles`) only a switch value can fill.
- */
-export const switchBindingTypesOf = (switchTypes: unknown[], hostRoot: unknown) =>
-  hostRoot ? [...switchTypes, hostRoot] : switchTypes;
-
-export const switchValueProviders = (values: SwitchValues) => [{ provide: SWITCH_VALUES, useValue: values }];
+export const switchValueProviders = (values: SwitchValues, hostValues: SwitchValues = {}) => [
+  { provide: SWITCH_VALUES, useValue: { own: values, host: hostValues } },
+];

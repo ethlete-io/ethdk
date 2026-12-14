@@ -11,10 +11,10 @@ import {
   ɵProvideSurfaceThemes,
 } from './product-sdk';
 import { resolvesProductSdk, SdkScope } from './sdk-scope.mjs';
-import { bindSwitchValues, componentTypesOf, switchBindingTypesOf } from './hosted-switches';
+import { bindSwitchValues, componentTypesOf } from './hosted-switches';
 import { iconNamesOf, iconsOf } from './own-part';
 import { withSampleImportRefusal } from './sample-import.mjs';
-import { loadHostSamples } from './hosted-samples.mjs';
+import { hostStartValuesOf, loadHostSamples } from './hosted-samples.mjs';
 import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { ViewLog } from './view-log';
@@ -294,7 +294,7 @@ export const loadDirection = (
       });
       const switchTypes = host || params.everyInstance ? componentTypesOf(own) : null;
 
-      if (switchTypes) bindSwitchValues(switchBindingTypesOf(switchTypes, host ? module.default : null));
+      if (switchTypes) bindSwitchValues(switchTypes, host ? module.default : null);
 
       const piece = !host && params.piece ? module[params.piece as keyof typeof module] : null;
       const stateTarget = switchTypes ? null : (own.ɵetStateTarget ?? null);
@@ -305,7 +305,7 @@ export const loadDirection = (
         themeStyles: themes ? directionThemeStyles(themes, params.entry) : null,
         switches: withStateSwitch(withSamples(own.switches ?? null, samples), stateTarget),
         samples,
-        hostSamples,
+        hostValues: host ? hostStartValuesOf(hostSamples) : {},
         stateTarget,
         stateOwners: stateTarget ? componentTypesOf(own) : [],
         switchTypes: switchTypes as Type<unknown>[] | null,

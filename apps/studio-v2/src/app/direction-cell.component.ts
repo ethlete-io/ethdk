@@ -75,8 +75,8 @@ import {
   timeOf,
 } from './direction-themes';
 import { switchValueProviders } from './hosted-switches';
-import { hostStartValuesOf } from './hosted-samples.mjs';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
+import { revealNextTab } from './reveal-own-part.mjs';
 import { NoteBoxComponent } from './notes/note-box.component';
 import { DirectionSteps } from './progress/direction-steps';
 import { cropBoxOf, insideCropOf, OwnPartBox } from './crop-box.mjs';
@@ -1214,7 +1214,11 @@ export class DirectionCellComponent {
       this.scopeMutations();
 
       const request = requestAnimationFrame(() => {
-        this.ownPart.set(ownPartBoxesOf({ root: scope, frame }, selector));
+        const boxes = ownPartBoxesOf({ root: scope, frame }, selector);
+
+        if (!boxes.length && revealNextTab(scope)) return;
+
+        this.ownPart.set(boxes);
         this.ownPartMeasured.set(true);
       });
 
@@ -1416,15 +1420,13 @@ export class DirectionCellComponent {
     interaction: string | null;
   }) {
     const fixedValues: SwitchValues = { ...(interaction ? { interaction } : {}), ...fixed };
-    const hostValues = loaded ? hostStartValuesOf(this.host(), loaded) : {};
 
-    if (loaded?.switchTypes && fixed) return { ...hostValues, ...fixedValues };
+    if (loaded?.switchTypes && fixed) return fixedValues;
     if (loaded?.switchTypes && this.host()?.parent)
       return {
-        ...hostValues,
         ...startSwitchValuesOf(loaded.switches, this.inputDefaultsOf(loaded, loaded.ownType)),
       };
-    if (loaded?.switchTypes) return this.host() ? hostValues : startSwitchValuesOf(loaded.switches, {});
+    if (loaded?.switchTypes) return this.host() ? {} : startSwitchValuesOf(loaded.switches, {});
     if (loaded && fixed)
       return {
         ...sampleStartOf(loaded.samples),
@@ -1506,13 +1508,13 @@ export class DirectionCellComponent {
   }
 
   private instantiate(
-    loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes' | 'stateTarget'>,
+    loaded: Pick<LoadedDirection, 'type' | 'injector' | 'switchTypes' | 'stateTarget' | 'hostValues'>,
     values: SwitchValues,
   ) {
     const ref = createComponent(loaded.type, {
       environmentInjector: this.environmentInjector,
       elementInjector: loaded.switchTypes
-        ? Injector.create({ providers: switchValueProviders(values), parent: loaded.injector })
+        ? Injector.create({ providers: switchValueProviders(values, loaded.hostValues), parent: loaded.injector })
         : loaded.injector,
     });
 

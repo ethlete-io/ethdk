@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Component, Input, input, provideZonelessChangeDetection } from '@angular/core';
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { bindSwitchValues, componentTypesOf, switchBindingTypesOf, switchValueProviders } from './hosted-switches.ts';
+import { bindSwitchValues, componentTypesOf, switchValueProviders } from './hosted-switches.ts';
 
 class Badge {
   public size = input('md');
@@ -75,20 +75,20 @@ class HostedCell {}
 Component({
   selector: 'et-hosted-cell',
   imports: [HostRoot],
-  providers: switchValueProviders({ titles: ['a', 'b', 'c'] }),
+  providers: switchValueProviders({}, { titles: ['a', 'b', 'c'] }),
   template: '<et-host-root />',
 })(HostedCell);
 
-test('a hosted direction fills the required input of the host root from the switch values', async () => {
+test('a hosted direction fills the required input of the host root and leaves the part its page binding', async () => {
   const own = { default: HeroPiece };
   const host = { default: HostRoot, ɵhostedChild: own };
 
-  bindSwitchValues(switchBindingTypesOf(componentTypesOf(own), host.default));
+  bindSwitchValues(componentTypesOf(own), host.default);
 
   const html = await renderApplication(
     (context) => bootstrapApplication(HostedCell, { providers: [provideZonelessChangeDetection()] }, context),
     { document: '<et-hosted-cell></et-hosted-cell>' },
   );
 
-  assert.match(html, /<b>a,b,c<\/b>/u);
+  assert.match(html, /<b>a,b<\/b>/u);
 });
