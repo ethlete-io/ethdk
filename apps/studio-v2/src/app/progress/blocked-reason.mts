@@ -11,6 +11,7 @@ export type HeaderState = {
   awaits: string | null;
   openChildren: readonly string[];
   checkingFor: readonly string[];
+  adapted: boolean;
   workingOut: boolean;
   comparing: boolean;
   pickedInLastRound: boolean;
@@ -40,7 +41,11 @@ const childrenReason = (children: readonly string[]): BlockReason => ({
   kind: 'open-children',
   text: `Erst die Teile mergen: ${children.join(', ')}`,
 });
-const checkingReason = (parts: readonly string[]): BlockReason => ({ kind: 'checking', text: checkingLineOf(parts) });
+const adaptedLine = 'prüft: der Agent hat angepasst, dein Schritt: „Gesehen, wieder bereit“';
+const checkingReason = (parts: readonly string[], adapted: boolean): BlockReason => ({
+  kind: 'checking',
+  text: adapted ? adaptedLine : checkingLineOf(parts),
+});
 const drawingReason = (directions: readonly string[]): BlockReason => ({
   kind: 'drawing',
   text: `zeichnet ${directions.join(', ')}`,
@@ -48,7 +53,7 @@ const drawingReason = (directions: readonly string[]): BlockReason => ({
 const workingOutReason: BlockReason = { kind: 'working-out', text: 'Der Agent arbeitet den Sketch aus' };
 
 const statusReasonOf = (state: HeaderState): BlockReason => {
-  if (state.checkingFor.length) return checkingReason(state.checkingFor);
+  if (state.checkingFor.length) return checkingReason(state.checkingFor, state.adapted);
   if (state.workingOut) return workingOutReason;
 
   return { kind: 'not-ready', text: 'Wartet, bis der Agent ready meldet' };
@@ -103,7 +108,7 @@ export const headerReasonsOf = (state: HeaderState): HeaderReasons => {
     : state.openChildren.length
       ? childrenReason(state.openChildren)
       : state.checkingFor.length
-        ? checkingReason(state.checkingFor)
+        ? checkingReason(state.checkingFor, state.adapted)
         : state.workingOut
           ? workingOutReason
           : null;

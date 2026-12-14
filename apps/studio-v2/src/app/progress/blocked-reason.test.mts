@@ -17,6 +17,7 @@ const readyThreeDirections: HeaderState = {
   awaits: null,
   openChildren: [],
   checkingFor: [],
+  adapted: false,
   workingOut: false,
   comparing: false,
   pickedInLastRound: false,
@@ -99,4 +100,22 @@ test('a combined sketch names why Noch eine Runde is disabled, and is free with 
   });
   assert.equal(combinedRoundBlockOf({ ...readyThreeDirections, roundOpen: true })?.kind, 'round-open');
   assert.equal(combinedRoundBlockOf(readyThreeDirections), null);
+});
+
+test('a checking sketch the agent adapted names the user step Gesehen, wieder bereit', () => {
+  const state = {
+    ...readyThreeDirections,
+    status: 'checking',
+    checkingFor: ['components/serien-karte'],
+    adapted: true,
+  };
+
+  assert.match(mergeBlockOf(state)?.text ?? '', /Gesehen, wieder bereit/);
+  assert.match(headerReasonsOf(state).info?.text ?? '', /Gesehen, wieder bereit/);
+});
+
+test('a checking sketch not adapted yet says the agent adapts', () => {
+  const state = { ...readyThreeDirections, status: 'checking', checkingFor: ['components/serien-karte'] };
+
+  assert.match(mergeBlockOf(state)?.text ?? '', /der Agent passt an/);
 });

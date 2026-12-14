@@ -300,6 +300,11 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                     {{ reason.text }}
                   </p>
                 }
+                @if (sketch.adapted) {
+                  <button (click)="markAdaptationSeen(sketch)" et-button type="button" size="sm" data-adaptation-seen>
+                    Gesehen, wieder bereit
+                  </button>
+                }
               </div>
               @if (sketch.combined && !sketch.mode) {
                 <div class="flex flex-wrap items-center gap-x-space-3 gap-y-space-2" data-combined>
@@ -499,9 +504,6 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
               <section class="mb-space-5 flex flex-col gap-space-2" data-adapted>
                 <div class="flex items-center gap-space-3">
                   <h3 class="m-0 text-ui-sm text-et-surface-text-muted">Basis geändert: vorher / nachher</h3>
-                  <button (click)="markAdaptationSeen(sketch)" et-button type="button" size="sm" data-adaptation-seen>
-                    Gesehen, wieder bereit
-                  </button>
                 </div>
                 <et-change-cases
                   [before]="adapted.before"
@@ -1603,6 +1605,7 @@ export class AppComponent implements DirectionSteps {
       awaits: sketch.awaits,
       openChildren: this.openChildren(sketch),
       checkingFor: sketch.checkingFor,
+      adapted: !!sketch.adapted,
       workingOut: this.workingOut(sketch),
       comparing:
         !!this.changeBefore(sketch) &&
