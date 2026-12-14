@@ -54,7 +54,7 @@ const projectWithMergedLogo = (t, logoStyles) => {
 };
 
 test('a note Studio writes after the colour merge names Studio, never the user', (t) => {
-  const { project, designRoot } = projectWithMergedLogo(t, '--logo-background: #10241a; --logo-accent: #6fbf4a;');
+  const { project, designRoot } = projectWithMergedLogo(t, '--logo-glow: #10241a; --logo-accent: #6fbf4a;');
 
   const waited = waitOnce(project);
   const notes = notesOf(designRoot, product).filter(({ note }) => note.part === logo);
