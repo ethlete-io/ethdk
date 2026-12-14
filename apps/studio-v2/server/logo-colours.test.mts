@@ -2,6 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { coloursSeedOf, logoColourGuidance, logoColoursOf, rgbOf, statusAwayFrom } from './logo-colours.mts';
 
+// Generalprobe hoerbar-3 (B1644): mark, lockup and board each declared the colours, and the note named each three times.
+test('the logo colours name each colour once when the mark, the lockup and the board declare it', () => {
+  const host = '--logo-background: #0e0f13; --logo-text: #f3efe6; --logo-accent: #ff7a45;';
+  const colours = logoColoursOf(
+    `:host { ${host} display: inline-block; }\n:host { ${host} font-family: 'Manrope'; }\n:host { ${host} display: block; }`,
+  );
+
+  assert.deepEqual(
+    colours.map(({ name, value }) => `--logo-${name} ${value}`),
+    ['--logo-background #0e0f13', '--logo-text #f3efe6', '--logo-accent #ff7a45'],
+  );
+});
+
 test('the colours seed starts from the logo colours and derives the other roles', () => {
   const colours = logoColoursOf(
     ':host { --logo-background: #10241a; --logo-text: #f2f5ee; --logo-accent: #6fbf4a; --logo-leaf: rgb(40 90 30); }',

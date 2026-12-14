@@ -28,13 +28,18 @@ export const rgbOf = (value: string): Rgb | null => {
   return channels ? [Number(channels[1]), Number(channels[2]), Number(channels[3])] : null;
 };
 
-export const logoColoursOf = (css: string): LogoColour[] =>
-  cssBlocksOf(css).declarations.flatMap((declaration) => {
+export const logoColoursOf = (css: string): LogoColour[] => {
+  const seen = new Set<string>();
+
+  return cssBlocksOf(css).declarations.flatMap((declaration) => {
     const name = /^--logo-([\w-]+)\s*:/u.exec(declaration)?.[1];
     const value = declarationValueOf(declaration)?.trim();
+    if (!name || !value || seen.has(`${name}:${value}`)) return [];
+    seen.add(`${name}:${value}`);
 
-    return name && value ? [{ name, value, rgb: rgbOf(value) }] : [];
+    return [{ name, value, rgb: rgbOf(value) }];
   });
+};
 
 export const withoutLogoColours = (css: string) => css.replace(LOGO_COLOUR_DECLARATION, '');
 
