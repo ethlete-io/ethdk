@@ -60,16 +60,32 @@ try {
 
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1200 }, locale: 'de-DE' });
+  const posted = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/switches')
+      posted.push(JSON.parse(request.postData() ?? '{}'));
+  });
   await page.goto(`${base}/#${encodeURIComponent('hoerbar/pages-home')}`);
   const cell = page.locator('et-direction-cell[data-direction="a"]').first();
   await cell.waitFor({ timeout: 60_000 });
-  const note = cell.locator('[data-direction-failed]');
+  const agentError = () =>
+    posted
+      .flatMap(({ direction, failures }) => (direction === 'a' ? (failures ?? []) : []))
+      .find((failure) => failure.includes(missing));
   try {
-    await note.filter({ hasText: missing }).first().waitFor({ timeout: 60_000 });
+    for (let started = Date.now(); !agentError(); await page.waitForTimeout(200))
+      assert.ok(
+        Date.now() - started < 60_000,
+        `the error the agent gets names ${missing}: ${JSON.stringify(posted.flatMap(({ failures }) => failures ?? []))}`,
+      );
+    await cell.locator('[data-direction-failed]').first().waitFor({ timeout: 10_000 });
   } finally {
     if (shot) await page.screenshot({ path: shot });
   }
-  console.log(`flow-15 ok: ${await note.first().innerText()}`);
+  const cellText = await cell.innerText();
+  for (const errorText of [missing, 'Lädt nicht', 'Failed to fetch'])
+    assert.ok(!cellText.includes(errorText), `the cell shows no error text, but shows „${errorText}“: ${cellText}`);
+  console.log(`flow-15 ok: the agent gets „${agentError()}“; the cell shows „${cellText.trim()}“`);
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) process.kill(-server.pid, 'SIGTERM');

@@ -539,7 +539,7 @@ const FOUNDATION_EXAMPLE_VARS = [
         }
         @if (failedOverGood()) {
           <p
-            [attr.data-direction-progress]="drawingStep() && !failureAlert() ? '' : null"
+            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
             class="m-0 w-fit"
             role="status"
             data-direction-failed
@@ -548,8 +548,8 @@ const FOUNDATION_EXAMPLE_VARS = [
           </p>
         } @else if (stepOutside()) {
           <p
-            [attr.role]="failureAlert() ? 'alert' : 'status'"
-            [attr.data-direction-progress]="drawingStep() && !failureAlert() ? '' : null"
+            [attr.role]="missingImport() ? 'alert' : 'status'"
+            [attr.data-direction-progress]="drawingStep() && !missingImport() ? '' : null"
             class="m-0 w-fit"
             data-direction-failed
           >
@@ -818,7 +818,7 @@ export class DirectionCellComponent {
       loadDirection(params, this.parentInjector).then((loaded) => nextRenderTurn().then(() => loaded)),
   });
 
-  public missingImport = computed(() => {
+  protected missingImport = computed(() => {
     const error = this.component.error();
     const missing = this.discarded().map(({ name }) => name);
 
@@ -827,7 +827,7 @@ export class DirectionCellComponent {
       : null;
   });
 
-  public missingModule = computed(() => {
+  private missingModule = computed(() => {
     const error = this.component.error();
 
     return error && FAILED_IMPORT.test(String(error)) ? missingModuleNoteOf([...this.failedModules.missing()]) : null;
@@ -840,15 +840,13 @@ export class DirectionCellComponent {
     return error ? (this.missingImport() ?? (missingModule ? `${missingModule} (${error})` : String(error))) : null;
   });
 
-  protected failureAlert = computed(() => this.missingImport() ?? this.missingModule());
-
   protected failed = computed(() => !!this.loadError() || !!this.renderError());
   protected drawingStep = computed(() => this.directionSteps?.stepOf(this.sketchKey(), this.direction().key) ?? null);
   protected failedOverGood = computed(() => this.failed() && !!this.renderedRoot());
   protected stepOutside = computed(() => this.failed() && !this.renderedRoot());
   protected failureNote = computed(
     () =>
-      this.failureAlert() ??
+      this.missingImport() ??
       this.drawingStep() ??
       failureLineOf({ error: this.renderError(), renderedRoot: !!this.renderedRoot() }),
   );
