@@ -55,10 +55,9 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Flow 07 B2 pair view (f7b2, 09.12.): the vorher and nachher columns do not line up; each picture repeats the same case caption under vorher and nachher; recordStudioUrl now writes localhost for a ::1 server, with no bite.
 - Flow 09 run (f9w, 09.12.), size input done in eb32a9a6d5 (ready hint; live ready run owed); not reproduced on 14.12., reopen when seen: the agent's editor says "Cannot find module '@design/foundations/logo'" while Studio renders it; after the discard, the unpicked directions b and c still show the capsule.
 - fd1 run (09.12.): after a failed vite dependency scan, every direction cell rendered empty, with no message in the cell. describe names the 404 since 6bb6a90869; open: Suspect, hosted cells never POST /api/switches, so a non-type load error stays silent.
-- New product from zero (blog, 09.12.): sync skill removal built in 7b37dfa7e8 (fresh-folder bite 1→0; Studio start shot owed, not verified). Suspect, not checked: with zero products the main area stays blank, no hint what to do first.
+- New product from zero (blog, 09.12.): sync skill removal verified in 7b37dfa7e8. Suspect, not checked: with zero products the main area stays blank, no hint what to do first.
 - Layout hints (8425a2650a, 09.12.): the hint line under a cell ("Mit … gekürzt: 1 Element") looks like the meta lines ("Aufwand: …") and does not read as a hint.
 - B1308 pair view (09.12.): the pairs share subgrid rows across all users, so a film-card row is as tall as the tallest cell of any user (pages/catalog 1376px) and leaves about 350px of empty canvas.
-- Flow 04 live run (f4live, 09.12.): the round-1 agent wrote /tmp/rb_gen.py outside .ethlete/design; in step 5 the board ("Auf der Filmkarte" small pills) shows a different badge than the users render.
 - Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
 - Carrying an SDK merge into `libs/components` is open.
