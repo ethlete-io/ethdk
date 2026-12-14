@@ -478,3 +478,51 @@ test('a record being rewritten does not count as the data for its own values', (
     rmSync(project, { recursive: true, force: true });
   }
 });
+
+test('create, edit and wait name sample records without images, their fields and how to wire them', () => {
+  const project = mkdtempSync(join(tmpdir(), 'sample-records-'));
+  const design = join(project, '.ethlete/design');
+  const sampleDir = join(design, 'shop/sample-data');
+  const run = (/** @type {string[]} */ ...args) =>
+    spawnSync(process.execPath, [script, ...args, '--project', project, '--product', 'shop'], { encoding: 'utf8' });
+  try {
+    mkdirSync(sampleDir, { recursive: true });
+    writeFileSync(join(design, 'config.json'), '{}\n');
+    writeFileSync(
+      join(sampleDir, 'shapes.ts'),
+      'export type Order = { customer: string; status: string; note?: string };\n',
+    );
+    writeFileSync(
+      join(sampleDir, 'orders.ts'),
+      "import type { Order } from './shapes';\n\nexport default {\n" +
+        "  'a-1': { customer: 'Petra', status: 'offen' },\n  'a-2': { customer: 'Murat', status: 'fertig' },\n" +
+        '} satisfies Record<string, Order>;\n',
+    );
+    const partDir = join(design, 'shop/components/order-list');
+    mkdirSync(partDir, { recursive: true });
+    writeFileSync(join(partDir, 'direction.component.ts'), 'export default class OrderList {}\n');
+    writeFileSync(join(design, 'shop/merged.json'), JSON.stringify({ 'components/order-list': { variant: 'a' } }));
+    writeFileSync(
+      join(sampleDir, 'parts.json'),
+      JSON.stringify({ 'components/order-list': { orders: { shape: 'Order', records: 'orders', list: true } } }),
+    );
+
+    const created = run('create', '--layer', 'components', '--name', 'order-card');
+    assert.equal(created.status, 0, created.stderr);
+    const edited = run('edit', '--part', 'components/order-list');
+    assert.equal(edited.status, 0, edited.stderr);
+    const waited = run('wait', '--timeout', '1', '--verbose');
+
+    for (const output of [created.stdout, edited.stdout, waited.stdout]) {
+      assert.match(
+        output,
+        /sample-data\/orders\.ts holds 2 Order records \(a-1, a-2\) with fields customer, status, note\?/u,
+      );
+      assert.match(output, /never from records you invent/u);
+      assert.match(output, /sample --product shop --records orders --shape Order --name a-1 --part <layer>\/<name>/u);
+    }
+    assert.match(edited.stdout, /components\/order-list gets sample data: input orders \(Order\[\] from orders\)/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

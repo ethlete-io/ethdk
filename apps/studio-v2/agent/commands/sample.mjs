@@ -3,10 +3,17 @@ import { basename, dirname, join, posix } from 'node:path';
 import ts from 'typescript';
 import { GENERATED_DIR, storeSource } from '../../server/asset-sources.mts';
 import { productAssetsOf } from '../../server/product-assets.mts';
-import { SAMPLE_DATA_DIR, SAMPLE_SHAPES } from '../../server/product-samples.mts';
+import { SAMPLE_DATA_DIR, SAMPLE_SHAPES, partSamplesOf } from '../../server/product-samples.mts';
 import { fieldKeyOf, fieldValueSourcesOf, rememberWrittenFields } from '../../server/sample-field-source.mts';
 import { localImageSourcesOf } from '../../server/sample-source.mts';
-import { SAMPLE_MEDIA_DIR, propertyNameOf, sampleSetsOf, unwrapped } from '../../server/sample-sets.mts';
+import {
+  SAMPLE_MEDIA_DIR,
+  propertyNameOf,
+  sampleRecordSetsOf,
+  sampleSetsOf,
+  shapeFieldsOf,
+  unwrapped,
+} from '../../server/sample-sets.mts';
 import { isFolderName } from '../../server/http.mts';
 import { UsageError, agentCommand } from './shared.mjs';
 
@@ -274,12 +281,63 @@ export const SAMPLE_FIELD_RULE =
   'source and fixture files; seasons=3 needs a seasons value of 3 there), never from memory and never from a ' +
   'value an earlier sample call wrote; when no data holds a field, leave it out and ask the designer.';
 
+/** @param {string[]} names */
+const namesTextOf = (names) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ', ...' : ''}`;
+
 /**
  * @param {string} designRoot
  * @param {string} product
  * @returns {string[]}
  */
-export const sampleSetLinesOf = (designRoot, product) =>
+const recordLinesOf = (designRoot, product) => {
+  const sets = sampleRecordSetsOf(designRoot, product).filter(({ images, names }) => !images && names.length);
+  const [first] = sets;
+  if (!first) return [];
+
+  const files = sets.map(({ records, shape, names }) => {
+    const fields = shapeFieldsOf(designRoot, product, shape);
+
+    return (
+      `${SAMPLE_DATA_DIR}/${records}.ts holds ${names.length} ${shape} records (${namesTextOf(names)})` +
+      (fields.length ? ` with fields ${fields.join(', ')}` : '')
+    );
+  });
+
+  return [
+    `Sample data in ${product}, the records the real product shows: ${files.join('; ')}. Draw every list, card and ` +
+      `detail from them, never from records you invent. Wire a part with ${agentCommand} sample --product ${product} ` +
+      `--records ${first.records} --shape ${first.shape} --name ${first.names[0]} --part <layer>/<name> --input <name> ` +
+      `[--as-list], declare the input as input.required<${first.shape}>() (${first.shape}[] with --as-list) with ` +
+      `import type { ${first.shape} } from '@samples', and render its fields; never import a records file.`,
+  ];
+};
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} part
+ * @returns {string[]}
+ */
+const wiredInputLinesOf = (designRoot, product, part) => {
+  const { inputs } = partSamplesOf(designRoot, product, part);
+
+  return inputs.length
+    ? [
+        `${part} gets sample data: ` +
+          inputs
+            .map(({ input, shape, records, list }) => `input ${input} (${shape}${list ? '[]' : ''} from ${records})`)
+            .join(', ') +
+          '.',
+      ]
+    : [];
+};
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @returns {string[]}
+ */
+const imageSetLinesOf = (designRoot, product) =>
   sampleSetsOf(designRoot, product).map(
     ({ records, shape, names, imageFields, images }) =>
       `Sample data in ${product}: ${SAMPLE_DATA_DIR}/${records}.ts holds ${names.length} ${shape} records with ${images} images ` +
@@ -287,9 +345,21 @@ export const sampleSetLinesOf = (designRoot, product) =>
       `and never by importing the file: wire a part with ${agentCommand} sample --product ${product} --records ${records} ` +
       `--shape ${shape} --name ${names[0]} --part <layer>/<name> --input <name> [--as-list], declare the input as ` +
       `input.required<${shape}>() (${shape}[] with --as-list) with import type { ${shape} } from '@samples', and ` +
-      `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${names.slice(0, 5).join(', ')}` +
-      `${names.length > 5 ? ', ...' : ''}. ${agentCommand} sample --product ${product} --list shows the loose images.`,
+      `render its ${imageFields.join(', ')} fields as the image src. The records that exist: ${namesTextOf(names)}. ` +
+      `${agentCommand} sample --product ${product} --list shows the loose images.`,
   );
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ * @param {string} [part]
+ * @returns {string[]}
+ */
+export const sampleSetLinesOf = (designRoot, product, part) => [
+  ...imageSetLinesOf(designRoot, product),
+  ...recordLinesOf(designRoot, product),
+  ...(part ? wiredInputLinesOf(designRoot, product, part) : []),
+];
 
 /**
  * The step before drawing when the product has no sample data with images: build it from the product's real images,

@@ -67,6 +67,7 @@ import { containerWidthsOf } from '../../server/container-widths.mts';
 import { timeStep } from '../../server/step-times.mts';
 import { noThemeHintOf, printFoundationTokenHint, printNamedPieceRule } from './create.mjs';
 import { sortStepOf } from './round.mjs';
+import { sampleSetLinesOf } from './sample.mjs';
 import {
   NEW_STATE_SWITCH_TEXT,
   PIECE_IMPORT_TEXT,
@@ -576,6 +577,7 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   timeStep('print merged parts', () => printMergedParts(designRoot, product, { ownPart: part }));
   const themeTokens = await timeStep('theme tokens', () => themeTokensTextOf(designRoot, product));
   if (themeTokens) console.log(themeTokens);
+  if (layer !== 'foundations') for (const line of sampleSetLinesOf(designRoot, product, part)) console.log(line);
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const askedBy = notesOwnerOf(notes.map(({ note }) => note));
   const sortStep = await timeStep('sort step', () => sortStepOf(designRoot, product, sketch, json));

@@ -28,6 +28,11 @@ test('the line asks for one tool command per Bash call and files through Write a
   assert.match(agentLineOf(), /Theme tokens lines: never search node_modules or the SDK for them/u);
 });
 
+test("the line lets the designer read the product's sample data and points to the Sample data lines", () => {
+  assert.match(agentLineOf(), /except a product's sample-data folder: the tool's Sample data lines name its records/u);
+  assert.match(agentLineOf(), /never invent records of your own/u);
+});
+
 test('creates AGENTS.md with the line', (context) => {
   const { root, file } = projectOf(context);
 
