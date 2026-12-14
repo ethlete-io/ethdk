@@ -8,14 +8,17 @@ import { IconDirective, provideIcons, TRIANGLE_EXCLAMATION_ICON } from '@ethlete
       class="flex items-center gap-2 rounded-sm border-l-4 border-surface-text bg-surface-background px-3 py-2 text-[15px] font-semibold text-surface-text"
       role="alert"
     >
-      <i etIcon="et-triangle-exclamation" class="size-[18px] flex-none" aria-hidden="true"></i>
+      <i class="size-[18px] flex-none" etIcon="et-triangle-exclamation" aria-hidden="true"></i>
       {{ message() }}
     </p>
   `,
   imports: [IconDirective],
   providers: [provideIcons(TRIANGLE_EXCLAMATION_ICON)],
   styles: `
-    :host { display: block; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export class FormAlert {

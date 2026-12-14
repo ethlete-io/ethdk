@@ -9,11 +9,11 @@ import type { Service } from '@samples';
       <div class="grid gap-2 @[520px]:grid-cols-2">
         @for (s of services(); track s.name) {
           <div
-            class="tile flex cursor-pointer items-center gap-3 rounded-md border px-4 py-3 hover:border-tone-fill"
             [class.border-surface-border]="!istGewaehlt(s)"
             [class.border-tone-fill]="istGewaehlt(s)"
             [class.option-on]="istGewaehlt(s)"
             (click)="umschalten(s)"
+            class="tile flex cursor-pointer items-center gap-3 rounded-md border px-4 py-3 hover:border-tone-fill"
           >
             <et-checkbox [checked]="istGewaehlt(s)" [attr.aria-label]="s.name" />
             <span class="flex flex-1 flex-col">
@@ -31,10 +31,21 @@ import type { Service } from '@samples';
   `,
   imports: [CheckboxComponent],
   styles: `
-    :host { display: block; container-type: inline-size; font-family: var(--et-font-family), sans-serif; }
-    .option-on { background: color-mix(in srgb, var(--et-tone-fill) 8%, var(--et-surface-next-background)); }
-    .tile:hover { background: color-mix(in srgb, var(--et-tone-fill) 5%, var(--et-surface-next-background)); }
-    .tile:has(:focus-visible) { outline: 2px solid var(--et-tone-fill); outline-offset: 2px; }
+    :host {
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family), sans-serif;
+    }
+    .option-on {
+      background: color-mix(in srgb, var(--et-tone-fill) 8%, var(--et-surface-next-background));
+    }
+    .tile:hover {
+      background: color-mix(in srgb, var(--et-tone-fill) 5%, var(--et-surface-next-background));
+    }
+    .tile:has(:focus-visible) {
+      outline: 2px solid var(--et-tone-fill);
+      outline-offset: 2px;
+    }
   `,
 })
 export class ServicePicker {

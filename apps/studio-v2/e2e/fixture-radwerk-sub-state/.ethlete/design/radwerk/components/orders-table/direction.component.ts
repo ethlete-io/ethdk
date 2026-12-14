@@ -6,7 +6,9 @@ import type { Order } from '@samples';
 @Component({
   selector: 'et-radwerk-orders-table',
   template: `
-    <div class="hidden overflow-hidden rounded-lg border border-surface-border bg-surface-next-background @[760px]:block">
+    <div
+      class="hidden overflow-hidden rounded-lg border border-surface-border bg-surface-next-background @[760px]:block"
+    >
       <table class="w-full text-left text-[15px]">
         <thead>
           <tr class="border-b border-surface-border">
@@ -21,7 +23,9 @@ import type { Order } from '@samples';
         <tbody>
           @for (o of orders(); track o.email) {
             <tr class="row">
-              <td class="px-5 py-4 whitespace-nowrap tabular-nums">{{ o.date }}<span class="text-surface-text-muted"> · {{ o.time }}</span></td>
+              <td class="px-5 py-4 whitespace-nowrap tabular-nums">
+                {{ o.date }}<span class="text-surface-text-muted"> · {{ o.time }}</span>
+              </td>
               <td class="px-5 py-4 font-medium">{{ o.customer }}</td>
               <td class="px-5 py-4">{{ o.bike }}</td>
               <td class="px-5 py-4">{{ o.services }}</td>
@@ -29,17 +33,21 @@ import type { Order } from '@samples';
                 <et-badge
                   [variant]="statusVariant(o.status)"
                   [class.text-surface-text]="o.status === 'in Arbeit'"
-                  size="md"
                   class="text-[13px] font-semibold"
+                  size="md"
                   >{{ o.status }}</et-badge
                 >
               </td>
               <td class="px-5 py-4 text-right">
-                <button class="font-semibold text-tone-text" type="button" (click)="select.emit(o)">Details</button>
+                <button (click)="select.emit(o)" class="font-semibold text-tone-text" type="button">Details</button>
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="6" class="px-5 py-8 text-center text-surface-text-muted">Keine Aufträge mit diesem Status.</td></tr>
+            <tr>
+              <td class="px-5 py-8 text-center text-surface-text-muted" colspan="6">
+                Keine Aufträge mit diesem Status.
+              </td>
+            </tr>
           }
         </tbody>
       </table>
@@ -55,8 +63,15 @@ import type { Order } from '@samples';
   `,
   imports: [BadgeComponent, OrderItem],
   styles: `
-    :host { display: block; container-type: inline-size; color: var(--et-surface-text); font-family: var(--et-font-family), sans-serif; }
-    .row + .row { border-top: 1px solid var(--et-surface-border); }
+    :host {
+      display: block;
+      container-type: inline-size;
+      color: var(--et-surface-text);
+      font-family: var(--et-font-family), sans-serif;
+    }
+    .row + .row {
+      border-top: 1px solid var(--et-surface-border);
+    }
   `,
 })
 export class OrdersTable {

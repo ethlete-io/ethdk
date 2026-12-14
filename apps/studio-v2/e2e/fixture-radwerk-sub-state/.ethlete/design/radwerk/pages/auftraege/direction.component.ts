@@ -9,9 +9,7 @@ type Filter = 'alle' | 'offen' | 'in Arbeit' | 'fertig';
 
 @Component({
   selector: 'et-radwerk-auftraege',
-  template: `
-    <et-radwerk-site-header active="auftraege" />
-  `,
+  template: ` <et-radwerk-site-header active="auftraege" /> `,
   imports: [OrderDetailDialog, OrdersTable, SiteHeader, StatusFilter],
   styles: `
     :host {
@@ -32,7 +30,9 @@ export class Auftraege {}
         <div class="flex flex-col gap-4 @[900px]:flex-row @[900px]:items-end @[900px]:justify-between">
           <div class="flex flex-col gap-1">
             <h1 class="text-[30px] leading-[1.15] font-bold tracking-tight @[900px]:text-[38px]">Aufträge</h1>
-            <p class="text-[16px] text-surface-text-muted">{{ sichtbar().length }} von {{ orders().length }} Buchungen</p>
+            <p class="text-[16px] text-surface-text-muted">
+              {{ sichtbar().length }} von {{ orders().length }} Buchungen
+            </p>
           </div>
           <et-radwerk-status-filter [orders]="orders()" [value]="aktiv()" (valueChange)="gewaehlt.set($event)" />
         </div>
@@ -47,7 +47,11 @@ export class Auftraege {}
   `,
   imports: [OrderDetailDialog, OrdersTable, SiteHeader, StatusFilter],
   styles: `
-    :host { display: block; container-type: inline-size; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export default class DirectionComponent {

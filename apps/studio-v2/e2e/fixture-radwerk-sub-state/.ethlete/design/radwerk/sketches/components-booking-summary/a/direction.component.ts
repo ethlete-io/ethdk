@@ -5,16 +5,24 @@ import { FormAlert } from '@design/components/form-alert';
 @Component({
   selector: 'et-radwerk-booking-summary',
   template: `
-    <footer class="flex flex-col gap-3 border-t border-surface-border p-5 text-surface-text @[640px]:flex-row @[640px]:items-center @[640px]:justify-between @[640px]:p-7">
+    <footer
+      class="flex flex-col gap-3 border-t border-surface-border p-5 text-surface-text @[640px]:flex-row @[640px]:items-center @[640px]:justify-between @[640px]:p-7"
+    >
       <div class="min-w-0 flex-1">
         <ng-content />
       </div>
-      <button et-button class="rounded-full bg-tone-fill text-[16px] text-tone-on-fill" (click)="submit.emit()">Termin anfragen</button>
+      <button (click)="submit.emit()" class="rounded-full bg-tone-fill text-[16px] text-tone-on-fill" et-button>
+        Termin anfragen
+      </button>
     </footer>
   `,
   imports: [ButtonComponent],
   styles: `
-    :host { display: block; container-type: inline-size; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export class BookingSummary {

@@ -10,11 +10,11 @@ type Filter = 'alle' | 'offen' | 'in Arbeit' | 'fertig';
     <div class="flex flex-wrap gap-2" role="group" aria-label="Nach Status filtern">
       @for (f of filters; track f.value) {
         <et-chip
-          class="text-[15px]"
           [class.bg-tone-fill]="value() === f.value"
           [class.text-tone-on-fill]="value() === f.value"
           [attr.aria-pressed]="value() === f.value"
           (click)="value.set(f.value)"
+          class="text-[15px]"
           >{{ f.label }} · {{ anzahl(f.value) }}</et-chip
         >
       }
@@ -22,7 +22,10 @@ type Filter = 'alle' | 'offen' | 'in Arbeit' | 'fertig';
   `,
   imports: [ChipComponent],
   styles: `
-    :host { display: block; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export class StatusFilter {
@@ -47,7 +50,9 @@ export const switches = { value: ['alle', 'offen', 'in Arbeit', 'fertig'] } as c
 
 @Component({
   selector: 'et-radwerk-status-filter-board',
-  template: `<div class="bg-surface-background p-6"><et-radwerk-status-filter [orders]="orders()" [value]="value()" /></div>`,
+  template: `<div class="bg-surface-background p-6">
+    <et-radwerk-status-filter [orders]="orders()" [value]="value()" />
+  </div>`,
   imports: [StatusFilter],
 })
 export default class DirectionComponent {

@@ -6,17 +6,17 @@ import type { Order } from '@samples';
   selector: 'et-radwerk-order-item',
   template: `
     <button
+      (click)="select.emit(order())"
       class="flex w-full flex-col gap-2 rounded-lg border border-surface-border bg-surface-next-background p-4 text-left text-surface-text hover:border-tone-fill focus-visible:border-tone-fill"
       type="button"
-      (click)="select.emit(order())"
     >
       <span class="flex items-center justify-between gap-3">
         <span class="text-[16px] font-semibold">{{ order().customer }}</span>
         <et-badge
           [variant]="statusVariant()"
           [class.text-surface-text]="order().status === 'in Arbeit'"
-          size="md"
           class="text-[13px] font-semibold"
+          size="md"
           >{{ order().status }}</et-badge
         >
       </span>
@@ -26,7 +26,10 @@ import type { Order } from '@samples';
   `,
   imports: [BadgeComponent],
   styles: `
-    :host { display: block; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export class OrderItem {

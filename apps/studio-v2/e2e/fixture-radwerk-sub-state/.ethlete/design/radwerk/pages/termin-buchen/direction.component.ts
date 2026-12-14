@@ -19,9 +19,7 @@ import type { Service } from '@samples';
 
 @Component({
   selector: 'et-radwerk-termin-buchen',
-  template: `
-    <et-radwerk-site-header active="termin-buchen" />
-  `,
+  template: ` <et-radwerk-site-header active="termin-buchen" /> `,
   imports: [
     BookingSection,
     BookingSummary,
@@ -53,7 +51,9 @@ export class TerminBuchen {}
     <div class="min-h-full bg-surface-background text-surface-text">
       <et-radwerk-site-header active="termin-buchen" />
 
-      <div class="mx-auto grid max-w-[1080px] gap-8 px-5 py-8 @[900px]:grid-cols-[240px_1fr] @[900px]:gap-12 @[900px]:px-12 @[900px]:py-14">
+      <div
+        class="mx-auto grid max-w-[1080px] gap-8 px-5 py-8 @[900px]:grid-cols-[240px_1fr] @[900px]:gap-12 @[900px]:px-12 @[900px]:py-14"
+      >
         <aside class="flex flex-col gap-6">
           <div class="flex flex-col gap-2">
             <h1 class="text-[30px] leading-[1.1] font-bold @[900px]:text-[34px]">Termin buchen</h1>
@@ -88,7 +88,7 @@ export class TerminBuchen {}
             <et-radwerk-time-slots />
           </et-radwerk-booking-section>
 
-          <et-radwerk-booking-section title="Kontakt" [current]="true">
+          <et-radwerk-booking-section [current]="true" title="Kontakt">
             <et-form-field>
               <et-label>Name</et-label>
               <et-input />
@@ -104,7 +104,12 @@ export class TerminBuchen {}
                   <et-input />
                 </et-form-field>
               </div>
-              <p class="text-[14px]" [class.font-semibold]="zeigeFehler()" [class.text-surface-text]="zeigeFehler()" [class.text-surface-text-muted]="!zeigeFehler()">
+              <p
+                [class.font-semibold]="zeigeFehler()"
+                [class.text-surface-text]="zeigeFehler()"
+                [class.text-surface-text-muted]="!zeigeFehler()"
+                class="text-[14px]"
+              >
                 Telefon oder E-Mail – eins von beiden reicht.
               </p>
             </div>
@@ -142,7 +147,11 @@ export class TerminBuchen {}
     TimeSlots,
   ],
   styles: `
-    :host { display: block; container-type: inline-size; font-family: var(--et-font-family), sans-serif; }
+    :host {
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family), sans-serif;
+    }
   `,
 })
 export default class DirectionComponent {

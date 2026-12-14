@@ -4,7 +4,10 @@ import { Component } from '@angular/core';
   selector: 'et-radwerk-spacing-board',
   template: ``,
   styles: `
-    :host { display: block; --et-spacing: 4px; }
+    :host {
+      display: block;
+      --et-spacing: 4px;
+    }
   `,
 })
 export default class DirectionComponent {}
