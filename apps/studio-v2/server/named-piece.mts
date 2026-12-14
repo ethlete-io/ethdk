@@ -481,10 +481,11 @@ export const namedPieceSourceOf = (source: string, product: string, part: string
     fields && !UNSUPPORTED_WITH_MEMBERS.test(html) && hasBalancedBlocks(html)
       ? fieldsForNames(fields, freeNamesOf(html))
       : null;
-  const firstInLoop = partElements[0] && enclosingLoopsOf(template, partElements[0].start).size > 0;
-  const firstWithInputs = firstInLoop
-    ? { element: partElements[0], piece: pieceWithInputsOf(template, partElements[0], fields) }
-    : undefined;
+  const [firstElement] = partElements;
+  const firstWithInputs =
+    firstElement && enclosingLoopsOf(template, firstElement.start).size > 0
+      ? { element: firstElement, piece: pieceWithInputsOf(template, firstElement, fields) }
+      : undefined;
   const asItIs = firstWithInputs?.piece ? undefined : [...partElements, ...mainElements].find(isTakenAsItIs);
   const withInputs = firstWithInputs?.piece
     ? firstWithInputs

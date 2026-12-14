@@ -621,7 +621,11 @@ fetch('/.ethlete/design/hoerbar/elements/search-capsule/direction.component.ts')
 
 test('a cell left empty after a design module failed to load names the failed request', async (t) => {
   const server = createServer((request, reply) => {
-    if (request.url?.startsWith('/.ethlete/design/')) return reply.writeHead(404).end();
+    if (request.url?.startsWith('/.ethlete/design/')) {
+      reply.writeHead(404).end();
+
+      return;
+    }
     reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_FAILED_IMPORT);
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));

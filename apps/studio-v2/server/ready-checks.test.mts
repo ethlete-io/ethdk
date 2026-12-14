@@ -696,7 +696,7 @@ test('a logo of a product without colours draws with its own colours, never with
     subSketch: null,
   };
   const messagesOf = (css: string, overrides = {}) =>
-    runReadyChecks([directionOf('a', { css: [css], source: 'export class LogoMark {}' })], {
+    runReadyChecks([directionOf('a', { css: [css], source: 'export class LogoMark { size = input<number>(); }' })], {
       ...pass,
       ...overrides,
     }).map(({ message }) => message);
