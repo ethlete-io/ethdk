@@ -1,0 +1,110 @@
+import { Component, computed, input, model, output } from '@angular/core';
+import { ARROW_UP_ICON, BadgeComponent, CHEVRON_ICON, IconDirective, provideIcons } from '@ethlete/components';
+import type { Order } from '@samples';
+
+type Status = Order['status'];
+export type OrderSortKey = 'kunde' | 'rad' | 'termin' | 'status';
+
+const STATUS_COLOR: Record<Status, string> = { offen: 'surface', 'in Arbeit': 'warning', fertig: 'success' };
+
+@Component({
+  selector: 'et-radwerk-orders-table',
+  providers: [provideIcons(ARROW_UP_ICON, CHEVRON_ICON)],
+  template: `
+    <div class="tablewrap overflow-hidden rounded-lg bg-surface-next-background">
+      <table class="w-full border-collapse text-start text-[15px]">
+        <thead>
+          <tr>
+            @for (c of columns; track c.key) {
+              <th class="px-4 py-3 text-start" [attr.aria-sort]="sortKey() === c.key ? (asc() ? 'ascending' : 'descending') : null">
+                <button type="button" class="inline-flex items-center gap-1 text-[13px] font-semibold uppercase tracking-[0.04em] text-surface-text-muted" (click)="sortBy(c.key)">
+                  {{ c.label }}
+                  @if (sortKey() === c.key) {
+                    <i etIcon="et-arrow-up" class="size-3.5" [class.rotate-180]="!asc()"></i>
+                  }
+                </button>
+              </th>
+            }
+            <th class="px-4 py-3 text-start text-[13px] font-semibold uppercase tracking-[0.04em] text-surface-text-muted">Leistung</th>
+            <th class="w-10"><span class="sr-only">Öffnen</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (o of orders(); track o.email) {
+            <tr class="row cursor-pointer" [class.active]="selected() === o" (click)="open.emit(o)">
+              <td class="px-4 py-3">
+                <button type="button" class="text-start font-semibold" (click)="open.emit(o); $event.stopPropagation()">{{ o.customer }}</button>
+                <div class="text-[13px] text-surface-text-muted">{{ o.phone }}</div>
+              </td>
+              <td class="px-4 py-3">{{ o.bike }}</td>
+              <td class="px-4 py-3 whitespace-nowrap">{{ o.date }}<span class="text-surface-text-muted">, {{ o.time }}</span></td>
+              <td class="px-4 py-3"><et-badge size="sm" [color]="color(o.status)">{{ o.status }}</et-badge></td>
+              <td class="px-4 py-3">{{ o.services }}</td>
+              <td class="px-2 py-3 text-surface-text-muted"><i etIcon="et-chevron" class="size-4 rotate-90"></i></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="px-4 py-10 text-center text-surface-text-muted">Keine Aufträge für diese Filter.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  `,
+  imports: [BadgeComponent, IconDirective],
+  styles: `
+    :host { display: block; color: var(--et-surface-text); }
+    .tablewrap { border: 1px solid var(--et-surface-border); }
+    thead tr { border-block-end: 1px solid var(--et-surface-border); }
+    .row { border-block-start: 1px solid var(--et-surface-border); }
+    .row:hover, .row.active { background: color-mix(in srgb, var(--et-tone-fill) 8%, transparent); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  `,
+})
+export class OrdersTable {
+  /** Die schon gefilterten und sortierten Aufträge. */
+  orders = input.required<Order[]>();
+  /** Der geöffnete Auftrag; seine Zeile ist markiert. */
+  selected = input<Order | null>(null);
+  sortKey = model<OrderSortKey>('termin');
+  asc = model(true);
+  open = output<Order>();
+
+  protected columns: { key: OrderSortKey; label: string }[] = [
+    { key: 'kunde', label: 'Kunde' },
+    { key: 'rad', label: 'Rad' },
+    { key: 'termin', label: 'Termin' },
+    { key: 'status', label: 'Status' },
+  ];
+
+  protected color(s: Status) {
+    return STATUS_COLOR[s];
+  }
+
+  protected sortBy(key: OrderSortKey) {
+    if (this.sortKey() === key) this.asc.update((v) => !v);
+    else {
+      this.sortKey.set(key);
+      this.asc.set(true);
+    }
+  }
+}
+
+@Component({
+  selector: 'et-variant-radwerk-components-orders-table-a',
+  template: `
+    <div class="bg-surface-background p-5">
+      <et-radwerk-orders-table [orders]="sorted()" />
+    </div>
+  `,
+  imports: [OrdersTable],
+  styles: `
+    :host { display: block; container-type: inline-size; }
+  `,
+})
+export default class DirectionComponent {
+  orders = input.required<Order[]>();
+  protected sorted = computed(() =>
+    [...this.orders()].sort((a, b) => (a.date.split('.').reverse().join('') + a.time).localeCompare(b.date.split('.').reverse().join('') + b.time)),
+  );
+}
+
+export const switches = {} as const;

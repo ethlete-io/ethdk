@@ -1,0 +1,76 @@
+import { Component, input } from '@angular/core';
+import type { Episode } from '@samples';
+
+@Component({
+  selector: 'et-hoerbar-episode-list',
+  template: `
+    <ol class="flex flex-col" [attr.aria-busy]="episodes().length ? null : 'true'">
+      @for (ep of episodes(); track ep.series + ep.number) {
+        <li>
+          <a [href]="href()" class="flex items-center gap-4 border-b border-[var(--hb-line)] py-4" [attr.aria-current]="isCurrent(ep) ? 'page' : null">
+            <span class="w-8 shrink-0 text-[20px] font-extrabold" [class]="isCurrent(ep) ? 'text-[var(--hb-accent)]' : 'text-[var(--hb-muted)]'">{{ ep.number }}</span>
+            <span class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="text-[16px] font-bold">{{ ep.title }}</span>
+              <span class="text-[13px] text-[var(--hb-muted)]">{{ ep.published }} · {{ ep.duration }}{{ ep.progress === '100' ? ' · gehört' : '' }}</span>
+            </span>
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-[var(--et-radius-full)] bg-[var(--hb-surface)]" aria-hidden="true">
+              <svg viewBox="0 0 12 12" class="size-3 fill-current"><path d="M3 1.5v9l7.5-4.5z" /></svg>
+            </span>
+          </a>
+        </li>
+      } @empty {
+        @for (slot of placeholders; track slot) {
+          <li class="flex items-center gap-4 border-b border-[var(--hb-line)] py-4">
+            <div class="h-5 w-8 rounded-[var(--et-radius-sm)] bg-[var(--hb-line)]"></div>
+            <div class="flex flex-1 flex-col gap-2">
+              <div class="h-3 w-1/2 rounded-[var(--et-radius-full)] bg-[var(--hb-line)]"></div>
+              <div class="h-3 w-1/3 rounded-[var(--et-radius-full)] bg-[var(--hb-line)]"></div>
+            </div>
+          </li>
+        }
+      }
+    </ol>
+  `,
+  styles: `
+    :host {
+      --hb-bg: var(--studio-placeholder-background, var(--et-surface-background));
+      --hb-fg: var(--studio-placeholder-text, var(--et-surface-text));
+      --hb-muted: var(--studio-placeholder-text-muted, var(--et-surface-text-muted));
+      --hb-line: var(--studio-placeholder-border, var(--et-surface-border));
+      --hb-accent: var(--studio-placeholder-accent, var(--et-surface-text));
+      --hb-surface: color-mix(in srgb, var(--hb-fg) 8%, var(--hb-bg));
+      display: block;
+      background: var(--hb-bg);
+      color: var(--hb-fg);
+      font-family: var(--et-font-family);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+  `,
+})
+export class EpisodeList {
+  /** The episodes of one series, in order; empty while they load, then the list shows placeholder rows. */
+  episodes = input<Episode[]>([]);
+  /** The episode whose page is open; it is marked in the list. */
+  current = input<Episode | null>(null);
+  /** Where a click on an episode leads: its episode page. */
+  href = input('/folge');
+
+  placeholders = [1, 2, 3];
+
+  isCurrent(ep: Episode) {
+    const c = this.current();
+    return !!c && c.series === ep.series && c.number === ep.number;
+  }
+}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-variant-hoerbar-components-episode-list-a',
+  template: `<et-hoerbar-episode-list />`,
+  imports: [EpisodeList],
+  styles: `:host { display: block; container-type: inline-size; }`,
+})
+export default class DirectionComponent {}

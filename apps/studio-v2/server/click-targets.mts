@@ -11,7 +11,7 @@ import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { designRootOf, readJson, SDK_MERGED_DIR, type SketchJson, sketchDirOf } from './sketch-actions.mts';
 import { attributeOf, classOf, nestedOf } from './sub-sketch-candidates.mts';
-import { templatesOf } from './source-css.mts';
+import { cssOf, templatesOf } from './source-css.mts';
 
 export type ClickTargetKind = { tag: string; name: string; count: number; inLoop: boolean; texts: string[] };
 
@@ -182,13 +182,36 @@ const FOLDER_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const isNav = (element: TmplAstElement) => element.name === 'nav' || NAV_ROLES.test(attributeOf(element, 'role') ?? '');
 
-type RepeatedGroup = { element: TmplAstElement; inLoop: boolean; inNav: boolean; inList: boolean; texts: string[] };
+type RepeatedGroup = {
+  element: TmplAstElement;
+  inLoop: boolean;
+  inNav: boolean;
+  inList: boolean;
+  inHeaderCell: boolean;
+  collection?: string;
+  texts: string[];
+};
 
-const itemNameOf = ({ element, inNav, inList }: RepeatedGroup) => {
+const singularOf = (collection: string | undefined) =>
+  collection
+    ?.match(/([a-z][a-z0-9]*)\W*$/iu)?.[1]
+    ?.replace(/ies$/u, 'y')
+    .replace(/s$/u, '')
+    .replace(/([a-z])([A-Z])/gu, '$1-$2')
+    .toLowerCase();
+
+const isStyledClass = (name: string, css: readonly string[]) =>
+  new RegExp(`\\.${name}(?![\\w-])`, 'u').test(css.join('\n'));
+
+const itemNameOf = ({ element, inNav, inList, inHeaderCell, collection }: RepeatedGroup, css: readonly string[]) => {
   const ownClass = classOf(element);
+  const item = singularOf(collection);
+  const role = inHeaderCell ? 'header' : inList ? 'item' : element.name === 'a' ? 'link' : 'button';
 
   if (inNav) return 'nav-item';
-  if (ownClass && FOLDER_NAME.test(ownClass)) return ownClass;
+  if (ownClass && FOLDER_NAME.test(ownClass) && isStyledClass(ownClass, css)) return ownClass;
+  if (item && FOLDER_NAME.test(`${item}-${role}`)) return `${item}-${role}`;
+  if (inHeaderCell) return 'column-header';
   if (inList) return 'list-item';
 
   return element.name === 'a' ? 'link-item' : 'button-item';
@@ -197,15 +220,13 @@ const itemNameOf = ({ element, inNav, inList }: RepeatedGroup) => {
 /**
  * The hand-drawn links and buttons of a part that repeat in one nav, list or row: two or more siblings of one shape
  * (only their text and current state differ), one per `li` of a list, or one inside an `@for`. Each names the
- * `components/` sub-part that draws the item once.
+ * `components/` sub-part that draws the item once: by its nav, a class the part's own CSS styles, the looped
+ * collection, or its list, header cell or tag; never by a utility class.
  */
 export const repeatedClickTargetsOf = (source: string): RepeatedClickTarget[] => {
   const groups = new Map<string, RepeatedGroup>();
   const containers = new Map<TmplAstNode[], number>();
-  const visit = (
-    nodes: TmplAstNode[],
-    context: { row: TmplAstNode[]; inLoop: boolean; inNav: boolean; inList: boolean },
-  ) => {
+  const visit = (nodes: TmplAstNode[], context: Omit<RepeatedGroup, 'element' | 'texts'> & { row: TmplAstNode[] }) => {
     for (const node of nodes) {
       if (node instanceof TmplAstElement && isClickTarget(node)) {
         if (!REPEATABLE_TAGS.has(node.name)) continue;
@@ -222,13 +243,16 @@ export const repeatedClickTargetsOf = (source: string): RepeatedClickTarget[] =>
 
       const isElement = node instanceof TmplAstElement;
       const isListItem = isElement && node.name === 'li';
+      const isLoop = node instanceof TmplAstForLoopBlock;
       const children = nestedOf(node);
 
       visit(children, {
         row: isListItem ? context.row : children,
-        inLoop: context.inLoop || node instanceof TmplAstForLoopBlock,
+        inLoop: context.inLoop || isLoop,
         inNav: context.inNav || (isElement && isNav(node)),
         inList: isListItem || (context.inList && !isElement),
+        inHeaderCell: (isElement && node.name === 'th') || (context.inHeaderCell && !isElement),
+        collection: isLoop ? (node.expression.source ?? undefined) : context.collection,
       });
     }
   };
@@ -236,15 +260,16 @@ export const repeatedClickTargetsOf = (source: string): RepeatedClickTarget[] =>
   for (const template of templatesOf(source)) {
     const { nodes, errors } = parseTemplate(template, 'direction.component.ts');
 
-    if (!errors?.length) visit(nodes, { row: nodes, inLoop: false, inNav: false, inList: false });
+    if (!errors?.length) visit(nodes, { row: nodes, inLoop: false, inNav: false, inList: false, inHeaderCell: false });
   }
 
+  const css = cssOf(source);
   const repeated = new Map<string, RepeatedClickTarget>();
 
   for (const group of groups.values()) {
     if (group.texts.length < 2 && !group.inLoop) continue;
 
-    const block = `components/${itemNameOf(group)}`;
+    const block = `components/${itemNameOf(group, css)}`;
     const label = kindLabelOf({
       tag: group.element.name,
       name: `${group.element.name}${classOf(group.element) ? `.${classOf(group.element)}` : ''}`,

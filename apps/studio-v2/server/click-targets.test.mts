@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { clickTargetHintOf, repeatedClickTargetsOf, stateTargetExportOf, stateTargets } from './click-targets.mts';
 
-const partOf = (template: string, body = '') =>
-  `@Component({ selector: 'et-x', template: \`${template}\` })\nexport class X {${body}}\n`;
+const partOf = (template: string, body = '', styles = '') =>
+  `@Component({ selector: 'et-x', template: \`${template}\`${styles ? `, styles: \`${styles}\`` : ''} })\nexport class X {${body}}\n`;
+
+const fixtureOf = (name: string) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 
 const HEADER = partOf(
   `<header>
@@ -127,7 +129,13 @@ test('hand links or buttons repeated in a nav, list or row each name the sub-par
     [{ block: 'components/list-item', label: 'a ×2 "Eins", "Zwei"' }],
   );
   assert.deepEqual(
-    repeatedClickTargetsOf(partOf('<div><button class="chip">Neu</button><button class="chip">Alt</button></div>')),
+    repeatedClickTargetsOf(
+      partOf(
+        '<div><button class="chip">Neu</button><button class="chip">Alt</button></div>',
+        '',
+        '.chip { gap: 4px; }',
+      ),
+    ),
     [{ block: 'components/chip', label: 'button.chip ×2 "Neu", "Alt"' }],
   );
   assert.deepEqual(
@@ -135,5 +143,22 @@ test('hand links or buttons repeated in a nav, list or row each name the sub-par
       partOf('<a class="more" href="#">Mehr</a><button et-button>A</button><button et-button>B</button>'),
     ),
     [],
+  );
+});
+
+test('a repeated control never takes its sub-part name from a utility class: radwerk-5 sort headers, hoerbar-7 episode rows', () => {
+  assert.deepEqual(
+    repeatedClickTargetsOf(fixtureOf('radwerk-orders-table-looped.fixture.txt')).map(({ block }) => block),
+    ['components/column-header'],
+  );
+  assert.deepEqual(
+    repeatedClickTargetsOf(fixtureOf('hoerbar-episode-list.fixture.txt')).map(({ block }) => block),
+    ['components/episode-item'],
+  );
+  assert.deepEqual(
+    repeatedClickTargetsOf(
+      partOf('<div><button class="flex gap-2">Neu</button><button class="flex gap-2">Alt</button></div>'),
+    ),
+    [{ block: 'components/button-item', label: 'button.flex ×2 "Neu", "Alt"' }],
   );
 });
