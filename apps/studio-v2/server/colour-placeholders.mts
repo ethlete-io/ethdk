@@ -30,6 +30,23 @@ const placeholders = [
   },
 ] as const;
 
+const roleTokens: Record<string, string> = {
+  '--studio-placeholder-background': '--et-surface-background',
+  '--studio-placeholder-text': '--et-surface-text',
+  '--studio-placeholder-text-muted': '--et-surface-text-muted',
+  '--studio-placeholder-text-subtle': '--et-surface-text-subtle',
+  '--studio-placeholder-border': '--et-surface-border',
+  '--studio-placeholder-accent': '--et-tone-fill',
+  '--studio-placeholder-on-accent': '--et-tone-on-fill',
+};
+const logoRoleTokens: Record<string, string> = {
+  background: '--et-surface-background',
+  text: '--et-surface-text',
+  accent: '--et-tone-fill',
+  'on-accent': '--et-tone-on-fill',
+};
+const neutralOf = (token: string) => placeholders.find((placeholder) => placeholder.token === token)?.neutral;
+
 const referenceTo = (token: string) => `var\\(\\s*${token}\\s*(?=[,)])`;
 const placeholderValueOf = ({ token, neutral }: (typeof placeholders)[number]) => `var(${token}, var(${neutral}))`;
 
@@ -61,3 +78,26 @@ export const isOnlyPlaceholderFallback = (css: string, token: string) =>
   placeholders.some(({ neutral }) => token === neutral) &&
   hasReference(withoutComments(css), token) &&
   !hasReference(withoutColourPlaceholders(css), token);
+
+const PLACEHOLDER_CALL = /var\(\s*(--studio-placeholder-[\w-]+)\s*(?:,\s*var\(\s*(--et-[\w-]+)\s*\)\s*)?\)/gu;
+const LOGO_OWN_COLOUR = /(--logo-([\w-]+)\s*:\s*)([^;{}]*?)(\s*;)/gu;
+
+/**
+ * Swaps every placeholder that names one colour role (with its own neutral fallback or none) and every own logo
+ * colour whose name is a role for the token of that role; anything else stays for the agent.
+ */
+export const withColourRolesSwapped = (source: string, { ownColours }: { ownColours: boolean }) => {
+  const swapped = source.replace(PLACEHOLDER_CALL, (call, token: string, fallback: string | undefined) => {
+    const role = roleTokens[token];
+
+    return role && (fallback === undefined || fallback === neutralOf(token)) ? `var(${role})` : call;
+  });
+
+  return ownColours
+    ? swapped.replace(LOGO_OWN_COLOUR, (declaration, head: string, name: string, value: string, tail: string) => {
+        const role = logoRoleTokens[name];
+
+        return role && !value.includes('var(--') ? `${head}var(${role})${tail}` : declaration;
+      })
+    : swapped;
+};

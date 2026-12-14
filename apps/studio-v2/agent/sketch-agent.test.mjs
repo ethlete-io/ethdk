@@ -687,7 +687,8 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   const logoFile = join(productDir, logo, DIRECTION_ENTRY);
   const badge = 'elements/badge';
   const badgeFile = join(productDir, badge, DIRECTION_ENTRY);
-  const style = 'background: var(--studio-placeholder-background, var(--et-surface-background));';
+  const style = 'background: var(--studio-placeholder-background, #fff);';
+  const swappable = 'background: var(--studio-placeholder-background, var(--et-surface-background));';
   writeFileMaking(
     logoFile,
     `
@@ -696,7 +697,10 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
     export default class LogoBoard {}
   `,
   );
-  writeFileMaking(badgeFile, readFileSync(logoFile, 'utf8').replace('et-logo-board', 'et-badge-board'));
+  writeFileMaking(
+    badgeFile,
+    readFileSync(logoFile, 'utf8').replace('et-logo-board', 'et-badge-board').replace(style, swappable),
+  );
   merged[logo] = { variant: 'a' };
   merged[badge] = { variant: 'a' };
   writeFileSync(mergedFile, JSON.stringify(merged));
@@ -725,6 +729,8 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
   assert.ok(readFileSync(join(edit, 'a', DIRECTION_ENTRY), 'utf8').includes(style));
   assert.equal(readFileSync(badgeEdit, 'utf8'), existingEdit);
+  // Tom decided 14.12. (B1680): a merged part an open sketch edits is not rewritten under that sketch.
+  assert.ok(readFileSync(badgeFile, 'utf8').includes('--studio-placeholder-background'));
   const notedParts = () =>
     notesOf(designRoot, product)
       .filter(({ note }) => note.text.includes('--studio-placeholder'))
@@ -747,7 +753,7 @@ test('wait opens an edit of a merged logo drawn with its own colours when colour
     join(productDir, logo, DIRECTION_ENTRY),
     `
     import { Component } from '@angular/core';
-    @Component({ selector: 'et-logo-board', template: '<p>Logo</p>', styles: ':host { --logo-background: #10241a; --logo-accent: #6fbf4a; background: var(--logo-background); }' })
+    @Component({ selector: 'et-logo-board', template: '<p>Logo</p>', styles: ':host { --logo-background: #10241a; --logo-accent: #6fbf4a; --logo-glow: #ffffff; background: var(--logo-background); }' })
     export default class LogoBoard {}
   `,
   );
@@ -765,9 +771,12 @@ test('wait opens an edit of a merged logo drawn with its own colours when colour
   writeFileSync(mergedFile, JSON.stringify({ ...merged, [theme]: { variant: 'a' } }));
 
   const waited = succeeds(project, 'wait', '--once', '--product', product);
-  const text =
-    'Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (--logo-background #10241a, --logo-accent #6fbf4a).';
+  const text = 'Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (--logo-glow #ffffff).';
   assert.ok(waited.includes(`tomflix/foundations/logo: ${text}`), waited);
+  // Tom decided 14.12. (B1680): Studio swaps own logo colours named like a role; only the other ones reopen the logo.
+  const logoSource = readFileSync(join(productDir, logo, DIRECTION_ENTRY), 'utf8');
+  assert.match(logoSource, /--logo-background: var\(--et-surface-background\); --logo-accent: var\(--et-tone-fill\);/u);
+  assert.ok(logoSource.includes('--logo-glow: #ffffff'));
   assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
   assert.deepEqual(
     notesOf(designRoot, product)

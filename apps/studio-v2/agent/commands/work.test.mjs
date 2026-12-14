@@ -11,6 +11,7 @@ import {
   emptyDirectionSource,
   mergeSketch,
   notesOf,
+  partHashOf,
   pickDirection,
   readJson,
   sketchDirOf,
@@ -30,6 +31,10 @@ describe('wait after a merge', () => {
   const logoSource = readFileSync(
     new URL('../fixtures/placeholder-logo.direction.component.ts.txt', import.meta.url),
     'utf8',
+  );
+  const ambiguousLogoSource = logoSource.replace(
+    'var(--studio-placeholder-border, var(--et-surface-border))',
+    'var(--studio-placeholder-border, #ccc)',
   );
   const colorsSource = `import { Component } from '@angular/core';
 import { ColorTheme, SurfaceTheme, ThemeSwatch } from '@ethlete/core';
@@ -142,7 +147,7 @@ export const switches = {} as const;
     assert.match(waited.stdout, /^1\. .* create --product tomflix --layer foundations --name colors/mu);
   });
 
-  test('the colours merge wakes wait with an open change of the placeholder logo and its note', async (t) => {
+  test('the colours merge swaps the placeholders of a logo that name one role and reopens nothing', async (t) => {
     const { project, designRoot } = freshProduct(t);
     const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
     assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
@@ -155,9 +160,36 @@ export const switches = {} as const;
 
     const waited = await closed;
     assert.equal(waited.status, 0, waited.stdout);
+    // Tom decided 14.12. (B1680): a placeholder that names one role is swapped by Studio, its part is not reopened.
+    assert.doesNotMatch(waited.stdout, /After the colour merge/u);
+    assert.equal(existsSync(sketchDirOf(designRoot, product, 'foundations-logo')), false);
+    const merged = readFileSync(join(designRoot, product, 'foundations', 'logo', DIRECTION_ENTRY), 'utf8');
+    assert.doesNotMatch(merged, /--studio-placeholder/u);
+    assert.ok(merged.includes('fill: var(--logo-cut, var(--et-surface-background))'));
+    assert.ok(merged.includes('--fg: var(--et-surface-text)'));
+    assert.ok(merged.includes('border: 1px solid var(--et-surface-border)'));
+    assert.equal(
+      readJson(join(designRoot, product, 'merged.json'))['foundations/logo'].hash,
+      partHashOf(join(designRoot, product, 'foundations', 'logo')),
+    );
+  });
+
+  test('the colours merge reopens a logo only for the placeholder that names no single role', async (t) => {
+    const { project, designRoot } = freshProduct(t);
+    const logo = drawnFoundation(project, designRoot, 'logo', ambiguousLogoSource, 'b');
+    assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
+    const colors = drawnFoundation(project, designRoot, 'colors', colorsSource, 'c');
+    spawnSync(process.execPath, [script, 'wait', '--once', '--product', product], { cwd: project });
+
+    const { watching, closed } = backgroundWait(t, project);
+    await watching;
+    assert.deepEqual(mergeSketch({ ...colors, isRed: () => false }), { ok: true });
+
+    const waited = await closed;
+    assert.equal(waited.status, 0, waited.stdout);
     const note =
-      'Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (--studio-placeholder-background → ' +
-      'Hintergrund, --studio-placeholder-text → Text, --studio-placeholder-border → Rahmen).';
+      'Ersetze die neutralen Platzhalter durch die Farbrollen des Produkts (--studio-placeholder-border → Rahmen).';
+    // Tom decided 14.12. (B1680): only a placeholder Studio cannot map to one role keeps the reopen with its note.
     assert.ok(waited.stdout.includes(`After the colour merge in tomflix/foundations/logo: ${note}`), waited.stdout);
     const change = sketchDirOf(designRoot, product, 'foundations-logo');
     assert.ok(existsSync(change));
@@ -172,7 +204,7 @@ export const switches = {} as const;
 
   test('a colours merge wakes wait while another sketch is still open', async (t) => {
     const { project, designRoot } = freshProduct(t);
-    const logo = drawnFoundation(project, designRoot, 'logo', logoSource, 'b');
+    const logo = drawnFoundation(project, designRoot, 'logo', ambiguousLogoSource, 'b');
     assert.deepEqual(mergeSketch({ ...logo, isRed: () => false }), { ok: true });
     const colors = drawnFoundation(project, designRoot, 'colors', colorsSource, 'c');
     run(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'typography');

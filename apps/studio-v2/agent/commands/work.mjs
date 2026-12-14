@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, watch } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   combinesWidths,
   designRootOf,
@@ -15,6 +15,7 @@ import {
   openNotesOf,
   openPartNotesOf,
   parentHostOf,
+  partHashOf,
   readJson,
   roundOf,
   SDK_PRODUCT,
@@ -41,10 +42,11 @@ import { inheritedSdkComponentOf } from '../../server/sdk-override.mts';
 import { buildsOnSdk, sdkComponentsOf, sdkControlPartsOf } from '../part-lookup.mjs';
 import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
-import { colourGuidanceOf, colourPlaceholdersOf } from '../../server/colour-placeholders.mts';
+import { colourGuidanceOf, colourPlaceholdersOf, withColourRolesSwapped } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
 import { COLOURS_PART, foundationOf } from '../../src/app/foundations.mts';
 import { hasMergedColours, logoColourGuidance, logoColoursOf, pickedLogoOf } from '../../server/logo-colours.mts';
+import { jsonText } from '../../server/http.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { firstPartFoundationsOf } from '../../server/first-part-foundations.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
@@ -767,6 +769,24 @@ const colourEditTextOf = (part, css) => {
   return `Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (${own}).`;
 };
 
+/**
+ * Swaps the placeholders and own logo colours of a merged part that name one colour role, in place, and records the new
+ * content hash; leaves the part alone while a sketch edits it.
+ * @param {{ designRoot: string; product: string; part: string; file: string }} options
+ */
+function swapColourRolesOf({ designRoot, product, part, file }) {
+  const source = readFileSync(file, 'utf8');
+  const swapped = withColourRolesSwapped(source, { ownColours: !!foundationOf(part)?.ownColours });
+  if (swapped === source) return;
+
+  writeFileMaking(file, swapped);
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = readJson(mergedFile);
+  const entry = merged[part];
+  if (entry && typeof entry === 'object')
+    writeFileMaking(mergedFile, jsonText({ ...merged, [part]: { ...entry, hash: partHashOf(dirname(file)) } }));
+}
+
 /** @param {WorkOptions} options @returns {Promise<WorkEntry[]>} */
 export async function placeholderEditsOf({ designRoot, product }) {
   const work = [];
@@ -776,6 +796,7 @@ export async function placeholderEditsOf({ designRoot, product }) {
 
     for (const { part, file, isTheme } of merged) {
       if (isTheme || !existsSync(file)) continue;
+      if (!openEditSketchOf(designRoot, name, part)) swapColourRolesOf({ designRoot, product: name, part, file });
       const text = colourEditTextOf(part, cssOf(readFileSync(file, 'utf8')).join('\n'));
       if (!text) continue;
 
