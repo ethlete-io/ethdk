@@ -839,6 +839,57 @@ test('a switch Studio renders as a select is pictured by picking each value thro
   assert.notEqual(barbie, start);
 });
 
+const OVERLAID_SELECT_ROUND = `<!doctype html><head><style>.card:hover{background:rgb(255,0,0)!important}</style></head>
+<body style="margin:0"><section data-round>
+  <et-direction-cell data-direction="g" style="display:block">
+    <div data-switches>
+      <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Alien</div><div style="display:none"><div role="option" aria-selected="true">Alien</div><div role="option" aria-selected="false">Barbie</div></div></et-select></div>
+    </div>
+    <div data-sk-frame style="width:fit-content"><div data-direction-root><div class="card" style="width:200px;height:80px;background:#fff">Alien</div></div></div>
+  </et-direction-cell>
+</section>
+<script>
+  const card = document.querySelector('.card');
+  const trigger = document.querySelector('[role="combobox"]');
+  const close = () => document.querySelector('[data-panel]')?.remove();
+  trigger.addEventListener('click', () => {
+    if (document.querySelector('[data-panel]')) return close();
+    const panel = document.createElement('div');
+    panel.setAttribute('data-panel', '');
+    panel.setAttribute('role', 'listbox');
+    panel.style.cssText = 'position:fixed;top:30px;left:10px;background:#eee';
+    ['Alien', 'Barbie'].forEach((title, index) => {
+      const option = document.createElement('div');
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(index === 0));
+      option.style.cssText = 'height:20px;width:120px';
+      option.textContent = title;
+      option.addEventListener('click', () => {
+        trigger.textContent = title;
+        card.textContent = title;
+        close();
+      });
+      panel.append(option);
+    });
+    document.body.append(panel);
+  });
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
+</script>`;
+
+test('a select value whose option list covers the drawing is pictured without the pointer hovering it', async (t) => {
+  const designRoot = await servedCells(t, OVERLAID_SELECT_ROUND);
+
+  const { pictures } = await cellPicturesOf(designRoot, 'tomflix', 'components-x', ['g'], designRoot, [], 5000);
+
+  const barbie = pictures.find(({ switchCase }) => switchCase === 'title=Barbie');
+  assert.ok(barbie, 'title=Barbie is pictured');
+  const { data } = pixelsOfPng(readFileSync(barbie.file));
+  let hovered = 0;
+  for (let at = 0; at < data.length; at += 4)
+    if (data[at] === 255 && data[at + 1] === 0 && data[at + 2] === 0) hovered++;
+  assert.equal(hovered, 0);
+});
+
 const virtualRound = (count: number) => `<!doctype html><body style="margin:0"><section data-round>
   <et-direction-cell data-direction="g" style="display:block">
     <div data-switches>

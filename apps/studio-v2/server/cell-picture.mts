@@ -330,7 +330,7 @@ const drawnStructureOf = (cell: Locator) =>
 const switchButtonOf = (cell: Locator, key: string, index: number) =>
   cell.locator(`[data-switches] [data-switch="${key.replaceAll('"', '\\"')}"] button`).nth(index);
 
-const pickSwitchValue = async (page: Page, cell: Locator, { key, index, label, select }: SwitchCase) => {
+const clickSwitchValue = async (page: Page, cell: Locator, { key, index, label, select }: SwitchCase) => {
   if (!select) return switchButtonOf(cell, key, index).click();
   await selectTriggerOf(cell, key).click();
   const options = page.locator(OPTIONS);
@@ -346,6 +346,11 @@ const pickSwitchValue = async (page: Page, cell: Locator, { key, index, label, s
     view = await scrollOptionsBy(page, SCROLL_STEP);
   }
   await options.first().waitFor({ state: 'hidden', timeout: 5000 });
+};
+
+const pickSwitchValue = async (page: Page, cell: Locator, value: SwitchCase) => {
+  await clickSwitchValue(page, cell, value);
+  await page.mouse.move(-1, -1);
 };
 
 const fileNameOf = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '');
