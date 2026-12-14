@@ -82,22 +82,64 @@ export const isOnlyPlaceholderFallback = (css: string, token: string) =>
 const PLACEHOLDER_CALL = /var\(\s*(--studio-placeholder-[\w-]+)\s*(?:,\s*var\(\s*(--et-[\w-]+)\s*\)\s*)?\)/gu;
 const LOGO_OWN_COLOUR = /(--logo-([\w-]+)\s*:\s*)([^;{}]*?)(\s*;)/gu;
 
+const ACCENT_ROLES = new Set(['accent', 'on-accent']);
+const COMPONENT_START = '@Component({';
+
+/** The colour theme a product's accent comes from: its default colour theme, else the first one. */
+export const accentThemeOf = (colorsSource: string) => {
+  const start = colorsSource.search(/\bcolorThemes\b[^=]*=\s*\[/u);
+  const themes = start < 0 ? '' : colorsSource.slice(start);
+  const entries = [...themes.matchAll(/\{\s*name:\s*['"]([\w-]+)['"]\s*,([^{}]*)/gu)];
+
+  return (entries.find(([, , rest]) => /isDefault:\s*true/u.test(rest ?? '')) ?? entries[0])?.[1];
+};
+
+const withHostClass = (source: string, declarationAt: number, theme: string) => {
+  const start = source.lastIndexOf(COMPONENT_START, declarationAt);
+  if (start < 0) return source;
+
+  const end = source.indexOf('\n})', declarationAt);
+  const body = source.slice(start, end < 0 ? source.length : end);
+  const themeClass = `et-color--${theme}`;
+  if (body.includes(themeClass)) return source;
+
+  const existing = /(host:\s*\{[^}]*?\bclass:\s*')([^']*)'/u.exec(body);
+  const edited = existing
+    ? body.replace(existing[0], `${existing[1]}${existing[2] ? `${existing[2]} ` : ''}${themeClass}'`)
+    : /host:\s*\{/u.test(body)
+      ? body.replace(/host:\s*\{\s*/u, `host: { class: '${themeClass}', `)
+      : body.replace(COMPONENT_START, `${COMPONENT_START}\n  host: { class: '${themeClass}' },`);
+
+  return source.slice(0, start) + edited + source.slice(start + body.length);
+};
+
 /**
  * Swaps every placeholder that names one colour role (with its own neutral fallback or none) and every own logo
- * colour whose name is a role for the token of that role; anything else stays for the agent.
+ * colour whose name is a role for the token of that role; anything else stays for the agent. A swapped logo accent
+ * puts the product's accent colour theme on the logo component, so the tone tokens resolve to the accent.
  */
-export const withColourRolesSwapped = (source: string, { ownColours }: { ownColours: boolean }) => {
+export const withColourRolesSwapped = (
+  source: string,
+  { ownColours, accentTheme }: { ownColours: boolean; accentTheme?: string },
+) => {
   const swapped = source.replace(PLACEHOLDER_CALL, (call, token: string, fallback: string | undefined) => {
     const role = roleTokens[token];
 
     return role && (fallback === undefined || fallback === neutralOf(token)) ? `var(${role})` : call;
   });
+  if (!ownColours) return swapped;
 
-  return ownColours
-    ? swapped.replace(LOGO_OWN_COLOUR, (declaration, head: string, name: string, value: string, tail: string) => {
-        const role = logoRoleTokens[name];
+  let accentAt = -1;
+  const result = swapped.replace(
+    LOGO_OWN_COLOUR,
+    (declaration, head: string, name: string, value: string, tail: string, at: number) => {
+      const role = logoRoleTokens[name];
+      if (!role || value.includes('var(--')) return declaration;
+      if (ACCENT_ROLES.has(name) && accentAt < 0) accentAt = at;
 
-        return role && !value.includes('var(--') ? `${head}var(${role})${tail}` : declaration;
-      })
-    : swapped;
+      return `${head}var(${role})${tail}`;
+    },
+  );
+
+  return accentAt >= 0 && accentTheme ? withHostClass(result, accentAt, accentTheme) : result;
 };

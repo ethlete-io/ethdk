@@ -42,7 +42,12 @@ import { inheritedSdkComponentOf } from '../../server/sdk-override.mts';
 import { buildsOnSdk, sdkComponentsOf, sdkControlPartsOf } from '../part-lookup.mjs';
 import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
-import { colourGuidanceOf, colourPlaceholdersOf, withColourRolesSwapped } from '../../server/colour-placeholders.mts';
+import {
+  accentThemeOf,
+  colourGuidanceOf,
+  colourPlaceholdersOf,
+  withColourRolesSwapped,
+} from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
 import { COLOURS_PART, foundationOf } from '../../src/app/foundations.mts';
 import { hasMergedColours, logoColourGuidance, logoColoursOf, pickedLogoOf } from '../../server/logo-colours.mts';
@@ -787,7 +792,11 @@ const colourEditTextOf = (part, css) => {
  */
 function swapColourRolesOf({ designRoot, product, part, file }) {
   const source = readFileSync(file, 'utf8');
-  const swapped = withColourRolesSwapped(source, { ownColours: !!foundationOf(part)?.ownColours });
+  const colorsFile = join(designRoot, product, COLOURS_PART, DIRECTION_ENTRY);
+  const swapped = withColourRolesSwapped(source, {
+    ownColours: !!foundationOf(part)?.ownColours,
+    accentTheme: existsSync(colorsFile) ? accentThemeOf(readFileSync(colorsFile, 'utf8')) : undefined,
+  });
   if (swapped === source) return;
 
   writeFileMaking(file, swapped);

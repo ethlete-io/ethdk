@@ -1,0 +1,53 @@
+import { Component, computed, input } from '@angular/core';
+
+const SIZES = { sm: 12, md: 16, lg: 32 } as const;
+
+@Component({
+  selector: 'et-logo-mark',
+  template: `
+    <svg class="size-[1.9em]" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="16" fill="none" stroke="var(--logo-text)" stroke-width="3.5" />
+      <path d="M20 4v32M4 20h32M8.7 8.7l22.6 22.6M31.3 8.7 8.7 31.3" stroke="var(--logo-text)" stroke-width="1.4" />
+      <circle cx="20" cy="20" r="5" fill="var(--logo-accent)" />
+    </svg>
+    <span class="font-extrabold text-[1.4em] tracking-[-0.02em]">Rad<span class="accent">werk</span></span>
+  `,
+  host: { '[style.font-size.px]': 'px()' },
+  styles: `
+    :host {
+      --logo-background: #1f3d2b;
+      --logo-text: #ffffff;
+      --logo-accent: #f2b134;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5em;
+      padding: 0.45em 0.8em;
+      border-radius: 0.6em;
+      background: var(--logo-background);
+      color: var(--logo-text);
+      font-family: 'Inter', sans-serif;
+    }
+    .accent { color: var(--logo-accent); }
+  `,
+})
+export class LogoMark {
+  size = input<keyof typeof SIZES>('md');
+  protected px = computed(() => SIZES[this.size()]);
+}
+
+@Component({
+  selector: 'et-radwerk-logo-board',
+  template: `
+    <div class="flex flex-wrap items-center gap-[32px] p-[40px]">
+      <et-logo-mark size="lg" />
+      <et-logo-mark size="md" />
+      <et-logo-mark size="sm" />
+    </div>
+  `,
+  imports: [LogoMark],
+  styles: `
+    :host { display: block; container-type: inline-size; }
+  `,
+})
+export default class DirectionComponent {}
+

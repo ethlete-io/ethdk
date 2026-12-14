@@ -1,0 +1,59 @@
+import { Component } from '@angular/core';
+import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
+
+const ON_LIGHT = { brand: 'forest' };
+const ON_DARK = { forest: 'brand', success: 'success-on-dark', warning: 'warning-on-dark', error: 'error-on-dark' };
+const ON_DARK_RAISED = { ...ON_DARK, brand: 'brand-bright', forest: 'brand-bright' };
+
+export const surfaceThemes: SurfaceTheme[] = [
+  { name: 'light-sunken', type: 'light', elevation: -1, colorThemeVariants: ON_LIGHT, background: '208 218 212', color: '20 35 26', colorMuted: '54 70 60', colorSubtle: '70 86 76', border: '168 184 174' },
+  { name: 'light', type: 'light', elevation: 0, isDefault: true, colorThemeVariants: ON_LIGHT, background: '232 237 234', color: '20 35 26', colorMuted: '66 82 72', colorSubtle: '86 101 92', border: '196 208 200' },
+  { name: 'light-elevated', type: 'light', elevation: 1, colorThemeVariants: ON_LIGHT, background: '255 255 255', color: '20 35 26', colorMuted: '74 90 80', colorSubtle: '98 113 104', border: '208 218 212' },
+  { name: 'dark-sunken', type: 'dark', elevation: -1, colorThemeVariants: ON_DARK, background: '18 36 25', color: '255 255 255', colorMuted: '196 205 199', colorSubtle: '165 177 170', border: '56 76 64' },
+  { name: 'dark', type: 'dark', elevation: 0, colorThemeVariants: ON_DARK, background: '31 61 43', color: '255 255 255', colorMuted: '199 210 203', colorSubtle: '170 184 175', border: '70 98 81' },
+  { name: 'dark-elevated', type: 'dark', elevation: 1, colorThemeVariants: ON_DARK_RAISED, background: '46 82 60', color: '255 255 255', colorMuted: '208 218 211', colorSubtle: '182 196 187', border: '88 118 100' },
+];
+
+const dark = '20 35 26' as const;
+const white = '255 255 255' as const;
+
+export const colorThemes: ColorTheme[] = [
+  { name: 'brand', isDefault: true, primary: { color: { default: '242 177 52', hover: '244 186 76', focus: '244 186 76', active: '226 160 36', disabled: '230 214 178' }, onColor: { default: '31 61 43' } } },
+  { name: 'brand-bright', primary: { color: { default: '254 226 160', hover: '254 232 178', focus: '254 232 178', active: '253 218 140', disabled: '200 196 170' }, onColor: { default: dark } } },
+  { name: 'forest', primary: { color: { default: '31 61 43', hover: '44 78 57', focus: '44 78 57', active: '20 40 28', disabled: '160 176 166' }, onColor: { default: white } } },
+  { name: 'success', type: 'success', primary: { color: { default: '14 84 44', hover: '20 100 56', focus: '20 100 56', active: '10 70 36', disabled: '160 196 175' }, onColor: { default: white } } },
+  { name: 'warning', type: 'warning', primary: { color: { default: '122 50 2', hover: '138 58 4', focus: '138 58 4', active: '104 42 0', disabled: '222 186 160' }, onColor: { default: white } } },
+  { name: 'error', type: 'error', primary: { color: { default: '146 22 34', hover: '164 30 44', focus: '164 30 44', active: '126 18 28', disabled: '228 170 175' }, onColor: { default: white } } },
+  { name: 'success-on-dark', primary: { color: { default: '176 242 200', hover: '192 246 212', focus: '192 246 212', active: '160 236 188', disabled: '110 140 120' }, onColor: { default: dark } } },
+  { name: 'warning-on-dark', primary: { color: { default: '254 214 182', hover: '254 224 198', focus: '254 224 198', active: '253 204 166', disabled: '150 130 110' }, onColor: { default: dark } } },
+  { name: 'error-on-dark', primary: { color: { default: '255 218 221', hover: '255 228 230', focus: '255 228 230', active: '254 206 210', disabled: '150 120 122' }, onColor: { default: dark } } },
+];
+
+const rgb = (value: string) => `rgb(${value})`;
+
+@Component({
+  selector: 'et-radwerk-colors-board',
+  template: `
+    @for (surface of surfaces; track surface.name) {
+      <section class="grid gap-[8px] rounded-[8px] p-[16px]" [style.background]="rgb(surface.background)" [style.color]="rgb(surface.color)" [style.border]="'1px solid ' + rgb(surface.border)">
+        <strong>{{ surface.name }}</strong>
+        <span [style.color]="rgb(surface.colorMuted)">Gedämpft</span>
+        <div class="flex flex-wrap gap-[8px]">
+          @for (theme of themes; track theme.name) {
+            <span class="rounded-[999px] px-[10px] py-[4px] text-[12px]" [style.background]="rgb(theme.primary.color.default)" [style.color]="rgb(theme.primary.onColor.default)">{{ theme.name }}</span>
+          }
+        </div>
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: grid; gap: 12px; }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly rgb = rgb;
+  protected readonly surfaces = surfaceThemes;
+  protected readonly themes = colorThemes;
+}
+
+export const switches = {} as const;
