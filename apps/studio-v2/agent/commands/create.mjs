@@ -27,7 +27,14 @@ import { drawingUtilityLines, productThemeTokenLines, themeCssModuleOf } from '.
 import { importLineOf, mergedNamesOf, mergedPartsOf, openPartsOf } from '../../server/merged-parts.mts';
 import { directionSdkOf, overridePiecesOf } from '../../server/sdk-override-users.mts';
 import { withSwitchesExport, withSwitchesStub } from '../../server/drawing-sort.mts';
-import { buildsOnSdk, boardEditLineOf, lookupLinesOf, lookupPart, sdkControlPartsOf } from '../part-lookup.mjs';
+import {
+  boardEditLineOf,
+  briefSdkLinesOf,
+  buildsOnSdk,
+  lookupLinesOf,
+  lookupPart,
+  sdkControlPartsOf,
+} from '../part-lookup.mjs';
 import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
 import { coloursSeedOf, hasMergedColours, logoColourGuidance, pickedLogoOf } from '../../server/logo-colours.mts';
@@ -202,7 +209,10 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);
-  if (briefText) console.log(`Brief: ${JSON.stringify(briefText)}`);
+  if (briefText) {
+    console.log(`Brief: ${JSON.stringify(briefText)}`);
+    for (const line of briefSdkLinesOf(designRoot, product, briefText)) console.log(line);
+  }
   if (widths) console.log(`Widths: ${productWidthsLineOf(widths)}; draw every direction in each of them.`);
   printNamedPieceRule(layer, !!look);
   printLayer(designRoot, product, layer, sketch);

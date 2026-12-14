@@ -3,8 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { type DirectionFacts, type PassFacts, runReadyChecks } from './ready-checks.mts';
-import { sdkRebuildFindingsOf } from './sdk-rebuilds.mts';
+import { type DirectionFacts, type PassFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 import type { SketchJson } from './sketch-actions.mts';
 
 const REAL_DIRECTION = readFileSync(
@@ -62,7 +61,11 @@ const sdkProduct = (t: TestContext) => {
       },
     };
 
-    return runReadyChecks(directions, pass, [{ id: 'sdk-rebuild', runPass: sdkRebuildFindingsOf }]);
+    return runReadyChecks(
+      directions,
+      pass,
+      READY_CHECKS.filter(({ id }) => id === 'sdk-rebuild'),
+    );
   };
 };
 

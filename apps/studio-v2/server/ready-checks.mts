@@ -10,6 +10,7 @@ import { logoColoursOf, withoutLogoColours } from './logo-colours.mts';
 import { missingPageFoundationTokensOf, type PageFoundation, withoutPageColours } from './page-foundations.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
+import { sdkRebuildFindingsOf } from './sdk-rebuilds.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
 import { bareTagsHittingSdkOf, drawnButtonsOf } from './drawn-buttons.mts';
 import { importLineOf, type MergedPart, type OpenPart, openChangesUsedBy, pieceInputsOf } from './merged-parts.mts';
@@ -744,6 +745,10 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'page-blocks',
     runPass: (_, { sketch }) => (sketch ? blockHintsOf(sketch) : []),
+  },
+  {
+    id: 'sdk-rebuild',
+    runPass: sdkRebuildFindingsOf,
   },
   {
     id: 'logo-piece',
