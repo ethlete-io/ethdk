@@ -32,6 +32,11 @@ const sdkAliases = Object.entries(basePaths)
     find: new RegExp(`^${name}$`, 'u'),
     replacement: resolve(workspaceRoot, target ?? ''),
   }));
+// The scan keys a dependency by its bare id, so once the product's copy of an `@ethlete/*` package is found, the shell's
+// imports of that id stop at it and the workspace source behind them (with its dependencies) is never crawled.
+const shellSdkEntries = Object.entries(basePaths)
+  .filter(([name]) => /^@ethlete\/[^*]+$/u.test(name) && !name.endsWith('/testing') && projectOwnsSdk(packageOf(name)))
+  .map(([, [target]]) => resolve(workspaceRoot, target ?? ''));
 const port = Number(process.env['STUDIO_V2_PORT'] ?? 4510);
 const projectCacheKey = createHash('sha256').update(projectRoot).digest('hex').slice(0, 12);
 const watchesProjectOnly = process.env['STUDIO_V2_WATCH'] === 'project';
@@ -81,6 +86,8 @@ export default defineConfig({
     entries: [
       'index.html',
       productSdkScanModule,
+      ...shellSdkEntries,
+      `${projectRoot}/.ethlete/design/*/{foundations,components,elements,pages}/*/direction.component.ts`,
       `${projectRoot}/.ethlete/design/*/sketches/*/*/direction.component.ts`,
     ],
   },

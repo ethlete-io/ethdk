@@ -442,9 +442,21 @@ export default class ControlsFixture {}
   await expect(pairs).toHaveCount(0);
 };
 
+const packageHost = 'components/watch-action';
+const packageHostSource = `import { Component } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+import '@ethlete/legacy-button-fixture';
+@Component({
+  selector: 'et-watch-action-fixture',
+  imports: [ButtonComponent],
+  template: '<article><button et-button type="button" variant="tonal">Film ansehen</button></article>',
+})
+export default class WatchActionFixture {}
+`;
+
 const playPackageUser = async (page, base) => {
   const sketch = 'components-button';
-  const host = 'components/watch-action';
+  const host = packageHost;
   const consumer = join(designRootOf(project), product);
   const map = {
     'tonal-focus-visible': {
@@ -470,20 +482,6 @@ export default class ButtonRebuild { readonly variant = input('filled'); readonl
     map,
   });
   write(consumer, 'merged.json', { ...readJson(join(consumer, 'merged.json')), [host]: {} });
-  write(
-    join(consumer, host),
-    'direction.component.ts',
-    `import { Component } from '@angular/core';
-import { ButtonComponent } from '@ethlete/components';
-import '@ethlete/legacy-button-fixture';
-@Component({
-  selector: 'et-watch-action-fixture',
-  imports: [ButtonComponent],
-  template: '<article><button et-button type="button" variant="tonal">Film ansehen</button></article>',
-})
-export default class WatchActionFixture {}
-`,
-  );
 
   await runAgent('rebuild-round', '--product', 'sdk', '--part', button, '--note', note);
   const sketchDir = join(dir, 'sketches', sketch);
@@ -1094,6 +1092,7 @@ style.textContent = "@layer components { article > .et-button { --et-theme-color
 document.head.append(style);
 `,
     );
+    write(join(designRootOf(project), product, packageHost), 'direction.component.ts', packageHostSource);
   }
   process.env['STUDIO_V2_PROJECT'] = project;
   process.env['STUDIO_V2_SDK'] = sdk;
