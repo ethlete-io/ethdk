@@ -646,7 +646,9 @@ test('the missing-picture line of a cell with a known failure drops the tool-err
   const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
 
   const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
-  const text = unshownTextOf(unshown[0]!);
+  const [cell] = unshown;
+  assert.ok(cell);
+  const text = unshownTextOf(cell);
 
   assert.match(text, /Der Input orders ist Pflicht/u);
   assert.doesNotMatch(text, /Studio tool error|Studio defect/u);
