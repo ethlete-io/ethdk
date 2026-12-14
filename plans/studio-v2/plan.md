@@ -78,8 +78,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   selector change while the cell is loaded; a deleted helper stays cached; a `?child=` path can leave the folder (local
   dev only); a commented or type-only import resolves; the tag regex also renames attribute values; `export default`
   Board by name; `templateUrl` hosts; an old v1 folder sorts first; a separate SDK checkout as host.
-- Plausible (Codex C1b review, 08.12.): an older child sketch without `createdAt` lets a later edit take its host
-  (sketch-actions.mts ~540).
 - Look (Flow 07 A, 09.12.): the old v1 button drawings ignore the surface background, so surface-2 is hard to see in
   the matrix.
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
@@ -103,8 +101,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   offering the old part's own colour themes in the rebuild is a feature no flow names.
 - Look (Flow 08 f8mx, 09.12.): tomflix components/rating-badge wraps inside itself when its row squeezes it
   ("8,2 / 10" on two lines); a change needs a sketch.
-- Flow 09 f9fb O5 (09.12., Suspect): `addressed --round 2` said "No open round request" while `wait --once` still
-  listed round 2.
+- Flow 09 f9fb (14.12., Suspect): `ready` passed while the sketch's roundRequest was still open, so `wait` kept listing
+  r2.
 - Flow 09 f9r2 O3 (09.12.): the harness refuses chained or `sed` agent commands; the agent's working directory drifts.
 - Look (B1674 probe, 14.12.): a round wider than the main pane (tomflix rating-badge, 4916 px in 2076 px) gives no sign
   that it scrolls sideways; Electron scrollbar not checked.
