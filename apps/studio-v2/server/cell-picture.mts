@@ -64,7 +64,15 @@ export type CellPicture = {
   unforced?: string;
   board?: string;
 };
-export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string };
+export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string; cause?: boolean };
+
+export const unshownTextOf = ({ direction, width, reason, cause }: UnshownCell) => {
+  const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
+  const tail = cause
+    ? ''
+    : ' This is a Studio tool error, not a finding in the part: run ready again, and report it as a Studio defect if it repeats.';
+  return `No picture of cell ${cell}: ${reason}.${tail}`;
+};
 export type CellProblem = { direction: string; problem: string };
 type CellPictures = {
   pictures: CellPicture[];
@@ -861,7 +869,12 @@ export const cellPicturesOf = async (
           ...failedRequests.filter((request) => request.includes(DESIGN_URL_ROOT)),
         ];
         const cause = errors.length ? `: ${errors.join('; ')}` : '';
-        unshown.push({ direction, width, reason: `${reason} within ${wait / 1000} s${cause}` });
+        unshown.push({
+          direction,
+          width,
+          reason: `${reason} within ${wait / 1000} s${cause}`,
+          cause: errors.length > 0,
+        });
         continue;
       }
       if (!(await rendered.isVisible())) {

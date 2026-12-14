@@ -5,7 +5,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { cellPicturesOf, forgetStudioUrl, recordStudioUrl, studioUrlOf, unchangedUsersOf } from './cell-picture.mts';
+import {
+  cellPicturesOf,
+  forgetStudioUrl,
+  recordStudioUrl,
+  studioUrlOf,
+  unchangedUsersOf,
+  unshownTextOf,
+} from './cell-picture.mts';
 import { contactSheetsOf } from './contact-sheet.mts';
 import { pixelsOfPng } from './picture-compare.mts';
 import { runningStudioOf } from './running-studio.mts';
@@ -633,6 +640,22 @@ test('a cell left empty after a design module failed to load names the failed re
     unshown[0]?.reason ?? '',
     /^the cell did not show within 3 s: .*404.*search-capsule\/direction\.component\.ts/u,
   );
+});
+
+test('the missing-picture line of a cell with a known failure drops the tool-error tail', async (t) => {
+  const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
+
+  const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
+  const text = unshownTextOf(unshown[0]!);
+
+  assert.match(text, /Der Input orders ist Pflicht/u);
+  assert.doesNotMatch(text, /Studio tool error|Studio defect/u);
+});
+
+test('the missing-picture line of a cell with no known cause keeps the tool-error tail', () => {
+  const text = unshownTextOf({ direction: 'a', width: null, reason: 'the cell did not show within 3 s' });
+
+  assert.match(text, /^No picture of cell a: the cell did not show within 3 s\. This is a Studio tool error/u);
 });
 
 const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">

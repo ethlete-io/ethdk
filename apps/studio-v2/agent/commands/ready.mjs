@@ -20,7 +20,7 @@ import { startTypeErrorsOf, templateCheckOf, typeErrorsOf } from '../../server/s
 import { READY_CHECKS } from '../../server/ready-checks.mts';
 import { startTemplateCheckOf } from '../../server/template-check-worker.mts';
 import { caseFrameWidthOf } from '../../src/app/case-frame.mts';
-import { cellPicturesOf, unchangedUsersOf } from '../../server/cell-picture.mts';
+import { cellPicturesOf, unchangedUsersOf, unshownTextOf } from '../../server/cell-picture.mts';
 import { contactSheetsOf, shownFileOf, sheetPicturesOf } from '../../server/contact-sheet.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { unsetPieceVarMessagesOf } from '../../server/unset-piece-vars.mts';
@@ -161,12 +161,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     if (width && overflow.length)
       lines.push({ text: `Overflow in cell ${cell}: ${overflow.join('; ')}, wider than the ${width.width}px frame.` });
   }
-  for (const { direction, width, reason } of unshown) {
-    const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
-    lines.push({
-      text: `No picture of cell ${cell}: ${reason}. This is a Studio tool error, not a finding in the part: run ready again, and report it as a Studio defect if it repeats.`,
-    });
-  }
+  for (const cell of unshown) lines.push({ text: unshownTextOf(cell) });
   for (const { direction, problem } of problems)
     lines.push({
       text: `Problem in cell ${direction}: ${problem.replace(/\.$/u, '')}. Fix it in the direction, ready refuses it.`,
