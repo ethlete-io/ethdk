@@ -31,7 +31,9 @@ type OldBase = { productDir: string; part: string; oldPart: string; users: Reado
 const keepOldBase = (before: string, { productDir, part, oldPart, users }: OldBase) => {
   const base = join(before, 'base');
   const keep = (from: string, name: string) => {
-    if (existsSync(from) && !existsSync(join(base, name))) cpSync(from, join(base, name), { recursive: true });
+    if (existsSync(from) && readdirSync(from).length && !existsSync(join(base, name))) {
+      cpSync(from, join(base, name), { recursive: true });
+    }
   };
 
   keep(oldPart, part);
