@@ -98,6 +98,7 @@ export class CaseKeeperComponent {
           (renders
             ? printedAfterFontsSettle({
                 fonts: this.document.fonts,
+                warm: () => renders.slice(0, 1).forEach((render) => this.singlePrint(render)),
                 run: () =>
                   timeSliced(renders, (render) => this.singlePrint(render)).pipe(
                     reduce((prints, slice) => [...prints, ...slice], [] as (string | null)[]),
