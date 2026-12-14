@@ -665,6 +665,10 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
   const waited = succeeds(project, 'wait', '--once', '--product', product);
   assert.match(waited, /tomflix\/foundations\/logo.*--studio-placeholder-background.*Hintergrund/u);
   assert.match(waited, /tomflix\/elements\/badge.*--studio-placeholder-background.*Hintergrund/u);
+  // Generalprobe hoerbar-4 S13 (B1636c): without the token names the designer grepped @ethlete/core for them.
+  assert.match(waited, /Theme tokens \(tomflix\):\nBackground: --et-surface-background\b/u);
+  assert.match(waited, /\nText: --et-surface-text\b.*--et-surface-text-muted\b/u);
+  assert.match(waited, /\nAccent: --et-tone-fill, --et-tone-on-fill\b/u);
   assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
   assert.ok(readFileSync(join(edit, 'a', DIRECTION_ENTRY), 'utf8').includes(style));
   assert.equal(readFileSync(badgeEdit, 'utf8'), existingEdit);

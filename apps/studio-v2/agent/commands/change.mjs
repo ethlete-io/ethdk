@@ -488,6 +488,23 @@ export function shareStyle({ designRoot, product, selector }) {
   );
 }
 
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+export async function themeTokensTextOf(designRoot, product) {
+  const lines = await productThemeTokenLines({
+    designRoot,
+    product,
+    themeCssModule: themeCssModuleOf(resolve(designRoot, '..', '..'), workspaceRoot),
+  });
+
+  return lines.length
+    ? `Theme tokens (${product}):\n${lines.join('\n')}\n` +
+        'Colours use these names; a colour placeholder becomes the token of its role. Never search the SDK for a token.'
+    : null;
+}
+
 /** @param {EditOptions} options */
 export async function editPart({ designRoot, product, part, way = 'fix' }) {
   if (way !== 'fix' && way !== 'directions') throw new Error('--way takes fix or directions.');
@@ -557,6 +574,8 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   printFoundationTokenHint(part);
   if (!isTheme) printNamedPieceRule(layer);
   timeStep('print merged parts', () => printMergedParts(designRoot, product, { ownPart: part }));
+  const themeTokens = await timeStep('theme tokens', () => themeTokensTextOf(designRoot, product));
+  if (themeTokens) console.log(themeTokens);
   const asked = notes.map(({ note }) => JSON.stringify(note.text)).join(', ');
   const askedBy = notesOwnerOf(notes.map(({ note }) => note));
   const sortStep = await timeStep('sort step', () => sortStepOf(designRoot, product, sketch, json));

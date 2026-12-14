@@ -57,6 +57,7 @@ import {
   sdkChangeHintOf,
   sdkMergedTextOf,
   sdkSketchesFor,
+  themeTokensTextOf,
 } from './change.mjs';
 import { missingLinesOf } from './create.mjs';
 import { buildSampleDataLinesOf, sampleSetLinesOf } from './sample.mjs';
@@ -1047,9 +1048,14 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
     if (isNew(line) || !quiet || afterMerge) console.log(line);
   if (waiting) {
     const { designRoot, product } = options;
-    for (const name of product ? [product] : subdirectories(designRoot))
-      if (!productThemeEntriesOf(designRoot, name).length)
+    for (const name of product ? [product] : subdirectories(designRoot)) {
+      if (!productThemeEntriesOf(designRoot, name).length) {
         printOnce(`${name}: ${colourGuidanceOf(buildsOnSdk(designRoot, name), name)} ${logoColourGuidance}`);
+        continue;
+      }
+      const themeTokens = await themeTokensTextOf(designRoot, name);
+      if (themeTokens) printOnce(themeTokens);
+    }
   }
   if (!quiet) return;
   recordReportedLines(options.designRoot, currentLines);
