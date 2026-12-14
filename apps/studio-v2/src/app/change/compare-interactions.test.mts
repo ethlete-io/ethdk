@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { onePerState } from './change-case-list.mts';
 import { type ComparedInteraction, type ComparedTarget, changedInteractionsOf } from './compare-interactions.mts';
 
 const STATES = ['hover', 'focus-visible', 'active'] as const;
@@ -49,15 +50,18 @@ const bookingPage = () => {
     ...buttons.map(({ path }) => [path.join('.'), `button ${path.join('.')}`] as const),
   ]);
   const snapshots = { count: 0 };
-  const run = (oldLoop: boolean, changedKind: string) => {
+  const run = (oldLoop: boolean, changedKind: string, changedStates: readonly State[] = STATES) => {
     const options = {
       targetsOf: () => [...buttons, ...days, ...slots],
       signatureOf: ({ path }: ComparedTarget) => kinds.get(path.join('.')) ?? path.join('.'),
-      differenceOf: (side: 'before' | 'after', { path }: ComparedInteraction<State>) => {
+      differenceOf: (side: 'before' | 'after', { path, state }: ComparedInteraction<State>) => {
         snapshots.count++;
         const kind = kinds.get(path.join('.'));
 
-        return JSON.stringify([path, side === 'after' && kind === changedKind ? 'brand' : 'neutral']);
+        return JSON.stringify([
+          path,
+          side === 'after' && kind === changedKind && changedStates.includes(state) ? 'brand' : 'neutral',
+        ]);
       },
     };
 
@@ -78,13 +82,24 @@ test('a page of repeated calendar days and slots takes one snapshot pair per dis
   assert.ok(snapshots <= 2 * 4 * STATES.length, `${snapshots} snapshots for ${page.targets} targets`);
 });
 
-test('dropping repeated targets keeps the first changed interaction of every state', () => {
+test('a state stops at its first changed target', () => {
+  const page = bookingPage();
+  const { changed, snapshots } = page.run(false, 'button 0.0');
+
+  assert.equal(changed.length, STATES.length);
+  assert.ok(snapshots <= 2 * STATES.length, `${snapshots} snapshots after a change on the first target`);
+});
+
+test('stopping at the first changed target gives the onePerState rows of the full loop', () => {
   const page = bookingPage();
 
-  for (const kind of ['day', 'slot', 'button 3.0', 'none']) {
-    const firstOf = (changed: ComparedInteraction<State>[]) =>
-      STATES.map((state) => changed.find((interaction) => interaction.state === state) ?? null);
-
-    assert.deepEqual(firstOf(page.run(false, kind).changed), firstOf(page.run(true, kind).changed), kind);
+  for (const kind of ['day', 'slot', 'button 0.0', 'button 3.0', 'none']) {
+    for (const changedStates of [STATES, ['focus-visible'], ['active', 'hover'], []] as const) {
+      assert.deepEqual(
+        page.run(false, kind, changedStates).changed,
+        onePerState(page.run(true, kind, changedStates).changed),
+        `${kind} in ${changedStates.join(',') || 'no state'}`,
+      );
+    }
   }
 });
