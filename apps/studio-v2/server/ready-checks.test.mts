@@ -820,3 +820,61 @@ test('the same overpaint reported by the phone and desktop cell is named once', 
 
   assert.equal(finding?.message.split(entry.label).length, 2);
 });
+
+const RADWERK_4_LABEL_ERROR =
+  "in Zeile 12: '\"@ethlete/components\"' has no exported member named 'LabelComponent'. Did you mean 'FabComponent'?";
+
+const sdkLabelProduct = () => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-label-export-'));
+  const designRoot = join(project, '.ethlete', 'design');
+  mkdirSync(designRoot, { recursive: true });
+  writeFileSync(join(project, 'package.json'), '{ "name": "app" }');
+  writeFileSync(
+    join(designRoot, 'config.json'),
+    JSON.stringify({ products: { radwerk: { base: '@ethlete/components' } } }),
+  );
+  const sdkDir = join(project, 'node_modules', '@ethlete', 'components');
+  mkdirSync(join(sdkDir, 'types'), { recursive: true });
+  writeFileSync(join(sdkDir, 'package.json'), '{ "name": "@ethlete/components", "version": "1.0.0-next.79" }');
+  cpSync(
+    new URL('../agent/fixtures/components-radwerk-4-label.d.ts.txt', import.meta.url),
+    join(sdkDir, 'types', 'ethlete-components.d.ts'),
+  );
+
+  return { project, designRoot };
+};
+
+test('a type error for an unknown SDK export names the real export and the Edit tool (radwerk-4 S1)', () => {
+  const { project, designRoot } = sdkLabelProduct();
+
+  try {
+    const findings = runReadyChecks(
+      [directionOf('a', { typeError: RADWERK_4_LABEL_ERROR })],
+      {
+        mergedParts: [],
+        productHasSpacing: true,
+        productHasTheme: true,
+        piece: null,
+        subSketch: null,
+        product: 'radwerk',
+        sketch: {
+          designRoot,
+          product: 'radwerk',
+          sketchDir: join(designRoot, 'radwerk', 'sketches', 'x'),
+          json: {} as never,
+          themeOwner: { designRoot, product: 'radwerk' },
+          files: new Map(),
+        },
+      },
+      READY_CHECKS.filter(({ id }) => id === 'type-error'),
+    );
+
+    assert.equal(findings.length, 1);
+    assert.match(findings[0]?.message ?? '', /Typfehler in Zeile 12: .*LabelComponent/u);
+    assert.match(findings[0]?.message ?? '', /LabelDirective/u);
+    assert.match(findings[0]?.message ?? '', /Edit/u);
+    assert.match(findings[0]?.message ?? '', /replace_all/u);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,16 @@
+/**
+ * Labels the associated form control and adds a marker when it is required. Clicking the label
+ * activates the control.
+ */
+export declare class LabelDirective implements LabelDirectiveBase {
+  private formField;
+  private destroyRef;
+  private el;
+  id: import("@angular/core").WritableSignal<string>;
+  requiredMarkerVisible: import("@angular/core").Signal<boolean>;
+  effectiveDisabled: import("@angular/core").Signal<boolean>;
+  constructor();
+  activateControl(): void;
+  static ɵfac: i0.ɵɵFactoryDeclaration<LabelDirective, never>;
+  static ɵcmp: i0.ɵɵComponentDeclaration<LabelDirective, "et-label", never, {}, {}, never, ["*"], true, never>;
+}

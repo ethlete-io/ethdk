@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
+import { lookupLinesOf, lookupPart, sdkPartsNamedBy } from '../agent/part-lookup.mjs';
 import { withCounts } from '../src/app/layout-hint.mts';
 import { COLOURS_PART, foundationOf, LOGO_PART, requiredFoundationOf, SPACING_PART } from '../src/app/foundations.mts';
 import { changedFixedValuesOf } from './first-part-foundations.mts';
@@ -219,10 +219,33 @@ const fileFindingsOf = (
     messagesOf(file).map((message): ReadyFinding => ({ severity, message: `Richtung ${key}: ${message}` })),
   );
 
+const UNKNOWN_SDK_EXPORT = /^.*?'"@ethlete\/components"' has no exported member named '(\w+)'/u;
+
+const unknownSdkExportFixOf = (typeError: string, sketch: SketchFacts | undefined) => {
+  const wrong = UNKNOWN_SDK_EXPORT.exec(typeError)?.[1];
+  if (!wrong || !sketch) return '';
+
+  const part = wrong
+    .replace(/(?:Component|Directive|Module)$/u, '')
+    .replace(/([a-z0-9])([A-Z])/gu, '$1-$2')
+    .toLowerCase();
+  const names = [
+    ...new Set(
+      sdkPartsNamedBy(sketch.designRoot, sketch.product, part).hits.flatMap(({ className }) => className ?? []),
+    ),
+  ];
+
+  return names.length
+    ? ` - der SDK-Export heißt ${names.join(' oder ')}: ersetze ${wrong} im Import und überall im Code mit dem ` +
+        'Edit-Tool (replace_all), nicht mit sed.'
+    : '';
+};
+
 export const READY_CHECKS: readonly ReadyCheck[] = [
   {
     id: 'type-error',
-    run: ({ key, typeError }) => (typeError ? [`Richtung ${key}: Typfehler ${typeError}`] : []),
+    run: ({ key, typeError }, { sketch }) =>
+      typeError ? [`Richtung ${key}: Typfehler ${typeError}${unknownSdkExportFixOf(typeError, sketch)}`] : [],
   },
   {
     id: 'input-binding',
