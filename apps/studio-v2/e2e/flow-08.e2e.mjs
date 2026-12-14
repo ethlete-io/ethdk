@@ -790,6 +790,29 @@ const playLive = async (base) => {
     await expect(carousel.locator('.et-carousel-dot').nth(1)).toHaveAttribute('data-active', '');
     if (process.env['STUDIO_V2_E2E_SHOTS'])
       await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-carousel.png` });
+
+    const middle = cellOf('middle-slide');
+    await middle.locator('.et-carousel-track .et-scrollable-container').waitFor();
+    await middle.scrollIntoViewIfNeeded();
+    const shown = () =>
+      middle
+        .locator('.et-carousel-dot')
+        .evaluateAll((dots) => dots.findIndex((dot) => dot.hasAttribute('data-active')));
+    const visible = () =>
+      middle.locator('.et-carousel-item:not([data-clone])').evaluateAll((items) => {
+        const box = items[0].closest('.et-scrollable-container').getBoundingClientRect();
+        const ratios = items.map((item) => {
+          const rect = item.getBoundingClientRect();
+
+          return Math.max(0, Math.min(rect.right, box.right) - Math.max(rect.left, box.left));
+        });
+
+        return ratios.indexOf(Math.max(...ratios));
+      });
+    await expect.poll(shown, { message: 'the middle case marks the third dot' }).toBe(2);
+    await expect.poll(visible, { message: 'the middle case shows the slide its dot names' }).toBe(2);
+    if (process.env['STUDIO_V2_E2E_SHOTS'])
+      await tab.screenshot({ path: `${process.env['STUDIO_V2_E2E_SHOTS']}-live-carousel-middle.png` });
     console.log(`PASS ${liveCase}`);
   } finally {
     await browser.close();

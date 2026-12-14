@@ -17,6 +17,7 @@ import {
   injectPrefersReducedMotion,
   injectStyleManager,
   mountEasingTokens,
+  signalElementDimensions,
 } from '@ethlete/core';
 import { injectReportError } from '../../internals/report-error';
 import { ScrollableDirective, ScrollableItemSize } from '../../scrollable';
@@ -411,6 +412,14 @@ export class CarouselDirective {
       });
     });
 
+    const trackSize = signalElementDimensions(computed(() => this.scrollable()?.scrollContainerRef()?.nativeElement));
+
+    effect(() => {
+      trackSize();
+
+      untracked(() => this.reachRequestedAfterResize());
+    });
+
     let hasMountedTransitionStyles = false;
 
     effect(() => {
@@ -550,6 +559,20 @@ export class CarouselDirective {
     // adjacent to the viewport edge, which is exactly where the next slide sits in a one-slide-per-view
     // carousel - so `next()` would never move.
     scrollable.scrollToElementByIndex({ index: domIndex, origin });
+  }
+
+  private reachRequestedAfterResize() {
+    const requested = this.requestedDomIndex();
+    const scrollable = this.scrollable();
+
+    if (requested === null || !scrollable || this.readSettled?.()?.restsOn(requested)) return;
+
+    scrollable.scrollToElementByIndex({
+      index: requested,
+      origin: this.scrollOriginOf(scrollable),
+      behavior: 'instant',
+      ignoreForcedOrigin: true,
+    });
   }
 
   private scrollOriginOf(scrollable: ScrollableDirective) {
