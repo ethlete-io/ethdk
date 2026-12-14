@@ -128,6 +128,19 @@ try {
     `the ready picture (${size.join('x')}) shows the ring of every series tile, also below ${screenHeight} px; ` +
       `ring ${ringColour}, pixels ${JSON.stringify(pixels)}`,
   );
+  const phoneScreenEnd = await cell.locator('[data-screen-end]').evaluate((line) => line.offsetTop);
+  const rowPoints = (y) => Array.from({ length: 390 }, (_, x) => [x, y]);
+  const onRow = async (y) => {
+    const row = await ringPixelsOf(page, picture, rowPoints(y));
+    return row.pixels.filter(
+      (pixel) => pixel && pixel.every((value, channel) => Math.abs(value - ringColour[channel]) <= 40),
+    ).length;
+  };
+  assert.ok(
+    (await onRow(phoneScreenEnd)) > 10,
+    `the phone picture draws its screen end line at the phone height ${phoneScreenEnd} px`,
+  );
+  assert.equal(await onRow(900), 0, 'the phone picture shows no screen end line of the 900 px desktop cell');
   console.log('flow-13 ok');
 } finally {
   await browser?.close();

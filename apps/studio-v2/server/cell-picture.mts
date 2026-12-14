@@ -87,6 +87,7 @@ const directionCellOf = async (
   width: ProductWidth | null,
   wait: number,
   foundation: boolean,
+  caseWidth: number | null = null,
 ) => {
   const key = `[data-direction="${direction}"]${width ? `[data-width="${width.name}"]` : ''}:not([data-width-check])`;
   const round = page.locator(
@@ -113,6 +114,13 @@ const directionCellOf = async (
     .waitFor({ timeout: wait })
     .catch(() => undefined);
   if (!(await round.count())) for (const place of elsewhere) if (await place.count()) return revealed(place.first());
+  if (caseWidth && !width && !foundation) {
+    for (const candidate of (await round.all()).reverse()) {
+      const frame = candidate.locator('[data-sk-frame]');
+      if (!(await frame.count())) continue;
+      if ((await frame.first().evaluate((element) => element.clientWidth)) === caseWidth) return candidate;
+    }
+  }
   return (await round.count()) ? revealed(round.last()) : round.last();
 };
 
@@ -803,7 +811,7 @@ export const cellPicturesOf = async (
       at = `cell ${cellName}`;
       const cell = await timeStep(
         `find cell ${cellName}`,
-        () => directionCellOf(page, direction, width, wait, foundation),
+        () => directionCellOf(page, direction, width, wait, foundation, caseWidth),
         wait,
       );
       const frame = cell.locator('[data-sk-frame]');
