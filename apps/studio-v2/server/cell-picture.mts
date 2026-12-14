@@ -490,6 +490,8 @@ const switchCasePicturesOf = async ({
   return { found, unreached };
 };
 
+const UNCAPPED_SCREEN_STYLE = '[data-cell-screen]{max-height:none!important;overflow-y:visible!important}';
+
 const PINNED_FRAME_STYLE =
   '[data-sk-frame][data-picture-width]{width:var(--picture-width)!important;container-type:inline-size}';
 
@@ -787,6 +789,7 @@ export const cellPicturesOf = async (
     await timeStep(`open ${sketch} in Studio`, () =>
       page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`),
     );
+    await page.addStyleTag({ content: UNCAPPED_SCREEN_STYLE });
     const folder = preparePictureFolder(designRoot);
 
     for (const { direction, width } of cells) {

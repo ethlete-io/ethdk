@@ -6,6 +6,7 @@ export default [
   ...baseConfig,
   ...nx.configs['flat/angular'],
   ...nx.configs['flat/angular-template'],
+  { ignores: ['e2e/fixture-*/.ethlete/**'] },
   {
     ...ethlete.configs.recommendedTs,
     files: ['**/*.ts'],

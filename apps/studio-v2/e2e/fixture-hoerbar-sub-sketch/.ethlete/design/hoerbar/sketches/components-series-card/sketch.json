@@ -1,0 +1,25 @@
+{
+  "target": "components/series-card",
+  "status": "in progress",
+  "createdAt": "2026-12-14T07:47:58.329Z",
+  "parent": {
+    "sketch": "pages-home",
+    "direction": "a"
+  },
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1",
+      "note": ""
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "",
+      "copyHash": "bd1b571dd23982c6",
+      "description": "Kachel",
+      "cost": "klein"
+    }
+  }
+}

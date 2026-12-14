@@ -1,0 +1,64 @@
+{
+  "pages/home": {
+    "episodes": {
+      "shape": "Episode",
+      "records": "episodes",
+      "list": true
+    },
+    "series": {
+      "shape": "Series",
+      "records": "series",
+      "list": true
+    }
+  },
+  "pages/episode": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    },
+    "episodes": {
+      "shape": "Episode",
+      "records": "episodes",
+      "list": true
+    },
+    "series": {
+      "shape": "Series",
+      "records": "series",
+      "list": true
+    }
+  },
+  "components/episode-teaser": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/continue-tile": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/series-tile": {
+    "series": {
+      "shape": "Series",
+      "records": "series"
+    },
+    "seriesItem": {
+      "shape": "Series",
+      "records": "series"
+    }
+  },
+  "components/player-bar": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/episode-row": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  }
+}

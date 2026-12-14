@@ -1,0 +1,27 @@
+{
+  "target": "pages/home",
+  "status": "in progress",
+  "createdAt": "2026-12-14T07:47:40.458Z",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1",
+      "note": ""
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "",
+      "copyHash": "b57bd9e51de66ea8"
+    }
+  },
+  "change": {
+    "part": "pages/home",
+    "notes": []
+  },
+  "direction": {
+    "variant": "a",
+    "decidedAt": "2026-12-14T07:47:58.002Z"
+  }
+}

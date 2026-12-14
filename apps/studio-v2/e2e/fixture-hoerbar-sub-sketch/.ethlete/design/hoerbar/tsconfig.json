@@ -1,0 +1,135 @@
+{
+  "extends": "/home/tom/dev/ethlete-sdk/apps/studio-v2/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "/",
+    "baseUrl": null,
+    "types": [],
+    "typeRoots": [
+      "/home/tom/dev/ethlete-sdk/node_modules/@types"
+    ],
+    "paths": {
+      "@design-config": [
+        "/home/tom/dev/ethlete-sdk/.ethlete/design/config.json"
+      ],
+      "@design-explore": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/design/define-call.ts"
+      ],
+      "@studio-design/*": [
+        "/home/tom/dev/ethlete-sdk/.ethlete/design/studio/*"
+      ],
+      "@ethlete/agent-rules": [
+        "/home/tom/dev/ethlete-sdk/libs/agent-rules/src/index.ts"
+      ],
+      "@ethlete/agent-rules/git-flow": [
+        "/home/tom/dev/ethlete-sdk/libs/agent-rules/src/lib/git-flow/index.ts"
+      ],
+      "@ethlete/cdk": [
+        "/home/tom/dev/ethlete-sdk/libs/cdk/src/index.ts"
+      ],
+      "@ethlete/components": [
+        "/home/tom/dev/ethlete-sdk/libs/components/src/index.ts"
+      ],
+      "@ethlete/components/bracket": [
+        "/home/tom/dev/ethlete-sdk/libs/components/bracket/index.ts"
+      ],
+      "@ethlete/components/testing": [
+        "/home/tom/dev/ethlete-sdk/libs/components/testing/index.ts"
+      ],
+      "@ethlete/eslint-plugin": [
+        "/home/tom/dev/ethlete-sdk/libs/eslint-plugin/src/index.js"
+      ],
+      "@ethlete/cli": [
+        "/home/tom/dev/ethlete-sdk/libs/cli/src/index.ts"
+      ],
+      "@ethlete/studio/force-interactions": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/force-interactions.ts"
+      ],
+      "@ethlete/studio/surface-levels": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/system/surface-levels.ts"
+      ],
+      "@ethlete/studio/theme-contrast": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/system/theme-contrast.ts"
+      ],
+      "@ethlete/studio/open-point": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/system/open-point.ts"
+      ],
+      "@ethlete/studio/page-paths": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/system/page-paths.ts"
+      ],
+      "@ethlete/studio/sketch-frames": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/lib/design/sketch-frame-set.ts"
+      ],
+      "@ethlete/cli-core/*": [
+        "/home/tom/dev/ethlete-sdk/libs/cli-core/src/lib/*"
+      ],
+      "@ethlete/contentful": [
+        "/home/tom/dev/ethlete-sdk/libs/contentful/src/index.ts"
+      ],
+      "@ethlete/core": [
+        "/home/tom/dev/ethlete-sdk/libs/core/src/index.ts"
+      ],
+      "@ethlete/studio": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/src/index.ts"
+      ],
+      "@ethlete/query": [
+        "/home/tom/dev/ethlete-sdk/libs/query/src/index.ts"
+      ],
+      "@ethlete/query-devtools": [
+        "/home/tom/dev/ethlete-sdk/libs/query-devtools/src/index.ts"
+      ],
+      "@ethlete/query-devtools/lazy": [
+        "/home/tom/dev/ethlete-sdk/libs/query-devtools/lazy/index.ts"
+      ],
+      "@ethlete/query-devtools/toggle": [
+        "/home/tom/dev/ethlete-sdk/libs/query-devtools/toggle/index.ts"
+      ],
+      "@ethlete/query/devtools-contract": [
+        "/home/tom/dev/ethlete-sdk/libs/query/devtools-contract/index.ts"
+      ],
+      "@ethlete/query/ngrx-toolkit": [
+        "/home/tom/dev/ethlete-sdk/libs/query/ngrx-toolkit/index.ts"
+      ],
+      "@ethlete/query/testing": [
+        "/home/tom/dev/ethlete-sdk/libs/query/testing/index.ts"
+      ],
+      "@ethlete/timetrack": [
+        "/home/tom/dev/ethlete-sdk/libs/timetrack/src/index.ts"
+      ],
+      "@ethlete/timetrack/testing": [
+        "/home/tom/dev/ethlete-sdk/libs/timetrack/testing/index.ts"
+      ],
+      "@ethlete/types": [
+        "/home/tom/dev/ethlete-sdk/libs/types/src/index.ts"
+      ],
+      "@design/components/series-card": [
+        "/home/tom/dev/rehearsals/scratch-b1657/project/.ethlete/design/hoerbar/sketches/components-series-card/a/direction.component.ts"
+      ],
+      "@design/pages/home": [
+        "/home/tom/dev/rehearsals/scratch-b1657/project/.ethlete/design/hoerbar/sketches/pages-home/a/direction.component.ts"
+      ],
+      "@design/*": [
+        "/home/tom/dev/rehearsals/scratch-b1657/project/.ethlete/design/hoerbar/*/direction.component.ts"
+      ],
+      "@samples": [
+        "/home/tom/dev/rehearsals/scratch-b1657/project/.ethlete/design/hoerbar/sample-data/shapes.ts"
+      ],
+      "@design-sdk/*": [
+        "/home/tom/dev/ethlete-sdk/.ethlete/design/sdk/merged-v2/*/direction.component.ts"
+      ],
+      "@design-system": [
+        "/home/tom/dev/ethlete-sdk/libs/studio/design/define-part.ts"
+      ],
+      "*": [
+        "/home/tom/dev/ethlete-sdk/node_modules/*"
+      ]
+    }
+  },
+  "files": [
+    "/home/tom/dev/ethlete-sdk/apps/studio-v2/server/design-assets.d.ts"
+  ],
+  "include": [
+    "**/*.ts"
+  ],
+  "references": []
+}
