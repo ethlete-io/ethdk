@@ -147,7 +147,7 @@ const sheetOf = (props: Props) => {
 
 const STYLES = `
   ${contrastStyles}
-  .sdk-colors { --surface: var(--et-surface-background); --text: var(--et-surface-text); --text-muted: var(--et-surface-text-muted); --surface-border: var(--et-surface-border); --font-ui: var(--et-font-family); --font-code: var(--et-font-family-mono); width: max-content; }
+  .sdk-colors { --surface: var(--et-surface-background); --text: var(--et-surface-text); --text-muted: var(--et-surface-text-muted); --surface-border: var(--et-surface-border); --font-ui: var(--et-font-family); --font-code: var(--et-font-family-mono); width: max-content; min-width: 100%; box-sizing: border-box; }
   .sdk-colors .ts-row { grid-template-columns: 300px 160px 1fr; }
   section.ts-panel { display: flex; flex-direction: column; gap: 1.2rem; }
   section.ts-panel.sdk-contrast { flex-direction: row; flex-wrap: wrap; gap: 2.4rem; }

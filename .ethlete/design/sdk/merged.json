@@ -185,10 +185,10 @@
   "components/tooltip": "f8d40ff6027ab7f7",
   "components/tree": "6ef8bc7bef1a165f",
   "foundations/colors": {
-    "hash": "2bf142c47acb2d1d",
-    "variant": "new",
-    "decidedBy": "claude-sonnet-5-5",
-    "at": "2026-11-26T09:52:33.556Z"
+    "hash": "8c99ec632257e4a4",
+    "variant": "a",
+    "decidedBy": "builder: claude-opus-5-5",
+    "at": "2026-12-14T02:08:53.183Z"
   },
   "foundations/elevation": "ac8db4dc8366e20c",
   "foundations/icons": "3f842685ac7c0e1f"
