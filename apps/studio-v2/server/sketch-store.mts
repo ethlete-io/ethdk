@@ -94,7 +94,7 @@ import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFa
 import { markReady } from './sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
-import { type CaseFingerprints, takeSketchCases } from './sketch-recheck.mts';
+import { type CaseFingerprints, takeSketchCases, untilCompared } from './sketch-recheck.mts';
 import {
   beforeFolderOf,
   beforeMergeOf,
@@ -1198,8 +1198,9 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     action('/api/sub-sketch-mode', ({ product, sketch, mode }) =>
       chooseSubSketchMode({ designRoot: rootOf(product), product, sketch, mode: mode ?? '', write }),
     );
-    action('/api/merge', ({ product, sketch }) => {
+    action('/api/merge', async ({ product, sketch }) => {
       const designRoot = rootOf(product);
+      await untilCompared(designRoot, product, sketch);
       const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
       const json = existsSync(sketchFile) ? readJson<SketchJson>(sketchFile) : undefined;
       const changedParts = json?.change?.parts?.map((entry) => entry.part) ?? [];

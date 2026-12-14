@@ -1175,14 +1175,30 @@ const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPa
   });
 };
 
-const checkedChangeOf = ({ checkingFor }: SketchJson) => {
-  const parts = [...new Set((checkingFor ? [checkingFor, ...(checkingFor.also ?? [])] : []).map(({ part }) => part))];
+const checkedPartNamesOf = ({ checkingFor }: SketchJson) => [
+  ...new Set((checkingFor ? [checkingFor, ...(checkingFor.also ?? [])] : []).map(({ part }) => part)),
+];
+
+const checkedChangeOf = (json: SketchJson) => {
+  const parts = checkedPartNamesOf(json);
 
   return parts.length ? `die gemergte Änderung von ${parts.join(' und ')}` : 'eine gemergte Änderung';
 };
 
+/** Whether Studio has not yet rendered a checking sketch again since the merge that set it checking. */
+export const isComparing = (json: SketchJson) => json.status === 'checking' && !json.recheck;
+
+/** The start of every answer while a sketch `isComparing`: it names the merged parts it is compared with. */
+export const comparingTextOf = (json: SketchJson) => {
+  const parts = checkedPartNamesOf(json);
+
+  return `Studio vergleicht den Sketch noch mit ${parts.length ? parts.join(' und ') : 'einem gemergten Teil'}`;
+};
+
 const notReadyReasonOf = (json: SketchJson) => {
   if (json.status !== 'checking') return 'Erst mergen, wenn der Sketch ready ist.';
+  if (isComparing(json))
+    return `${comparingTextOf(json)}: bleibt sein Bild unverändert, ist er in wenigen Sekunden wieder bereit, dann erneut mergen.`;
   if (json.recheck?.adaptedAt)
     return `Der Agent hat den Sketch an ${checkedChangeOf(json)} angepasst: erst „Gesehen, wieder bereit“ klicken, dann mergen.`;
   return `Der Sketch wird gegen ${checkedChangeOf(json)} geprüft: erst passt der Agent ihn an, dann „Gesehen, wieder bereit“, dann mergen.`;

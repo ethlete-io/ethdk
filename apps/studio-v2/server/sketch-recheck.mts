@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jsonText } from './http.mts';
-import { readJson, sketchDirOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
+import { isComparing, readJson, sketchDirOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
 
 export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string; adaptedAt?: string };
 
@@ -74,4 +74,26 @@ export const takeSketchCases = (
   writeFileMaking(file, jsonText({ ...json, status: settled ? 'ready' : 'checking', recheck }));
 
   return { kind: 'rechecked', recheck };
+};
+
+/**
+ * Resolves once Studio has rendered the sketch again after a merge set it checking (its case keeper posts
+ * /api/sketch-cases within seconds), or after `timeoutMs`.
+ */
+export const untilCompared = (
+  designRoot: string,
+  product: string,
+  sketch: string,
+  { timeoutMs = 20_000, stepMs = 250 }: { timeoutMs?: number; stepMs?: number } = {},
+) => {
+  const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  const end = Date.now() + timeoutMs;
+
+  return new Promise<void>((resolve) => {
+    const look = () => {
+      if (!existsSync(file) || !isComparing(readJson<SketchJson>(file)) || Date.now() >= end) return resolve();
+      setTimeout(look, stepMs);
+    };
+    look();
+  });
 };

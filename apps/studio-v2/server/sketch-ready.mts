@@ -31,6 +31,8 @@ import type { LayoutEntry } from './sketch-clipped.mts';
 import {
   type OwnWrite,
   type SketchJson,
+  comparingTextOf,
+  isComparing,
   designRootOf,
   directionKeysOf,
   lastRoundOf,
@@ -115,6 +117,10 @@ const compileReasonOf = (
   return `${where} ${typeError}${fix}`;
 };
 
+const comparingReasonOf = (json: SketchJson) =>
+  `${comparingTextOf(json)}: bleibt sein Bild unverändert, ist er von selbst wieder bereit. Ändere nichts, lass ` +
+  'wait laufen: gibt es eine Anpassung aus, arbeite sie ab, dann ready.';
+
 const userStepOf = (json: SketchJson) =>
   JSON.stringify([json.rounds?.length, json.roundRequest, json.mode, json.direction, json.status]);
 
@@ -155,6 +161,8 @@ export const markReady = (options: {
         `addressed --product ${options.product} --sketch ${options.sketch} --round ${round}, dann ready.`,
     };
   }
+
+  if (isComparing(json)) return { ok: false, reason: comparingReasonOf(json) };
 
   if (
     json.change?.notes.length &&
@@ -317,6 +325,8 @@ export const markReady = (options: {
         'arbeite ab, was es ausgibt, dann ready.',
     };
   }
+
+  if (isComparing(current)) return { ok: false, reason: comparingReasonOf(current) };
 
   const now = new Date().toISOString();
   const marked =
