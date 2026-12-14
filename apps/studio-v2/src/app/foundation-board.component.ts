@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   CSP_NONCE,
+  Directive,
   effect,
   ElementRef,
   inject,
@@ -14,7 +15,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { injectRenderer, SurfaceTheme } from '@ethlete/core';
+import { injectRenderer, signalHostElementDimensions, SurfaceTheme } from '@ethlete/core';
 import { cssThemeName } from '@ethlete/core/design/theme-css';
 import {
   AdjacentSurfaceLevels,
@@ -79,6 +80,37 @@ export type FoundationBoardDirection =
     }
   | { kind: 'type'; fonts: Record<string, string>; typeScale: TypeScale | null }
   | { kind: 'logo'; entry: string; themes: string[]; changedAt?: string | null };
+
+/** Scales a logo case to its size even when the logo sets its own `font-size` and so ignores the one it inherits. */
+@Directive({ selector: '[etBoardLogoFit]' })
+class BoardLogoFitDirective {
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private renderer = injectRenderer();
+
+  public size = input.required<number>({ alias: 'etBoardLogoFit' });
+
+  private dimensions = signalHostElementDimensions();
+
+  constructor() {
+    effect(() => {
+      this.dimensions();
+      this.fit(this.size());
+    });
+  }
+
+  private fit(size: number) {
+    const piece = this.elementRef.nativeElement.firstElementChild;
+
+    if (!(piece instanceof HTMLElement)) return;
+
+    this.renderer.setCssProperty(piece, 'zoom', null);
+    const height = piece.getBoundingClientRect().height;
+
+    if (height > 0 && Math.abs(height - size) > 1) {
+      this.renderer.setCssProperty(piece, 'zoom', String(size / height));
+    }
+  }
+}
 
 @Component({
   selector: 'et-foundation-board',
@@ -268,7 +300,12 @@ export type FoundationBoardDirection =
                 <div class="flex flex-wrap items-end gap-space-7" data-board-logo-piece>
                   @for (size of LOGO_SIZES; track size) {
                     <figure class="m-0 flex flex-col items-start gap-space-2" data-board-logo-size>
-                      <div [style.font-size.px]="size" [style.line-height]="1" data-board-logo-render>
+                      <div
+                        [style.font-size.px]="size"
+                        [style.line-height]="1"
+                        [etBoardLogoFit]="size"
+                        data-board-logo-render
+                      >
                         <ng-container *ngComponentOutlet="piece.type; injector: logo.injector" />
                       </div>
                       <figcaption [style.color]="surface.muted" class="text-ui-xs whitespace-nowrap tabular-nums">
@@ -285,7 +322,7 @@ export type FoundationBoardDirection =
     }
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, BoardLogoFitDirective],
   host: {
     class: 'mb-space-4 flex flex-col gap-space-7',
     '[class]': 'widthCap()',
