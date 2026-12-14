@@ -58,7 +58,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - New product from zero (blog, 09.12.): sync skill removal verified in 7b37dfa7e8. Suspect, not checked: with zero products the main area stays blank, no hint what to do first.
 - Layout hints (8425a2650a, 09.12.): the hint line under a cell ("Mit … gekürzt: 1 Element") looks like the meta lines ("Aufwand: …") and does not read as a hint.
 - B1308 pair view (09.12.): the pairs share subgrid rows across all users, so a film-card row is as tall as the tallest cell of any user (pages/catalog 1376px) and leaves about 350px of empty canvas.
-- Studio v2 has no discard: a stray sketch (tomflix-flow foundations-colors, made by `create` on a merged name, 08.12.) could only be deleted by hand.
 - Flow 03 ready view: under the before/after pair, the round block repeats the same pair once more (typography edit, 08.12.).
 - Carrying an SDK merge into `libs/components` is open.
 - Page structure (flow-71 on tomflix pages/home, 08.12.; Tom's goal: the tool makes the agent build the right
