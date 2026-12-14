@@ -1,4 +1,4 @@
-import postcss, { type Declaration } from 'postcss';
+import postcss, { type Declaration, type Node, type Rule } from 'postcss';
 import { coloursIn, withoutVarFallbacks } from './colour.mts';
 import { accentTokens, surfaceTokensByRole } from './product-theme.mts';
 
@@ -196,9 +196,9 @@ const utilitiesOf = ({ prop, value }: Declaration): string[] => {
 };
 
 const hasKeptContext = (node: Declaration) => {
-  for (let parent = node.parent; parent; parent = parent.parent) {
+  for (let parent: Node | undefined = node.parent; parent; parent = parent.parent) {
     if (parent.type === 'atrule') return true;
-    if (parent.type === 'rule' && /:|&/u.test(parent.selector)) return true;
+    if (parent.type === 'rule' && /:|&/u.test((parent as Rule).selector)) return true;
   }
 
   return false;
