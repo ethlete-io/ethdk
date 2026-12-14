@@ -1175,11 +1175,17 @@ const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPa
   });
 };
 
+const checkedChangeOf = ({ checkingFor }: SketchJson) => {
+  const parts = [...new Set((checkingFor ? [checkingFor, ...(checkingFor.also ?? [])] : []).map(({ part }) => part))];
+
+  return parts.length ? `die gemergte Änderung von ${parts.join(' und ')}` : 'eine gemergte Änderung';
+};
+
 const notReadyReasonOf = (json: SketchJson) => {
   if (json.status !== 'checking') return 'Erst mergen, wenn der Sketch ready ist.';
   if (json.recheck?.adaptedAt)
-    return 'Der Agent hat den Sketch an die gemergte Änderung angepasst: erst „Gesehen, wieder bereit“ klicken, dann mergen.';
-  return 'Der Sketch wird gegen eine gemergte Änderung geprüft: erst passt der Agent ihn an, dann „Gesehen, wieder bereit“, dann mergen.';
+    return `Der Agent hat den Sketch an ${checkedChangeOf(json)} angepasst: erst „Gesehen, wieder bereit“ klicken, dann mergen.`;
+  return `Der Sketch wird gegen ${checkedChangeOf(json)} geprüft: erst passt der Agent ihn an, dann „Gesehen, wieder bereit“, dann mergen.`;
 };
 
 /** Merges a change of several parts: every part takes its direction, or, when one cannot be read, none does. */

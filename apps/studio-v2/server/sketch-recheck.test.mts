@@ -40,13 +40,15 @@ test('a ready sketch with a case that does not render saves no base', (t) => {
   assert.equal(existsSync(join(sketchDirOf(designRoot, 'pages-watchlist'), SKETCH_CASES)), false);
 });
 
-test('a checking sketch whose cases render equal goes back to ready by itself', (t) => {
+test('a checking sketch whose cases render equal stays checking until the user has seen it', (t) => {
   const designRoot = checkingWatchlist(t);
 
   const reply = takeSketchCases(designRoot, 'tomflix', 'pages-watchlist', BASE);
 
+  const json = sketchJsonOf(designRoot, 'pages-watchlist');
   assert.equal(reply.kind, 'rechecked');
-  assert.equal(sketchJsonOf(designRoot, 'pages-watchlist').status, 'ready');
+  assert.equal(json.status, 'checking');
+  assert.deepEqual([json.recheck.changed, json.recheck.unresolved], [[], []]);
 });
 
 test('a changed case keeps the sketch checking and names the changed case', (t) => {

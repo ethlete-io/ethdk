@@ -1,0 +1,43 @@
+import { Component } from '@angular/core';
+import { FormFieldComponent, InputComponent, TextareaComponent } from '@ethlete/components';
+
+@Component({
+  selector: 'et-radwerk-booking-form',
+  template: `
+    <section class="bg-surface-background border border-surface-border text-surface-text rounded-lg p-5">
+      <h2 class="flex items-center gap-[0.625rem] text-[1.25rem] font-semibold mb-4"><span class="num inline-grid rounded-full text-[0.875rem] bg-tone-fill text-tone-on-fill">3</span> Ihre Angaben</h2>
+      <div class="fields grid grid-cols-1 gap-4">
+        <et-form-field><label>Name</label><et-input /></et-form-field>
+        <et-form-field><label>Telefon</label><et-input /></et-form-field>
+        <et-form-field class="wide"><label>E-Mail</label><et-input /></et-form-field>
+        <et-form-field class="wide"><label>Fahrrad (Marke, Modell)</label><et-input /></et-form-field>
+        <et-form-field class="wide"><label>Was ist los mit dem Rad?</label><et-textarea /></et-form-field>
+      </div>
+    </section>
+  `,
+  imports: [FormFieldComponent, InputComponent, TextareaComponent],
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      min-width: 18rem;
+      font-family: var(--et-font-family), sans-serif;
+    }
+    .num { place-items: center; width: 1.75rem; height: 1.75rem; }
+
+    @container (min-width: 420px) {
+      .fields { grid-template-columns: 1fr 1fr; }
+      .wide { grid-column: 1 / -1; }
+    }
+  `,
+})
+export class BookingForm {}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-radwerk-booking-form-board',
+  template: `<et-radwerk-booking-form />`,
+  imports: [BookingForm],
+})
+export default class DirectionComponent {}

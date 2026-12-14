@@ -1,0 +1,38 @@
+import { Component, input, output } from '@angular/core';
+
+@Component({
+  selector: 'et-radwerk-slot',
+  template: `
+    <button
+      class="slot w-full py-[0.625rem] rounded-md font-semibold border"
+      [class]="selected() ? 'bg-tone-fill text-tone-on-fill border-transparent' : full() ? 'bg-surface-background text-surface-text-muted line-through border-surface-border' : 'bg-surface-background text-surface-text border-surface-border'"
+      type="button"
+      [disabled]="full()"
+      [attr.aria-pressed]="selected()"
+      (click)="pick.emit(time())"
+    >{{ time() }}</button>
+  `,
+  styles: `
+    :host { display: block; font-family: var(--et-font-family), sans-serif; }
+    .slot:hover:not(:disabled) { filter: brightness(0.94); }
+    .slot:focus-visible { outline: 2px solid var(--et-tone-fill); outline-offset: 2px; }
+  `,
+})
+export class Slot {
+  readonly time = input('09:00');
+  readonly selected = input(false);
+  readonly full = input(false);
+  readonly pick = output<string>();
+}
+
+export const switches = { selected: [false, true], full: [false, true] } as const;
+
+@Component({
+  selector: 'et-radwerk-slot-board',
+  template: `<div class="w-32 p-4"><et-radwerk-slot [selected]="selected()" [full]="full()" /></div>`,
+  imports: [Slot],
+})
+export default class DirectionComponent {
+  readonly selected = input(false);
+  readonly full = input(false);
+}

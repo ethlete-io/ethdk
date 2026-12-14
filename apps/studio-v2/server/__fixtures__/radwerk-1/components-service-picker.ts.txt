@@ -1,0 +1,35 @@
+import { Component } from '@angular/core';
+import { RadioComponent, RadioGroupComponent } from '@ethlete/components';
+
+@Component({
+  selector: 'et-radwerk-service-picker',
+  template: `
+    <section class="bg-surface-background border border-surface-border text-surface-text rounded-lg p-5">
+      <h2 class="flex items-center gap-[0.625rem] text-[1.25rem] font-semibold mb-4"><span class="num inline-grid rounded-full text-[0.875rem] bg-tone-fill text-tone-on-fill">1</span> Was dürfen wir machen?</h2>
+      <et-radio-group class="flex flex-col gap-3" value="inspektion">
+        <et-radio variant="card" value="inspektion">Inspektion</et-radio>
+        <et-radio variant="card" value="reparatur">Reparatur</et-radio>
+        <et-radio variant="card" value="ebike">E-Bike-Service</et-radio>
+        <et-radio variant="card" value="reifen">Reifen &amp; Schlauch</et-radio>
+      </et-radio-group>
+    </section>
+  `,
+  imports: [RadioComponent, RadioGroupComponent],
+  styles: `
+    :host {
+      display: block;
+      font-family: var(--et-font-family), sans-serif;
+    }
+    .num { place-items: center; width: 1.75rem; height: 1.75rem; }
+  `,
+})
+export class ServicePicker {}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-radwerk-service-picker-board',
+  template: `<et-radwerk-service-picker />`,
+  imports: [ServicePicker],
+})
+export default class DirectionComponent {}

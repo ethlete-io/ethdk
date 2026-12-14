@@ -27,9 +27,8 @@ const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints): Recheck => {
 
 /**
  * Takes the case fingerprints Studio rendered for a sketch. A ready sketch saves them as its base in case-fingerprints.json.
- * A checking sketch compares them to that base: all equal sets it back to ready, a changed case or one that did not
- * render (or has no saved base) keeps it checking. The result is written to `recheck` in its sketch.json. An adapted
- * sketch keeps its recheck until the user has seen the adaptation.
+ * A checking sketch compares them to that base and writes the changed and unresolved cases to `recheck` in its
+ * sketch.json; it stays checking, also when every case renders equal, until the user has seen the agent's adaptation.
  */
 export const takeSketchCases = (
   designRoot: string,
@@ -62,16 +61,14 @@ export const takeSketchCases = (
   const recheck = saved
     ? recheckOf(saved, fingerprints)
     : { changed: [], unresolved: Object.keys(fingerprints), checkedAt: new Date().toISOString() };
-  const settled = !recheck.changed.length && !recheck.unresolved.length;
   const known =
-    !settled &&
     json.recheck &&
     sameIds(json.recheck.changed, recheck.changed) &&
     sameIds(json.recheck.unresolved, recheck.unresolved);
 
   if (known) return { kind: 'rechecked', recheck: json.recheck as Recheck };
 
-  writeFileMaking(file, jsonText({ ...json, status: settled ? 'ready' : 'checking', recheck }));
+  writeFileMaking(file, jsonText({ ...json, recheck }));
 
   return { kind: 'rechecked', recheck };
 };

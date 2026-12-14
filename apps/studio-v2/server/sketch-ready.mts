@@ -318,10 +318,14 @@ export const markReady = (options: {
     };
   }
 
+  const now = new Date().toISOString();
   const marked =
-    current.status === 'checking' && current.recheck
-      ? { ...current, recheck: { ...current.recheck, adaptedAt: new Date().toISOString() } }
-      : { ...current, status: 'ready', readyAt: new Date().toISOString() };
+    current.status === 'checking'
+      ? {
+          ...current,
+          recheck: { ...(current.recheck ?? { changed: [], unresolved: [], checkedAt: now }), adaptedAt: now },
+        }
+      : { ...current, status: 'ready', readyAt: now };
 
   const hints = [...new Set(findings.map(({ message }) => message))];
   const previous = new Set(current.readyHints);

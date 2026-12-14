@@ -1,0 +1,62 @@
+import { Component, model } from '@angular/core';
+import { RadioComponent, RadioGroupComponent } from '@ethlete/components';
+import { Slot } from '@design/components/slot';
+
+@Component({
+  selector: 'et-radwerk-slot-picker',
+  template: `
+    <section class="bg-surface-background border border-surface-border rounded-lg p-5">
+      <h2 class="flex items-center gap-[0.625rem] text-[1.25rem] font-semibold mb-4"><span class="num inline-grid rounded-full text-[0.875rem] bg-tone-fill text-tone-on-fill">2</span> Wann passt es Ihnen?</h2>
+      <p class="text-surface-text-muted text-[0.9375rem] mb-2">Tag</p>
+      <et-radio-group class="days grid grid-cols-3 gap-2 mb-5" value="di">
+        <et-radio variant="card" value="mo">Mo 14.</et-radio>
+        <et-radio variant="card" value="di">Di 15.</et-radio>
+        <et-radio variant="card" value="mi">Mi 16.</et-radio>
+        <et-radio variant="card" value="do">Do 17.</et-radio>
+        <et-radio variant="card" value="fr">Fr 18.</et-radio>
+      </et-radio-group>
+      <p class="text-surface-text-muted text-[0.9375rem] mb-2">Uhrzeit für die Abgabe</p>
+      <div class="slots grid grid-cols-3 gap-2">
+        @for (s of slots; track s.time) {
+          <et-radwerk-slot [time]="s.time" [selected]="picked() === s.time" [full]="!!s.full" (pick)="picked.set($event)" />
+        }
+      </div>
+    </section>
+  `,
+  imports: [RadioComponent, RadioGroupComponent, Slot],
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+      min-width: 18rem;
+      color: var(--et-surface-text);
+      font-family: var(--et-font-family), sans-serif;
+    }
+    .num { place-items: center; width: 1.75rem; height: 1.75rem; }
+
+    @container (min-width: 420px) {
+      .days { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .slots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+  `,
+})
+export class SlotPicker {
+  readonly slots = [
+    { time: '08:00' },
+    { time: '09:00' },
+    { time: '10:30' },
+    { time: '12:00', full: true },
+    { time: '14:00' },
+    { time: '16:30' },
+  ] as { time: string; full?: boolean }[];
+  readonly picked = model('09:00');
+}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-radwerk-slot-picker-board',
+  template: `<et-radwerk-slot-picker />`,
+  imports: [SlotPicker],
+})
+export default class DirectionComponent {}

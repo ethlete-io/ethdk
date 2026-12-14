@@ -1,0 +1,12 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-radwerk-radius-board',
+  template: ``,
+  styles: `
+    :host { display: block; --et-radius-xs: 0.25rem; --et-radius-sm: 0.375rem; --et-radius-md: 0.625rem; --et-radius-lg: 0.875rem; --et-radius-xl: 1.25rem; --et-radius-full: 9999px; }
+  `,
+})
+export default class DirectionComponent {}
+
+export const switches = {} as const;

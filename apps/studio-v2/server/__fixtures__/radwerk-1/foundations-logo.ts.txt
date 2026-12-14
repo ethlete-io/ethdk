@@ -1,0 +1,50 @@
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'et-logo-mark',
+  template: `
+    <span class="inline-block size-[1.4em]" aria-hidden="true">
+      <svg viewBox="0 0 40 40" width="100%" height="100%">
+        <circle cx="20" cy="20" r="16" fill="none" stroke="var(--logo-accent)" stroke-width="4" />
+        <circle cx="20" cy="20" r="3.5" fill="var(--logo-text)" />
+        <path d="M20 4v32M4 20h32M8.7 8.7l22.6 22.6M31.3 8.7 8.7 31.3" stroke="var(--logo-text)" stroke-width="1.4" />
+      </svg>
+    </span>
+    <span>Rad<span class="accent">werk</span></span>
+  `,
+  styles: `
+    :host {
+      --logo-background: var(--et-surface-background);
+      --logo-text: var(--et-surface-text);
+      --logo-accent: var(--et-tone-text);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5em;
+      color: var(--logo-text);
+      font-family: Inter, sans-serif;
+      font-weight: 800;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    .accent { color: var(--logo-accent); }
+  `,
+})
+export class LogoMark {}
+
+@Component({
+  selector: 'et-radwerk-logo-board',
+  template: `
+    <div class="grid gap-6 p-8 grid-cols-[repeat(auto-fit,_minmax(16rem,_1fr))]">
+      <div class="flex items-center justify-center rounded-2xl min-h-40 bg-surface-background border border-surface-border"><et-logo-mark class="text-[2.5rem]" /></div>
+      <div class="flex items-center justify-center rounded-2xl min-h-40 bg-surface-background border border-surface-border"><et-logo-mark /></div>
+    </div>
+  `,
+  imports: [LogoMark],
+  styles: `
+    :host { display: block; container-type: inline-size; }
+  `,
+})
+export default class DirectionComponent {}
+
+export const switches = {} as const;

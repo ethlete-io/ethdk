@@ -1,0 +1,41 @@
+import { Component, input } from '@angular/core';
+import { ButtonComponent } from '@ethlete/components';
+
+export const consumerAction = 'Termin buchen sendet die Buchung an die Werkstatt-API.';
+
+@Component({
+  selector: 'et-radwerk-booking-summary',
+  template: `
+    <aside class="bg-surface-background border border-surface-border text-surface-text rounded-lg p-5">
+      <h2 class="text-[1.25rem] font-semibold mb-4">Ihr Termin</h2>
+      <dl class="flex flex-col gap-3 text-[1rem]">
+        <div class="flex justify-between gap-4"><dt class="text-surface-text-muted">Leistung</dt><dd class="font-semibold">{{ service() }}</dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-surface-text-muted">Tag</dt><dd class="font-semibold">{{ day() }}</dd></div>
+        <div class="flex justify-between gap-4"><dt class="text-surface-text-muted">Abgabe</dt><dd class="font-semibold">{{ time() }} Uhr</dd></div>
+      </dl>
+      <button et-button variant="filled" size="lg" class="w-full mt-6" type="submit">Termin buchen</button>
+      <p class="text-surface-text-muted text-[0.875rem] mt-3">Kostenlos stornierbar bis 24 Stunden vorher.</p>
+    </aside>
+  `,
+  imports: [ButtonComponent],
+  styles: `
+    :host {
+      display: block;
+      font-family: var(--et-font-family), sans-serif;
+    }
+  `,
+})
+export class BookingSummary {
+  readonly service = input('Inspektion');
+  readonly day = input('Di, 15.12.');
+  readonly time = input('09:00');
+}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-radwerk-booking-summary-board',
+  template: `<div class="max-w-[22rem]"><et-radwerk-booking-summary /></div>`,
+  imports: [BookingSummary],
+})
+export default class DirectionComponent {}
