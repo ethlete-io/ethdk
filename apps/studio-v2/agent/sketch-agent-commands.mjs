@@ -120,7 +120,7 @@ Write files only in the direction folders this tool prints and the product's ass
 through sample)
 (and the wait log of step 2):
 no helper scripts or scratch files anywhere else, not in /tmp either; edit the direction
-files directly. Search files with the Grep and Glob tools, never grep or git grep in Bash.
+files directly. Read files with the Read tool; search them with grep (shell).
 Read a file, also a task's output file, with the Read tool, never cat, head, tail or sed in Bash.
 
 1. Run create, then fill only template and styles in each direction.component.ts.

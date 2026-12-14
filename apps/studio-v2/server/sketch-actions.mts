@@ -1065,17 +1065,25 @@ export const awaitedBlocksOf = (
     return product === SDK_PRODUCT ? null : awaitedRepeatedItemsOf(designRoot, product, sketch, json);
   if (!json.direction || json.parent || !json.target.startsWith('pages/')) return null;
 
-  const others = sketchesWithJsonOf(designRoot, product);
-
   if (json.blocks === undefined)
-    return others.some(({ json: other }) => other.parent?.sketch === sketch) || json.discarded?.length
+    return sketchesWithJsonOf(designRoot, product).some(({ json: other }) => other.parent?.sketch === sketch) ||
+      json.discarded?.length
       ? null
       : { unnamed: true };
 
-  const blocks = missingBlocksOf(designRoot, product, json, others, json.blocks);
+  const blocks = undrawnBlocksOf(designRoot, product, json);
 
   return blocks.length ? { blocks } : null;
 };
+
+/**
+ * The named blocks of a page sketch that no open sketch draws, none was discarded and no merged part or SDK control
+ * covers: the merge of the page waits for each of them.
+ */
+export const undrawnBlocksOf = (designRoot: string, product: string, json: SketchJson) =>
+  json.change || json.parent || !json.target?.startsWith('pages/') || !json.blocks?.length
+    ? []
+    : missingBlocksOf(designRoot, product, json, sketchesWithJsonOf(designRoot, product), json.blocks);
 
 /** The line Studio and a refused merge show while a picked page waits for its sub-sketches. */
 export const awaitedBlocksText = (awaited: AwaitedBlocks) =>

@@ -11,6 +11,7 @@ import {
   readJson,
   roundOf,
   sketchDirOf,
+  undrawnBlocksOf,
   writeFileMaking,
 } from '../../server/sketch-actions.mts';
 import { themeCssModuleOf, themeVarsOf } from '../../server/product-theme.mts';
@@ -372,6 +373,13 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
       recordUnchangedUsers(sketchFile, json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot, product, sketch),
     );
   console.log('Next: keep wait running in the background for notes on the ready sketch.');
+  const undrawn = json ? undrawnBlocksOf(designRoot, product, json) : [];
+  if (undrawn.length)
+    console.log(
+      `Not finished: ${product}/${sketch} cannot merge until its blocks ${undrawn.join(', ')} are drawn as ` +
+        'sub-sketches and ready. Tell the user the page is ready to pick, never that it is finished: after the pick, ' +
+        `wait names each block to create with --parent ${sketch}.`,
+    );
   const printed = await timeStep('contact sheets', () => printSheets(sheets));
   if (printed.sheets)
     console.log(

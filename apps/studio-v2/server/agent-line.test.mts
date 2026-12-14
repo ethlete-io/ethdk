@@ -29,8 +29,8 @@ test('the line asks for one tool command per Bash call and files through Write a
   assert.match(agentLineOf(), /Theme tokens lines: never search node_modules or the SDK for them/u);
 });
 
-test('the line sends a search to Grep and Glob and an asset removal to asset-remove (hoerbar-5 S1, S2)', () => {
-  assert.match(agentLineOf(), /Search files with the Grep and Glob tools, never grep or git grep in Bash/u);
+test('the line sends a search to shell grep and an asset removal to asset-remove (hoerbar-5 S1, S2)', () => {
+  assert.match(agentLineOf(), /Read files with the Read tool; search them with grep \(shell\)/u);
   assert.match(agentLineOf(), /remove an asset file only with the tool's asset-remove command, never rm/u);
 });
 

@@ -449,11 +449,11 @@ test('asset-remove deletes the unused fonts of hoerbar-5 S1 and keeps a used one
   assert.equal(existsSync(join(fonts, 'nunito-400-normal.woff2')), true);
 });
 
-test('the help names asset-remove and the Grep and Glob tools for a search', (t) => {
+test('the help names asset-remove and shell grep for a search', (t) => {
   const { project } = copyProject(t);
   const help = succeeds(project, '--help');
   assert.match(help, /asset-remove --product <p> <assets file>\.\.\. .*never rm them yourself/su);
-  assert.match(help, /Search files with the Grep and Glob tools, never grep or git grep in Bash\./u);
+  assert.match(help, /Read files with the Read tool; search them with grep \(shell\)\./u);
   assert.match(help, /Read a file, also a task's output file, with the Read tool, never cat, head, tail or sed/u);
 });
 
@@ -1779,6 +1779,10 @@ test('a pick on a pages sketch hands out create --parent for each loose block, n
   assert.match(ready('--blocks', 'header').stderr, /--blocks needs <layer>\/<name>/u);
   const marked = ready('--blocks', 'elements/hero,elements/header,components/poster-strip');
   assert.equal(marked.status, 0, marked.stderr);
+  assert.match(
+    marked.stdout,
+    /^Not finished: tomflix\/pages-home cannot merge until its blocks elements\/hero, components\/poster-strip are drawn as sub-sketches and ready\. Tell the user the page is ready to pick, never that it is finished: .*--parent pages-home\.$/mu,
+  );
   outputs.push(marked.stdout);
 
   assert.doesNotMatch(succeeds(project, 'open', '--product', product), /create --product tomflix --parent/u);
