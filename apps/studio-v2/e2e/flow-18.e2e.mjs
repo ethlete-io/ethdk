@@ -83,6 +83,19 @@ try {
     (await summaryCell.locator('et-radwerk-booking-summary et-radwerk-form-alert').count()) > 0,
     'booking-summary with fehler=true shows the error message of its page Termin buchen (fehler=an)',
   );
+  const frameWidth = await summaryCell
+    .locator('[data-sk-frame]')
+    .first()
+    .evaluate((frame) => frame.getBoundingClientRect().width);
+  const alertWidth = await summaryCell
+    .locator('et-radwerk-booking-summary et-radwerk-form-alert')
+    .first()
+    .evaluate((alert) => alert.getBoundingClientRect().width)
+    .catch(() => 0);
+  expect(
+    frameWidth >= 320 && alertWidth >= 200,
+    `booking-summary draws its page Termin buchen at a readable width (frame ${frameWidth} px, error message ${alertWidth} px)`,
+  );
   if (shots) await page.screenshot({ path: `${shots}-booking-summary.png` });
 
   assert.deepEqual(failures, [], failures.join('\n'));
