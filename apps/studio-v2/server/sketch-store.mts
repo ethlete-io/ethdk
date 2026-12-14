@@ -77,6 +77,7 @@ import {
   sketchPartOf,
   withSketchPartTags,
 } from './merged-parts.mts';
+import { systemImportFileOf } from './system-imports.mts';
 import { reportLateWrites } from './late-writes.mts';
 import { iconOverridesOf, withIconFoundation } from './icon-foundation.mts';
 import {
@@ -881,6 +882,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       if (sketchPart) return `${sketchPart.file}?studio-v=${Math.trunc(statSync(sketchPart.file).mtimeMs)}&lang.ts`;
 
       return (
+        systemImportFileOf([projectRoot, ...(sdkRoot ? [sdkRoot] : [])].map(designRootOf), id, importer) ??
         mergedPartFileOf(designRootOf(projectRoot), id, importer) ??
         (sdkRoot ? mergedSdkFileOf(join(designRootOf(sdkRoot), SDK_PRODUCT, SDK_MERGED_DIR), id) : null)
       );
