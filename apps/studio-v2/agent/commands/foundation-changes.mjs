@@ -3,14 +3,7 @@ import { changedFixedValuesOf } from '../../server/first-part-foundations.mts';
 import { openEditSketchOf } from '../../server/merged-parts.mts';
 import { productScaleVarsOf, scaleVarsOfPart } from '../../server/product-theme.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
-import {
-  directionKeysOf,
-  readJson,
-  sketchDirOf,
-  subdirectories,
-  writeFileMaking,
-  writePartNote,
-} from '../../server/sketch-actions.mts';
+import { readJson, sketchDirOf, subdirectories, writeFileMaking, writePartNote } from '../../server/sketch-actions.mts';
 import { editPart } from './change.mjs';
 import { openSketchesOf } from './shared.mjs';
 
@@ -19,7 +12,7 @@ import { openSketchesOf } from './shared.mjs';
 
 /**
  * The merged spacing, radius and typography foundations that an open part sketch redefines, each with the values its
- * directions declare.
+ * picked direction declares; a sketch nobody picked yet changes nothing.
  * @param {string} designRoot
  * @param {string} product
  */
@@ -31,15 +24,14 @@ export function changedFoundationsOf(designRoot, product) {
   for (const { sketch, target } of openSketchesOf(designRoot, product)) {
     if (target.startsWith('foundations/')) continue;
     const sketchDir = sketchDirOf(designRoot, product, sketch);
-    const json = readJson(join(sketchDir, 'sketch.json'));
-    for (const key of directionKeysOf(sketchDir, json)) {
-      const scale = scaleVarsOfPart(join(sketchDir, key, DIRECTION_ENTRY));
-      const css = Object.entries(scale).map(([name, value]) => `${name}: ${value};`);
-      for (const { name, value, fixed, foundation } of changedFixedValuesOf(css, productScale)) {
-        const names = byFoundation.get(foundation) ?? new Map();
-        if (!names.has(name)) names.set(name, { from: `${sketch}/${key}`, value, fixed });
-        byFoundation.set(foundation, names);
-      }
+    const picked = readJson(join(sketchDir, 'sketch.json')).direction?.variant;
+    if (!picked) continue;
+    const scale = scaleVarsOfPart(join(sketchDir, picked, DIRECTION_ENTRY));
+    const css = Object.entries(scale).map(([name, value]) => `${name}: ${value};`);
+    for (const { name, value, fixed, foundation } of changedFixedValuesOf(css, productScale)) {
+      const names = byFoundation.get(foundation) ?? new Map();
+      if (!names.has(name)) names.set(name, { from: `${sketch}/${picked}`, value, fixed });
+      byFoundation.set(foundation, names);
     }
   }
 

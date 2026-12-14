@@ -52,6 +52,11 @@ describe('a direction that changes a merged foundation', () => {
       readFileSync(entry, 'utf8').replace(':host { display: block;', ':host { display: block; --et-spacing: 0.5rem;'),
     );
     assert.equal(existsSync(sketchDirOf(designRoot, product, 'foundations-spacing')), false);
+    const sketchJson = join(dir, 'sketch.json');
+    writeFileSync(
+      sketchJson,
+      JSON.stringify({ ...readJson(sketchJson), direction: { variant: 'a', decidedAt: '2026-12-07T09:00:00.000Z' } }),
+    );
 
     const waited = run(project, 'wait', '--once', '--product', product);
     assert.equal(waited.status, 0, waited.stderr);
@@ -63,6 +68,60 @@ describe('a direction that changes a merged foundation', () => {
 
     const again = run(project, 'wait', '--once', '--product', product);
     assert.doesNotMatch(again.stdout, /declares other values than the merged/u);
+  });
+
+  // Generalprobe hoerbar-3 (B1645): a direction nobody picked opened foundations/radius with its values.
+  test('a direction nobody picked never opens a change sketch of the foundation; the picked one does', (t) => {
+    const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-foundation-change-unpicked-')));
+    t.after(() => rmSync(project, { recursive: true, force: true }));
+    cpSync(fixture, project, { recursive: true });
+    const designRoot = designRootOf(project);
+    writeFileMaking(
+      join(designRoot, product, 'foundations', 'spacing', DIRECTION_ENTRY),
+      mergedSpacingSource('0.6rem'),
+    );
+    const mergedJson = join(designRoot, product, 'merged.json');
+    writeFileSync(
+      mergedJson,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(mergedJson, 'utf8')),
+        'foundations/spacing': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:30:00.000Z' },
+      }),
+    );
+
+    const created = run(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
+    assert.equal(created.status, 0, created.stderr);
+    const dir = sketchDirOf(designRoot, product, 'components-poster-card');
+    const withSpacing = (key, value) => {
+      const entry = join(dir, key, DIRECTION_ENTRY);
+      writeFileMaking(
+        entry,
+        readFileSync(join(dir, 'a', DIRECTION_ENTRY), 'utf8').replace(
+          ':host { display: block;',
+          `:host { display: block; --et-spacing: ${value};`,
+        ),
+      );
+    };
+    withSpacing('b', '0.5rem');
+    const sketchJson = join(dir, 'sketch.json');
+    const pick = (variant) =>
+      writeFileSync(
+        sketchJson,
+        JSON.stringify({ ...readJson(sketchJson), direction: { variant, decidedAt: '2026-12-14T03:54:40.000Z' } }),
+      );
+    pick('a');
+
+    const unpicked = run(project, 'wait', '--once', '--product', product);
+    assert.notEqual(unpicked.status, 1, unpicked.stderr);
+    assert.doesNotMatch(unpicked.stdout, /declares other values than the merged/u);
+    assert.equal(existsSync(sketchDirOf(designRoot, product, 'foundations-spacing')), false);
+
+    pick('b');
+    const picked = run(project, 'wait', '--once', '--product', product);
+    assert.match(
+      picked.stdout,
+      /declares other values than the merged foundations\/spacing \(--et-spacing 0\.6rem -> 0\.5rem \(components-poster-card\/b\)\)/u,
+    );
   });
 
   const readyOf = (project, sketch) => {
@@ -115,7 +174,7 @@ describe('a direction that changes a merged foundation', () => {
 
       if (spacing) {
         assert.equal(ready.status, 0, ready.stderr);
-        assert.match(ready.stdout, /Hinweis: .*wait öffnet sie auch/u);
+        assert.match(ready.stdout, /Hinweis: .*wait öffnet sie, sobald die Richtung gewählt ist/u);
       } else {
         assert.equal(ready.status, 0, ready.stderr);
         assert.doesNotMatch(ready.stdout + ready.stderr, /öffnet wait/u);

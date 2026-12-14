@@ -469,7 +469,7 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
                 `Richtung ${key}: ${name}: ${value} weicht von ${foundation} ab (${fixed}); die Werte sind fest - ` +
                 `nimm var(${name}). Braucht der Teil andere Werte, öffne die Änderung der Grundlage: ` +
                 `edit --product ${product ?? '<product>'} --part ${foundation} (Vorher/Nachher für jeden Verwender); ` +
-                `wait öffnet sie auch.`,
+                `wait öffnet sie, sobald die Richtung gewählt ist.`,
             )
             .map(hintOf)
         : [],
