@@ -73,8 +73,8 @@ const drawnDirection = (product, key = 'd', indent = 16) => `import { Component 
 
 @Component({
   selector: 'et-variant-round-two-${key}',
-  template: '<p class="round-two">Runde 2 ${product} ${key}</p>',
-  styles: ':host { display: block; font: 14px sans-serif; } .round-two { padding-left: ${indent}px; }',
+  template: '<p class="round-two pl-[${indent}px]">Runde 2 ${product} ${key}</p>',
+  styles: ':host { display: block; font: 14px sans-serif; }',
 })
 export default class RoundTwoComponent {}
 `;
@@ -1111,8 +1111,8 @@ const logoDirection = (key, colours) => `import { Component } from '@angular/cor
 
 @Component({
   selector: 'et-variant-farn-logo-${key}',
-  template: '<p class="logo">farn</p>',
-  styles: \`:host { display: block; ${colours} } .logo { margin: 0; padding: 24px; font: 700 40px sans-serif; background: var(--logo-background); color: var(--logo-text); border-bottom: 4px solid var(--logo-accent); }\`,
+  template: '<p class="logo m-0 p-[24px]">farn</p>',
+  styles: \`:host { display: block; ${colours} } .logo { font: 700 40px sans-serif; background: var(--logo-background); color: var(--logo-text); border-bottom: 4px solid var(--logo-accent); }\`,
 })
 export default class LogoComponent {}
 `;
@@ -1672,8 +1672,8 @@ const checkThemeColour = async (page) => {
   writeFileMaking(
     entry,
     readFileSync(entry, 'utf8').replace(
-      '<h4>Blaue Nacht</h4>',
-      '<h4>Blaue Nacht</h4><p class="tone-probe" style="color: var(--et-tone-fill)">Primär</p>' +
+      '<h4 class="text-[19px] font-bold">Blaue Nacht</h4>',
+      '<h4 class="text-[19px] font-bold">Blaue Nacht</h4><p class="tone-probe" style="color: var(--et-tone-fill)">Primär</p>' +
         '<div style="display:flex"><i class="wide-probe" style="flex:none;width:700px;height:20px"></i></div>',
     ),
   );

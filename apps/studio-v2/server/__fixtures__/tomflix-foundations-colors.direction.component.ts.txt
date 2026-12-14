@@ -105,27 +105,27 @@ const rgb = (v: string) => `rgb(${v})`;
   `,
   styles: `
     :host { display: block; container-type: inline-size; font-family: 'Outfit', sans-serif; font-weight: 500; }
-    .page { padding: 24px; border-radius: 12px; display: grid; gap: 20px; }
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .word { display: inline-flex; align-items: baseline; font-weight: 800; font-size: 32px; letter-spacing: -0.04em; line-height: 1; }
-    .o { font-size: 0.56em; margin: 0 0.04em; transform: translateY(0.04em); }
-    .search { flex: 0 1 280px; padding: 10px 14px; border: 1px solid; border-radius: 999px; font-size: 14px; }
-    .hero { padding: 32px; border-radius: 12px; display: grid; gap: 8px; }
-    .kicker { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
-    .title { margin: 0; font-weight: 800; font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; }
-    .meta { margin: 0; font-size: 14px; }
-    .actions { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
-    .btn { padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 800; border: 1px solid transparent; }
+    :host .page { padding: 24px; border-radius: 12px; display: grid; gap: 20px; }
+    :host .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    :host .word { display: inline-flex; align-items: baseline; font-weight: 800; font-size: 32px; letter-spacing: -0.04em; line-height: 1; }
+    :host .o { font-size: 0.56em; margin: 0 0.04em; transform: translateY(0.04em); }
+    :host .search { flex: 0 1 280px; padding: 10px 14px; border: 1px solid; border-radius: 999px; font-size: 14px; }
+    :host .hero { padding: 32px; border-radius: 12px; display: grid; gap: 8px; }
+    :host .kicker { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
+    :host .title { margin: 0; font-weight: 800; font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; }
+    :host .meta { margin: 0; font-size: 14px; }
+    :host .actions { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+    :host .btn { padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 800; border: 1px solid transparent; }
     .ghost { background: transparent; }
-    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-    .card { display: grid; gap: 6px; padding: 10px; border: 1px solid; border-radius: 12px; font-size: 14px; }
-    .poster { aspect-ratio: 2 / 3; border-radius: 8px; display: grid; place-items: end start; padding: 12px; font-weight: 800; font-size: 18px; }
-    .small { font-size: 12px; }
-    .badge { justify-self: start; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
-    .label { margin: 8px 0 0; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
-    .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-    .sw { display: grid; gap: 4px; padding: 14px; min-height: 88px; border-radius: 10px; border: 1px solid transparent; font-size: 12px; }
-    .sw strong { font-size: 14px; }
+    :host .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    :host .card { display: grid; gap: 6px; padding: 10px; border: 1px solid; border-radius: 12px; font-size: 14px; }
+    :host .poster { aspect-ratio: 2 / 3; border-radius: 8px; display: grid; place-items: end start; padding: 12px; font-weight: 800; font-size: 18px; }
+    :host .small { font-size: 12px; }
+    :host .badge { justify-self: start; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    :host .label { margin: 8px 0 0; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
+    :host .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    :host .sw { display: grid; gap: 4px; padding: 14px; min-height: 88px; border-radius: 10px; border: 1px solid transparent; font-size: 12px; }
+    :host .sw strong { font-size: 14px; }
     @container (max-width: 640px) { .cards, .swatches { grid-template-columns: 1fr 1fr; } }
   `,
 })

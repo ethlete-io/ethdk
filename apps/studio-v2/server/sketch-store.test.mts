@@ -122,7 +122,7 @@ describe('ready route', () => {
     );
     writeFileSync(
       join(sketchDir, 'a', 'direction.component.ts'),
-      'export const chip = { styles: `.chip { background: var(--et-surface-background-solid); }` };',
+      'export const chip = { styles: `:host .chip { background: var(--et-surface-background-solid); }` };',
     );
 
     const server = await createServer({

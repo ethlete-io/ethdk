@@ -39,26 +39,24 @@ const CASES = [
 
 const LOOK = 'parent-look-marker';
 
-const parentDirection = (product, key) => `import { Component, ViewEncapsulation } from '@angular/core';
+const parentDirection = (product, key) => `import { Component } from '@angular/core';
 
 @Component({
   selector: 'et-variant-${product}-parent-${key}',
-  template: '<p class="${LOOK}">Eltern ${product}</p>',
-  encapsulation: ViewEncapsulation.None,
-  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-${key} { display: block; }\`,
+  template: '<p class="${LOOK} p-[12px]">Eltern ${product}</p>',
+  styles: \`:host { display: block; }\`,
 })
 export default class DirectionComponent {}
 `;
 
-const hostingParentDirection = (product, children) => `import { Component, ViewEncapsulation } from '@angular/core';
+const hostingParentDirection = (product, children) => `import { Component } from '@angular/core';
 ${children.map((child, index) => `import Child${index} from '@design/elements/${child}';`).join('\n')}
 
 @Component({
   selector: 'et-variant-${product}-parent-a',
   imports: [${children.map((_, index) => `Child${index}`).join(', ')}],
-  template: '<p class="${LOOK}">Eltern ${product} ${children.map((child) => `<et-variant-${product}-elements-${child}-a />`).join(' ')}</p>',
-  encapsulation: ViewEncapsulation.None,
-  styles: \`.${LOOK} { padding: 12px; } et-variant-${product}-parent-a { display: block; }\`,
+  template: '<p class="${LOOK} p-[12px]">Eltern ${product} ${children.map((child) => `<et-variant-${product}-elements-${child}-a />`).join(' ')}</p>',
+  styles: \`:host { display: block; }\`,
 })
 export default class DirectionComponent {}
 `;
@@ -77,8 +75,7 @@ export const switches = { variant: ['filled', 'tonal'], disabled: [true, false] 
 
 @Component({
   selector: 'et-${product}-switch',
-  template: '<p class="switch-look">{{ label() }}</p>',
-  styles: \`.switch-look { padding: 12px; }\`,
+  template: '<p class="switch-look p-[12px]">{{ label() }}</p>',
 })
 export class SwitchPiece {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -93,7 +90,7 @@ export class SwitchPiece {
   selector: 'et-variant-${product}-elements-${child}-a',
   imports: [ButtonComponent, SwitchPiece],
   template: '<et-${product}-switch [variant]="variant()" [disabled]="disabled()" /><div class="sized"><button et-button type="button" size="xs" (click)="press.emit()">x</button><button et-button type="button" size="sm" (click)="press.emit()">x</button><button et-button type="button" size="md" (click)="press.emit()">x</button><button et-button type="button" size="lg" (click)="press.emit()">x</button><button et-button type="button" size="xl" (click)="press.emit()">x</button></div>${wide ? '<div style="width: 1800px; height: 1px"></div>' : ''}',
-  styles: \`et-variant-${product}-elements-${child}-a { display: block; }\`,
+  styles: \`:host { display: block; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -328,8 +325,8 @@ export const switches = { variant: ['filled', 'tonal'] } as const;
 @Component({
   selector: 'et-variant-${product}-parent-a',
   imports: [${name}],
-  template: '<p class="${LOOK}">Eltern ${product}</p><${selector} [variant]="variant()" />',
-  styles: \`.${LOOK} { padding: 12px; } :host { display: block; }\`,
+  template: '<p class="${LOOK} p-[12px]">Eltern ${product}</p><${selector} [variant]="variant()" />',
+  styles: \`:host { display: block; }\`,
 })
 export default class DirectionComponent {
   readonly variant = input<'filled' | 'tonal'>('filled');
@@ -600,7 +597,9 @@ const playCase = async (page, { product, parent, children }, index) => {
       `${product} ${target}: ${button} records ${mode} with directions ${directions.join(', ')}`,
     );
     expect(
-      directions.every((key) => readFileSync(join(dir, key, 'direction.component.ts'), 'utf8').includes(`.${LOOK} {`)),
+      directions.every((key) =>
+        readFileSync(join(dir, key, 'direction.component.ts'), 'utf8').includes(`class="${LOOK} p-[12px]"`),
+      ),
       `${product} ${target}: every direction starts with the parent's look`,
     );
     if (mode === 'work-out') {

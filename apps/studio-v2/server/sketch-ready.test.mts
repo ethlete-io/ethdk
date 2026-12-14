@@ -318,7 +318,7 @@ test('accepts --et-spacing and --et-radius-* that a merged foundations part decl
   );
   writeDirection(
     'a',
-    '@Component({ styles: `.cta { gap: calc(var(--et-spacing) * 2); border-radius: var(--et-radius-sm); }` })',
+    '@Component({ styles: `:host .cta { gap: calc(var(--et-spacing) * 2); border-radius: var(--et-radius-sm); }` })',
   );
 
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
@@ -328,7 +328,7 @@ test('accepts the SDK scale names while no merged part declares a scale, also wi
   const { options, writeDirection } = sketchFixture(context);
   writeDirection(
     'a',
-    '@Component({ styles: `.cta { padding: var(--et-spacing); border-radius: var(--et-radius-full); }` })',
+    '@Component({ styles: `:host .cta { padding: var(--et-spacing); border-radius: var(--et-radius-full); }` })',
   );
 
   assert.deepEqual(markReady(options), { ok: true, hints: [] });
@@ -336,7 +336,7 @@ test('accepts the SDK scale names while no merged part declares a scale, also wi
 
 test('refuses an --et-* var while the product has no merged theme, naming the var and the file', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
-  writeDirection('a', '@Component({ styles: `.chip { background: var(--et-surface-background-solid); }` })');
+  writeDirection('a', '@Component({ styles: `:host .chip { background: var(--et-surface-background-solid); }` })');
 
   assert.deepEqual(markReady(options), {
     ok: false,
@@ -360,7 +360,7 @@ test('a product without the SDK base checks --<product>-* vars against its colou
   writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ 'foundations/colors': { variant: 'a' } }));
   writeDirection(
     'a',
-    '@Component({ styles: `.chip { color: var(--tomflix-ink); background: var(--tomflix-gone); }` })',
+    '@Component({ styles: `:host .chip { color: var(--tomflix-ink); background: var(--tomflix-gone); }` })',
   );
 
   assert.deepEqual(markReady(options), {
@@ -378,9 +378,9 @@ test('checks --et-* vars against the theme CSS of the SDK the cells render with'
   writeDirection(
     'a',
     '@Component({ template: `<i style="--et-own: 1px; width: var(--et-own)"></i>`, styles: `' +
-      '.chip { background: var(--et-tone-fill); color: var(--et-surface-text); }`, })',
+      ':host .chip { background: var(--et-tone-fill); color: var(--et-surface-text); }`, })',
   );
-  writeDirection('b', '@Component({ styles: `.chip { background: var(--et-theme-color-primary-solid); }` })');
+  writeDirection('b', '@Component({ styles: `:host .chip { background: var(--et-theme-color-primary-solid); }` })');
 
   assert.deepEqual(markReady({ ...options, themeVars }), {
     ok: false,
@@ -389,7 +389,7 @@ test('checks --et-* vars against the theme CSS of the SDK the cells render with'
       'Theme des Produkts nicht definiert.',
   });
 
-  writeDirection('b', '@Component({ styles: `.chip { background: var(--et-tone-fill); }` })');
+  writeDirection('b', '@Component({ styles: `:host .chip { background: var(--et-tone-fill); }` })');
 
   assert.deepEqual(markReady({ ...options, themeVars }), { ok: true, hints: [] });
   assert.equal(readJson<SketchJson>(file).status, 'ready');
@@ -404,7 +404,7 @@ test('hints a theme channel var read outside rgb()', (context) => {
   mergeThemePart();
   writeDirection(
     'a',
-    '@Component({ styles: `.a { color: rgb(var(--et-surface-background-rgb) / 0.5); ' +
+    '@Component({ styles: `:host .a { color: rgb(var(--et-surface-background-rgb) / 0.5); ' +
       'background: var(--et-surface-background-solid); border-color: var(--et-surface-background); }` })',
   );
 
@@ -1232,7 +1232,7 @@ const fixedWidthDirection = (extra = '') =>
   [
     '@Component({ selector: \'et-price-list\', template: `<div class="cards"></div>`, styles: `',
     `  :host { display: flex; width: 1120px; ${extra}}`,
-    '  .cards { display: grid; grid-template-columns: 1fr 1fr; }',
+    '  :host .cards { display: grid; grid-template-columns: 1fr 1fr; }',
     '` })',
     'export default class DirectionComponent {}',
   ].join('\n');

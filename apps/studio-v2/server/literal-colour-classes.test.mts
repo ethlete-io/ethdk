@@ -40,7 +40,7 @@ const direction = (source: string): DirectionFacts => ({
   tokens: { undefinedVars: [], channelVars: [] },
 });
 
-test('ready only hints at a literal colour class and never blocks', () => {
+test('ready blocks a literal colour class', () => {
   const findings = runReadyChecks(
     [direction(template('bg-[#123456]'))],
     { mergedParts: [], productHasTheme: true, productHasSpacing: true, piece: null, subSketch: null },
@@ -48,6 +48,6 @@ test('ready only hints at a literal colour class and never blocks', () => {
   );
 
   assert.equal(findings.length, 1);
-  assert.equal(findings[0]?.severity, 'hint');
+  assert.equal(findings[0]?.severity, 'block');
   assert.match(findings[0]?.message ?? '', /^Richtung a: feste Farben in Klassen: bg-\[#123456\]/u);
 });

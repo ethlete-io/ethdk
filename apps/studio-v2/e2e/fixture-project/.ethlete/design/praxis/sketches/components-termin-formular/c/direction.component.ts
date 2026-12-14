@@ -9,7 +9,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
       <et-label>Wunschdatum</et-label>
       <et-input placeholder="TT.MM.JJJJ" />
     </et-form-field>
-    <div class="slots" role="group" aria-label="Uhrzeit">
+    <div class="slots flex flex-wrap gap-[8px] my-[12px]" role="group" aria-label="Uhrzeit">
       <button
         [pressed]="slot() === '08:30'"
         (click)="slot.set('08:30')"
@@ -51,7 +51,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
         11:45
       </button>
     </div>
-    <div class="grid">
+    <div class="block gap-[12px] mb-[16px]">
       <et-form-field>
         <et-label>Vor- und Nachname</et-label>
         <et-input autocomplete="name" />
@@ -75,17 +75,6 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     }
     h3 {
       margin: 0 0 16px;
-    }
-    .grid {
-      display: block;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .slots {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 12px 0;
     }
   `,
 })

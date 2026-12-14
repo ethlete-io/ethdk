@@ -263,6 +263,7 @@ export const markReady = (options: {
     productHasSpacing,
     pageFoundations: isFirstPageSketch(json) ? pageFoundationsOf(options.designRoot, options.product) : [],
     productScale,
+    unchangedLines,
     piece,
     part: ownPart,
     isSdk: options.product === SDK_PRODUCT,

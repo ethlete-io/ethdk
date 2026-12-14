@@ -27,17 +27,18 @@ import type { Title } from '@samples';
     :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
 
     .row { padding: calc(var(--et-spacing) * 8) calc(var(--et-spacing) * 5) 0; }
-    .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--et-spacing) * 4); margin-bottom: calc(var(--et-spacing) * 4); }
-    h2 { margin: 0; font-family: var(--et-font-family-heading); font-weight: 600; font-size: 2rem; }
-    .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--et-spacing) * 3); }
-    .tile { display: grid; gap: calc(var(--et-spacing) * 1.5); color: inherit; text-decoration: none; }
-    .tile-img { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--et-radius-md); }
-    .tile-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+    :host .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--et-spacing) * 4); margin-bottom: calc(var(--et-spacing) * 4); }
+    .row-head { outline-offset: 0; text-wrap: balance; }
+    :host h2 { margin: 0; font-family: var(--et-font-family-heading); font-weight: 600; font-size: 2rem; }
+    :host .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(var(--et-spacing) * 3); }
+    :host .tile { display: grid; gap: calc(var(--et-spacing) * 1.5); color: inherit; text-decoration: none; }
+    :host .tile-img { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--et-radius-md); }
+    :host .tile-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
     .tile:hover .tile-img img { transform: scale(1.06); filter: brightness(1.12); }
-    .tile-rule { display: block; height: 3px; background: color-mix(in srgb, var(--et-surface-color-solid) 15%, transparent); border-radius: var(--et-radius-full); }
-    .tile-rule span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); border-radius: inherit; }
-    .tile-title { font-size: 1.4rem; font-weight: 600; }
-    .tile-meta { font-size: 1.2rem; color: var(--et-surface-color-muted-solid); }
+    :host .tile-rule { display: block; height: 3px; background: color-mix(in srgb, var(--et-surface-color-solid) 15%, transparent); border-radius: var(--et-radius-full); }
+    :host .tile-rule span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); border-radius: inherit; }
+    :host .tile-title { font-size: 1.4rem; font-weight: 600; }
+    :host .tile-meta { font-size: 1.2rem; color: var(--et-surface-color-muted-solid); }
 
     @container (min-width: 900px) {
       .row { padding-inline: calc(var(--et-spacing) * 16); }

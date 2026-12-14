@@ -31,33 +31,33 @@ import type { Title } from '@samples';
       color: var(--et-surface-color-solid);
     }
 
-    .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+    :host .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
 
     .card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
-    .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
+    :host .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
 
-    .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+    :host .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
 
     .card:hover .poster img { transform: scale(1.08); filter: brightness(1.12); }
 
     .card:active .poster img { transform: scale(1); filter: brightness(0.85); transition-duration: 80ms; }
 
-    .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
+    :host .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
 
     .rule { height: 0.3rem; background: transparent; }
 
-    .rule.is-progress { background: var(--et-surface-border-solid); }
+    :host .rule.is-progress { background: var(--et-surface-border-solid); }
 
-    .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
+    :host .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
 
-    .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
+    :host .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
 
-    .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    :host .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
-    .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    :host .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
+    :host .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
   `,
 })
 export class PosterCard {
@@ -100,21 +100,21 @@ export class PosterCard {
     </a>`,
   styles: `
     :host { display: block; container-type: inline-size; max-width: 18rem; font-family: var(--et-font-family); color: var(--et-surface-color-solid); }
-    .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+    :host .card { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
     .card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-    .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
-    .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
+    :host .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--et-radius-sm) var(--et-radius-sm) 0 0; background: var(--et-surface-background-solid); }
+    :host .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 400ms ease-out, filter 400ms ease-out; }
     .card:hover .poster img { transform: scale(1.08); filter: brightness(1.12); }
     .card:active .poster img { transform: scale(1); filter: brightness(0.85); transition-duration: 80ms; }
-    .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
-    .rule { height: 0.3rem; background: transparent; }
-    .rule.is-progress { background: var(--et-surface-border-solid); }
-    .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
-    .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
-    .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    :host .check { position: absolute; top: calc(var(--et-spacing) * 1.5); right: calc(var(--et-spacing) * 1.5); display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--et-radius-full); font-size: 1.3rem; font-weight: 600; background: var(--et-theme-color-primary-solid); color: var(--et-theme-color-on-primary-solid); }
+    :host .rule { height: 0.3rem; background: transparent; }
+    :host .rule.is-progress { background: var(--et-surface-border-solid); }
+    :host .rule.is-progress span { display: block; height: 100%; background: var(--et-theme-color-primary-solid); }
+    :host .text { display: flex; flex-direction: column; gap: calc(var(--et-spacing) * 0.5); height: calc(3.6rem + 1.8rem + var(--et-spacing) * 0.5); padding-top: calc(var(--et-spacing) * 2); box-sizing: content-box; }
+    :host .title { margin: 0; font-family: var(--et-font-family-heading); font-size: 1.5rem; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    :host .meta { margin: 0; font-size: 1.2rem; line-height: 1.8rem; color: var(--et-surface-color-muted-solid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
+    :host .badge { position: absolute; top: calc(var(--et-spacing) * 1.5); left: calc(var(--et-spacing) * 1.5); }
   `,
 })
 export default class DirectionComponent {

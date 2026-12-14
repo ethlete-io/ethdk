@@ -14,7 +14,7 @@ import { Component } from '@angular/core';
   `,
   styles: `
     :host { display: inline-block; width: 1em; height: 1em; }
-    svg { display: block; width: 100%; height: 100%; }
+    :host svg { display: block; width: 100%; height: 100%; }
     .frame { fill: var(--logo-background); stroke: var(--logo-accent); stroke-width: 2.5; }
     .bulb { fill: var(--logo-accent); }
     .letter { fill: var(--logo-text); }
@@ -68,17 +68,17 @@ export class LogoMark {
     :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
     :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
-    .stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 64px 0 56px; }
-    .lockup { display: flex; align-items: center; gap: 20px; }
-    .mark { font-size: 96px; }
-    .word { font-size: 112px; line-height: 0.9; letter-spacing: 0.08em; color: var(--logo-accent); }
-    .claim { font-size: 22px; letter-spacing: 0.4em; color: var(--logo-muted); }
-    .row { display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 16px; align-items: stretch; }
-    .tile { display: grid; place-items: center; padding: 24px; border-radius: 12px; background: var(--logo-surface); }
-    .s96 { font-size: 96px; } .s48 { font-size: 48px; } .s24 { font-size: 24px; }
+    :host .stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 64px 0 56px; }
+    :host .lockup { display: flex; align-items: center; gap: 20px; }
+    :host .mark { font-size: 96px; }
+    :host .word { font-size: 112px; line-height: 0.9; letter-spacing: 0.08em; color: var(--logo-accent); }
+    :host .claim { font-size: 22px; letter-spacing: 0.4em; color: var(--logo-muted); }
+    :host .row { display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 16px; align-items: stretch; }
+    :host .tile { display: grid; place-items: center; padding: 24px; border-radius: 12px; background: var(--logo-surface); }
+    :host .s96 { font-size: 96px; } :host .s48 { font-size: 48px; } :host .s24 { font-size: 24px; }
     .paper { background: var(--logo-paper); }
-    .small .mark { font-size: 56px; }
-    .small .word { font-size: 64px; }
+    :host .small .mark { font-size: 56px; }
+    :host .small .word { font-size: 64px; }
     .ink { color: var(--logo-ink); }
   `,
 })

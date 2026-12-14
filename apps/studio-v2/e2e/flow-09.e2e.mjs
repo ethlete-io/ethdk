@@ -43,8 +43,7 @@ const parentDirection = (key) => `import { Component } from '@angular/core';
 
 @Component({
   selector: 'et-variant-${product}-catalog-bar-${key}',
-  template: '<p class="catalog-bar">Katalog <span class="search-capsule">Suche</span></p>',
-  styles: \`.catalog-bar { padding: 12px; }\`,
+  template: '<p class="catalog-bar p-[12px]">Katalog <span class="search-capsule">Suche</span></p>',
 })
 export default class DirectionComponent {}
 `;
@@ -57,8 +56,7 @@ import SearchCapsule from '@design/${childTarget}';
 @Component({
   selector: 'et-variant-${product}-catalog-bar-a',
   imports: [SearchCapsule],
-  template: '<header class="catalog-bar">Katalog <${childSelector('a')}></${childSelector('a')}></header>',
-  styles: \`.catalog-bar { padding: 12px; }\`,
+  template: '<header class="catalog-bar p-[12px]">Katalog <${childSelector('a')}></${childSelector('a')}></header>',
 })
 export default class DirectionComponent {}
 `;

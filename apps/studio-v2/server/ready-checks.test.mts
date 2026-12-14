@@ -84,14 +84,14 @@ test('a neutral placeholder is valid before colours merge and hints after the me
   assert.match(finding?.message ?? '', /--studio-placeholder-text.*Text/u);
 
   const bare = directionOf('b', {
-    css: [...direction.css, 'span { color: var(--et-surface-text); }'],
+    css: [...direction.css, 'span { outline-color: var(--et-surface-text); }'],
     tokens: direction.tokens,
   });
   assert.match(runReadyChecks([bare], pass)[0]?.message ?? '', /--et-surface-text.*nicht definiert/u);
 });
 
 test('an undefined token is named with the closest defined token as its replacement', () => {
-  const css = ['span { color: var(--et-surface-text-muted); border-color: var(--et-surface-bogus); }'];
+  const css = ['span { outline-color: var(--et-surface-text-muted); border-color: var(--et-surface-bogus); }'];
   const tokens = {
     undefinedVars: ['--et-surface-text-muted', '--et-surface-bogus'],
     channelVars: [],
@@ -203,7 +203,7 @@ test('every ready check has its own id', () => {
   const ids = READY_CHECKS.map(({ id }) => id);
 
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 42);
+  assert.equal(ids.length, 43);
 });
 
 test('an et-input bound to a date type names the lookup for a date field', () => {
@@ -371,14 +371,14 @@ test('unused-sdk-import hints an unused import from @ethlete/components only', (
 test('own-spacing-var hints a plain-length base used twice, only when the product has --et-spacing', () => {
   const css = [
     ':host { --s: 0.6rem; --hair: 1px solid red; }',
-    '.ornament { gap: calc(var(--s) * 3); padding: calc(var(--s) * 10) calc(var(--s) * 4); }',
+    ':host .ornament { gap: calc(var(--s) * 3); padding: calc(var(--s) * 10) calc(var(--s) * 4); }',
   ];
   const message = 'Richtung a: --s ist eine eigene Abstands-Basis - nimm calc(var(--et-spacing) * n).';
 
   assert.deepEqual(hintsOf(directionOf('a', { css })), [message]);
   assert.deepEqual(hintsOf(directionOf('a', { css }), { ...PASS, productHasSpacing: false }), []);
   assert.deepEqual(
-    hintsOf(directionOf('a', { css: [':host { --s: 0.6rem; }', '.a { gap: calc(var(--s) * 3); }'] })),
+    hintsOf(directionOf('a', { css: [':host { --s: 0.6rem; }', ':host .a { gap: calc(var(--s) * 3); }'] })),
     [],
   );
 });
@@ -388,7 +388,7 @@ test('font-tokens blocks a typography direction without both product fonts on :h
   const bare = [":host { font-family: 'Inter', sans-serif; }", ".h1 { font-family: 'Fraunces', serif; }"];
   const declared = [
     ":host { --et-font-family: 'Inter', sans-serif; --et-font-family-heading: 'Fraunces', serif; }",
-    '.h1 { font-family: var(--et-font-family-heading); }',
+    '.h1 { font-family: var(--et-font-family-heading), serif; }',
   ];
 
   assert.deepEqual(hintsOf(directionOf('a', { css: bare }), typography), [
@@ -416,9 +416,15 @@ test('drawn-button hints a cta span and leaves an et-button alone', () => {
 test('bare-tag-hits-sdk hints an a { color } rule beside <a et-button>, not a:not([et-button])', () => {
   const source = '@Component({ template: `<a et-button class="fine" href="#">WhatsApp</a>` })\nclass A {}';
 
-  assert.deepEqual(hintsOf(directionOf('a', { source, css: ['a { color: var(--et-theme-color-ink-solid); }'] })), [
-    'Richtung a: a { color } trifft auch <a et-button> - schreib a:not([et-button]).',
-  ]);
+  assert.deepEqual(
+    hintsOf(
+      directionOf('a', {
+        source,
+        css: ['a { color: color-mix(in srgb, var(--et-theme-color-ink-solid) 90%, transparent); }'],
+      }),
+    ),
+    ['Richtung a: a { color } trifft auch <a et-button> - schreib a:not([et-button]).'],
+  );
   assert.deepEqual(
     hintsOf(directionOf('a', { source, css: ['a:not([et-button]) { color: inherit; text-decoration: none; }'] })),
     [],

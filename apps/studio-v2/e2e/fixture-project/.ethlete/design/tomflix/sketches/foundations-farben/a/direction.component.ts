@@ -53,21 +53,21 @@ export const themes = {
 @Component({
   selector: 'et-variant-farben-a',
   template: `
-    <h4>Blaue Nacht</h4>
-    <ul class="palette" aria-label="Farbpalette">
+    <h4 class="text-[19px] font-bold">Blaue Nacht</h4>
+    <ul class="palette grid grid-cols-3 gap-[8px] p-[0]" aria-label="Farbpalette">
       @for (swatch of SWATCHES; track swatch.token) {
-        <li>
-          <span [style.background-color]="'var(' + swatch.token + ')'" class="swatch" aria-hidden="true"></span>
+        <li class="grid gap-[2px] text-[11px]">
+          <span [style.background-color]="'var(' + swatch.token + ')'" class="swatch mb-[2px] rounded-[4px]" aria-hidden="true"></span>
           <span>{{ swatch.role }}</span>
           <code>{{ swatch.hex }}</code>
         </li>
       }
     </ul>
 
-    <article class="movie">
+    <article class="movie overflow-hidden rounded-[8px]">
       <div class="poster" aria-hidden="true"></div>
-      <div class="movie-details">
-        <h5>Jenseits der Nacht</h5>
+      <div class="movie-details p-[12px]">
+        <h5 class="m-0 text-[15px] font-bold">Jenseits der Nacht</h5>
         <p>2024 · <span aria-label="Bewertung 8,2 von 10">★ 8,2</span></p>
         <button et-button type="button">Film ansehen</button>
       </div>
@@ -91,30 +91,16 @@ export const themes = {
 
     h4 {
       margin: 0 0 12px;
-      font-size: 19px;
-      font-weight: 700;
     }
 
     .palette {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
       margin: 0 0 16px;
-      padding: 0;
       list-style: none;
-    }
-
-    .palette li {
-      display: grid;
-      gap: 2px;
-      font-size: 11px;
     }
 
     .swatch {
       height: 23px;
-      margin-bottom: 2px;
       border: 1px solid var(--tf-surface-3);
-      border-radius: 4px;
     }
 
     code,
@@ -123,24 +109,12 @@ export const themes = {
     }
 
     .movie {
-      overflow: hidden;
-      border-radius: 8px;
       background: var(--tf-surface-2);
     }
 
     .poster {
       height: 88px;
       background: var(--tf-surface-3);
-    }
-
-    .movie-details {
-      padding: 12px;
-    }
-
-    .movie h5 {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 700;
     }
 
     .movie p {

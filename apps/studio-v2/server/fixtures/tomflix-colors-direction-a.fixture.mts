@@ -240,63 +240,63 @@ const rgb = (value: string) => `rgb(${value})`;
     :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active {
       filter: brightness(0.84);
     }
-    .head {
+    :host .head {
       display: flex;
       align-items: baseline;
       gap: 16px;
     }
-    .word {
+    :host .word {
       font-size: 48px;
       font-weight: 900;
       letter-spacing: -0.03em;
       display: inline-flex;
       align-items: baseline;
     }
-    .o {
+    :host .o {
       font-size: 0.56em;
       margin: 0 0.04em;
     }
-    .sub {
+    :host .sub {
       font-size: 20px;
       font-style: italic;
       color: var(--studio-placeholder-text-muted, var(--et-surface-text-muted));
     }
-    .surfaces {
+    :host .surfaces {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
-    .surface {
+    :host .surface {
       display: grid;
       gap: 6px;
       padding: 18px;
       border-radius: 10px;
       border: 1px solid;
     }
-    .surface p {
+    :host .surface p {
       margin: 0;
       font-size: 14px;
     }
-    .surface .title {
+    :host .surface .title {
       font-size: 20px;
       font-weight: 900;
     }
-    .row {
+    :host .row {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       font-size: 13px;
     }
-    code {
+    :host code {
       font-size: 11px;
     }
-    .chips {
+    :host .chips {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       margin-top: 8px;
     }
-    .tints {
+    :host .tints {
       display: flex;
       align-items: center;
       gap: 12px;
@@ -304,33 +304,33 @@ const rgb = (value: string) => `rgb(${value})`;
       font-size: 14px;
       font-weight: 600;
     }
-    .tint {
+    :host .tint {
       padding: 4px 12px;
       border: 2px solid;
       border-radius: 999px;
     }
-    .chip {
+    :host .chip {
       padding: 3px 10px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
     }
-    .states {
+    :host .states {
       display: grid;
       gap: 8px;
     }
-    .state {
+    :host .state {
       display: grid;
       grid-template-columns: 140px repeat(5, 1fr);
       gap: 6px;
       align-items: stretch;
     }
-    .label {
+    :host .label {
       font-size: 14px;
       font-weight: 600;
       align-self: center;
     }
-    .swatch {
+    :host .swatch {
       height: 32px;
       border-radius: 6px;
     }

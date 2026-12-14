@@ -5,7 +5,7 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
   selector: 'et-variant-termin-formular-a',
   template: `
     <h3>Termin vereinbaren</h3>
-    <div class="grid">
+    <div class="grid gap-[12px] mb-[16px]">
       <et-form-field>
         <et-label>Wunschdatum</et-label>
         <et-input placeholder="TT.MM.JJJJ" />
@@ -41,11 +41,6 @@ import { ButtonComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/com
     }
     h3 {
       margin: 0 0 16px;
-    }
-    .grid {
-      display: grid;
-      gap: 12px;
-      margin-bottom: 16px;
     }
   `,
 })

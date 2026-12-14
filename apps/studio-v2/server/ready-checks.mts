@@ -17,6 +17,7 @@ import { importLineOf, type MergedPart, type OpenPart, openChangesUsedBy, pieceI
 import { literalColourClassesOf, literalColourClassMessageOf } from './literal-colour-classes.mts';
 import { duplicateTextMessagesOf } from './duplicate-text.mts';
 import { emptyImageAreaMessagesOf } from './empty-image-areas.mts';
+import { looseColoursOf, ownCssUtilitiesOf, ownCssUtilityMessageOf } from './tailwind-first.mts';
 import { sampleSetsOf } from './sample-sets.mts';
 import { shadowedOverrideDeclarationsOf } from './sdk-override.mts';
 import type { SketchJson } from './sketch-actions.mts';
@@ -76,6 +77,8 @@ export type PassFacts = {
   productHasSpacing: boolean;
   /** The foundations a first page proposes on its :host while the product lacks them. */
   pageFoundations?: readonly PageFoundation[];
+  /** The css lines a change sketch copies from its base part; the own-css utility check leaves them alone. */
+  unchangedLines?: ReadonlySet<string>;
   productScale?: Readonly<Record<string, string>>;
   piece: string | null;
   part?: string;
@@ -550,7 +553,15 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     run: ({ key, source }) => {
       const classes = literalColourClassesOf(source);
 
-      return classes.length ? [hintOf(literalColourClassMessageOf(key, classes))] : [];
+      return classes.length ? [literalColourClassMessageOf(key, classes)] : [];
+    },
+  },
+  {
+    id: 'own-css-utility',
+    run: ({ key, css }, { unchangedLines }) => {
+      const found = ownCssUtilitiesOf(css, unchangedLines);
+
+      return found.length ? [ownCssUtilityMessageOf(key, found)] : [];
     },
   },
   {
@@ -608,13 +619,19 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'token-lint',
-    run: ({ key, where, css, tokens }, { base, productHasTheme, productHasColours = true, part, pageFoundations }) => {
+    run: (
+      { key, where, source, css, tokens },
+      { base, productHasTheme, productHasColours = true, part, pageFoundations },
+    ) => {
       const styles = css.join('\n');
       const ownLogoColours = !productHasColours && !!foundationOf(part)?.ownColours;
       const proposesColours = !!pageFoundations?.some((entry) => entry.part === COLOURS_PART);
-      const colours = hardCodedColoursInCss(
-        ownLogoColours ? css.map(withoutLogoColours) : proposesColours ? css.map(withoutPageColours) : css,
-      );
+      const checked = ownLogoColours
+        ? css.map(withoutLogoColours)
+        : proposesColours
+          ? css.map(withoutPageColours)
+          : css;
+      const colours = [...new Set([...hardCodedColoursInCss(checked), ...looseColoursOf(source, checked)])];
       const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
         (token) => !isOnlyPlaceholderFallback(styles, token),

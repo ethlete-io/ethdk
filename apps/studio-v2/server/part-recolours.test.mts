@@ -61,7 +61,9 @@ test('hints the tomflix start page that recolours the merged logo mark through .
 
   assert.equal(ok, true);
   assert.ok(
-    messages.includes(`Richtung a: färbt den gemergten Teil foundations/logo um (.word .o: color, --logo-cut)${WAY}`),
+    messages.includes(
+      `Richtung a: färbt den gemergten Teil foundations/logo um (.word .o: --o-color, color, --logo-cut)${WAY}`,
+    ),
     messages.join('\n'),
   );
 });
@@ -80,8 +82,8 @@ test('hints a style binding of a colour on the imported logo mark', (context) =>
 test('accepts a page that only places and scales the imported logo mark', (context) => {
   const ready = projectFixture(context);
   const placed = PAGES_START_A.replace(
-    ' color: var(--et-theme-color-primary-solid); --logo-cut: var(--et-surface-background-solid); }',
-    ' }',
+    '.word .o { --o-color: var(--et-theme-color-primary-solid); color: var(--o-color); --logo-cut: var(--et-surface-background-solid); }',
+    '.word .o { }',
   );
 
   assert.notEqual(placed, PAGES_START_A);
@@ -96,13 +98,13 @@ test('names a rule that reaches into the part with ::ng-deep, not one that style
     `styles: \`${styles}\` }) export default class X {}`;
 
   assert.ok(
-    ready(source('.mark ::ng-deep .hole { fill: red; }')).messages.includes(
+    ready(source('.mark ::ng-deep .hole { fill: var(--x); }')).messages.includes(
       `Richtung a: färbt den gemergten Teil foundations/logo um (.mark ::ng-deep .hole: fill)${WAY}`,
     ),
   );
   assert.ok(
-    !ready(source('.mark circle { fill: red; } span.mark { color: red; } .mark { font-size: 2em; }')).messages.some(
-      (message) => message.includes('färbt den gemergten Teil'),
-    ),
+    !ready(
+      source('.mark circle { fill: var(--x); } span.mark { color: var(--x); } :host .mark { font-size: 2em; }'),
+    ).messages.some((message) => message.includes('färbt den gemergten Teil')),
   );
 });
