@@ -498,6 +498,37 @@ test('switch-failure blocks a failing combination and an unset required piece in
   assert.match(findings[1]?.message ?? '', /Card braucht title, kein Schalter setzt es/u);
 });
 
+test('switch-failure lets a required piece input pass that a sample or the user page sets', () => {
+  const source = [
+    "@Component({ selector: 'et-series-about', template: '' })",
+    'export class SeriesAbout {',
+    '  readonly series = input.required<Series>();',
+    '}',
+  ].join('\n');
+  const host = '<et-series-about class="mt-4 block" [series]="currentSeries()" />';
+  const findingsOf = (facts: { sampleInputs?: string[]; hostSources?: string[] }) =>
+    runReadyChecks(
+      [directionOf('a', { source })],
+      {
+        mergedParts: [],
+        productHasSpacing: true,
+        productHasTheme: true,
+        piece: 'SeriesAbout',
+        subSketch: null,
+        ...facts,
+      },
+      checkOf('switch-failure'),
+    );
+
+  assert.equal(findingsOf({}).length, 1);
+  assert.deepEqual(findingsOf({ hostSources: [host] }), []);
+  assert.deepEqual(findingsOf({ sampleInputs: ['series'] }), []);
+  assert.equal(
+    findingsOf({ hostSources: ['<et-series-about [other]="x()" /><et-series-about-board [series]="s" />'] }).length,
+    1,
+  );
+});
+
 test('shared-styles only hints', () => {
   const findings = runReadyChecks(
     [

@@ -27,6 +27,7 @@ import { copiedExportsOf, markupOriginOf, productRootOf } from './ready-markup.m
 import type { LayoutEntry } from './sketch-clipped.mts';
 import { fixedWidthsOf } from './fixed-widths.mts';
 import { galleryBoardsOf } from './gallery-board.mts';
+import { unsuppliedInputsOf } from './supplied-inputs.mts';
 import { ownWidthFramesOf } from './own-width-frames.mts';
 import { partRecoloursOf } from './part-recolours.mts';
 import { repeatedPiecesOf } from './repeated-pieces.mts';
@@ -83,6 +84,10 @@ export type PassFacts = {
   baseCss?: readonly string[];
   productScale?: Readonly<Record<string, string>>;
   piece: string | null;
+  /** The inputs the part's sample wiring sets; a required piece input in it needs no switch. */
+  sampleInputs?: readonly string[];
+  /** The sources of the merged parts that draw this one; an input they bind needs no switch. */
+  hostSources?: readonly string[];
   part?: string;
   isSdk?: boolean;
   sdkOverride?: boolean;
@@ -367,11 +372,16 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'switch-failure',
-    run: ({ key, source, switchFailures, switchKeys }, { piece }) => {
+    run: ({ key, source, switchFailures, switchKeys }, { piece, sampleInputs, hostSources }) => {
       const unset = piece
-        ? pieceInputsOf(source, piece)
-            .filter(({ isRequired, name }) => isRequired && !switchKeys.includes(name))
-            .map(({ name }) => name)
+        ? unsuppliedInputsOf(
+            source,
+            piece,
+            pieceInputsOf(source, piece)
+              .filter(({ isRequired }) => isRequired)
+              .map(({ name }) => name),
+            { switchKeys, sampleInputs, hostSources },
+          )
         : [];
 
       return [

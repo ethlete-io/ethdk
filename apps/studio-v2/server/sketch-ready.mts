@@ -6,11 +6,13 @@ import {
   changeSkipsModeChoice,
   mergedNamesOf,
   mergedPartsOf,
+  mergedPartUsersOf,
   namedPieceIn,
   openPartsOf,
   usedPieceOf,
 } from './merged-parts.mts';
 import { switchesOfSource } from './page-drawings.mts';
+import { partSamplesOf } from './product-samples.mts';
 import { productWidthsOf } from './product-widths.mts';
 import {
   SDK_SCALE_VARS,
@@ -276,6 +278,16 @@ export const markReady = (options: {
     productScale,
     baseCss,
     piece,
+    sampleInputs: ownPart
+      ? partSamplesOf(options.designRoot, options.product, ownPart).inputs.map(({ input }) => input)
+      : [],
+    hostSources: ownPart
+      ? (mergedPartUsersOf(options.designRoot, options.product).get(ownPart) ?? []).flatMap((user) => {
+          const file = join(options.designRoot, options.product, user, 'direction.component.ts');
+
+          return existsSync(file) ? [readFileSync(file, 'utf8')] : [];
+        })
+      : [],
     part: ownPart,
     isSdk: options.product === SDK_PRODUCT,
     sdkOverride: Boolean(json.change?.override),
