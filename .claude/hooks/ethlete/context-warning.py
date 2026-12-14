@@ -3,9 +3,9 @@
 """Context-budget hook: keep the agent aware of how much context it may still spend.
 
 Reads the hook input JSON from stdin, estimates the current context size from
-the session transcript, and emits a warning (visible to both the user and the
-agent) when it crosses a threshold. Recommends the handoff skill so work can
-continue in a fresh session.
+the session transcript, and injects a one-line warning for the agent when it crosses
+a threshold. The number for the human is shown by a Claude Code mod, not by this hook.
+Recommends the handoff skill so work can continue in a fresh session.
 
 Registered on five events, because a warning the agent cannot see while it works
 is not a warning:
@@ -24,7 +24,8 @@ Inside a Claude sub-agent, PostToolBatch fires with `agent_id` set and the paren
 `transcript_path`, so the sub-agent's own transcript is read instead and it gets the
 same tiers. Its end of turn arrives as SubagentStop, whose block `reason` becomes its
 next instruction: at the critical tier, hand back a report with the exact remaining
-steps, which is the only handoff a sub-agent has.
+steps, which is the only handoff a sub-agent has. A sub-agent hands back at 150k (or 85% of
+a smaller budget) and is warned at 120k.
 
 Runs under both Claude Code and Codex, selected by `--agent` on the command
 line rather than sniffed from the payload - the generator writes the flag, so
@@ -101,28 +102,10 @@ WARN_FRACTION = 0.70
 CRITICAL_FRACTION = 0.85
 FINAL_FRACTION = 0.95
 
-HANDOFF_MODE = (
-    "Work in slices that each end in a committable state. Send bulky reads, searches and "
-    "test runs to a sub-agent so their output stays out of this context. Write down each "
-    "decision and dead end as you reach it, in the commit message or the handoff file. "
-    "Start nothing you cannot finish or hand off inside the remaining budget."
-)
-
-# Said once at session start, before anything has been read - the only point at which the
-# scope of the whole session is still open.
-SESSION_BUDGET = (
-    "Scope the session to it. Send bulky reads, searches and test runs to a sub-agent so "
-    "their output never enters this context. Commit in slices. A task that plainly does not "
-    "fit should be split now, not abandoned at 90%."
-)
-
-# The escape from a handoff at the critical tier, with the test that keeps it honest.
-FINISH_FIRST = (
-    "If you can name every step that is left, and they plainly fit the remaining budget, "
-    "finish the task, commit, and then apply the handoff skill's own save test - with "
-    "everything committed and no step left, write no handoff file and say so instead. "
-    "\"Nearly done\" means you can name the last steps now, not that the end feels close."
-)
+# A sub-agent cannot hand off to a new session, so it hands a report back to its parent. It is
+# told to at SUBAGENT_HAND_BACK_TOKENS (or 85% of a smaller budget), warned early at SUBAGENT_WARN_TOKENS.
+SUBAGENT_WARN_TOKENS = 120_000
+SUBAGENT_HAND_BACK_TOKENS = 150_000
 
 # On models with a window larger than this, tokens beyond it bill the whole
 # context at the long-context premium rate - so the budget never exceeds it.
@@ -169,30 +152,9 @@ AGENT_PROFILES = {
         # Claude's transcript reports no window, so it is resolved from the model id.
         "default_window": None,
         "auto_modes": ("auto",),
-        "emits_system_message": True,
-        "act_now": "Run /{handoff} now and continue in a fresh session.",
-        "act_later": "consider /{handoff} to continue in a fresh session",
-        "recommend": (
-            "first apply the handoff skill's save test yourself; if it calls for a file, "
-            "recommend the user run /{handoff} to save state and start a fresh session, "
-            "otherwise recommend /clear and say nothing is left to hand off, with a prompt to copy into the fresh session"
-        ),
-        "suggest": (
-            "first apply the handoff skill's save test yourself; if it calls for a file, "
-            "suggest the user run /{handoff} to save state and start a fresh session, "
-            "otherwise suggest /clear and say nothing is left to hand off, with a prompt to copy into the fresh session"
-        ),
-        "save_now": (
-            "run the handoff skill's save mode right now - finish only an in-flight atomic "
-            "edit first, nothing new. Apply its own test: with every change committed, no "
-            "step left and nothing running, write no file, say that instead, and recommend "
-            "/clear. If a file is warranted, tell the user exactly which one was written and "
-            "that they should run /clear, then '/{handoff} resume <slug>', to continue."
-        ),
-        "save_at_stop": (
-            "save a handoff with the handoff skill, then tell the user which file was "
-            "written and that they should run /clear, then '/{handoff} resume <slug>'"
-        ),
+        "tell_user": "",
+        "hand_off": "hand off with /{handoff}",
+        "save_now": "run /{handoff} save mode now",
     },
     "codex": {
         "premium_boundary": None,
@@ -204,32 +166,10 @@ AGENT_PROFILES = {
         # "never ask", no value enables the auto-save escalation.
         "auto_modes": (),
         # Only hookSpecificOutput.additionalContext is documented for Codex, so the
-        # user-facing line is folded into the model-facing text instead.
-        "emits_system_message": False,
-        "act_now": "Save a handoff now and continue in a fresh session.",
-        "act_later": "consider saving a handoff and continuing in a fresh session",
-        "recommend": (
-            "tell the user you are near the context limit, then follow "
-            ".agents/skills/{handoff}/SKILL.md to save a handoff and have them start a "
-            "fresh session; when its save test calls for no file, only tell them to start a "
-            "fresh session"
-        ),
-        "suggest": (
-            "first apply the save test in .agents/skills/{handoff}/SKILL.md yourself; if it "
-            "calls for a file, suggest saving a handoff and continuing in a fresh session, "
-            "otherwise suggest a fresh session and say nothing is left to hand off, with a prompt to copy into the fresh session"
-        ),
-        "save_now": (
-            "follow .agents/skills/{handoff}/SKILL.md and save a handoff right now - finish "
-            "only an in-flight atomic edit first, nothing new. Apply its own test: with "
-            "every change committed, no step left and nothing running, write no file and say "
-            "that instead. If a file is warranted, tell the user exactly which one was "
-            "written and that they should start a fresh codex session and resume from it."
-        ),
-        "save_at_stop": (
-            "save a handoff via .agents/skills/{handoff}/SKILL.md, then tell the user which "
-            "file was written and that a fresh session should resume from it"
-        ),
+        # user-facing sentence is folded into the model-facing line.
+        "tell_user": "Tell the user: ",
+        "hand_off": "save a handoff per .agents/skills/{handoff}/SKILL.md for a fresh session",
+        "save_now": "save a handoff per .agents/skills/{handoff}/SKILL.md now",
     },
 }
 
@@ -250,17 +190,10 @@ def handoff_skill(root):
 
 
 SELF_RESTART = (
-    "you run in an agent-sessions tmux session, so you clear and resume yourself and never ask the user to clear: "
-    "apply the {handoff} skill's save test and save the handoff if it calls for a file, then, when every condition "
-    "of its 'Clear and resume on your own' section holds, run "
-    '`node {script} restart {name} "/{handoff} resume <slug>"` yourself and end the turn - with no file, '
-    "restart with a prompt that names the next step. Only when a condition cannot be met, tell the user"
+    "save the handoff, run `node {script} restart {name} \"/{handoff} resume <slug>\"` yourself, "
+    "never ask the user to clear"
 )
-SELF_RESTART_ACT_NOW = (
-    "Save the handoff, then run `node {script} restart {name} \"/{handoff} resume <slug>\"` yourself and end the "
-    "turn, as the {handoff} skill's 'Clear and resume on your own' section says. Never ask the user to clear."
-)
-USER_DIRECTED_KEYS = ("recommend", "suggest", "save_now", "save_at_stop")
+USER_DIRECTED_KEYS = ("hand_off", "save_now")
 
 
 def self_restart_target(root):
@@ -304,7 +237,6 @@ def resolve_profile(profile, skill, self_restart=None):
         resolved = {
             **profile,
             **{key: SELF_RESTART for key in USER_DIRECTED_KEYS},
-            "act_now": SELF_RESTART_ACT_NOW,
         }
     values = {"handoff": skill, **(self_restart or {})}
     return {
@@ -593,21 +525,10 @@ def handoff_under_way_in_turn(transcript_path):
     return False
 
 
-def headroom(tokens, budget):
-    """How much budget is left, as a short human string."""
-    left = max(budget - tokens, 0)
-    return f"~{left // 1000}k tokens" if left >= 1000 else "under 1k tokens"
-
-
-def limit_name(priced):
-    return "long-context pricing boundary" if priced else "context window"
-
-
-def cost_of_crossing(priced):
-    """What the user pays for one more token past the budget."""
-    if priced:
-        return "every later request is billed at the premium rate"
-    return "auto-compact fires and the detail of this session is summarised away"
+def limit_name(profile, priced):
+    if profile["tell_user"]:
+        return " long-context pricing boundary" if priced else " context window"
+    return ""
 
 
 def token_count(tokens):
@@ -617,189 +538,84 @@ def token_count(tokens):
     return f"{tokens // 1000}k"
 
 
-def session_start_message(budget, window, model):
-    """The one line said before the first request, naming the budget and how to fit it.
-
-    A session that starts fresh has no assistant message yet, so the model - and with it the
-    window - is unknown. The budget is not: it is the pricing boundary either way.
-    """
-    budget_label = token_count(budget)
-    if not model:
-        frame = (
-            "past it a model with a larger window bills every request at the premium rate, and a "
-            f"{budget_label} model auto-compacts the session away"
-        )
-    elif budget < window:
-        frame = (
-            f"the long-context pricing boundary of this model's {token_count(window)} window; "
-            "past it every request is billed at the premium rate"
-        )
-    else:
-        frame = "this model's whole context window; past it auto-compact summarises the session away"
+def session_start_message(budget):
+    """The one line said before the first request, naming the budget."""
     return (
-        f"[context-warning hook] Context budget for this session: {budget_label} tokens - {frame}. "
-        f"{SESSION_BUDGET} You will be warned at 70%, 85% and 95%."
+        f"[ctx] Context budget {token_count(budget)} tokens (premium rate or auto-compact past it). Warnings at "
+        "70/85/95%. Scope work to it, send bulky output to sub-agents; rules: handoff skill save.md."
+    )
+
+
+def prefix(profile, tokens, budget, priced):
+    pct = round(tokens / budget * 100)
+    return (
+        f"[ctx] {profile['tell_user']}~{tokens // 1000}k/{token_count(budget)}"
+        f"{limit_name(profile, priced)} ({pct}%)."
     )
 
 
 def messages(profile, tier, tokens, budget, priced, auto_mode):
-    """(systemMessage, additionalContext) for a tier.
+    """The one-line additionalContext for a tier.
 
-    priced: the budget is the pricing boundary, not the window - the reason to
-    hand off is cost, not an imminent auto-compact.
-    auto_mode: from the critical tier on, escalates from "recommend a handoff"
-    to "save it now" - see the module docstring for why.
+    auto_mode: from the critical tier on, escalates from "hand off" to "save it now" -
+    see the module docstring for why.
     """
-    k = f"~{tokens // 1000}k"
-    pct = round(tokens / budget * 100)
-    budget_k = f"{budget // 1000}k"
-    left = headroom(tokens, budget)
-
-    if priced:
-        approach = "about to cross" if tier >= 2 else "approaching"
-        headline = f"Context is at {k} tokens - {approach} the {budget_k} long-context pricing boundary"
-        detail = (
-            f"The context is at {k} tokens - {pct}% of the {budget_k} long-context "
-            f"pricing boundary, {left} left."
-        )
-        pressure = "Past it every request is billed at the premium rate. "
-        tail = ""
-    else:
-        headline = f"Context is at {k} tokens ({pct}% of the {budget_k} window)"
-        detail = (
-            f"The context window is at {k} tokens - {pct}% of this model's "
-            f"{budget_k} window, {left} left."
-        )
-        pressure = ""
-        tail = " - auto-compact is imminent" if tier >= 3 else " - auto-compact is close" if tier == 2 else ""
-
+    head = prefix(profile, tokens, budget, priced)
     if tier >= 3:
-        gone = (
-            f"The finish-first choice from the last warning is gone: {left} does not "
-            f"cover another task."
-        )
         if auto_mode:
-            return (
-                f"🔴 {headline}{tail}. Auto mode is active: saving a handoff now.",
-                f"[context-warning hook] {detail} {pressure}{gone} Auto mode is active, so "
-                f"{profile['save_now']}",
-            )
-        return (
-            f"🔴 {headline}{tail}. {profile['act_now']}",
-            f"[context-warning hook] {detail} {pressure}{gone} Stop after the current tool "
-            f"call, then {profile['recommend']}.",
-        )
-
+            return f"{head} Auto mode: finish is withdrawn, {profile['save_now']}."
+        return f"{head} Finish is withdrawn: after this tool call, {profile['hand_off']}."
     if tier == 2:
         if auto_mode:
-            return (
-                f"🔴 {headline}{tail}. Auto mode is active: finishing the task, or saving a handoff.",
-                f"[context-warning hook] {detail} {pressure}Auto mode is active, so don't "
-                f"just recommend a handoff. Choose one of two, and tell the user which. "
-                f"{FINISH_FIRST} Otherwise {profile['save_now']}",
-            )
-        return (
-            f"🔴 {headline}{tail}. {profile['act_now']}",
-            f"[context-warning hook] {detail} {pressure}Choose one of two, and tell the user "
-            f"which. {FINISH_FIRST} Otherwise finish only the immediate step, then "
-            f"{profile['recommend']}. Either way, start no new sub-tasks.",
-        )
-
-    return (
-        f"🟡 {headline}. At the next natural stopping point, {profile['act_later']}.",
-        f"[context-warning hook] {detail} {pressure}Handoff mode is active from here on. "
-        f"{HANDOFF_MODE} Keep working; when the current task reaches a natural stopping "
-        f"point, {profile['suggest']}.",
-    )
+            return f"{head} Auto mode: finish if every step fits, else {profile['save_now']}. Say which."
+        return f"{head} Finish if every step fits, else {profile['hand_off']}. Say which."
+    return f"{head} Commit in slices; at a natural stop, {profile['hand_off']}."
 
 
 def stop_messages(profile, tier, tokens, budget, priced):
-    """(systemMessage, additionalContext) for a turn that is about to end over budget.
-
-    The turn continues after this, so the agent acts on it without the user having to
-    send a message. It is the only point where the agent is between tasks and can still
-    spend tokens, so the choice is put here in full - including the option to cross the
-    boundary on purpose, which some sessions are worth.
-    """
-    k = f"~{tokens // 1000}k"
-    pct = round(tokens / budget * 100)
-    budget_k = f"{budget // 1000}k"
-    left = headroom(tokens, budget)
-    options = [
-        f"Hand off: {profile['save_at_stop']}.",
-        (
-            "Cross the boundary on purpose: take this only for a reason you can name in one "
-            "sentence right now, for example the task is one step from done, or this session "
-            f"holds reasoning a handoff file would lose. Say the reason, say that "
-            f"{cost_of_crossing(priced)}, and keep working."
-        ),
-    ]
-    if tier < 3:
-        options.insert(0, f"Finish the task now: {FINISH_FIRST}")
-    numbered = " ".join(f"{index}. {text}" for index, text in enumerate(options, start=1))
-    withdrawn = (
-        ""
-        if tier < 3
-        else f" The finish-first option is withdrawn at this tier: {left} does not cover another task."
-    )
+    """The one-line additionalContext for a turn that is about to end over budget."""
+    head = prefix(profile, tokens, budget, priced)
+    finish = "" if tier >= 3 else "finish the task, "
+    withdrawn = " (finish withdrawn)" if tier >= 3 else ""
     return (
-        f"🔴 Turn ending at {k} tokens ({pct}% of the {budget_k} {limit_name(priced)}). "
-        f"Deciding whether to hand off.",
-        f"[context-warning hook] This turn is about to end at {k} tokens - {pct}% of the "
-        f"{budget_k} {limit_name(priced)}, {left} left. Past it {cost_of_crossing(priced)}."
-        f"{withdrawn} Do not end the turn without taking one of these, and tell the user "
-        f"which you took. {numbered}",
+        f"{head} Turn ending{withdrawn}: {finish}{profile['hand_off']}, or cross the limit on purpose; "
+        "say which and why."
     )
-
-
-SUBAGENT_HAND_BACK = (
-    "Finish only the atomic edit in flight - start nothing new. Commit what is committable, "
-    "then end your run with the hand-back report to the parent agent: what is done (with the "
-    "commit), the findings, and the exact remaining steps - files, commands, what 'done' means "
-    "- so a fresh sub-agent can carry them out. That report is your handoff; a sub-agent cannot "
-    "hand off to a new session."
-)
 
 
 def subagent_message(tier, tokens, budget, priced):
-    k = f"~{tokens // 1000}k"
     pct = round(tokens / budget * 100)
-    budget_k = f"{budget // 1000}k"
-    next_step = (
-        SUBAGENT_HAND_BACK
-        if tier >= 2
-        else "Wrap up: keep reads and tool output small, take no detours, and plan to hand back "
-        "to the parent agent before 85%. If the task will not fit, finish the current slice and "
-        "hand back the rest as exact remaining steps."
-    )
-    return (
-        f"[context-warning hook] This warning applies to a sub-agent thread, not the "
-        f"parent/main agent. This sub-agent is at {k} tokens - {pct}% of its {budget_k} "
-        f"{limit_name(priced)}. {next_step} Do not create a user-facing session handoff or "
-        f"claim that the main agent's context is full."
-    )
+    head = f"[ctx] Sub-agent ~{tokens // 1000}k/{token_count(budget)} ({pct}%)."
+    if tier >= 2:
+        return (
+            f"{head} Hand back now: finish the atomic edit, commit, end with the report to the parent "
+            "(done + commit, findings, exact remaining steps)."
+        )
+    return f"{head} Hand back at ~{SUBAGENT_HAND_BACK_TOKENS // 1000}k: small reads, no detours."
 
 
 def subagent_stop_message(tier, tokens, budget, priced):
+    pct = round(tokens / budget * 100)
     return (
-        f"[context-warning hook] This sub-agent is at ~{tokens // 1000}k tokens - "
-        f"{round(tokens / budget * 100)}% of its {budget // 1000}k {limit_name(priced)}. "
-        f"Take on no further task work. {SUBAGENT_HAND_BACK} If your last message already is that "
-        f"report, repeat it unchanged and end."
+        f"[ctx] Sub-agent ~{tokens // 1000}k/{token_count(budget)} ({pct}%). Hand back: no more task work; "
+        "end with the report (done + commit, findings, exact remaining steps), repeating your last "
+        "message if it already is that."
     )
 
 
-def emit(event, additional_context, system_message=None):
-    payload = {
-        "hookSpecificOutput": {
-            "hookEventName": event,
-            "additionalContext": additional_context,
-        }
-    }
-    if system_message:
-        payload["systemMessage"] = system_message
-        payload["suppressOutput"] = True
-    print(json.dumps(payload))
+def tier_thresholds(budget, is_subagent):
+    """(warn, critical, final) token counts; a sub-agent hands back earlier than the main thread."""
+    if is_subagent:
+        return (
+            min(SUBAGENT_WARN_TOKENS, int(budget * WARN_FRACTION)),
+            min(SUBAGENT_HAND_BACK_TOKENS, int(budget * CRITICAL_FRACTION)),
+            int(budget * FINAL_FRACTION),
+        )
+    return int(budget * WARN_FRACTION), int(budget * CRITICAL_FRACTION), int(budget * FINAL_FRACTION)
+
+
+def emit(event, additional_context):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": additional_context}}))
 
 
 def read_state(path):
@@ -880,12 +696,13 @@ def main():
     priced = budget < window
 
     if event == "SessionStart":
-        emit(event, session_start_message(budget, window, model))
+        emit(event, session_start_message(budget))
         return
 
     tier = 0
-    for level, fraction in ((3, FINAL_FRACTION), (2, CRITICAL_FRACTION), (1, WARN_FRACTION)):
-        if tokens >= int(budget * fraction):
+    warn, critical, final = tier_thresholds(budget, claude_subagent or is_subagent)
+    for level, threshold in ((3, final), (2, critical), (1, warn)):
+        if tokens >= threshold:
             tier = level
             break
 
@@ -922,11 +739,7 @@ def main():
         if tier < 2 or tier <= state["stop_tier"] or is_subagent:
             return
         write_state(state_file, {**state, "stop_tier": tier})
-        system_message, additional_context = stop_messages(profile, tier, tokens, budget, priced)
-        if profile["emits_system_message"]:
-            emit(event, additional_context, system_message)
-        else:
-            emit(event, additional_context)
+        emit(event, stop_messages(profile, tier, tokens, budget, priced))
         return
 
     orders_save = auto_mode and tier >= 2 and tier > prev_tier and not is_subagent
@@ -938,21 +751,13 @@ def main():
 
     if tier <= prev_tier:
         # Below the first threshold, or the context shrank - the state was re-armed above.
-        if tier == 0:
-            return
         return
 
     if is_subagent:
         emit(event, subagent_message(tier, tokens, budget, priced))
         return
 
-    system_message, additional_context = messages(
-        profile, tier, tokens, budget, priced, auto_mode
-    )
-    if profile["emits_system_message"]:
-        emit(event, additional_context, system_message)
-    else:
-        emit(event, f"{additional_context}\n\nTell the user: {system_message}")
+    emit(event, messages(profile, tier, tokens, budget, priced, auto_mode))
 
 
 if __name__ == "__main__":

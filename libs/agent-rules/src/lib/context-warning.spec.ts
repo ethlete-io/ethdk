@@ -121,13 +121,13 @@ describe('context-warning Codex limits', () => {
   it.each(['gpt-5.6-sol', 'gpt-5.5', 'gpt-5.4'])('uses the 272k pricing boundary for %s', (model) => {
     const output = runHook({ model, tokens: 200_000, window: 1_050_000 });
 
-    expect(output).toContain('272k long-context pricing boundary');
+    expect(output).toContain('~200k/272k long-context pricing boundary');
   });
 
   it.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('uses the 500k pricing boundary for %s', (model) => {
     const output = runHook({ model, tokens: 400_000, window: 1_050_000 });
 
-    expect(output).toContain('500k long-context pricing boundary');
+    expect(output).toContain('~400k/500k long-context pricing boundary');
   });
 
   it('uses the reported window for GPT-5.4 mini', () => {
@@ -144,11 +144,9 @@ describe('context-warning Codex limits', () => {
       window: 1_050_000,
     });
 
-    expect(output).toContain('This warning applies to a sub-agent thread, not the parent/main agent');
-    expect(output).toContain('hand-back report to the parent agent');
-    expect(output).toContain(
-      "Do not create a user-facing session handoff or claim that the main agent's context is full",
-    );
+    expect(output).toContain('Sub-agent');
+    expect(output).toContain('Hand back now');
+    expect(output).toContain('report to the parent');
     expect(output).not.toContain('Tell the user:');
   });
 
@@ -175,29 +173,38 @@ describe('context-warning Codex limits', () => {
   });
 });
 
+describe('context-warning line length', () => {
+  it.each([150_000, 175_000, 195_000])('keeps the %i-token line to one line of at most 200 chars', (tokens) => {
+    const context = runClaudeHook({ permissionMode: 'default', tokens })?.hookSpecificOutput.additionalContext ?? '';
+
+    expect(context).not.toContain('\n');
+    expect(context.length).toBeLessThanOrEqual(200);
+    expect(context.length).toBeGreaterThan(0);
+  });
+});
+
 describe('context-warning handoff mode', () => {
   it('turns handoff mode on at the warn tier and says how to work under it', () => {
     const output = runClaudeHook({ tokens: 150_000 });
 
-    expect(output?.hookSpecificOutput.additionalContext).toContain('Handoff mode is active from here on');
-    expect(output?.hookSpecificOutput.additionalContext).toContain('~50k tokens left');
-    expect(output?.systemMessage).toContain('🟡');
+    expect(output?.hookSpecificOutput.additionalContext).toContain('~150k/200k');
+    expect(output?.hookSpecificOutput.additionalContext).toContain('(75%)');
+    expect(output?.hookSpecificOutput.additionalContext).toContain('Commit in slices');
+    expect(output?.systemMessage).toBeUndefined();
   });
 
   it('offers the finish-first choice at the critical tier in auto mode', () => {
     const context = runClaudeHook({ tokens: 175_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain('Choose one of two');
-    expect(context).toContain('If you can name every step that is left');
-    expect(context).toContain('"Nearly done" means you can name the last steps now');
+    expect(context).toContain('finish if every step fits, else run /');
+    expect(context).toContain('save mode now');
   });
 
   it('offers the same choice at the critical tier without auto mode', () => {
     const context =
       runClaudeHook({ permissionMode: 'default', tokens: 175_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain('Choose one of two');
-    expect(context).toContain('recommend the user run /');
+    expect(context).toContain('Finish if every step fits, else hand off with /');
   });
 
   describe('in a tmux pane', () => {
@@ -225,7 +232,7 @@ describe('context-warning handoff mode', () => {
         tokens,
       });
 
-      return `${output?.systemMessage ?? ''}\n${output?.hookSpecificOutput.additionalContext ?? ''}`;
+      return output?.hookSpecificOutput.additionalContext ?? '';
     };
 
     it('tells the agent to restart itself instead of asking the user to clear (recommend text)', () => {
@@ -235,18 +242,12 @@ describe('context-warning handoff mode', () => {
         'node .agents/skills/ethlete-agent-sessions/agent-sessions.mjs restart claude "/ethlete-handoff resume <slug>"',
       );
       expect(context).toContain('never ask the user to clear');
-      expect(context).toContain("'Clear and resume on your own'");
-      expect(context).not.toContain('recommend the user run /');
+      expect(context).not.toContain('hand off with /');
     });
 
-    it('tells the agent to restart itself at the act-now tier', () => {
-      const context = run(175_000);
-
-      expect(context).toContain(
-        'node .agents/skills/ethlete-agent-sessions/agent-sessions.mjs restart claude "/ethlete-handoff resume <slug>"',
-      );
-      expect(context).toContain('Never ask the user to clear.');
-      expect(context).not.toContain('Run /ethlete-handoff now');
+    it('keeps a self-restart line to one line', () => {
+      expect(run(175_000)).not.toContain('\n');
+      expect(run(175_000).length).toBeLessThanOrEqual(250);
     });
 
     it('finds the agent-sessions script under .claude/skills', () => {
@@ -256,10 +257,9 @@ describe('context-warning handoff mode', () => {
     });
 
     it('keeps the user-directed texts without the skill, without TMUX_PANE', () => {
-      expect(run(175_000, { skill: false })).toContain('recommend the user run /');
-      expect(run(175_000, { pane: false })).toContain('recommend the user run /');
-      expect(run(175_000, { skill: false })).toContain('Run /ethlete-handoff now');
-      expect(run(175_000, { pane: false })).toContain('Run /ethlete-handoff now');
+      expect(run(175_000, { skill: false })).toContain('hand off with /');
+      expect(run(175_000, { pane: false })).toContain('hand off with /');
+      expect(run(175_000, { pane: false })).not.toContain('never ask the user to clear');
     });
 
     it('passes a session name that is not suffixed with the repo as the own name', () => {
@@ -272,8 +272,8 @@ describe('context-warning handoff mode', () => {
   it('takes the choice away at the final tier', () => {
     const context = runClaudeHook({ tokens: 195_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain('The finish-first choice from the last warning is gone');
-    expect(context).not.toContain('Choose one of two');
+    expect(context).toContain('withdrawn');
+    expect(context).not.toContain('Finish if every step fits');
   });
 
   it('warns once per tier and stays silent on later prompts of the same tier', () => {
@@ -305,21 +305,22 @@ describe('context-warning mid-run delivery', () => {
       runClaudeHook({ event: 'SessionStart', tokens: 0, withTranscript: false })?.hookSpecificOutput
         .additionalContext ?? '';
 
-    expect(context).toContain('Context budget for this session: 200k tokens');
-    expect(context).toContain('You will be warned at 70%, 85% and 95%');
+    expect(context).toContain('Context budget 200k tokens');
+    expect(context).toContain('Warnings at 70/85/95%');
+    expect(context.length).toBeLessThanOrEqual(200);
   });
 
-  it('names the window at session start once the model is known', () => {
+  it('says the same at session start once the model is known', () => {
     const context = runClaudeHook({ event: 'SessionStart', tokens: 1_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain("long-context pricing boundary of this model's 1M window");
+    expect(context).toContain('Context budget 200k tokens');
   });
 
   it('warns on a tool batch, so a run with no user prompt still learns its token count', () => {
     const output = runClaudeHook({ event: 'PostToolBatch', tokens: 150_000 });
 
     expect(output?.hookSpecificOutput.hookEventName).toBe('PostToolBatch');
-    expect(output?.hookSpecificOutput.additionalContext).toContain('Handoff mode is active from here on');
+    expect(output?.hookSpecificOutput.additionalContext).toContain('Commit in slices');
   });
 
   it('warns once per tier on tool batches, not on every batch', () => {
@@ -392,8 +393,19 @@ describe('context-warning inside a sub-agent', () => {
       runSubagentHook({ event: 'PostToolBatch', parentTokens: 20_000, tokens: 150_000 })?.hookSpecificOutput
         .additionalContext ?? '';
 
-    expect(context).toContain('This sub-agent is at ~150k tokens - 75% of its 200k');
-    expect(context).toContain('plan to hand back to the parent agent before 85%');
+    expect(context).toContain('Sub-agent ~150k/200k (75%)');
+    expect(context).toContain('Hand back now');
+  });
+
+  it('warns early at 120k and hands back at 150k', () => {
+    expect(
+      runSubagentHook({ event: 'PostToolBatch', tokens: 125_000 })?.hookSpecificOutput.additionalContext,
+    ).toContain('Hand back at ~150k');
+    expect(runSubagentHook({ event: 'PostToolBatch', tokens: 110_000 })).toBeNull();
+  });
+
+  it('blocks the end of a sub-agent run at 150k', () => {
+    expect(runSubagentHook({ event: 'SubagentStop', explicitPath: true, tokens: 150_000 })?.decision).toBe('block');
   });
 
   it('stays silent while the sub-agent is small, however large the parent is', () => {
@@ -404,8 +416,8 @@ describe('context-warning inside a sub-agent', () => {
     const context =
       runSubagentHook({ event: 'PostToolBatch', tokens: 175_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain('Finish only the atomic edit in flight');
-    expect(context).toContain('Commit what is committable');
+    expect(context).toContain('finish the atomic edit');
+    expect(context).toContain('commit');
     expect(context).toContain('exact remaining steps');
     expect(context).not.toContain('/handoff');
   });
@@ -422,7 +434,7 @@ describe('context-warning inside a sub-agent', () => {
     const output = runSubagentHook({ event: 'SubagentStop', explicitPath: true, tokens: 175_000 });
 
     expect(output?.decision).toBe('block');
-    expect(output?.reason).toContain('Take on no further task work');
+    expect(output?.reason).toContain('Hand back: no more task work');
     expect(output?.reason).toContain('exact remaining steps');
   });
 
@@ -435,7 +447,7 @@ describe('context-warning inside a sub-agent', () => {
   });
 
   it('lets a sub-agent run end below the critical tier', () => {
-    expect(runSubagentHook({ event: 'SubagentStop', tokens: 150_000 })).toBeNull();
+    expect(runSubagentHook({ event: 'SubagentStop', tokens: 140_000 })).toBeNull();
   });
 
   it('ignores SubagentStop in the main thread', () => {
@@ -448,23 +460,26 @@ describe('context-warning end of turn', () => {
     expect(runClaudeHook({ event: 'Stop', tokens: 150_000 })).toBeNull();
   });
 
+  it('emits no systemMessage for Claude', () => {
+    expect(runClaudeHook({ event: 'Stop', tokens: 175_000 })?.systemMessage).toBeUndefined();
+  });
+
   it('demands a named choice of three when a turn ends over the critical tier', () => {
     const output = runClaudeHook({ event: 'Stop', tokens: 175_000 });
     const context = output?.hookSpecificOutput.additionalContext ?? '';
 
     expect(output?.hookSpecificOutput.hookEventName).toBe('Stop');
-    expect(context).toContain('Do not end the turn without taking one of these');
-    expect(context).toContain('1. Finish the task now');
-    expect(context).toContain('2. Hand off');
-    expect(context).toContain('3. Cross the boundary on purpose');
+    expect(context).toContain('finish the task, hand off with /');
+    expect(context).toContain('cross the limit on purpose');
+    expect(context.length).toBeLessThanOrEqual(200);
   });
 
   it('withdraws the finish option at the final tier but keeps the deliberate crossing', () => {
     const context = runClaudeHook({ event: 'Stop', tokens: 195_000 })?.hookSpecificOutput.additionalContext ?? '';
 
-    expect(context).toContain('The finish-first option is withdrawn at this tier');
-    expect(context).not.toContain('Finish the task now');
-    expect(context).toContain('2. Cross the boundary on purpose');
+    expect(context).toContain('finish withdrawn');
+    expect(context).not.toContain('finish the task');
+    expect(context).toContain('cross the limit on purpose');
   });
 
   it('demands the choice once per tier, so a turn can still end', () => {
@@ -569,9 +584,9 @@ describe('context-warning during a handoff', () => {
   it('stays silent at the end of a turn whose auto-mode save it ordered', () => {
     const sessionId = randomUUID();
 
-    expect(runClaudeHook({ event: 'PostToolBatch', sessionId, tokens: 175_000 })?.systemMessage).toContain(
-      'saving a handoff',
-    );
+    expect(
+      runClaudeHook({ event: 'PostToolBatch', sessionId, tokens: 175_000 })?.hookSpecificOutput.additionalContext,
+    ).toContain('save mode now');
     expect(runClaudeHook({ event: 'Stop', sessionId, tokens: 195_000 })).toBeNull();
   });
 
