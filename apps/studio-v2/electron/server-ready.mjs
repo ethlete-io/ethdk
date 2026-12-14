@@ -4,10 +4,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 export function readPort(env) {
   const value = env.STUDIO_V2_PORT ?? '4510';
   const port = Number(value);
-  if (!/^\d+$/u.test(value) || port < 1 || port > 65535) {
-    throw new Error('STUDIO_V2_PORT must be an integer from 1 to 65535');
+  if (!/^\d+$/u.test(value) || port > 65535) {
+    throw new Error('STUDIO_V2_PORT must be an integer from 0 to 65535');
   }
   return port;
+}
+
+/** The origin Vite printed on a `Local:` line, or undefined for any other line. */
+export function localUrlOf(line) {
+  return /Local:\s+(http:\/\/127\.0\.0\.1:\d+\/)$/u.exec(line.trim())?.[1];
+}
+
+export function portLineOf(port) {
+  return `Studio v2 listening on port ${port}`;
 }
 
 export function studioUrl(port) {

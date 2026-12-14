@@ -13,7 +13,6 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import {
@@ -24,13 +23,13 @@ import {
   stallsOf,
   throughOf,
 } from './rehearsal.mjs';
+import { startStudio } from './rehearse-start.mjs';
 
 const USAGE =
   'usage: yarn test-run:rehearse <hoerbar|radwerk> [--prompt 1-3] [--budget <minutes>] [--model <designer model, default: the CLI default>] [--stand-in-model <model>=sonnet] [--runs <dir>] [--port <n>]';
 const SDK = resolve(import.meta.dirname, '../../..');
 const TEMPLATES = join(import.meta.dirname, 'templates');
 const REPORTS = join(SDK, 'plans/rehearsals');
-const RESERVED_PORTS = new Set([4221, 4402, 4492]);
 const TURN_LIMIT_MS = 40 * 60 * 1000;
 const AGENT = 'node node_modules/.ethlete-studio/sketch-agent.mjs';
 
@@ -68,25 +67,14 @@ const run = (command, args, cwd) => {
   return result.stdout.trim();
 };
 
-const portTaken = (port) =>
-  new Promise((done) => {
-    const probe = createServer();
-    probe.once('error', () => done(true));
-    probe.listen(port, '127.0.0.1', () => probe.close(() => done(false)));
-  });
-
-const freePort = async () => {
-  for (let port = 4520; port < 4620; port++) if (!RESERVED_PORTS.has(port) && !(await portTaken(port))) return port;
-  throw new Error('no free port from 4520');
-};
-
 const makeProject = (product, project, port) => {
   cpSync(join(TEMPLATES, product), project, { recursive: true });
   rmSync(join(project, 'rehearsal.json'));
   for (const name of ['package.json', 'yarn.lock', 'gitignore'])
     renameSync(join(project, `template.${name}`), join(project, name === 'gitignore' ? '.gitignore' : name));
   const configFile = join(project, '.ethlete/design/config.json');
-  writeFileSync(configFile, `${JSON.stringify({ port, ...JSON.parse(readFileSync(configFile, 'utf8')) }, null, 2)}\n`);
+  const config = JSON.parse(readFileSync(configFile, 'utf8'));
+  writeFileSync(configFile, `${JSON.stringify(port ? { port, ...config } : config, null, 2)}\n`);
   run('yarn', ['install', '--immutable'], project);
   run('git', ['init', '-q', '-b', 'main'], project);
   run('git', ['add', '-A'], project);
@@ -176,27 +164,6 @@ const claudeTurn = ({ message, sessionId, cwd, settings, model, log, limitMs, en
     });
   });
 
-const startStudio = async ({ sdk, project, port, runDir }) => {
-  const out = join(runDir, 'studio.log');
-  const studio = spawn('sh', ['-c', `exec node apps/studio-v2/electron/headless.mjs >> '${out}' 2>&1`], {
-    cwd: sdk,
-    env: childEnv({ STUDIO_V2_PROJECT: project, STUDIO_V2_SDK: sdk, STUDIO_V2_PORT: String(port) }),
-    detached: true,
-    stdio: 'ignore',
-  });
-  studio.unref();
-  const launcher = join(project, 'node_modules/.ethlete-studio/sketch-agent.mjs');
-  for (let waited = 0; waited < 300; waited += 2) {
-    const up = await fetch(`http://127.0.0.1:${port}/api/design`).then(
-      (res) => res.ok,
-      () => false,
-    );
-    if (up && existsSync(launcher)) return studio;
-    await new Promise((resolveWait) => setTimeout(resolveWait, 2000));
-  }
-  throw new Error(`Studio did not come up on :${port} with ${launcher}; see ${out}`);
-};
-
 const readJsonl = (file) =>
   existsSync(file)
     ? readFileSync(file, 'utf8')
@@ -231,19 +198,12 @@ const main = async () => {
   const project = join(runDir, 'project');
   const sdk = join(runDir, 'sdk');
   const commit = run('git', ['rev-parse', 'HEAD'], SDK);
-  const port = options.port ?? (await freePort());
   mkdirSync(join(runDir, 'transcripts'), { recursive: true });
-  console.log(
-    `rehearse: ${template.label} ${next.n}, prompt ${prompt}, ${runDir}, commit ${commit.slice(0, 10)}, port ${port}`,
-  );
+  console.log(`rehearse: ${template.label} ${next.n}, prompt ${prompt}, ${runDir}, commit ${commit.slice(0, 10)}`);
 
-  makeProject(product, project, port);
+  makeProject(product, project, options.port);
   run('node', [join(SDK, 'tools/scripts/scratch-checkout.mjs'), '--commit', commit, sdk], SDK);
   const startedAt = new Date().toISOString();
-  writeFileSync(
-    join(runDir, 'run.json'),
-    `${JSON.stringify({ port, product, project, sdk, commit, prompt, startedAt }, null, 2)}\n`,
-  );
   copyFileSync(join(import.meta.dirname, 'stand-in.mjs'), join(runDir, 'stand-in.mjs'));
   copyFileSync(join(import.meta.dirname, 'sed-guard.mjs'), join(runDir, 'sed-guard.mjs'));
   const designerSettings = join(runDir, 'designer-settings.json');
@@ -261,7 +221,12 @@ const main = async () => {
     .replaceAll('{{prompt}}', promptText)
     .replaceAll('{{standIn}}', join(runDir, 'stand-in.mjs'));
 
-  const studio = await startStudio({ sdk, project, port, runDir });
+  const { studio, port } = await startStudio({ sdk, project, port: options.port, runDir, env: childEnv({}) });
+  console.log(`rehearse: Studio on port ${port}`);
+  writeFileSync(
+    join(runDir, 'run.json'),
+    `${JSON.stringify({ port, product, project, sdk, commit, prompt, startedAt }, null, 2)}\n`,
+  );
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.once(signal, () => {
       console.error(`rehearse: ${signal}, stopping Studio and the running turn`);

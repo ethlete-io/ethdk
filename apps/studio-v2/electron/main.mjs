@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
-import { isPortTaken, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
+import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
   process.env.STUDIO_V2_HEADLESS === '1' &&
@@ -85,8 +85,8 @@ async function waitForViteListen({ stdout, url, signal }) {
   try {
     // Vite prints its local URL after it binds the port. An HTTP response alone could come from a competing process.
     for await (const line of output) {
-      const localUrl = /Local:\s+(\S+)$/u.exec(stripVTControlCharacters(line).trim())?.[1];
-      if (localUrl === url) return;
+      const localUrl = localUrlOf(stripVTControlCharacters(line));
+      if (localUrl && (url === undefined || localUrl === url)) return localUrl;
     }
     signal.throwIfAborted();
     await once(vite, 'exit', { signal });
@@ -143,18 +143,19 @@ process.on('SIGTERM', () => exit(143));
 
 async function start() {
   const port = readPort(process.env);
-  const url = studioUrl(port);
-  if (await isPortTaken(port)) throw new Error(`Port ${port} is already in use`);
+  if (port !== 0 && (await isPortTaken(port))) throw new Error(`Port ${port} is already in use`);
   await app.whenReady();
   stopping.signal.throwIfAborted();
 
   const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(60_000)]);
+  let url;
   try {
-    await waitForViteListen({ stdout: startVite(), url, signal });
+    url = await waitForViteListen({ stdout: startVite(), url: port === 0 ? undefined : studioUrl(port), signal });
+    console.log(portLineOf(new URL(url).port));
     await waitUntilReady(url, { signal });
   } catch (error) {
     if (signal.reason?.name === 'TimeoutError') {
-      throw new Error(`Timed out waiting for Studio Vite at ${url}`, { cause: error });
+      throw new Error(`Timed out waiting for Studio Vite on port ${port}`, { cause: error });
     }
     throw error;
   }
