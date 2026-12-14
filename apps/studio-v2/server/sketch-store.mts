@@ -52,7 +52,13 @@ import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
 import { placedThemesOf, scopedThemeUseOf, themeUseOf } from './theme-use.mts';
 import { placedColorPairsOf } from './placed-color-pairs.mts';
 import type { PlacedColorPair } from '@ethlete/studio/theme-contrast';
-import { agentScriptOf, toolIsInside, writeAgentLauncher, writeAgentLine } from './agent-line.mts';
+import {
+  agentScriptOf,
+  removeOldDesignTools,
+  toolIsInside,
+  writeAgentLauncher,
+  writeAgentLine,
+} from './agent-line.mts';
 import { DONE_STEP, drawnDirectionsOf, sketchProgress, type SketchProgressTracker } from './sketch-progress.mts';
 import {
   productScaleVarsOf,
@@ -951,6 +957,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
   configureServer(server) {
     writeAgentLauncher(projectRoot, undefined, sdkRoot ?? undefined);
     writeAgentLine(projectRoot);
+    if (!toolIsInside(projectRoot, agentScriptOf())) removeOldDesignTools(projectRoot);
     const designRoot = designRootOf(projectRoot);
     const sdkDesignRoot = sdkRoot ? designRootOf(sdkRoot) : null;
     const progress = sketchProgress({ designRoot, compiles: compilesWith(server) });

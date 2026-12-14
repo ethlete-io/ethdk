@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
@@ -9,6 +9,7 @@ import {
   agentLineOf,
   agentScriptOf,
   launchedToolOf,
+  removeOldDesignTools,
   writeAgentLauncher,
   writeAgentLine,
 } from './agent-line.mts';
@@ -209,4 +210,35 @@ test('sync detects a Studio v2 project by the launcher line Studio writes', () =
     tools.some((tool) => AGENT_LAUNCHER.endsWith(tool)),
     `${AGENT_LAUNCHER} not in ${tools.join(', ')}`,
   );
+});
+
+test('a first sync before Studio ran leaves no old design skill or MCP entry behind (blog, 09.12.)', (context) => {
+  const { root } = projectOf(context);
+  mkdirSync(join(root, '.agents/skills/ethlete-design-exploration'), { recursive: true });
+  writeFileSync(join(root, '.agents/skills/ethlete-design-exploration/SKILL.md'), 'old');
+  mkdirSync(join(root, '.claude/skills'), { recursive: true });
+  symlinkSync(
+    '../../.agents/skills/ethlete-design-exploration',
+    join(root, '.claude/skills/ethlete-design-exploration'),
+  );
+  writeFileSync(
+    join(root, '.mcp.json'),
+    JSON.stringify({ mcpServers: { 'ethlete-design': { command: 'x' }, other: { command: 'y' } } }),
+  );
+
+  assert.equal(removeOldDesignTools(root), true);
+  assert.equal(existsSync(join(root, '.agents/skills/ethlete-design-exploration')), false);
+  assert.equal(existsSync(join(root, '.claude/skills/ethlete-design-exploration')), false);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')), {
+    mcpServers: { other: { command: 'y' } },
+  });
+  assert.equal(removeOldDesignTools(root), false);
+});
+
+test('removing the old design tools drops an .mcp.json that held only the design server', (context) => {
+  const { root } = projectOf(context);
+  writeFileSync(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { 'ethlete-design': { command: 'x' } } }));
+
+  assert.equal(removeOldDesignTools(root), true);
+  assert.equal(existsSync(join(root, '.mcp.json')), false);
 });

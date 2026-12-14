@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -105,6 +105,55 @@ export const writeAgentLine = (projectRoot: string, script = agentScriptOf()) =>
 
   const separator = existing === '' || existing.endsWith('\n') ? '' : '\n';
   writeFileSync(file, `${existing}${separator}${line}\n`);
+
+  return true;
+};
+
+const OLD_DESIGN_SKILLS = ['.agents/skills/ethlete-design-exploration', '.claude/skills/ethlete-design-exploration'];
+
+/** Removes the old design skill and `.mcp.json` entry that a sync before Studio's first start installed; returns whether anything changed. */
+export const removeOldDesignTools = (projectRoot: string) => {
+  let changed = false;
+
+  for (const skill of OLD_DESIGN_SKILLS) {
+    const path = join(projectRoot, skill);
+
+    try {
+      lstatSync(path);
+    } catch {
+      continue;
+    }
+
+    rmSync(path, { recursive: true, force: true });
+    changed = true;
+  }
+
+  const file = join(projectRoot, '.mcp.json');
+
+  if (!existsSync(file)) return changed;
+
+  let settings: { mcpServers?: Record<string, unknown> };
+
+  try {
+    settings = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return changed;
+  }
+
+  const { 'ethlete-design': own, ...others } = settings.mcpServers ?? {};
+
+  if (own === undefined) return changed;
+
+  const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'mcpServers'));
+
+  if (Object.keys(others).length === 0 && Object.keys(rest).length === 0) {
+    rmSync(file);
+  } else {
+    writeFileSync(
+      file,
+      `${JSON.stringify(Object.keys(others).length > 0 ? { ...rest, mcpServers: others } : rest, null, 2)}\n`,
+    );
+  }
 
   return true;
 };
