@@ -163,7 +163,9 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   }
   for (const { direction, width, reason } of unshown) {
     const cell = width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction;
-    lines.push({ text: `No picture of cell ${cell}: ${reason}. Check it in Studio, then run ready again.` });
+    lines.push({
+      text: `No picture of cell ${cell}: ${reason}. This is a Studio tool error, not a finding in the part: run ready again, and report it as a Studio defect if it repeats.`,
+    });
   }
   for (const { direction, problem } of problems)
     lines.push({ text: `Problem in cell ${direction}: ${problem}. Fix it in the direction, ready refuses it.` });

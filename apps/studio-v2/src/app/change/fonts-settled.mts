@@ -22,3 +22,22 @@ export const printedAfterFontsSettle = <R,>({
 
     return fontsSettled(fonts);
   }).pipe(switchMap(run));
+
+export type FontFaceLike = { family: string; weight: string; style: string; stretch: string; unicodeRange: string };
+
+/** Returns a filter that passes a `loadingdone` face list only when it holds a face not seen before. */
+export const freshFontFaces = () => {
+  const seen = new Set<string>();
+
+  return (faces: Iterable<FontFaceLike>) => {
+    let fresh = false;
+    for (const { family, weight, style, stretch, unicodeRange } of faces) {
+      const key = [family, weight, style, stretch, unicodeRange].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fresh = true;
+    }
+
+    return fresh;
+  };
+};

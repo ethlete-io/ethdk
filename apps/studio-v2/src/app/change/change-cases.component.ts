@@ -26,6 +26,7 @@ import {
   defaultIfEmpty,
   defer,
   EMPTY,
+  filter,
   fromEvent,
   map,
   Observable,
@@ -48,6 +49,7 @@ import { ChangeCaseDrawings, ChangeCaseEntry, changeCaseListOf, onePerState } fr
 import { injectCaseWidths, injectCompareCaseRenders } from './case-fingerprint';
 import { CaseInteraction } from './case-interaction';
 import { PreviewCaseInteractionDirective } from './preview-case-interaction.directive';
+import { freshFontFaces } from './fonts-settled.mjs';
 import { batchesOf, timeSliced } from './time-sliced.mjs';
 
 type ChangeCase = ChangeCaseEntry & { changed: boolean; interaction: CaseInteraction | null };
@@ -327,8 +329,11 @@ export class ChangeCasesComponent {
       .subscribe();
 
     // The hidden probe never loads a web font itself: it measures with the fallback until a shown cell loads it.
-    fromEvent(this.document.fonts, 'loadingdone')
+    // Mounting the probe fires loadingdone again for faces that are already loaded; re-measuring on it loops.
+    const fresh = freshFontFaces();
+    fromEvent<FontFaceSetLoadEvent>(this.document.fonts, 'loadingdone')
       .pipe(
+        filter((event) => fresh(event.fontfaces)),
         switchMap(() => this.widest$ ?? EMPTY),
         tap((widest) => this.widestCase.set(widest)),
         takeUntilDestroyed(),

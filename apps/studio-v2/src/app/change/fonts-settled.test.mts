@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lastValueFrom, Observable } from 'rxjs';
-import { printedAfterFontsSettle } from './fonts-settled.mts';
+import { freshFontFaces, printedAfterFontsSettle } from './fonts-settled.mts';
 
 const fakeFonts = () => {
   const face = { status: 'unloaded' };
@@ -34,4 +34,20 @@ test('prints wait for the fonts the first render starts to load', async () => {
   const prints = await lastValueFrom(printedAfterFontsSettle({ fonts, warm: load, run: () => printItems(3, print) }));
 
   assert.deepEqual(prints, ['web', 'web', 'web']);
+});
+
+test('a loadingdone for faces that are already loaded is not fresh', () => {
+  const face = (family: string, weight = '400') => ({
+    family,
+    weight,
+    style: 'normal',
+    stretch: 'normal',
+    unicodeRange: 'U+0-10FFFF',
+  });
+  const fresh = freshFontFaces();
+
+  assert.equal(fresh([face('Nunito'), face('Studio Sans', '100 900')]), true);
+  assert.equal(fresh([face('Nunito'), face('Studio Sans', '100 900')]), false);
+  assert.equal(fresh([face('Nunito', '700')]), true);
+  assert.equal(fresh([]), false);
 });
