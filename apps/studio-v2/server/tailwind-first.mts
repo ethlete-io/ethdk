@@ -204,14 +204,31 @@ const hasKeptContext = (node: Declaration) => {
   return false;
 };
 
+const declarationKeyOf = (selector: string, prop: string, value: string) => `${selector}\n${prop}: ${value}`;
+
+const declarationKeysOf = (css: readonly string[]) => {
+  const keys = new Set<string>();
+  for (const block of css) {
+    try {
+      postcss.parse(block).walkDecls(({ parent, prop, value }) => {
+        if (parent?.type === 'rule') keys.add(declarationKeyOf((parent as Rule).selector, prop, value));
+      });
+    } catch {
+      continue;
+    }
+  }
+
+  return keys;
+};
+
 /**
  * The declarations of a direction's own CSS that a Tailwind utility on the element does as well (layout, spacing,
  * font, colour from a theme token), grouped by selector. `:host`, at-rules (keyframes, media, container), pseudo
- * selectors, declarations already in the part's unchanged base lines and anything without a matching utility
+ * selectors, declarations a change sketch keeps from its base part (same selector and value) and anything without a matching utility
  * stay.
  */
-export const ownCssUtilitiesOf = (css: readonly string[], unchangedLines: ReadonlySet<string> = new Set()) => {
-  const unchanged = [...unchangedLines].join('\n');
+export const ownCssUtilitiesOf = (css: readonly string[], baseCss: readonly string[] = []) => {
+  const unchanged = declarationKeysOf(baseCss);
   const bySelector = new Map<string, OwnCssUtility>();
 
   for (const block of css) {
@@ -226,8 +243,8 @@ export const ownCssUtilitiesOf = (css: readonly string[], unchangedLines: Readon
       if (declaration.prop.startsWith('--') || hasKeptContext(declaration)) return;
       const rule = declaration.parent;
       if (rule?.type !== 'rule') return;
+      if (unchanged.has(declarationKeyOf(rule.selector, declaration.prop, declaration.value))) return;
       const text = `${declaration.prop}: ${declaration.value}`;
-      if (unchanged.includes(text) || unchanged.includes(`${declaration.prop}:${declaration.value}`)) return;
       const utilities = utilitiesOf(declaration);
       if (!utilities.length) return;
 

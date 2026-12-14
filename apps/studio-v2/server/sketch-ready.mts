@@ -214,7 +214,9 @@ export const markReady = (options: {
   });
   const ownPart = json.target?.split('@')[0];
   const parts = mergedPartsOf(options.designRoot, options.product).filter(({ part }) => part !== ownPart);
-  const unchangedLines = new Set(baseSourcesOf(options.designRoot, options.product, json).flatMap(cssLinesOf));
+  const baseSources = baseSourcesOf(options.designRoot, options.product, json);
+  const baseCss = baseSources.flatMap(cssOf);
+  const unchangedLines = new Set(baseSources.flatMap(cssLinesOf));
 
   const directions = [...entries].map(([key, sourceFile]): DirectionFacts => {
     const source = readFileSync(sourceFile, 'utf8');
@@ -263,7 +265,7 @@ export const markReady = (options: {
     productHasSpacing,
     pageFoundations: isFirstPageSketch(json) ? pageFoundationsOf(options.designRoot, options.product) : [],
     productScale,
-    unchangedLines,
+    baseCss,
     piece,
     part: ownPart,
     isSdk: options.product === SDK_PRODUCT,

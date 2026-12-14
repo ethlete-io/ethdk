@@ -90,8 +90,25 @@ test('a utility-sized rule maps spacing scale, theme colours, fonts and radius t
 test('lines a change sketch copies from its base are left alone', () => {
   const css = ['.row { display: flex; }'];
 
-  assert.equal(ownCssUtilitiesOf(css, new Set(['.row { display: flex; }'])).length, 0);
+  assert.equal(ownCssUtilitiesOf(css, ['.row { display: flex; }']).length, 0);
   assert.equal(ownCssUtilitiesOf(css).length, 1);
+});
+
+test('a new rule is refused even when its declaration also stands in an unchanged base line', () => {
+  const css = ['.tag { display: flex; }\n.row { display: flex; flex-wrap: wrap; gap: 16px; }'];
+  const found = ownCssUtilitiesOf(css, ['.row { display: flex; flex-wrap: wrap; gap: 16px; }']);
+
+  assert.deepEqual(
+    found.map(({ selector }) => selector),
+    ['.tag'],
+  );
+});
+
+test('a changed value in a one-line base rule is the only declaration refused', () => {
+  const base = '.mode { display: grid; gap: 16px; padding: 20px; }';
+  const found = ownCssUtilitiesOf(['.mode { display: grid; gap: 16px; padding: 24px; }'], [base]);
+
+  assert.deepEqual(found, [{ selector: '.mode', declarations: ['padding: 24px'], utilities: ['p-[24px]'] }]);
 });
 
 test('the logo of a product without colours may still propose --logo-* colours', () => {

@@ -77,8 +77,8 @@ export type PassFacts = {
   productHasSpacing: boolean;
   /** The foundations a first page proposes on its :host while the product lacks them. */
   pageFoundations?: readonly PageFoundation[];
-  /** The css lines a change sketch copies from its base part; the own-css utility check leaves them alone. */
-  unchangedLines?: ReadonlySet<string>;
+  /** The css of a change sketch's base part; the own-css utility check leaves its declarations alone. */
+  baseCss?: readonly string[];
   productScale?: Readonly<Record<string, string>>;
   piece: string | null;
   part?: string;
@@ -558,8 +558,8 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'own-css-utility',
-    run: ({ key, css }, { unchangedLines }) => {
-      const found = ownCssUtilitiesOf(css, unchangedLines);
+    run: ({ key, css }, { baseCss }) => {
+      const found = ownCssUtilitiesOf(css, baseCss);
 
       return found.length ? [ownCssUtilityMessageOf(key, found)] : [];
     },
