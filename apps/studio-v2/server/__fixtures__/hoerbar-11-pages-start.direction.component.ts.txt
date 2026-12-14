@@ -1,0 +1,117 @@
+import { Component, computed, input } from '@angular/core';
+import {
+  CarouselComponent,
+  CarouselSlideDirective,
+} from '@ethlete/components';
+import { MainNavigation } from '@design/components/main-navigation';
+import { EpisodeShelf } from '@design/components/episode-shelf';
+import { EpisodeCard } from '@design/components/episode-card';
+import type { Episode, Series } from '@samples';
+
+const toTime = (date: string) => {
+  const [d = 1, m = 1, y = 0] = date.split('.').map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+
+@Component({
+  selector: 'et-hoerbar-start-board',
+  template: `
+    <et-hoerbar-main-navigation active="Start" />
+
+    <main class="mx-auto flex max-w-[1200px] flex-col gap-10 py-6 @3xl:gap-12 @3xl:py-10">
+      <section aria-labelledby="neu" class="flex flex-col gap-4">
+        <h2 id="neu" class="px-4 text-[22px] font-bold @3xl:px-8 @3xl:text-[28px]">Neue Folgen</h2>
+        <et-carousel itemSize="auto" class="px-4 @3xl:px-8">
+          <ng-template [etCarouselSlide]="newest()" let-e>
+            <a
+              href="#"
+              class="slide flex w-[78cqw] flex-col gap-3 pr-4 @3xl:w-[540px] @3xl:flex-row @3xl:items-center @3xl:gap-6"
+              [attr.aria-label]="e.title + ', ' + e.series + ', ' + e.duration + ' – Folge öffnen'"
+              data-et-action="opens:pages/episode"
+            >
+              <img
+                [src]="e.cover"
+                alt=""
+                class="aspect-square w-full rounded-[var(--et-radius-lg)] object-cover @3xl:w-[240px]"
+              />
+              <div class="flex flex-col gap-1">
+                <span class="text-[13px] font-medium text-[var(--brand-accent)]">Neu · {{ e.published }}</span>
+                <span class="text-[20px] leading-tight font-bold @3xl:text-[24px]">{{ e.title }}</span>
+                <span class="text-[14px] text-[var(--muted)]">{{ e.series }} · Folge {{ e.number }}</span>
+                <span class="hidden text-[15px] leading-normal @3xl:block">{{ e.description }}</span>
+                <span class="mt-1 inline-flex self-start rounded-[var(--et-radius-full)] bg-[var(--chip)] px-3 py-1 text-[13px] font-medium">{{
+                  e.duration
+                }}</span>
+              </div>
+            </a>
+          </ng-template>
+        </et-carousel>
+      </section>
+
+      @for (row of rows(); track row.title) {
+        <et-hoerbar-episode-shelf [heading]="row.title">
+          @for (e of row.items; track e.title + e.number) {
+            <et-hoerbar-episode-card
+              class="w-[40cqw] shrink-0 pr-3 @3xl:w-[200px] @3xl:pr-5"
+              [episode]="e"
+              [showProgress]="row.progress"
+            />
+          }
+        </et-hoerbar-episode-shelf>
+      }
+    </main>
+  `,
+  imports: [CarouselComponent, CarouselSlideDirective, MainNavigation, EpisodeShelf, EpisodeCard],
+  styles: `
+    :host {
+      --et-font-family: 'Dm Sans';
+      --et-spacing: 0.25rem;
+      --et-radius-xs: 2px;
+      --et-radius-sm: 4px;
+      --et-radius-md: 8px;
+      --et-radius-lg: 14px;
+      --et-radius-xl: 20px;
+      --et-radius-full: 999px;
+      --brand-background: #fff8f0;
+      --brand-text: #1e1b2e;
+      --brand-accent: #b23a24;
+      --muted: color-mix(in srgb, var(--brand-text) 72%, var(--brand-background));
+      --line: color-mix(in srgb, var(--brand-text) 12%, var(--brand-background));
+      --chip: color-mix(in srgb, var(--brand-accent) 10%, var(--brand-background));
+      display: block;
+      container-type: inline-size;
+      min-height: 100%;
+      background: var(--brand-background);
+      color: var(--brand-text);
+      font-family: var(--et-font-family), sans-serif;
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+  `,
+})
+export default class DirectionComponent {
+  episodes = input.required<Episode[]>();
+  series = input.required<Series[]>();
+
+  protected newest = computed(() =>
+    [...this.episodes()].sort((x, y) => toTime(y.published) - toTime(x.published)).slice(0, 5),
+  );
+
+  private byCategory(category: Series['category']) {
+    const titles = new Set(this.series().filter((s) => s.category === category).map((s) => s.title));
+    return this.episodes().filter((e) => titles.has(e.series));
+  }
+
+  protected rows = computed(() => [
+    {
+      title: 'Weiterhören',
+      progress: true,
+      items: this.episodes().filter((e) => e.progress && e.progress !== '100'),
+    },
+    { title: 'Hörspiele', progress: false, items: this.byCategory('hoerspiel') },
+    { title: 'Wissen', progress: false, items: this.byCategory('wissen') },
+  ]);
+}
+
+export const switches = {} as const;

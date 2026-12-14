@@ -13,7 +13,8 @@ import {
   type SketchJson,
   writeFileMaking,
 } from './sketch-actions.mts';
-import { sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
+import { fixedColourUsersOf, sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
+import { COLOURS_PART } from '../src/app/foundations.mts';
 
 /** The folder that keeps the merging direction of a checking sketch as it was when its base changed. */
 export const beforeFolderOf = (direction: string) => `${direction}.before`;
@@ -191,7 +192,16 @@ export const markUsersChecking = (
       }
     : null;
 
-  const changed = sketchUsersOf(designRoot, product, mergedPart).flatMap(({ sketch }) => {
+  const users = [
+    ...new Set(
+      [
+        ...sketchUsersOf(designRoot, product, mergedPart),
+        ...(mergedPart === COLOURS_PART ? fixedColourUsersOf(designRoot, product) : []),
+      ].map(({ sketch }) => sketch),
+    ),
+  ];
+
+  const changed = users.flatMap((sketch) => {
     if (sketch === except) return [];
 
     const sketchDir = sketchDirOf(designRoot, product, sketch);

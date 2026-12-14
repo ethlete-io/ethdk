@@ -1,9 +1,25 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jsonText } from './http.mts';
-import { isComparing, readJson, sketchDirOf, type SketchJson, writeFileMaking } from './sketch-actions.mts';
+import { COLOURS_PART } from '../src/app/foundations.mts';
+import {
+  isComparing,
+  mergedDirectionOf,
+  readJson,
+  sketchDirOf,
+  type SketchJson,
+  writeFileMaking,
+} from './sketch-actions.mts';
+import { fixedColoursOf } from './sketch-users.mts';
 
-export type Recheck = { changed: string[]; unresolved: string[]; checkedAt: string; adaptedAt?: string };
+/** `fixedColours`: the fixed colours the sketch still draws after the user merged the colours. */
+export type Recheck = {
+  changed: string[];
+  unresolved: string[];
+  fixedColours?: string[];
+  checkedAt: string;
+  adaptedAt?: string;
+};
 
 /** The render fingerprint of each case of a sketch, keyed by case id; null when the case did not render. */
 export type CaseFingerprints = Record<string, string | null>;
@@ -15,20 +31,29 @@ export type CasesReply =
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, at) => id === b[at]);
 
-const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints): Recheck => {
+const recheckOf = (saved: CaseFingerprints, now: CaseFingerprints, fixedColours: string[]): Recheck => {
   const ids = [...new Set([...Object.keys(saved), ...Object.keys(now)])];
 
   return {
     changed: ids.filter((id) => typeof now[id] === 'string' && now[id] !== saved[id]),
     unresolved: ids.filter((id) => typeof now[id] !== 'string'),
+    ...(fixedColours.length ? { fixedColours } : {}),
     checkedAt: new Date().toISOString(),
   };
+};
+
+const fixedColoursAfterColoursMergeOf = (sketchDir: string, json: SketchJson) => {
+  const checked = json.checkingFor ? [json.checkingFor, ...(json.checkingFor.also ?? [])] : [];
+  const direction = mergedDirectionOf(sketchDir, json);
+  const entry = direction ? join(sketchDir, direction, 'direction.component.ts') : '';
+
+  return checked.some(({ part }) => part === COLOURS_PART) && entry && existsSync(entry) ? fixedColoursOf(entry) : [];
 };
 
 /**
  * Takes the case fingerprints Studio rendered for a sketch. A ready sketch saves them as its base in case-fingerprints.json.
  * A checking sketch compares them to that base: all equal sets it back to ready, a changed case (or one without a
- * saved base) or one that did not render keeps it checking. The result is written to `recheck` in its sketch.json. An adapted
+ * saved base), one that did not render, or a fixed colour after the user merged the colours keeps it checking. The result is written to `recheck` in its sketch.json. An adapted
  * sketch keeps its recheck until the user has seen the adaptation.
  */
 export const takeSketchCases = (
@@ -59,13 +84,14 @@ export const takeSketchCases = (
   if (json.recheck?.adaptedAt) return { kind: 'rechecked', recheck: json.recheck };
 
   const saved = existsSync(casesFile) ? readJson<CaseFingerprints>(casesFile) : null;
-  const recheck = recheckOf(saved ?? {}, fingerprints);
-  const settled = !recheck.changed.length && !recheck.unresolved.length;
+  const recheck = recheckOf(saved ?? {}, fingerprints, fixedColoursAfterColoursMergeOf(sketchDir, json));
+  const settled = !recheck.changed.length && !recheck.unresolved.length && !recheck.fixedColours;
   const known =
     !settled &&
     json.recheck &&
     sameIds(json.recheck.changed, recheck.changed) &&
-    sameIds(json.recheck.unresolved, recheck.unresolved);
+    sameIds(json.recheck.unresolved, recheck.unresolved) &&
+    sameIds(json.recheck.fixedColours ?? [], recheck.fixedColours ?? []);
 
   if (known) return { kind: 'rechecked', recheck: json.recheck as Recheck };
 

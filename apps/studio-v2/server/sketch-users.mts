@@ -5,6 +5,8 @@ import { mergedNamesOf, mergedPartUsersOf } from './merged-parts.mts';
 import { drawsTag, rebuiltAfterOf } from './part-rebuild.mts';
 import { designRootOf, lastRoundOf, readJson, roundOf, sketchDirOf, type SketchJson } from './sketch-actions.mts';
 import { readyKeysOf } from './sketch-ready.mts';
+import { cssOf, hardCodedColoursInCss } from './source-css.mts';
+import { looseColoursOf } from './tailwind-first.mts';
 
 const PART_IMPORT = /^@design\/([\w.-]+)\/([\w.-]+)$/u;
 
@@ -103,6 +105,47 @@ export const sketchUsersOf = (designRoot: string, product: string, part: string)
         const through = imported.filter((name) => indirect.has(name)).sort()[0];
 
         return through ? [{ direction, through }] : [];
+      });
+
+      return uses.length ? [{ sketch, uses }] : [];
+    });
+};
+
+/** The fixed colours the direction entry `file` draws in its CSS or markup, as the ready check names them. */
+export const fixedColoursOf = (file: string): string[] => {
+  const source = readFileSync(file, 'utf8');
+  const css = cssOf(source);
+
+  return [...new Set([...hardCodedColoursInCss(css), ...looseColoursOf(source, css)])];
+};
+
+/**
+ * The ready or checking sketches of a product, outside foundations, whose ready direction still draws a fixed colour:
+ * a merged colour foundation makes each of them pick its theme tokens.
+ */
+export const fixedColourUsersOf = (designRoot: string, product: string): SketchUser[] => {
+  const sketchesDir = join(designRoot, product, 'sketches');
+
+  if (!existsSync(sketchesDir)) return [];
+
+  return readdirSync(sketchesDir)
+    .sort()
+    .flatMap((sketch) => {
+      const sketchDir = sketchDirOf(designRoot, product, sketch);
+      const jsonFile = join(sketchDir, 'sketch.json');
+
+      if (!existsSync(jsonFile)) return [];
+
+      const json = readJson<SketchJson>(jsonFile);
+
+      if ((json.status !== 'ready' && json.status !== 'checking') || json.target?.startsWith('foundations/')) return [];
+
+      const uses = readyKeysOf(sketchDir, json).flatMap((direction): SketchUse[] => {
+        const file = join(sketchDir, direction, 'direction.component.ts');
+
+        if (!existsSync(file)) return [];
+
+        return fixedColoursOf(file).length ? [{ direction, through: null }] : [];
       });
 
       return uses.length ? [{ sketch, uses }] : [];

@@ -345,9 +345,20 @@ function combinedWorkOutTextOf(label, round, dir, json) {
 function adaptTextOf(label, dir, json) {
   const recheck = json.recheck;
   if (json.status !== 'checking' || !recheck || recheck.adaptedAt) return '';
-  if (!recheck.changed.length && !recheck.unresolved.length) return '';
+  const fixedColours = recheck.fixedColours ?? [];
+  if (!recheck.changed.length && !recheck.unresolved.length && !fixedColours.length) return '';
   const key = mergedDirectionOf(dir, json);
   if (!key) return '';
+  const product = label.split('/')[0];
+  const sketch = label.split('/').slice(1).join('/');
+  if (!recheck.changed.length && !recheck.unresolved.length)
+    return (
+      `Colours merged ${label}: the user merged the colours, and direction ${key} in ${join(dir, key)} still draws ` +
+      `fixed colours ${fixedColours.join(', ')}. Replace each with the theme token of its role (the Theme tokens ` +
+      `block of wait names them) and keep the look otherwise; ${join(dir, `${key}.before`)} keeps the direction as ` +
+      `it was (do not edit it). Then run ready --product ${product} --sketch ${sketch}. After that ready the sketch ` +
+      `stays checking until the user clicks "Gesehen, wieder bereit" in Studio; only then can it merge.`
+    );
   const cases = [
     ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
     ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
