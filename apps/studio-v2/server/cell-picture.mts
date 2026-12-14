@@ -845,7 +845,21 @@ export const cellPicturesOf = async (
       if (!shows) {
         const loading = await frame.locator('p[data-cell-loading]').count();
         const reason = loading ? 'the cell did not finish loading' : 'the cell did not show';
-        unshown.push({ direction, width, reason: `${reason} within ${wait / 1000} s` });
+        const log = await page.evaluate(() => (globalThis as unknown as ConsoleWindow).__etCellLog ?? []);
+        const shown = (
+          (await failure
+            .first()
+            .textContent({ timeout: 1000 })
+            .catch(() => null)) ?? ''
+        )
+          .replace(/\s+/gu, ' ')
+          .trim();
+        const errors = [
+          ...(shown ? [`Studio shows „${shown}“`] : []),
+          ...consoleProblemsOf(log, `${join(sketchDir, direction)}/`, direction),
+        ];
+        const cause = errors.length ? `: ${errors.join('; ')}` : '';
+        unshown.push({ direction, width, reason: `${reason} within ${wait / 1000} s${cause}` });
         continue;
       }
       if (!(await rendered.isVisible())) {

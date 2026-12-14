@@ -552,6 +552,55 @@ test('an SDK error thrown from SDK code is a problem of the direction whose elem
   ]);
 });
 
+const EMPTY_AFTER_ERROR = `<!doctype html><body style="margin:0">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+    <div data-sk-frame style="width:600px"><auftrags-liste></auftrags-liste><div data-direction-root></div></div>
+  </et-direction-cell>
+</section>
+<script>
+setTimeout(() => {
+  const error = new Error('NG0950: Input is required but no value is available yet. Find more at https://angular.dev/errors/NG0950');
+  error.data = { element: document.querySelector('auftrags-liste') };
+  console.error('ERROR', error);
+});
+</script>`;
+
+test('a cell left empty by a render error names that error in the missing-picture reason', async (t) => {
+  const designRoot = await servedCells(t, EMPTY_AFTER_ERROR);
+
+  const { unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'radwerk',
+    'pages-auftraege',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.equal(unshown.length, 1);
+  assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*NG0950: Input is required/u);
+});
+
+const EMPTY_WITH_FAILURE = `<!doctype html><body style="margin:0">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+    <p data-direction-failed role="alert">components/auftrags-liste: Der Input orders ist Pflicht, aber kein Fall liefert einen Wert</p>
+    <div data-sk-frame style="width:600px"><div data-direction-root></div></div>
+  </et-direction-cell>
+</section>`;
+
+test('a cell that shows a render failure names it in the missing-picture reason', async (t) => {
+  const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
+
+  const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
+
+  assert.equal(unshown.length, 1);
+  assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*Der Input orders ist Pflicht/u);
+});
+
 const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">
 <section data-round>${ALONE_CHECK_CELL(320, 300)}</section>
 <nav style="position:fixed;top:0;left:0;z-index:2147483647;width:344px;height:1000px;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>`;
