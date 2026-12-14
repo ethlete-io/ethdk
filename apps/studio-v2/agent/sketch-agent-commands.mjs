@@ -127,6 +127,10 @@ Read a file, also a task's output file, with the Read tool, never cat, head, tai
    Style with Tailwind utility classes in the template first: the create output lists the utility names
    per role (bg-surface-background, p-4, rounded-md, font-heading, hover:bg-surface-tint). Write own styles
    only where no utility reaches (the host, pseudo-elements, keyframes), with the product's theme tokens.
+   An error, warning or success colour comes from the product's colour theme of that type: put the class
+   et-color--<theme name> (e.g. et-color--error) on the element, and the tone utilities in it (text-tone-text,
+   border-tone-fill, bg-tone-fill with text-tone-on-fill) draw in that theme. An SDK part such as et-hint or
+   et-form-error takes it by itself.
    Each direction has its own style scope: style the host with :host and use any class name.
    A merged part is reused by import, never by copying its markup: create and wait --verbose
    print each merged part with its line, e.g. import FoundationsLogoPart from

@@ -19,7 +19,7 @@ import { loadSampleSwitches, SampleSwitches } from './sample-values';
 import { StateTarget, withStateSwitch } from './state-target';
 import { ViewLog } from './view-log';
 import { DARK_ELEVATED_2_SURFACE, DARK_ELEVATED_SURFACE, DARK_SURFACE, NEUTRAL_LIGHT_SURFACE } from '../surface-themes';
-import { NEUTRAL_INK_THEME, STAND_IN_ACCENT_THEME } from '../themes';
+import { NEUTRAL_INK_THEME, SEMANTIC_STAND_IN_THEMES, STAND_IN_ACCENT_THEME } from '../themes';
 import {
   cellThemesOf,
   configSurfaceDefinitionsOf,
@@ -32,13 +32,14 @@ import {
   themesOf,
   withColorStandIn,
   withDefaultSurface,
+  withSemanticStandIns,
   withSurfaceFallback,
   withSurfaceStandIn,
 } from './theme-exports.mjs';
 
 export type DirectionThemes = ThemeSet<ColorTheme, SurfaceTheme> & { surfaceStandIns?: SurfaceTheme[] };
 
-const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME };
+const CELL_FALLBACK = { surface: NEUTRAL_LIGHT_SURFACE, color: NEUTRAL_INK_THEME, semantic: SEMANTIC_STAND_IN_THEMES };
 
 const surfaceStandIns = new Map<string, SurfaceTheme[]>();
 const standInSurfaces = new WeakSet<SurfaceTheme>();
@@ -196,7 +197,9 @@ export const loadPartThemes = (entries: string[]) => importThemeParts(entries).t
 /** `themes` without the fallback a cell adds for a product that has no themes of its own. */
 export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes | null =>
   themes && {
-    colorThemes: themes.colorThemes?.filter((theme) => theme !== CELL_FALLBACK.color),
+    colorThemes: themes.colorThemes?.filter(
+      (theme) => theme !== CELL_FALLBACK.color && !CELL_FALLBACK.semantic.includes(theme),
+    ),
     surfaceThemes: themes.surfaceThemes?.filter((theme) => !isCellFallbackSurface(theme)),
   };
 
@@ -208,7 +211,10 @@ export const seenCellThemes = (entries: string[] | null | undefined) =>
 
 export const loadCellThemes = (entries: string[]) =>
   loadPartThemes(entries)
-    .then((themes) => onConfiguredSurface(withSurfaceFallback(themes, cellFallbackOf(entries)), { entries }))
+    .then((themes) =>
+      withSemanticStandIns(withSurfaceFallback(themes, cellFallbackOf(entries)), CELL_FALLBACK.semantic),
+    )
+    .then((themes) => onConfiguredSurface(themes, { entries }))
     .then((themes) => {
       cellThemesSeen.set(JSON.stringify(entries), themes);
 

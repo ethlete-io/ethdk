@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  cellThemesOf,
   configSurfaceDefinitionsOf,
   configSurfacesEntryOf,
   configSurfacesOf,
@@ -141,4 +142,30 @@ test('a picked surface name no theme registers draws with its stand-in', () => {
     withSurfaceStandIn(themes, 'light', (name) => ({ name })),
     themes,
   );
+});
+
+const semantic = [
+  { name: 'stand-in-error', type: 'error' },
+  { name: 'stand-in-warning', type: 'warning' },
+];
+const fallback = { surface: { name: 'fallback' }, color: { name: 'fallback-ink' }, semantic };
+
+test('a product without theme parts draws an error part with the semantic stand-ins', () => {
+  assert.deepEqual(cellThemesOf({}, [], fallback).colorThemes, [{ name: 'fallback-ink' }, ...semantic]);
+});
+
+test('a semantic type the product registers keeps its own theme, a missing one takes the stand-in', () => {
+  const error = { name: 'error', type: 'error' };
+
+  assert.deepEqual(cellThemesOf({}, [{ colorThemes: [{ name: 'brand' }, error] }], fallback).colorThemes, [
+    { name: 'brand' },
+    error,
+    semantic[1],
+  ]);
+});
+
+test('a stand-in whose name a product theme of another type takes stays out', () => {
+  const named = { name: 'stand-in-warning' };
+
+  assert.deepEqual(cellThemesOf({}, [{ colorThemes: [named] }], fallback).colorThemes, [named, semantic[0]]);
 });

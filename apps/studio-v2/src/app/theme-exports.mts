@@ -65,7 +65,24 @@ export const mergedThemesOf = <C, S>(parts: ThemeExports<C, S>[]): Required<Them
     : null;
 };
 
-export type CellThemeFallback<C, S> = { surface: S; color: C; surfaces?: S[] };
+export type CellThemeFallback<C, S> = { surface: S; color: C; surfaces?: S[]; semantic?: readonly C[] };
+
+/**
+ * `themes` plus each `standIns` theme whose semantic `type` and name no colour theme registers, so an SDK part that
+ * reads the error, warning or success theme renders in a product that has none.
+ */
+export const withSemanticStandIns = <C, S>(
+  themes: Required<ThemeSet<C, S>>,
+  standIns: readonly C[],
+): Required<ThemeSet<C, S>> => {
+  const missing = standIns.filter((standIn) => {
+    const { name, type } = keysOf(standIn);
+
+    return !themes.colorThemes.some((theme) => keysOf(theme).type === type || keysOf(theme).name === name);
+  });
+
+  return missing.length ? { ...themes, colorThemes: [...themes.colorThemes, ...missing] } : themes;
+};
 
 /**
  * `themes` with the fallback surface as its only surface when it has none, so a cell never shows through to Studio's
@@ -123,12 +140,19 @@ export const withSurfaceStandIn = <C, S extends { name: string }>(
   return added ? { ...themes, surfaceThemes: [...themes.surfaceThemes, added] } : themes;
 };
 
-/** The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback. */
+/**
+ * The themes a cell provides: the direction's own, else those of the product's theme parts, else the fallback; a
+ * semantic type neither registers takes the fallback's stand-in.
+ */
 export const cellThemesOf = <C, S>(
   direction: ThemeExports<C, S>,
   productThemeParts: ThemeExports<C, S>[],
   fallback: CellThemeFallback<C, S>,
-) => withSurfaceFallback(themesOf(direction) ?? mergedThemesOf(productThemeParts), fallback);
+) =>
+  withSemanticStandIns(
+    withSurfaceFallback(themesOf(direction) ?? mergedThemesOf(productThemeParts), fallback),
+    fallback.semantic ?? [],
+  );
 
 const CONFIG_SURFACES = 'studio:config-surfaces?';
 

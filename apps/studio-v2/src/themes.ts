@@ -75,6 +75,72 @@ export const STAND_IN_ACCENT_THEME: ColorTheme = {
   },
 };
 
+export const SEMANTIC_STAND_IN_THEMES: ColorTheme[] = [
+  {
+    name: 'error',
+    type: 'error',
+    primary: {
+      color: {
+        default: '220 38 38',
+        hover: '185 28 28',
+        focus: '185 28 28',
+        active: '153 27 27',
+        disabled: '252 165 165',
+      },
+      onColor: { default: '255 255 255', disabled: '254 242 242' },
+      inkColor: {
+        default: '185 28 28',
+        hover: '153 27 27',
+        focus: '153 27 27',
+        active: '127 29 29',
+        disabled: '252 165 165',
+      },
+    },
+  },
+  {
+    name: 'warning',
+    type: 'warning',
+    primary: {
+      color: {
+        default: '180 83 9',
+        hover: '146 64 14',
+        focus: '146 64 14',
+        active: '120 53 15',
+        disabled: '253 186 116',
+      },
+      onColor: { default: '255 255 255', disabled: '255 247 237' },
+      inkColor: {
+        default: '161 72 10',
+        hover: '146 64 14',
+        focus: '146 64 14',
+        active: '120 53 15',
+        disabled: '253 186 116',
+      },
+    },
+  },
+  {
+    name: 'success',
+    type: 'success',
+    primary: {
+      color: {
+        default: '21 128 61',
+        hover: '22 101 52',
+        focus: '22 101 52',
+        active: '20 83 45',
+        disabled: '134 239 172',
+      },
+      onColor: { default: '255 255 255', disabled: '240 253 244' },
+      inkColor: {
+        default: '21 128 61',
+        hover: '22 101 52',
+        focus: '22 101 52',
+        active: '20 83 45',
+        disabled: '134 239 172',
+      },
+    },
+  },
+];
+
 export const DANGER_THEME: ColorTheme = {
   name: 'danger',
   type: 'error',
