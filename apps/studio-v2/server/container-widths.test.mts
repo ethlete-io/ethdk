@@ -159,3 +159,55 @@ test('a foundation gives every user its own stored width, never null', async (co
     'pages/home 390',
   ]);
 });
+
+test('a user with no case widths and no users of its own is measured at the product widths', async (context) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'studio-v2-container-widths-'));
+  const product = 'tomflix';
+  const part = 'components/rating-badge';
+  const user = 'components/hero-banner';
+  const writePart = (name: string, source: string) =>
+    writeFileMaking(join(designRoot, product, name, 'direction.component.ts'), source);
+
+  context.after(() => {
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  writeFileMaking(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: 'a', [user]: 'a' }));
+  writePart(part, "@Component({ selector: 'et-tomflix-rating-badge' })\nexport class RatingBadge {}\n");
+  writePart(
+    user,
+    `import { Component } from '@angular/core';
+import { RatingBadge } from '@design/${part}';
+
+@Component({
+  selector: 'et-tomflix-hero-banner-board',
+  imports: [RatingBadge],
+  template: '<section><p>Jetzt im Fokus</p><h1>Die Nacht der Sterne</h1><et-tomflix-rating-badge /></section>',
+})
+export default class FilmRatingHostComponent {}
+`,
+  );
+  recordStudioUrl(designRoot, { address: '127.0.0.1', family: 'IPv4', port: 4510 });
+
+  const frame = {
+    first: () => frame,
+    locator: () => ({ first: () => ({ waitFor: async () => undefined }) }),
+    evaluate: async (_run: unknown, { userWidth }: { userWidth: number | null }) =>
+      userWidth === null ? null : userWidth - 32,
+  };
+  const openButton = { and: () => openButton, click: async () => undefined };
+  const page = {
+    goto: async () => undefined,
+    locator: () => frame,
+    getByRole: () => openButton,
+    evaluate: async () => undefined,
+    setViewportSize: async () => undefined,
+    close: async () => undefined,
+  };
+  context.mock.method(chromium, 'launch', async () => ({ newPage: async () => page, close: async () => undefined }));
+
+  assert.deepEqual(await containerWidthsOf(designRoot, product, part), [
+    { user, width: 358 },
+    { user, width: 1408 },
+  ]);
+});

@@ -107,15 +107,19 @@ const measureIn = async (
   const userWidths = new Map<string, number[]>();
   for (const user of rendering) {
     const own = await timeStep(`case widths ${user}`, () => caseWidthsOf(designRoot, product, user));
+    if (own.length || seen.has(user)) {
+      userWidths.set(user, own);
+      continue;
+    }
+
+    const inherited = distinct(
+      (await timeStep(`measure users of ${user}`, () => usersOf(user))).flatMap(({ width }) =>
+        width === null ? [] : [width],
+      ),
+    );
     userWidths.set(
       user,
-      own.length || seen.has(user)
-        ? own
-        : distinct(
-            (await timeStep(`measure users of ${user}`, () => usersOf(user))).flatMap(({ width }) =>
-              width === null ? [] : [width],
-            ),
-          ),
+      inherited.length ? inherited : distinct(productWidthsOf(designRoot, product).map(({ width }) => width)),
     );
   }
 
@@ -245,9 +249,9 @@ const measureIn = async (
  * Measures the width of the container `part` lives in inside each merged part that uses it, in the running Studio
  * for `designRoot`: the content width of the nearest block box around the embedded part that does not size itself
  * to it. A user is measured at each of its own widths: a page at the product's widths, a part at the widths its cases
- * name, otherwise at the container widths of its own users; a user gives one entry per distinct width. A width is
- * null when Studio does not run, the user does not render the part, the render fails, or the user has no width of
- * its own and its container follows the width of Studio's preview cell.
+ * name, otherwise at the container widths of its own users, and at the product's widths when those give none; a user
+ * gives one entry per distinct width. A width is null when Studio does not run, the user does not render the part, or
+ * the render fails.
  * A foundation has no element to measure: each of its users gets its own stored widths, or those of the pages around
  * it, without a browser.
  */

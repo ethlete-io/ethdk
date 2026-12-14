@@ -13,7 +13,7 @@ import { designRootOf, notesOf, partHashOf, readJson, sketchDirOf } from '../ser
 
 const widthsCase = 'each user of a merged part gives the width of the container it lives in';
 const gridCase = 'an edited shared part draws each direction in every container width, a note keeps its width';
-const unsizedCase = 'a user that sets no width gives an unknown container width';
+const unsizedCase = 'a user that sets no width and has no users is measured at the product widths';
 const ticksCase = 'frei ticks mark each layout switch of a part and a page, none for a fluid part';
 const cases = [widthsCase, gridCase, unsizedCase, ticksCase];
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
@@ -313,8 +313,10 @@ try {
         );
       else if (name === unsizedCase)
         assert.deepEqual(byUser(await containerWidthsOf(designRoot, product, 'components/rating-badge')), [
-          { user: 'components/film-card', width: null },
-          { user: 'components/hero-banner', width: null },
+          { user: 'components/film-card', width: 390 },
+          { user: 'components/film-card', width: 1440 },
+          { user: 'components/hero-banner', width: 390 },
+          { user: 'components/hero-banner', width: 1440 },
         ]);
       else if (name === ticksCase) {
         const switchCard = await layoutTicksOf(designRoot, product, { part: 'components/switch-card' }, 'container');
