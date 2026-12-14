@@ -1175,9 +1175,16 @@ const partsWritesOf = (options: MergeOptions, json: SketchJson, parts: ChangedPa
   });
 };
 
+const notReadyReasonOf = (json: SketchJson) => {
+  if (json.status !== 'checking') return 'Erst mergen, wenn der Sketch ready ist.';
+  if (json.recheck?.adaptedAt)
+    return 'Der Agent hat den Sketch an die gemergte Änderung angepasst: erst „Gesehen, wieder bereit“ klicken, dann mergen.';
+  return 'Der Sketch wird gegen eine gemergte Änderung geprüft: erst passt der Agent ihn an, dann „Gesehen, wieder bereit“, dann mergen.';
+};
+
 /** Merges a change of several parts: every part takes its direction, or, when one cannot be read, none does. */
 const mergeChangedParts = (options: MergeOptions, json: SketchJson, parts: ChangedPart[]): ActionResult => {
-  if (json.status !== 'ready') return refuse('Erst mergen, wenn der Sketch ready ist.');
+  if (json.status !== 'ready') return refuse(notReadyReasonOf(json));
 
   const red = parts.find(({ direction }) => options.isRed(direction));
   if (red) return refuse(`Richtung ${red.direction} (${red.part}) lässt sich nicht übersetzen.`);
@@ -1286,7 +1293,7 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
 
   const awaited = awaitedBlocksOf(options.designRoot, options.product, options.sketch, json);
   if (awaited) return refuse(`${awaitedBlocksText(awaited)}.`);
-  if (json.status !== 'ready') return refuse('Erst mergen, wenn der Sketch ready ist.');
+  if (json.status !== 'ready') return refuse(notReadyReasonOf(json));
 
   const sdkFor = options.product === SDK_PRODUCT ? json.sdkFor : undefined;
   const productDir = join(options.designRoot, options.product);

@@ -357,7 +357,8 @@ function adaptTextOf(label, dir, json) {
     `only where this change requires it, so these cases keep the look the user made ready, on the new base; touch no ` +
     `look the change does not touch. ${join(dir, `${key}.before`)} keeps the direction as it was ` +
     `(do not edit it): the user sees before and after per changed case. Then run ready --product ${label.split('/')[0]} ` +
-    `--sketch ${label.split('/').slice(1).join('/')}.`
+    `--sketch ${label.split('/').slice(1).join('/')}. After that ready the sketch stays checking until the user clicks ` +
+    `"Gesehen, wieder bereit" in Studio; only then can it merge, so never tell the user it can merge before that.`
   );
 }
 

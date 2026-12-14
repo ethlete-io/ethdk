@@ -967,6 +967,47 @@ export default class Toolbar {}
     assert.equal(existsSync(join(designRoot, 'tomflix', 'elements', 'play-button')), false);
   });
 
+  test('a checking sketch refuses the merge naming what is still open: the adaptation, then Gesehen', (t) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'studio-v2-merge-checking-')));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const designRoot = designRootOf(root);
+    const sketchDir = sketchDirOf(designRoot, 'tomflix', 'elements-play-button');
+    const writeSketch = (recheck: SketchJson['recheck']) =>
+      writeFileMaking(
+        join(sketchDir, 'sketch.json'),
+        JSON.stringify({
+          target: 'elements/play-button',
+          createdAt: '1',
+          status: 'checking',
+          checkingFor: { part: 'components/serien-karte', at: '2026-12-14' },
+          recheck,
+          rounds: [{ key: 'r1' }],
+          variantInfo: { a: { round: 'r1' }, b: { round: 'r1' } },
+          direction: { variant: 'b', decidedAt: '2026-12-14' },
+        } satisfies SketchJson),
+      );
+    for (const key of ['a', 'b']) writeFileMaking(join(sketchDir, key, 'direction.component.ts'), drawnSource(key));
+    const merge = () =>
+      mergeSketch({
+        designRoot,
+        product: 'tomflix',
+        sketch: 'elements-play-button',
+        isRed: () => false,
+        write: writeFileMaking,
+      });
+
+    writeSketch({ changed: ['series=alle'], unresolved: [], checkedAt: '1' });
+    const notAdapted = merge();
+    assert.equal(notAdapted.ok, false);
+    assert.match((notAdapted as { reason: string }).reason, /passt der Agent ihn an/u);
+
+    writeSketch({ changed: ['series=alle'], unresolved: ['series=alle series@390'], checkedAt: '1', adaptedAt: '2' });
+    const adapted = merge();
+    assert.equal(adapted.ok, false);
+    assert.match((adapted as { reason: string }).reason, /„Gesehen, wieder bereit“ klicken, dann mergen/u);
+    assert.equal(existsSync(join(designRoot, 'tomflix', 'elements', 'play-button')), false);
+  });
+
   test('an SDK merge whose waiting consumer change cannot be read changes nothing', (t) => {
     const root = mkdtempSync(join(tmpdir(), 'studio-v2-merge-atomic-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));

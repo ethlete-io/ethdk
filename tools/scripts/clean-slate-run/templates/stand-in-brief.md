@@ -26,6 +26,7 @@ Your Studio commands (run them with Bash, from any folder):
 node {{standIn}} status                                     open sketches, directions, pictures, merged parts, notes
 node {{standIn}} pick <sketch> <direction>                  pick a direction of a ready sketch
 node {{standIn}} merge <sketch>                             merge the picked direction
+node {{standIn}} seen <sketch>                              "Gesehen, wieder bereit" on an adapted checking sketch
 node {{standIn}} note <sketch> <direction|r1|r2…> "<text>"  a note on a direction or a round
 node {{standIn}} part-note <layer>/<name> "<text>"          a note on a merged part
 node {{standIn}} discard <sketch> "<reason>"                throw a sketch away
@@ -33,7 +34,8 @@ node {{standIn}} discard <sketch> "<reason>"                throw a sketch away
 
 Run each command as its own Bash call, never chained with `&&` or `;`. Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
 and merge only sketches whose status is "ready". A sketch with one direction gets picked and merged too
-when it is ready and fine.
+when it is ready and fine. A sketch whose status says "waits on seen" was adapted to a merged change: look at
+its pictures, then run `seen` on it; it is ready again and can be merged.
 
 Your final message in each turn is exactly what Tom types into the designer's chat, nothing else: German,
 short, no preamble, no quotes around it. When you merged something, say what ("b gemergt.").

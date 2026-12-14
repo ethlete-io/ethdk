@@ -29,8 +29,14 @@ const status = () => {
     const json = readJson(join(productDir, 'sketches', sketch, 'sketch.json'), null);
     if (!json) continue;
     const picked = json.direction?.variant ? `, picked ${json.direction.variant}` : '';
+    const waits =
+      json.status === 'checking'
+        ? json.recheck?.adaptedAt
+          ? ', adapted: waits on seen (Gesehen, wieder bereit)'
+          : ', waits on the agent adapting it'
+        : '';
     lines.push(
-      `sketch ${sketch}: ${json.target}, status ${json.status}${picked}${json.mode ? `, mode ${json.mode}` : ''}`,
+      `sketch ${sketch}: ${json.target}, status ${json.status}${picked}${waits}${json.mode ? `, mode ${json.mode}` : ''}`,
     );
     if (json.brief) lines.push(`  brief: ${json.brief}`);
     const last = json.rounds?.at(-1)?.key;
@@ -62,6 +68,7 @@ const post = async (route, body) => {
 const ACTIONS = {
   pick: ([sketch, direction]) => post('/api/pick', { sketch, direction }),
   merge: ([sketch]) => post('/api/merge', { sketch }),
+  seen: ([sketch]) => post('/api/adaptation-seen', { sketch }),
   note: ([sketch, on, text]) =>
     post('/api/note', { sketch, text, ...(/^r\d+$/u.test(on ?? '') ? { round: on } : { direction: on }) }),
   'part-note': ([part, text]) => post('/api/part-note', { part, text }),
@@ -84,7 +91,7 @@ else if (ACTIONS[command]) {
   process.exit(result.ok ? 0 : 1);
 } else {
   console.error(
-    'usage: stand-in.mjs status | pick <sketch> <direction> | merge <sketch> | note <sketch> <direction|rN> <text> | part-note <layer/name> <text> | discard <sketch> <reason>',
+    'usage: stand-in.mjs status | pick <sketch> <direction> | merge <sketch> | seen <sketch> | note <sketch> <direction|rN> <text> | part-note <layer/name> <text> | discard <sketch> <reason>',
   );
   process.exit(2);
 }
