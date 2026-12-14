@@ -19,7 +19,7 @@ import {
   designerSettings as designerSettingsOf,
   nextRunOf,
   reportNameOf,
-  reportOf,
+  formattedReportOf,
   stallsOf,
   throughOf,
 } from './rehearsal.mjs';
@@ -313,7 +313,7 @@ const main = async () => {
     }
   }
 
-  const report = reportOf({
+  const report = await formattedReportOf({
     label: template.label,
     n: next.n,
     date,

@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { format, resolveConfig } from 'prettier';
 import {
   bashAllowed,
   designerPermissions,
   designerSettings,
   nextRunOf,
   promptsOfSpec,
+  formattedReportOf,
   reportOf,
   stallsOf,
   throughOf,
@@ -48,6 +50,8 @@ test('a run is through with colours, font, spacing, radius, logo and two pages m
   assert.equal(throughOf({ ...merged, 'pages/episode': { variant: 'b' } }).through, true);
   assert.deepEqual(throughOf({}).missing, ['colours', 'font', 'spacing', 'radius', 'logo', '2 of 2 pages']);
 });
+
+const check = async (text, options) => (await format(text, options)) === text;
 
 const turn = (who, index, endedAt, extra = {}) => ({
   who,
@@ -227,4 +231,43 @@ test('the sed guard hook refuses a writing sed script and lets a read through', 
   assert.equal(guard("sed -n '1,5w out.ts' a.ts"), 2);
   assert.equal(guard("grep x a.ts && sed -n 's/a/b/w o' a.ts"), 2);
   assert.equal(guard("sed -n '1,5p' a.ts"), 0);
+});
+
+test('a report with a quoted list and a lazy continuation line is prettier-clean after one write', async () => {
+  const designerText = [
+    '**Farben:** Die Farben sind aus dem Logo abgeleitet.',
+    '  - Orange auf Beige erreicht als Text nur 2,9:1.',
+    '',
+    '  Bis die Farben gemergt sind, zeigen die neuen Teile Platzhalterfarben.',
+    '',
+    '**Was du beachten solltest:**',
+    '- **Reihenfolge:** zuerst die Grundlagen.',
+  ].join('\n');
+  const run = {
+    label: 'Radwerk',
+    n: 7,
+    date: '2026-12-14',
+    commit: 'abc',
+    product: 'radwerk',
+    prompt: 3,
+    promptText: 'Bau mir eine Buchungs-App.',
+    runDir: '/runs/x',
+    standInModel: 'sonnet',
+    budgetMinutes: 60,
+    minutes: 61,
+    endedBy: 'budget',
+    merged: {},
+    turns: [
+      turn('designer', 1, '2026-12-14T10:01:00Z', { text: designerText, usage: { input_tokens: 10 }, costUsd: 0.5 }),
+      turn('stand-in', 1, '2026-12-14T10:02:00Z', { text: 'Ok.', usage: { input_tokens: 3 }, costUsd: 0.25 }),
+    ],
+    actions: [],
+    comments: [],
+  };
+  const file = new URL('../../../plans/rehearsals/x.md', import.meta.url).pathname;
+  const options = { ...(await resolveConfig(file)), filepath: file };
+  assert.equal(await check(reportOf(run), options), false, 'the raw report is not prettier-clean');
+  const written = await formattedReportOf(run);
+  assert.equal(await check(written, options), true);
+  assert.ok(written.includes('Bis die Farben gemergt sind'));
 });

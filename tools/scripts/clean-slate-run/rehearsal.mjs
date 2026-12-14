@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
+import { format, resolveConfig } from 'prettier';
 import { join } from 'node:path';
 import { commandParts, sedPartWrites } from './sed-guard.mjs';
 
@@ -236,6 +237,23 @@ export const reportOf = (run) => {
     );
   lines.push('');
   return lines.join('\n');
+};
+
+const SETTLE_PASSES = 5;
+
+/** The report of one run as the repo's prettier writes it: formatted until a pass changes nothing, so `prettier --check` passes at once. */
+export const formattedReportOf = async (
+  run,
+  file = join(import.meta.dirname, '../../../plans/rehearsals/report.md'),
+) => {
+  const options = { ...(await resolveConfig(file)), filepath: file };
+  let text = reportOf(run);
+  for (let pass = 0; pass < SETTLE_PASSES; pass++) {
+    const next = await format(text, options);
+    if (next === text) return text;
+    text = next;
+  }
+  throw new Error(`the report does not settle under prettier after ${SETTLE_PASSES} passes`);
 };
 
 const READ_ONLY_BASH = ['sed -n', 'grep', 'rg', 'git grep', 'head', 'tail', 'cat', 'wc', 'ls', 'find'];
