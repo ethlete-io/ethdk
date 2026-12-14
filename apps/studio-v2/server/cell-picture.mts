@@ -11,6 +11,8 @@ import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking
 import { DIRECTION_ENTRY } from './sketch-store.mts';
 import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
 import { lanesOf, PAIR_PARAM } from '../src/app/rebuild-pair-filter.mts';
+import { isLoadFailure } from '../src/app/switch-failures.mts';
+import { switchFailuresOf } from './sketch-clipped.mts';
 import { timeStep } from './step-times.mts';
 import { buildsOnSdk } from '../agent/part-lookup.mjs';
 
@@ -933,6 +935,7 @@ export const cellPicturesOf = async (
   try {
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     await page.addInitScript(logConsole);
+    const openedAt = Date.now();
     page.on('response', (response) => {
       if (response.status() >= 400) failedRequests.push(`Vite antwortet ${response.status()} für ${response.url()}`);
     });
@@ -995,6 +998,7 @@ export const cellPicturesOf = async (
           ...(shown ? [`Studio shows „${shown}“`] : []),
           ...consoleProblemsOf(log, `${join(sketchDir, direction)}/`, direction),
           ...failedRequests.filter((request) => request.includes(DESIGN_URL_ROOT)),
+          ...switchFailuresOf(designRoot, product, sketch, direction, openedAt).filter(isLoadFailure),
         ];
         const cause = errors.length ? `: ${errors.join('; ')}` : '';
         unshown.push({

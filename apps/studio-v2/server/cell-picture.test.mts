@@ -14,6 +14,7 @@ import {
   unshownTextOf,
 } from './cell-picture.mts';
 import { contactSheetsOf } from './contact-sheet.mts';
+import { recordSwitchFailures } from './sketch-clipped.mts';
 import { pixelsOfPng } from './picture-compare.mts';
 import { runningStudioOf } from './running-studio.mts';
 import { chromium, type Locator, type Page } from 'playwright';
@@ -644,6 +645,61 @@ test('a cell left empty after a design module failed to load names the failed re
     unshown[0]?.reason ?? '',
     /^the cell did not show within 3 s: .*404.*search-capsule\/direction\.component\.ts/u,
   );
+});
+
+const EMPTY_AFTER_THROWING_MODULE = `<!doctype html><body style="margin:0">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+    <p data-direction-failed data-direction-progress>zeichnet a</p>
+    <div data-sk-frame style="width:600px"><div data-direction-root></div></div>
+  </et-direction-cell>
+</section>
+<script>
+fetch('/api/switches', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({
+    product: 'hoerbar',
+    sketch: 'pages-episode',
+    direction: 'a',
+    failures: ['zeigt statt des Teils einen Fehler: Error: FD1 probe: the module throws at import'],
+  }),
+});
+</script>`;
+
+test('a cell left empty by a design module that throws at import names the error', async (t) => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+  const server = createServer((request, reply) => {
+    if (request.url === '/api/switches') {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        const { product, sketch, direction, failures } = JSON.parse(body);
+        recordSwitchFailures(designRoot, product, sketch, direction, failures);
+        reply.end('{}');
+      });
+
+      return;
+    }
+    reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_THROWING_MODULE);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => {
+    server.close();
+    recordSwitchFailures(designRoot, 'hoerbar', 'pages-episode', 'a', []);
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  recordStudioUrl(designRoot, server.address());
+
+  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-episode', ['a'], designRoot, [], 3000);
+
+  assert.equal(unshown.length, 1);
+  assert.match(
+    unshown[0]?.reason ?? '',
+    /^the cell did not show within 3 s: .*FD1 probe: the module throws at import/u,
+  );
+  assert.equal(unshown[0]?.cause, true);
 });
 
 test('the missing-picture line of a cell with a known failure drops the tool-error tail', async (t) => {

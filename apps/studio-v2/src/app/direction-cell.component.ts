@@ -61,7 +61,14 @@ import {
   SwitchValues,
 } from './direction-switches';
 import { sampleLabelOf, STATE_INPUT } from './axis-rows.mjs';
-import { failureLineOf, germanRenderErrorOf, hostPartOf, partOfSketch, switchLabelOf } from './switch-failures.mjs';
+import {
+  failureLineOf,
+  germanRenderErrorOf,
+  hostPartOf,
+  loadFailureOf,
+  partOfSketch,
+  switchLabelOf,
+} from './switch-failures.mjs';
 import { sampleStartOf, switchValueLabelOf } from './sample-values';
 import { forceStateTarget } from './state-target';
 import {
@@ -1316,7 +1323,7 @@ export class DirectionCellComponent {
       const [product, sketch] = this.sketchKey().split('/');
       const error = this.loadError() ?? this.renderError();
       const failures = [
-        ...(error ? [`zeigt statt des Teils einen Fehler: ${error}`] : []),
+        ...(error ? [loadFailureOf(error)] : []),
         ...this.switchFailures().map((failure) => `Schalter ${failure}`),
       ];
 

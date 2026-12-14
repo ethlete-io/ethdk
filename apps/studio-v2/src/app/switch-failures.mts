@@ -15,6 +15,13 @@ export const switchLabelOf = (values: Record<string, unknown>, sampleLabelOf: Sa
     .map(([key, value]) => `${key}=${caseValueLabelOf(value, sampleLabelOf)}`)
     .join(', ');
 
+const LOAD_FAILURE = 'zeigt statt des Teils einen Fehler: ';
+
+/** The failure a cell reports when it shows `error` instead of the part. */
+export const loadFailureOf = (error: string) => `${LOAD_FAILURE}${error}`;
+
+export const isLoadFailure = (failure: string) => failure.startsWith(LOAD_FAILURE);
+
 const DOCS_LINK = /\s*Find more at https?:\/\/\S+/gu;
 
 /** A render error in German: the part, the input, the remedy. Angular's English text and docs link never show. */
