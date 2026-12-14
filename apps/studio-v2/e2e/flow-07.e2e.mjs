@@ -6,6 +6,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
+import sharp from 'sharp';
 import { createServer } from 'vite';
 import { designRootOf, readJson, subdirectories } from '../server/sketch-actions.mts';
 
@@ -18,6 +19,7 @@ const partsCase = 'element copy change shows each part before and after and merg
 const bannerCase = 'missing package.json banner grows with a long product path';
 const glowCase = 'a drawing paints nothing outside its cell frame';
 const accentCase = 'a picked accent the consumer only names in its config holds in a merged part view';
+const flashCase = 'a rebuilt cell never paints a frame in Studio chrome or default colours';
 const sdkBoardsCase = 'every merged SDK board renders its cells without a throw';
 const logoCase = 'a logo board keeps its widest mark whole inside every surface panel';
 const allCases = [
@@ -30,6 +32,7 @@ const allCases = [
   bannerCase,
   glowCase,
   accentCase,
+  flashCase,
   sdkBoardsCase,
   logoCase,
 ];
@@ -840,6 +843,49 @@ const playAccent = async (page, base) => {
     await page.locator('[data-part-case="checked"]').screenshot({ path: process.env['STUDIO_V2_FLOW07_ACCENT_SHOT'] });
 };
 
+const pixelsOf = async (shots, point) =>
+  Promise.all(
+    shots.map(async (shot) => {
+      const { data, info } = await sharp(Buffer.from(shot, 'base64')).raw().toBuffer({ resolveWithObject: true });
+      const index = (Math.round(point.y) * info.width + Math.round(point.x)) * info.channels;
+
+      return `${data[index]},${data[index + 1]},${data[index + 2]}`;
+    }),
+  );
+
+const playFlash = async (page, base) => {
+  await page.goto(`${base}#${encodeURIComponent(`sdk:${radioGroup}`)}`);
+  const circle = page.locator('[data-part-case="checked"] .et-radio-circle');
+  await expect(circle).toHaveCount(1, { timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const box = await circle.boundingBox();
+  const point = { x: box.x + 1, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const shots = [];
+  cdp.on('Page.screencastFrame', (event) => {
+    shots.push(event.data);
+    void cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
+  });
+  await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
+  await page.waitForTimeout(400);
+  await page.getByLabel('Akzent').selectOption('accent');
+  await page.waitForTimeout(2000);
+  await cdp.send('Page.stopScreencast');
+  const colours = await pixelsOf(shots, point);
+  const seen = [...new Set(colours)];
+  if (process.env['STUDIO_V2_FLOW07_FLASH_LOG']) console.log(`frames ${colours.length}: ${colours.join(' | ')}`);
+  assert.equal(
+    seen.length,
+    2,
+    `the checked radio shows its old and its picked accent and no frame between: ${seen.join(' | ')}`,
+  );
+  assert.deepEqual(
+    colours.filter((colour, index) => index && colour !== colours[index - 1]).length,
+    1,
+    `the checked radio's colour changes once: ${colours.join(' | ')}`,
+  );
+};
+
 const logo = 'foundations/logo';
 
 const logoSketch = 'foundations-logo';
@@ -932,7 +978,7 @@ const seedSdkBoards = () =>
   });
 
 const expectPartRenders = async (page, label) => {
-  await page.locator(`nav button[aria-label="${label}"]`).click();
+  await page.locator(`nav button[data-product="sdk"][aria-label="${label}"]`).click();
   const cells = page.locator('[data-part-case]');
   await expect(cells.first(), `${label} shows its cells`).toBeVisible({ timeout: 60_000 });
   await expect
@@ -946,7 +992,7 @@ const expectPartRenders = async (page, label) => {
 
 const playSdkBoards = async (page, base) => {
   await page.goto(`${base}?surface=${surface}`);
-  const parts = page.locator('nav button[aria-label*=" · "]');
+  const parts = page.locator('nav button[data-product="sdk"][aria-label*=" · "]');
   await parts.first().waitFor();
   const labels = (
     await parts.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? ''))
@@ -968,7 +1014,7 @@ try {
     rmSync(join(project, 'package.json'));
   }
   if (runs(glowCase)) seedGlow();
-  if (runs(accentCase)) seedAccent();
+  if (runs(accentCase) || runs(flashCase)) seedAccent();
   if (runs(sdkBoardsCase)) seedSdkBoards();
   if (runs(logoCase)) seedLogo();
   if (runs(packageUserCase)) {
@@ -1049,6 +1095,10 @@ document.head.append(style);
     await playLogo(page, base);
     await playLogoSketch(page, base);
     console.log(`PASS ${logoCase}`);
+  }
+  if (runs(flashCase)) {
+    await playFlash(page, base);
+    console.log(`PASS ${flashCase}`);
   }
   if (runs(accentCase)) {
     await playAccent(page, base);

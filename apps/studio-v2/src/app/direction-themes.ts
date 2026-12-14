@@ -200,10 +200,20 @@ export const productThemesOf = (themes: DirectionThemes | null): DirectionThemes
     surfaceThemes: themes.surfaceThemes?.filter((theme) => !isCellFallbackSurface(theme)),
   };
 
+const cellThemesSeen = new Map<string, DirectionThemes>();
+
+/** The themes `loadCellThemes` last resolved for `entries`, so a re-created cell can theme itself in its first frame. */
+export const seenCellThemes = (entries: string[] | null | undefined) =>
+  entries ? (cellThemesSeen.get(JSON.stringify(entries)) ?? null) : null;
+
 export const loadCellThemes = (entries: string[]) =>
-  loadPartThemes(entries).then((themes) =>
-    onConfiguredSurface(withSurfaceFallback(themes, cellFallbackOf(entries)), { entries }),
-  );
+  loadPartThemes(entries)
+    .then((themes) => onConfiguredSurface(withSurfaceFallback(themes, cellFallbackOf(entries)), { entries }))
+    .then((themes) => {
+      cellThemesSeen.set(JSON.stringify(entries), themes);
+
+      return themes;
+    });
 
 export const partThemeClasses = (theme: PartTheme | null) =>
   (['surface', 'color'] as const).flatMap((kind) => {

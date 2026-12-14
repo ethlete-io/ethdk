@@ -69,6 +69,7 @@ import {
   loadDirection,
   LoadedDirection,
   loadCellThemes,
+  seenCellThemes,
   partThemeClasses,
   withPickedColor,
   timeOf,
@@ -413,6 +414,7 @@ const FOUNDATION_EXAMPLE_VARS = [
             [style.container-type]="shownFrameWidth() === null ? null : 'inline-size'"
             [style.width.px]="shownFrameWidth()"
             [style.min-height.px]="frameHeight()"
+            [style.visibility]="themesPending() ? 'hidden' : null"
             class="relative contain-layout self-start bg-et-surface-background"
             data-sk-frame
           >
@@ -774,6 +776,9 @@ export class DirectionCellComponent {
     params: () => (this.drawing() ? this.productThemes() : undefined),
     loader: ({ params }) => loadCellThemes(params),
   });
+  private cellThemes = computed(() =>
+    this.drawingThemes.hasValue() ? this.drawingThemes.value() : seenCellThemes(this.productThemes()),
+  );
   protected component = resource({
     params: () => {
       const entry = this.entry();
@@ -834,6 +839,10 @@ export class DirectionCellComponent {
         ? previous.value
         : null),
   });
+
+  protected themesPending = computed(
+    () => !!this.drawing() && !this.loaded() && !this.cellThemes() && this.drawingThemes.isLoading(),
+  );
   private foundationExampleKind = computed(() => {
     const part = this.foundationPart();
 
@@ -1305,7 +1314,7 @@ export class DirectionCellComponent {
     effect((onCleanup) => {
       const scope = this.themeScope()?.nativeElement;
       const drawing = this.drawing();
-      const drawingThemes = this.drawingThemes.hasValue() ? this.drawingThemes.value() : null;
+      const drawingThemes = this.cellThemes();
       const loaded = this.loaded();
       const themes = loaded ? loaded.themes : drawingThemes;
       const entry = loaded ? this.entry() : drawing?.entry;
