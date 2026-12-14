@@ -33,6 +33,7 @@ export default {
     transition: 'none',
     transitionDriver: 'auto',
     slideAlign: 'start',
+    activeIndex: 0,
     surface: 'dark',
   },
   argTypes: {
@@ -47,6 +48,7 @@ export default {
     transition: { control: 'radio', options: ['none', 'dim', 'wipe', 'custom'] },
     transitionDriver: { control: 'radio', options: ['auto', 'scroll-timeline', 'js', 'none'] },
     slideAlign: { control: 'radio', options: ['start', 'center'] },
+    activeIndex: { control: { type: 'number', min: 0 } },
     surface: { control: 'text' },
   },
 } as Meta<CarouselStorybookComponent>;
@@ -57,6 +59,19 @@ export const Default: Story = {};
 
 export const SingleSlide: Story = {
   args: { slideCount: 1, autoplay: true },
+};
+
+export const InitialSlide: Story = {
+  args: { activeIndex: 2, loop: false },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`activeIndex` set from the start scrolls the carousel to that slide on first render, and it still ends ' +
+          'there when the track is resized while that first scroll runs.',
+      },
+    },
+  },
 };
 
 export const MultipleItems: Story = {

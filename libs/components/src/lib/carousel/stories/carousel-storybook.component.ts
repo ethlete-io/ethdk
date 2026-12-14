@@ -33,6 +33,7 @@ const SLIDES: Slide[] = [
           [slideAlign]="slideAlign()"
           [transition]="transition()"
           [transitionDriver]="transitionDriver()"
+          [activeIndex]="activeIndex()"
           style="--et-carousel-slide-gap: 1.6rem"
         >
           <ng-template [etCarouselSlide]="shownSlides()" let-slide let-index="index" let-count="count">
@@ -75,6 +76,7 @@ export class CarouselStorybookComponent {
   public transition = input<CarouselTransition>('none');
   public transitionDriver = input<CarouselTransitionDriver>('auto');
   public slideAlign = input<CarouselSlideAlign>('start');
+  public activeIndex = input(0);
   protected shownSlides = computed(() => SLIDES.slice(0, this.slideCount()));
 
   public readonly SLIDES = SLIDES;
