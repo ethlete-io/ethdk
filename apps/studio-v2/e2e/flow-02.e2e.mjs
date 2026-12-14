@@ -586,6 +586,14 @@ const playCase = async (page, { product, parent, children }, index) => {
       async () => (await link.getByRole('button').count()) === 0,
       `${product} ${target}: the mode buttons go away`,
     );
+    if (mode === 'work-out') {
+      await waitFor(
+        async () => (await page.locator('[data-progress]').allInnerTexts()).join(' ').includes('zeichnet a'),
+        `${product} ${target}: right after ${button} the header says the agent draws a`,
+      );
+      if (shots && index === 0)
+        await page.locator('header:has([data-progress])').screenshot({ path: `${shots}-work-out-header.png` });
+    }
     await waitFor(
       async () => (await page.locator('[data-round="r1"] et-direction-cell').count()) === directions.length,
       `${product} ${target}: ${button} shows ${directions.join(', ')}`,

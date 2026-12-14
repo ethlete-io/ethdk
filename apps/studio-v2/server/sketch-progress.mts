@@ -262,7 +262,10 @@ export const sketchProgress = (options: {
         parents.set(key, json.parent);
         if (json.parent) forgetDrawingAfterReady(product, json.parent);
 
-        if (known && json.parent && json.mode !== progress.mode) progress.steps = [];
+        if (known && json.parent && json.mode !== progress.mode) {
+          progress.steps = [];
+          if (own && json.mode === 'work-out' && json.status === 'in progress') push(progress, 'zeichnet a', 'a');
+        }
         if (json.status === 'ready') {
           if (!progress.isReady || json.readyAt !== progress.readyAt) {
             progress.steps = [];

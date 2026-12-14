@@ -108,6 +108,30 @@ test('a change that chooses three directions names a, b and c as drawn, the kept
   }
 });
 
+test('after "So ausarbeiten" a sub-sketch names a as drawn at once, before the agent writes', async () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
+  const sketchDir = join(designRoot, 'blog', 'sketches', 'elements-portrait');
+  const sketchFile = join(sketchDir, 'sketch.json');
+  const sketchOf = (mode?: string) =>
+    JSON.stringify({ status: 'in progress', parent: 'pages-home', mode, variantInfo: { a: {} } });
+
+  try {
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(sketchFile, sketchOf());
+    const progress = sketchProgress({ designRoot, compiles: () => Promise.resolve(true) });
+    progress.know('blog', 'elements-portrait', sketchFile);
+
+    const chosen = sketchOf('work-out');
+    progress.own(sketchFile, chosen);
+    writeFileSync(sketchFile, chosen);
+    await progress.changed(sketchFile);
+
+    assert.deepEqual(progress.stateOf('blog', 'elements-portrait').steps, ['zeichnet a']);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
 test('a direction written after ready shows the agent working again, not waiting', async () => {
   const projectRoot = mkdtempSync(join(tmpdir(), 'sketch-progress-'));
   const designRoot = join(projectRoot, '.ethlete', 'design');
