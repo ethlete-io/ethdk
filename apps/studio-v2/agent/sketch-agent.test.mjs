@@ -838,6 +838,26 @@ test('edit explains how the product overrides the SDK spacing and radius default
   assert.match(output, /Studio hands it to every cell/u);
 });
 
+test('edit refuses an SDK board and names the sketch new command, before it writes anything', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const part = 'foundations/colors';
+  const partDir = join(designRoot, product, part);
+  mkdirSync(partDir, { recursive: true });
+  writeFileSync(join(partDir, 'colors.ts'), 'export default class Colors {}\n');
+  writeFileSync(join(designRoot, product, 'merged.json'), JSON.stringify({ [part]: { variant: 'a' } }));
+
+  const refused = run(project, 'edit', '--product', product, '--part', part);
+  assert.equal(refused.status, 1);
+  assert.match(
+    refused.stderr,
+    new RegExp(
+      `${part} is an SDK board: open it with et design sketch new ${part} --variants a --product ${product} --by <model id>`,
+      'u',
+    ),
+  );
+  assert.equal(existsSync(sketchDirOf(designRoot, product, 'foundations-colors')), false);
+});
+
 test('edit tells a typography direction to define one rule per type step and draw no sample page', (t) => {
   const { project, designRoot } = copyProject(t);
   const part = 'foundations/typography';

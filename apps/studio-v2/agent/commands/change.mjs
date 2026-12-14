@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   chooseSubSketchMode,
   designRootOf,
@@ -496,6 +496,11 @@ export async function editPart({ designRoot, product, part, way = 'fix' }) {
   const isTheme = mergedNames.some((entry) => entry.part === part && entry.isTheme);
   if (!part || !merged.includes(part))
     throw new Error(`--part needs a merged part of ${product}: ${merged.join(', ') || 'none merged yet'}.`);
+  const partDir = join(designRoot, product, part);
+  if (!existsSync(join(partDir, DIRECTION_ENTRY)) && existsSync(join(partDir, `${basename(part)}.ts`)))
+    throw new Error(
+      `${part} is an SDK board: open it with et design sketch new ${part} --variants a --product ${product} --by <model id>`,
+    );
 
   const [layer = '', name = ''] = part.split('/');
   const sketch = `${layer}-${name}`;
