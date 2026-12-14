@@ -556,6 +556,9 @@ test('create and wait name the SDK neutral placeholders before a theme is merged
     assert.match(output, /SDK neutral surface placeholders/u);
     assert.match(output, /var\(--studio-placeholder-background, var\(--et-surface-background\)\)/u);
     assert.match(output, /var\(--studio-placeholder-text, var\(--et-surface-text\)\)/u);
+    // Generalprobe hoerbar-3 (B1636b): without an accent token the designer searched node_modules for one.
+    assert.match(output, /Accent: var\(--studio-placeholder-accent, var\(--et-surface-text\)\)/u);
+    assert.match(output, /On accent: var\(--studio-placeholder-on-accent, var\(--et-surface-background\)\)/u);
   }
   const logo = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'logo');
   assert.match(logo, /--logo-background, --logo-text and --logo-accent/u);

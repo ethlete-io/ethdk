@@ -21,13 +21,21 @@ const placeholders = [
     label: 'dezenter Text',
   },
   { role: 'Border', token: '--studio-placeholder-border', neutral: '--et-surface-border', label: 'Rahmen' },
+  { role: 'Accent', token: '--studio-placeholder-accent', neutral: '--et-surface-text', label: 'Akzent' },
+  {
+    role: 'On accent',
+    token: '--studio-placeholder-on-accent',
+    neutral: '--et-surface-background',
+    label: 'Text auf Akzent',
+  },
 ] as const;
 
 const referenceTo = (token: string) => `var\\(\\s*${token}\\s*(?=[,)])`;
 const placeholderValueOf = ({ token, neutral }: (typeof placeholders)[number]) => `var(${token}, var(${neutral}))`;
 
 const colourPlaceholderGuidance =
-  'Use SDK neutral surface placeholders until the product colours merge. ' +
+  'Use SDK neutral surface placeholders until the product colours merge; the accent is neutral too, never search ' +
+  'the SDK for a colour token. ' +
   placeholders.map((placeholder) => `${placeholder.role}: ${placeholderValueOf(placeholder)}`).join('; ') +
   '.';
 
