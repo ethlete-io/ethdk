@@ -42,7 +42,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
-- Function (B1591d, 13.12.): the change view waits for fonts only after the first case; a font face used only by a later case can still load mid-run and shift its fingerprint.
+- B1591d (13.12.): a later-case font face loading mid-run did not reproduce on a hoerbar-5 copy (0/8 differ); the rerun fix looped and was reverted in c8478be612. Reopen only on a real case with a wrong fingerprint.
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
 - tomflix pages/start, desktop direction a and combined d: the hero title "Die letzte Fahrt" overlaps the rating chip and the meta line (agent output, f5dv, 09.12.).
