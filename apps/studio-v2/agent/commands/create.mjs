@@ -203,9 +203,9 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     for (const { part } of REQUIRED_FOUNDATIONS.filter(
       ({ part, createdWithFirst }) => createdWithFirst && part !== target,
     )) {
-      console.log(`A new product sets its logo with its first sketch: creating ${part} too, with one direction.`);
+      console.log(`A new product sets its logo with its first sketch: creating ${part} too, with three directions.`);
       const [partLayer = 'foundations', partName = ''] = part.split('/');
-      await createSketch({ designRoot, project, product, layer: partLayer, name: partName, directions: 'a' });
+      await createSketch({ designRoot, project, product, layer: partLayer, name: partName });
     }
 
   console.log(`Created ${product}/${sketch} r1 for ${target}.`);

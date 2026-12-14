@@ -483,6 +483,7 @@ test('create of a component needs no typography and tells how a direction propos
   assert.ok(existsSync(join(sketchDirOf(designRoot, product, 'components-rating-badge'), 'sketch.json')));
 });
 
+// Tom decided 14.12. (B1619): a new logo comes with three directions like every new part; only a change to a merged logo has one.
 test("a new product's first sketch also creates its logo, never spacing, radius or typography", (t) => {
   const { project, designRoot } = copyProject(t);
   rmSync(join(designRoot, product, 'merged.json'));
@@ -494,7 +495,8 @@ test("a new product's first sketch also creates its logo, never spacing, radius 
     'components-rating-badge',
     'foundations-logo',
   ]);
-  assert.equal(existsSync(join(sketchDirOf(designRoot, product, 'foundations-logo'), 'b')), false);
+  for (const key of ['a', 'b', 'c'])
+    assert.ok(existsSync(join(sketchDirOf(designRoot, product, 'foundations-logo'), key)), `logo direction ${key}`);
 
   const again = succeeds(project, 'create', '--product', product, '--layer', 'foundations', '--name', 'elevation');
   assert.doesNotMatch(again, /creating/u);
