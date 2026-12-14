@@ -455,11 +455,13 @@ test('hints a direction that copies a merged part instead of importing it', (con
     ok: true,
     hints: [
       ...['a', 'b'].map((key) => `Richtung ${key}: ${noOwnColours}`),
-      ...['a', 'b'].map(
-        (key) =>
-          `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+      ...['a', 'b'].flatMap((key) => [
+        `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
           'Teile nutzen es über @design/foundations/logo.',
-      ),
+        `Richtung ${key}: Das Logo hat keine Größe zum Setzen - Teile müssten es mit zoom verkleinern. ` +
+          'Gib dem Stück ein size-Input oder lass :host die Höhe vom Container übernehmen (height: 100%), ' +
+          'damit ein Kopfbereich es ohne zoom setzt.',
+      ]),
     ],
   });
 });
@@ -1058,6 +1060,33 @@ test('hints a logo direction that exports no named piece, so the hint reaches th
       'Richtung a: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ' +
         'Teile nutzen es über @design/foundations/logo.',
     ],
+  );
+});
+
+test('hints a logo direction that has no size to set, so a header never needs zoom', (context) => {
+  const { options, writeDirection, writeSketch } = sketchFixture(context);
+  writeSketch({ status: 'in progress', target: 'foundations/logo' });
+  writeDirection(
+    'a',
+    '@Component({ selector: \'et-logo-mark\', template: `<svg viewBox="0 0 72 72"></svg>`, styles: `:host { display: inline-block; }` })\n' +
+      'export class LogoMark {}\nexport default class DirectionComponent {}',
+  );
+  writeDirection(
+    'b',
+    "@Component({ selector: 'et-logo-mark', template: `<svg></svg>`, styles: `:host { display: inline-block; height: 100%; }` })\n" +
+      'export class LogoMark {}\nexport default class DirectionComponent {}',
+  );
+  writeDirection(
+    'c',
+    "@Component({ selector: 'et-logo-mark', template: `<svg></svg>` })\n" +
+      'export class LogoMark { readonly size = input(32); }\nexport default class DirectionComponent {}',
+  );
+
+  const result = markReady(options);
+
+  assert.deepEqual(
+    (result.hints ?? []).filter((hint) => hint.includes('keine Größe zum Setzen')).map((hint) => hint.slice(0, 11)),
+    ['Richtung a:'],
   );
 });
 

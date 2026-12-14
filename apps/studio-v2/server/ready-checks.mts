@@ -7,6 +7,7 @@ import { changedFixedValuesOf } from './first-part-foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { logoColoursOf, withoutLogoColours } from './logo-colours.mts';
+import { logoHasSizeHook } from './logo-size-hook.mts';
 import { missingPageFoundationTokensOf, type PageFoundation, withoutPageColours } from './page-foundations.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
@@ -779,14 +780,29 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
     id: 'logo-piece',
     runPass: (directions, { part }) =>
       part === LOGO_PART
-        ? directions
-            .filter(({ source }) => !NAMED_CLASS_EXPORT.test(source))
-            .map(({ key }) => ({
-              message:
-                `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
-                'Teile nutzen es über @design/foundations/logo.',
-              severity: 'hint' as const,
-            }))
+        ? directions.flatMap(({ key, source }): ReadyFinding[] => [
+            ...(NAMED_CLASS_EXPORT.test(source)
+              ? []
+              : [
+                  {
+                    message:
+                      `Richtung ${key}: Das Logo exportiert kein benanntes Stück (z. B. export class LogoMark); ` +
+                      'Teile nutzen es über @design/foundations/logo.',
+                    severity: 'hint' as const,
+                  },
+                ]),
+            ...(logoHasSizeHook(source)
+              ? []
+              : [
+                  {
+                    message:
+                      `Richtung ${key}: Das Logo hat keine Größe zum Setzen - Teile müssten es mit zoom verkleinern. ` +
+                      'Gib dem Stück ein size-Input oder lass :host die Höhe vom Container übernehmen (height: 100%), ' +
+                      'damit ein Kopfbereich es ohne zoom setzt.',
+                    severity: 'hint' as const,
+                  },
+                ]),
+          ])
         : [],
   },
   {
