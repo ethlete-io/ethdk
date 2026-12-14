@@ -1,27 +1,48 @@
-import { defer, from, Observable, of, switchMap } from 'rxjs';
+import { defer, from, map, Observable, of, switchMap } from 'rxjs';
 
-export type FontFaceSetLike = { status: string; ready: Promise<unknown> };
+export type FontFaceSetLike = {
+  status: string;
+  ready: Promise<unknown>;
+  addEventListener: (type: 'loadingdone', listener: () => void) => void;
+  removeEventListener: (type: 'loadingdone', listener: () => void) => void;
+};
 
 const fontsSettled = (fonts: FontFaceSetLike): Observable<void> =>
   defer(() => from(fonts.ready)).pipe(
     switchMap(() => (fonts.status === 'loading' ? fontsSettled(fonts) : of(undefined))),
   );
 
-/** Runs `warm` to start the fonts a drawing uses, waits until they are loaded, then returns `run`'s result. */
+/** Runs `run` and, when a font finished loading meanwhile, runs it again until a run sees no font load. */
 export const printedAfterFontsSettle = <R,>({
   fonts,
-  warm,
   run,
 }: {
   fonts: FontFaceSetLike;
-  warm: () => void;
   run: () => Observable<R>;
 }): Observable<R> =>
   defer(() => {
-    warm();
+    let loads = 0;
+    const onLoad = () => loads++;
 
-    return fontsSettled(fonts);
-  }).pipe(switchMap(run));
+    fonts.addEventListener('loadingdone', onLoad);
+
+    const attempt = (): Observable<R> => {
+      const before = loads;
+
+      return run().pipe(
+        switchMap((result) => fontsSettled(fonts).pipe(map(() => result))),
+        switchMap((result) => (loads === before ? of(result) : attempt())),
+      );
+    };
+
+    return attempt().pipe(
+      map((result) => {
+        fonts.removeEventListener('loadingdone', onLoad);
+
+        return result;
+      }),
+    );
+  });
 
 export type FontFaceLike = { family: string; weight: string; style: string; stretch: string; unicodeRange: string };
 
