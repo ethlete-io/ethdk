@@ -251,7 +251,7 @@ async function main(argv) {
     ),
   });
   const flags =
-    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean; timeout?: string; verbose?: boolean; "new-product"?: boolean }} */ (
+    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean; timeout?: string; verbose?: boolean; "new-product"?: boolean; catalog?: boolean }} */ (
       values
     );
   flags.project ??= projectRootAbove(process.cwd());
