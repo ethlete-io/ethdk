@@ -250,9 +250,9 @@ export type FoundationBoardDirection =
       </section>
     }
     @if (logo(); as logo) {
-      <section #logoScope class="flex w-min flex-col gap-space-4 overflow-x-auto" data-board-logo>
-        <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text">Logo</h3>
-        <div class="flex flex-col gap-space-4">
+      <section class="flex w-min flex-col gap-space-4 overflow-x-auto" data-board-logo>
+        <h3 class="m-0 text-ui-lg font-ui-medium text-et-surface-text" data-board-logo-heading>Logo</h3>
+        <div #logoScope class="flex flex-col gap-space-4">
           @for (surface of logo.surfaces; track surface.name) {
             <div
               [class]="surface.className"

@@ -901,13 +901,46 @@ export class LogoMark {}
 export default class DirectionComponent {}
 `;
 
+const logoProduct = 'tomflix-light';
+
+const lightSurface = (name, elevation, background) => ({
+  name,
+  type: 'light',
+  elevation,
+  ...(elevation ? {} : { isDefault: true }),
+  background,
+  color: '20 20 20',
+  colorMuted: '20 20 20',
+  colorSubtle: '20 20 20',
+  border: rgb,
+  tint: rgb,
+});
+
+const lightThemePart = `export const surfaceThemes = ${JSON.stringify([
+  lightSurface('light', 0, '250 250 250'),
+  lightSurface('light-raised', 1, '235 235 235'),
+])};
+${themePart.slice(themePart.indexOf('export const colorThemes'))}`;
+
 const seedLogo = () => {
-  const local = join(designRootOf(project), product);
-  const merged = readJson(join(local, 'merged.json'));
+  const design = designRootOf(project);
+  const config = readJson(join(design, 'config.json'));
+  write(design, 'config.json', {
+    ...config,
+    products: {
+      ...config.products,
+      [logoProduct]: {
+        base: '@ethlete/components',
+        themes: { surface: ['light', 'light-raised'], color: ['error'] },
+      },
+    },
+  });
+  const local = join(design, logoProduct);
   write(local, 'merged.json', {
-    ...merged,
+    [colors]: { variant: 'a' },
     [logo]: { variant: 'a', decidedBy: 'user', at: '2026-12-11T08:00:00.000Z' },
   });
+  write(join(local, colors), 'direction.component.ts', lightThemePart);
   write(join(local, logo), 'direction.component.ts', logoSource);
   write(join(local, 'sketches', logoSketch), 'sketch.json', {
     target: logo,
@@ -945,25 +978,58 @@ const logoCuts = (page) =>
     }),
   );
 
+const logoHeadingContrasts = (page) =>
+  page.evaluate(() => {
+    const luminance = (colour) => {
+      const [r, g, b] = (colour.match(/[\d.]+/gu) ?? []).slice(0, 3).map((channel) => {
+        const value = Number(channel) / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const backgroundOf = (element) => {
+      for (let current = element; current; current = current.parentElement) {
+        const background = getComputedStyle(current).backgroundColor;
+        if (!/rgba\(0, 0, 0, 0\)|transparent/u.test(background)) return background;
+      }
+      return 'rgb(255, 255, 255)';
+    };
+    return [...document.querySelectorAll('[data-board-logo-heading]')].map((heading) => {
+      const text = getComputedStyle(heading).color;
+      const background = backgroundOf(heading);
+      const [high, low] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return { text, background, ratio: (high + 0.05) / (low + 0.05) };
+    });
+  });
+
+const assertLogoHeadingReadable = async (page) => {
+  const contrasts = await logoHeadingContrasts(page);
+  assert.ok(contrasts.length > 0, 'the logo board shows its heading');
+  for (const contrast of contrasts)
+    assert.ok(contrast.ratio >= 4.5, `the logo heading reads at 4.5:1 or more: ${JSON.stringify(contrast)}`);
+};
+
 const playLogo = async (page, base) => {
-  await page.goto(`${base}#${encodeURIComponent(`${product}:${logo}`)}`);
+  await page.goto(`${base}#${encodeURIComponent(`${logoProduct}:${logo}`)}`);
   await expect(page.locator('[data-board-logo-render] et-logo-mark').first()).toBeVisible({ timeout: 60_000 });
   for (const width of LOGO_VIEWPORT_WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(300);
     assert.deepEqual(await logoCuts(page), [], `at ${width}px every logo mark sits whole inside its surface panel`);
   }
+  await assertLogoHeadingReadable(page);
   if (process.env['STUDIO_V2_FLOW07_LOGO_SHOT'])
     await page.locator('[data-board-logo]').screenshot({ path: process.env['STUDIO_V2_FLOW07_LOGO_SHOT'] });
 };
 
 const playLogoSketch = async (page, base) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(`${base}#${encodeURIComponent(`${product}/${logoSketch}`)}`);
+  await page.goto(`${base}#${encodeURIComponent(`${logoProduct}/${logoSketch}`)}`);
   await expect(page.locator('[data-board-logo-render] et-logo-mark').first()).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(500);
   await expect(page.locator('[data-board-logo]')).toHaveCount(2);
   assert.deepEqual(await logoCuts(page), [], 'in the sketch every logo mark sits whole inside its surface panel');
+  await assertLogoHeadingReadable(page);
   if (process.env['STUDIO_V2_FLOW07_LOGO_SKETCH_SHOT'])
     await page.screenshot({ path: process.env['STUDIO_V2_FLOW07_LOGO_SKETCH_SHOT'] });
 };
