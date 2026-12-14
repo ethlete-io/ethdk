@@ -558,7 +558,9 @@ const OVERFLOW_NAMES = 3;
 const PROBLEMS_PER_KIND = 5;
 const PROBLEM_TEXT_MAX = 400;
 
-type LoggedMessage = { level: 'error' | 'warn'; text: string; stack: string };
+type LoggedMessage = { level: 'error' | 'warn'; text: string; stack: string; direction: string | null };
+
+type ErrorHost = { closest?: (selector: string) => { getAttribute: (name: string) => string | null } | null };
 
 type ConsoleWindow = {
   __etCellLog?: LoggedMessage[];
@@ -581,12 +583,19 @@ const logConsole = () => {
       return String(value);
     }
   };
+  const directionOf = (value: unknown) => {
+    const host = (value instanceof Error ? (value as { data?: { element?: ErrorHost } }).data?.element : null) ?? null;
+    return typeof host?.closest === 'function'
+      ? (host.closest('[data-direction]')?.getAttribute('data-direction') ?? null)
+      : null;
+  };
   const push = (level: LoggedMessage['level'], values: unknown[]) => {
     const stacks = [
       new Error().stack ?? '',
       ...values.map((value) => (value instanceof Error ? (value.stack ?? '') : '')),
     ];
-    log.push({ level, text: values.map(textOf).join(' '), stack: stacks.join('\n') });
+    const direction = values.map(directionOf).find((key) => key !== null) ?? null;
+    log.push({ level, text: values.map(textOf).join(' '), stack: stacks.join('\n'), direction });
   };
 
   Error.stackTraceLimit = 100;
@@ -607,11 +616,14 @@ const shortProblemOf = (text: string) => {
   return flat.length > PROBLEM_TEXT_MAX ? `${flat.slice(0, PROBLEM_TEXT_MAX)} …` : flat;
 };
 
-const consoleProblemsOf = (log: LoggedMessage[], directionPath: string) => {
+const consoleProblemsOf = (log: LoggedMessage[], directionPath: string, key: string) => {
   const paths = [directionPath, encodeURI(directionPath)];
   return log
     .filter(({ level, text }) => level === 'error' || ANGULAR_WARNING.test(text))
-    .filter(({ text, stack }) => paths.some((path) => stack.includes(path) || text.includes(path)))
+    .filter(
+      ({ text, stack, direction }) =>
+        direction === key || paths.some((path) => stack.includes(path) || text.includes(path)),
+    )
     .map(({ level, text }) => `Browser-Konsole (${level === 'error' ? 'Fehler' : 'Warnung'}): ${shortProblemOf(text)}`);
 };
 
@@ -890,7 +902,7 @@ export const cellPicturesOf = async (
       ...directions.flatMap((direction) => {
         const directionPath = `${join(sketchDir, direction)}/`;
         const found = new Set([
-          ...consoleProblemsOf(log, directionPath),
+          ...consoleProblemsOf(log, directionPath, direction),
           ...failedRequests.filter(
             (request) => request.includes(directionPath) || request.includes(encodeURI(directionPath)),
           ),

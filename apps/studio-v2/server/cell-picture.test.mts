@@ -493,6 +493,42 @@ test('a sub-sketch cell that fails to render is named instead of pictured silent
   ]);
 });
 
+const SDK_ERROR_CELLS = `<!doctype html><body style="margin:0">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+    <div data-sk-frame style="width:600px"><div data-direction-root><div style="height:90px;background:#36c">Kopf</div></div></div>
+  </et-direction-cell>
+  <et-direction-cell data-direction="b" style="display:block;padding:24px">
+    <div data-sk-frame style="width:600px"><div data-direction-root>
+      <div style="height:90px;background:#c63">Neu erschienen</div><et-carousel></et-carousel>
+    </div></div>
+  </et-direction-cell>
+</section>
+<script>
+setTimeout(() => {
+  const error = new Error('ET3804: [CarouselComponent] <et-carousel> renders its slides from data and a template, and was given neither.');
+  error.data = { element: document.querySelector('et-carousel') };
+  console.error('ERROR', error);
+  setTimeout(() => console.error(error.data), 1);
+});
+//# sourceURL=http://127.0.0.1/@fs/sdk/node_modules/.vite/deps/@ethlete_components.js
+</script>`;
+
+test('an SDK error thrown from SDK code is a problem of the direction whose element it names', async (t) => {
+  const designRoot = await servedCells(t, SDK_ERROR_CELLS);
+
+  const { problems, missing } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-home', ['a', 'b']);
+
+  assert.equal(missing, null);
+  assert.deepEqual(problems, [
+    {
+      direction: 'b',
+      problem:
+        'Browser-Konsole (Fehler): ERROR ET3804: [CarouselComponent] <et-carousel> renders its slides from data and a template, and was given neither.',
+    },
+  ]);
+});
+
 const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">
 <section data-round>${ALONE_CHECK_CELL(320, 300)}</section>
 <nav style="position:fixed;top:0;left:0;z-index:2147483647;width:344px;height:1000px;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>`;
