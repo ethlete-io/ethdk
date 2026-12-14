@@ -2069,7 +2069,7 @@ test('a discarded sub-sketch reaches wait and open as one line to redraw the par
   const line =
     'Discarded elements/search-capsule of tomflix/elements-kopfleiste: "Ich will gar keine Kapsel.". ' +
     "If the reason keeps the part's job, name that job in a few words (for example: search), run node " +
-    `${AGENT_LAUNCHER} lookup --product tomflix <job words> and propose the SDK control it finds; never a new part, a ` +
+    `${AGENT_LAUNCHER} lookup --product tomflix --instead-of elements/search-capsule <job words> and propose the SDK control it finds; never a new part, a ` +
     'text link or plain text. If the reason drops the job, propose the parent without it. Before you draw, put ' +
     'the proposal where the user sees it in Studio: run this one command on its own, never chained with another ' +
     `command: node ${AGENT_LAUNCHER} describe --product tomflix --sketch ${sketch} --direction b --description "<the ` +
@@ -2132,7 +2132,7 @@ test('a discard lets the agent name the job to look up, or drop it, for any part
   const once = run(project, 'wait', '--once', '--product', product);
   for (const name of ['search-capsule', 'filter-chip']) {
     const line = once.stdout.split('\n').find((text) => text.startsWith(`Discarded elements/${name}`)) ?? '';
-    const lookup = line.indexOf(`lookup --product ${product} <job words>`);
+    const lookup = line.indexOf(`lookup --product ${product} --instead-of elements/${name} <job words>`);
     const describe = line.indexOf(`describe --product ${product} --sketch ${sketch} --direction b `);
     assert.ok(lookup > -1 && lookup < describe && describe < line.indexOf('Then redraw the parent'), line);
     assert.match(line, /keeps the part's job/u);

@@ -169,9 +169,9 @@ test('lookup tag lists the full SDK catalog with the purposes available in the p
   assert.equal(
     lookup('tag'),
     'tag: missing: no SDK name match. Review @ethlete/components:\n' +
-      '  et-badge: A small, non-interactive pill for a status word or a count.\n' +
-      '  et-banner: A static, dismissible page or section message.\n' +
-      '  et-divider\n' +
+      "  et-badge: A small, non-interactive pill for a status word or a count.; import { BadgeComponent } from '@ethlete/components'\n" +
+      "  et-banner: A static, dismissible page or section message.; import { BannerComponent } from '@ethlete/components'\n" +
+      "  et-divider: import { DividerComponent } from '@ethlete/components'\n" +
       'Next: use an SDK component that fits, or create --parent a sub-sketch for tag' +
       ' and import its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks).\n',
   );

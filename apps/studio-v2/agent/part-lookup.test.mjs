@@ -63,7 +63,7 @@ test('lookup lists the merged users immediately after each merged part', (t) => 
   ]);
 });
 
-test('lookup of a job word with no SDK name match says how the icon button takes its icon (f9live search)', (t) => {
+const iconButtonProject = (/** @type {import('node:test').TestContext} */ t) => {
   const project = mkdtempSync(join(tmpdir(), 'studio-part-lookup-icons-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const designRoot = join(project, '.ethlete', 'design');
@@ -80,6 +80,11 @@ test('lookup of a job word with no SDK name match says how the icon button takes
     fileURLToPath(new URL('./fixtures/components-next-79-icon-button.d.ts.txt', import.meta.url)),
     join(sdkDir, 'types', 'ethlete-components.d.ts'),
   );
+  return designRoot;
+};
+
+test('lookup of a job word with no SDK name match says how the icon button takes its icon (f9live search)', (t) => {
+  const designRoot = iconButtonProject(t);
 
   const output = lookupOutputOf([['search', lookupPart(designRoot, 'tomflix', 'search')]], new Map()).join('\n');
 
@@ -90,6 +95,39 @@ test('lookup of a job word with no SDK name match says how the icon button takes
     output,
     /provideIcons\(\{ name: '<name>', data: '<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="100%"/u,
   );
+});
+
+test('a catalog hit of lookup prints the import line of the component and of the icon pieces (f9r2 O2)', (t) => {
+  const designRoot = iconButtonProject(t);
+
+  const output = lookupOutputOf([['search', lookupPart(designRoot, 'tomflix', 'search')]], new Map()).join('\n');
+
+  assert.match(output, /^ {2}\[et-icon-button\]: .*; import \{ IconButtonComponent \} from '@ethlete\/components'$/mu);
+  assert.match(output, /import \{ IconDirective, provideIcons, ALIGN_CENTER_ICON \} from '@ethlete\/components'/u);
+});
+
+test('lookup for the job of a discarded part offers no sub-sketch (f9r2 O2)', (t) => {
+  const designRoot = iconButtonProject(t);
+  const parent = join(designRoot, 'tomflix', 'sketches', 'components-catalog-bar');
+  mkdirSync(parent, { recursive: true });
+  writeFileSync(
+    join(parent, 'sketch.json'),
+    JSON.stringify({
+      target: 'components/catalog-bar',
+      discarded: [{ name: 'elements/search-capsule', reason: 'Ich will gar keine Kapsel, nur eine Lupe.' }],
+    }),
+  );
+
+  const output = lookupOutputOf([['search', lookupPart(designRoot, 'tomflix', 'search')]], new Map(), {
+    insteadOf: 'elements/search-capsule',
+  }).join('\n');
+
+  assert.doesNotMatch(output, /create --parent/u);
+  assert.match(
+    output,
+    /^Next: the user discarded elements\/search-capsule: use an SDK component that fits for search, or go on without it; never a new part or a sub-sketch\.$/mu,
+  );
+  assert.match(output, /lookup --catalog --instead-of elements\/search-capsule search$/mu);
 });
 
 test('lookup of an SDK component lists each input with its allowed values', (t) => {
@@ -168,11 +206,17 @@ test('lookup of a missing part lists only the SDK components that share a word w
 
   const output = lookedUp({});
 
-  assert.match(output, /^ {2}et-card: CardComponent purpose\.$/mu);
+  assert.match(
+    output,
+    /^ {2}et-card: CardComponent purpose\.; import \{ CardComponent \} from '@ethlete\/components'$/mu,
+  );
   assert.doesNotMatch(output, /et-accordion|et-filler-/u);
   assert.match(output, /lookup --catalog poster-card$/mu);
   assert.ok(output.length < 4096, `lookup output is ${output.length} bytes`);
-  assert.match(lookedUp({ fullCatalog: true }), /^ {2}et-accordion: AccordionComponent purpose\.$/mu);
+  assert.match(
+    lookedUp({ fullCatalog: true }),
+    /^ {2}et-accordion: AccordionComponent purpose\.; import \{ AccordionComponent \}/mu,
+  );
 });
 
 test('lookup of a page names the widths of its product', (t) => {

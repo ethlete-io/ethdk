@@ -376,7 +376,7 @@ const playFlow = async (page) => {
       discardedLine.includes(JSON.stringify(openNote)) &&
       discardedLine.includes('If the reason drops the job, propose the parent without it.') &&
       discardedLine.includes(`describe --product ${product} --sketch ${parentSketch} --direction a `) &&
-      discardedLine.includes(`lookup --product ${product} <job words>`),
+      discardedLine.includes(`lookup --product ${product} --instead-of ${childTarget} <job words>`),
     `wait --once prints the discarded line ${discardedLine ?? work.stdout}`,
   );
 

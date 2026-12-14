@@ -609,12 +609,13 @@ const contentNoteOf = (content) =>
   content.length && !content.includes('*') ? `; content: only ${content.join(', ')}; any other child is dropped` : '';
 
 /** @param {SdkExport} sdkExport */
-const catalogLineOf = ({ selector, purpose, content, inputs }) => {
+const catalogLineOf = ({ className, selector, purpose, content, inputs }) => {
   const note = contentNoteOf(content).slice(2);
   const about = purpose && note ? `${purpose} C${note.slice(1)}` : purpose || note;
   const choices = inputs.filter((input) => input.includes(': '));
   const values = choices.length ? `inputs ${choices.join(', ')}` : '';
-  const described = [about, values].filter(Boolean).join('; ');
+  const importLine = className ? `import { ${className} } from '@ethlete/components'` : '';
+  const described = [about, values, importLine].filter(Boolean).join('; ');
   return `  ${selector}${described ? `: ${described}` : ''}`;
 };
 
@@ -628,10 +629,11 @@ const iconSlotLineOf = (looked, listed) => {
   const icons = looked.flatMap(([, found]) => ('icons' in found ? found.icons : []));
   const example = icons.find(({ constant }) => constant);
   const shipped = example?.constant
-    ? `<i etIcon="${example.name}"></i> with provideIcons(${example.constant}) from @ethlete/components in the ` +
-      `component's providers and IconDirective in its imports; the SDK ships ${[...new Set(icons.map(({ name }) => name))].join(', ')} ` +
-      `(each as <NAME>_ICON). Any other icon: `
-    : 'IconDirective in the imports, the icon registered in the providers with ';
+    ? `<i etIcon="${example.name}"></i> with provideIcons(${example.constant}) in the component's providers and ` +
+      `IconDirective in its imports (import { IconDirective, provideIcons, ${example.constant} } from '@ethlete/components'); ` +
+      `the SDK ships ${[...new Set(icons.map(({ name }) => name))].join(', ')} (each as <NAME>_ICON). Any other icon: `
+    : "import { IconDirective, provideIcons } from '@ethlete/components'; IconDirective in the imports, the icon " +
+      'registered in the providers with ';
   return [
     `Icons for an [etIcon] slot: ${shipped}provideIcons({ name: '<name>', data: '<svg xmlns="http://www.w3.org/2000/svg" ` +
       `width="100%" height="100%" viewBox="…">…</svg>' }) and <i etIcon="<name>"></i>; its colours currentColor.`,
@@ -701,8 +703,8 @@ const maybeLineOf = (maybe, name) =>
   `${name}: maybe ${namedPartsOf(maybe)} (${maybe.words.map((word) => JSON.stringify(word)).join(', ')} in the name): ` +
   `run lookup ${maybe.parts[0]}; if one fits, use it or build ${name} on it`;
 
-/** @param {[string, ReturnType<typeof lookupPart>][]} looked */
-export const lookupNextLineOf = (looked) => {
+/** @param {[string, ReturnType<typeof lookupPart>][]} looked @param {string} [insteadOf] */
+export const lookupNextLineOf = (looked, insteadOf) => {
   const edited = looked.filter(([, found]) => found.kind === 'board');
   const subSketched = looked.filter(([, found]) => found.kind === 'missing');
   const discarded = looked.filter(([, found]) => found.kind === 'discarded');
@@ -716,10 +718,17 @@ export const lookupNextLineOf = (looked) => {
   const catalog = looked.some(([, found]) => found.kind === 'missing' && found.catalog.length);
   const chooseSdk = catalog ? 'use an SDK component that fits, or ' : '';
   const editNames = edited.map(([name]) => name).join(', ');
+  const subSketchedNames = subSketched.map(([name]) => name).join(', ');
   const parts = [
-    ...(subSketched.length
+    ...(subSketched.length && insteadOf
       ? [
-          `${chooseSdk}create --parent a sub-sketch for ${subSketched.map(([name]) => name).join(', ')} and import ` +
+          `the user discarded ${insteadOf}: use an SDK component that fits for ${subSketchedNames}, or go on without ` +
+            'it; never a new part or a sub-sketch',
+        ]
+      : []),
+    ...(subSketched.length && !insteadOf
+      ? [
+          `${chooseSdk}create --parent a sub-sketch for ${subSketchedNames} and import ` +
             'its piece; never draw it inline in a part (a page draws it in place and names it in ready --blocks)',
         ]
       : []),
@@ -765,12 +774,13 @@ const catalogMatchesOf = (catalog, names) => {
 /**
  * The lookup output starts with the product's own hits and their users, then SDK and missing hits. The `Next:` line
  * precedes the remaining SDK hit details and, for a missing part, the SDK components whose selector shares a word with
- * its name; `fullCatalog` lists the whole SDK catalog instead.
+ * its name; `fullCatalog` lists the whole SDK catalog instead. `insteadOf` names a discarded part whose job the names
+ * take over, so a missing name gets no sub-sketch.
  * @param {[string, ReturnType<typeof lookupPart>][]} looked
  * @param {Map<string, string[]>} usersByPart
- * @param {{ fullCatalog?: boolean }} [options]
+ * @param {{ fullCatalog?: boolean; insteadOf?: string }} [options]
  */
-export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false } = {}) => {
+export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false, insteadOf } = {}) => {
   const ordered = [...looked].sort(
     ([, a], [, b]) => LOOKUP_KIND_ORDER.indexOf(a.kind) - LOOKUP_KIND_ORDER.indexOf(b.kind),
   );
@@ -778,7 +788,9 @@ export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false } = {}
     const summary =
       found.kind === 'missing' && found.catalog.length
         ? `${name}: missing: no SDK name match (SDK components below)`
-        : (lookupLinesOf(found, name)[0] ?? '');
+        : found.kind === 'missing' && insteadOf
+          ? `${name}: missing; no SDK name match`
+          : (lookupLinesOf(found, name)[0] ?? '');
     const usedBy = 'part' in found ? [`Used by: ${usersByPart.get(found.part)?.join(', ') || 'none'}`] : [];
     const maybe = found.kind === 'missing' && found.maybe ? [maybeLineOf(found.maybe, name)] : [];
 
@@ -794,7 +806,7 @@ export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false } = {}
   const fullList = catalog && 'catalog' in catalog ? catalog.catalog : [];
   const unmatchedNames = unmatched.map(([name]) => name);
   const shown = fullCatalog ? fullList : catalogMatchesOf(fullList, unmatchedNames);
-  const fullListLine = `Full SDK catalog: ${agentCommandOf()} lookup --catalog ${unmatchedNames.join(' ')}`;
+  const fullListLine = `Full SDK catalog: ${agentCommandOf()} lookup --catalog${insteadOf ? ` --instead-of ${insteadOf}` : ''} ${unmatchedNames.join(' ')}`;
   const catalogLines = !fullList.length
     ? []
     : fullCatalog
@@ -808,5 +820,5 @@ export const lookupOutputOf = (looked, usersByPart, { fullCatalog = false } = {}
         : [`No SDK selector shares a word with ${unmatchedNames.join(', ')}.`, fullListLine];
   const listed = ordered.flatMap(([, found]) => (found.kind === 'sdk' ? found.hits : []));
   const iconLine = iconSlotLineOf(ordered, [...listed, ...shown]);
-  return [...summaries, lookupNextLineOf(looked), ...hitDetails, ...catalogLines, ...iconLine];
+  return [...summaries, lookupNextLineOf(looked, insteadOf), ...hitDetails, ...catalogLines, ...iconLine];
 };

@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 import { designRootOf, SDK_PRODUCT, sdkRootOf } from '../server/sketch-actions.mts';
 import { fetchFontsourceFamily, fontFamiliesOf } from '../server/product-fonts.mts';
 import { reportedWorkOf as toldWorkOf } from '../server/reported-merges.mts';
-import { mergedPartUsersOf } from '../server/merged-parts.mts';
+import { discardedPartsOf, mergedPartUsersOf } from '../server/merged-parts.mts';
 import { removeProductAssets } from '../server/product-assets.mts';
 import { productTaskOf } from '../server/product-task.mts';
 import { DESTINATION_USAGE } from '../server/drawing-destination.mts';
@@ -71,7 +71,7 @@ The project defaults to the current directory. A product is a folder under
          given, such as legal text, an imprint or a list, needs one direction: --directions a)
   create --product <p> --layer <layer> --name <name> --parent <sketch>   (a sub-sketch for a missing part)
   create --new-product --product <p> ...   (starts product <p> in a project that has other products)
-  lookup --product <p> [--catalog] <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch; --catalog lists every SDK component)
+  lookup --product <p> [--catalog] [--instead-of <discarded part>] <name>...   (merged part, @ethlete/components or missing: run before a sub-sketch; --catalog lists every SDK component; --instead-of: the names take over the job of a part the user discarded)
   open [--product <p>] [--verbose]
   wait [--product <p>] [--timeout <seconds>] [--once] [--verbose]
   round --product <p> --sketch <id> [--from a,b] [--note "<text>"] [--directions]
@@ -194,7 +194,7 @@ Next: run create with --layer and --name for the part the user requested.`;
 /** @type {Record<string, string[]>} */
 const commandOptions = {
   create: ['product', 'layer', 'name', 'directions', 'parent', 'brief', 'new-product'],
-  lookup: ['product', 'catalog'],
+  lookup: ['product', 'catalog', 'instead-of'],
   task: ['product'],
   open: ['product', 'verbose'],
   wait: ['product', 'timeout', 'once', 'verbose'],
@@ -271,7 +271,7 @@ async function main(argv) {
     ),
   });
   const flags =
-    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean; timeout?: string; verbose?: boolean; "new-product"?: boolean; catalog?: boolean }} */ (
+    /** @type {{ project?: string; product?: string; sketch?: string; parent?: string; once?: boolean; timeout?: string; verbose?: boolean; "new-product"?: boolean; catalog?: boolean; "instead-of"?: string }} */ (
       values
     );
   flags.project ??= projectRootAbove(process.cwd());
@@ -351,7 +351,14 @@ async function main(argv) {
       const usersByPart = looked.some(([, found]) => 'part' in found)
         ? mergedPartUsersOf(designRoot, product)
         : new Map();
-      for (const line of lookupOutputOf(looked, usersByPart, { fullCatalog: Boolean(options.catalog) }))
+      const insteadOf = options['instead-of'];
+      const discarded = discardedPartsOf(designRoot, product).map(({ name }) => name);
+      if (insteadOf !== undefined && !discarded.includes(insteadOf))
+        throw new UsageError(
+          `--instead-of ${insteadOf}: ${product} has no such discarded part` +
+            `${discarded.length ? `; discarded: ${discarded.join(', ')}` : ''}.`,
+        );
+      for (const line of lookupOutputOf(looked, usersByPart, { fullCatalog: Boolean(options.catalog), insteadOf }))
         console.log(line);
       break;
     }

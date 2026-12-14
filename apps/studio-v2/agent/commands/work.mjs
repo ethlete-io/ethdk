@@ -581,7 +581,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         next,
         detail:
           `Discarded ${part} of ${label}: ${JSON.stringify(reason)}. If the reason keeps the part's job, name that ` +
-          `job in a few words (for example: search), run ${agentCommand} lookup --product ${name} <job words> ` +
+          `job in a few words (for example: search), run ${agentCommand} lookup --product ${name} --instead-of ${part} <job words> ` +
           'and propose the SDK control it finds; never a new part, a text link or plain text. If the reason drops ' +
           'the job, propose the parent without it. Before you draw, put the proposal where the user sees it in Studio: ' +
           'run this one command on its own, never chained with another command: ' +
