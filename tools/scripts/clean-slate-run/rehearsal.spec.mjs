@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -180,6 +181,13 @@ test('the designer may run read-only shell commands, as in radwerk-5 S1', () => 
   ]) {
     assert.equal(bashAllowed(command, permissions), true, command);
   }
+});
+
+test('the designer may list the pictures Studio writes outside the project, as in hoerbar-10', () => {
+  const permissions = designerPermissions('node node_modules/.ethlete-studio/sketch-agent.mjs');
+  assert.deepEqual(permissions.additionalDirectories, [join(tmpdir(), 'studio-v2-pictures')]);
+  assert.equal(bashAllowed('ls -t /tmp/studio-v2-pictures/c2f3326bb416ce35/', permissions), true);
+  assert.equal(bashAllowed('node -e "console.log(1)"', permissions), false);
 });
 
 test('the designer still may not write through the shell', () => {

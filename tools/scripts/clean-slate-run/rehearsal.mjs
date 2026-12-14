@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { commandParts, sedPartWrites } from './sed-guard.mjs';
 
 export const PROMPT_COUNT = 3;
@@ -252,6 +254,7 @@ export const designerPermissions = (agent) => ({
     ...READ_ONLY_BASH.map((c) => `Bash(${c}:*)`),
   ],
   deny: ['WebFetch', 'WebSearch', ...WRITING_BASH.map((c) => `Bash(${c})`)],
+  additionalDirectories: [join(tmpdir(), 'studio-v2-pictures')],
 });
 
 const ruleMatches = (rule, part) => {

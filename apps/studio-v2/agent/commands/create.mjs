@@ -257,7 +257,8 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     console.log(
       `Look up each part before you draw it: ${agentCommand} lookup --product ${product} <part>...; ` +
         (buildsOnSdk(designRoot, product)
-          ? "it searches the merged parts and the project's @ethlete/components: use a merged part; an SDK hit is an offer, use it if it fits."
+          ? "it searches the merged parts and the project's @ethlete/components: use a merged part; an SDK hit is an offer, use it if it fits. " +
+            'Read more of an SDK component in node_modules/@ethlete/components/types/ethlete-components.d.ts with grep or sed -n, never node -e.'
           : 'it searches the merged parts: use what it finds, never draw your own.'),
     );
     if (layer === 'pages')
