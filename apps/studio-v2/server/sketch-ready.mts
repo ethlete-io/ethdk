@@ -22,6 +22,7 @@ import {
 } from './product-theme.mts';
 import { baseOfProduct } from './sdk-base.mts';
 import { installedSdkVarsOf } from './sdk-override.mts';
+import { isFirstPageSketch, pageFoundationsOf } from './page-foundations.mts';
 import { COPY_CHECKS, type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
 import { hintsByDirectionOf } from './ready-direction-hints.mts';
 import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
@@ -260,6 +261,7 @@ export const markReady = (options: {
     productHasTheme,
     productHasColours: hasMergedColours(themeOwner.designRoot, themeOwner.product),
     productHasSpacing,
+    pageFoundations: isFirstPageSketch(json) ? pageFoundationsOf(options.designRoot, options.product) : [],
     productScale,
     piece,
     part: ownPart,

@@ -35,6 +35,8 @@ import {
   writePartNote,
 } from '../server/sketch-actions.mts';
 import { productThemeTokenLines, themeCssModuleOf, themeVarsOf } from '../server/product-theme.mts';
+import { withPageProposals } from '../server/page-foundations.fixture.mts';
+import { mergePickedPageFoundations } from '../server/page-foundations.mts';
 import { switchesOfSource } from '../server/page-drawings.mts';
 import { tokenProblemsOf } from '../server/sketch-ready.mts';
 import { sketchProgress } from '../server/sketch-progress.mts';
@@ -1614,7 +1616,14 @@ test('a pick on a pages sketch hands out create --parent for each loose block, n
   );
   for (const key of ['a', 'b', 'c']) {
     const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
-    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
+    writeFileSync(
+      entry,
+      withPageProposals(
+        readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``),
+        designRoot,
+        product,
+      ),
+    );
     succeeds(
       project,
       'describe',
@@ -1645,6 +1654,10 @@ test('a pick on a pages sketch hands out create --parent for each loose block, n
   assert.deepEqual(pickDirection({ designRoot, product, sketch: home, direction: 'a', write: writeFileMaking }), {
     ok: true,
   });
+  assert.deepEqual(mergePickedPageFoundations({ designRoot, product, sketch: home, write: writeFileMaking }), [
+    'foundations/spacing',
+    'foundations/radius',
+  ]);
   const opened = succeeds(project, 'open', '--product', product);
   outputs.push(opened);
   const output = opened.split('\n');
@@ -1682,7 +1695,14 @@ test('a pick on a pages sketch without --blocks hands out one line to name the l
   succeeds(project, 'create', '--product', product, '--layer', 'pages', '--name', 'home', '--brief', 'Startseite');
   for (const key of ['a', 'b', 'c']) {
     const entry = join(sketchDirOf(designRoot, product, home), key, DIRECTION_ENTRY);
-    writeFileSync(entry, readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``));
+    writeFileSync(
+      entry,
+      withPageProposals(
+        readFileSync(entry, 'utf8').replace('template: ``', `template: \`<header>${key}</header>\``),
+        designRoot,
+        product,
+      ),
+    );
     succeeds(
       project,
       'describe',

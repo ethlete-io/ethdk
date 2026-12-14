@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lookupLinesOf, lookupPart } from '../agent/part-lookup.mjs';
 import { withCounts } from '../src/app/layout-hint.mts';
-import { foundationOf, LOGO_PART, requiredFoundationOf, SPACING_PART } from '../src/app/foundations.mts';
+import { COLOURS_PART, foundationOf, LOGO_PART, requiredFoundationOf, SPACING_PART } from '../src/app/foundations.mts';
 import { changedFixedValuesOf } from './first-part-foundations.mts';
 import { clickTargetHintOf } from './click-targets.mts';
 import { colourPlaceholdersOf, isOnlyPlaceholderFallback, withoutColourPlaceholders } from './colour-placeholders.mts';
 import { logoColoursOf, withoutLogoColours } from './logo-colours.mts';
+import { missingPageFoundationTokensOf, type PageFoundation, withoutPageColours } from './page-foundations.mts';
 import { deadControlMessageOf, deadControlsOf } from './dead-controls.mts';
 import { isSdkRule } from './sdk-base.mts';
 import { type ControlPart, controlMessagesOf } from './control-parts.mts';
@@ -72,6 +73,8 @@ export type PassFacts = {
   /** False until a merged part of the product holds its colours; a logo then proposes its own. */
   productHasColours?: boolean;
   productHasSpacing: boolean;
+  /** The foundations a first page proposes on its :host while the product lacks them. */
+  pageFoundations?: readonly PageFoundation[];
   productScale?: Readonly<Record<string, string>>;
   piece: string | null;
   part?: string;
@@ -604,10 +607,13 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'token-lint',
-    run: ({ key, where, css, tokens }, { base, productHasTheme, productHasColours = true, part }) => {
+    run: ({ key, where, css, tokens }, { base, productHasTheme, productHasColours = true, part, pageFoundations }) => {
       const styles = css.join('\n');
       const ownLogoColours = !productHasColours && !!foundationOf(part)?.ownColours;
-      const colours = hardCodedColoursInCss(ownLogoColours ? css.map(withoutLogoColours) : css);
+      const proposesColours = !!pageFoundations?.some((entry) => entry.part === COLOURS_PART);
+      const colours = hardCodedColoursInCss(
+        ownLogoColours ? css.map(withoutLogoColours) : proposesColours ? css.map(withoutPageColours) : css,
+      );
       const undefinedVars = tokens.undefinedVars.filter((token) => !isOnlyPlaceholderFallback(styles, token));
       const copiedVars = (tokens.copiedUndefinedVars ?? []).filter(
         (token) => !isOnlyPlaceholderFallback(styles, token),
@@ -638,6 +644,24 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
               },
             ]
           : []),
+      ];
+    },
+  },
+  {
+    id: 'page-foundations',
+    run: ({ key, css }, { pageFoundations }) => {
+      if (!pageFoundations?.length) return [];
+      const { missing, unreadable } = missingPageFoundationTokensOf(css, pageFoundations);
+
+      return [
+        ...(missing.length
+          ? [
+              `Richtung ${key}: die erste Seite schlägt die Grundlagen vor, die dem Produkt fehlen ` +
+                `(${pageFoundations.map(({ part }) => part).join(', ')}); auf :host fehlt ${missing.join(', ')}. ` +
+                'Deklariere sie dort und zeichne damit per var(); nach der Wahl legt Studio die Grundlagen daraus an.',
+            ]
+          : []),
+        ...(unreadable.length ? [`Richtung ${key}: ${unreadable.join(', ')} braucht eine Farbe als #rrggbb.`] : []),
       ];
     },
   },

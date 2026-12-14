@@ -13,6 +13,7 @@ import {
   startRound,
   writeFileMaking,
 } from './sketch-actions.mts';
+import { withPageProposals } from './page-foundations.fixture.mts';
 import { markReady } from './sketch-ready.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -266,12 +267,16 @@ test('checks a page against the open change of a part it imports and names the c
   write('sketches/pages-home/sketch.json', JSON.stringify({ status: 'in progress', target: 'pages/home' }));
   write(
     'sketches/pages-home/a/direction.component.ts',
-    "import { Component } from '@angular/core';\n" +
-      "import SiteHeader, { headerTones } from '@design/components/site-header';\n" +
-      'export const switches = { tone: headerTones };\n' +
-      "@Component({ selector: 'tf-home', imports: [SiteHeader], template: '<tf-site-header />' })\n" +
-      'export default class DirectionComponent {}\n' +
-      '/** Beschreibung: Startseite. Kosten: klein. */\n',
+    withPageProposals(
+      "import { Component } from '@angular/core';\n" +
+        "import SiteHeader, { headerTones } from '@design/components/site-header';\n" +
+        'export const switches = { tone: headerTones };\n' +
+        "@Component({ selector: 'tf-home', imports: [SiteHeader], template: '<tf-site-header />' })\n" +
+        'export default class DirectionComponent {}\n' +
+        '/** Beschreibung: Startseite. Kosten: klein. */\n',
+      designRoot,
+      product,
+    ),
   );
 
   const result = markReady({
@@ -931,8 +936,8 @@ test('a sub-sketch whose piece needs an input no switch sets is refused', (conte
 });
 
 test('a page asks for its block list and then looks up each listed block, without blocking ready', (context) => {
-  const { options, file, writeSketch, writeDirection } = sketchFixture(context);
-  writeDirection('a', '@Component({ template: `<main></main>` })');
+  const { options, file, designRoot, product, writeSketch, writeDirection } = sketchFixture(context);
+  writeDirection('a', withPageProposals('@Component({ template: `<main></main>` })', designRoot, product));
 
   writeSketch({ status: 'in progress', target: 'pages/start' });
   assert.deepEqual(markReady(options), {
@@ -1378,7 +1383,7 @@ describe('copies of an open sketch (tomflix-b1283b home b and its open continue-
         direction: { variant: 'b', decidedAt: '2026-12-12T00:00:00.000Z' },
         variantInfo: { b: { round: 'r1' } },
       } as SketchJson,
-      fixture('pages-home-b'),
+      withPageProposals(fixture('pages-home-b'), designRoot, product),
     );
     place(
       'pages-continue-watching',

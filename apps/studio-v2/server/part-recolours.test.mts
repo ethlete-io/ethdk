@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { sketchDirOf } from './sketch-actions.mts';
+import { withPageProposals } from './page-foundations.fixture.mts';
 import { markReady } from './sketch-ready.mts';
 
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '__fixtures__', name), 'utf8');
@@ -35,7 +36,7 @@ const projectFixture = (context: TestContext) => {
   writeFileSync(join(directory, 'sketch.json'), JSON.stringify({ status: 'in progress', target: 'pages/start' }));
 
   return (source: string) => {
-    writeFileSync(join(directory, 'a', 'direction.component.ts'), source);
+    writeFileSync(join(directory, 'a', 'direction.component.ts'), withPageProposals(source, designRoot, product));
 
     const result = markReady({
       designRoot,

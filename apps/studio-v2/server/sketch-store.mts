@@ -1,3 +1,4 @@
+import { mergePickedPageFoundations } from './page-foundations.mts';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -1176,16 +1177,19 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       );
     });
     action('/api/round', ({ product, sketch }) => startRound({ designRoot: rootOf(product), product, sketch, write }));
-    action('/api/pick', ({ product, sketch, direction, width }) =>
-      pickDirection({
+    action('/api/pick', ({ product, sketch, direction, width }) => {
+      const result = pickDirection({
         designRoot: rootOf(product),
         product,
         sketch,
         direction: direction ?? '',
         ...(width ? { width } : {}),
         write,
-      }),
-    );
+      });
+      if (result.ok) mergePickedPageFoundations({ designRoot: rootOf(product), product, sketch, write });
+
+      return result;
+    });
     action('/api/axes', ({ product, sketch, rows, columns }) =>
       pickAxes({ designRoot: rootOf(product), product, sketch, rows: rows ?? '', columns: columns ?? '', write }),
     );

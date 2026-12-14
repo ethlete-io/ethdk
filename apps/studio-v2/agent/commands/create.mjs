@@ -32,6 +32,7 @@ import { controlPartLinesOf } from '../../server/control-parts.mts';
 import { colourGuidanceOf } from '../../server/colour-placeholders.mts';
 import { coloursSeedOf, hasMergedColours, logoColourGuidance, pickedLogoOf } from '../../server/logo-colours.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
+import { PAGE_COLOUR_PREFIX, pageFoundationsOf } from '../../server/page-foundations.mts';
 import { clickTargetKindsOf } from '../../server/click-targets.mts';
 import { productWidthsLineOf, productWidthsOf } from '../../server/product-widths.mts';
 import { printMergedParts } from './change.mjs';
@@ -221,7 +222,8 @@ export async function createSketch({ designRoot, project, product, layer, name, 
           .join(', ')}, from ${firstPartSeed.from.file}): keep them, and take the rest of the scale from that ` +
         'direction where it uses one.',
     );
-  if (layer !== 'foundations' && !look) printFirstPartValuesHint(designRoot, product);
+  if (layer === 'pages' && !look) printPageFoundationsHint(designRoot, product);
+  else if (layer !== 'foundations' && !look) printFirstPartValuesHint(designRoot, product);
   if (logo)
     console.log(
       `Direction ${keys[0]} starts from the colours of the picked logo ` +
@@ -357,6 +359,26 @@ function printFirstPartValuesHint(designRoot, product) {
       '--et-radius-xs/sm/md/lg/xl/full, --et-font-family, --et-font-family-heading) and use them via var(). ' +
       `After the user picks, wait prints the create command of each of ${unsettled.join(', ')} the picked direction ` +
       'declares, which starts from its values. Never create them as a round of their own.',
+  );
+}
+
+/**
+ * @param {string} designRoot
+ * @param {string} product
+ */
+function printPageFoundationsHint(designRoot, product) {
+  const foundations = pageFoundationsOf(designRoot, product);
+  if (!foundations.length) return;
+  const parts = foundations.map(({ part }) => part).join(', ');
+  console.log(
+    `${product} has no ${parts} yet: every direction of this page proposes them on its :host and draws with them ` +
+      `via var(): ${foundations.map(({ tokens }) => tokens.join(', ')).join('; ')}` +
+      (foundations.some(({ part }) => part === COLOURS_PART)
+        ? ` (${PAGE_COLOUR_PREFIX}* each a plain #rrggbb colour)`
+        : '') +
+      '. The directions may differ in them. ready refuses a direction without them. After the user picks a ' +
+      'direction, Studio merges these foundations from its values; nobody asks the user, and you create none of ' +
+      'them yourself.',
   );
 }
 
