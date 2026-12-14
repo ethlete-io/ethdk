@@ -17,11 +17,20 @@ type Filter = 'alle' | Status;
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="flex flex-col gap-1">
           <h1 class="font-heading text-[32px] font-extrabold leading-[1.1] tracking-[-0.02em]">Aufträge</h1>
-          <p class="text-surface-text-muted text-[16px]">{{ all().length }} Buchungen, {{ count('offen') }} davon offen</p>
+          <p class="text-surface-text-muted text-[16px]">
+            {{ all().length }} Buchungen, {{ count('offen') }} davon offen
+          </p>
         </div>
-        <et-segmented-button-group aria-label="Nach Status filtern" overflow="scroll" [value]="active()" (valueChange)="pick($event)">
+        <et-segmented-button-group
+          [value]="active()"
+          (valueChange)="pick($event)"
+          aria-label="Nach Status filtern"
+          overflow="scroll"
+        >
           @for (f of filters; track f.value) {
-            <et-segmented-button [value]="f.value">{{ f.label }} ({{ f.value === 'alle' ? all().length : count(f.value) }})</et-segmented-button>
+            <et-segmented-button [value]="f.value"
+              >{{ f.label }} ({{ f.value === 'alle' ? all().length : count(f.value) }})</et-segmented-button
+            >
           }
         </et-segmented-button-group>
       </div>

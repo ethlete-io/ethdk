@@ -5,43 +5,25 @@
     "rootDir": "/",
     "baseUrl": null,
     "types": [],
-    "typeRoots": [
-      "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/node_modules/@types"
-    ],
+    "typeRoots": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/node_modules/@types"],
     "paths": {
-      "@design-config": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/.ethlete/design/config.json"
-      ],
-      "@design-explore": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/design/define-call.ts"
-      ],
-      "@studio-design/*": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/.ethlete/design/studio/*"
-      ],
-      "@ethlete/agent-rules": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/agent-rules/src/index.ts"
-      ],
+      "@design-config": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/.ethlete/design/config.json"],
+      "@design-explore": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/design/define-call.ts"],
+      "@studio-design/*": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/.ethlete/design/studio/*"],
+      "@ethlete/agent-rules": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/agent-rules/src/index.ts"],
       "@ethlete/agent-rules/git-flow": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/agent-rules/src/lib/git-flow/index.ts"
       ],
-      "@ethlete/cdk": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cdk/src/index.ts"
-      ],
-      "@ethlete/components": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/components/src/index.ts"
-      ],
+      "@ethlete/cdk": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cdk/src/index.ts"],
+      "@ethlete/components": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/components/src/index.ts"],
       "@ethlete/components/bracket": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/components/bracket/index.ts"
       ],
       "@ethlete/components/testing": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/components/testing/index.ts"
       ],
-      "@ethlete/eslint-plugin": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/eslint-plugin/src/index.js"
-      ],
-      "@ethlete/cli": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cli/src/index.ts"
-      ],
+      "@ethlete/eslint-plugin": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/eslint-plugin/src/index.js"],
+      "@ethlete/cli": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cli/src/index.ts"],
       "@ethlete/studio/force-interactions": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/src/lib/design/force-interactions.ts"
       ],
@@ -60,24 +42,12 @@
       "@ethlete/studio/sketch-frames": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/src/lib/design/sketch-frame-set.ts"
       ],
-      "@ethlete/cli-core/*": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cli-core/src/lib/*"
-      ],
-      "@ethlete/contentful": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/contentful/src/index.ts"
-      ],
-      "@ethlete/core": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/core/src/index.ts"
-      ],
-      "@ethlete/studio": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/src/index.ts"
-      ],
-      "@ethlete/query": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query/src/index.ts"
-      ],
-      "@ethlete/query-devtools": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query-devtools/src/index.ts"
-      ],
+      "@ethlete/cli-core/*": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/cli-core/src/lib/*"],
+      "@ethlete/contentful": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/contentful/src/index.ts"],
+      "@ethlete/core": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/core/src/index.ts"],
+      "@ethlete/studio": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/src/index.ts"],
+      "@ethlete/query": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query/src/index.ts"],
+      "@ethlete/query-devtools": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query-devtools/src/index.ts"],
       "@ethlete/query-devtools/lazy": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query-devtools/lazy/index.ts"
       ],
@@ -90,18 +60,12 @@
       "@ethlete/query/ngrx-toolkit": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query/ngrx-toolkit/index.ts"
       ],
-      "@ethlete/query/testing": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query/testing/index.ts"
-      ],
-      "@ethlete/timetrack": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/timetrack/src/index.ts"
-      ],
+      "@ethlete/query/testing": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/query/testing/index.ts"],
+      "@ethlete/timetrack": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/timetrack/src/index.ts"],
       "@ethlete/timetrack/testing": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/timetrack/testing/index.ts"
       ],
-      "@ethlete/types": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/types/src/index.ts"
-      ],
+      "@ethlete/types": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/types/src/index.ts"],
       "@design/foundations/radius": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/project/.ethlete/design/radwerk/sketches/foundations-radius/a/direction.component.ts"
       ],
@@ -117,19 +81,11 @@
       "@design-sdk/*": [
         "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/.ethlete/design/sdk/merged-v2/*/direction.component.ts"
       ],
-      "@design-system": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/design/define-part.ts"
-      ],
-      "*": [
-        "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/node_modules/*"
-      ]
+      "@design-system": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/libs/studio/design/define-part.ts"],
+      "*": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/node_modules/*"]
     }
   },
-  "files": [
-    "/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/apps/studio-v2/server/design-assets.d.ts"
-  ],
-  "include": [
-    "**/*.ts"
-  ],
+  "files": ["/home/tom/dev/rehearsals/2026-12-14-radwerk-7/sdk/apps/studio-v2/server/design-assets.d.ts"],
+  "include": ["**/*.ts"],
   "references": []
 }

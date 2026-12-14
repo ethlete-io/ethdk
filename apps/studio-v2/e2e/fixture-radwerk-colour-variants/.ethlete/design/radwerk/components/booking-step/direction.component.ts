@@ -5,7 +5,10 @@ import { RadioComponent, RadioGroupComponent } from '@ethlete/components';
 @Component({
   selector: 'et-radwerk-booking-step',
   template: `
-    <section class="card flex flex-col gap-[20px] rounded-lg border p-[24px] @[640px]:p-[28px]" [attr.aria-labelledby]="'schritt-' + step()">
+    <section
+      [attr.aria-labelledby]="'schritt-' + step()"
+      class="card flex flex-col gap-[20px] rounded-lg border p-[24px] @[640px]:p-[28px]"
+    >
       <h2 [id]="'schritt-' + step()" class="flex items-center gap-[12px] text-[20px] font-bold">
         <span class="num inline-grid h-[28px] w-[28px] place-items-center rounded-full text-[14px]">{{ step() }}</span>
         {{ title() }}
@@ -14,7 +17,11 @@ import { RadioComponent, RadioGroupComponent } from '@ethlete/components';
     </section>
   `,
   styles: `
-    :host { display: block; container-type: inline-size; font-family: var(--et-font-family); }
+    :host {
+      display: block;
+      container-type: inline-size;
+      font-family: var(--et-font-family);
+    }
     .card {
       border-color: var(--et-surface-border);
       background: var(--et-surface-background);
@@ -38,9 +45,9 @@ export class BookingStep {
   template: `
     <div class="max-w-[720px] p-5">
       <et-radwerk-booking-step [step]="1" title="Welches Rad?">
-        <et-radio-group class="grid grid-cols-1 gap-3 @[400px]:grid-cols-2" aria-label="Rad-Typ" [value]="'E-Bike'">
+        <et-radio-group [value]="'E-Bike'" class="grid grid-cols-1 gap-3 @[400px]:grid-cols-2" aria-label="Rad-Typ">
           @for (b of bikes; track b) {
-            <et-radio variant="card" [value]="b">{{ b }}</et-radio>
+            <et-radio [value]="b" variant="card">{{ b }}</et-radio>
           }
         </et-radio-group>
       </et-radwerk-booking-step>
@@ -48,7 +55,11 @@ export class BookingStep {
   `,
   imports: [BookingStep, RadioComponent, RadioGroupComponent],
   styles: `
-    :host { display: block; container-type: inline-size; background: var(--et-surface-background); }
+    :host {
+      display: block;
+      container-type: inline-size;
+      background: var(--et-surface-background);
+    }
   `,
 })
 export default class DirectionComponent {

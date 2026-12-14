@@ -9,12 +9,21 @@ import type { Service } from '@samples';
     <aside class="box flex flex-col gap-[16px] rounded-lg border-2 p-[24px]" aria-labelledby="dein-termin">
       <h2 id="dein-termin" class="text-[18px] font-bold">Dein Termin</h2>
       <dl class="flex flex-col gap-3 text-[15px]">
-        <div class="flex flex-wrap justify-between gap-x-4"><dt class="muted">Rad</dt><dd class="font-semibold">{{ bike() }}</dd></div>
-        <div class="flex flex-wrap justify-between gap-x-4"><dt class="muted">Termin</dt><dd class="font-semibold">{{ appointment() }}</dd></div>
+        <div class="flex flex-wrap justify-between gap-x-4">
+          <dt class="muted">Rad</dt>
+          <dd class="font-semibold">{{ bike() }}</dd>
+        </div>
+        <div class="flex flex-wrap justify-between gap-x-4">
+          <dt class="muted">Termin</dt>
+          <dd class="font-semibold">{{ appointment() }}</dd>
+        </div>
       </dl>
       <ul class="rule flex flex-col gap-2 border-t pt-4 text-[15px]">
         @for (s of services(); track s.name) {
-          <li class="flex justify-between gap-4"><span>{{ s.name }}</span><span class="tabular-nums">{{ s.price }}</span></li>
+          <li class="flex justify-between gap-4">
+            <span>{{ s.name }}</span
+            ><span class="tabular-nums">{{ s.price }}</span>
+          </li>
         }
       </ul>
       <p class="rule flex justify-between border-t pt-4 text-[18px] font-bold">
@@ -26,20 +35,27 @@ import type { Service } from '@samples';
           <span etBannerBody>Trag beides in Schritt 4 ein.</span>
         </et-banner>
       }
-      <button et-button size="lg" type="submit" class="w-full" (click)="request.emit()">Termin anfragen</button>
+      <button (click)="request.emit()" class="w-full" et-button size="lg" type="submit">Termin anfragen</button>
       <p class="muted text-[13px]">Unverbindlich. Wir bestätigen per Telefon oder E-Mail.</p>
     </aside>
   `,
   imports: [BannerComponent, ButtonComponent],
   styles: `
-    :host { display: block; font-family: var(--et-font-family); }
+    :host {
+      display: block;
+      font-family: var(--et-font-family);
+    }
     .box {
       border-color: var(--et-surface-text);
       background: var(--et-surface-background);
       color: var(--et-surface-text);
     }
-    .rule { border-color: var(--et-surface-border); }
-    .muted { color: var(--et-surface-text-muted); }
+    .rule {
+      border-color: var(--et-surface-border);
+    }
+    .muted {
+      color: var(--et-surface-text-muted);
+    }
   `,
 })
 export class BookingSummary {
@@ -61,12 +77,21 @@ export class BookingSummary {
   selector: 'et-radwerk-booking-summary-board',
   template: `
     <div class="max-w-[380px] p-5">
-      <et-radwerk-booking-summary bike="E-Bike" appointment="Di, 15.12. · 11:00 Uhr" [services]="services()" [missing]="kontakt() === 'fehlt'" (request)="sent = true" />
+      <et-radwerk-booking-summary
+        [services]="services()"
+        [missing]="kontakt() === 'fehlt'"
+        (request)="sent = true"
+        bike="E-Bike"
+        appointment="Di, 15.12. · 11:00 Uhr"
+      />
     </div>
   `,
   imports: [BookingSummary],
   styles: `
-    :host { display: block; background: var(--et-surface-background); }
+    :host {
+      display: block;
+      background: var(--et-surface-background);
+    }
   `,
 })
 export default class DirectionComponent {

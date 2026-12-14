@@ -19,7 +19,10 @@ import { NavItem } from '@design/components/nav-item';
   `,
   imports: [LogoMark, NavItem],
   styles: `
-    :host { display: block; font-family: var(--et-font-family); }
+    :host {
+      display: block;
+      font-family: var(--et-font-family);
+    }
     .bar {
       background: var(--et-surface-background);
       color: var(--et-surface-text);
@@ -42,9 +45,17 @@ export class SiteHeader {
   template: `<et-radwerk-site-header [active]="active()" />`,
   imports: [SiteHeader],
   styles: `
-    :host { display: block; container-type: inline-size; }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
-    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover {
+      filter: brightness(0.92);
+    }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   `,
 })
 export default class DirectionComponent {

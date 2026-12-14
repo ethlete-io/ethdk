@@ -8,7 +8,7 @@ import { Component, input } from '@angular/core';
       <svg class="h-[1.5em] w-[1.5em] flex-none" viewBox="0 0 48 48" aria-hidden="true">
         <g class="teeth">
           @for (t of teeth; track t) {
-            <rect x="21.5" y="1" width="5" height="7" rx="1.2" [attr.transform]="'rotate(' + t + ' 24 24)'" />
+            <rect [attr.transform]="'rotate(' + t + ' 24 24)'" x="21.5" y="1" width="5" height="7" rx="1.2" />
           }
         </g>
         <circle class="ring" cx="24" cy="24" r="16" />
@@ -25,11 +25,26 @@ import { Component, input } from '@angular/core';
       display: inline-block;
       color: var(--logo-text);
     }
-    :host(.tile) { background: var(--logo-background); padding: 1em 1.4em; border-radius: 0.3em; }
-    :host(.inverse) { background: var(--logo-text); color: var(--logo-background); }
-    :host(.inverse) .ring { stroke: var(--logo-background); }
-    .ring { fill: none; stroke: var(--logo-text); stroke-width: 4.5; }
-    .teeth rect { fill: var(--logo-accent); }
+    :host(.tile) {
+      background: var(--logo-background);
+      padding: 1em 1.4em;
+      border-radius: 0.3em;
+    }
+    :host(.inverse) {
+      background: var(--logo-text);
+      color: var(--logo-background);
+    }
+    :host(.inverse) .ring {
+      stroke: var(--logo-background);
+    }
+    .ring {
+      fill: none;
+      stroke: var(--logo-text);
+      stroke-width: 4.5;
+    }
+    .teeth rect {
+      fill: var(--logo-accent);
+    }
   `,
 })
 export class LogoMark {
@@ -42,14 +57,17 @@ export class LogoMark {
   selector: 'et-radwerk-logo-board',
   template: `
     <div class="flex flex-wrap items-center gap-[24px] p-[32px]">
-      <et-logo-mark class="tile" [size]="40" />
-      <et-logo-mark class="tile inverse" [size]="40" />
-      <et-logo-mark class="tile" [size]="18" />
+      <et-logo-mark [size]="40" class="tile" />
+      <et-logo-mark [size]="40" class="tile inverse" />
+      <et-logo-mark [size]="18" class="tile" />
     </div>
   `,
   imports: [LogoMark],
   styles: `
-    :host { display: block; container-type: inline-size; }
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
   `,
 })
 export default class DirectionComponent {}
