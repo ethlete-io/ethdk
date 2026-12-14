@@ -1,5 +1,6 @@
 import { sep } from 'node:path';
 import type { Plugin } from 'vite';
+import { MODULE_PREFIX } from './sdk-components.mts';
 
 const DESIGN_DIR = `${sep}.ethlete${sep}design${sep}`;
 const COMPONENT_DEFINITION = /^([ \t]*)static ɵcmp = /gmu;
@@ -33,7 +34,7 @@ export const ownComponentIds = (): Plugin => ({
   name: 'studio-v2-own-component-ids',
   enforce: 'post',
   transform(code, id) {
-    if (!id.split('?')[0]?.includes(DESIGN_DIR)) return null;
+    if (!id.split('?')[0]?.includes(DESIGN_DIR) && !id.startsWith(MODULE_PREFIX)) return null;
 
     const own = withOwnComponentIds(code, id);
 

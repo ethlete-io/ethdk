@@ -15,7 +15,7 @@ import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
 const SDK_COMPONENT_DIR = '.studio-sdk';
-const MODULE_PREFIX = '\0studio-sdk:';
+export const MODULE_PREFIX = '\0studio-sdk:';
 const MODULE_QUERY = '?lang.ts';
 const COMPONENTS_LAYER = 'components';
 

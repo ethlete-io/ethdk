@@ -20,6 +20,30 @@ import { createServer } from 'vite';
 import { pageDrawingsOf } from '../server/page-drawings.mts';
 import { designRootOf, readJson } from '../server/sketch-actions.mts';
 
+const idCollisions = [];
+const launchChromium = chromium.launch.bind(chromium);
+chromium.launch = async (...args) => {
+  const browser = await launchChromium(...args);
+  const watch = (context) =>
+    context.on('console', (message) => message.text().includes('NG0912') && idCollisions.push(message.text()));
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (...pageArgs) => {
+    const tab = await newPage(...pageArgs);
+    watch(tab.context());
+
+    return tab;
+  };
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...contextArgs) => {
+    const context = await newContext(...contextArgs);
+    watch(context);
+
+    return context;
+  };
+
+  return browser;
+};
+
 const leavesFirstCase = 'a sub-sketch under the open page change merges first, alone';
 const pageViewCase = 'a merged page shows one live page at a picked width and state, and the parts it is made of';
 const fanCase = 'a page change work-out fans one axis, the product width by default';
@@ -1049,6 +1073,7 @@ try {
   if (runs(liveCase)) await playLive(`http://127.0.0.1:${port}/`);
   if (runs(fluidCase)) await playFluidParts(`http://127.0.0.1:${port}/`);
   if (runs(containedCase)) await playContainedPart(`http://127.0.0.1:${port}/`);
+  assert.deepEqual(idCollisions, [], 'no component ID collision in any case');
 } finally {
   await server?.close();
   rmSync(project, { recursive: true, force: true });

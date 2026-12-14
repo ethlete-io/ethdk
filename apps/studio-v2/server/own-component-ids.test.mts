@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as angularCore from '@angular/core';
-import { withOwnComponentIds } from './own-component-ids.mts';
+import { ownComponentIds, withOwnComponentIds } from './own-component-ids.mts';
 
 const compiled = readFileSync(
   new URL('./__fixtures__/typography-edit/direction.compiled.js.txt', import.meta.url),
@@ -65,4 +65,13 @@ test('the SDK sketch direction and its merged-v2 copy define without an NG0912 c
     [],
   );
   assert.notEqual(sketch.ɵcmp.id, mergedV2.ɵcmp.id);
+});
+
+test('the plugin marks an inherited SDK component view, a virtual module outside the design folder', () => {
+  const plugin = ownComponentIds();
+  const transform = plugin.transform as (this: unknown, code: string, id: string) => { code: string } | null;
+  const code = 'class StudioSdkUse {\n\tstatic ɵcmp = i0.ɵɵdefineComponent({});\n}';
+
+  assert.match(transform.call({}, code, '\0studio-sdk:tomflix/components/button?lang.ts')?.code ?? '', /ɵetDesign/u);
+  assert.equal(transform.call({}, code, '/repo/src/other.ts'), null);
 });
