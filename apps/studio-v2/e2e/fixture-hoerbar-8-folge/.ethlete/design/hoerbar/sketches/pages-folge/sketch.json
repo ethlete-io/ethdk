@@ -1,0 +1,112 @@
+{
+  "target": "pages/folge",
+  "status": "checking",
+  "createdAt": "2026-12-14T09:57:59.797Z",
+  "brief": "Klick auf ein Cover öffnet die Folgenseite: Cover groß, Titel, Reihe, Beschreibung, Tabs „Folgen“ und „Über die Reihe“, unten eine feste Player-Leiste.",
+  "rounds": [
+    {
+      "key": "r1",
+      "title": "Runde 1",
+      "note": ""
+    }
+  ],
+  "variantInfo": {
+    "a": {
+      "round": "r1",
+      "note": "",
+      "description": "Nachtfunk: großes Cover neben Titel, Reihe und Beschreibung, darunter SDK-Tabs; die Player-Leiste klebt unten mit Fortschritt über voller Breite.",
+      "cost": "SDK-Tabs und Fortschrittsbalken; Player-Leiste und Folgenliste als eigene Teile."
+    },
+    "b": {
+      "round": "r1",
+      "note": "",
+      "description": "Papier: Cover und Serifen-Titel zentriert wie ein Buchumschlag, Folgen als Kacheln im Raster; der Player schwebt als dunkle Kapsel über dem Inhalt.",
+      "cost": "SDK-Tabs und Fortschrittsbalken; schwebende Player-Kapsel und Folgenkachel als eigene Teile."
+    },
+    "c": {
+      "round": "r1",
+      "note": "",
+      "description": "Bühne: dunkles Band mit riesigem Titel und Cover, darunter helle Tabs mit Folgen samt Mini-Cover; die Player-Leiste zeigt gespielte und verbleibende Zeit.",
+      "cost": "SDK-Tabs und Fortschrittsbalken; Player-Leiste mit Zeitangaben als eigenes Teil.",
+      "readyHints": [
+        "{{ episode().title }} is shown 2 times inside <div class=\"mx-auto grid max-w-[1280px] grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-3 @3xl:grid-cols-[280px_1fr_auto] @3xl:gap-x-8 @3xl:px-10\">, for example a title on an image and again below it. Show it once: keep one of the two, or give the second place a different content."
+      ]
+    }
+  },
+  "blocks": [
+    "components/main-navigation",
+    "components/episode-hero",
+    "components/tab-group",
+    "components/episode-list",
+    "components/series-info",
+    "components/player-bar"
+  ],
+  "readyAt": "2026-12-14T10:21:25.531Z",
+  "readyHints": [
+    "Richtung a: „{{ saved() ? 'Gemerkt ✓' : 'Merken' }}“ (Z. 47) startet etwas Asynchrones und braucht die Zustände lädt, geladen, Fehler - zeichne sie als Werte eines Schalters, z. B. export const switches = { load: ['idle', 'loading', 'loaded', 'error'] } as const. Verdrahtet erst die App den Klick: export const consumerAction = '<Grund>'.",
+    "Richtung a: ::ng-deep teilt Stile mit den anderen Richtungen - lass es weg.",
+    "Kandidaten für Unterskizzen: .mx-auto (a, b, c), .flex (a, b, c)",
+    "Eigenes Markup der Seite außerhalb ihrer Teile: .mt-4 (b, c: h2 „{{…}}“) - Kandidat für ein eigenes Teil: create --product hoerbar --parent pages-folge --layer components --name mt-4; passende Teile gehören dort als Unterteile hinein.",
+    "Block components/main-navigation: missing: no SDK name match (lookup main-navigation lists the SDK catalog)",
+    "Block components/episode-hero: missing: no SDK name match (lookup episode-hero lists the SDK catalog)",
+    "Block components/tab-group: sdk, in @ethlete/components: import { TabGroupDirective } from '@ethlete/components'; selector [etTabGroup]; inputs preserveContent, selectedIndex, sessionMemoryKey; purpose: Headless tab group: holds the selected index, can keep inactive panels alive with `preserveContent` and can remember the selection under `sessionMemoryKey`. Fits? Use it; else sketch the product's own part",
+    "Block components/episode-list: missing: no SDK name match (lookup episode-list lists the SDK catalog)",
+    "Block components/series-info: missing: no SDK name match (lookup series-info lists the SDK catalog)",
+    "Block components/player-bar: missing: no SDK name match (lookup player-bar lists the SDK catalog)",
+    "Block components/progress-bar: sdk, in @ethlete/components: import { ProgressBarComponent } from '@ethlete/components'; selector et-progress-bar; inputs value, roundedEnd; purpose: A linear loading indicator: determinate while `value` is bound, else indeterminate. Fits? Use it; else sketch the product's own part",
+    "Richtung c: {{ episode().title }} is shown 2 times inside <div class=\"mx-auto grid max-w-[1280px] grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-3 @3xl:grid-cols-[280px_1fr_auto] @3xl:gap-x-8 @3xl:px-10\">, for example a title on an image and again below it. Show it once: keep one of the two, or give the second place a different content.",
+    "Kandidaten für Unterskizzen: .mx-auto (a), .flex (a)",
+    "Richtung a nutzt die offene Änderung von foundations/logo (Skizze foundations-logo) und ist gegen sie geprüft: der Nutzer merged foundations-logo vor dieser Skizze, wann er will. Dräng ihn nicht zum Merge.",
+    "Block components/main-navigation: open components/main-navigation in sketch components-main-navigation, not merged yet: import { MainNavigation } from '@design/components/main-navigation'; imports: [MainNavigation]; <et-hoerbar-main-navigation [active]=\"...\" />; inputs active: MainNavigationItem | null; import it, never draw it again; do not sub-sketch it",
+    "Block components/episode-hero: open components/episode-hero in sketch components-episode-hero, not merged yet: import { EpisodeHero } from '@design/components/episode-hero'; imports: [EpisodeHero]; <et-hoerbar-episode-hero [episode]=\"...\" [(playing)]=\"...\" />; inputs episode: Episode (required), playing: boolean (two-way); import it, never draw it again; do not sub-sketch it",
+    "Block components/episode-list: open components/episode-list in sketch components-episode-list, not merged yet: import { EpisodeList } from '@design/components/episode-list'; imports: [EpisodeList]; <et-hoerbar-episode-list [episodes]=\"...\" [current]=\"...\" />; inputs episodes: Episode[] (required), current: Episode | null; import it, never draw it again; do not sub-sketch it",
+    "Block components/series-info: open components/series-info in sketch components-series-info, not merged yet: import { SeriesInfo } from '@design/components/series-info'; imports: [SeriesInfo]; <et-hoerbar-series-info [series]=\"...\" />; inputs series: Series (required); import it, never draw it again; do not sub-sketch it",
+    "Block components/player-bar: open components/player-bar in sketch components-player-bar, not merged yet: import { PlayerBar } from '@design/components/player-bar'; imports: [PlayerBar]; <et-hoerbar-player-bar [episode]=\"...\" [(playing)]=\"...\" />; inputs episode: Episode (required), playing: boolean (two-way); import it, never draw it again; do not sub-sketch it",
+    "Block components/episode-hero: merged components/episode-hero (from direction a, r1): import { EpisodeHero } from '@design/components/episode-hero'; imports: [EpisodeHero]; <et-hoerbar-episode-hero [episode]=\"...\" [(playing)]=\"...\" />; inputs episode: Episode (required), playing: boolean (two-way); do not sub-sketch it",
+    "Block components/episode-list: merged components/episode-list (from direction a, r1): import { EpisodeList } from '@design/components/episode-list'; imports: [EpisodeList]; <et-hoerbar-episode-list [episodes]=\"...\" [current]=\"...\" />; inputs episodes: Episode[] (required), current: Episode | null; do not sub-sketch it",
+    "Block components/series-info: merged components/series-info (from direction a, r1): import { SeriesInfo } from '@design/components/series-info'; imports: [SeriesInfo]; <et-hoerbar-series-info [series]=\"...\" />; inputs series: Series (required); do not sub-sketch it",
+    "Block components/player-bar: merged components/player-bar (from direction a, r1): import { PlayerBar } from '@design/components/player-bar'; imports: [PlayerBar]; <et-hoerbar-player-bar [episode]=\"...\" [(playing)]=\"...\" />; inputs episode: Episode (required), playing: boolean (two-way); do not sub-sketch it",
+    "Block components/main-navigation: merged components/main-navigation (from direction a, r1): import { MainNavigation } from '@design/components/main-navigation'; imports: [MainNavigation]; <et-hoerbar-main-navigation [active]=\"...\" />; inputs active: MainNavigationItem | null; do not sub-sketch it"
+  ],
+  "direction": {
+    "variant": "a",
+    "decidedAt": "2026-12-14T10:06:00.683Z"
+  },
+  "checkingFor": {
+    "part": "components/main-navigation",
+    "at": "2026-12-14T10:21:43.904Z",
+    "change": {
+      "sketch": "components-main-navigation",
+      "description": "Kopfzeile mit Logo und den drei Bereichen Start, Entdecken, Bibliothek; der aktive Bereich bekommt eine orange Unterstreichung.",
+      "notes": []
+    }
+  },
+  "mode": "work-out",
+  "recheck": {
+    "changed": [
+      "episode=Station 4, episodes=alle episodes, series=alle series@390",
+      "episode=Station 4, episodes=alle episodes, series=alle series@1440",
+      "episode=Zimmer 12, episodes=alle episodes, series=alle series@390",
+      "episode=Zimmer 12, episodes=alle episodes, series=alle series@1440",
+      "episode=Übergabe, episodes=alle episodes, series=alle series@390",
+      "episode=Übergabe, episodes=alle episodes, series=alle series@1440",
+      "episode=Warum Sterne funkeln, episodes=alle episodes, series=alle series@390",
+      "episode=Warum Sterne funkeln, episodes=alle episodes, series=alle series@1440",
+      "episode=Der Mond wandert, episodes=alle episodes, series=alle series@390",
+      "episode=Der Mond wandert, episodes=alle episodes, series=alle series@1440",
+      "episode=Der Schlüssel, episodes=alle episodes, series=alle series@390",
+      "episode=Der Schlüssel, episodes=alle episodes, series=alle series@1440",
+      "episode=Briefe im Dachboden, episodes=alle episodes, series=alle series@390",
+      "episode=Briefe im Dachboden, episodes=alle episodes, series=alle series@1440",
+      "episode=Aufschieben lernen, episodes=alle episodes, series=alle series@390",
+      "episode=Aufschieben lernen, episodes=alle episodes, series=alle series@1440",
+      "episode=Das Gedächtnis lügt, episodes=alle episodes, series=alle series@390",
+      "episode=Das Gedächtnis lügt, episodes=alle episodes, series=alle series@1440",
+      "episode=Leuchten im Dunkeln, episodes=alle episodes, series=alle series@390",
+      "episode=Leuchten im Dunkeln, episodes=alle episodes, series=alle series@1440"
+    ],
+    "unresolved": [],
+    "checkedAt": "2026-12-14T10:21:45.749Z",
+    "adaptedAt": "2026-12-14T10:22:41.193Z"
+  }
+}

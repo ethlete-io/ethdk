@@ -1,0 +1,13 @@
+{
+  "part": "foundations/logo",
+  "state": "rest",
+  "size": "fitted",
+  "text": "Ersetze die eigenen Logo-Farben durch die Farbrollen des Produkts (--logo-background #16131f, --logo-text #f7f1e6, --logo-accent #ff8a4c).",
+  "createdAt": "2026-12-14T10:06:06.916Z",
+  "by": "studio",
+  "addressed": {
+    "by": "agent",
+    "reason": "edit",
+    "addressedAt": "2026-12-14T10:06:06.924Z"
+  }
+}

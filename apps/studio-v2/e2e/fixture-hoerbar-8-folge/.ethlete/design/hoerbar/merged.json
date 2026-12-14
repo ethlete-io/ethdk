@@ -1,0 +1,146 @@
+{
+  "foundations/typography": {
+    "hash": "f873555e0cdbff0d",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:06:00.287Z",
+    "from": {
+      "sketch": "pages-start",
+      "direction": "a",
+      "round": "r1"
+    }
+  },
+  "foundations/spacing": {
+    "hash": "d93f8a0a58861833",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:06:00.287Z",
+    "from": {
+      "sketch": "pages-start",
+      "direction": "a",
+      "round": "r1"
+    }
+  },
+  "foundations/radius": {
+    "hash": "e32e43e925a735d3",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:06:00.287Z",
+    "from": {
+      "sketch": "pages-start",
+      "direction": "a",
+      "round": "r1"
+    }
+  },
+  "foundations/colors": {
+    "hash": "acb6d0ef030db199",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:06:00.287Z",
+    "from": {
+      "sketch": "pages-start",
+      "direction": "a",
+      "round": "r1"
+    }
+  },
+  "foundations/logo": {
+    "hash": "dbdce7ce499ce309",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:47.385Z",
+    "changedAt": "2026-12-14T10:20:47.385Z"
+  },
+  "components/nav-item": {
+    "hash": "011bc51ae616b34f",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:50.196Z",
+    "parent": "components/main-navigation"
+  },
+  "components/skip-button": {
+    "hash": "95b92d06ce1771b1",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:50.632Z",
+    "parent": "components/player-bar"
+  },
+  "components/episode-list-item": {
+    "hash": "7f8cdad510683099",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:50.985Z",
+    "parent": "components/episode-list"
+  },
+  "components/episode-list": {
+    "hash": "334133b3bfd3f277",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:53.106Z",
+    "parent": "pages/folge"
+  },
+  "components/player-bar": {
+    "hash": "68813a9ae55895f5",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:53.537Z",
+    "parent": "pages/folge"
+  },
+  "components/new-episode-slide": {
+    "hash": "be47ad7dafdf0acc",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:53.927Z",
+    "parent": "pages/start"
+  },
+  "components/continue-card": {
+    "hash": "004bd8052b1ab78f",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:54.326Z",
+    "parent": "pages/start"
+  },
+  "components/episode-card": {
+    "hash": "0960472a155178ac",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:54.751Z",
+    "parent": "pages/start"
+  },
+  "components/episode-hero": {
+    "hash": "bac8d8623ad762a4",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:55.145Z",
+    "parent": "pages/folge"
+  },
+  "components/series-info": {
+    "hash": "d60ce4a46bba32b2",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:20:55.503Z",
+    "parent": "pages/folge"
+  },
+  "components/main-navigation": {
+    "hash": "97a8d83fcf44ca01",
+    "variant": "a",
+    "round": "r1",
+    "decidedBy": "user",
+    "at": "2026-12-14T10:21:43.893Z",
+    "parent": "pages/start"
+  }
+}

@@ -426,8 +426,8 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
     });
   }
 
-  const subParts =
-    json.change && json.mode && json.status !== 'ready' ? subPartStepOf(designRoot, name, sketch, json) : null;
+  const unready = json.status !== 'ready' && json.status !== 'checking';
+  const subParts = json.change && json.mode && unready ? subPartStepOf(designRoot, name, sketch, json) : null;
   const newCaseHome = await newCaseHomeTextOf(designRoot, name, sketch, json);
   for (const [key, entry] of subParts?.creates ?? []) work.set(key, entry);
   if (subParts?.waits.length) {
@@ -437,7 +437,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         'each in Studio, alone, before the page is worked out. Until then change the page only where a sub-sketch line ' +
         'asks for its import.',
     });
-  } else if (json.change && json.mode && json.status !== 'ready') {
+  } else if (json.change && json.mode && unready) {
     const keys = directionKeysOf(dir, json);
     const notes = new Map(notesOf(designRoot, name).map(({ id, note }) => [id, note]));
     const changeNotes = json.change.notes.map(
@@ -493,13 +493,13 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
           (json.mode === 'work-out' ? clickTargetTextOf(join(dir, workKey, DIRECTION_ENTRY)) : ''),
       },
     );
-  } else if (json.change && json.sdkMerged && json.status !== 'ready') {
+  } else if (json.change && json.sdkMerged && unready) {
     work.set(`sdk merged ${label} ${json.sdkMerged.at}`, {
       detail:
         `Change ${label}: ${sdkMergedTextOf(designRoot, name, json.change.part, json.sdkMerged)}. The user now ` +
         'chooses in Studio how the change goes on; keep wait running, it hands out the choice.',
     });
-  } else if (json.mode === 'work-out' && combinesWidths(json) && json.status !== 'ready') {
+  } else if (json.mode === 'work-out' && combinesWidths(json) && unready) {
     const picked = json.direction?.variant ?? 'a';
     work.set(`mode ${label} combined work-out ${picked}`, {
       next: request ? undefined : ready,
@@ -508,7 +508,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
         'one page for every width with container queries; draw no other direction. ' +
         readyStepOf(dir, json, name, sketch),
     });
-  } else if (json.mode === 'work-out' && !json.parent && json.status !== 'ready') {
+  } else if (json.mode === 'work-out' && !json.parent && unready) {
     const openChildren = openChildrenOf(designRoot, name, sketch, planned);
     const picked = json.direction?.variant ?? 'a';
     const ownPart = json.target?.split('@')[0];
@@ -543,7 +543,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
           `switches. ${readyStepOf(dir, json, name, sketch)}` +
           (imports.length ? ` Merged parts:${imports.map((line) => `\n  ${line}`).join('')}` : ''),
       });
-  } else if (json.mode && json.status !== 'ready') {
+  } else if (json.mode && unready) {
     const keys = directionKeysOf(dir, json);
     const target = json.target?.split('@')[0];
     const board = mergedPartsOf(designRoot, name).some(({ part }) => part === target);
@@ -571,7 +571,7 @@ async function addSketchWork(work, { designRoot, product: name, sketch, verbose,
   }
 
   const picked = json.direction?.variant ?? '<key>';
-  if (json.status !== 'ready')
+  if (unready)
     for (const { name: part, reason, at } of json.discarded ?? []) {
       const next =
         `describe --product ${name} --sketch ${sketch} --direction ${picked} ` +

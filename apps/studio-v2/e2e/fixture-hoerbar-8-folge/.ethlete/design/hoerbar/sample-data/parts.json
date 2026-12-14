@@ -1,0 +1,83 @@
+{
+  "pages/start": {
+    "episodes": {
+      "shape": "Episode",
+      "records": "episodes",
+      "list": true
+    },
+    "series": {
+      "shape": "Series",
+      "records": "series",
+      "list": true
+    }
+  },
+  "pages/folge": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    },
+    "episodes": {
+      "shape": "Episode",
+      "records": "episodes",
+      "list": true
+    },
+    "series": {
+      "shape": "Series",
+      "records": "series",
+      "list": true
+    }
+  },
+  "components/new-episode-slide": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/continue-card": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/episode-card": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/episode-hero": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/episode-list": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    },
+    "episodes": {
+      "shape": "Episode",
+      "records": "episodes",
+      "list": true
+    }
+  },
+  "components/series-info": {
+    "series": {
+      "shape": "Series",
+      "records": "series"
+    }
+  },
+  "components/player-bar": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  },
+  "components/episode-list-item": {
+    "episode": {
+      "shape": "Episode",
+      "records": "episodes"
+    }
+  }
+}

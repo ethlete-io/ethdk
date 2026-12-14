@@ -1,0 +1,103 @@
+import type { Episode } from './shapes';
+import coverNachtschicht from './media/nachtschicht-cover.svg';
+import coverKosmosKompakt from './media/kosmos-kompakt-cover.svg';
+import coverDasAlteHaus from './media/das-alte-haus-cover.svg';
+import coverKopfsache from './media/kopfsache-cover.svg';
+import coverTiefsee from './media/tiefsee-cover.svg';
+
+export default {
+  'nachtschicht-1': {
+    title: 'Station 4',
+    series: 'Nachtschicht',
+    number: '1',
+    duration: '42 Min.',
+    published: '02.12.2026',
+    cover: coverNachtschicht,
+    description: 'Mia beginnt ihren ersten Nachtdienst. Zimmer 12 klingelt, obwohl dort niemand liegt.',
+    progress: '100',
+  },
+  'nachtschicht-2': {
+    title: 'Zimmer 12',
+    series: 'Nachtschicht',
+    number: '2',
+    duration: '39 Min.',
+    published: '09.12.2026',
+    cover: coverNachtschicht,
+    description: 'Ein alter Patient erzählt von einem Brand, den es laut Akte nie gab.',
+    progress: '35',
+  },
+  'nachtschicht-3': {
+    title: 'Übergabe',
+    series: 'Nachtschicht',
+    number: '3',
+    duration: '44 Min.',
+    published: '16.12.2026',
+    cover: coverNachtschicht,
+    description: 'Bei der Übergabe fehlt eine Seite im Protokoll, und Mia weiß, wer sie hat.',
+  },
+  'kosmos-kompakt-14': {
+    title: 'Warum Sterne funkeln',
+    series: 'Kosmos kompakt',
+    number: '14',
+    duration: '21 Min.',
+    published: '05.12.2026',
+    cover: coverKosmosKompakt,
+    description: 'Luftunruhe, Teleskope und warum Planeten ruhig leuchten.',
+    progress: '60',
+  },
+  'kosmos-kompakt-15': {
+    title: 'Der Mond wandert',
+    series: 'Kosmos kompakt',
+    number: '15',
+    duration: '19 Min.',
+    published: '12.12.2026',
+    cover: coverKosmosKompakt,
+    description: 'Jedes Jahr entfernt sich der Mond ein paar Zentimeter. Was das für die Erde bedeutet.',
+  },
+  'das-alte-haus-1': {
+    title: 'Der Schlüssel',
+    series: 'Das alte Haus',
+    number: '1',
+    duration: '51 Min.',
+    published: '28.11.2026',
+    cover: coverDasAlteHaus,
+    description: 'Die Geschwister treffen sich zum ersten Mal seit Jahren, vor einer verschlossenen Tür.',
+  },
+  'das-alte-haus-2': {
+    title: 'Briefe im Dachboden',
+    series: 'Das alte Haus',
+    number: '2',
+    duration: '48 Min.',
+    published: '05.12.2026',
+    cover: coverDasAlteHaus,
+    description: 'Ein Bündel Briefe, adressiert an eine Frau, die niemand kennt.',
+  },
+  'kopfsache-31': {
+    title: 'Aufschieben lernen',
+    series: 'Kopfsache',
+    number: '31',
+    duration: '27 Min.',
+    published: '08.12.2026',
+    cover: coverKopfsache,
+    description: 'Warum Prokrastination kein Charakterfehler ist und was wirklich hilft.',
+    progress: '15',
+  },
+  'kopfsache-32': {
+    title: 'Das Gedächtnis lügt',
+    series: 'Kopfsache',
+    number: '32',
+    duration: '25 Min.',
+    published: '15.12.2026',
+    cover: coverKopfsache,
+    description: 'Wie falsche Erinnerungen entstehen und warum wir ihnen trotzdem glauben.',
+  },
+  'tiefsee-7': {
+    title: 'Leuchten im Dunkeln',
+    series: 'Tiefsee',
+    number: '7',
+    duration: '33 Min.',
+    published: '10.12.2026',
+    cover: coverTiefsee,
+    description: 'Biolumineszenz: wie Tiere in 1000 Metern Tiefe Licht erzeugen.',
+  },
+} satisfies Record<string, Episode>;
