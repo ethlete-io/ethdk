@@ -23,6 +23,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 
 Geparkt:
 
-- B1621 Fall-Überschrift kaum lesbar (Toms Testlauf 14.12., „Logo“ dunkelgrau auf Schwarz; Kontrast ≥ 4.5:1): geparkt für B1628, Platz in der Warteschlange.
+- B1621 Fall-Überschrift kaum lesbar (Toms Testlauf 14.12., „Logo“ dunkelgrau auf Schwarz; Kontrast ≥ 4.5:1): Geprüft f795d40ab8 (Überschrift liegt nicht mehr im Stil-Bereich des Logos), flow-07 rot 1.04:1/grün, Shot tomflix-Kopie. Wartet auf grünes CI.
 
-- B1619 Logo nur mit einer Richtung (Toms Testlauf 14.12.): geparkt, Platz für B1630-B1633; mit B1631 prüfen.
+- B1619 Logo nur mit einer Richtung (Toms Testlauf 14.12.): geparkt, Frage an Tom (ob mit B1631 erledigt).
