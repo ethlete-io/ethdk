@@ -601,6 +601,40 @@ test('a cell that shows a render failure names it in the missing-picture reason'
   assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*Der Input orders ist Pflicht/u);
 });
 
+const EMPTY_AFTER_FAILED_IMPORT = `<!doctype html><body style="margin:0">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+    <p data-direction-failed data-direction-progress>zeichnet a</p>
+    <div data-sk-frame style="width:600px"><div data-direction-root></div></div>
+  </et-direction-cell>
+</section>
+<script>
+fetch('/.ethlete/design/hoerbar/elements/search-capsule/direction.component.ts');
+</script>`;
+
+test('a cell left empty after a design module failed to load names the failed request', async (t) => {
+  const server = createServer((request, reply) => {
+    if (request.url?.startsWith('/.ethlete/design/')) return reply.writeHead(404).end();
+    reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_FAILED_IMPORT);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+  t.after(() => {
+    server.close();
+    forgetStudioUrl(designRoot);
+    rmSync(designRoot, { recursive: true, force: true });
+  });
+  recordStudioUrl(designRoot, server.address());
+
+  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-home', ['a'], designRoot, [], 3000);
+
+  assert.equal(unshown.length, 1);
+  assert.match(
+    unshown[0]?.reason ?? '',
+    /^the cell did not show within 3 s: .*404.*search-capsule\/direction\.component\.ts/u,
+  );
+});
+
 const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">
 <section data-round>${ALONE_CHECK_CELL(320, 300)}</section>
 <nav style="position:fixed;top:0;left:0;z-index:2147483647;width:344px;height:1000px;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>`;

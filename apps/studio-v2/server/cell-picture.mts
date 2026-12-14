@@ -125,6 +125,7 @@ const directionCellOf = async (
 };
 
 const SIDEBAR_CLEARANCE = 480;
+const DESIGN_URL_ROOT = '/.ethlete/design/';
 
 const revealed = async (cell: Locator) => {
   await cell.evaluate((element, clearance) => {
@@ -857,6 +858,7 @@ export const cellPicturesOf = async (
         const errors = [
           ...(shown ? [`Studio shows „${shown}“`] : []),
           ...consoleProblemsOf(log, `${join(sketchDir, direction)}/`, direction),
+          ...failedRequests.filter((request) => request.includes(DESIGN_URL_ROOT)),
         ];
         const cause = errors.length ? `: ${errors.join('; ')}` : '';
         unshown.push({ direction, width, reason: `${reason} within ${wait / 1000} s${cause}` });
