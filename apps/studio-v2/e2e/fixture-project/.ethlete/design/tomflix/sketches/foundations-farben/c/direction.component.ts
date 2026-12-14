@@ -57,7 +57,11 @@ export const themes = {
     <ul class="palette grid grid-cols-3 gap-[8px] p-[0]" aria-label="Farbpalette">
       @for (swatch of SWATCHES; track swatch.token) {
         <li class="grid gap-[2px] text-[11px]">
-          <span [style.background-color]="'var(' + swatch.token + ')'" class="swatch mb-[2px] rounded-[4px]" aria-hidden="true"></span>
+          <span
+            [style.background-color]="'var(' + swatch.token + ')'"
+            class="swatch mb-[2px] rounded-[4px]"
+            aria-hidden="true"
+          ></span>
           <span>{{ swatch.role }}</span>
           <code>{{ swatch.hex }}</code>
         </li>
