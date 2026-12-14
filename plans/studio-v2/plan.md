@@ -42,9 +42,6 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - Change view header starts at x≈624, not at the canvas left: sticky `left-[calc(inset+space-5)]` adds to the 280px container padding (app.component.ts ~85/208).
 - Flow 03 ready view: 12 before/after pairs make about 7700px; "vorher" and the description repeat for every pair (s5real-3, 08.12.).
 - The canvas dot grid shows through the header row and outlined buttons (stray dots, doubled separators).
-- Function (doc 12.12.): flow-08 logs NG0912, a component ID collision
-  between two `StudioSdkUse` components (sweep4 on 2673864471). Find the cause and fix it, no console filter;
-  passing flows do not make it fine.
 - Function (B1591d, 13.12.): the change view waits for fonts only after the first case; a font face used only by a later case can still load mid-run and shift its fingerprint.
 - Tom, tomflix-r3c, 08.12.: the cell frame draws a square border around the rounded card.
 - The consumer AGENTS.md runs `node node_modules/.ethlete-studio/sketch-agent.mjs`, a machine-local launcher Studio writes on start (B1297).
