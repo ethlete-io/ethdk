@@ -63,8 +63,9 @@ test(
       run.status,
       0,
       run.stdout
+        .slice(Math.max(0, run.stdout.indexOf('✖ failing tests:')))
         .split('\n')
-        .filter((line) => line.startsWith('✖'))
+        .slice(0, 80)
         .join('\n'),
     );
   },
