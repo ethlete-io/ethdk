@@ -112,6 +112,44 @@ export const caseTargetOf = (root: Element, path: readonly number[]) => {
   return { target, ancestors };
 };
 
+const NAMING_ATTRIBUTES = new Set([
+  'id',
+  'for',
+  'name',
+  'value',
+  'href',
+  'title',
+  'aria-label',
+  'aria-labelledby',
+  'aria-describedby',
+  'aria-controls',
+  'aria-owns',
+  'aria-activedescendant',
+]);
+
+const markupOf = (element: Element): string => {
+  const attributes = [...element.attributes]
+    .filter(({ name }) => !NAMING_ATTRIBUTES.has(name))
+    .map(({ name, value }) => `${name}=${value}`)
+    .sort()
+    .join(' ');
+
+  return `<${element.localName} ${attributes}>${[...element.children].map(markupOf).join('')}</>`;
+};
+
+/**
+ * The target's markup without its text and naming attributes, and the tags and classes of its ancestors: two targets
+ * with one signature, such as two calendar days, render their forced state alike. Null when the path leads nowhere.
+ */
+export const caseTargetSignatureOf = (root: Element, path: readonly number[]) => {
+  const found = caseTargetOf(root, path);
+  if (!found) return null;
+
+  const ancestors = found.ancestors.map((element) => `${element.localName}.${element.getAttribute('class') ?? ''}`);
+
+  return [...ancestors, markupOf(found.target)].join('>');
+};
+
 export const forceCaseInteraction = ({
   root,
   interaction,

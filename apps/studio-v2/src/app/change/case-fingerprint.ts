@@ -13,7 +13,15 @@ import { inputsOnly, SwitchValues } from '../direction-switches';
 import { LoadedDirection } from '../direction-themes';
 import { forceRenderedStyles, forceStyleElements } from '../forced-styles';
 import { forceStateTarget } from '../state-target';
-import { CASE_STATES, CaseInteraction, caseSelectorsOf, caseTargetsOf, forceCaseInteraction } from './case-interaction';
+import {
+  CASE_STATES,
+  CaseInteraction,
+  caseSelectorsOf,
+  caseTargetSignatureOf,
+  caseTargetsOf,
+  forceCaseInteraction,
+} from './case-interaction';
+import { changedInteractionsOf } from './compare-interactions.mjs';
 import { interactionDifferenceOf, renderFingerprintOf, RenderSnapshot, renderSnapshotOf } from './render-fingerprint';
 
 export type CaseRender = {
@@ -168,29 +176,20 @@ export const injectCompareCaseRenders = () => {
     rest: [RenderSnapshot, RenderSnapshot];
     selectors: ReturnType<typeof caseSelectorsOf>;
   }) => {
-    const beforeTargets = caseTargetsOf(before, selectors);
-    const afterTargets = caseTargetsOf(after, selectors);
-    const changed: CaseInteraction[] = [];
+    const targets = [caseTargetsOf(before, selectors), caseTargetsOf(after, selectors)];
 
-    for (const state of CASE_STATES) {
-      const targets = new Map(
-        [...beforeTargets[state], ...afterTargets[state]].map((target) => [target.path.join('.'), target]),
-      );
-      const seen = new Set<string>();
-
-      for (const target of targets.values()) {
-        const interaction = { ...target, state };
-        const old = JSON.stringify(differenceOf({ root: before, rest: rest[0], interaction }));
-        const next = JSON.stringify(differenceOf({ root: after, rest: rest[1], interaction }));
-        const pair = JSON.stringify([old, next]);
-
-        if (old === next || seen.has(pair)) continue;
-        seen.add(pair);
-        changed.push(interaction);
-      }
-    }
-
-    return changed;
+    return changedInteractionsOf({
+      states: CASE_STATES,
+      targetsOf: (state) => targets.flatMap((side) => side[state]),
+      signatureOf: ({ path }) =>
+        JSON.stringify([caseTargetSignatureOf(before, path), caseTargetSignatureOf(after, path)]),
+      differenceOf: (side, interaction) =>
+        JSON.stringify(
+          side === 'before'
+            ? differenceOf({ root: before, rest: rest[0], interaction })
+            : differenceOf({ root: after, rest: rest[1], interaction }),
+        ),
+    });
   };
 
   return (pairs: readonly (readonly [CaseRender, CaseRender])[]) => {
