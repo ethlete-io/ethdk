@@ -29,7 +29,8 @@ const sdkViewCase = 'an inherited SDK component loads its class once and shows a
 const scrollCase = 'a horizontal scrollable scrolls sideways in its case cell';
 const liveCase = 'an SDK scrollable, carousel and dialog run as the real components in their case cells';
 const fluidCase = 'a table and an action sheet take a readable width in their case cells, with no header cut';
-const containedCase = 'an edit sketch of a part whose own element is size-contained shows it wider than 0 px';
+const containedCase =
+  'an edit sketch of a part whose own element is size-contained shows it at least at the phone width';
 const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
 if (
   values.case &&
@@ -790,10 +791,10 @@ const playContainedPart = async (base) => {
     const frame = cell.locator('[data-sk-frame]');
     await expect
       .poll(() => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width)), {
-        message: `the ${containedPart} cell is wider than 0 px`,
+        message: `the ${containedPart} cell takes at least the phone width`,
         timeout: 10_000,
       })
-      .toBeGreaterThan(0);
+      .toBeGreaterThanOrEqual(390);
     const frameRight = await frame.evaluate((element) => element.getBoundingClientRect().right);
     const linkRight = await link.evaluate((element) => element.getBoundingClientRect().right);
     assert.ok(linkRight <= frameRight + 0.5, `"Mein Termin" ends inside its cell: ${linkRight} > ${frameRight}`);

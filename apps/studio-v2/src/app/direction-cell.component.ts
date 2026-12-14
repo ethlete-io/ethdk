@@ -145,10 +145,17 @@ const setsContainerType = (scope: HTMLElement) => {
   return false;
 };
 
-const sizeContainedWidthOf = (
-  { root, frame }: { root: HTMLElement; frame: HTMLElement },
-  renderer: NonNullable<ReturnType<typeof injectRenderer>>,
-) => {
+const sizeContainedWidthOf = ({
+  root,
+  frame,
+  renderer,
+  fluidMinWidth,
+}: {
+  root: HTMLElement;
+  frame: HTMLElement;
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>;
+  fluidMinWidth: number | null;
+}) => {
   if (getComputedStyle(root).containerType === 'normal' && !setsContainerType(root)) return null;
 
   // On the frame, outside the observed theme scope: a write inside it wakes the cell's mutation effects.
@@ -156,7 +163,7 @@ const sizeContainedWidthOf = (
   const width = fitFrameWidthOf(frame, renderer);
   renderer.removeAttribute(frame, 'data-sk-measure-contained');
 
-  return width;
+  return Math.max(width, fluidMinWidth ?? 0);
 };
 
 const loadsImageIn = (root: HTMLElement) => {
@@ -647,7 +654,7 @@ export class DirectionCellComponent {
   public sharedValues = input<SwitchValues | null>(null);
   /** Reports the width the frame takes on `intrinsicWidth` while it has no `frameWidth`; 0 when nothing renders. */
   public reportsWidth = input(false, { transform: booleanAttribute });
-  /** The least width `intrinsicWidth` reports for a fitted drawing that clips its content or holds a modal overlay. */
+  /** The least width of a free frame around a size-contained drawing, and of a fitted one that clips or holds a modal. */
   public fluidMinWidth = input<number | null>(null);
   /** The width `intrinsicWidth` starts from instead of the fitted width, e.g. the part's declared case width. */
   public leastWidth = input<number | null>(null);
@@ -1018,7 +1025,10 @@ export class DirectionCellComponent {
       const root = this.renderedRoot() ?? (this.drawing() && scope?.firstElementChild ? scope : null);
       const frame = this.frame()?.nativeElement;
       const free = this.frameWidth() === null;
-      const width = root && frame && free ? sizeContainedWidthOf({ root, frame }, this.renderer) : null;
+      const width =
+        root && frame && free
+          ? sizeContainedWidthOf({ root, frame, renderer: this.renderer, fluidMinWidth: this.fluidMinWidth() })
+          : null;
       const reportsWidth = this.reportsWidth();
       const least = this.leastWidth();
       const uncutMaxWidth = this.uncutMaxWidth();

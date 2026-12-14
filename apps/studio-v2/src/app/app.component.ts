@@ -626,6 +626,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                             [foundationPart]="sketch.target"
                             [sketchKey]="sketch.product + ':' + sketch.change?.part"
                             [frameWidth]="width?.width ?? null"
+                            [fluidMinWidth]="leastFreeWidthOf(sketch)"
                             [attr.data-width]="width?.name ?? null"
                             [fitToRow]="!!width"
                             [rowShare]="
@@ -645,6 +646,7 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                                 [direction]="direction"
                                 [foundationPart]="sketch.target"
                                 [frameWidth]="width?.width ?? ownFrameWidthOf(sketch)"
+                                [fluidMinWidth]="leastFreeWidthOf(sketch)"
                                 [attr.data-width]="width?.name ?? null"
                                 [fitToRow]="!!width"
                                 [rowShare]="
@@ -1731,6 +1733,10 @@ export class AppComponent implements DirectionSteps {
 
   protected ownFrameWidthOf(sketch: SketchSummary) {
     return this.standsAlone(sketch) ? caseFrameWidthOf(sketch.productWidths) : null;
+  }
+
+  protected leastFreeWidthOf(sketch: SketchSummary) {
+    return caseFrameWidthOf(sketch.productWidths);
   }
 
   protected recordContainerQuery(sketch: SketchSummary, { direction, set }: { direction: string; set: boolean }) {
