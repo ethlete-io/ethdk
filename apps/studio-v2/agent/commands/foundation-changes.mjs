@@ -1,6 +1,7 @@
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { changedFixedValuesOf } from '../../server/first-part-foundations.mts';
-import { openEditSketchOf } from '../../server/merged-parts.mts';
+import { mergedNamesOf, openEditSketchOf } from '../../server/merged-parts.mts';
 import { productScaleVarsOf, scaleVarsOfPart } from '../../server/product-theme.mts';
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { readJson, sketchDirOf, subdirectories, writeFileMaking, writePartNote } from '../../server/sketch-actions.mts';
@@ -12,23 +13,32 @@ import { openSketchesOf } from './shared.mjs';
 
 /**
  * The merged spacing, radius and typography foundations that an open part sketch redefines, each with the values its
- * picked direction declares; a sketch nobody picked yet changes nothing.
+ * picked direction declares; a sketch nobody picked yet changes nothing, and a direction neither picked nor edited since
+ * the foundation was last merged only has the old value left over and changes nothing either.
  * @param {string} designRoot
  * @param {string} product
  */
 export function changedFoundationsOf(designRoot, product) {
   const productScale = productScaleVarsOf(designRoot, product);
+  const mergedAt = new Map(mergedNamesOf(designRoot, product).map(({ part, mergedAt: at }) => [part, at]));
   /** @type {Map<string, Map<string, { from: string; value: string; fixed: string }>>} */
   const byFoundation = new Map();
 
   for (const { sketch, target } of openSketchesOf(designRoot, product)) {
     if (target.startsWith('foundations/')) continue;
     const sketchDir = sketchDirOf(designRoot, product, sketch);
-    const picked = readJson(join(sketchDir, 'sketch.json')).direction?.variant;
+    const direction = readJson(join(sketchDir, 'sketch.json')).direction;
+    const picked = direction?.variant;
     if (!picked) continue;
-    const scale = scaleVarsOfPart(join(sketchDir, picked, DIRECTION_ENTRY));
+    const entry = join(sketchDir, picked, DIRECTION_ENTRY);
+    const scale = scaleVarsOfPart(entry);
+    const drawnAt = Math.max(
+      Date.parse(direction.decidedAt ?? '') || 0,
+      existsSync(entry) ? statSync(entry).mtimeMs : 0,
+    );
     const css = Object.entries(scale).map(([name, value]) => `${name}: ${value};`);
     for (const { name, value, fixed, foundation } of changedFixedValuesOf(css, productScale)) {
+      if (drawnAt < (Date.parse(mergedAt.get(foundation) ?? '') || 0)) continue;
       const names = byFoundation.get(foundation) ?? new Map();
       if (!names.has(name)) names.set(name, { from: `${sketch}/${picked}`, value, fixed });
       byFoundation.set(foundation, names);

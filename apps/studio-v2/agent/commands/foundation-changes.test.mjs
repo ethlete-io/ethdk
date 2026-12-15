@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -122,6 +132,60 @@ describe('a direction that changes a merged foundation', () => {
       picked.stdout,
       /declares other values than the merged foundations\/spacing \(--et-spacing 0\.6rem -> 0\.5rem \(components-poster-card\/b\)\)/u,
     );
+  });
+
+  // Generalprobe radwerk-9 (B1700): a page picked before typography was merged still declared the old font and
+  // forced a change sketch of foundations/typography that was discarded unchanged.
+  test('a picked direction drawn before the foundation was merged opens no change sketch; one edited after it does', (t) => {
+    const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-foundation-change-stale-')));
+    t.after(() => rmSync(project, { recursive: true, force: true }));
+    cpSync(fixture, project, { recursive: true });
+    const designRoot = designRootOf(project);
+    const typography = (font) =>
+      `import { Component } from '@angular/core';\n\n@Component({ selector: 'et-typography', template: '', styles: \`:host { --et-font-family: '${font}', sans-serif; }\` })\nexport default class Typography {}\n`;
+    writeFileMaking(join(designRoot, product, 'foundations', 'typography', DIRECTION_ENTRY), typography('Barlow'));
+    const mergedJson = join(designRoot, product, 'merged.json');
+    writeFileSync(
+      mergedJson,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(mergedJson, 'utf8')),
+        'foundations/typography': {
+          variant: 'a',
+          decidedBy: 'user',
+          at: '2026-12-15T00:15:09.136Z',
+          changedAt: '2026-12-15T00:15:09.136Z',
+        },
+      }),
+    );
+
+    const created = run(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
+    assert.equal(created.status, 0, created.stderr);
+    const dir = sketchDirOf(designRoot, product, 'components-poster-card');
+    const entry = join(dir, 'a', DIRECTION_ENTRY);
+    writeFileSync(
+      entry,
+      readFileSync(entry, 'utf8').replace(
+        ':host { display: block;',
+        ":host { display: block; --et-font-family: 'Space Grotesk', sans-serif;",
+      ),
+    );
+    const sketchJson = join(dir, 'sketch.json');
+    writeFileSync(
+      sketchJson,
+      JSON.stringify({ ...readJson(sketchJson), direction: { variant: 'a', decidedAt: '2026-12-15T00:02:36.253Z' } }),
+    );
+    const at = (iso) => utimesSync(entry, new Date(iso), new Date(iso));
+    const changeSketch = sketchDirOf(designRoot, product, 'foundations-typography');
+
+    at('2026-12-15T00:02:40.000Z');
+    const stale = run(project, 'wait', '--once', '--product', product);
+    assert.doesNotMatch(stale.stdout, /declares other values than the merged/u);
+    assert.equal(existsSync(changeSketch), false);
+
+    at('2026-12-15T00:16:00.000Z');
+    const edited = run(project, 'wait', '--once', '--product', product);
+    assert.match(edited.stdout, /declares other values than the merged foundations\/typography/u);
+    assert.equal(existsSync(changeSketch), true);
   });
 
   const readyOf = (project, sketch) => {
