@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, watch } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, watch } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   combinesWidths,
@@ -819,6 +819,62 @@ function swapColourRolesOf({ designRoot, product, part, file }) {
     writeFileMaking(mergedFile, jsonText({ ...merged, [part]: { ...entry, hash: partHashOf(dirname(file)) } }));
 }
 
+/** @param {string} folder */
+const sketchFilesIn = (folder) =>
+  existsSync(folder)
+    ? readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+    : [];
+
+/** @param {string} dir */
+function swapSketchColourRoles(dir) {
+  const file = join(dir, 'sketch.json');
+  const json = /** @type {SketchJson & { readyAt?: string }} */ (readJson(file));
+  const keys = directionKeysOf(dir, json);
+  const variantInfo = { ...json.variantInfo };
+  const folders = [...keys, 'shared'].map((key) => ({ key, files: sketchFilesIn(join(dir, key)) }));
+  const readyAt = json.readyAt ? Date.parse(json.readyAt) : Infinity;
+  const refreshReady =
+    json.status === 'ready' && folders.every(({ files }) => files.every((path) => statSync(path).mtimeMs <= readyAt));
+  let latestWrite = 0;
+  let copiesChanged = false;
+
+  for (const { key, files } of folders) {
+    const edits = files
+      .filter((path) => /\.(?:[cm]?[jt]s|html|css|scss|less|sass|svg)$/u.test(path))
+      .flatMap((path) => {
+        const source = readFileSync(path, 'utf8');
+        const swapped = withColourRolesSwapped(source, { ownColours: false });
+        return source === swapped ? [] : [{ path, swapped }];
+      });
+    if (!edits.length) continue;
+
+    const folder = join(dir, key);
+    const info = variantInfo[key];
+    const untouchedCopy = info?.copyHash && info.copyHash === partHashOf(folder);
+    for (const { path, swapped } of edits) {
+      writeFileMaking(path, swapped);
+      latestWrite = Math.max(latestWrite, statSync(path).mtimeMs);
+    }
+    if (untouchedCopy) {
+      variantInfo[key] = { ...info, copyHash: partHashOf(folder) };
+      copiesChanged = true;
+    }
+  }
+
+  if (copiesChanged || (latestWrite && refreshReady)) {
+    writeFileMaking(
+      file,
+      jsonText({
+        ...json,
+        ...(copiesChanged ? { variantInfo } : {}),
+        ...(latestWrite && refreshReady ? { readyAt: new Date(Math.ceil(latestWrite)).toISOString() } : {}),
+      }),
+    );
+  }
+}
+
 /** @param {WorkOptions} options @returns {Promise<WorkEntry[]>} */
 export async function placeholderEditsOf({ designRoot, product }) {
   const work = [];
@@ -826,13 +882,18 @@ export async function placeholderEditsOf({ designRoot, product }) {
     const merged = mergedNamesOf(designRoot, name);
     if (!merged.some(({ isTheme }) => isTheme)) continue;
 
+    for (const { sketch } of openSketchesOf(designRoot, name))
+      swapSketchColourRoles(sketchDirOf(designRoot, name, sketch));
+
     for (const { part, file, isTheme } of merged) {
       if (isTheme || !existsSync(file)) continue;
-      if (!openEditSketchOf(designRoot, name, part)) swapColourRolesOf({ designRoot, product: name, part, file });
-      const text = colourEditTextOf(part, cssOf(readFileSync(file, 'utf8')).join('\n'));
+      const sketch = openEditSketchOf(designRoot, name, part);
+      if (!sketch) swapColourRolesOf({ designRoot, product: name, part, file });
+      const source = readFileSync(file, 'utf8');
+      const noteSource = sketch ? withColourRolesSwapped(source, { ownColours: false }) : source;
+      const text = colourEditTextOf(part, cssOf(noteSource).join('\n'));
       if (!text) continue;
 
-      const sketch = openEditSketchOf(designRoot, name, part);
       if (sketch) {
         const json = /** @type {SketchJson} */ (readJson(join(sketchDirOf(designRoot, name, sketch), 'sketch.json')));
         const alreadyNoted = notesOf(designRoot, name).some(

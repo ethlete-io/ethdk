@@ -771,14 +771,18 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
 
   const waited = succeeds(project, 'wait', '--once', '--product', product);
   assert.match(waited, /tomflix\/foundations\/logo.*--studio-placeholder-background.*Hintergrund/u);
-  assert.match(waited, /tomflix\/elements\/badge.*--studio-placeholder-background.*Hintergrund/u);
+  assert.doesNotMatch(waited, /tomflix\/elements\/badge.*--studio-placeholder-background/u);
   // Generalprobe hoerbar-4 S13 (B1636c): without the token names the designer grepped @ethlete/core for them.
   assert.match(waited, /Theme tokens \(tomflix\):\nBackground: --et-surface-background\b/u);
   assert.match(waited, /\nText: --et-surface-text\b.*--et-surface-text-muted\b/u);
   assert.match(waited, /\nAccent: --et-tone-fill, --et-tone-on-fill\b/u);
   assert.equal(readJson(join(edit, 'sketch.json')).change.part, logo);
   assert.ok(readFileSync(join(edit, 'a', DIRECTION_ENTRY), 'utf8').includes(style));
-  assert.equal(readFileSync(badgeEdit, 'utf8'), existingEdit);
+  // B1718 (hoerbar-14): an open sketch gets its role placeholders swapped like a merged part.
+  assert.equal(
+    readFileSync(badgeEdit, 'utf8'),
+    existingEdit.replace(swappable, 'background: var(--et-surface-background);'),
+  );
   // Tom decided 14.12. (B1680): a merged part an open sketch edits is not rewritten under that sketch.
   assert.ok(readFileSync(badgeFile, 'utf8').includes('--studio-placeholder-background'));
   const notedParts = () =>
@@ -786,11 +790,11 @@ test('wait opens and notes an edit for a merged placeholder part when colours me
       .filter(({ note }) => note.text.includes('--studio-placeholder'))
       .map(({ note }) => note.part)
       .sort();
-  assert.deepEqual(notedParts(), [badge, logo]);
+  assert.deepEqual(notedParts(), [logo]);
   // Tom reads notes in Studio, so a generated note is German like the user's own.
   assert.ok(notesOf(designRoot, product).some(({ note }) => note.text.startsWith('Ersetze die neutralen Platzhalter')));
   run(project, 'wait', '--once', '--product', product);
-  assert.deepEqual(notedParts(), [badge, logo]);
+  assert.deepEqual(notedParts(), [logo]);
 });
 
 test('wait opens an edit of a merged logo drawn with its own colours when colours merge', (t) => {
