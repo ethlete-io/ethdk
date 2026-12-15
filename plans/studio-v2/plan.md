@@ -48,6 +48,7 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
 - At 1600 px the wide "nachher" board of a page change sits mid-canvas, and the case and sort rows sit left of the header (f8replay-step4-ready, 09.12.).
 - Rebuild round grid: each direction's text and "Aufwand" repeat in every scope row; once per column would do (f7c4 shot, 09.12.).
 - radwerk-2 (plans/rehearsals/2026-12-14-radwerk-2.md, 14.12.): Studio asked for an extra `toggle` sub-part for a row click (designer made the card the clickable part); auftrags-detail is collapsed by default, so the page preview never shows it open.
+- Static website from merged pages (Tom 15.12., Q1): a new flow, started only after a manual test run of Tom's opens no new finding. Goal: one command builds a static website from a product's merged pages without opening Studio; touchstone: a simple site like saitenatelier.
 - Device simulation for a page (Tom 08.12., later): a real device frame and browser, for example iOS Safari on a
   foldable phone, outer and inner screen, portrait and landscape.
 - Suspect, not reproduced in 8 cases (s5h, 08.12.): on tomflix-flow the typography cells kept system fonts after an edit to a ready direction until a hard reload. Reopen when Tom sees it again.
