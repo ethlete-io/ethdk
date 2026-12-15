@@ -15,8 +15,10 @@ const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
 const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
 const caseIndex = process.argv.indexOf('--case');
 const ellipsisOnly = caseIndex !== -1;
-if (ellipsisOnly && process.argv[caseIndex + 1] !== 'ellipsis') {
-  console.error('flow 01: --case takes ellipsis');
+const caseName = process.argv[caseIndex + 1];
+const assetsOnly = caseIndex !== -1 && caseName === 'assets';
+if (ellipsisOnly && caseName !== 'ellipsis' && !assetsOnly) {
+  console.error('flow 01: --case takes ellipsis or assets');
   process.exit(2);
 }
 const freePort = () =>
@@ -2624,7 +2626,49 @@ export default class IconBadgeComponent {}
     .waitFor({ state: 'detached' });
 };
 
+const checkAssetBoardWithManyConsumers = async (page) => {
+  const samples = join(design, 'tomflix', 'sample-data');
+  const partsFile = join(samples, 'parts.json');
+  const before = existsSync(partsFile) ? readFileSync(partsFile, 'utf8') : null;
+  const consumers = Object.fromEntries(
+    Array.from({ length: 12 }, (_, index) => [
+      `components/ein-sehr-langer-teilname-fuer-die-folgenliste-${index}`,
+      { episode: { shape: 'Episode', records: 'episodes' } },
+    ]),
+  );
+  mkdirSync(join(samples, 'media'), { recursive: true });
+  writeFileMaking(
+    join(samples, 'media', 'folge.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>',
+  );
+  writeFileMaking(
+    join(samples, 'episodes.ts'),
+    "import folge from './media/folge.svg';\nexport default { eins: { title: 'Eins', still: folge } };\n",
+  );
+  writeFileMaking(partsFile, JSON.stringify({ ...(before ? JSON.parse(before) : {}), ...consumers }));
+  await page.locator('nav button[data-product="tomflix"][aria-label="assets"]').click();
+  const line = page.locator('[data-asset-board] [data-sample-records="episodes"] [data-sample-consumers]');
+  await line.waitFor();
+  const box = await page.locator('[data-asset-board]').evaluate((board) => {
+    const canvas = board.closest('[class~="@container"]');
+    const edge = canvas.getBoundingClientRect().right - parseFloat(getComputedStyle(canvas).paddingRight);
+    const lineRight = board
+      .querySelector('[data-sample-records="episodes"] [data-sample-consumers]')
+      .getBoundingClientRect().right;
+
+    return { board: board.getBoundingClientRect().right, line: lineRight, edge };
+  });
+  expect(
+    box.board <= box.edge + 1 && box.line <= box.edge + 1,
+    `the assets board and its "Eingabe von" line end inside the canvas: board ${box.board}px, line ${box.line}px, canvas ${box.edge}px`,
+  );
+  for (const file of [join(samples, 'episodes.ts'), join(samples, 'media', 'folge.svg')]) rmSync(file);
+  if (before === null) rmSync(partsFile);
+  else writeFileMaking(partsFile, before);
+};
+
 const checkAssetBoard = async (page) => {
+  await checkAssetBoardWithManyConsumers(page);
   await page.locator('nav button[data-product="tomflix"][aria-label="assets"]').click();
   await page.locator('[data-asset-board] [data-asset-empty]').waitFor();
   await page.locator('[data-asset-add-input]').setInputFiles({
@@ -3262,7 +3306,8 @@ try {
   );
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
-  if (ellipsisOnly) await checkReadyHintsAtDirection(page);
+  if (assetsOnly) await checkAssetBoard(page);
+  else if (ellipsisOnly) await checkReadyHintsAtDirection(page);
   else await checkFullFlow(page);
 } catch (error) {
   failures.push(String(error));
