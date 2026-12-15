@@ -48,6 +48,7 @@ import {
   writePartNote,
   type ActionResult,
   mergedDirectionOf,
+  freshDrawnProblemsOf,
 } from './sketch-actions.mts';
 import type { ThemeUse } from '../src/app/axis-rows.mts';
 import type { NoteSummary, SketchScope } from '../src/app/sketch.types.ts';
@@ -529,7 +530,7 @@ const sketchesOf = (
           description: json.variantInfo?.[key]?.description ?? null,
           cost: json.variantInfo?.[key]?.cost ?? null,
           readyHints: json.variantInfo?.[key]?.readyHints ?? [],
-          drawnProblems: json.variantInfo?.[key]?.drawnProblems ?? [],
+          drawnProblems: freshDrawnProblemsOf(sketchRoot, key, json),
           entry: existsSync(entry) ? entry : null,
           ...(hostEntry ? { host: { entry: hostEntry, query: childQueryOf(id, key), parent: true } } : {}),
           ...(users.length

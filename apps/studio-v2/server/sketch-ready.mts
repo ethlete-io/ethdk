@@ -44,6 +44,7 @@ import {
   roundOf,
   SDK_PRODUCT,
   sketchDirOf,
+  partHashOf,
 } from './sketch-actions.mts';
 import { cssLinesOf, cssOf, tokenProblemsInCss } from './source-css.mts';
 
@@ -131,14 +132,20 @@ const userStepOf = (json: SketchJson) =>
 export type ReadyResult =
   { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string; hints?: string[] };
 
-const withDrawnProblems = (variantInfo: SketchJson['variantInfo'], problems: Map<string, string[]>) => {
+const withDrawnProblems = (
+  sketchDir: string,
+  variantInfo: SketchJson['variantInfo'],
+  problems: Map<string, string[]>,
+) => {
   const kept = { ...variantInfo };
 
   for (const [key, drawn] of problems) {
     const info = { ...kept[key] };
     delete info.drawnProblems;
+    delete info.drawnProblemsHash;
 
-    if (drawn.length) kept[key] = { ...info, drawnProblems: drawn };
+    if (drawn.length)
+      kept[key] = { ...info, drawnProblems: drawn, drawnProblemsHash: partHashOf(join(sketchDir, key)) };
     else if (kept[key]?.drawnProblems) {
       if (Object.keys(info).length) kept[key] = info;
       else delete kept[key];
@@ -348,7 +355,7 @@ export const markReady = (options: {
 
     if (options.drawnProblemsOf) {
       const refused = readJson<SketchJson>(file);
-      const kept = withDrawnProblems(refused.variantInfo, drawnProblems);
+      const kept = withDrawnProblems(sketchDir, refused.variantInfo, drawnProblems);
 
       if (JSON.stringify(kept) !== JSON.stringify(refused.variantInfo ?? {}))
         options.write(file, jsonText({ ...refused, variantInfo: kept }));
@@ -386,7 +393,7 @@ export const markReady = (options: {
   const readyHints = [...new Set([...previous, ...hints])];
   const byDirection = hintsByDirectionOf(findings);
   const variantInfo = options.drawnProblemsOf
-    ? withDrawnProblems(marked.variantInfo, new Map([...entries.keys()].map((key) => [key, []])))
+    ? withDrawnProblems(sketchDir, marked.variantInfo, new Map([...entries.keys()].map((key) => [key, []])))
     : { ...marked.variantInfo };
 
   for (const key of entries.keys()) {

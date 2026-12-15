@@ -85,13 +85,18 @@ const STATE_LABELS = { hover: 'Hover', 'focus-visible': 'Sichtbarer Fokus', acti
           Geändert: {{ changed().length }} {{ changed().length === 1 ? 'Fall' : 'Fälle' }}
         </p>
       }
-      @if (changed().length && (after().description || after().cost)) {
+      @if ((changed().length && (after().description || after().cost)) || after().drawnProblems?.length) {
         <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
-          @if (after().description; as description) {
+          @if (changed().length && after().description; as description) {
             <p class="m-0" data-direction-description>{{ description }}</p>
           }
-          @if (after().cost; as cost) {
+          @if (changed().length && after().cost; as cost) {
             <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+          }
+          @for (problem of after().drawnProblems ?? []; track problem) {
+            <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-drawn-problem>
+              Zeichenfehler: {{ problem }}
+            </p>
           }
         </div>
       }
@@ -229,8 +234,8 @@ export class ChangeCasesComponent {
   protected cases = signal<ChangeCase[] | null>(null);
   protected progress = signal<{ done: number; total: number } | null>(null);
   protected failure = signal<string | null>(null);
-  protected cellBefore = computed(() => ({ ...this.before(), description: null, cost: null }));
-  protected cellAfter = computed(() => ({ ...this.after(), description: null, cost: null }));
+  protected cellBefore = computed(() => ({ ...this.before(), description: null, cost: null, drawnProblems: [] }));
+  protected cellAfter = computed(() => ({ ...this.after(), description: null, cost: null, drawnProblems: [] }));
   protected groups = computed(() => {
     const groups = new Map<string, ChangeCase[]>();
 

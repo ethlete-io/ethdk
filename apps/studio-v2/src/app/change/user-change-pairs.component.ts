@@ -31,6 +31,11 @@ const NO_PICKS: SwitchValues = {};
         unverändert: {{ unchanged().join(', ') }}
       </p>
     }
+    @for (problem of drawnProblems(); track problem) {
+      <p class="m-0 mb-space-4 w-fit text-ui-xs text-et-tone-fill" role="status" data-direction-drawn-problem>
+        Zeichenfehler: {{ problem }}
+      </p>
+    }
     <div class="flex flex-col items-start gap-space-4">
       @for (pair of shownPairs(); track pair.part) {
         @if (pair.ownPart) {
@@ -178,6 +183,7 @@ export class UserChangePairsComponent {
       ),
   });
 
+  protected drawnProblems = computed(() => this.pairs()[0]?.after.drawnProblems ?? []);
   protected shownPairs = computed(() => shownUserPairsOf(this.pairs(), this.unchanged()));
 
   protected startOf(pair: UserChangePair) {
@@ -193,7 +199,7 @@ export class UserChangePairsComponent {
   }
 
   protected bare(direction: DirectionSummary): DirectionSummary {
-    return { ...direction, description: null, cost: null };
+    return { ...direction, description: null, cost: null, drawnProblems: [] };
   }
 
   protected picksOf(part: string) {

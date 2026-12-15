@@ -8,7 +8,7 @@ import { parseArgs, promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import sharp from 'sharp';
 import { createServer } from 'vite';
-import { designRootOf, readJson, subdirectories } from '../server/sketch-actions.mts';
+import { designRootOf, partHashOf, readJson, subdirectories } from '../server/sketch-actions.mts';
 
 const noteCase = 'cell note keeps case and theme';
 const rebuildCase = 'all legacy pairs appear before round 1';
@@ -432,6 +432,27 @@ export default class ControlsFixture {}
     'Watchlist',
     { timeout: 30000 },
   );
+
+  const drawn = readJson(join(sketchDir, 'sketch.json'));
+  const directionKey =
+    drawn.merges ?? subdirectories(sketchDir).find((key) => existsSync(join(sketchDir, key, 'direction.component.ts')));
+  const problem = '<article> malt den Hintergrund der Eltern-Fläche';
+  const kept = (hash) => ({
+    ...drawn,
+    variantInfo: {
+      ...drawn.variantInfo,
+      [directionKey]: { ...drawn.variantInfo?.[directionKey], drawnProblems: [problem], drawnProblemsHash: hash },
+    },
+  });
+  write(sketchDir, 'sketch.json', kept(partHashOf(join(sketchDir, directionKey))));
+  await page.reload();
+  await expect(page.locator('[data-user-pair]')).toHaveCount(1);
+  await expect(page.locator('[data-direction-drawn-problem]')).toHaveText(`Zeichenfehler: ${problem}`);
+  write(sketchDir, 'sketch.json', kept('stale'));
+  await page.reload();
+  await expect(page.locator('[data-user-pair]')).toHaveCount(1);
+  await expect(page.locator('[data-direction-drawn-problem]')).toHaveCount(0);
+  write(sketchDir, 'sketch.json', drawn);
 
   write(join(dir, 'rebuilds', note, 'revisions', '1'), 'verdicts.json', {
     revision: 1,

@@ -6,6 +6,7 @@ import { describe, test, type TestContext } from 'node:test';
 import { themeCssModuleOf, themeVarsFromCss, themeVarsOf } from './product-theme.mts';
 import {
   chooseSubSketchMode,
+  partHashOf,
   readJson,
   settleBaseCaseChange,
   sketchDirOf,
@@ -17,6 +18,7 @@ import { withPageProposals } from './page-foundations.fixture.mts';
 import { markUsersChecking } from './sketch-checking.mts';
 import { layoutEntriesOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
+import { readDesign } from './sketch-store.mts';
 import { takeSketchCases } from './sketch-recheck.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
@@ -237,12 +239,38 @@ test('the Radwerk 12 booking summary keeps its refused etAutoSurface problem for
   assert.equal(refused.ok, false);
   assert.ok(!refused.ok && refused.reason.split('\n').includes(`Richtung a: ${problem}`), JSON.stringify(refused));
   assert.deepEqual(stored()?.drawnProblems, [problem]);
+  assert.equal(stored()?.drawnProblemsHash, partHashOf(join(file, '..', 'a')));
   assert.equal(readJson<SketchJson>(file).status, 'in progress');
 
   const passed = markReady(drawnOf([]));
   assert.equal(passed.ok, true, JSON.stringify(passed));
   assert.equal(stored()?.drawnProblems, undefined);
   assert.equal(stored()?.description, 'Unverändert');
+});
+
+test('Studio stops showing the drawn problems of a direction once its files changed', (context) => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-v2-drawn-problems-'));
+  context.after(() => rmSync(project, { recursive: true, force: true }));
+  const designRoot = join(project, '.ethlete', 'design');
+  const sketchDir = sketchDirOf(designRoot, 'tomflix', 'suchleiste');
+  const direction = join(sketchDir, 'a');
+  const problem = '<aside> hat etAutoSurface, malt aber den Hintergrund der Eltern-Fläche';
+  const shown = () => readDesign(project).sketches[0]?.directions[0]?.drawnProblems;
+
+  mkdirSync(direction, { recursive: true });
+  writeFileSync(join(designRoot, 'config.json'), JSON.stringify({ products: { tomflix: {} } }));
+  writeFileSync(join(direction, 'direction.component.ts'), '@Component({ template: `<aside></aside>` })');
+  writeFileSync(
+    join(sketchDir, 'sketch.json'),
+    JSON.stringify({
+      status: 'in progress',
+      variantInfo: { a: { round: 'r1', drawnProblems: [problem], drawnProblemsHash: partHashOf(direction) } },
+    }),
+  );
+  assert.deepEqual(shown(), [problem]);
+
+  writeFileSync(join(direction, 'direction.component.ts'), '@Component({ template: `<aside etAutoSurface></aside>` })');
+  assert.deepEqual(shown(), []);
 });
 
 test('refuses a red direction', (context) => {

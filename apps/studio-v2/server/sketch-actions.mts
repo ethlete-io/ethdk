@@ -61,6 +61,8 @@ export type SketchJson = {
       /** The hints the last ready pass printed for this direction. */
       readyHints?: string[];
       drawnProblems?: string[];
+      /** `partHashOf` the direction when `drawnProblems` were found; the problems are stale once it differs. */
+      drawnProblemsHash?: string;
     }
   >;
   direction?: { variant: string; decidedAt: string };
@@ -392,6 +394,15 @@ export const partHashOf = (dir: string) => {
   for (const file of filesOf(dir)) hash.update(`${relative(dir, file)}\0`).update(readFileSync(file));
 
   return hash.digest('hex').slice(0, 16);
+};
+
+/** The drawn problems a refused ready kept for a direction, empty once the direction changed since. */
+export const freshDrawnProblemsOf = (sketchDir: string, key: string, json: SketchJson) => {
+  const info = json.variantInfo?.[key];
+
+  return info?.drawnProblems?.length && info.drawnProblemsHash === partHashOf(join(sketchDir, key))
+    ? info.drawnProblems
+    : [];
 };
 
 const noteIdOf = (now: Date) =>
