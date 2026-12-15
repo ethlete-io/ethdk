@@ -1,4 +1,5 @@
 import { swapMergedColourRoles } from './merged-colour-swap.mts';
+import { removeFontsUnusedSince, usedFontPathsOf } from './product-assets.mts';
 import { mergePickedPageFoundations } from './page-foundations.mts';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -1214,6 +1215,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       const changedParts = json?.change?.parts?.map((entry) => entry.part) ?? [];
       const part = changedParts.length ? undefined : json?.target?.split('@')[0];
       const pending = part ? beforeMergeOf(designRoot, product, sketch) : null;
+      const fontsBefore = usedFontPathsOf(designRoot, product);
       const result = mergeSketch({
         designRoot,
         product,
@@ -1225,6 +1227,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       if (result.ok && product !== SDK_PRODUCT)
         for (const merged of part ? [part] : changedParts)
           swapMergedColourRoles({ designRoot, product, part: merged, write });
+      if (result.ok) removeFontsUnusedSince(designRoot, product, fontsBefore);
 
       if (result.ok && part) {
         try {

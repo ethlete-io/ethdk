@@ -309,6 +309,22 @@ export const unusedFontFamiliesOf = (designRoot: string, product: string) => {
   return [...new Set(fonts.map(({ font }) => font?.family ?? ''))].filter((family) => !used.has(family)).sort();
 };
 
+export const usedFontPathsOf = (designRoot: string, product: string) =>
+  new Set(
+    productAssetsOf(designRoot, product)
+      .filter(({ font, users }) => font && users.length)
+      .map(({ path }) => path),
+  );
+
+/** Deletes the font files of `before` that no merged part or sketch uses any more, e.g. after a merge. */
+export const removeFontsUnusedSince = (designRoot: string, product: string, before: ReadonlySet<string>) => {
+  const unused = productAssetsOf(designRoot, product)
+    .filter(({ path, font, users }) => font && !users.length && before.has(path))
+    .map(({ path }) => path);
+
+  return unused.length ? removeProductAssets(designRoot, product, unused).removed : [];
+};
+
 export type AssetRemoval = { removed: string[]; refused: { path: string; reason: string }[] };
 
 /**
