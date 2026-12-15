@@ -32,22 +32,25 @@ const invisibleSwitchCase =
 const mergeCase = 'one merge refreshes every open user view';
 const reloadCase = 'a design reload keeps every cell of an open part view';
 const foundationUserCase = "a foundation change draws a component user with the part's own case values";
-const { values } = parseArgs({ options: { case: { type: 'string' }, workers: { type: 'string' } } });
+const { values } = parseArgs({ options: { case: { type: 'string', multiple: true } } });
+const only = (name) => !values.case || values.case.includes(name);
 if (
   values.case &&
-  ![
-    usersFirstCase,
-    sharedChangeCase,
-    userGridCase,
-    pickCase,
-    workOutCase,
-    alonePieceCase,
-    readyPairsCase,
-    invisibleSwitchCase,
-    mergeCase,
-    reloadCase,
-    foundationUserCase,
-  ].includes(values.case)
+  !values.case.every((name) =>
+    [
+      usersFirstCase,
+      sharedChangeCase,
+      userGridCase,
+      pickCase,
+      workOutCase,
+      alonePieceCase,
+      readyPairsCase,
+      invisibleSwitchCase,
+      mergeCase,
+      reloadCase,
+      foundationUserCase,
+    ].includes(name),
+  )
 )
   throw new Error(`Unknown Flow 04 case: ${values.case}`);
 
@@ -771,11 +774,11 @@ const playFoundationUser = async (page, base) => {
 };
 
 const runs = [
-  ...(!values.case || values.case === foundationUserCase
+  ...(only(foundationUserCase)
     ? [{ name: foundationUserCase, play: playFoundationUser, prepare: seedFoundationUser }]
     : []),
-  ...(!values.case || values.case === usersFirstCase ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
-  ...(!values.case || values.case === sharedChangeCase
+  ...(only(usersFirstCase) ? [{ name: usersFirstCase, play: playUsersFirst }] : []),
+  ...(only(sharedChangeCase)
     ? [
         { name: `${sharedChangeCase} (two)`, play: playSharedChange(users), prepare: addSidecar },
         {
@@ -788,46 +791,44 @@ const runs = [
         },
       ]
     : []),
-  ...(!values.case || values.case === userGridCase
+  ...(only(userGridCase)
     ? [
         { name: `${userGridCase} (two)`, play: playUserGrid(users) },
         { name: `${userGridCase} (one)`, play: playUserGrid([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === pickCase
+  ...(only(pickCase)
     ? [
         { name: `${pickCase} (two)`, play: playPick(users) },
         { name: `${pickCase} (one)`, play: playPick([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === workOutCase
+  ...(only(workOutCase)
     ? [
         { name: `${workOutCase} (two)`, play: playWorkOut(users) },
         { name: `${workOutCase} (one)`, play: playWorkOut([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === alonePieceCase
+  ...(only(alonePieceCase)
     ? [
         { name: `${alonePieceCase} (two)`, play: playAlonePiece(users) },
         { name: `${alonePieceCase} (one)`, play: playAlonePiece([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === readyPairsCase
+  ...(only(readyPairsCase)
     ? [
         { name: `${readyPairsCase} (two)`, play: playReadyPairs(users) },
         { name: `${readyPairsCase} (one)`, play: playReadyPairs([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === invisibleSwitchCase
-    ? [{ name: invisibleSwitchCase, play: playInvisibleSwitch }]
-    : []),
-  ...(!values.case || values.case === mergeCase
+  ...(only(invisibleSwitchCase) ? [{ name: invisibleSwitchCase, play: playInvisibleSwitch }] : []),
+  ...(only(mergeCase)
     ? [
         { name: `${mergeCase} (two)`, play: playMergeRefresh(users) },
         { name: `${mergeCase} (one)`, play: playMergeRefresh([users[0]]), prepare: () => keepOnlyUser(users[0]) },
       ]
     : []),
-  ...(!values.case || values.case === reloadCase ? [{ name: reloadCase, play: playReloadKeepsCells(users) }] : []),
+  ...(only(reloadCase) ? [{ name: reloadCase, play: playReloadKeepsCells(users) }] : []),
 ];
 
 process.env['STUDIO_V2_SDK'] = '';

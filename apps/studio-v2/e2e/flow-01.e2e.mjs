@@ -1449,14 +1449,14 @@ const checkLogoCellWhileDrawing = async (page) => {
     cell.evaluate((element) => ({
       progress: element.querySelector('[data-direction-progress]')?.textContent.trim() ?? null,
       board: !!element.querySelector('et-foundation-board'),
-      hint: !!element.querySelector('[data-board-logo-missing]'),
+      logo: !!element.querySelector('[data-board-logo]'),
       studioName: /studio-/u.test(element.textContent),
     }));
   const drawing = await settles(async () => (await shown()).progress === 'zeichnet a');
   const whileDrawing = await shown();
   expect(
-    drawing && !whileDrawing.board && !whileDrawing.hint && !whileDrawing.studioName,
-    `a logo cell while its direction is drawn shows only the step, no board, hint or Studio theme name ${JSON.stringify(whileDrawing)}`,
+    drawing && !whileDrawing.board && !whileDrawing.logo && !whileDrawing.studioName,
+    `a logo cell while its direction is drawn shows only the step, no board, logo section or Studio theme name ${JSON.stringify(whileDrawing)}`,
   );
   const session = spawnSync(
     process.execPath,
@@ -1851,7 +1851,7 @@ const checkThemeColour = async (page) => {
     items: card.querySelectorAll('li').length,
     field: !!card.querySelector('et-input'),
     measurements: [...card.querySelectorAll('[data-spacing-measure]')].map((line) => getComputedStyle(line).height),
-    radii: card.querySelectorAll('[data-radius-measure]').length,
+    radii: card.querySelectorAll('[data-board-radius-step]').length,
     background: getComputedStyle(card).backgroundColor,
     studio: getComputedStyle(document.querySelector('main')).backgroundColor,
   }));
@@ -1893,7 +1893,7 @@ const checkThemeColour = async (page) => {
     return {
       buttons: example?.querySelectorAll('[et-button]').length ?? 0,
       fields: example?.querySelectorAll('et-input').length ?? 0,
-      radiusParts: document.querySelectorAll('[data-radius-part]').length,
+      radiusParts: example?.querySelectorAll('[data-board-radius-part]').length ?? 0,
     };
   });
   expect(
@@ -1927,9 +1927,8 @@ const checkThemeColour = async (page) => {
     .first()
     .waitFor({ timeout: 15000 })
     .catch(() => undefined);
-  await examples
-    .first()
-    .locator('[data-radius-part="avatar"] et-avatar')
+  await board
+    .locator('[data-board-radius-part="avatar"] et-avatar')
     .first()
     .waitFor({ timeout: 15000 })
     .catch(() => undefined);
@@ -3251,8 +3250,10 @@ const checkCheckingPageOpensAtBase = async (page) => {
   });
   await page.setViewportSize({ width: 3077, height: 1268 });
   await page.goto(`${base}/#${encodeURIComponent('hoerbar/pages-folge')}`);
-  await page.locator('[data-adapted] [data-change-equal] summary').waitFor({ timeout: 90000 });
-  await page.waitForTimeout(3000);
+  const adapted = page.locator('[data-adapted]');
+  await adapted.locator('[data-change-equal] summary').waitFor({ timeout: 90000 });
+  await adapted.locator('h3', { hasText: 'Basis geändert' }).waitFor();
+  await adapted.locator('[data-change-count]').waitFor();
   const boxes = await page.evaluate(() => {
     const section = document.querySelector('[data-adapted]');
     const boxOf = (target) => {
