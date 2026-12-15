@@ -6,19 +6,19 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { isPortTaken } from '../electron/server-ready.mjs';
+import { cellPicturesOf } from '../server/cell-picture.mts';
 import { writeFileMaking } from '../server/sketch-actions.mts';
 import { watchOptimizerReloads } from '../server/optimizer-reload-guard.mts';
+import { finishStepTimes, startStepTimes, stepTimesFileOf } from '../server/step-times.mts';
 
 const PRODUCT_COPY = /saite|werkstatt|gitarre|konzert/i;
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
 const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
 const caseIndex = process.argv.indexOf('--case');
-const ellipsisOnly = caseIndex !== -1;
-const caseName = process.argv[caseIndex + 1];
-const assetsOnly = caseIndex !== -1 && caseName === 'assets';
-if (ellipsisOnly && caseName !== 'ellipsis' && !assetsOnly) {
-  console.error('flow 01: --case takes ellipsis or assets');
+const caseName = caseIndex === -1 ? null : process.argv[caseIndex + 1];
+if (caseIndex !== -1 && !['ellipsis', 'assets', 'foundations-farben'].includes(caseName)) {
+  console.error('flow 01: --case takes ellipsis, assets, or foundations-farben');
   process.exit(2);
 }
 const freePort = () =>
@@ -225,6 +225,34 @@ const stopServer = async (server) => {
   const timer = setTimeout(() => process.kill(-server.pid, 'SIGKILL'), 5000);
   await exited;
   clearTimeout(timer);
+};
+
+const checkFoundationPictures = async ({ product, sketch, added }) => {
+  startStepTimes('round 2 foundation pictures', [product, sketch]);
+  const { pictures } = await cellPicturesOf(design, product, sketch, added);
+  const timing = finishStepTimes({ file: stepTimesFileOf(design), exitCode: 0, thresholdMs: 0 });
+
+  for (const direction of added) {
+    const boards = pictures
+      .filter((picture) => picture.direction === direction && picture.board)
+      .map(({ board }) => board);
+    expect(
+      boards.join(', ') === 'Flächen, Akzente, Beispiel',
+      `${product}: ${direction} board labels: ${boards.join(', ')}`,
+    );
+  }
+  for (const [previous, next] of [
+    ['d', 'e'],
+    ['e', 'f'],
+  ]) {
+    const picture = timing?.steps.find(({ step }) => step === `picture ${previous}`);
+    const find = timing?.steps.find(({ step }) => step === `find cell ${next}`);
+    const gap = picture?.ms != null && find ? find.atMs - (picture.atMs + picture.ms) : null;
+    expect(
+      gap !== null && gap < 1200,
+      `${product}: ${previous} -> ${next} picture-to-find gap ${gap ?? 'missing'} ms (< 1200 ms)`,
+    );
+  }
 };
 
 const playCase = async (page, testCase, index) => {
@@ -771,6 +799,7 @@ export default class UnloadableComponent {}
     await clippedNotice(cellE).waitFor({ state: 'detached' });
   }
 
+  if (testCase.sketch === 'foundations-farben') await checkFoundationPictures(testCase);
   const readyAt = Date.now();
   const ready = agent(
     'ready',
@@ -3438,9 +3467,12 @@ try {
   );
   await page.goto(`${base}/`);
   await page.locator('nav li').first().waitFor({ timeout: 30000 });
-  if (assetsOnly) await checkAssetBoard(page);
-  else if (ellipsisOnly) await checkReadyHintsAtDirection(page);
-  else await checkFullFlow(page);
+  if (caseName === 'assets') await checkAssetBoard(page);
+  else if (caseName === 'ellipsis') await checkReadyHintsAtDirection(page);
+  else if (caseName === 'foundations-farben') {
+    await page.evaluate(() => (window.__studioMarker = 1));
+    await playCase(page, CASES[0], 0);
+  } else await checkFullFlow(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

@@ -822,13 +822,7 @@ const boardPicturesOf = async ({
       await pictured.elementHandle(),
     );
     if (inside) continue;
-    const heading = (
-      (await section
-        .locator(':scope > h3')
-        .first()
-        .textContent({ timeout: 1000 })
-        .catch(() => null)) ?? ''
-    )
+    const heading = (await section.evaluate((element) => element.querySelector(':scope > h3')?.textContent ?? ''))
       .replace(/\s+/gu, ' ')
       .trim();
     const board = heading || 'Beispiel';
