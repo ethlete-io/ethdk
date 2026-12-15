@@ -23,6 +23,7 @@ export type LayoutKind = 'cut' | 'scroll' | 'ellipsis' | 'spill' | 'contrast' | 
 export type LayoutFact = {
   kind: LayoutKind;
   label: string;
+  colourTheme?: string;
   x: number;
   y: number;
   width: number;
@@ -442,6 +443,15 @@ const componentOf = (element: Element, root: HTMLElement) => {
   return null;
 };
 
+const colourThemeOf = (element: Element, root: HTMLElement) => {
+  for (let up: Element | null = element; up && up !== root.parentElement; up = up.parentElement) {
+    const theme = Array.from(up.classList).find((name) => /^et-color--[\w-]+$/u.test(name));
+    if (theme) return theme;
+  }
+
+  return undefined;
+};
+
 const textFactsOf = (root: HTMLElement) => {
   const readColor = colorReader();
   const layers = new Map<Element, { background: Rgba | null; image: boolean; opacity: number }>();
@@ -460,7 +470,7 @@ const textFactsOf = (root: HTMLElement) => {
     return layer;
   };
 
-  const found: { kind: 'contrast' | 'faded' | 'small'; element: Element; label: string }[] = [];
+  const found: { kind: 'contrast' | 'faded' | 'small'; element: Element; label: string; colourTheme?: string }[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -511,7 +521,13 @@ const textFactsOf = (root: HTMLElement) => {
       weight: Number.parseFloat(style.fontWeight) || 400,
     });
 
-    if (low) found.push({ kind: 'contrast', element, label: contrastLabelOf(labelOf(element), low) });
+    if (low)
+      found.push({
+        kind: 'contrast',
+        element,
+        label: contrastLabelOf(labelOf(element), low),
+        colourTheme: colourThemeOf(element, root),
+      });
   }
 
   return found;
@@ -669,8 +685,8 @@ export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: Layout
 
   for (const { clipper, fact } of stretched) if (!forcing.has(clipper)) found.push(fact);
 
-  for (const { kind, element, label } of textFactsOf(root).filter(({ element }) => inOwnPart(element)))
-    found.push({ kind, label, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
+  for (const { element, ...fact } of textFactsOf(root).filter(({ element }) => inOwnPart(element)))
+    found.push({ ...fact, ...inFrame(element.getBoundingClientRect()), cutEdges: [] });
 
   for (const { decoration, label } of overpaintFactsOf(root).filter(({ decoration }) => inOwnPart(decoration.element)))
     found.push({ kind: 'overpaint', label, ...inFrame(decoration.element.getBoundingClientRect()), cutEdges: [] });

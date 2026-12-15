@@ -148,6 +148,9 @@ Read a file, also a task's output file, with the Read tool, never cat, head, tai
    et-color--<theme name> (e.g. et-color--error) on the element, and the tone utilities in it (text-tone-text,
    border-tone-fill, bg-tone-fill with text-tone-on-fill) draw in that theme. An SDK part such as et-hint or
    et-form-error takes it by itself.
+   For a raised card, panel, dialog or summary box, put etAutoSurface on the element that paints the background.
+   Import AutoSurfaceDirective from @ethlete/core and add it to imports for a template element or to
+   hostDirectives if :host paints the surface. Keep the background placeholder on that element until colours merge.
    Each direction has its own style scope: style the host with :host and use any class name.
    A merged part is reused by import, never by copying its markup: create and wait --verbose
    print each merged part with its line, e.g. import FoundationsLogoPart from

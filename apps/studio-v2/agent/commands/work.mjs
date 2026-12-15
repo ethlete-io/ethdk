@@ -41,7 +41,7 @@ import { caseContextOf, caseTextOf, sdkCaseNotesFor } from '../../server/part-ca
 import { inheritedSdkComponentOf } from '../../server/sdk-override.mts';
 import { buildsOnSdk, sdkComponentsOf, sdkControlPartsOf } from '../part-lookup.mjs';
 import { controlPartLinesOf } from '../../server/control-parts.mts';
-import { checkedPartsOf, mergedChangeTextOf } from '../../server/sketch-checking.mts';
+import { checkedPartsOf, mergedChangeTextOf, needsThemeContrastRecheck } from '../../server/sketch-checking.mts';
 import {
   accentThemeOf,
   colourGuidanceOf,
@@ -352,19 +352,29 @@ function adaptTextOf(label, dir, json) {
   const recheck = json.recheck;
   if (json.status !== 'checking' || !recheck || recheck.adaptedAt) return '';
   const fixedColours = recheck.fixedColours ?? [];
-  if (!recheck.changed.length && !recheck.unresolved.length && !fixedColours.length) return '';
+  const contrast = needsThemeContrastRecheck(json);
+  if (!recheck.changed.length && !recheck.unresolved.length && !fixedColours.length && !contrast) return '';
   const key = mergedDirectionOf(dir, json);
   if (!key) return '';
   const product = label.split('/')[0];
   const sketch = label.split('/').slice(1).join('/');
-  if (!recheck.changed.length && !recheck.unresolved.length)
+  const contrastText = contrast
+    ? 'Keep the theme classes and run ready to check contrast against the merged colours. '
+    : '';
+  if (!recheck.changed.length && !recheck.unresolved.length) {
+    if (!fixedColours.length)
+      return (
+        `Colours merged ${label}: ${contrastText}` +
+        'The sketch stays checking until the user clicks "Gesehen, wieder bereit" in Studio.'
+      );
     return (
       `Colours merged ${label}: the user merged the colours, and direction ${key} in ${join(dir, key)} still draws ` +
       `fixed colours ${fixedColours.join(', ')}. Replace each with the theme token of its role (the Theme tokens ` +
-      `block of wait names them) and keep the look otherwise; ${join(dir, `${key}.before`)} keeps the direction as ` +
+      `block of wait names them) and keep the look otherwise. ${contrastText}${join(dir, `${key}.before`)} keeps the direction as ` +
       `it was (do not edit it). Then run ready --product ${product} --sketch ${sketch}. After that ready the sketch ` +
       `stays checking until the user clicks "Gesehen, wieder bereit" in Studio; only then can it merge.`
     );
+  }
   const cases = [
     ...(recheck.changed.length ? [`changed cases ${recheck.changed.join(', ')}`] : []),
     ...(recheck.unresolved.length ? [`cases that no longer render ${recheck.unresolved.join(', ')}`] : []),
@@ -375,7 +385,7 @@ function adaptTextOf(label, dir, json) {
     `Base changed ${label}: ${part ? `the user merged a change of ${part}, which this sketch uses` : 'a merged part this sketch uses changed'}; ` +
     `Studio rendered it again: ${cases}.${change ? `\n${change}\n` : ' '}Adapt direction ${key} in ${join(dir, key)} ` +
     `only where this change requires it, so these cases keep the look the user made ready, on the new base; touch no ` +
-    `look the change does not touch. ${join(dir, `${key}.before`)} keeps the direction as it was ` +
+    `look the change does not touch. ${contrastText}${join(dir, `${key}.before`)} keeps the direction as it was ` +
     `(do not edit it): the user sees before and after per changed case. Then run ready --product ${label.split('/')[0]} ` +
     `--sketch ${label.split('/').slice(1).join('/')}. After that ready the sketch stays checking until the user clicks ` +
     `"Gesehen, wieder bereit" in Studio; only then can it merge, so never tell the user it can merge before that.`

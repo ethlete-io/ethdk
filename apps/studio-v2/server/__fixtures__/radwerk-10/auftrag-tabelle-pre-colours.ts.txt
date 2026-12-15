@@ -1,0 +1,109 @@
+import { Component, computed, input, output } from '@angular/core';
+import { BadgeComponent, ButtonComponent, SegmentedButtonComponent, SegmentedButtonGroupComponent } from '@ethlete/components';
+import type { Order } from '@samples';
+
+export type AuftragFilter = 'alle' | Order['status'];
+
+@Component({
+  selector: 'et-radwerk-auftrag-tabelle',
+  template: `
+    <div class="grid gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-[var(--brand-muted)]">{{ shown().length }} Buchungen, nach Termin sortiert</p>
+        <et-segmented-button-group aria-label="Status filtern" overflow="scroll" [value]="filter()">
+          <et-segmented-button value="alle">Alle {{ orders().length }}</et-segmented-button>
+          @for (s of statuses; track s) {
+            <et-segmented-button [value]="s">{{ label[s] }} {{ count(s) }}</et-segmented-button>
+          }
+        </et-segmented-button-group>
+      </div>
+
+      <div class="panel overflow-x-auto rounded-[var(--et-radius-lg)]">
+        <table class="w-full border-collapse text-left text-[15px]">
+          <thead>
+            <tr class="text-[13px] tracking-[0.04em] text-[var(--brand-muted)] uppercase">
+              <th class="px-3 py-3 font-semibold @min-[760px]:px-4">Termin</th>
+              <th class="px-3 py-3 font-semibold @min-[760px]:px-4">Kunde</th>
+              <th class="hidden px-3 py-3 font-semibold @min-[760px]:table-cell @min-[760px]:px-4">Rad</th>
+              <th class="hidden px-3 py-3 font-semibold @min-[760px]:table-cell @min-[760px]:px-4">Leistungen</th>
+              <th class="px-3 py-3 font-semibold @min-[760px]:px-4">Status</th>
+              <th class="hidden px-3 py-3 @min-[760px]:table-cell @min-[760px]:px-4"><span class="sr-only">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (o of shown(); track o.customer + o.date + o.time) {
+              <tr class="row border-t border-[var(--brand-border)]">
+                <td class="px-3 py-3 whitespace-nowrap @min-[760px]:px-4">
+                  <span class="font-semibold">{{ o.date.slice(0, 6) }}</span>
+                  <span class="text-[var(--brand-muted)]"> {{ o.time }}</span>
+                </td>
+                <td class="px-3 py-3 @min-[760px]:px-4">
+                  <button type="button" class="block text-left font-semibold underline-offset-2 hover:underline" (click)="open.emit(o)">{{ o.customer }}</button>
+                  <span class="text-[13px] text-[var(--brand-muted)] @min-[760px]:hidden">{{ o.bike }} · {{ o.services }}</span>
+                </td>
+                <td class="hidden px-3 py-3 @min-[760px]:table-cell @min-[760px]:px-4">{{ o.bike }}</td>
+                <td class="hidden px-3 py-3 @min-[760px]:table-cell @min-[760px]:px-4">{{ o.services }}</td>
+                <td class="px-3 py-3 @min-[760px]:px-4"><et-badge variant="tonal" size="sm" [class]="'et-color--' + theme(o.status)">{{ label[o.status] }}</et-badge></td>
+                <td class="hidden px-3 py-3 text-right @min-[760px]:table-cell @min-[760px]:px-4">
+                  <button et-button variant="transparent" size="sm" type="button" [attr.aria-label]="'Details zu ' + o.customer" (click)="open.emit(o)">Details</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="px-4 py-8 text-center text-[var(--brand-muted)]">Keine Aufträge mit diesem Status.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `,
+  imports: [BadgeComponent, ButtonComponent, SegmentedButtonComponent, SegmentedButtonGroupComponent],
+  styles: `
+    :host {
+      --brand-text: var(--studio-placeholder-text, var(--et-surface-text));
+      --brand-muted: var(--studio-placeholder-text-muted, var(--et-surface-text-muted));
+      --brand-border: var(--studio-placeholder-border, var(--et-surface-border));
+      --brand-panel: var(--studio-placeholder-background, var(--et-surface-background));
+      display: block;
+      container-type: inline-size;
+      color: var(--brand-text);
+    }
+    .panel { background: var(--brand-panel); border: 1px solid var(--brand-border); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):hover { filter: brightness(0.92); }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    :is(a, button, summary, [tabindex]:not([tabindex='-1'])):not([class^='et-'], [class*=' et-']):active { filter: brightness(0.84); }
+  `,
+})
+export class AuftragTabelle {
+  orders = input.required<Order[]>();
+  filter = input<AuftragFilter>('alle');
+  open = output<Order>();
+
+  statuses = ['offen', 'in Arbeit', 'fertig'] as const;
+  label: Record<Order['status'], string> = { offen: 'Offen', 'in Arbeit': 'In Arbeit', fertig: 'Fertig' };
+
+  shown = computed(() => {
+    const f = this.filter();
+    const when = (o: Order) => o.date.split('.').reverse().join('') + o.time;
+    const list = f === 'alle' ? this.orders() : this.orders().filter((o) => o.status === f);
+    return [...list].sort((a, b) => when(a).localeCompare(when(b)));
+  });
+
+  count(s: Order['status']) {
+    return this.orders().filter((o) => o.status === s).length;
+  }
+  theme(s: Order['status']) {
+    return s === 'offen' ? 'warning' : s === 'in Arbeit' ? 'info' : 'success';
+  }
+}
+
+@Component({
+  selector: 'et-variant-radwerk-components-auftrag-tabelle-a',
+  template: `<et-radwerk-auftrag-tabelle [orders]="orders()" [filter]="filter()" />`,
+  imports: [AuftragTabelle],
+})
+export default class DirectionComponent {
+  orders = input.required<Order[]>();
+  filter = input<AuftragFilter>('alle');
+}
+
+export const switches = { filter: ['alle', 'offen', 'in Arbeit', 'fertig'] } as const;

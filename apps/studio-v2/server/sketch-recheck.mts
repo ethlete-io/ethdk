@@ -11,6 +11,7 @@ import {
   writeFileMaking,
 } from './sketch-actions.mts';
 import { fixedColoursOf } from './sketch-users.mts';
+import { needsThemeContrastRecheck } from './sketch-checking.mts';
 
 /** `fixedColours`: the fixed colours the sketch still draws after the user merged the colours. */
 export type Recheck = {
@@ -85,7 +86,8 @@ export const takeSketchCases = (
 
   const saved = existsSync(casesFile) ? readJson<CaseFingerprints>(casesFile) : null;
   const recheck = recheckOf(saved ?? {}, fingerprints, fixedColoursAfterColoursMergeOf(sketchDir, json));
-  const settled = !recheck.changed.length && !recheck.unresolved.length && !recheck.fixedColours;
+  const settled =
+    !recheck.changed.length && !recheck.unresolved.length && !recheck.fixedColours && !needsThemeContrastRecheck(json);
   const known =
     !settled &&
     json.recheck &&

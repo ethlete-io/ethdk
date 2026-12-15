@@ -13,7 +13,7 @@ import {
   type SketchJson,
   writeFileMaking,
 } from './sketch-actions.mts';
-import { fixedColourUsersOf, sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
+import { colourMergeUsersOf, sketchUsersOf, transitiveUsersOf } from './sketch-users.mts';
 import { COLOURS_PART } from '../src/app/foundations.mts';
 
 /** The folder that keeps the merging direction of a checking sketch as it was when its base changed. */
@@ -144,6 +144,9 @@ const partDiffOf = ({ partDir, before }: PendingMerge) => {
 export const checkedPartsOf = ({ checkingFor }: SketchJson): CheckedPart[] =>
   checkingFor ? [checkingFor, ...(checkingFor.also ?? [])] : [];
 
+export const needsThemeContrastRecheck = (json: SketchJson) =>
+  json.deferredThemeContrast === true && checkedPartsOf(json).some(({ part }) => part === COLOURS_PART);
+
 /**
  * The lines of the adapt work item that name what the merge changed: the change's description and notes, and the
  * part's diff, inline when short, else the path of the diff file.
@@ -193,12 +196,10 @@ export const markUsersChecking = (
     : null;
 
   const users = [
-    ...new Set(
-      [
-        ...sketchUsersOf(designRoot, product, mergedPart),
-        ...(mergedPart === COLOURS_PART ? fixedColourUsersOf(designRoot, product) : []),
-      ].map(({ sketch }) => sketch),
-    ),
+    ...new Set([
+      ...sketchUsersOf(designRoot, product, mergedPart).map(({ sketch }) => sketch),
+      ...(mergedPart === COLOURS_PART ? colourMergeUsersOf(designRoot, product) : []),
+    ]),
   ];
 
   const changed = users.flatMap((sketch) => {

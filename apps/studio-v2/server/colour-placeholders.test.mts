@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { accentThemeOf, withColourRolesSwapped } from './colour-placeholders.mts';
+import { accentThemeOf, colourGuidanceOf, withColourRolesSwapped } from './colour-placeholders.mts';
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../agent/fixtures/${name}.direction.component.ts.txt`, import.meta.url), 'utf8');
+
+test('raised surfaces keep the background placeholder on an SDK auto surface', () => {
+  const guidance = colourGuidanceOf(true, 'example');
+
+  assert.match(guidance, /raised surface.*card.*panel.*dialog.*summary.*etAutoSurface/u);
+  assert.match(guidance, /AutoSurfaceDirective.*@ethlete\/core/u);
+  assert.match(guidance, /var\(--studio-placeholder-background, var\(--et-surface-background\)\)/u);
+  assert.doesNotMatch(colourGuidanceOf(false, 'example'), /etAutoSurface/u);
+});
 
 // Generalprobe radwerk-8 (B1691): the swapped logo accent resolved to the surface's default tone and vanished on dark.
 test('a swapped logo accent puts the product accent theme on the logo host', () => {

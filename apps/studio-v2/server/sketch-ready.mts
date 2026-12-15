@@ -368,6 +368,7 @@ export const markReady = (options: {
 
   const updated = {
     ...marked,
+    deferredThemeContrast: findings.some(({ deferredThemeContrast }) => deferredThemeContrast) ? true : undefined,
     ...(Object.keys(variantInfo).length ? { variantInfo } : {}),
     ...(readyHints.length ? { readyHints } : {}),
   };

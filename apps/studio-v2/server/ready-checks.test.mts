@@ -651,6 +651,43 @@ test('a tonal badge unreadable on its tint gets the one rendered contrast block,
   }
 });
 
+const radwerkTable = () => {
+  const source = readFileSync(
+    new URL('./__fixtures__/radwerk-10/auftrag-tabelle-pre-colours.ts.txt', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes(`'et-color--' + theme(o.status)`));
+  assert.ok(source.includes(`: 'success';`));
+  const fertig = {
+    kind: 'contrast' as const,
+    label: 'span "Fertig" 4:1 (braucht 4.5:1)',
+    colourTheme: 'et-color--success',
+  };
+
+  return directionOf('a', { source, layout: [fertig] });
+};
+
+test('the Radwerk 10 Fertig badge at 4:1 keeps its theme while the product colours are open', () => {
+  const direction = radwerkTable();
+  direction.layout.push({ kind: 'contrast', label: 'span "Ohne Thema" 4:1 (braucht 4.5:1)' });
+  const findings = runReadyChecks([direction], { ...PASS, productHasColours: false }, checkOf('contrast'));
+
+  assert.deepEqual(
+    findings.map(({ severity }) => severity),
+    ['block', 'hint'],
+  );
+  assert.match(findings[0]?.message ?? '', /Ohne Thema/u);
+  assert.match(findings[1]?.message ?? '', /Fertig.*4:1.*et-color--success.*beibehalten.*nach dem Farben-Merge/u);
+});
+
+test('a low contrast measurement in the Radwerk badge still blocks after the product colours merge', () => {
+  const findings = runReadyChecks([radwerkTable()], { ...PASS, productHasColours: true }, checkOf('contrast'));
+
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0]?.severity, 'block');
+  assert.match(findings[0]?.message ?? '', /Kontrast unter WCAG AA: span "Fertig" 4:1/u);
+});
+
 // B1355: typography left with light text on the paper after the colours went from dark to light.
 test('contrast blocks a typography direction with light text on the product paper after the colours turn light', () => {
   const paper: Rgba = [250, 246, 238, 1];

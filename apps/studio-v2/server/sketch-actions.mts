@@ -44,6 +44,7 @@ export type SketchJson = {
   status?: string;
   recheck?: Recheck;
   checkingFor?: CheckedPart & { also?: CheckedPart[] };
+  deferredThemeContrast?: true;
   createdAt?: string;
   brief?: string;
   /** `widths`: the picks per width a combined round made its one direction from. */

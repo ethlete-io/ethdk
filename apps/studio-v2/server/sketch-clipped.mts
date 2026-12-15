@@ -9,6 +9,7 @@ type CellReport<T> = { elements: T[]; sourceMtime: number; recordedAt?: number }
 export type LayoutEntry = {
   kind: 'cut' | 'scroll' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint' | 'small';
   label: string;
+  colourTheme?: string;
 };
 
 const keyOf = (product: string, sketch: string, direction: string) => `${product}/${sketch}/${direction}`;
@@ -98,12 +99,22 @@ const LAYOUT_KINDS = new Set<unknown>([
   'small',
 ]);
 
-/** The layout entries of a request body, dropping anything that is not `{ kind, label }`. */
+/** Reads the layout entries and their optional contrast theme from a request body. */
 export const layoutEntriesOf = (value: unknown): LayoutEntry[] =>
   Array.isArray(value)
     ? value.flatMap((entry) =>
         entry && LAYOUT_KINDS.has(entry.kind) && typeof entry.label === 'string'
-          ? [{ kind: entry.kind, label: entry.label }]
+          ? [
+              {
+                kind: entry.kind,
+                label: entry.label,
+                ...(entry.kind === 'contrast' &&
+                typeof entry.colourTheme === 'string' &&
+                /^et-color--[\w-]+$/u.test(entry.colourTheme)
+                  ? { colourTheme: entry.colourTheme }
+                  : {}),
+              },
+            ]
           : [],
       )
     : [];

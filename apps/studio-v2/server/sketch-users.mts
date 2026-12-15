@@ -119,11 +119,7 @@ export const fixedColoursOf = (file: string): string[] => {
   return [...new Set([...hardCodedColoursInCss(css), ...looseColoursOf(source, css)])];
 };
 
-/**
- * The ready or checking sketches of a product, outside foundations, whose ready direction still draws a fixed colour:
- * a merged colour foundation makes each of them pick its theme tokens.
- */
-export const fixedColourUsersOf = (designRoot: string, product: string): SketchUser[] => {
+export const colourMergeUsersOf = (designRoot: string, product: string): string[] => {
   const sketchesDir = join(designRoot, product, 'sketches');
 
   if (!existsSync(sketchesDir)) return [];
@@ -138,17 +134,16 @@ export const fixedColourUsersOf = (designRoot: string, product: string): SketchU
 
       const json = readJson<SketchJson>(jsonFile);
 
-      if ((json.status !== 'ready' && json.status !== 'checking') || json.target?.startsWith('foundations/')) return [];
+      if (json.status !== 'ready' && json.status !== 'checking') return [];
+      if (json.deferredThemeContrast) return [sketch];
+      if (json.target?.startsWith('foundations/')) return [];
 
-      const uses = readyKeysOf(sketchDir, json).flatMap((direction): SketchUse[] => {
+      const hasFixedColours = readyKeysOf(sketchDir, json).some((direction) => {
         const file = join(sketchDir, direction, 'direction.component.ts');
-
-        if (!existsSync(file)) return [];
-
-        return fixedColoursOf(file).length ? [{ direction, through: null }] : [];
+        return existsSync(file) && fixedColoursOf(file).length > 0;
       });
 
-      return uses.length ? [{ sketch, uses }] : [];
+      return hasFixedColours ? [sketch] : [];
     });
 };
 

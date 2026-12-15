@@ -54,7 +54,10 @@ const colourPlaceholderGuidance =
   'Use SDK neutral surface placeholders until the product colours merge; the accent is neutral too, never search ' +
   'the SDK for a colour token. ' +
   placeholders.map((placeholder) => `${placeholder.role}: ${placeholderValueOf(placeholder)}`).join('; ') +
-  '.';
+  '. For a raised surface (card, panel, dialog, summary box), apply etAutoSurface to the element that paints it ' +
+  'and keep the background placeholder on that element. Import AutoSurfaceDirective from @ethlete/core. ' +
+  'Add it to the standalone component’s imports for a template element, or to hostDirectives if :host paints ' +
+  'the surface. It resolves the surface one elevation above its parent.';
 
 export const colourGuidanceOf = (sdk: boolean, product: string) =>
   sdk

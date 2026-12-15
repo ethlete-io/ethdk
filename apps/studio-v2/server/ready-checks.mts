@@ -105,7 +105,7 @@ export type PassFacts = {
   sketch?: SketchFacts;
 };
 
-export type ReadyFinding = { message: string; severity: 'block' | 'hint' };
+export type ReadyFinding = { message: string; severity: 'block' | 'hint'; deferredThemeContrast?: true };
 
 /** The checks that report a copy of another part; ready never folds their hints into the known ones. */
 export const COPY_CHECKS: ReadonlySet<string> = new Set(['repeated-piece', 'copied-merged-markup', 'element-copy']);
@@ -344,15 +344,32 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
   },
   {
     id: 'contrast',
-    run: ({ key, layout }) => {
-      const low = labelsOf(layout, 'contrast');
+    run: ({ key, layout }, { productHasColours }) => {
+      const blocking: string[] = [];
+      const deferred = new Set<string>();
 
-      return low.length
-        ? [
-            `Richtung ${key}: Kontrast unter WCAG AA: ${low.join(', ')} - nimm eine Textfarbe aus den ` +
-              'Flächen-Tokens des Produkts (Text, gedämpft, dezent) statt eigener Farbe oder opacity.',
-          ]
-        : [];
+      for (const { kind, label, colourTheme } of layout) {
+        if (kind !== 'contrast') continue;
+        if (productHasColours === false && colourTheme) deferred.add(`${label} (${colourTheme})`);
+        else blocking.push(label);
+      }
+
+      const findings: CheckFindings = [];
+      if (blocking.length)
+        findings.push(
+          `Richtung ${key}: Kontrast unter WCAG AA: ${blocking.join(', ')} - nimm eine Textfarbe aus den ` +
+            'Flächen-Tokens des Produkts (Text, gedämpft, dezent) statt eigener Farbe oder opacity.',
+        );
+      if (deferred.size)
+        findings.push({
+          severity: 'hint',
+          deferredThemeContrast: true,
+          message:
+            `Richtung ${key}: Kontrast unter WCAG AA: ${[...deferred].join(', ')}. ` +
+            'Theme-Klasse beibehalten. Studio prüft den Kontrast nach dem Farben-Merge erneut.',
+        });
+
+      return findings;
     },
   },
   {

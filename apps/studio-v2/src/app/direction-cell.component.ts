@@ -1267,7 +1267,7 @@ export class DirectionCellComponent {
     });
 
     effect(() => {
-      const elements = this.layout().map(({ kind, label }) => ({ kind, label }));
+      const elements = this.layout().map(({ kind, label, colourTheme }) => ({ kind, label, colourTheme }));
       const sketchKey = this.sketchKey();
       const frameWidth = this.frameWidth();
       const values = this.keptFixedValues();

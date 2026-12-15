@@ -49,7 +49,7 @@ const factsOf = async (html: string, ownPart = '') => {
               layoutFactsOf: (
                 r: HTMLElement,
                 scope: { frame: HTMLElement; ownPart?: string },
-              ) => { kind: string; label: string }[];
+              ) => { kind: string; label: string; colourTheme?: string }[];
             };
           }
         ).clipped
@@ -57,13 +57,25 @@ const factsOf = async (html: string, ownPart = '') => {
             frame: document.getElementById('frame') as HTMLElement,
             ownPart: selector,
           })
-          .map(({ kind, label }) => `${kind}:${label}`),
+          .map(({ kind, label, colourTheme }) => `${kind}:${label}${colourTheme ? `:${colourTheme}` : ''}`),
       ownPart,
     );
   } finally {
     await page.close();
   }
 };
+
+test('low contrast text reports the nearest rendered colour theme class', async () => {
+  const html = `<div id="frame"><main id="root" style="background:white;color:#777">
+    <div class="et-color--warning"><et-badge class="et-color--success"><span>Fertig</span></et-badge></div>
+    <div class="et-color-interactive"><span>Offen</span></div>
+  </main></div>`;
+
+  assert.deepEqual(await factsOf(html), [
+    'contrast:span "Fertig" 4.4:1 (braucht 4.5:1):et-color--success',
+    'contrast:span "Offen" 4.4:1 (braucht 4.5:1)',
+  ]);
+});
 
 test('a horizontal scroller reports nothing for children past its edge', async () => {
   assert.deepEqual(await factsOf(strip('auto')), []);

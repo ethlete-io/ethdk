@@ -14,7 +14,10 @@ import {
   writeFileMaking,
 } from './sketch-actions.mts';
 import { withPageProposals } from './page-foundations.fixture.mts';
+import { markUsersChecking } from './sketch-checking.mts';
+import { layoutEntriesOf } from './sketch-clipped.mts';
 import { markReady } from './sketch-ready.mts';
+import { takeSketchCases } from './sketch-recheck.mts';
 import { typeErrorsOf } from './sketch-typecheck.mts';
 
 const workspaceRoot = join(import.meta.dirname, '..', '..', '..');
@@ -65,6 +68,46 @@ const sketchFixture = (context: TestContext) => {
 
   return { directory, file, options, designRoot, product, writeSketch, writeDirection, mergeThemePart };
 };
+
+test('the Radwerk 10 table rechecks its deferred contrast after the colours merge, even with identical pictures', (context) => {
+  const { directory, file, options, designRoot, product, writeSketch, writeDirection, mergeThemePart } =
+    sketchFixture(context);
+  const source = readFileSync(
+    new URL('./__fixtures__/radwerk-10/auftrag-tabelle-pre-colours.ts.txt', import.meta.url),
+    'utf8',
+  );
+  const layout = layoutEntriesOf([
+    { kind: 'contrast', label: 'span "Fertig" 4:1 (braucht 4.5:1)', colourTheme: 'et-color--success' },
+  ]);
+  writeSketch({
+    status: 'in progress',
+    target: 'components/auftrag-tabelle',
+    direction: { variant: 'a', decidedAt: '' },
+  });
+  writeDirection('a', source);
+
+  const before = markReady({ ...options, layoutOf: () => layout });
+  assert.equal(before.ok, true, before.ok ? '' : before.reason);
+  assert.ok(before.hints.some((hint) => /Fertig.*4:1.*et-color--success/u.test(hint)));
+  assert.equal(readJson<SketchJson>(file).deferredThemeContrast, true);
+
+  const pictures = { phone: 'unchanged' };
+  writeFileSync(join(directory, 'case-fingerprints.json'), JSON.stringify(pictures));
+  mergeThemePart();
+  assert.deepEqual(markUsersChecking(designRoot, product, 'foundations/colors'), [options.sketch]);
+  assert.equal(takeSketchCases(designRoot, product, options.sketch, pictures).kind, 'rechecked');
+  assert.equal(readJson<SketchJson>(file).status, 'checking');
+
+  const after = markReady({ ...options, layoutOf: () => layout });
+  assert.equal(after.ok, false);
+  assert.match(after.reason, /Kontrast unter WCAG AA: span "Fertig" 4:1/u);
+  assert.equal(readJson<SketchJson>(file).recheck?.adaptedAt, undefined);
+
+  const passing = markReady(options);
+  assert.equal(passing.ok, true, passing.ok ? '' : passing.reason);
+  assert.equal(readJson<SketchJson>(file).deferredThemeContrast, undefined);
+  assert.ok(readJson<SketchJson>(file).recheck?.adaptedAt);
+});
 
 test('refuses fixed colours in CSS declarations and lists each affected direction', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
