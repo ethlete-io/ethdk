@@ -764,6 +764,22 @@ type PartUsersReply = Pick<PartSummary, 'product' | 'part'> & { users: string[];
                 }
               </section>
             }
+            @if (part.deviations; as deviations) {
+              <section class="mb-space-4 flex max-w-2xl flex-col gap-space-2" data-sdk-deviations>
+                <p class="m-0 text-ui-sm text-et-surface-text-muted">Abweichung vom SDK</p>
+                @for (deviation of deviations; track $index) {
+                  <p class="m-0 text-ui-xs text-et-surface-text" data-sdk-deviation>
+                    @if (deviation.kind === 'rule') {
+                      <code>{{ deviation.selector }}</code
+                      >: {{ deviation.properties.join(', ') }} ({{ deviation.file }})
+                    } @else {
+                      <code>{{ deviation.className }}</code> überschrieben in {{ deviation.part }}:
+                      {{ deviation.reason }}
+                    }
+                  </p>
+                }
+              </section>
+            }
             @if (part.sdk; as sdk) {
               <section class="mb-space-4 flex max-w-2xl flex-col gap-space-2" data-sdk-users>
                 <p class="m-0 text-ui-sm text-et-surface-text-muted">

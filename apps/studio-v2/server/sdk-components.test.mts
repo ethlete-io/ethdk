@@ -11,6 +11,7 @@ import {
   sdkComponentViewsReading,
   withSdkComponents,
 } from './sdk-components.mts';
+import type { PartSummary } from './sketch-store.mts';
 import { partSource, sdkProject } from './sdk-use.fixture.mts';
 
 const look = { themes: ['/theme.ts'], scale: {} };
@@ -193,4 +194,36 @@ test("a merged part's change reaches its product's SDK component views, a sketch
   assert.ok(sdkComponentViewsReading(designRoot, `${designRoot}/shop/merged.json`));
   assert.equal(sdkComponentViewsReading(designRoot, `${designRoot}/shop/sketches/x/a/direction.component.ts`), null);
   assert.equal(sdkComponentViewsReading(designRoot, `${designRoot}/config.json`), null);
+});
+
+test('a foundations rule on an SDK class in @layer components is listed as a deviation on the foundations and component parts', () => {
+  const { designRoot, remove } = project({
+    'elements/kopfleiste': KOPFLEISTE,
+    'foundations/typography':
+      "import { Component } from '@angular/core';\n@Component({ selector: 'shop-type', template: ``, styles: `:host { --et-font-family: Inter; } @layer components { .et-button { text-transform: uppercase; } }` })\nexport default class Part {}\n",
+  });
+
+  try {
+    onSdk(designRoot);
+    const parts = withSdkComponents([{ part: 'foundations/typography' } as PartSummary], {
+      designRoot,
+      product: 'shop',
+      look,
+    });
+    const expected = [
+      {
+        kind: 'rule',
+        className: 'et-button',
+        selector: '.et-button',
+        properties: ['text-transform'],
+        part: 'foundations/typography',
+        file: '.ethlete/design/shop/foundations/typography/direction.component.ts',
+      },
+    ];
+
+    assert.deepEqual(parts.find(({ part }) => part === 'foundations/typography')?.deviations, expected);
+    assert.deepEqual(parts.find(({ part }) => part === 'components/button')?.deviations, expected);
+  } finally {
+    remove();
+  }
 });

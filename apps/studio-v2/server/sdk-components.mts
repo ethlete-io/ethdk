@@ -11,6 +11,7 @@ import {
   sdkOverrideDiffOf,
   themeableMarkupOf,
 } from './sdk-override.mts';
+import { sdkDeviationsOf } from './sdk-deviations.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
@@ -166,5 +167,20 @@ export const withSdkComponents = (
       },
     }));
 
-  return [...withOverrides, ...inherited];
+  const deviations = sdkDeviationsOf(
+    options.designRoot,
+    options.product,
+    new Map(
+      withOverrides.flatMap(({ part, override }) =>
+        override ? [[part, { className: override.className, reason: override.reason }] as const] : [],
+      ),
+    ),
+    projectRoot,
+  );
+
+  return [...withOverrides, ...inherited].map((part) =>
+    deviations.length && (part.part.startsWith('foundations/') || part.part.startsWith(`${COMPONENTS_LAYER}/`))
+      ? { ...part, deviations }
+      : part,
+  );
 };

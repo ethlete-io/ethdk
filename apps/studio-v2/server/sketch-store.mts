@@ -119,6 +119,7 @@ import { packageRebuildHostOf, type PackageRebuild } from './sketch-host.mts';
 import { inputNamesOf } from './part-rebuild.mts';
 import { spacingFactorsOf } from './spacing-factors.mts';
 import { baseOfProduct } from './sdk-base.mts';
+import type { SdkDeviation } from './sdk-deviations.mts';
 import { configuredSurfaceLevelMinDeltaEOf } from './surface-level-threshold.mts';
 import { cssOf } from './source-css.mts';
 import { spacingTokenFactorsOf } from '../src/app/foundation-board.mts';
@@ -214,6 +215,8 @@ export type PartSummary = {
   sdk?: { className: string; selector: string; users: string[] };
   /** A merged override of an SDK class: its reason and `-`/`+` lines against the installed SDK, null when unreadable. */
   override?: { className: string; reason: string; diff: string[] | null };
+  /** Every deviation of the product from the SDK: rules on an SDK class in its foundations and overridden components. */
+  deviations?: SdkDeviation[];
 };
 export type DesignSummary = { products: string[]; sketches: SketchSummary[]; parts: PartSummary[] };
 
