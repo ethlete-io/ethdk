@@ -1,0 +1,43 @@
+import { Component } from '@angular/core';
+import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
+
+export const surfaceThemes: SurfaceTheme[] = [
+  { name: 'dark', type: 'dark', elevation: 0, isDefault: true, background: '20 17 15', color: '244 237 228', colorMuted: '194 182 168', colorSubtle: '158 150 141', border: '74 67 60' },
+  { name: 'dark-elevated', type: 'dark', elevation: 1, background: '38 33 29', color: '244 237 228', colorMuted: '200 189 176', colorSubtle: '168 159 149', border: '78 71 64' },
+];
+
+export const colorThemes: ColorTheme[] = [
+  { name: 'brand', isDefault: true, primary: { color: { default: '255 138 61', hover: '255 152 84', focus: '255 152 84', active: '217 117 52', disabled: '114 65 33' }, onColor: { default: '0 0 0' } } },
+  { name: 'success', type: 'success', primary: { color: { default: '86 208 138', hover: '110 216 155', focus: '110 216 155', active: '64 180 114', disabled: '34 82 56' }, onColor: { default: '0 0 0' } } },
+  { name: 'warning', type: 'warning', primary: { color: { default: '204 170 35', hover: '210 180 61', focus: '210 180 61', active: '173 145 30', disabled: '94 78 23' }, onColor: { default: '0 0 0' } } },
+  { name: 'error', type: 'error', primary: { color: { default: '252 129 129', hover: '253 150 150', focus: '253 150 150', active: '230 100 100', disabled: '104 46 46' }, onColor: { default: '0 0 0' } } },
+];
+
+const rgb = (value: string) => `rgb(${value})`;
+
+@Component({
+  selector: 'et-hoerbar-colors-board',
+  template: `
+    @for (surface of surfaces; track surface.name) {
+      <section class="grid gap-[8px] p-[16px] rounded-[8px]" [style.background]="rgb(surface.background)" [style.color]="rgb(surface.color)">
+        <strong>{{ surface.name }}</strong>
+        <span [style.color]="rgb(surface.colorMuted ?? surface.color)">Gedämpft</span>
+        <div class="flex flex-wrap gap-[8px]">
+          @for (theme of themes; track theme.name) {
+            <span class="py-[4px] px-[10px] rounded-[999px] text-[12px]" [style.background]="rgb(theme.primary.color.default)" [style.color]="rgb(theme.primary.onColor.default)">{{ theme.name }}</span>
+          }
+        </div>
+      </section>
+    }
+  `,
+  styles: `
+    :host { display: grid; gap: 12px; }
+  `,
+})
+export default class DirectionComponent {
+  protected readonly rgb = rgb;
+  protected readonly surfaces = surfaceThemes;
+  protected readonly themes = colorThemes;
+}
+
+export const switches = {} as const;

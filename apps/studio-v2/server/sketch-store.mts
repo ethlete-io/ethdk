@@ -1,3 +1,4 @@
+import { swapMergedColourRoles } from './merged-colour-swap.mts';
 import { mergePickedPageFoundations } from './page-foundations.mts';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -1220,6 +1221,10 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         isRed: (direction) => progressOf(product).stateOf(product, sketch).isRed(direction),
         write,
       });
+
+      if (result.ok && product !== SDK_PRODUCT)
+        for (const merged of part ? [part] : changedParts)
+          swapMergedColourRoles({ designRoot, product, part: merged, write });
 
       if (result.ok && part) {
         try {

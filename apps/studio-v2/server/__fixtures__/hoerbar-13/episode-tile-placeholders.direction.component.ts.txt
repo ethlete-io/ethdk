@@ -1,0 +1,41 @@
+import { Component, input } from '@angular/core';
+import type { Episode } from '@samples';
+
+@Component({
+  selector: 'et-hoerbar-episode-tile',
+  template: `
+    <a href="/folge" data-et-action="opens:pages/folge" class="flex w-[150px] flex-col gap-2 text-(--tile-text) no-underline @3xl:w-[200px]">
+      <img [src]="episode().cover" alt="" class="aspect-square w-full rounded-lg object-cover" />
+      <span class="font-semibold text-[15px] leading-[1.25]">{{ episode().title }}</span>
+      <span class="text-[13px] text-(--tile-muted)">{{ episode().series }} · {{ episode().duration }}</span>
+    </a>
+  `,
+  styles: `
+    :host {
+      --tile-text: var(--studio-placeholder-text, var(--et-surface-text));
+      --tile-muted: var(--studio-placeholder-text-muted, var(--et-surface-text-muted));
+      display: block;
+      color: var(--tile-text);
+    }
+    a:hover { filter: brightness(0.92); }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    a:active { filter: brightness(0.84); }
+  `,
+})
+export class EpisodeTile {
+  episode = input.required<Episode>();
+}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-hoerbar-episode-tile-board',
+  template: `<et-hoerbar-episode-tile [episode]="episode()" />`,
+  imports: [EpisodeTile],
+  styles: `
+    :host { display: block; padding: 20px; background: var(--studio-placeholder-background, var(--et-surface-background)); }
+  `,
+})
+export default class DirectionComponent {
+  episode = input.required<Episode>();
+}
