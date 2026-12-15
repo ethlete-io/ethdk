@@ -1,5 +1,15 @@
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -60,8 +70,12 @@ let browser;
 let code = 0;
 try {
   cpSync(source, project, { recursive: true, filter: (path) => !path.includes('/node_modules') });
-  if (existsSync(join(source, 'node_modules')))
-    symlinkSync(resolve(source, 'node_modules'), join(project, 'node_modules'));
+  if (existsSync(join(source, 'node_modules'))) {
+    mkdirSync(join(project, 'node_modules'));
+    for (const entry of readdirSync(join(source, 'node_modules')))
+      if (entry !== '.ethlete-studio')
+        symlinkSync(resolve(source, 'node_modules', entry), join(project, 'node_modules', entry));
+  }
   const configFile = join(project, '.ethlete/design/config.json');
   writeFileSync(configFile, JSON.stringify({ ...JSON.parse(readFileSync(configFile, 'utf8')), port }));
 
