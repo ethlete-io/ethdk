@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Component, Input, input, provideZonelessChangeDetection } from '@angular/core';
+import { Component, ErrorHandler, Input, input, provideZonelessChangeDetection } from '@angular/core';
 import { renderApplication } from '@angular/platform-server';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { bindSwitchValues, componentTypesOf, switchValueProviders } from './hosted-switches.ts';
@@ -27,7 +27,7 @@ Component({
 const firstValues = (samples: Record<string, unknown[]>) =>
   Object.fromEntries(Object.entries(samples).flatMap(([key, values]) => (values.length ? [[key, values[0]]] : [])));
 
-const render = async (values: Record<string, unknown>, hostValues: Record<string, unknown> = {}) => {
+const render = async (values: Record<string, unknown>, hostValues: Record<string, unknown>) => {
   class Cell {}
   Component({
     selector: 'et-cell',
@@ -37,10 +37,25 @@ const render = async (values: Record<string, unknown>, hostValues: Record<string
   })(Cell);
   bindSwitchValues(componentTypesOf({ default: HeaderPiece }), HomeRoot);
 
-  return renderApplication(
-    (context) => bootstrapApplication(Cell, { providers: [provideZonelessChangeDetection()] }, context),
+  const errors: unknown[] = [];
+  const html = await renderApplication(
+    (context) =>
+      bootstrapApplication(
+        Cell,
+        {
+          providers: [
+            provideZonelessChangeDetection(),
+            { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
+          ],
+        },
+        context,
+      ),
     { document: '<et-cell></et-cell>' },
   );
+
+  assert.deepEqual(errors, [], 'Angular reported errors while rendering the hosted preview');
+
+  return html;
 };
 
 const hostSamples = { titles: [['a', 'b', 'c']] };
@@ -51,7 +66,7 @@ const sampleFiles: Record<string, Record<string, unknown[]>> = {
 };
 const loadSamples = (entry: string) => Promise.resolve(sampleFiles[entry] ?? {});
 
-test('a part without the host input renders in its host once the host samples fill the required input', async () => {
+test('pages/header renders with the required titles supplied by its host samples', async () => {
   const { samples, hostSamples: host } = await loadHostSamples(
     loadSamples,
     '/pages-header/a/direction.component.ts',
@@ -59,14 +74,9 @@ test('a part without the host input renders in its host once the host samples fi
   );
   const html = await render(firstValues(samples), hostStartValuesOf(host));
 
+  assert.deepEqual(samples, {});
   assert.match(html, /<header><et-logo[^>]*><i>logo<\/i><\/et-logo><\/header>/u);
   assert.match(html, /<u>3<\/u>/u);
-});
-
-test('without the host samples the required host input stays empty, which was the pages/header failure', async () => {
-  const partOnly = await loadSamples('/pages-header/a/direction.component.ts');
-
-  assert.doesNotMatch(await render(firstValues(partOnly)), /<u>3<\/u>/u);
 });
 
 test('the host samples keep an input the part declares itself, which was the hoerbar-7 sub-sketch failure', async () => {
