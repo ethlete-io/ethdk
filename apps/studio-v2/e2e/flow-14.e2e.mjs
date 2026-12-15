@@ -76,7 +76,7 @@ try {
   assert.doesNotMatch(output, /not attached/u, `describe renders every picture of the logo cell: ${output}`);
   assert.match(
     output,
-    /Picture of cell a, board Logo as Studio renders it now(?:, cut into \d+ stacked parts[^:]*)?: \S+\.png/u,
+    /Picture of cell a, board Logo as Studio renders it now: \S+\.png/u,
     `describe names the board Logo picture: ${output}`,
   );
   const board = /board Logo as Studio renders it now[^:]*: (\S+?)(?:-part-\d+)?\.png/u.exec(output)?.[1];

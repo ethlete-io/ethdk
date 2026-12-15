@@ -9,6 +9,8 @@ import {
   cellPicturesOf,
   MAX_TILE_HEIGHT,
   READABLE_HEIGHT,
+  MIN_READABLE_SCALE,
+  tileRowsOf,
   forgetStudioUrl,
   recordStudioUrl,
   studioUrlOf,
@@ -130,6 +132,14 @@ test('a page cell taller than a model reads is also pictured as stacked tiles, e
   const first = tiles[0];
   assert.deepEqual(first?.data, pixelsWithin(whole, { x: 0, y: 0, width: 572, height: first?.height ?? 0 }).data);
   assert.ok((tiles.at(-1)?.height ?? 0) > 0);
+});
+
+test('a picture is tiled only when the downscale shrinks it by more than 15 percent, as the 119 x 1778 logo board stays whole (B1708)', () => {
+  const limit = Math.floor(READABLE_HEIGHT / MIN_READABLE_SCALE);
+  assert.deepEqual(tileRowsOf(1778), []);
+  assert.deepEqual(tileRowsOf(limit), []);
+  assert.ok(tileRowsOf(limit + 1).length >= 2);
+  assert.ok(tileRowsOf(5000).length >= 4);
 });
 
 const STICKY_HEADER_PAGE = `<!doctype html><html><head><style>

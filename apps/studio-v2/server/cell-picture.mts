@@ -80,10 +80,11 @@ export type CellPicture = {
 export const MAX_TILE_HEIGHT = 1400;
 export const TILE_OVERLAP = 40;
 export const READABLE_HEIGHT = 1568;
+export const MIN_READABLE_SCALE = 0.85;
 
-/** The top and height of each stacked tile of a picture `height` tall: none when it is short enough to be read whole. */
+/** The top and height of each stacked tile of a picture `height` tall: none when the downscale to READABLE_HEIGHT keeps text within 15% of its size. */
 export const tileRowsOf = (height: number): { top: number; height: number }[] => {
-  if (height <= READABLE_HEIGHT) return [];
+  if (READABLE_HEIGHT / height >= MIN_READABLE_SCALE) return [];
 
   const rows: { top: number; height: number }[] = [];
   for (let top = 0; top < height; top += MAX_TILE_HEIGHT - TILE_OVERLAP) {
