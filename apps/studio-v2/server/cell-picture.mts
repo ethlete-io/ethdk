@@ -15,6 +15,7 @@ import { isLoadFailure } from '../src/app/switch-failures.mts';
 import { switchFailuresOf } from './sketch-clipped.mts';
 import { timeStep } from './step-times.mts';
 import { buildsOnSdk } from '../agent/part-lookup.mjs';
+import { foundationOf } from '../src/app/foundations.mts';
 
 const MAX_VIEWPORT_HEIGHT = 16000;
 const PICTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -728,11 +729,10 @@ const boardPicturesOf = async ({
   return found;
 };
 
-const isFoundationSketch = (sketchDir: string) => {
+const sketchTargetOf = (sketchDir: string) => {
   const file = join(sketchDir, 'sketch.json');
-  if (!existsSync(file)) return false;
-  const { target } = JSON.parse(readFileSync(file, 'utf8')) as { target?: string };
-  return !!target?.startsWith('foundations/');
+  if (!existsSync(file)) return undefined;
+  return (JSON.parse(readFileSync(file, 'utf8')) as { target?: string }).target;
 };
 
 const OVERFLOW_NAMES = 3;
@@ -944,7 +944,9 @@ export const cellPicturesOf = async (
   }
 
   const sketchDir = sketchDirOf(designRoot, product, sketch);
-  const foundation = isFoundationSketch(sketchDir);
+  const target = sketchTargetOf(sketchDir);
+  const foundation = !!target?.startsWith('foundations/');
+  const drawsNothing = foundationOf(target)?.drawsNothing;
   const browser = await timeStep('launch browser', async () => {
     const { chromium } = await import('playwright');
     return chromium.launch();
@@ -994,10 +996,12 @@ export const cellPicturesOf = async (
       });
       const entry = join(sketchDir, direction, DIRECTION_ENTRY);
       const selector = directionSelectorOf(product, sketch, direction);
-      const blank = cell.filter({ has: page.locator(`[data-direction-root] > ${selector}:empty`) });
+      const blankHost = drawsNothing ? ':not(style)' : selector;
+      const blank = cell.filter({ has: page.locator(`[data-sk-frame] [data-direction-root] > ${blankHost}:empty`) });
       const unavailable =
-        existsSync(entry) &&
-        readFileSync(entry, 'utf8') === emptyDirectionSource(selector, undefined, buildsOnSdk(designRoot, product))
+        drawsNothing ||
+        (existsSync(entry) &&
+          readFileSync(entry, 'utf8') === emptyDirectionSource(selector, undefined, buildsOnSdk(designRoot, product)))
           ? folded.or(blank)
           : folded;
 
@@ -1038,13 +1042,18 @@ export const cellPicturesOf = async (
         });
         continue;
       }
+      await page.evaluate('document.fonts.ready');
+      await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       if (!(await rendered.isVisible())) {
-        unshown.push({ direction, width, reason: 'the direction has no visible drawing' });
+        const expected = drawsNothing && (await blank.isVisible());
+        unshown.push(
+          expected
+            ? { direction, width, reason: 'this foundation defines values and draws nothing', cause: true }
+            : { direction, width, reason: 'the direction has no visible drawing' },
+        );
         continue;
       }
 
-      await page.evaluate('document.fonts.ready');
-      await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       await cell
         .and(page.locator('[data-layout-measured]'))
         .waitFor({ timeout: 5000 })

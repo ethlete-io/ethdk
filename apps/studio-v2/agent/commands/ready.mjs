@@ -8,6 +8,7 @@ import {
   directionKeysOf,
   isDrawn,
   lastRoundOf,
+  mergedDirectionOf,
   readJson,
   roundOf,
   sketchDirOf,
@@ -283,6 +284,8 @@ async function recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketc
   const json = /** @type {SketchJson} */ (readJson(sketchFile));
   delete json.unchangedUsers;
   writeJson(sketchFile, json);
+  if (!json.scope && !json.change?.parts?.length && !mergedDirectionOf(dirname(sketchFile), json)) return;
+
   const unchanged = await unchangedUsersOf(studioDesignRoot, product, sketch);
   if (!unchanged?.length) return;
   writeJson(sketchFile, { .../** @type {SketchJson} */ (readJson(sketchFile)), unchangedUsers: unchanged });

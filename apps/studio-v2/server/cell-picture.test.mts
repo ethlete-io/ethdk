@@ -369,11 +369,64 @@ const FOUNDATION_CELL = (attributes: string, board: string, example: string) => 
 
 const ICON_GRID = '<section data-foundation-example data-foundation-icons style="width:400px;height:200px"></section>';
 
-const foundationSketch = (designRoot: string, part: string) => {
-  const sketchDir = join(designRoot, 'shop', 'sketches', part.replace('/', '-'));
+const foundationSketch = (designRoot: string, part: string, product = 'shop') => {
+  const sketchDir = join(designRoot, product, 'sketches', part.replace('/', '-'));
   mkdirSync(sketchDir, { recursive: true });
   writeFileSync(join(sketchDir, 'sketch.json'), JSON.stringify({ target: part }));
+  return sketchDir;
 };
+
+test('radwerk-9 ready names the radius direction that draws nothing', async (t) => {
+  const selector = 'et-variant-radwerk-foundations-radius-a';
+  const radiusStyle =
+    '--et-radius-xs: 2px; --et-radius-sm: 4px; --et-radius-md: 8px; --et-radius-lg: 12px; --et-radius-xl: 16px; --et-radius-full: 9999px;';
+  const board = `<div data-sk-frame style="width:fit-content"><div data-direction-root>
+    <${selector} style="display:block;${radiusStyle}"></${selector}>
+  </div></div>`;
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><style>et-direction-cell { min-height: 24px }</style>
+    <body><section data-round="r1">${FOUNDATION_CELL('', board, '')}</section>`,
+  );
+  const sketchDir = foundationSketch(designRoot, 'foundations/radius', 'radwerk');
+  mkdirSync(join(sketchDir, 'a'));
+  writeFileSync(
+    join(sketchDir, 'a', 'direction.component.ts'),
+    [
+      "import { Component } from '@angular/core';",
+      "import { ButtonComponent, InputComponent } from '@ethlete/components';",
+      '',
+      '@Component({',
+      `  selector: '${selector}',`,
+      '  template: ``,',
+      '  imports: [ButtonComponent, InputComponent],',
+      '  styles: `',
+      `    :host { display: block; ${radiusStyle} }`,
+      '  `,',
+      '})',
+      'export default class DirectionComponent {}',
+      '',
+      'export const switches = {} as const;',
+      '',
+    ].join('\n'),
+  );
+
+  const { pictures, unshown, missing } = await cellPicturesOf(
+    designRoot,
+    'radwerk',
+    'foundations-radius',
+    ['a'],
+    designRoot,
+    [],
+    3000,
+  );
+
+  assert.equal(missing, null);
+  assert.deepEqual(pictures, []);
+  assert.deepEqual(unshown.map(unshownTextOf), [
+    'No picture of cell a: this foundation defines values and draws nothing.',
+  ]);
+});
 
 const sizeOf = (file: string | undefined) => {
   const png = readFileSync(file ?? '');
