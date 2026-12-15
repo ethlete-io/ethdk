@@ -480,6 +480,7 @@ test("wait and ready name the language of the user's newest note, else Studio's 
 
   const none = run(project, 'wait', '--once', '--product', product);
   assert.match(none.stdout.split('\n')[0] ?? '', /^Language: .* in German \(Studio's language/u);
+  assert.match(none.stdout.split('\n')[0] ?? '', /your replies in this chat/u);
 
   const note = (id, text, by) =>
     writeFileSync(

@@ -43,5 +43,5 @@ export const userLanguageLineOf = (designRoot: string, products: string[]) => {
   const source =
     from === 'notes' ? "the language of the user's notes" : "Studio's language; the user wrote no note yet";
 
-  return `Language: write every text the user reads (descriptions, costs, notes, answers) in ${language} (${source}).`;
+  return `Language: write every text the user reads (descriptions, costs, notes, answers, and your replies in this chat, also short progress lines) in ${language} (${source}).`;
 };
