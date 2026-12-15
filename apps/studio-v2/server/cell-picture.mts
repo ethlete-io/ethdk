@@ -215,6 +215,30 @@ const directionCellOf = async (
   return (await round.count()) ? revealed(round.last()) : round.last();
 };
 
+const RENDER_POLL = 1000;
+const FAILURE_GRACE = 5000;
+
+export const renderedOrFailed = async (
+  shown: Pick<Locator, 'waitFor'>,
+  failed: () => Promise<boolean>,
+  timeout: number,
+  grace = FAILURE_GRACE,
+) => {
+  const end = Date.now() + timeout;
+
+  for (let graceEnd = Infinity; ;) {
+    const stop = Math.min(end, graceEnd);
+    const appeared = await shown.waitFor({ timeout: Math.max(1, Math.min(RENDER_POLL, stop - Date.now())) }).then(
+      () => true,
+      () => false,
+    );
+
+    if (appeared) return true;
+    if (Date.now() >= stop) return false;
+    if (graceEnd === Infinity && (await failed())) graceEnd = Date.now() + grace;
+  }
+};
+
 const unshownStateOf = async (cell: Locator) => {
   if (!(await cell.count())) return 'Studio shows no cell of this direction in the view';
 
@@ -1104,17 +1128,28 @@ const renderCellPictures = async (
           : folded;
 
       const left = (await cell.count()) ? wait : Math.max(1, deadline - Date.now());
+      const failedToLoad = async () =>
+        (await failure.count()) > 0 ||
+        failedRequests.some((request) => request.includes(`/sketches/${sketch}/${direction}/`)) ||
+        switchFailuresOf(designRoot, product, sketch, direction, openedAt).some(isLoadFailure);
+      const waitStarted = Date.now();
       const shows = await timeStep(
         `compile and render cell ${cellName}`,
-        () => rendered.or(absent).first().waitFor({ timeout: left }),
+        () => renderedOrFailed(rendered.or(absent).first(), failedToLoad, left),
         left,
       ).then(
-        () => true,
+        (result) => result,
         () => false,
       );
       if (!shows) {
         const loading = await frame.locator('p[data-cell-loading]').count();
-        const reason = loading ? 'the cell did not finish loading' : 'the cell did not show';
+        const failedAfter = (await failedToLoad()) ? Math.round((Date.now() - waitStarted) / 1000) : null;
+        const reason =
+          failedAfter !== null
+            ? 'the cell shows a load failure'
+            : loading
+              ? 'the cell did not finish loading'
+              : 'the cell did not show';
         const log = await page.evaluate(() => (globalThis as unknown as ConsoleWindow).__etCellLog ?? []);
         const shown = (
           (await failure
@@ -1132,7 +1167,7 @@ const renderCellPictures = async (
         ];
         const state = errors.length ? errors.join('; ') : loading ? '' : await unshownStateOf(cell);
         const cause = state ? `: ${state}` : '';
-        const detail = `${reason} within ${wait / 1000} s${cause}`;
+        const detail = `${reason} ${failedAfter !== null ? `after ${failedAfter} s` : `within ${wait / 1000} s`}${cause}`;
         unchecked.push(`${entry} (cell ${cellName}): ${detail}`);
         unshown.push({
           direction,

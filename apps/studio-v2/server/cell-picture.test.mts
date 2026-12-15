@@ -13,6 +13,7 @@ import {
   tileRowsOf,
   forgetStudioUrl,
   recordStudioUrl,
+  renderedOrFailed,
   studioUrlOf,
   unchangedUsersOf,
   unshownTextOf,
@@ -826,7 +827,10 @@ setTimeout(() => {
     const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
 
     assert.equal(unshown.length, 1);
-    assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*Der Input orders ist Pflicht/u);
+    assert.match(
+      unshown[0]?.reason ?? '',
+      /^the cell shows a load failure after \d+ s: .*Der Input orders ist Pflicht/u,
+    );
   });
 
   const EMPTY_AFTER_FAILED_IMPORT = `<!doctype html><body style="margin:0">
@@ -917,7 +921,7 @@ fetch('/api/switches', {
     assert.equal(unshown.length, 1);
     assert.match(
       unshown[0]?.reason ?? '',
-      /^the cell did not show within 3 s: .*FD1 probe: the module throws at import/u,
+      /^the cell shows a load failure after \d+ s: .*FD1 probe: the module throws at import/u,
     );
     assert.equal(unshown[0]?.cause, true);
   });
@@ -1788,5 +1792,38 @@ ${['map-consent', 'map-changed', 'far-consent', 'far-changed']
     const folded = await unchangedUsersOf(designRoot, 'example', 'foundations-icons');
 
     assert.deepEqual([...(folded ?? [])].sort(), ['components/far-consent', 'components/map-consent']);
+  });
+});
+
+describe('renderedOrFailed', () => {
+  const never = {
+    waitFor: ({ timeout }: { timeout?: number } = {}) => new Promise<void>((_, fail) => setTimeout(fail, timeout)),
+  };
+
+  test('a cell that reports a load failure stops waiting after the grace, not the full timeout', async () => {
+    const started = Date.now();
+    const shows = await renderedOrFailed(never, async () => true, 60_000, 200);
+
+    assert.equal(shows, false);
+    assert.ok(Date.now() - started < 3000, `waited ${Date.now() - started} ms`);
+  });
+
+  test('a cell that renders within the grace after a failure counts as shown', async () => {
+    const at = Date.now() + 1500;
+    const later = {
+      waitFor: ({ timeout = 0 }: { timeout?: number } = {}) =>
+        new Promise<void>((done, fail) =>
+          Date.now() + timeout >= at ? setTimeout(done, at - Date.now()) : setTimeout(fail, timeout),
+        ),
+    };
+
+    assert.equal(await renderedOrFailed(later, async () => true, 60_000, 2000), true);
+  });
+
+  test('a cell without a failure waits for the full timeout', async () => {
+    const started = Date.now();
+
+    assert.equal(await renderedOrFailed(never, async () => false, 1500, 100), false);
+    assert.ok(Date.now() - started >= 1400);
   });
 });
