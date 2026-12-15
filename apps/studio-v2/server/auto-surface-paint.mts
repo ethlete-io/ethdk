@@ -27,8 +27,8 @@ export const flatAutoSurfaceProblemsOf = (samples: AutoSurfaceSample[]): string[
     if (!same(own, parent) || same(own, scope)) return [];
 
     return [
-      `<${name}> has etAutoSurface but paints its parent surface's background (${cssOf(own)}) instead of its own ` +
-        `level (${cssOf(scope)}): read --et-surface-* on the elevated element, not via a :host alias`,
+      `<${name}> hat etAutoSurface, malt aber den Hintergrund der Eltern-Fläche (${cssOf(own)}) statt der eigenen ` +
+        `Ebene (${cssOf(scope)}): --et-surface-* am erhöhten Element lesen, nicht über einen :host-Alias`,
     ];
   });
 

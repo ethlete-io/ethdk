@@ -16,8 +16,8 @@ const sample = (own: AutoSurfaceSample['own'], parent: AutoSurfaceSample['parent
 test('an auto surface that paints its parent surface is flagged with the fix', () => {
   const [problem = ''] = flatAutoSurfaceProblemsOf([sample(ground)]);
 
-  assert.match(problem, /^<aside\.summary> has etAutoSurface/u);
-  assert.match(problem, /read --et-surface-\* on the elevated element, not via a :host alias/u);
+  assert.match(problem, /^<aside\.summary> hat etAutoSurface/u);
+  assert.match(problem, /--et-surface-\* am erhöhten Element lesen, nicht über einen :host-Alias/u);
 });
 
 test('an auto surface that paints its own level is not flagged', () => {
