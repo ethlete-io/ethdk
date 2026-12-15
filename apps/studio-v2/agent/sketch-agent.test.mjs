@@ -289,6 +289,7 @@ test('create publishes three empty directions readable by Studio and compilable 
       description: null,
       cost: null,
       readyHints: [],
+      drawnProblems: [],
       entry: join(sketchDirOf(designRoot, product, id), key, DIRECTION_ENTRY),
       from: null,
       revision: 0,
