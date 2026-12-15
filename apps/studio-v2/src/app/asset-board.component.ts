@@ -424,7 +424,7 @@ const uploadPathOf = (file: File, folder: AssetFolder) =>
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, NgTemplateOutlet],
   host: {
-    class: 'mb-space-4 flex flex-col gap-space-4',
+    class: 'mb-space-4 flex max-w-[100cqw] flex-col gap-space-4',
     'data-asset-board': '',
   },
 })
