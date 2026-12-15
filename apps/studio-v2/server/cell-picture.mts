@@ -23,6 +23,7 @@ import { lanesOf, PAIR_PARAM } from '../src/app/rebuild-pair-filter.mts';
 import { isLoadFailure } from '../src/app/switch-failures.mts';
 import { switchFailuresOf } from './sketch-clipped.mts';
 import { timeStep } from './step-times.mts';
+import { flatAutoSurfaceProblemsIn } from './auto-surface-paint.mts';
 import { buildsOnSdk } from '../agent/part-lookup.mjs';
 import { foundationOf } from '../src/app/foundations.mts';
 
@@ -1188,6 +1189,7 @@ export const cellPicturesOf = async (
         seen.add(`Studio kann die Zelle ${cellName} nicht rendern, sie zeigt „${note}“`);
       }
       for (const problem of await drawnProblemsOf(frame)) seen.add(problem);
+      for (const problem of await flatAutoSurfaceProblemsIn(frame)) seen.add(problem);
       drawnProblems.set(direction, seen);
     }
     const log = await page.evaluate(() => (globalThis as unknown as ConsoleWindow).__etCellLog ?? []);
