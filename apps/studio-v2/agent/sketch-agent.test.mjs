@@ -2115,6 +2115,24 @@ test('wait hands out the parent import swap first and the sub-sketch work once t
   assert.doesNotMatch(hosted.stdout, /its parent draws it inline/u);
 });
 
+test('wait counts a sub-sketch as used when another sub-sketch of the page imports it', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  const child = (name) => ['create', '--product', product, '--layer', 'elements', '--name', name, '--parent', sketch];
+  succeeds(project, ...child('play-button'));
+  succeeds(project, ...child('search-capsule'));
+  const host = join(sketchDirOf(designRoot, product, 'elements-search-capsule'), 'a', DIRECTION_ENTRY);
+  const inline = /Sub-sketch tomflix\/elements-play-button: its parent draws it inline/u;
+
+  assert.match(run(project, 'wait', '--once', '--product', product).stdout, inline);
+
+  writeFileSync(host, `import PlayButton from '@design/elements/play-button';\n${readFileSync(host, 'utf8')}`);
+  const hosted = run(project, 'wait', '--once', '--product', product);
+  assert.doesNotMatch(hosted.stdout, inline);
+  assert.match(hosted.stdout, /--sketch elements-play-button --direction "<key>" --description/u);
+});
+
 test('a discarded sub-sketch reaches wait and open as one line to redraw the parent without it', async (t) => {
   const { project, designRoot } = copyProject(t);
   const write = writeFileMaking;

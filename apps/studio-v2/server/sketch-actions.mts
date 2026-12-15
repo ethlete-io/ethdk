@@ -951,13 +951,70 @@ export const parentHostOf = (designRoot: string, product: string, json: SketchJs
   ].find((file) => existsSync(file));
   const importPath = partImportPathOf(json.target);
 
-  return entry
-    ? {
-        entry,
-        importPath,
-        importsChild: new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u').test(readFileSync(entry, 'utf8')),
-      }
-    : null;
+  if (!entry) return null;
+
+  const importsPart = new RegExp(`\\bfrom\\s*['"]${importPath}['"]`, 'u');
+  const parentPart = parentPartOf(designRoot, product, json.parent.sketch);
+  const entries = [entry, ...subPartEntriesOf(designRoot, product, json.parent.sketch, parentPart, json.target)];
+
+  return { entry, importPath, importsChild: entries.some((file) => importsPart.test(readFileSync(file, 'utf8'))) };
+};
+
+/**
+ * The direction entries of every sub-part of the page `parentSketch` (any depth) except `exceptTarget`: its open
+ * sub-sketches in all their directions and the merged parts that name its part as their parent.
+ */
+const subPartEntriesOf = (
+  designRoot: string,
+  product: string,
+  parentSketch: string,
+  parentPart: string | undefined,
+  exceptTarget: string,
+): string[] => {
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = existsSync(mergedFile) ? readJson<Record<string, { parent?: string } | string>>(mergedFile) : {};
+  const sketches = subdirectories(join(designRoot, product, 'sketches'));
+  const entries: string[] = [];
+  const seenSketches = new Set([parentSketch]);
+  const seenParts = new Set(parentPart ? [parentPart] : []);
+  const queue = [{ sketch: parentSketch, part: parentPart }];
+
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const parent = sketchJsonOf(designRoot, product, next.sketch)?.json;
+
+    for (const id of sketches) {
+      const child = sketchJsonOf(designRoot, product, id)?.json;
+
+      if (
+        seenSketches.has(id) ||
+        child?.parent?.sketch !== next.sketch ||
+        child.target === exceptTarget ||
+        (parent && !isChildOfOpenSketch(child, parent))
+      )
+        continue;
+
+      seenSketches.add(id);
+      const dir = sketchDirOf(designRoot, product, id);
+      entries.push(
+        ...subdirectories(dir)
+          .map((key) => join(dir, key, 'direction.component.ts'))
+          .filter((file) => existsSync(file)),
+      );
+      queue.push({ sketch: id, part: child.target?.split('@')[0] });
+    }
+
+    for (const [part, value] of Object.entries(merged)) {
+      if (seenParts.has(part) || typeof value !== 'object' || !next.part || value.parent !== next.part) continue;
+      if (part === exceptTarget.split('@')[0]) continue;
+
+      seenParts.add(part);
+      const file = join(designRoot, product, part, 'direction.component.ts');
+      if (existsSync(file)) entries.push(file);
+      queue.push({ sketch: part.replace('/', '-'), part });
+    }
+  }
+
+  return entries;
 };
 
 /**
