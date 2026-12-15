@@ -13,6 +13,12 @@ const PRODUCT_COPY = /saite|werkstatt|gitarre|konzert/i;
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 const fixture = fileURLToPath(new URL('./fixture-project', import.meta.url));
 const config = resolve(workspace, process.env['STUDIO_V2_CONFIG'] ?? 'apps/studio-v2/vite.config.mts');
+const caseIndex = process.argv.indexOf('--case');
+const ellipsisOnly = caseIndex !== -1;
+if (ellipsisOnly && process.argv[caseIndex + 1] !== 'ellipsis') {
+  console.error('flow 01: --case takes ellipsis');
+  process.exit(2);
+}
 const freePort = () =>
   new Promise((done, fail) => {
     const probe = createServer();
@@ -1298,11 +1304,14 @@ const checkReadyHintsAtDirection = async (page) => {
     writeFileMaking(
       join(dir, key, 'direction.component.ts'),
       "import { Component } from '@angular/core';\n\n" +
-        `@Component({ selector: 'et-ready-hint', template: \`${template}\`, styles: \`:host { display: block; }\` })\n` +
+        `@Component({ selector: 'et-ready-hint', template: \`${template}\`, styles: \`
+          :host { display: block; }
+          .shortened { width: 7.1ch; font: 16px monospace; }
+        \` })\n` +
         "export default class ReadyHintComponent { title = 'Abspielen'; }\n",
     );
   draw('a', '<p>{{ title }} {{ title }}</p>');
-  draw('b', '<p>{{ title }}</p>');
+  draw('b', '<p class="shortened truncate">Kinderrad</p>');
   for (const key of ['a', 'b'])
     agent(
       'describe',
@@ -1321,6 +1330,13 @@ const checkReadyHintsAtDirection = async (page) => {
   expect(
     ready.status === 0 && (ready.stdout + ready.stderr).includes('Richtung a: {{ title }} is shown 2 times'),
     `ready passes and prints the duplicate-text hint of direction a ${ready.stdout}${ready.stderr}`,
+  );
+  const ellipsisHint = ready.stdout.split('\n').find((line) => line.startsWith('Hinweis: Richtung b: mit … gekürzt:'));
+  expect(
+    ready.status === 0 &&
+      ellipsisHint?.includes('p "Kinderrad" → "Kinder…" bei 390px') &&
+      ellipsisHint.includes('gib dem Label Platz'),
+    `ready prints the visible ellipsis, cell width and guidance for direction b ${ready.stdout}${ready.stderr}`,
   );
   await page.locator('nav button[data-product="tomflix"][aria-label="elements/ready-hint"]').click();
   await page.locator('h2', { hasText: 'elements/ready-hint' }).waitFor();
@@ -3173,18 +3189,7 @@ const consoleLines = [];
 const missingFiles = [];
 const errors = [];
 
-try {
-  server = await startServer();
-  browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
-  page.on('pageerror', (error) => errors.push(String(error)));
-  page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
-  page.on(
-    'console',
-    (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),
-  );
-  await page.goto(`${base}/`);
-  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+const checkFullFlow = async (page) => {
   await page.evaluate(() => (window.__studioMarker = 1));
   expect(
     !(await page.locator('body').innerText()).includes('fehlt die package.json'),
@@ -3243,6 +3248,22 @@ try {
   await checkIconsChange(page);
   await checkRecordSwitchChange(page);
   await checkManyRecordsChange(page);
+};
+
+try {
+  server = await startServer();
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, locale: 'de-DE' });
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('response', (response) => response.status() === 404 && missingFiles.push(`404 ${response.url()}`));
+  page.on(
+    'console',
+    (message) => message.type() !== 'debug' && consoleLines.push(`${message.type()}: ${message.text()}`),
+  );
+  await page.goto(`${base}/`);
+  await page.locator('nav li').first().waitFor({ timeout: 30000 });
+  if (ellipsisOnly) await checkReadyHintsAtDirection(page);
+  else await checkFullFlow(page);
 } catch (error) {
   failures.push(String(error));
   console.log(`FAIL ${error}`);

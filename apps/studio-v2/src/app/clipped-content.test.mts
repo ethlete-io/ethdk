@@ -105,6 +105,20 @@ test('a text cut mid-word at the edge of a scroller at rest reports a scroll hin
   ]);
 });
 
+test('a single-line ellipsis names the original text, visible prefix and cell width', async () => {
+  const html = `
+<div id="frame" style="width:390px;transform:scale(.75)">
+  <main id="root" style="width:390px">
+    <span style="display:block;width:7.1ch;padding:0 1ch;font:16px monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Kinderrad</span>
+  </main>
+</div>`;
+
+  assert.deepEqual(await factsOf(html), ['ellipsis:span "Kinderrad" → "Kinder…" bei 390px']);
+  assert.deepEqual(await factsOf(html.replace('Kinderrad', 'Kinder<!-- -->rad')), [
+    'ellipsis:span "Kinderrad" bei 390px',
+  ]);
+});
+
 const slide = `
 <style>body{margin:0}.slide{flex:none;width:320px;height:200px;position:relative;overflow:hidden}
 .copy{position:absolute;left:20px;top:0}.art{display:block;width:320px;height:40px;margin:0;white-space:nowrap;text-indent:290px}</style>

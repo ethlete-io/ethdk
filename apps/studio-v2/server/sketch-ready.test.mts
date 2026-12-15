@@ -137,8 +137,10 @@ test('writes ready with the action JSON formatting when the CSS uses tokens', (c
 
 test('remembers printed hint texts across successful ready passes', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
-  const label = 'p "Long text"';
-  const hint = `Richtung a: mit … gekürzt: ${label}`;
+  const label = 'p "Long text" → "Long…" bei 390px';
+  const hint =
+    `Richtung a: mit … gekürzt: ${label} - gib dem Label Platz (Umbruch oder breiteres Feld). ` +
+    'Bleibt es offen, notiere es vor dem Merge.';
   writeDirection('a', '@Component({ template: `<p>Long text</p>` })');
   const withHint = { ...options, layoutOf: () => [{ kind: 'ellipsis' as const, label }] };
 

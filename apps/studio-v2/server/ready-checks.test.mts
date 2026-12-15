@@ -52,7 +52,7 @@ test('a cut element blocks while scroll-cut, shortened or spilling text only hin
         layout: [
           { kind: 'cut', label: 'p "Unten"' },
           { kind: 'scroll', label: 'span.label "Kinderrad"' },
-          { kind: 'ellipsis', label: 'span "Ein sehr langer Titel"' },
+          { kind: 'ellipsis', label: 'span "Kinderrad" → "Kinder…" bei 390px' },
           { kind: 'spill', label: 'p "Beschreibung"' },
         ],
       }),
@@ -71,7 +71,11 @@ test('a cut element blocks while scroll-cut, shortened or spilling text only hin
         'Richtung a: am Rand eines Scroll-Bereichs angeschnitten, ganz lesbar erst nach Scrollen: span.label "Kinderrad" - so gewollt, wenn der Streifen scrollen soll; sonst gib den Einträgen Platz (Umbruch, kürzere Texte).',
       severity: 'hint',
     },
-    { message: 'Richtung a: mit … gekürzt: span "Ein sehr langer Titel"', severity: 'hint' },
+    {
+      message:
+        'Richtung a: mit … gekürzt: span "Kinderrad" → "Kinder…" bei 390px - gib dem Label Platz (Umbruch oder breiteres Feld). Bleibt es offen, notiere es vor dem Merge.',
+      severity: 'hint',
+    },
     { message: 'Richtung a: Text läuft über die eigene Box: p "Beschreibung"', severity: 'hint' },
   ]);
 });

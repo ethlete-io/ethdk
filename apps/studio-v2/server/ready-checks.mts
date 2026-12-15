@@ -278,7 +278,9 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
         const advice =
           kind === 'scroll'
             ? ' - so gewollt, wenn der Streifen scrollen soll; sonst gib den Einträgen Platz (Umbruch, kürzere Texte).'
-            : '';
+            : kind === 'ellipsis'
+              ? ' - gib dem Label Platz (Umbruch oder breiteres Feld). Bleibt es offen, notiere es vor dem Merge.'
+              : '';
 
         return labels.length
           ? [

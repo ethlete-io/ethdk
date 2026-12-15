@@ -228,6 +228,63 @@ const cutsOwnText = (element: Element, { clip }: { clip: DOMRect }) => {
 const doesNotWrap = (style: CSSStyleDeclaration) =>
   style.textWrapMode === 'nowrap' || style.whiteSpace === 'nowrap' || style.whiteSpace === 'pre';
 
+const visibleEllipsisOf = (element: Element) => {
+  const style = getComputedStyle(element);
+  const texts = [...element.childNodes].filter((node) => node instanceof Text && node.data.trim());
+  const [text] = texts;
+
+  if (
+    !(element instanceof HTMLElement) ||
+    texts.length !== 1 ||
+    !(text instanceof Text) ||
+    !doesNotWrap(style) ||
+    style.direction !== 'ltr' ||
+    style.writingMode !== 'horizontal-tb' ||
+    style.textTransform !== 'none' ||
+    transformsItself(style) ||
+    element.scrollLeft
+  )
+    return null;
+
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(text);
+  // Chromium returns the original text rect followed by the painted prefix rect for an ellipsized text run.
+  const [line, painted, extra] = range.getClientRects();
+
+  if (
+    !line ||
+    !painted ||
+    extra ||
+    line.left !== painted.left ||
+    line.top !== painted.top ||
+    line.height !== painted.height ||
+    line.right <= painted.right
+  )
+    return null;
+
+  const start = text.data.length - text.data.trimStart().length;
+  const label = text.data.trim();
+  let visible = '';
+
+  range.setStart(text, start);
+  for (const { index, segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(label)) {
+    range.setEnd(text, start + index + segment.length);
+    const prefix = range.getBoundingClientRect();
+
+    if (Math.abs(prefix.left - line.left) > TOLERANCE) return null;
+    if (prefix.right > painted.right) break;
+    visible += segment;
+  }
+
+  return visible && visible !== label ? `${visible.trimEnd()}…` : null;
+};
+
+const ellipsisLabelOf = (element: Element, cellWidth: number) => {
+  const visible = visibleEllipsisOf(element);
+
+  return `${labelOf(element)}${visible ? ` → "${visible}"` : ''} bei ${Math.round(cellWidth)}px`;
+};
+
 const minContentWidthOf = (element: Element, style: CSSStyleDeclaration) => {
   const range = element.ownerDocument.createRange();
 
@@ -543,6 +600,7 @@ export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: Layout
   const inOwnPart = (element: Element) => !ownPart || isInside(element, ownPart);
   const frameBox = frame.getBoundingClientRect();
   const scale = frameScaleOf(frame, frameBox);
+  const cellWidth = root.getBoundingClientRect().width / scale;
   const found: LayoutFact[] = [];
   const inFrame = (rect: DOMRect) => ({
     x: (rect.left - frameBox.left) / scale,
@@ -576,8 +634,10 @@ export const layoutFactsOf = (root: HTMLElement, { frame, ownPart = '' }: Layout
       kind,
       label:
         shown && (kind === 'cut' || kind === 'scroll')
-          ? cutLabelOf(element, { cut: shown, root, cellWidth: root.getBoundingClientRect().width / scale })
-          : labelOf(element),
+          ? cutLabelOf(element, { cut: shown, root, cellWidth })
+          : kind === 'ellipsis'
+            ? ellipsisLabelOf(element, cellWidth)
+            : labelOf(element),
       ...inFrame(box),
       cutEdges: cut ? cutEdgesOf(inFrame(cut.box), inFrame(cut.clip)) : [],
     };
