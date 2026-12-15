@@ -1227,7 +1227,6 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       if (result.ok && product !== SDK_PRODUCT)
         for (const merged of part ? [part] : changedParts)
           swapMergedColourRoles({ designRoot, product, part: merged, write });
-      if (result.ok) removeFontsUnusedSince(designRoot, product, fontsBefore);
 
       if (result.ok && part) {
         try {
@@ -1245,6 +1244,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
         }
       } else if (pending) rmSync(join(pending.before, '..'), { recursive: true, force: true });
       if (result.ok) for (const changed of changedParts) markUsersChecking(designRoot, product, changed, write);
+      if (result.ok) removeFontsUnusedSince(designRoot, product, fontsBefore);
 
       return result;
     });
