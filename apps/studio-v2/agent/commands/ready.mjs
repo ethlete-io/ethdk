@@ -132,6 +132,12 @@ function caseWidthOf(designRoot, product, json) {
  */
 async function cellPictureLinesOf(designRoot, product, sketch, directions, { everyWidth = false, wait } = {}) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+  const stored = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
+  // Must run before the pictures: Studio hides the round of a ready change sketch, so no cell would be found.
+  if (stored?.status === 'ready') {
+    writeJson(sketchFile, { ...stored, status: 'in progress', readyAt: undefined });
+    console.log(`${product}/${sketch} is no longer ready: ready sets it again once the checks pass.`);
+  }
   const json = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
   const widths =

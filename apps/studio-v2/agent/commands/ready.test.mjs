@@ -106,6 +106,68 @@ describe('describe of a drawn cell', () => {
   });
 });
 
+describe('ready of an already ready page edit sketch', () => {
+  const PIXEL = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  test('pictures the round cell: the sketch is not ready while Studio draws it', async (t) => {
+    const designRoot = mkdtempSync(join(tmpdir(), 'reready-'));
+    const sketchDir = sketchDirOf(designRoot, 'radwerk', 'pages-termin-buchen');
+    mkdirSync(join(sketchDir, 'a'), { recursive: true });
+    writeFileSync(join(sketchDir, 'a', 'direction.component.ts'), 'export default class DirectionComponent {}\n');
+    const file = join(sketchDir, 'sketch.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        target: 'pages/termin-buchen',
+        status: 'ready',
+        readyAt: '2026-12-15T00:21:28.000Z',
+        change: { part: 'pages/termin-buchen' },
+        variantInfo: { a: { round: 'r1', description: 'Kalender.', cost: 'Wenig.' } },
+      }),
+    );
+    const cell =
+      '<et-direction-cell data-width="phone" data-direction="a"><div data-sk-frame style="width: 390px">' +
+      '<div data-direction-root><ul><li><img src="/day.png" alt="Tag"></li></ul></div></div></et-direction-cell>';
+    const server = createServer((request, reply) => {
+      if (request.url !== '/') return reply.setHeader('content-type', 'image/png').end(PIXEL);
+      const ready = JSON.parse(readFileSync(file, 'utf8')).status === 'ready';
+      return reply
+        .setHeader('content-type', 'text/html')
+        .end(
+          `<!doctype html><body>${ready ? '<section data-change-ready></section>' : `<section data-round>${cell}</section>`}`,
+        );
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    recordStudioUrl(designRoot, server.address());
+    const printed = t.mock.method(console, 'log', () => undefined);
+    t.mock.method(console, 'error', () => undefined);
+    t.after(() => {
+      server.close();
+      forgetStudioUrl(designRoot);
+      rmSync(designRoot, { recursive: true, force: true });
+    });
+
+    await describeDirection({
+      designRoot,
+      product: 'radwerk',
+      sketch: 'pages-termin-buchen',
+      direction: 'a',
+      description: 'Kalender.',
+      cost: 'Wenig.',
+    });
+
+    const output = printed.mock.calls.map(({ arguments: [line] }) => String(line)).join('\n');
+    assert.match(output, /Picture of cell a/u);
+    assert.doesNotMatch(output, /Studio shows no cell/u);
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    assert.equal(stored.status, 'in progress');
+    assert.equal(stored.readyAt, undefined);
+  });
+});
+
 describe('ready --blocks of a page', () => {
   test('refuses a pages/<x> block: a block of a page is a part', async (t) => {
     const designRoot = mkdtempSync(join(tmpdir(), 'ready-blocks-'));
