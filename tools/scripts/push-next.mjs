@@ -49,46 +49,71 @@ const CI_WORKFLOW = 'CI (Next)';
 const MAX_WATCHES = 10;
 const RUNNER_NOT_ACQUIRED = 'The job was not acquired by Runner';
 
-const ghJson = (cwd, ...args) => {
-  const result = spawnSync('gh', args, { cwd, encoding: 'utf8' });
-  if (result.status !== 0) return undefined;
+const RATE_LIMIT = /rate limit/i;
+const RATE_LIMIT_RESET_MARGIN_MS = 10_000;
+const SECONDARY_BACKOFF_MS = [60_000, 120_000, 240_000, 300_000];
+const RATE_LIMIT_GIVE_UP_MS = 60 * 60_000;
+
+const blockingSleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** How long to wait after a rate-limit failure: until the core bucket resets, or a growing backoff for a secondary limit. */
+const rateLimitDelayMs = ({ cwd, now, attempt }) => {
+  const read = spawnSync('gh', ['api', 'rate_limit'], { cwd, encoding: 'utf8' });
+  let core;
   try {
-    return JSON.parse(result.stdout);
+    core = read.status === 0 ? JSON.parse(read.stdout)?.resources?.core : undefined;
   } catch {
-    return undefined;
+    core = undefined;
+  }
+  if (core?.remaining === 0 && Number.isFinite(core.reset))
+    return Math.max(0, core.reset * 1000 - now()) + RATE_LIMIT_RESET_MARGIN_MS;
+  return SECONDARY_BACKOFF_MS[Math.min(attempt, SECONDARY_BACKOFF_MS.length - 1)];
+};
+
+const ghJson = (cwd, args, { sleep = blockingSleep, now = Date.now, log = console.error } = {}) => {
+  let waited = 0;
+  for (let attempt = 0; ; attempt++) {
+    const result = spawnSync('gh', args, { cwd, encoding: 'utf8' });
+    if (result.status === 0) {
+      try {
+        return JSON.parse(result.stdout);
+      } catch {
+        return undefined;
+      }
+    }
+    if (!RATE_LIMIT.test(`${result.stderr}${result.stdout}`)) return undefined;
+    const delay = rateLimitDelayMs({ cwd, now, attempt });
+    if (waited + delay > RATE_LIMIT_GIVE_UP_MS) return undefined;
+    log(`GitHub rate limit: waiting until ${new Date(now() + delay).toLocaleTimeString()}`);
+    sleep(delay);
+    waited += delay;
   }
 };
 
 /** The CI (Next) runs of the head `remote/branch` points to, as `gh run list` reports them; undefined when they cannot be read. */
-const defaultCiRuns = ({ cwd, remote, branch }) => {
+const defaultCiRuns = ({ cwd, remote, branch, gh }) => {
   const head = spawnSync('git', ['ls-remote', remote, `refs/heads/${branch}`], { cwd, encoding: 'utf8' });
   const headSha = head.status === 0 ? head.stdout.split(/\s/)[0] : '';
   if (!headSha) return undefined;
   const runs = ghJson(
     cwd,
-    'run',
-    'list',
-    '-b',
-    branch,
-    '-L',
-    '20',
-    '--json',
-    'databaseId,status,headSha,workflowName,url',
+    ['run', 'list', '-b', branch, '-L', '20', '--json', 'databaseId,status,headSha,workflowName,url'],
+    gh,
   );
   return Array.isArray(runs)
     ? runs.filter((run) => run.headSha === headSha && run.workflowName === CI_WORKFLOW)
     : undefined;
 };
 
-const defaultCiAttempt = ({ cwd, run, partial = false }) => {
+const defaultCiAttempt = ({ cwd, run, partial = false, gh }) => {
   const repo = 'repos/{owner}/{repo}';
   const endpoint = `${repo}/actions/runs/${run.databaseId}`;
-  const details = ghJson(cwd, 'api', endpoint);
+  const details = ghJson(cwd, ['api', endpoint], gh);
   if (!details?.status || !Number.isInteger(details.run_attempt) || details.run_attempt < 1) return undefined;
   const { status, run_attempt: number } = details;
   if (status !== 'completed' && !partial) return { status, number };
 
-  const pages = ghJson(cwd, 'api', `${endpoint}/attempts/${number}/jobs?per_page=100`, '--paginate', '--slurp');
+  const pages = ghJson(cwd, ['api', `${endpoint}/attempts/${number}/jobs?per_page=100`, '--paginate', '--slurp'], gh);
   if (!Array.isArray(pages) || !pages.every((page) => Array.isArray(page?.jobs))) return undefined;
   let jobs = pages.flatMap((page) => page.jobs);
   if (partial) jobs = jobs.filter((job) => job.status === 'completed');
@@ -101,10 +126,8 @@ const defaultCiAttempt = ({ cwd, run, partial = false }) => {
     if (job.conclusion === 'cancelled' && job.runner_id === 0) {
       const annotations = ghJson(
         cwd,
-        'api',
-        `${repo}/check-runs/${job.id}/annotations?per_page=100`,
-        '--paginate',
-        '--slurp',
+        ['api', `${repo}/check-runs/${job.id}/annotations?per_page=100`, '--paginate', '--slurp'],
+        gh,
       );
       if (!Array.isArray(annotations) || !annotations.every(Array.isArray)) return undefined;
       if (annotations.flat().some((annotation) => annotation.message?.startsWith(RUNNER_NOT_ACQUIRED))) continue;
@@ -267,8 +290,11 @@ export const pushNext = ({
   fixesRed,
   hotfix,
   changedPaths = defaultChangedPaths,
+  sleep,
+  now,
   rev,
 }) => {
+  const gh = { sleep, now, log };
   const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   const sha = git('rev-parse', '--verify', '-q', `${rev ?? 'HEAD'}^{commit}`).stdout.trim();
   if (!sha) {
@@ -297,9 +323,9 @@ export const pushNext = ({
       `push-next: the mirror has ${verdict ? 'an error verdict' : 'no verdict'} for ${sha.slice(0, 12)}; only the pre-push suite checks it.`,
     );
   const gate = ciGate({
-    runs: ciRuns({ cwd, remote, branch }),
-    reread: () => ciRuns({ cwd, remote, branch }),
-    readAttempt: (run, options) => ciAttempt({ cwd, run, ...options }),
+    runs: ciRuns({ cwd, remote, branch, gh }),
+    reread: () => ciRuns({ cwd, remote, branch, gh }),
+    readAttempt: (run, options) => ciAttempt({ cwd, run, gh, ...options }),
     wait,
     watch: (id) => watch({ cwd, id }),
     remote,

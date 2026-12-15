@@ -672,3 +672,76 @@ test('the default CI watch polls GitHub once a minute, not every 3 seconds', (t)
     '60',
   ]);
 });
+
+const fakeGh = (t, script) => {
+  const dir = mkdtempSync(join(tmpdir(), 'push-next-gh-'));
+  writeFileSync(join(dir, 'gh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return dir;
+};
+
+test('a rate-limited gh read waits for the reset, then reads and passes', (t) => {
+  const now = 1_800_000_000_000;
+  const reset = now / 1000 + 100;
+  const dir = fakeGh(
+    t,
+    `if [ "$1" = api ] && [ "$2" = rate_limit ]; then echo '{"resources":{"core":{"remaining":0,"reset":${reset}}}}'; exit 0; fi
+if [ ! -e "$(dirname "$0")/seen" ]; then : > "$(dirname "$0")/seen"; echo 'gh: HTTP 403: API rate limit exceeded for user ID 1.' >&2; exit 1; fi
+echo '[]'`,
+  );
+  const sleeps = [];
+
+  const { code, lines } = gated(t, {
+    ciRuns: undefined,
+    ciAttempt: undefined,
+    sleep: (ms) => sleeps.push(ms),
+    now: () => now,
+  });
+
+  assert.equal(code, 0);
+  assert.deepEqual(sleeps, [110_000]);
+  assert.equal(lines.filter((line) => line.startsWith('GitHub rate limit: waiting until ')).length, 1);
+  assert.ok(existsSync(join(dir, 'seen')));
+});
+
+test('a rate limit that never lifts gives up with the unreadable refusal after an hour of waiting', (t) => {
+  fakeGh(
+    t,
+    `if [ "$1" = api ] && [ "$2" = rate_limit ]; then echo '{"resources":{"core":{"remaining":4000,"reset":1}}}'; exit 0; fi
+echo 'gh: HTTP 403: You have exceeded a secondary rate limit.' >&2; exit 1`,
+  );
+  const sleeps = [];
+
+  const { code, lines, pushed } = gated(t, {
+    ciRuns: undefined,
+    ciAttempt: undefined,
+    sleep: (ms) => sleeps.push(ms),
+    now: () => 1_800_000_000_000,
+  });
+
+  assert.equal(code, 1);
+  assert.equal(pushed, false);
+  assert.deepEqual(sleeps.slice(0, 5), [60_000, 120_000, 240_000, 300_000, 300_000]);
+  assert.ok(sleeps.reduce((a, b) => a + b, 0) <= 60 * 60_000);
+  assert.match(lines.at(-1), /could not be read/);
+});
+
+test('a gh failure that is no rate limit refuses at once without waiting', (t) => {
+  fakeGh(t, `echo 'gh: HTTP 403: Resource not accessible by integration' >&2; exit 1`);
+  const sleeps = [];
+
+  const { code, lines } = gated(t, {
+    ciRuns: undefined,
+    ciAttempt: undefined,
+    sleep: (ms) => sleeps.push(ms),
+  });
+
+  assert.equal(code, 1);
+  assert.deepEqual(sleeps, []);
+  assert.match(lines.at(-1), /could not be read/);
+});
