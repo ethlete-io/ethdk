@@ -26,6 +26,7 @@ import {
   configSurfaceDefinitionsOf,
   configSurfacesOf,
   isConfigSurfacesEntry,
+  isSdkRulesEntry,
   mergedThemesOf,
   surfaceStandInsOf,
   ThemeExports,
@@ -189,7 +190,7 @@ const parentScoped = (rules: string) => `@scope {\n${rules}\n}`;
 const importThemeParts = (entries: string[]) =>
   Promise.all(
     entries
-      .filter((entry) => !isConfigSurfacesEntry(entry))
+      .filter((entry) => !isConfigSurfacesEntry(entry) && !isSdkRulesEntry(entry))
       .map((entry) => import(/* @vite-ignore */ `/@fs${entry}`) as Promise<DirectionModule>),
   );
 

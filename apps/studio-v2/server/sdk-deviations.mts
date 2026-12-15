@@ -31,7 +31,10 @@ const layerBodiesOf = (css: string) => {
   return bodies;
 };
 
-/** The rules a stylesheet puts on an SDK class `.et-*` inside its own `@layer components`, one per selector, with the properties each sets. */
+/**
+ * The rules a stylesheet puts on an SDK class `.et-*` inside its own `@layer components`, one per selector, with the
+ * properties each sets and the rule as written, which is what a cell applies.
+ */
 export const sdkClassRulesOf = (css: string) =>
   layerBodiesOf(css).flatMap((body) =>
     flatRulesOf(body).flatMap(({ selectors, body: declarations }) => {
@@ -41,7 +44,7 @@ export const sdkClassRulesOf = (css: string) =>
         ? selectors.flatMap((selector) => {
             const className = SDK_CLASS.exec(selector)?.[1];
 
-            return className ? [{ className, selector, properties }] : [];
+            return className ? [{ className, selector, properties, rule: `${selector} {${declarations}}` }] : [];
           })
         : [];
     }),
@@ -60,12 +63,16 @@ export const sdkDeviationsOf = (
   ...mergedNamesOf(designRoot, product)
     .filter(({ part, file }) => part.startsWith('foundations/') && existsSync(file))
     .flatMap(({ part, file }) =>
-      sdkClassRulesOf(cssOf(readFileSync(file, 'utf8')).join('\n')).map((rule): SdkDeviation => ({
-        kind: 'rule',
-        ...rule,
-        part,
-        file: relative(projectRoot, file),
-      })),
+      sdkClassRulesOf(cssOf(readFileSync(file, 'utf8')).join('\n')).map(
+        ({ className, selector, properties }): SdkDeviation => ({
+          kind: 'rule',
+          className,
+          selector,
+          properties,
+          part,
+          file: relative(projectRoot, file),
+        }),
+      ),
     ),
   ...[...overrides].map(([part, { className, reason }]): SdkDeviation => ({
     kind: 'override',

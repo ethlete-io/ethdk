@@ -82,6 +82,7 @@ import {
   withPickedColor,
   timeOf,
 } from './direction-themes';
+import { sdkRulesOf } from './theme-exports.mjs';
 import { switchValueProviders } from './hosted-switches';
 import { PartCaseDrawing, PartTheme } from './part-cases.types';
 import { revealNextTab } from './reveal-own-part.mjs';
@@ -1368,6 +1369,7 @@ export class DirectionCellComponent {
       const entry = loaded ? this.entry() : drawing?.entry;
       const rules = [
         themes ? directionThemeRules(withPickedColor(themes, this.fixedTheme()), entry) : '',
+        sdkRulesOf(this.productThemes()),
         drawing?.styles ?? '',
       ].join('\n');
 

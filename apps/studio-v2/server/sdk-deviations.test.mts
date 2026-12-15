@@ -17,9 +17,24 @@ const TYPOGRAPHY = `
 
 test('a rule on an SDK class in the product layer is a deviation, with its properties once', () => {
   assert.deepEqual(sdkClassRulesOf(TYPOGRAPHY), [
-    { className: 'et-button', selector: '.et-button', properties: ['text-transform', 'letter-spacing'] },
-    { className: 'et-card', selector: '.et-card.is-wide', properties: ['padding'] },
-    { className: 'et-badge', selector: '.et-badge:hover', properties: ['padding'] },
+    {
+      className: 'et-button',
+      selector: '.et-button',
+      properties: ['text-transform', 'letter-spacing'],
+      rule: '.et-button { text-transform: uppercase; letter-spacing: 0.04em; text-transform: none; }',
+    },
+    {
+      className: 'et-card',
+      selector: '.et-card.is-wide',
+      properties: ['padding'],
+      rule: '.et-card.is-wide { padding: 4px }',
+    },
+    {
+      className: 'et-badge',
+      selector: '.et-badge:hover',
+      properties: ['padding'],
+      rule: '.et-badge:hover { padding: 4px }',
+    },
   ]);
 });
 

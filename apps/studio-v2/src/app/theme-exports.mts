@@ -188,6 +188,20 @@ export const configSurfacesEntryOf = (names: readonly string[], definitions: rea
 
 export const isConfigSurfacesEntry = (entry: string) => entry.startsWith(CONFIG_SURFACES);
 
+const SDK_RULES = 'studio:sdk-rules?';
+
+/** A theme entry that carries the product-wide rules on an SDK class, for every cell to apply; it imports nothing. */
+export const sdkRulesEntryOf = (css: string) => `${SDK_RULES}${new URLSearchParams({ css })}`;
+
+export const isSdkRulesEntry = (entry: string) => entry.startsWith(SDK_RULES);
+
+/** The rules a theme entry list carries in its sdk-rules entry, as one stylesheet; empty when it has none. */
+export const sdkRulesOf = (entries: readonly string[] | null | undefined) => {
+  const entry = entries?.find(isSdkRulesEntry);
+
+  return (entry && new URLSearchParams(entry.slice(SDK_RULES.length)).get('css')) || '';
+};
+
 const configSurfacesParamOf = <T,>(entries: readonly string[], key: 'names' | 'definitions'): T[] => {
   const entry = entries.find(isConfigSurfacesEntry);
   const value = entry && new URLSearchParams(entry.slice(CONFIG_SURFACES.length)).get(key);

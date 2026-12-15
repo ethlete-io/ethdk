@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellThemesOf, configSurfaceDefinitionsOf, configSurfacesOf } from '../src/app/theme-exports.mts';
+import { cellThemesOf, configSurfaceDefinitionsOf, configSurfacesOf, sdkRulesOf } from '../src/app/theme-exports.mts';
 import { drawingUtilities } from './drawing-utilities.mts';
 import {
   drawingUtilityLines,
@@ -276,6 +276,33 @@ test('the configured surfaces travel with the type and elevation an open sketch 
       { name: 'surface-1', type: 'dark', elevation: 0 },
       { name: 'surface-2', type: 'dark', elevation: 1 },
     ]);
+  } finally {
+    rmSync(designRoot, { recursive: true, force: true });
+  }
+});
+
+test('the rules a foundations part puts on an SDK class travel to every cell in the product layer, as listed', () => {
+  const designRoot = mkdtempSync(join(tmpdir(), 'product-theme-'));
+  try {
+    const part = join(designRoot, 'radwerk', 'foundations', 'typography');
+    mkdirSync(part, { recursive: true });
+    writeFileSync(
+      join(part, 'direction.component.ts'),
+      "@Component({ selector: 'x', template: '', styles: ['@layer components { .et-button { text-transform: uppercase; letter-spacing: 0.2em; } .hero { gap: 1px } }'] }) export class X {}",
+    );
+    writeFileSync(
+      join(designRoot, 'radwerk', 'merged.json'),
+      JSON.stringify({ 'foundations/typography': { variant: 'a' } }),
+    );
+
+    const entry = productThemeImportsOf(designRoot, 'radwerk').find((file) => file.startsWith('studio:sdk-rules?'));
+    const css = new URLSearchParams(entry?.slice('studio:sdk-rules?'.length)).get('css') ?? '';
+
+    assert.match(
+      css,
+      /^@layer components \{\n\.et-button \{ text-transform: uppercase; letter-spacing: 0\.2em; \}\n\}$/u,
+    );
+    assert.deepEqual(sdkRulesOf(productThemeImportsOf(designRoot, 'radwerk')), css);
   } finally {
     rmSync(designRoot, { recursive: true, force: true });
   }

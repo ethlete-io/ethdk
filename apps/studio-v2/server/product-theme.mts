@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import {
   configSurfacesEntryOf,
+  sdkRulesEntryOf,
   mergedThemesOf,
   type SurfaceDefinition,
   surfaceDefinitionsOf,
@@ -13,6 +14,7 @@ import {
   themesOf,
 } from '../src/app/theme-exports.mts';
 import { exportsThemes, mergedNamesOf } from './merged-parts.mts';
+import { sdkClassRulesOf } from './sdk-deviations.mts';
 import { cssOf } from './source-css.mts';
 
 export { exportsThemes } from './merged-parts.mts';
@@ -94,6 +96,20 @@ export const sketchSurfaceDefinitionsOf = (designRoot: string, product: string):
 };
 
 /**
+ * The rules the merged foundations parts put on an SDK class in `@layer components`, as one stylesheet; with `changed`,
+ * a foundations part the change rewrites is read from its direction. The rules `sdkDeviationsOf` lists.
+ */
+export const productSdkRulesOf = (designRoot: string, product: string, changed?: ChangedParts): string => {
+  const rules = mergedNamesOf(designRoot, product)
+    .filter(({ part }) => part.startsWith('foundations/'))
+    .map(({ part, file }) => changedPartFileOf(part, file, changed))
+    .filter((file) => existsSync(file))
+    .flatMap((file) => sdkClassRulesOf(cssOf(readFileSync(file, 'utf8')).join('\n')).map(({ rule }) => rule));
+
+  return rules.length ? `@layer components {\n${rules.join('\n')}\n}` : '';
+};
+
+/**
  * The theme part files a cell imports, each with its last write as `?t=`: the browser keeps an imported module for
  * the page's lifetime, so an unchanged URL would keep the theme of before a merge. The surfaces the product's config
  * lists follow as a config-surfaces entry with their definitions, the cell's stand-in while no theme part registers
@@ -105,11 +121,14 @@ export const productThemeImportsOf = (designRoot: string, product: string, chang
     ? sketchSurfaceDefinitionsOf(designRoot, product).filter(({ name }) => surfaces.includes(name))
     : [];
 
+  const sdkRules = productSdkRulesOf(designRoot, product, changed);
+
   return [
     ...productThemeEntriesOf(designRoot, product, changed).map(
       (file) => `${file}?t=${Math.trunc(statSync(file).mtimeMs)}`,
     ),
     ...(surfaces.length ? [configSurfacesEntryOf(surfaces, definitions)] : []),
+    ...(sdkRules ? [sdkRulesEntryOf(sdkRules)] : []),
   ];
 };
 
