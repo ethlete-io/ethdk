@@ -20,6 +20,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AGENT_LAUNCHER } from '../server/agent-line.mts';
 import { waitHint } from './commands/shared.mjs';
+import { helpOf } from './sketch-agent-commands.mjs';
 import {
   chooseSubSketchMode,
   designRootOf,
@@ -3371,4 +3372,15 @@ test('the picked direction of the first component starts spacing and typography 
     run(project, 'wait', '--once', '--product', product).stdout,
     /--layer foundations --name (spacing|typography)/u,
   );
+});
+
+test('the agent help gives the styling ladder: input, variable, product rule, headless', () => {
+  for (const headless of [true, false]) {
+    const help = helpOf(headless).replace(/\s+/gu, ' ');
+
+    assert.match(
+      help,
+      /1\. an input .* 2\. a public --et-\* variable, set product-wide .* 3\. .* one product-wide rule on the SDK's public class .* @layer components, .* deviation from the SDK; 4\. headless, only when the anatomy is different\. Never use a !-utility, a --_et-\* private variable/u,
+    );
+  }
 });

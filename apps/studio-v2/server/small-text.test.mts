@@ -32,6 +32,10 @@ test('small-text hints 24 identical badges once, with their count, and never blo
   assert.equal(findings[0]?.severity, 'hint');
   assert.match(
     findings[0]?.message ?? '',
+    /produktweit in den Foundations gesetzt, z\. B\. --et-badge-font-size für et-badge\)\.$/u,
+  );
+  assert.match(
+    findings[0]?.message ?? '',
     /^Richtung a: Text unter der kleinsten Schriftstufe des Produkts \(12px\): et-badge "Offen" 10px \(24x\) - /u,
   );
   assert.ok(READY_CHECKS.some(({ id }) => id === 'small-text'));

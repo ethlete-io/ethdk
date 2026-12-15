@@ -144,6 +144,11 @@ Read a file, also a task's output file, with the Read tool, never cat, head, tai
    Style with Tailwind utility classes in the template first: the create output lists the utility names
    per role (bg-surface-background, p-4, rounded-md, font-heading, hover:bg-surface-tint). Write own styles
    only where no utility reaches (the host, pseudo-elements, keyframes), with the product's theme tokens.
+   To style an SDK component, take the first step of this ladder that fits: 1. an input (variant, color, pressed, ...);
+   2. a public --et-* variable, set product-wide in the foundations (e.g. --et-badge-font-size for et-badge); 3. one
+   property is missing: one product-wide rule on the SDK's public class (.et-button) in the product's own
+   @layer components, kept in the foundations, which Studio lists as a deviation from the SDK; 4. headless, only when
+   the anatomy is different. Never use a !-utility, a --_et-* private variable or a per-instance tweak where an input fits.
    An error, warning or success colour comes from the product's colour theme of that type: put the class
    et-color--<theme name> (e.g. et-color--error) on the element, and the tone utilities in it (text-tone-text,
    border-tone-fill, bg-tone-fill with text-tone-on-fill) draw in that theme. An SDK part such as et-hint or

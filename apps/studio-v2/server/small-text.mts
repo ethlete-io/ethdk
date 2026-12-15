@@ -48,6 +48,7 @@ export const smallTextHintOf = (layout: readonly LayoutEntry[], floor: number) =
 
   return (
     `Text unter der kleinsten Schriftstufe des Produkts (${floor}px): ${shown}${more} - ` +
-    'nimm die Größe der kleinsten Stufe oder größer (bei einer SDK-Komponente die nächste size oder ihre Größen-Variable).'
+    'nimm die Größe der kleinsten Stufe oder größer (bei einer SDK-Komponente die nächste size oder ihre Größen-Variable, ' +
+    'produktweit in den Foundations gesetzt, z. B. --et-badge-font-size für et-badge).'
   );
 };
