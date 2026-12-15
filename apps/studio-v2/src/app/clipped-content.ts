@@ -18,7 +18,7 @@ import { frameScaleOf } from './own-part';
 import { overpaintsOf, PaintedBox } from './overpaint.mjs';
 import { contrastLabelOf, lowContrastOf, Rgba } from './text-contrast.mjs';
 
-export type LayoutKind = 'cut' | 'scroll' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint';
+export type LayoutKind = 'cut' | 'scroll' | 'ellipsis' | 'spill' | 'contrast' | 'faded' | 'overpaint' | 'small';
 
 export type LayoutFact = {
   kind: LayoutKind;
@@ -429,8 +429,19 @@ const isPassing = (element: Element, root: HTMLElement) => {
 
 /**
  * The text elements of a drawing that fall under WCAG AA against the background they really sit on (`contrast`),
- * and those faded by an opacity at rest rather than a muted text colour (`faded`).
+ * those faded by an opacity at rest rather than a muted text colour (`faded`), and text under 14px (`small`; the
+ * product's own floor is applied when ready reads the report).
  */
+const SMALL_TEXT_REPORT_PX = 14;
+
+/** The nearest custom element around `element` inside `root`, which names the drawn piece better than its inner span. */
+const componentOf = (element: Element, root: HTMLElement) => {
+  for (let up: Element | null = element; up && up !== root; up = up.parentElement)
+    if (up.localName.includes('-')) return up;
+
+  return null;
+};
+
 const textFactsOf = (root: HTMLElement) => {
   const readColor = colorReader();
   const layers = new Map<Element, { background: Rgba | null; image: boolean; opacity: number }>();
@@ -449,7 +460,7 @@ const textFactsOf = (root: HTMLElement) => {
     return layer;
   };
 
-  const found: { kind: 'contrast' | 'faded'; element: Element; label: string }[] = [];
+  const found: { kind: 'contrast' | 'faded' | 'small'; element: Element; label: string }[] = [];
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -460,6 +471,12 @@ const textFactsOf = (root: HTMLElement) => {
     const text = readColor(style.color);
     const box = element.getBoundingClientRect();
     if (!text || !box.width || !box.height || isExempt(element, style)) continue;
+
+    const fontPx = Number.parseFloat(style.fontSize);
+    if (fontPx < SMALL_TEXT_REPORT_PX) {
+      const owner = componentOf(element, root);
+      found.push({ kind: 'small', element, label: `${owner ? labelOf(owner) : labelOf(element)} ${fontPx}px` });
+    }
 
     let opacity = 1;
     for (let up: Element | null = element; up && up !== root.parentElement; up = up.parentElement)
@@ -490,7 +507,7 @@ const textFactsOf = (root: HTMLElement) => {
       opacity,
       backgrounds,
       base: WHITE,
-      fontPx: Number.parseFloat(style.fontSize),
+      fontPx,
       weight: Number.parseFloat(style.fontWeight) || 400,
     });
 

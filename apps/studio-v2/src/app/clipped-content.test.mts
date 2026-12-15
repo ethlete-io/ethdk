@@ -307,14 +307,17 @@ const filledBadge = (onColor: string) => `
 </div>`;
 
 test('a text whose colour is too light for its own fill warns', async () => {
-  const facts = await factsOf(filledBadge('rgb(255,235,230)'));
+  const facts = (await factsOf(filledBadge('rgb(255,235,230)'))).filter((fact) => !fact.startsWith('small:'));
 
   assert.equal(facts.length, 1);
   assert.match(facts[0] ?? '', /^contrast:/);
 });
 
 test('a text whose colour reads on its own fill reports nothing', async () => {
-  assert.deepEqual(await factsOf(filledBadge('rgb(27,13,17)')), []);
+  assert.deepEqual(
+    (await factsOf(filledBadge('rgb(27,13,17)'))).filter((fact) => !fact.startsWith('small:')),
+    [],
+  );
 });
 
 const fills = (percent: number) => `
@@ -387,4 +390,16 @@ test('a selected segment measures its text on the fill layer painted behind it, 
 
 test('a selected segment whose fill layer is as light as its text still warns', async () => {
   assert.deepEqual(await factsOf(segments('rgb(240 240 240)')), ['contrast:span "Alle" 1.1:1 (braucht 4.5:1)']);
+});
+
+test('text under 14px is reported with its computed size, body text and hidden text are not', async () => {
+  const html = `<style>body{margin:0}</style><div id="frame" style="width:390px;height:300px"><main id="root">
+    <span style="font-size:10px">Offen</span><span style="font-size:10px">Offen</span>
+    <span style="font-size:13px">Titel</span><et-badge><span style="font-size:11px">Neu</span></et-badge><p style="font-size:15px">Fließtext</p>
+    <span style="font-size:8px;visibility:hidden">Versteckt</span></main></div>`;
+
+  assert.deepEqual(
+    (await factsOf(html)).filter((fact) => fact.startsWith('small:')),
+    ['small:span "Offen" 10px', 'small:span "Offen" 10px', 'small:span "Titel" 13px', 'small:et-badge "Neu" 11px'],
+  );
 });

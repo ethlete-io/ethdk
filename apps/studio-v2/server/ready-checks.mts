@@ -42,6 +42,7 @@ import {
   sharedStylesInSource,
   type tokenProblemsInCss,
 } from './source-css.mts';
+import { DEFAULT_TEXT_FLOOR_PX, smallTextHintOf } from './small-text.mts';
 import { ownSectionsOf, repeatedItemHintsOf, subSketchCandidatesOf } from './sub-sketch-candidates.mts';
 
 export type DirectionFacts = {
@@ -83,6 +84,8 @@ export type PassFacts = {
   /** The css of a change sketch's base part; the own-css utility check leaves its declarations alone. */
   baseCss?: readonly string[];
   productScale?: Readonly<Record<string, string>>;
+  /** The product's smallest text size in px; `small` layout entries under it become a hint. */
+  textFloor?: number;
   piece: string | null;
   /** The inputs the part's sample wiring sets; a required piece input in it needs no switch. */
   sampleInputs?: readonly string[];
@@ -363,6 +366,14 @@ export const READY_CHECKS: readonly ReadyCheck[] = [
               'Textfarbe des Produkts statt opacity.',
           ]
         : [];
+    },
+  },
+  {
+    id: 'small-text',
+    run: ({ key, layout }, { textFloor = DEFAULT_TEXT_FLOOR_PX }) => {
+      const hint = smallTextHintOf(layout, textFloor);
+
+      return hint ? [hintOf(`Richtung ${key}: ${hint}`)] : [];
     },
   },
   {

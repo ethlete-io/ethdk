@@ -26,6 +26,7 @@ import { baseOfProduct } from './sdk-base.mts';
 import { installedSdkVarsOf } from './sdk-override.mts';
 import { isFirstPageSketch, pageFoundationsOf } from './page-foundations.mts';
 import { COPY_CHECKS, type DirectionFacts, READY_CHECKS, runReadyChecks } from './ready-checks.mts';
+import { textFloorOf } from './small-text.mts';
 import { hintsByDirectionOf } from './ready-direction-hints.mts';
 import { sdkControlPartsOf } from '../agent/part-lookup.mjs';
 import { sdkHostsOf } from './sdk-hosts.mts';
@@ -276,6 +277,7 @@ export const markReady = (options: {
     pageFoundations: isFirstPageSketch(json) ? pageFoundationsOf(options.designRoot, options.product) : [],
     firstPage: isFirstPageSketch(json),
     productScale,
+    textFloor: textFloorOf(themeOwner.designRoot, themeOwner.product),
     baseCss,
     piece,
     sampleInputs: ownPart
