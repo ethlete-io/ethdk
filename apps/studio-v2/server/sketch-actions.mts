@@ -1458,12 +1458,16 @@ export const mergeSketch = (options: MergeOptions): ActionResult => {
     !openChildrenOf(options.designRoot, options.product, parentSketch).length
   ) {
     const keepsReady =
-      parent.json.status === 'ready' &&
+      (parent.json.status === 'ready' || parent.json.status === 'checking') &&
       parentImportsMergedChildren({ ...options, parentSketch, parentJson: parent.json, mergedFile });
 
     options.write(
       parent.file,
-      jsonText({ ...parent.json, mode: 'work-out', status: keepsReady ? 'ready' : 'in progress' }),
+      jsonText({
+        ...parent.json,
+        mode: 'work-out',
+        status: keepsReady ? parent.json.status : 'in progress',
+      }),
     );
   }
 

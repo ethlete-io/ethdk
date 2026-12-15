@@ -515,9 +515,9 @@ describe('discard', () => {
     );
   });
 
-  const readyLastChild = (designRoot: string, importsChild: boolean) => {
+  const readyLastChild = (designRoot: string, importsChild: boolean, parentStatus: 'ready' | 'checking' = 'ready') => {
     const parentFile = join(sketchDirOf(designRoot, product, parent), 'sketch.json');
-    write(parentFile, JSON.stringify({ ...readJson<SketchJson>(parentFile), status: 'ready' }));
+    write(parentFile, JSON.stringify({ ...readJson<SketchJson>(parentFile), status: parentStatus }));
     write(
       join(sketchDirOf(designRoot, product, parent), 'b', 'direction.component.ts'),
       importsChild
@@ -537,8 +537,8 @@ describe('discard', () => {
     return child;
   };
 
-  const mergeLastChild = (designRoot: string, importsChild: boolean) => {
-    const child = readyLastChild(designRoot, importsChild);
+  const mergeLastChild = (designRoot: string, importsChild: boolean, parentStatus: 'ready' | 'checking' = 'ready') => {
+    const child = readyLastChild(designRoot, importsChild, parentStatus);
 
     assert.deepEqual(mergeSketch({ designRoot, product, sketch: child, isRed: () => false, write }), { ok: true });
 
@@ -551,6 +551,20 @@ describe('discard', () => {
 
     assert.equal(json.status, 'ready');
     assert.equal(json.mode, 'work-out');
+  });
+
+  test('merging the last sub-sketch keeps a checking page checking when its picked direction imports the part', (context) => {
+    const { designRoot } = projectWithSubSketches(context, 'search-capsule');
+    const json = mergeLastChild(designRoot, true, 'checking');
+
+    assert.equal(json.status, 'checking');
+    assert.equal(json.mode, 'work-out');
+  });
+
+  test('merging the last sub-sketch works a checking page out when its picked direction does not import the part', (context) => {
+    const { designRoot } = projectWithSubSketches(context, 'search-capsule');
+
+    assert.equal(mergeLastChild(designRoot, false, 'checking').status, 'in progress');
   });
 
   test('merging the last sub-sketch works the page out when its picked direction does not import the part', (context) => {
