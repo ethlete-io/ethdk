@@ -132,6 +132,45 @@ test('a page cell taller than a model reads is also pictured as stacked tiles, e
   assert.ok((tiles.at(-1)?.height ?? 0) > 0);
 });
 
+const STICKY_HEADER_PAGE = `<!doctype html><html><head><style>
+  html, body { margin: 0; height: 100%; background: #0f0f0f; }
+  main { height: 1600px; overflow: auto; }
+</style></head><body><main>
+<header style="position:sticky;top:-20px;z-index:1;margin-top:-20px;height:128px;background:#111111;padding-top:20px"><div><h2 data-sketch-title>Termin buchen</h2></div></header>
+<div style="height:300px"></div>
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block">
+    <div data-sk-frame style="width:390px;height:4100px;background:#fff">
+      <div data-direction-root><div style="height:4100px;background:#fff">Page</div></div>
+    </div>
+  </et-direction-cell>
+</section></main></body></html>`;
+
+const barRowsOf = async (t: Parameters<typeof servedCells>[0], html: string) => {
+  const designRoot = await servedCells(t, html);
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'radwerk',
+    'pages-termin-buchen',
+    ['a'],
+    designRoot,
+    [],
+    10000,
+  );
+  assert.equal(missing, null);
+  const picture = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  const dark = (row: number) => {
+    const at = (row * picture.width + 100) * 4;
+    return (picture.data[at] ?? 255) < 40;
+  };
+
+  return Array.from({ length: 160 }, (_, row) => row).filter(dark).length;
+};
+
+test('a cell picture shows the page and not the sticky sketch header over its top, as radwerk-9 390 x 4100', async (t) => {
+  assert.equal(await barRowsOf(t, STICKY_HEADER_PAGE), 0);
+});
+
 test('a short cell picture has no tiles', async (t) => {
   const designRoot = await servedCells(t, CROPPED_CELL);
 

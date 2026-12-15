@@ -723,7 +723,9 @@ const axisCasePicturesOf = async ({
   return { found, unreached, limited };
 };
 
-const UNCAPPED_SCREEN_STYLE = '[data-cell-screen]{max-height:none!important;overflow-y:visible!important}';
+const UNCAPPED_SCREEN_STYLE =
+  '[data-cell-screen]{max-height:none!important;overflow-y:visible!important}' +
+  'header:has([data-sketch-title]){position:static!important}';
 
 const PINNED_FRAME_STYLE =
   '[data-sk-frame][data-picture-width]{width:var(--picture-width)!important;container-type:inline-size}';
