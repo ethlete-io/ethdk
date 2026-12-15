@@ -2133,6 +2133,29 @@ test('wait counts a sub-sketch as used when another sub-sketch of the page impor
   assert.match(hosted.stdout, /--sketch elements-play-button --direction "<key>" --description/u);
 });
 
+test('wait counts a sub-sketch as used when a merged sub-part of the page imports it', (t) => {
+  const { project, designRoot } = copyProject(t);
+  const write = writeFileMaking;
+  assert.deepEqual(pickDirection({ designRoot, product, sketch, direction: 'b', write }), { ok: true });
+  succeeds(project, 'create', '--product', product, '--layer', 'elements', '--name', 'play-button', '--parent', sketch);
+  const mergedFile = join(designRoot, product, 'merged.json');
+  const merged = existsSync(mergedFile) ? readJson(mergedFile) : {};
+  const parentPart = readJson(join(sketchDirOf(designRoot, product, sketch), 'sketch.json')).target.split('@')[0];
+  writeFileSync(
+    mergedFile,
+    `${JSON.stringify({ ...merged, 'elements/search-capsule': { hash: 'x', variant: 'a', parent: parentPart } })}\n`,
+  );
+  const host = join(designRoot, product, 'elements', 'search-capsule', DIRECTION_ENTRY);
+  const capsule = "import { Component } from '@angular/core';\n@Component({ selector: 'x-capsule', template: '' })\n";
+  writeFileMaking(host, `${capsule}export class SearchCapsule {}\n`);
+  const inline = /Sub-sketch tomflix\/elements-play-button: its parent draws it inline/u;
+
+  assert.match(run(project, 'wait', '--once', '--product', product).stdout, inline);
+
+  writeFileSync(host, `import PlayButton from '@design/elements/play-button';\n${readFileSync(host, 'utf8')}`);
+  assert.doesNotMatch(run(project, 'wait', '--once', '--product', product).stdout, inline);
+});
+
 test('a discarded sub-sketch reaches wait and open as one line to redraw the parent without it', async (t) => {
   const { project, designRoot } = copyProject(t);
   const write = writeFileMaking;
