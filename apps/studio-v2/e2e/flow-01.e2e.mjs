@@ -241,18 +241,13 @@ const checkFoundationPictures = async ({ product, sketch, added }) => {
       `${product}: ${direction} board labels: ${boards.join(', ')}`,
     );
   }
-  for (const [previous, next] of [
-    ['d', 'e'],
-    ['e', 'f'],
-  ]) {
-    const picture = timing?.steps.find(({ step }) => step === `picture ${previous}`);
-    const find = timing?.steps.find(({ step }) => step === `find cell ${next}`);
-    const gap = picture?.ms != null && find ? find.atMs - (picture.atMs + picture.ms) : null;
-    expect(
-      gap !== null && gap < 1200,
-      `${product}: ${previous} -> ${next} picture-to-find gap ${gap ?? 'missing'} ms (< 1200 ms)`,
-    );
-  }
+  const stepsOf = (steps) => steps.flatMap((step) => [step, ...stepsOf(step.steps ?? [])]);
+  const headings = stepsOf(timing?.steps ?? []).filter(({ step }) => step === 'board heading');
+  const waits = headings.filter(({ ms }) => ms === null || ms >= 500).map(({ ms }) => `${ms} ms`);
+  expect(
+    headings.length >= added.length * 3 && !waits.length,
+    `${product}: no board heading read waits for a heading (${headings.length} reads, waits: ${waits.join(', ') || 'none'})`,
+  );
 };
 
 const playCase = async (page, testCase, index) => {
