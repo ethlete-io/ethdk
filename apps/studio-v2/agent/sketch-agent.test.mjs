@@ -167,7 +167,7 @@ function succeeds(project, ...args) {
   const { status, stderr, stdout } = run(project, ...args);
   assert.equal(status, 0, stderr);
   if (args[0] === 'open' || args[0] === 'wait') assert.match(stdout, /^Then: re-arm wait in the background$/mu);
-  else if (args[0] === 'ready') assert.match(stdout, /^Marked .+ ready\.\nNext: /u);
+  else if (args[0] === 'ready') assert.match(stdout, /^(?:Language: .*\n)?Marked .+ ready\.\nNext: /u);
   else assert.match(stdout.trimEnd().split('\n').at(-1), /^Next: /u);
   return stdout;
 }
@@ -470,6 +470,37 @@ test('a new sketch names its ready step in create, open and wait --once', (t) =>
   const once = run(project, 'wait', '--once', '--product', product);
   assert.equal(once.status, 2, once.stderr);
   assert.match(once.stdout, ready);
+});
+
+test("wait and ready name the language of the user's newest note, else Studio's German", (t) => {
+  const { project, designRoot } = copyProject(t);
+  const notesDir = join(designRoot, product, 'comments');
+  rmSync(notesDir, { recursive: true, force: true });
+  mkdirSync(notesDir, { recursive: true });
+
+  const none = run(project, 'wait', '--once', '--product', product);
+  assert.match(none.stdout.split('\n')[0] ?? '', /^Language: .* in German \(Studio's language/u);
+
+  const note = (id, text, by) =>
+    writeFileSync(
+      join(notesDir, `${id}.json`),
+      JSON.stringify({
+        part: 'components/x',
+        state: 'rest',
+        size: 'fitted',
+        text,
+        createdAt: '2026-12-15T00:00:00.000Z',
+        ...(by ? { by } : {}),
+      }),
+    );
+  note('20261215T000000Z-0001', 'gefällt mir, aber bitte etwas mehr Farbe');
+  note('20261215T000100Z-0002', 'I like this one, but the title is too small for the card');
+  note('20261215T000200Z-0003', 'Die Notiz von Studio', 'studio');
+
+  const english = run(project, 'wait', '--once', '--product', product);
+  assert.match(english.stdout.split('\n')[0] ?? '', /^Language: .* in English \(the language of the user's notes\)/u);
+  const refused = run(project, 'ready', '--product', product, '--sketch', 'elements-missing');
+  assert.equal(refused.stdout, '', 'a refused ready prints only its refusal');
 });
 
 // Tom 12.12. (B1283 33): spacing, radius and typography come from the first picked part, never a round of their own.
@@ -1070,7 +1101,7 @@ test('open lists requests and direction or round notes on single lines and filte
     output
       .trimEnd()
       .split('\n')
-      .filter((line) => !line.includes('(a hint, nothing blocks on it)')),
+      .filter((line) => !line.includes('(a hint, nothing blocks on it)') && !line.startsWith('Language: ')),
   );
   assert.deepEqual(
     lines.slice(0, 2),
@@ -1456,7 +1487,7 @@ test('wait exits 2 on timeout when only preexisting work is open', (t) => {
   assert.equal(status, 2, stderr);
   assert.match(
     stdout,
-    /^Do now:\n(?:\d+\. .* (?:describe|ready) --product .*\n)*Then: re-arm wait in the background\n(?:Still open, Studio waits: .*\n)*Timed out waiting for new work\.\n/u,
+    /^Language: .*\nDo now:\n(?:\d+\. .* (?:describe|ready) --product .*\n)*Then: re-arm wait in the background\n(?:Still open, Studio waits: .*\n)*Timed out waiting for new work\.\n/u,
   );
   assert.doesNotMatch(stdout, /^(Round request|Note) /mu);
 });
@@ -1812,7 +1843,7 @@ test('a pick on a pages sketch hands out create --parent for each loose block, n
   const opened = succeeds(project, 'open', '--product', product);
   outputs.push(opened);
   const output = opened.split('\n');
-  assert.deepEqual(withoutStillOpenSteps(output).slice(0, 4), [
+  assert.deepEqual(withoutStillOpenSteps(output.filter((line) => !line.startsWith('Language: '))).slice(0, 4), [
     'Do now:',
     `1. node ${AGENT_LAUNCHER} create --product tomflix --parent pages-home --layer elements --name hero`,
     `2. node ${AGENT_LAUNCHER} create --product tomflix --parent pages-home --layer components --name poster-strip`,

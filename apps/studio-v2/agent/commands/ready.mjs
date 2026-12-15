@@ -27,6 +27,7 @@ import { contactSheetsOf, shownFileOf, sheetPicturesOf } from '../../server/cont
 import { DIRECTION_ENTRY } from '../../server/sketch-store.mts';
 import { unsetPieceVarMessagesOf } from '../../server/unset-piece-vars.mts';
 import { timeStep } from '../../server/step-times.mts';
+import { userLanguageLineOf } from '../../server/user-language.mts';
 import { productWidthsOf, standsAtProductWidths } from '../../server/product-widths.mts';
 import {
   COST_MAX,
@@ -379,6 +380,7 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
     throw new Error([result.reason, ...(result.hints ?? []).map((hint) => `Hinweis: ${hint}`)].join('\n'));
   }
 
+  console.log(userLanguageLineOf(designRoot, [product]));
   console.log(`Marked ${product}/${sketch} ready.`);
   if (json?.change?.part)
     await timeStep('unchanged users', () =>

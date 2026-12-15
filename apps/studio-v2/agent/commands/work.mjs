@@ -49,6 +49,7 @@ import {
   withColourRolesSwapped,
 } from '../../server/colour-placeholders.mts';
 import { cssOf } from '../../server/source-css.mts';
+import { userLanguageLineOf } from '../../server/user-language.mts';
 import { COLOURS_PART, foundationOf } from '../../src/app/foundations.mts';
 import { hasMergedColours, logoColourGuidance, logoColoursOf, pickedLogoOf } from '../../server/logo-colours.mts';
 import { jsonText } from '../../server/http.mts';
@@ -1058,6 +1059,9 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
   const project = options.project && resolve(options.project);
   const projectArg =
     project && project !== projectRootAbove(process.cwd()) ? ` --project ${shellArgumentOf(project)}` : '';
+  console.log(
+    userLanguageLineOf(options.designRoot, options.product ? [options.product] : subdirectories(options.designRoot)),
+  );
   if (commands.length) console.log('Do now:');
   for (const [index, command] of commands.entries())
     console.log(
