@@ -81,6 +81,8 @@ Open since 09.12. (Tom: all flows verified, go on with this list). Queue rows B1
   the matrix.
 - Look (Flow 04 C, 09.12.): the user grid repeats the user labels in every direction row; one column header would do.
 - Look (Flow 04 D, 09.12.): each user cell shows "gewählt" twice.
+- Look (rehearsal radwerk-9, 15.12.): pages/auftraege at 320 px needs a sideways scroll to reach the filter "Fertig 2" (agent output, no note).
+- Look (rehearsal hoerbar-12, 15.12.): the player-bar sketch frame sits mid-page in the page view.
 - Suspect flake (Flow 04 D, 09.12.): flow-03 failed once with ENOENT on a `.tmp` file and passed on the rerun.
 - Flow 09 rerun F1 (09.12.): lookup said the capsule is missing and named "SDK component or create --parent", but the
   agent drew it inline; only Tom's parent note made it a sub-sketch. A stronger lookup line waits.
