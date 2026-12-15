@@ -131,6 +131,23 @@ const userStepOf = (json: SketchJson) =>
 export type ReadyResult =
   { ok: true; hints: string[]; knownHints?: string[] } | { ok: false; reason: string; hints?: string[] };
 
+const withDrawnProblems = (variantInfo: SketchJson['variantInfo'], problems: Map<string, string[]>) => {
+  const kept = { ...variantInfo };
+
+  for (const [key, drawn] of problems) {
+    const info = { ...kept[key] };
+    delete info.drawnProblems;
+
+    if (drawn.length) kept[key] = { ...info, drawnProblems: drawn };
+    else if (kept[key]?.drawnProblems) {
+      if (Object.keys(info).length) kept[key] = info;
+      else delete kept[key];
+    }
+  }
+
+  return kept;
+};
+
 export const markReady = (options: {
   designRoot: string;
   product: string;
@@ -139,6 +156,7 @@ export const markReady = (options: {
   compileErrorOf: (direction: string) => string | null;
   layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
+  drawnProblemsOf?: (direction: string) => string[];
   typeErrorsOf: (files: string[]) => Map<string, string>;
   /** Starts the type check so it runs during the template check; without it `typeErrorsOf` runs first. */
   startTypeErrorsOf?: (files: string[]) => () => Map<string, string>;
@@ -229,6 +247,7 @@ export const markReady = (options: {
   const baseCss = baseSources.flatMap(cssOf);
   const unchangedLines = new Set(baseSources.flatMap(cssLinesOf));
 
+  const drawnProblems = new Map([...entries.keys()].map((key) => [key, options.drawnProblemsOf?.(key) ?? []]));
   const directions = [...entries].map(([key, sourceFile]): DirectionFacts => {
     const source = readFileSync(sourceFile, 'utf8');
     const css = cssOf(source);
@@ -242,7 +261,7 @@ export const markReady = (options: {
       templateErrors: templateErrors.get(sourceFile) ?? [],
       unusedImports: unusedImports.get(sourceFile) ?? [],
       layout: options.layoutOf(key),
-      switchFailures: options.switchFailuresOf(key),
+      switchFailures: [...options.switchFailuresOf(key), ...(drawnProblems.get(key) ?? [])],
       switchKeys: switchKeysOf(source),
       tokens: tokenProblemsInCss(
         css,
@@ -327,6 +346,14 @@ export const markReady = (options: {
       ...new Set(findings.filter(({ severity }) => severity !== 'block').map(({ message }) => message)),
     ];
 
+    if (options.drawnProblemsOf) {
+      const refused = readJson<SketchJson>(file);
+      const kept = withDrawnProblems(refused.variantInfo, drawnProblems);
+
+      if (JSON.stringify(kept) !== JSON.stringify(refused.variantInfo ?? {}))
+        options.write(file, jsonText({ ...refused, variantInfo: kept }));
+    }
+
     return { ok: false, reason: blocks.join('\n'), ...(refusedHints.length ? { hints: refusedHints } : {}) };
   }
 
@@ -358,7 +385,9 @@ export const markReady = (options: {
   const knownHints = hints.filter((hint) => previous.has(hint) && !copies.has(hint));
   const readyHints = [...new Set([...previous, ...hints])];
   const byDirection = hintsByDirectionOf(findings);
-  const variantInfo = { ...marked.variantInfo };
+  const variantInfo = options.drawnProblemsOf
+    ? withDrawnProblems(marked.variantInfo, new Map([...entries.keys()].map((key) => [key, []])))
+    : { ...marked.variantInfo };
 
   for (const key of entries.keys()) {
     const own = byDirection.get(key);
@@ -369,7 +398,7 @@ export const markReady = (options: {
   const updated = {
     ...marked,
     deferredThemeContrast: findings.some(({ deferredThemeContrast }) => deferredThemeContrast) ? true : undefined,
-    ...(Object.keys(variantInfo).length ? { variantInfo } : {}),
+    variantInfo: Object.keys(variantInfo).length ? variantInfo : undefined,
     ...(readyHints.length ? { readyHints } : {}),
   };
   options.write(file, jsonText(updated));

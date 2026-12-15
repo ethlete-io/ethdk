@@ -36,6 +36,11 @@ import { DirectionSummary, SketchScope } from './sketch.types';
           @if (direction.cost; as cost) {
             <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
           }
+          @for (problem of direction.drawnProblems ?? []; track problem) {
+            <p class="m-0 text-ui-xs text-et-tone-fill" role="status" data-direction-drawn-problem>
+              Zeichenfehler: {{ problem }}
+            </p>
+          }
         </div>
       }
       @for (row of rows(); track row.key) {

@@ -42,6 +42,11 @@ import { DirectionSummary, NoteSummary } from './sketch.types';
           @if (direction.cost; as cost) {
             <p class="m-0 text-ui-xs text-et-surface-text-muted" data-direction-cost>Aufwand: {{ cost }}</p>
           }
+          @for (problem of direction.drawnProblems ?? []; track problem) {
+            <p class="m-0 text-ui-xs text-et-tone-fill" role="status" data-direction-drawn-problem>
+              Zeichenfehler: {{ problem }}
+            </p>
+          }
           @if (direction.entry) {
             <et-note-box
               [notes]="notesOf(row.key, null)"
@@ -256,7 +261,7 @@ export class DirectionGridComponent {
     let bare = this.bareDirections.get(direction);
 
     if (!bare) {
-      bare = { ...direction, description: null, cost: null, readyHints: [] };
+      bare = { ...direction, description: null, cost: null, readyHints: [], drawnProblems: [] };
       this.bareDirections.set(direction, bare);
     }
 
@@ -270,7 +275,7 @@ export class DirectionGridComponent {
     if (!inHost) {
       const host = direction.users?.find((user) => user.part === part)?.host ?? null;
 
-      inHost = { ...direction, host, description: null, cost: null, readyHints: [] };
+      inHost = { ...direction, host, description: null, cost: null, readyHints: [], drawnProblems: [] };
       hosted.set(part, inHost);
       this.hostedDirections.set(direction, hosted);
     }

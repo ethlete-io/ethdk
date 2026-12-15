@@ -11,6 +11,7 @@ export type DirectionSummary = {
   cost: string | null;
   /** What the last ready pass printed for this direction. */
   readyHints?: string[];
+  drawnProblems?: string[];
   entry: string | null;
   host?: { entry: string; query: string; parent?: boolean } | null;
   users?: { part: string; host: { entry: string; query: string } }[];

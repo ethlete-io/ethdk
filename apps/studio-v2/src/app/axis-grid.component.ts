@@ -79,13 +79,18 @@ const SINGLE_CELL = 'single';
         <p class="text-ui-sm text-et-surface-text-muted" data-axis-problem>{{ problem }}</p>
       } @else {
         @let summary = direction();
-        @if (summary.description || summary.cost) {
+        @if (summary.description || summary.cost || summary.drawnProblems?.length) {
           <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted">
             @if (summary.description; as description) {
               <p class="m-0" data-direction-description>{{ description }}</p>
             }
             @if (summary.cost; as cost) {
               <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+            }
+            @for (problem of summary.drawnProblems ?? []; track problem) {
+              <p class="m-0 text-et-tone-fill" role="status" data-direction-drawn-problem>
+                Zeichenfehler: {{ problem }}
+              </p>
             }
           </div>
         }

@@ -180,7 +180,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     });
   if (missing) lines.push({ text: `No picture of the cell: ${missing}.` });
 
-  return { pictures, problems, lines, failure: failed ? missing : null };
+  return { pictures, problems, lines, failure: failed ? missing : null, pictured: !missing };
 }
 
 /**
@@ -336,11 +336,11 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const startedTemplateCheck = checkedFiles.length ? startTemplateCheckOf(checkedFiles) : null;
   const collectStartedTypeErrors = checkedFiles.length ? timedTypeCheckOf(checkedFiles) : null;
   const picturedAt = Date.now();
-  const { pictures, problems, lines, failure } = json
+  const { pictures, problems, lines, failure, pictured } = json
     ? await timeStep('cell pictures', () =>
         cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
       )
-    : { pictures: [], problems: [], lines: [], failure: null };
+    : { pictures: [], problems: [], lines: [], failure: null, pictured: false };
   if (failure)
     console.error(
       `Tool error, not a finding of the sketch: Studio cannot picture the cell (${failure}). Ready checks on ` +
@@ -359,12 +359,12 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
       compileErrorOf,
       layoutOf: (/** @type {string} */ direction) =>
         timeStep(`layout ${direction}`, () => layoutOf(designRoot, product, sketch, direction, picturedAt)),
-      switchFailuresOf: (/** @type {string} */ direction) => [
-        ...timeStep(`switches ${direction}`, () =>
-          switchFailuresOf(designRoot, product, sketch, direction, picturedAt),
-        ),
-        ...problems.filter((problem) => problem.direction === direction).map(({ problem }) => problem),
-      ],
+      switchFailuresOf: (/** @type {string} */ direction) =>
+        timeStep(`switches ${direction}`, () => switchFailuresOf(designRoot, product, sketch, direction, picturedAt)),
+      drawnProblemsOf: pictured
+        ? (/** @type {string} */ direction) =>
+            problems.filter((problem) => problem.direction === direction).map(({ problem }) => problem)
+        : undefined,
       typeErrorsOf: (/** @type {string[]} */ files) => timedTypeCheckOf(files)(),
       startTypeErrorsOf: (/** @type {string[]} */ files) =>
         collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : timedTypeCheckOf(files),

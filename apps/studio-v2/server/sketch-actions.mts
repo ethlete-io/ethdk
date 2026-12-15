@@ -60,6 +60,7 @@ export type SketchJson = {
       cost?: string;
       /** The hints the last ready pass printed for this direction. */
       readyHints?: string[];
+      drawnProblems?: string[];
     }
   >;
   direction?: { variant: string; decidedAt: string };

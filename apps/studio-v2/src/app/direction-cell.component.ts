@@ -538,13 +538,25 @@ const FOUNDATION_EXAMPLE_VARS = [
         </div>
       </div>
     </div>
-    @if (direction().description || direction().cost || blank() || failedOverGood() || stepOutside()) {
+    @if (
+      direction().description ||
+      direction().cost ||
+      direction().drawnProblems?.length ||
+      blank() ||
+      failedOverGood() ||
+      stepOutside()
+    ) {
       <div class="flex flex-col gap-space-1 text-ui-xs text-et-surface-text-muted contain-inline-size">
         @if (direction().description; as description) {
           <p class="m-0" data-direction-description>{{ description }}</p>
         }
         @if (direction().cost; as cost) {
           <p class="m-0" data-direction-cost>Aufwand: {{ cost }}</p>
+        }
+        @for (problem of direction().drawnProblems ?? []; track problem) {
+          <p class="m-0 w-fit text-et-tone-fill" role="status" data-direction-drawn-problem>
+            Zeichenfehler: {{ problem }}
+          </p>
         }
         @if (failedOverGood()) {
           <p

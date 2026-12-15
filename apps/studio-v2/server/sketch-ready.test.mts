@@ -210,6 +210,41 @@ test('keeps the hints of a ready pass at their direction and drops them once a p
   );
 });
 
+test('the Radwerk 12 booking summary keeps its refused etAutoSurface problem for Studio until a pass', (context) => {
+  const { options: bare, file, writeSketch, writeDirection, mergeThemePart } = sketchFixture(context);
+  mergeThemePart();
+  const surface = ['background', 'text', 'text-muted', 'border'].map((role) => `--et-surface-${role}`);
+  const options = { ...bare, themeVars: { defined: new Set(surface), channels: new Set<string>() } };
+  const problem =
+    '<aside.grid.gap-[16px]> hat etAutoSurface, malt aber den Hintergrund der Eltern-Fläche (rgb(241 240 232)) ' +
+    'statt der eigenen Ebene (rgb(255 255 255)): --et-surface-* am erhöhten Element lesen, nicht über einen :host-Alias';
+  writeSketch({
+    target: 'components/booking-summary',
+    status: 'in progress',
+    variantInfo: { a: { round: 'r1', description: 'Unverändert', cost: 'keiner' } },
+  });
+  writeDirection(
+    'a',
+    readFileSync(new URL('./__fixtures__/radwerk-12/booking-summary.ts.txt', import.meta.url), 'utf8'),
+  );
+  const drawnOf = (drawn: string[]) => ({
+    ...options,
+    drawnProblemsOf: (direction: string) => (direction === 'a' ? drawn : []),
+  });
+  const stored = () => readJson<SketchJson>(file).variantInfo?.['a'];
+
+  const refused = markReady(drawnOf([problem]));
+  assert.equal(refused.ok, false);
+  assert.ok(!refused.ok && refused.reason.split('\n').includes(`Richtung a: ${problem}`), JSON.stringify(refused));
+  assert.deepEqual(stored()?.drawnProblems, [problem]);
+  assert.equal(readJson<SketchJson>(file).status, 'in progress');
+
+  const passed = markReady(drawnOf([]));
+  assert.equal(passed.ok, true, JSON.stringify(passed));
+  assert.equal(stored()?.drawnProblems, undefined);
+  assert.equal(stored()?.description, 'Unverändert');
+});
+
 test('refuses a red direction', (context) => {
   const { options, file, writeDirection } = sketchFixture(context);
   writeDirection('a', '@Component({ styles: `.icon { fill: var(--x); }` })');

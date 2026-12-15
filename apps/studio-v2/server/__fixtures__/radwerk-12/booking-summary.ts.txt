@@ -1,0 +1,75 @@
+import { Component, computed, input, output } from '@angular/core';
+import { AutoSurfaceDirective } from '@ethlete/core';
+import { ButtonComponent } from '@ethlete/components';
+import type { Service } from '@samples';
+
+const euros = (price: string) => Number.parseInt(price, 10) || 0;
+
+@Component({
+  selector: 'et-radwerk-booking-summary',
+  template: `
+    <aside
+      etAutoSurface
+      class="grid gap-[16px] rounded-[var(--et-radius-lg)] border border-[var(--c-border)] bg-[var(--c-bg)] p-[24px] text-[var(--c-text)]"
+    >
+      <h2 class="text-[18px] font-bold">Ihre Anfrage</h2>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-[16px] gap-y-[8px] text-[15px]">
+        <dt class="text-[var(--c-muted)]">Rad</dt>
+        <dd class="text-right font-semibold">{{ bike() ?? 'noch offen' }}</dd>
+        @for (service of services(); track service.name) {
+          <dt class="text-[var(--c-muted)]">{{ service.name }}</dt>
+          <dd class="text-right">{{ service.price }}</dd>
+        } @empty {
+          <dt class="text-[var(--c-muted)]">Leistungen</dt>
+          <dd class="text-right">noch keine gewählt</dd>
+        }
+        <dt class="text-[var(--c-muted)]">Termin</dt>
+        <dd class="text-right">{{ appointment() ?? 'noch offen' }}</dd>
+      </dl>
+      <div class="flex items-baseline justify-between border-t border-[var(--c-border)] pt-[16px]">
+        <span class="font-semibold">ab {{ total() }} €</span>
+        <span class="text-[15px] text-[var(--c-muted)]">ca. {{ minutes() }} Min.</span>
+      </div>
+      <button et-button size="lg" class="w-full" (click)="submitted.emit()">Termin anfragen</button>
+      <p class="text-[13px] text-[var(--c-muted)]">Der Preis ist ein Richtwert. Teile berechnen wir nach Aufwand.</p>
+    </aside>
+  `,
+  imports: [AutoSurfaceDirective, ButtonComponent],
+  styles: `
+    :host {
+      --c-bg: var(--et-surface-background);
+      --c-text: var(--et-surface-text);
+      --c-muted: var(--et-surface-text-muted);
+      --c-border: var(--et-surface-border);
+      display: block;
+    }
+  `,
+})
+export class BookingSummary {
+  /** Gewählter Rad-Typ, null solange keiner gewählt ist. */
+  readonly bike = input<string | null>(null);
+  /** Die angekreuzten Leistungen. */
+  readonly services = input.required<Service[]>();
+  /** Wunschtermin als Text, null solange er fehlt. */
+  readonly appointment = input<string | null>(null);
+  readonly submitted = output<void>();
+
+  protected readonly total = computed(() => this.services().reduce((sum, s) => sum + euros(s.price), 0));
+  protected readonly minutes = computed(() => this.services().reduce((sum, s) => sum + euros(s.minutes), 0));
+}
+
+export const switches = {} as const;
+
+@Component({
+  selector: 'et-variant-radwerk-components-booking-summary-a',
+  template: `
+    <div class="p-[24px] max-w-[388px]">
+      <et-radwerk-booking-summary bike="E-Bike" [services]="services()" />
+    </div>
+  `,
+  imports: [BookingSummary],
+  styles: `:host { display: block; container-type: inline-size; }`,
+})
+export default class DirectionComponent {
+  readonly services = input.required<Service[]>();
+}
