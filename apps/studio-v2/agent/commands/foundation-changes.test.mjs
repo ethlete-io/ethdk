@@ -200,38 +200,42 @@ describe('a direction that changes a merged foundation', () => {
     return run(project, 'ready', '--product', product, '--sketch', sketch);
   };
 
+  const posterCardProjectOf = (t, edit) => {
+    const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-foundation-change-ready-')));
+    t.after(() => rmSync(project, { recursive: true, force: true }));
+    cpSync(fixture, project, { recursive: true });
+    const designRoot = designRootOf(project);
+    writeFileMaking(
+      join(designRoot, product, 'foundations', 'spacing', DIRECTION_ENTRY),
+      mergedSpacingSource('0.6rem'),
+    );
+    const mergedJson = join(designRoot, product, 'merged.json');
+    writeFileSync(
+      mergedJson,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(mergedJson, 'utf8')),
+        'foundations/spacing': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:30:00.000Z' },
+      }),
+    );
+    const created = run(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
+    assert.equal(created.status, 0, created.stderr);
+    const entry = join(sketchDirOf(designRoot, product, 'components-poster-card'), 'a', DIRECTION_ENTRY);
+    if (edit) writeFileSync(entry, edit(readFileSync(entry, 'utf8')));
+
+    return project;
+  };
+  const withSpacing = (spacing) => (source) =>
+    source.replace(':host { display: block;', `:host { display: block; --et-spacing: ${spacing};`);
+
   for (const [label, spacing] of [
     ['names', '0.5rem'],
     ['does not name', null],
   ]) {
     test(`ready ${label} the foundation change sketch that wait opens`, (t) => {
-      const project = realpathSync(mkdtempSync(join(tmpdir(), 'studio-foundation-change-ready-')));
-      t.after(() => rmSync(project, { recursive: true, force: true }));
-      cpSync(fixture, project, { recursive: true });
-      const designRoot = designRootOf(project);
-      writeFileMaking(
-        join(designRoot, product, 'foundations', 'spacing', DIRECTION_ENTRY),
-        mergedSpacingSource('0.6rem'),
+      const project = posterCardProjectOf(
+        t,
+        spacing && ((source) => withSpacing(spacing)(source).replace('template: ``', 'template: `<p>Poster</p>`')),
       );
-      const mergedJson = join(designRoot, product, 'merged.json');
-      writeFileSync(
-        mergedJson,
-        JSON.stringify({
-          ...JSON.parse(readFileSync(mergedJson, 'utf8')),
-          'foundations/spacing': { variant: 'a', decidedBy: 'user', at: '2026-12-07T08:30:00.000Z' },
-        }),
-      );
-      const created = run(project, 'create', '--product', product, '--layer', 'components', '--name', 'poster-card');
-      assert.equal(created.status, 0, created.stderr);
-      const entry = join(sketchDirOf(designRoot, product, 'components-poster-card'), 'a', DIRECTION_ENTRY);
-      if (spacing)
-        writeFileSync(
-          entry,
-          readFileSync(entry, 'utf8').replace(
-            ':host { display: block;',
-            `:host { display: block; --et-spacing: ${spacing};`,
-          ),
-        );
 
       const ready = readyOf(project, 'components-poster-card');
       assert.doesNotMatch(ready.stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
@@ -245,6 +249,15 @@ describe('a direction that changes a merged foundation', () => {
       }
     });
   }
+
+  test('ready refuses an edited direction whose drawing stays invisible without waiting out each cell', (t) => {
+    const project = posterCardProjectOf(t, withSpacing('0.5rem'));
+
+    const ready = readyOf(project, 'components-poster-card');
+
+    assert.equal(ready.status, 1, ready.stdout);
+    assert.match(ready.stderr, /\(cell a phone\): the direction has no visible drawing after \d+ s/u);
+  });
 });
 
 describe('users drawn in a foundation change sketch', () => {

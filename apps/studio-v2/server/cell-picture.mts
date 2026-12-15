@@ -217,12 +217,15 @@ const directionCellOf = async (
 
 const RENDER_POLL = 1000;
 const FAILURE_GRACE = 5000;
+const INVISIBLE_GRACE = 1000;
 
 export const renderedOrFailed = async (
   shown: Pick<Locator, 'waitFor'>,
   failed: () => Promise<boolean>,
   timeout: number,
   grace = FAILURE_GRACE,
+  invisible: () => Promise<boolean> = async () => false,
+  invisibleGrace = INVISIBLE_GRACE,
 ) => {
   const end = Date.now() + timeout;
 
@@ -235,7 +238,9 @@ export const renderedOrFailed = async (
 
     if (appeared) return true;
     if (Date.now() >= stop) return false;
-    if (graceEnd === Infinity && (await failed())) graceEnd = Date.now() + grace;
+    if (graceEnd !== Infinity) continue;
+    if (await failed()) graceEnd = Date.now() + grace;
+    else if (await invisible()) graceEnd = Date.now() + invisibleGrace;
   }
 };
 
@@ -1132,10 +1137,11 @@ const renderCellPictures = async (
         (await failure.count()) > 0 ||
         failedRequests.some((request) => request.includes(`/sketches/${sketch}/${direction}/`)) ||
         switchFailuresOf(designRoot, product, sketch, direction, openedAt).some(isLoadFailure);
+      const drawnInvisible = async () => !foundation && (await drawn.count()) > 0 && !(await drawn.first().isVisible());
       const waitStarted = Date.now();
       const shows = await timeStep(
         `compile and render cell ${cellName}`,
-        () => renderedOrFailed(rendered.or(absent).first(), failedToLoad, left),
+        () => renderedOrFailed(rendered.or(absent).first(), failedToLoad, left, undefined, drawnInvisible),
         left,
       ).then(
         (result) => result,
@@ -1143,10 +1149,13 @@ const renderCellPictures = async (
       );
       if (!shows) {
         const loading = await frame.locator('p[data-cell-loading]').count();
-        const failedAfter = (await failedToLoad()) ? Math.round((Date.now() - waitStarted) / 1000) : null;
-        const reason =
-          failedAfter !== null
-            ? 'the cell shows a load failure'
+        const failed = await failedToLoad();
+        const invisible = !failed && (await drawnInvisible());
+        const failedAfter = failed || invisible ? Math.round((Date.now() - waitStarted) / 1000) : null;
+        const reason = failed
+          ? 'the cell shows a load failure'
+          : invisible
+            ? 'the direction has no visible drawing'
             : loading
               ? 'the cell did not finish loading'
               : 'the cell did not show';
@@ -1181,7 +1190,8 @@ const renderCellPictures = async (
       await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       if (!(await rendered.isVisible())) {
         const expected = drawsNothing && (await blank.isVisible());
-        if (!expected) unchecked.push(`${entry} (cell ${cellName}): the direction has no visible drawing`);
+        if (!expected && !(await absent.first().isVisible()))
+          unchecked.push(`${entry} (cell ${cellName}): the direction has no visible drawing`);
         unshown.push(
           expected
             ? { direction, width, reason: 'this foundation defines values and draws nothing', cause: true }

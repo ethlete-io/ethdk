@@ -798,7 +798,7 @@ setTimeout(() => {
     assert.equal(unshown.length, 1);
     assert.match(
       unshown[0]?.reason ?? '',
-      /^the cell did not show within 3 s: the cell draws <header>, but it stays invisible at 0 x 0 px, hidden by a closed details$/u,
+      /^the direction has no visible drawing after [0-2] s: the cell draws <header>, but it stays invisible at 0 x 0 px, hidden by a closed details$/u,
     );
   });
 
@@ -1818,6 +1818,21 @@ describe('renderedOrFailed', () => {
     };
 
     assert.equal(await renderedOrFailed(later, async () => true, 60_000, 2000), true);
+  });
+
+  test('a cell whose drawing stays invisible stops waiting after the invisible grace, not the full timeout', async () => {
+    const started = Date.now();
+    const shows = await renderedOrFailed(
+      never,
+      async () => false,
+      60_000,
+      5000,
+      async () => true,
+      200,
+    );
+
+    assert.equal(shows, false);
+    assert.ok(Date.now() - started < 3000, `waited ${Date.now() - started} ms`);
   });
 
   test('a cell without a failure waits for the full timeout', async () => {
