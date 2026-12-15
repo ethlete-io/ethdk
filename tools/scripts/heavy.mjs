@@ -52,7 +52,8 @@ const describeHolder = (machine, n) => {
 };
 
 let interrupted = false;
-let stopJob = () => undefined;
+let attemptChild;
+let wakeWait = () => undefined;
 let runTmpToRemove;
 
 // The kill-with-parent watchdog of the running job takes the job's process tree down once this process exits.
@@ -74,25 +75,28 @@ const descendants = (pid) => {
   return children.flatMap((c) => [...descendants(c), c]);
 };
 
+const stopJob = (signal) => {
+  if (!attemptChild) return;
+  for (const pid of descendants(attemptChild.pid)) {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // already gone
+    }
+  }
+  attemptChild.kill(signal);
+};
+
+const forward = (signal) => {
+  interrupted = signal;
+  stopJob(signal);
+  wakeWait();
+};
+
 const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart }) => {
   const info = JSON.stringify({ cwd: process.cwd(), command: label, startedAt: Date.now() });
   const script =
     'printf \'{"pid":%s,%s\' "$$" "${HEAVY_INFO#\\{}" > "$1"; printf \'[heavy] %s\\n\' "$2" >> "$3"; printf x >&3; exec 3>&-; shift 3; exec "$@"';
-  let child;
-  const forward = (signal) => {
-    interrupted = signal;
-    if (!child) return;
-    for (const pid of descendants(child.pid)) {
-      try {
-        process.kill(pid, signal);
-      } catch {
-        // already gone
-      }
-    }
-    child.kill(signal);
-  };
-  stopJob = forward;
-  for (const s of forwarded) process.on(s, forward);
   return teeRun(run, argv, {
     wrap: (command) => [
       'flock',
@@ -111,15 +115,21 @@ const tryRun = (argv, { label, machine, n, run, cwd, env = process.env, onStart 
     ],
     env: { ...env, HEAVY_INFO: info },
     cwd,
-    onSpawn: (spawned) => (child = spawned),
+    onSpawn: (spawned) => (attemptChild = spawned),
     onFd3: onStart,
   }).then(({ code, signal }) => {
-    for (const s of forwarded) process.off(s, forward);
+    attemptChild = undefined;
     return signal ? 128 + (signalNumber[signal] ?? 0) : code;
   });
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const waitOrWake = (ms) =>
+  new Promise((r) => {
+    wakeWait = r;
+    setTimeout(r, ms);
+  });
 
 const usableRemote = (machine) => {
   const probed = machineHealth(machine);
@@ -270,9 +280,17 @@ const run = async (command, wanted, remoteOpts) => {
   }
   const failed = new Set();
   let reported = false;
+  const stopped = () => {
+    const code = 128 + (signalNumber[interrupted] ?? 0);
+    entry.finish(code);
+    return code;
+  };
+  // Removing a signal listener drops a signal libuv has queued but not yet dispatched to it, so this one stays.
+  for (const s of forwarded) process.on(s, forward);
   try {
     for (;;) {
       for (const attempt of attempts) {
+        if (interrupted) return stopped();
         if (failed.has(attempt.machine)) continue;
         const code = await tryRun(attempt.argv, {
           ...attempt,
@@ -295,11 +313,7 @@ const run = async (command, wanted, remoteOpts) => {
           }
           continue;
         }
-        if (code === busyExit && interrupted) {
-          const stopped = 128 + (signalNumber[interrupted] ?? 0);
-          entry.finish(stopped);
-          return stopped;
-        }
+        if (code === busyExit && interrupted) return stopped();
         if (code !== busyExit) {
           entry.finish(code);
           return code;
@@ -311,7 +325,7 @@ const run = async (command, wanted, remoteOpts) => {
         console.error(`heavy: all ${waiting.length} slots are taken:`);
         for (const { machine, n } of waiting) console.error(`  ${describeHolder(machine, n)}`);
       }
-      await sleep(pollMs);
+      await waitOrWake(pollMs);
     }
   } finally {
     if (!removeRunTmp(runTmp)) console.error(`heavy: ${runTmp} is still in use, the tmp sweep removes it later`);
