@@ -50,7 +50,7 @@ test('a Studio that vite binds to ::1 only answers at its recorded URL', async (
 
 const CROPPED_CELL = `<!doctype html><body style="margin:0">
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block;padding:24px">
     <div data-part-crop style="overflow:clip;width:320px;height:90px">
       <div data-sk-frame style="width:1440px;height:1900px;margin-top:-600px;background:#eee">
         <div data-direction-root><div style="height:90px;margin-top:600px;background:#36c">Callout</div></div>
@@ -100,7 +100,7 @@ const servedCells = async (t: { after: (fn: () => void) => void }, html: string)
 
 const TALL_CELL = `<!doctype html><body style="margin:0;background:#0f0f0f">
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block">
     <div data-sk-frame style="width:572px;height:5000px;background:#fff">
       <div data-direction-root><div style="height:5000px;background:linear-gradient(#fff,#000)">Page</div></div>
     </div>
@@ -149,7 +149,7 @@ const STICKY_HEADER_PAGE = `<!doctype html><html><head><style>
 <header style="position:sticky;top:-20px;z-index:1;margin-top:-20px;height:128px;background:#111111;padding-top:20px"><div><h2 data-sketch-title>Termin buchen</h2></div></header>
 <div style="height:300px"></div>
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block">
     <div data-sk-frame style="width:390px;height:4100px;background:#fff">
       <div data-direction-root><div style="height:4100px;background:#fff">Page</div></div>
     </div>
@@ -191,7 +191,7 @@ test('a short cell picture has no tiles', async (t) => {
 
 const FRACTIONAL_CELL = `<!doctype html><body style="margin:0;background:#0f0f0f">
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block;padding-top:100.6px">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block;padding-top:100.6px">
     <div data-sk-frame style="width:300px;height:808.75px;background:#fff">
       <div data-direction-root><div style="height:808.75px;background:#fff">Page</div></div>
     </div>
@@ -244,7 +244,7 @@ const SIDEBAR_RED = [255, 0, 0] as const;
 const DRAWING_BLUE = [51, 102, 204] as const;
 
 const WIDTH_CELL = (width: string, frameWidth: number, check = false) => `
-  <et-direction-cell data-direction="a" data-width="${width}"${check ? ' data-width-check class="pointer-events-none fixed top-0 left-0 opacity-0"' : ''}
+  <et-direction-cell data-layout-measured data-direction="a" data-width="${width}"${check ? ' data-width-check class="pointer-events-none fixed top-0 left-0 opacity-0"' : ''}
     style="display:block;padding:12px;${check ? 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' : ''}">
     <div data-sk-frame style="width:${frameWidth}px;height:200px;background:#fff">
       <div data-direction-root><div style="height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Kopfleiste</div></div>
@@ -275,14 +275,14 @@ test('the describe picture of an element is a cell the round shows, never its hi
 });
 
 const ALONE_CELL = (drawingWidth: number) => `
-  <et-direction-cell data-direction="a" style="display:block;padding:12px">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block;padding:12px">
     <div data-sk-frame style="width:fit-content;background:#fff">
       <div data-direction-root><div style="width:${drawingWidth}px;height:80px;background:rgb(${DRAWING_BLUE.join(',')})">Karte</div></div>
     </div>
   </et-direction-cell>`;
 
 const ALONE_CHECK_CELL = (frameWidth: number, drawingWidth: number) => `
-  <et-direction-cell data-direction="a" data-width="w${frameWidth}" data-width-check
+  <et-direction-cell data-layout-measured data-direction="a" data-width="w${frameWidth}" data-width-check
     class="pointer-events-none fixed top-0 left-0 opacity-0"
     style="display:block;padding:12px;position:fixed;top:0;left:0;opacity:0;pointer-events:none">
     <div data-sk-frame style="width:${frameWidth}px;height:200px;background:#fff">
@@ -327,7 +327,7 @@ test('a component drawn at its own size is pictured at each product width from i
 });
 
 const LOADING_CELL = (direction: string, rendersAfter: number | null) => `
-  <et-direction-cell data-direction="${direction}" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="${direction}" style="display:block">
     <div data-sk-frame style="display:inline-block">
       <p data-cell-loading style="margin:0;width:240px;height:40px">Lädt …</p>
     </div>
@@ -387,7 +387,7 @@ test('a cell that never finishes loading is named and the other cells still get 
 });
 
 const PAGE_CELL = (width: string, px: number, drawn: boolean) => `
-  <et-direction-cell data-direction="c" data-width="${width}" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="c" data-width="${width}" style="display:block">
     <div data-sk-frame style="width:${px}px">
       ${drawn ? `<div data-direction-root><div style="height:120px;background:#36c">Termin buchen</div></div>` : ''}
     </div>
@@ -452,12 +452,12 @@ test('a direction the round folds as not chosen is named, not waited on, and the
 });
 
 const USER_PREVIEW = (width: string) => `
-  <et-direction-cell data-direction="a" data-width="${width}" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="a" data-width="${width}" style="display:block">
     <div data-sk-frame><p data-cell-loading style="margin:0;width:240px;height:40px">Lädt …</p></div>
   </et-direction-cell>`;
 
 const FOUNDATION_CELL = (attributes: string, board: string, example: string) => `
-  <et-direction-cell data-direction="a" ${attributes} style="display:block">
+  <et-direction-cell data-layout-measured data-direction="a" ${attributes} style="display:block">
     ${board}
     <et-foundation-example style="display:block;width:fit-content">${example}</et-foundation-example>
   </et-direction-cell>`;
@@ -626,7 +626,7 @@ test('the ready pictures of a foundation hold each board section its cell shows,
   const designRoot = await servedCells(
     t,
     `<!doctype html><body style="margin:0"><section data-round>
-      <et-direction-cell data-direction="a" style="display:block">
+      <et-direction-cell data-layout-measured data-direction="a" style="display:block">
         ${board}
         <et-foundation-board style="display:block">
           <section data-board-logo><h3>Logo</h3>${LOGO_SURFACE('#111')}${LOGO_SURFACE('#fff')}</section>
@@ -685,7 +685,7 @@ test('a project without a running Studio says so instead of skipping the picture
 const FAILED_SUB_SKETCH = `<!doctype html><body style="margin:0;display:flex">
 <nav style="position:relative;z-index:1;width:340px;height:1000px;flex:none;background:rgb(${SIDEBAR_RED.join(',')})">Seitenleiste</nav>
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block;padding:12px">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block;padding:12px">
     <div data-cell-screen>
       <div data-sk-frame style="width:320px;min-height:200px">
         <p data-direction-failed role="status">Noch kein guter Stand, den Fehler bekommt der Designer.</p>
@@ -712,10 +712,10 @@ test('a sub-sketch cell that fails to render is named instead of pictured silent
 
 const SDK_ERROR_CELLS = `<!doctype html><body style="margin:0">
 <section data-round>
-  <et-direction-cell data-direction="a" style="display:block;padding:24px">
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block;padding:24px">
     <div data-sk-frame style="width:600px"><div data-direction-root><div style="height:90px;background:#36c">Kopf</div></div></div>
   </et-direction-cell>
-  <et-direction-cell data-direction="b" style="display:block;padding:24px">
+  <et-direction-cell data-layout-measured data-direction="b" style="display:block;padding:24px">
     <div data-sk-frame style="width:600px"><div data-direction-root>
       <div style="height:90px;background:#c63">Neu erschienen</div><et-carousel></et-carousel>
     </div></div>
@@ -746,7 +746,8 @@ test('an SDK error thrown from SDK code is a problem of the direction whose elem
   ]);
 });
 
-const EMPTY_AFTER_ERROR = `<!doctype html><body style="margin:0">
+describe('missing-picture diagnostics', { concurrency: 4 }, () => {
+  const EMPTY_AFTER_ERROR = `<!doctype html><body style="margin:0">
 <section data-round>
   <et-direction-cell data-direction="a" style="display:block;padding:24px">
     <div data-sk-frame style="width:600px"><auftrags-liste></auftrags-liste><div data-direction-root></div></div>
@@ -760,25 +761,25 @@ setTimeout(() => {
 });
 </script>`;
 
-test('a cell left empty by a render error names that error in the missing-picture reason', async (t) => {
-  const designRoot = await servedCells(t, EMPTY_AFTER_ERROR);
+  test('a cell left empty by a render error names that error in the missing-picture reason', async (t) => {
+    const designRoot = await servedCells(t, EMPTY_AFTER_ERROR);
 
-  const { unshown, missing } = await cellPicturesOf(
-    designRoot,
-    'radwerk',
-    'pages-auftraege',
-    ['a'],
-    designRoot,
-    [],
-    3000,
-  );
+    const { unshown, missing } = await cellPicturesOf(
+      designRoot,
+      'radwerk',
+      'pages-auftraege',
+      ['a'],
+      designRoot,
+      [],
+      3000,
+    );
 
-  assert.equal(missing, null);
-  assert.equal(unshown.length, 1);
-  assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*NG0950: Input is required/u);
-});
+    assert.equal(missing, null);
+    assert.equal(unshown.length, 1);
+    assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*NG0950: Input is required/u);
+  });
 
-const HIDDEN_DRAWING = `<!doctype html><body style="margin:0">
+  const HIDDEN_DRAWING = `<!doctype html><body style="margin:0">
 <section data-round>
   <details data-users>
     <summary>Nutzer</summary>
@@ -788,30 +789,30 @@ const HIDDEN_DRAWING = `<!doctype html><body style="margin:0">
   </details>
 </section>`;
 
-test('a cell whose drawing is hidden names what hides it instead of a bare timeout', async (t) => {
-  const designRoot = await servedCells(t, HIDDEN_DRAWING);
+  test('a cell whose drawing is hidden names what hides it instead of a bare timeout', async (t) => {
+    const designRoot = await servedCells(t, HIDDEN_DRAWING);
 
-  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
+    const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
 
-  assert.equal(unshown.length, 1);
-  assert.match(
-    unshown[0]?.reason ?? '',
-    /^the cell did not show within 3 s: the cell draws <header>, but it stays invisible at 0 x 0 px, hidden by a closed details$/u,
-  );
-});
+    assert.equal(unshown.length, 1);
+    assert.match(
+      unshown[0]?.reason ?? '',
+      /^the cell did not show within 3 s: the cell draws <header>, but it stays invisible at 0 x 0 px, hidden by a closed details$/u,
+    );
+  });
 
-test('a view without a cell of the direction says so instead of a bare timeout', async (t) => {
-  const designRoot = await servedCells(t, '<!doctype html><body><section data-round></section>');
+  test('a view without a cell of the direction says so instead of a bare timeout', async (t) => {
+    const designRoot = await servedCells(t, '<!doctype html><body><section data-round></section>');
 
-  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
+    const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'components-main-nav', ['a'], designRoot, [], 3000);
 
-  assert.equal(
-    unshown[0]?.reason,
-    'the cell did not show within 3 s: Studio shows no cell of this direction in the view',
-  );
-});
+    assert.equal(
+      unshown[0]?.reason,
+      'the cell did not show within 3 s: Studio shows no cell of this direction in the view',
+    );
+  });
 
-const EMPTY_WITH_FAILURE = `<!doctype html><body style="margin:0">
+  const EMPTY_WITH_FAILURE = `<!doctype html><body style="margin:0">
 <section data-round>
   <et-direction-cell data-direction="a" style="display:block;padding:24px">
     <p data-direction-failed role="alert">components/auftrags-liste: Der Input orders ist Pflicht, aber kein Fall liefert einen Wert</p>
@@ -819,16 +820,16 @@ const EMPTY_WITH_FAILURE = `<!doctype html><body style="margin:0">
   </et-direction-cell>
 </section>`;
 
-test('a cell that shows a render failure names it in the missing-picture reason', async (t) => {
-  const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
+  test('a cell that shows a render failure names it in the missing-picture reason', async (t) => {
+    const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
 
-  const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
+    const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
 
-  assert.equal(unshown.length, 1);
-  assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*Der Input orders ist Pflicht/u);
-});
+    assert.equal(unshown.length, 1);
+    assert.match(unshown[0]?.reason ?? '', /^the cell did not show within 3 s: .*Der Input orders ist Pflicht/u);
+  });
 
-const EMPTY_AFTER_FAILED_IMPORT = `<!doctype html><body style="margin:0">
+  const EMPTY_AFTER_FAILED_IMPORT = `<!doctype html><body style="margin:0">
 <section data-round>
   <et-direction-cell data-direction="a" style="display:block;padding:24px">
     <p data-direction-failed data-direction-progress>zeichnet a</p>
@@ -839,34 +840,34 @@ const EMPTY_AFTER_FAILED_IMPORT = `<!doctype html><body style="margin:0">
 fetch('/.ethlete/design/hoerbar/elements/search-capsule/direction.component.ts');
 </script>`;
 
-test('a cell left empty after a design module failed to load names the failed request', async (t) => {
-  const server = createServer((request, reply) => {
-    if (request.url?.startsWith('/.ethlete/design/')) {
-      reply.writeHead(404).end();
+  test('a cell left empty after a design module failed to load names the failed request', async (t) => {
+    const server = createServer((request, reply) => {
+      if (request.url?.startsWith('/.ethlete/design/')) {
+        reply.writeHead(404).end();
 
-      return;
-    }
-    reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_FAILED_IMPORT);
+        return;
+      }
+      reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_FAILED_IMPORT);
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+    t.after(() => {
+      server.close();
+      forgetStudioUrl(designRoot);
+      rmSync(designRoot, { recursive: true, force: true });
+    });
+    recordStudioUrl(designRoot, server.address());
+
+    const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-home', ['a'], designRoot, [], 3000);
+
+    assert.equal(unshown.length, 1);
+    assert.match(
+      unshown[0]?.reason ?? '',
+      /^the cell did not show within 3 s: .*404.*search-capsule\/direction\.component\.ts/u,
+    );
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
-  t.after(() => {
-    server.close();
-    forgetStudioUrl(designRoot);
-    rmSync(designRoot, { recursive: true, force: true });
-  });
-  recordStudioUrl(designRoot, server.address());
 
-  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-home', ['a'], designRoot, [], 3000);
-
-  assert.equal(unshown.length, 1);
-  assert.match(
-    unshown[0]?.reason ?? '',
-    /^the cell did not show within 3 s: .*404.*search-capsule\/direction\.component\.ts/u,
-  );
-});
-
-const EMPTY_AFTER_THROWING_MODULE = `<!doctype html><body style="margin:0">
+  const EMPTY_AFTER_THROWING_MODULE = `<!doctype html><body style="margin:0">
 <section data-round>
   <et-direction-cell data-direction="a" style="display:block;padding:24px">
     <p data-direction-failed data-direction-progress>zeichnet a</p>
@@ -886,57 +887,58 @@ fetch('/api/switches', {
 });
 </script>`;
 
-test('a cell left empty by a design module that throws at import names the error', async (t) => {
-  const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
-  const server = createServer((request, reply) => {
-    if (request.url === '/api/switches') {
-      let body = '';
-      request.on('data', (chunk) => (body += chunk));
-      request.on('end', () => {
-        const { product, sketch, direction, failures } = JSON.parse(body);
-        recordSwitchFailures(designRoot, product, sketch, direction, failures);
-        reply.end('{}');
-      });
+  test('a cell left empty by a design module that throws at import names the error', async (t) => {
+    const designRoot = mkdtempSync(join(tmpdir(), 'cell-picture-'));
+    const server = createServer((request, reply) => {
+      if (request.url === '/api/switches') {
+        let body = '';
+        request.on('data', (chunk) => (body += chunk));
+        request.on('end', () => {
+          const { product, sketch, direction, failures } = JSON.parse(body);
+          recordSwitchFailures(designRoot, product, sketch, direction, failures);
+          reply.end('{}');
+        });
 
-      return;
-    }
-    reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_THROWING_MODULE);
+        return;
+      }
+      reply.setHeader('content-type', 'text/html').end(EMPTY_AFTER_THROWING_MODULE);
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    t.after(() => {
+      server.close();
+      recordSwitchFailures(designRoot, 'hoerbar', 'pages-episode', 'a', []);
+      forgetStudioUrl(designRoot);
+      rmSync(designRoot, { recursive: true, force: true });
+    });
+    recordStudioUrl(designRoot, server.address());
+
+    const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-episode', ['a'], designRoot, [], 3000);
+
+    assert.equal(unshown.length, 1);
+    assert.match(
+      unshown[0]?.reason ?? '',
+      /^the cell did not show within 3 s: .*FD1 probe: the module throws at import/u,
+    );
+    assert.equal(unshown[0]?.cause, true);
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  t.after(() => {
-    server.close();
-    recordSwitchFailures(designRoot, 'hoerbar', 'pages-episode', 'a', []);
-    forgetStudioUrl(designRoot);
-    rmSync(designRoot, { recursive: true, force: true });
+
+  test('the missing-picture line of a cell with a known failure drops the tool-error tail', async (t) => {
+    const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
+
+    const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
+    const [cell] = unshown;
+    assert.ok(cell);
+    const text = unshownTextOf(cell);
+
+    assert.match(text, /Der Input orders ist Pflicht/u);
+    assert.doesNotMatch(text, /Studio tool error|Studio defect/u);
   });
-  recordStudioUrl(designRoot, server.address());
 
-  const { unshown } = await cellPicturesOf(designRoot, 'hoerbar', 'pages-episode', ['a'], designRoot, [], 3000);
+  test('the missing-picture line of a cell with no known cause keeps the tool-error tail', () => {
+    const text = unshownTextOf({ direction: 'a', width: null, reason: 'the cell did not show within 3 s' });
 
-  assert.equal(unshown.length, 1);
-  assert.match(
-    unshown[0]?.reason ?? '',
-    /^the cell did not show within 3 s: .*FD1 probe: the module throws at import/u,
-  );
-  assert.equal(unshown[0]?.cause, true);
-});
-
-test('the missing-picture line of a cell with a known failure drops the tool-error tail', async (t) => {
-  const designRoot = await servedCells(t, EMPTY_WITH_FAILURE);
-
-  const { unshown } = await cellPicturesOf(designRoot, 'radwerk', 'pages-auftraege', ['a'], designRoot, [], 3000);
-  const [cell] = unshown;
-  assert.ok(cell);
-  const text = unshownTextOf(cell);
-
-  assert.match(text, /Der Input orders ist Pflicht/u);
-  assert.doesNotMatch(text, /Studio tool error|Studio defect/u);
-});
-
-test('the missing-picture line of a cell with no known cause keeps the tool-error tail', () => {
-  const text = unshownTextOf({ direction: 'a', width: null, reason: 'the cell did not show within 3 s' });
-
-  assert.match(text, /^No picture of cell a: the cell did not show within 3 s\. This is a Studio tool error/u);
+    assert.match(text, /^No picture of cell a: the cell did not show within 3 s\. This is a Studio tool error/u);
+  });
 });
 
 const TOP_SIDEBAR_ROUND = `<!doctype html><body style="margin:0">
@@ -964,7 +966,7 @@ test('a hidden check cell is lifted clear of a sidebar that outranks any z-index
 });
 
 const SWITCH_CELL = (direction: string, values: string[]) => `
-  <et-direction-cell data-direction="${direction}" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="${direction}" style="display:block">
     <div data-switches><div data-switch="neu">
       ${values.map((value, index) => `<button type="button" aria-pressed="${index === 0}" data-value="${value}">${value}</button>`).join('')}
     </div></div>
@@ -1067,7 +1069,7 @@ test('two directions that differ only in a new switch value get different pictur
 });
 
 const THUMBNAIL_CELL = (direction: string, picture: number) => `
-  <et-direction-cell data-direction="${direction}" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="${direction}" style="display:block">
     <div data-sk-frame style="width:fit-content">
       <div data-direction-root><div style="width:${picture}px;height:60px;background:rgb(${DRAWING_BLUE.join(',')})">Karte</div></div>
     </div>
@@ -1102,7 +1104,7 @@ test('cells of a part with no width of its own are all pictured at the case widt
 const RECORD_NAMES = ['Film A', 'Film B', 'Film C', 'Film D', 'Film E', 'Serie A', 'Serie B'];
 
 const RECORD_ROUND = `<!doctype html><body style="margin:0"><section data-round>
-  <et-direction-cell data-direction="g" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="g" style="display:block">
     <div data-switches>
       <div data-switch="neu"><button type="button" aria-pressed="true">nichts</button><button type="button" aria-pressed="false">neue-folge</button></div>
       <div data-switch="beispiel">${RECORD_NAMES.map((name, index) => `<button type="button" aria-pressed="${index === 0}">${name}</button>`).join('')}</div>
@@ -1150,7 +1152,7 @@ test('a switch value lands on a record where it renders, not on the start record
 });
 
 const STATE_ROUND = `<!doctype html><body style="margin:0"><section data-round>
-  <et-direction-cell data-direction="g" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="g" style="display:block">
     <div data-switches>
       <div data-switch="interaction">${['rest', 'hover', 'active'].map((name, index) => `<button type="button" aria-pressed="${index === 0}">${name}</button>`).join('')}</div>
     </div>
@@ -1190,7 +1192,7 @@ test('a state that draws nothing different is a plain case, one whose force neve
 const TITLES = ['Alien', 'Barbie', 'Ballerina', 'Up', 'Heat', 'Jaws', 'Rocky', 'Fargo', 'Brazil', 'Memento'];
 
 const SELECT_ROUND = `<!doctype html><body style="margin:0"><section data-round>
-  <et-direction-cell data-direction="g" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="g" style="display:block">
     <div data-switches>
       <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Alien</div><button type="button" aria-label="Clear">x</button><div style="display:none"><div role="option" aria-selected="true">Alien</div><div role="option" aria-selected="false">Barbie</div></div></et-select></div>
     </div>
@@ -1251,7 +1253,7 @@ test('a switch Studio renders as a select is pictured by picking each value thro
 
 const OVERLAID_SELECT_ROUND = `<!doctype html><head><style>.card:hover{background:rgb(255,0,0)!important}</style></head>
 <body style="margin:0"><section data-round>
-  <et-direction-cell data-direction="g" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="g" style="display:block">
     <div data-switches>
       <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Alien</div><div style="display:none"><div role="option" aria-selected="true">Alien</div><div role="option" aria-selected="false">Barbie</div></div></et-select></div>
     </div>
@@ -1301,7 +1303,7 @@ test('a select value whose option list covers the drawing is pictured without th
 });
 
 const virtualRound = (count: number) => `<!doctype html><body style="margin:0"><section data-round>
-  <et-direction-cell data-direction="g" style="display:block">
+  <et-direction-cell data-layout-measured data-direction="g" style="display:block">
     <div data-switches>
       <div data-switch="title"><et-select data-switch-select="title"><div role="combobox" tabindex="0" style="display:inline-block;width:120px;height:24px">Title 0</div></et-select></div>
     </div>
@@ -1318,7 +1320,7 @@ const virtualRound = (count: number) => `<!doctype html><body style="margin:0"><
   const open = () => {
     const panel = document.createElement('div');
     panel.setAttribute('data-panel', '');
-    panel.style.cssText = 'position:fixed;top:300px;left:10px;width:140px;height:100px;overflow-y:auto;background:#fff';
+    panel.style.cssText = 'position:fixed;top:300px;left:10px;width:140px;height:900px;overflow-y:auto;background:#fff';
     const list = document.createElement('div');
     list.setAttribute('role', 'listbox');
     list.style.cssText = 'position:relative;height:' + count * rowHeight + 'px';
@@ -1350,64 +1352,74 @@ const virtualRound = (count: number) => `<!doctype html><body style="margin:0"><
   document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
 </script>`;
 
-test('a virtualized select is walked to its end, so a value past the first window is pictured', async (t) => {
-  const designRoot = await servedCells(t, virtualRound(52));
+describe('large select lists', { concurrency: 2 }, () => {
+  test('a virtualized select is walked to its end, so a value past the first window is pictured', async (t) => {
+    const designRoot = await servedCells(t, virtualRound(52));
 
-  const { pictures, unshown, missing } = await cellPicturesOf(
-    designRoot,
-    'tomflix',
-    'components-x',
-    ['g'],
-    designRoot,
-    [],
-    5000,
-  );
+    const { pictures, unshown, missing } = await cellPicturesOf(
+      designRoot,
+      'tomflix',
+      'components-x',
+      ['g'],
+      designRoot,
+      [],
+      5000,
+    );
 
-  assert.equal(missing, null);
-  assert.deepEqual(unshown, []);
-  assert.ok(
-    pictures.some(({ switchCase }) => switchCase === 'title=Title 51'),
-    pictures.map(({ switchCase }) => switchCase ?? 'start').join(', '),
-  );
-});
+    assert.equal(missing, null);
+    assert.deepEqual(unshown, []);
+    assert.ok(
+      pictures.some(({ switchCase }) => switchCase === 'title=Title 51'),
+      pictures.map(({ switchCase }) => switchCase ?? 'start').join(', '),
+    );
+  });
 
-test('a select list that does not end within the scroll steps is named in unshown, not passed silently', async (t) => {
-  const designRoot = await servedCells(t, virtualRound(6000));
+  test('a select list that does not end within the scroll steps is named in unshown, not passed silently', async (t) => {
+    const designRoot = await servedCells(t, virtualRound(6000));
 
-  const { unshown, missing } = await cellPicturesOf(designRoot, 'tomflix', 'components-x', ['g'], designRoot, [], 5000);
+    const { unshown, missing } = await cellPicturesOf(
+      designRoot,
+      'tomflix',
+      'components-x',
+      ['g'],
+      designRoot,
+      [],
+      5000,
+    );
 
-  assert.equal(missing, null);
-  assert.equal(unshown.length, 1);
-  assert.match(unshown[0]?.reason ?? '', /title list did not end within \d+ scroll steps/u);
-});
+    assert.equal(missing, null);
+    assert.equal(unshown.length, 1);
+    assert.match(unshown[0]?.reason ?? '', /title list did not end within \d+ scroll steps/u);
+  });
 
-const MANY_TITLES = [...TITLES, ...TITLES.map((title) => `${title} II`)];
+  const MANY_TITLES = [...TITLES, ...TITLES.map((title) => `${title} II`)];
 
-const DISTINCT_TITLES_ROUND = SELECT_ROUND.replace(
-  "card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;",
-  "card.innerHTML = '<i>'.repeat(index) + title + '</i>'.repeat(index);",
-).replace(`const titles = ${JSON.stringify(TITLES)};`, `const titles = ${JSON.stringify(MANY_TITLES)};`);
+  const DISTINCT_TITLES_ROUND = SELECT_ROUND.replace(
+    "card.innerHTML = (index % 2 ? '<i>Neu</i>' : '') + title;",
+    "card.innerHTML = '<i>'.repeat(index) + title + '</i>'.repeat(index);",
+  ).replace(`const titles = ${JSON.stringify(TITLES)};`, `const titles = ${JSON.stringify(MANY_TITLES)};`);
 
-test('select values whose drawn kind is past the picture limit are named in unshown, not dropped quietly', async (t) => {
-  const designRoot = await servedCells(t, DISTINCT_TITLES_ROUND);
+  test('select values whose drawn kind is past the picture limit are named in unshown, not dropped quietly', async (t) => {
+    const designRoot = await servedCells(t, DISTINCT_TITLES_ROUND);
 
-  const { pictures, unshown } = await cellPicturesOf(
-    designRoot,
-    'tomflix',
-    'components-x',
-    ['g'],
-    designRoot,
-    [],
-    5000,
-  );
+    const { pictures, unshown } = await cellPicturesOf(
+      designRoot,
+      'tomflix',
+      'components-x',
+      ['g'],
+      designRoot,
+      [],
+      5000,
+    );
 
-  const pictured = pictures.filter(({ switchCase }) => switchCase?.startsWith('title=')).length;
-  assert.equal(pictured, 4);
-  assert.equal(unshown.length, 1);
-  const [cell] = unshown;
-  assert.ok(cell);
-  assert.match(cell.reason, /^15 of 20 title values not pictured: .*Fargo/u);
-  assert.doesNotMatch(unshownTextOf(cell), /Studio tool error|Studio defect/u);
+    const pictured = pictures.filter(({ switchCase }) => switchCase?.startsWith('title=')).length;
+    assert.equal(pictured, 4);
+    assert.equal(unshown.length, 1);
+    const [cell] = unshown;
+    assert.ok(cell);
+    assert.match(cell.reason, /^15 of 20 title values not pictured: .*Fargo/u);
+    assert.doesNotMatch(unshownTextOf(cell), /Studio tool error|Studio defect/u);
+  });
 });
 
 const HOERBAR_EPISODES = [
@@ -1471,7 +1483,7 @@ const HOERBAR_AXIS_ROUND = `<!doctype html><body style="margin:0"><section data-
     .filter((episode) => episode[1] === series)
     .map(([other, , number, heading, meta]) => '<li><span class="' + (other === name ? 'rounded-full bg-accent' : 'rounded-full') + '">' + number + '</span><b>' + heading + '</b><small>' + meta + '</small></li>')
     .join('') + '</ol>';
-  const cellOf = (width, episode) => '<et-direction-cell data-direction="a" data-width="' + width + '" style="display:inline-block;vertical-align:top"><div data-sk-frame style="width:180px"><div data-direction-root><div class="card">' + drawn(episode) + '</div></div></div></et-direction-cell>';
+  const cellOf = (width, episode) => '<et-direction-cell data-layout-measured data-direction="a" data-width="' + width + '" style="display:inline-block;vertical-align:top"><div data-sk-frame style="width:180px"><div data-direction-root><div class="card">' + drawn(episode) + '</div></div></div></et-direction-cell>';
   const show = (choice) => {
     trigger.textContent = choice;
     const columns = choice === 'episode' ? episodes.map(([name]) => name) : choice === 'Thema' ? ['hell', 'dunkel'] : ['phone', 'desktop'];
