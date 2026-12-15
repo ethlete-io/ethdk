@@ -161,8 +161,13 @@ const defaultChangedPaths = ({ cwd, sha, remote, branch }) => {
   return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : undefined;
 };
 
-const defaultWatch = ({ cwd, id }) =>
-  spawnSync('gh', ['run', 'watch', String(id), '--exit-status'], { cwd, stdio: 'ignore' }).status;
+const WATCH_INTERVAL_SECONDS = 60;
+
+export const defaultWatch = ({ cwd, id }) =>
+  spawnSync('gh', ['run', 'watch', String(id), '--exit-status', '--interval', String(WATCH_INTERVAL_SECONDS)], {
+    cwd,
+    stdio: 'ignore',
+  }).status;
 
 /**
  * Judges the newest CI run of the pushed head: `{ ok: true }` when its latest attempt has no red jobs or no run exists,

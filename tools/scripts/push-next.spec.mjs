@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { gitSpawn } from './git-test-env.mjs';
-import { pushNext as realPushNext, suiteStampPath } from './push-next.mjs';
+import { defaultWatch, pushNext as realPushNext, suiteStampPath } from './push-next.mjs';
 import { claimSlot, readSlot, releasedLine, SLOT_REF, SLOT_TTL_MS } from './push-slot.mjs';
 
 const pushNext = (options) =>
@@ -649,4 +649,26 @@ test('--sha is refused for a sha that is not an ancestor of HEAD or does not des
   assert.equal(pushNext({ ...options, rev: 'nonexistent' }), 1);
   assert.match(lines.at(-1), /is not a commit/);
   assert.equal(originRef(origin, 'refs/heads/next'), sha);
+});
+
+test('the default CI watch polls GitHub once a minute, not every 3 seconds', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'push-next-watch-'));
+  const argsFile = join(dir, 'args');
+  writeFileSync(join(dir, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  assert.equal(defaultWatch({ cwd: dir, id: 42 }), 0);
+  assert.deepEqual(readFileSync(argsFile, 'utf8').trim().split('\n'), [
+    'run',
+    'watch',
+    '42',
+    '--exit-status',
+    '--interval',
+    '60',
+  ]);
 });
