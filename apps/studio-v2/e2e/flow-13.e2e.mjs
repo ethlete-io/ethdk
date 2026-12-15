@@ -85,7 +85,8 @@ try {
     { encoding: 'utf8', env },
   );
   assert.equal(ready.status, 0, `ready passes: ${ready.stdout}${ready.stderr}`);
-  const picture = /Picture of cell a [^:]*: (\S+\.png)/u.exec(ready.stdout)?.[1];
+  const named = /Picture of cell a [^:]*: (\S+\.png)/u.exec(ready.stdout)?.[1];
+  const picture = named?.replace(/-part-\d+\.png$/u, '.png');
   assert.ok(picture, `ready names the picture of cell a: ${ready.stdout}`);
   if (shot) cpSync(picture, shot);
 
