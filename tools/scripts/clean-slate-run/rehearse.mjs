@@ -275,7 +275,7 @@ const main = async () => {
         ...designer,
       });
       console.log(`rehearse: designer turn ${index} done (${designer.text.slice(0, 120).replace(/\n/gu, ' ')})`);
-      if (throughOf(merged(), template.pages).through) {
+      if (throughOf(merged(), template.pages, readJsonl(join(runDir, 'actions.jsonl'))).through) {
         endedBy = 'through';
         break;
       }
@@ -299,7 +299,7 @@ const main = async () => {
       standInSession = standIn.sessionId;
       turns.push({ who: 'stand-in', index, startedAt: standInStart, endedAt: new Date().toISOString(), ...standIn });
       console.log(`rehearse: stand-in ${index}: ${standIn.text.slice(0, 160).replace(/\n/gu, ' ')}`);
-      if (throughOf(merged(), template.pages).through) {
+      if (throughOf(merged(), template.pages, readJsonl(join(runDir, 'actions.jsonl'))).through) {
         endedBy = 'through';
         break;
       }

@@ -73,6 +73,10 @@ const ACTIONS = {
     post('/api/note', { sketch, text, ...(/^r\d+$/u.test(on ?? '') ? { round: on } : { direction: on }) }),
   'part-note': ([part, text]) => post('/api/part-note', { part, text }),
   discard: ([sketch, reason]) => post('/api/discard', { sketch, reason }),
+  request: async ([part, text]) =>
+    /^[a-z]+\/[\w-]+$/u.test(part ?? '') && text?.trim()
+      ? { ok: true }
+      : { ok: false, reason: 'request needs <layer>/<name> and the change as text' },
 };
 
 const [command, ...args] = process.argv.slice(2);
@@ -91,7 +95,7 @@ else if (ACTIONS[command]) {
   process.exit(result.ok ? 0 : 1);
 } else {
   console.error(
-    'usage: stand-in.mjs status | pick <sketch> <direction> | merge <sketch> | seen <sketch> | note <sketch> <direction|rN> <text> | part-note <layer/name> <text> | discard <sketch> <reason>',
+    'usage: stand-in.mjs status | pick <sketch> <direction> | merge <sketch> | seen <sketch> | note <sketch> <direction|rN> <text> | part-note <layer/name> <text> | discard <sketch> <reason> | request <layer/name> <change>',
   );
   process.exit(2);
 }

@@ -37,13 +37,26 @@ export const nextRunOf = (reportNames, product) => {
 
 export const reportNameOf = (date, product, n) => `${date}-${product}-${n}.md`;
 
-/** How far a product got: what is merged, what is missing, and whether the rehearsal is through. */
-export const throughOf = (merged, pagesNeeded = 2) => {
+/** The change requests the stand-in logged that no later merge of their part closed, each `{ part, text, at }`. */
+export const openRequestsOf = (actions = []) =>
+  actions
+    .filter((action) => action.ok && action.command === 'request')
+    .map(({ args = [], at }) => ({ part: args[0], text: normal(args[1]), at }))
+    .filter(
+      ({ part, at }) =>
+        !actions.some(
+          (action) => action.ok && action.command === 'merge' && partOfTarget(action.target) === part && action.at > at,
+        ),
+    );
+
+/** How far a product got: what is merged, what is missing, which requests are open, and whether the rehearsal is through. */
+export const throughOf = (merged, pagesNeeded = 2, actions = []) => {
   const parts = Object.keys(merged ?? {});
   const pages = parts.filter((part) => part.startsWith('pages/'));
   const missing = REQUIRED_FOUNDATIONS.filter(([, part]) => !parts.includes(part)).map(([label]) => label);
   if (pages.length < pagesNeeded) missing.push(`${pagesNeeded - pages.length} of ${pagesNeeded} pages`);
-  return { parts, pages, missing, through: missing.length === 0 };
+  const openRequests = openRequestsOf(actions);
+  return { parts, pages, missing, openRequests, through: missing.length === 0 && openRequests.length === 0 };
 };
 
 const normal = (text) =>
@@ -56,7 +69,8 @@ const partOfTarget = (target) => String(target ?? '').split('@')[0];
 /**
  * The stalls of a run, each `{ kind, at, command, output }`:
  * a refused tool, a failed turn, a Studio action that was refused, designer turns without progress,
- * a note nobody in Tom's role wrote that reopens a part right after its merge, and a run that ran out of time.
+ * a note nobody in Tom's role wrote that reopens a part right after its merge, a change request no merge closed,
+ * and a run that ran out of time.
  */
 export const stallsOf = ({ turns = [], actions = [], comments = [], endedBy = 'through' }) => {
   const stalls = [];
@@ -121,6 +135,14 @@ export const stallsOf = ({ turns = [], actions = [], comments = [], endedBy = 't
       });
   }
 
+  for (const request of openRequestsOf(actions))
+    stalls.push({
+      kind: 'open-request',
+      at: request.at,
+      command: `stand-in request ${request.part}`,
+      output: `no merge of ${request.part} followed the stand-in's change request: ${request.text}`,
+    });
+
   if (endedBy === 'budget')
     stalls.push({
       kind: 'budget',
@@ -168,7 +190,11 @@ const fence = (text) => `\`\`\`\n${String(text).replace(/```/gu, "'''")}\n\`\`\`
 
 /** The markdown report of one run. */
 export const reportOf = (run) => {
-  const { through, parts, missing } = throughOf(run.merged, run.pagesNeeded);
+  const { through, parts, missing, openRequests } = throughOf(run.merged, run.pagesNeeded, run.actions);
+  const notThrough = [
+    ...(missing.length ? [`missing: ${missing.join(', ')}`] : []),
+    ...(openRequests.length ? [`open requests: ${openRequests.map(({ part }) => part).join(', ')}`] : []),
+  ];
   const stalls = stallsOf(run);
   const tokens = tokensOf(run.turns);
   const lines = [
@@ -178,7 +204,7 @@ export const reportOf = (run) => {
     `- Product: ${run.product}, prompt ${run.prompt}`,
     `- Run folder: ${run.runDir} (transcripts in transcripts/, Studio log in studio.log)`,
     `- Models: designer ${run.model ?? 'CLI default'}, stand-in ${run.standInModel}; budget ${run.budgetMinutes} min; ran ${run.minutes} min`,
-    `- Ended: ${run.endedBy}; ${through ? 'through' : `not through, missing: ${missing.join(', ')}`}`,
+    `- Ended: ${run.endedBy}; ${through ? 'through' : `not through, ${notThrough.join('; ')}`}`,
     `- Stalls: ${stalls.length}`,
     '',
     '## Prompt',

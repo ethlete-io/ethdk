@@ -30,7 +30,12 @@ node {{standIn}} seen <sketch>                              "Gesehen, wieder ber
 node {{standIn}} note <sketch> <direction|r1|r2…> "<text>"  a note on a direction or a round
 node {{standIn}} part-note <layer>/<name> "<text>"          a note on a merged part
 node {{standIn}} discard <sketch> "<reason>"                throw a sketch away
+node {{standIn}} request <layer>/<name> "<change>"          log a change you ask of the designer
 ```
+
+Before you ask the designer for any change to a part, merged or not, log it with `request`, one call per part,
+with the change in Tom's words. A request stays open until that part is merged again; the rehearsal is not
+through while one is open.
 
 Run each command as its own Bash call: one `node {{standIn}}` call for one sketch, never chained with `&&` or `;`,
 never after a `cd`, never in a `for` loop over sketches (the allow list refuses all three). Run `status` first in every turn. Look at the pictures it lists with the Read tool before you pick. Pick
