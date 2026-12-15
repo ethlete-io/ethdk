@@ -204,7 +204,7 @@ export const reportOf = (run) => {
     `- Product: ${run.product}, prompt ${run.prompt}`,
     `- Run folder: ${run.runDir} (transcripts in transcripts/, Studio log in studio.log)`,
     `- Models: designer ${run.model ?? 'CLI default'}, stand-in ${run.standInModel}; budget ${run.budgetMinutes} min; ran ${run.minutes} min`,
-    `- Ended: ${run.endedBy}; ${through ? 'through' : `not through, ${notThrough.join('; ')}`}`,
+    `- Ended: ${through ? `${run.endedBy}; through` : `${run.endedBy === 'through' ? '' : `${run.endedBy}; `}not through, ${notThrough.join('; ')}`}`,
     `- Stalls: ${stalls.length}`,
     '',
     '## Prompt',
