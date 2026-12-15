@@ -3355,6 +3355,12 @@ const checkNoProductsHint = async (page) => {
   );
 };
 
+const step = async (name, run) => {
+  const startedAt = Date.now();
+  await run();
+  console.log(`step ${name} ${((Date.now() - startedAt) / 1000).toFixed(1)} s`);
+};
+
 const checkFullFlow = async (page) => {
   await page.evaluate(() => (window.__studioMarker = 1));
   expect(
@@ -3366,34 +3372,37 @@ const checkFullFlow = async (page) => {
     .locator('nav li button')
     .evaluateAll((rows) => rows.map((row) => `${row.dataset.product}: ${row.getAttribute('aria-label')}`));
   expect(new Set(labels).size === labels.length, `tree rows are distinct per product: ${labels.join(' | ')}`);
-  await checkTree(page);
-  await checkLongPartName(page);
+  await step('checkTree', () => checkTree(page));
+  await step('checkLongPartName', () => checkLongPartName(page));
   if (shots) await page.locator('nav').screenshot({ path: `${shots}-tree.png` });
-  await checkIconBoard(page);
-  await checkAssetBoard(page);
-  await checkAgentCreate(page);
-  await checkReadyHintsAtDirection(page);
-  await checkLogoColours();
-  await checkFirstPartFoundations(page);
-  await checkThemeColour(page);
-  await checkRadiusCellBoard(page);
-  await checkSpacingCellBoard(page);
-  await checkLogoCellWhileDrawing(page);
-  await checkSurfaceLevels(page);
-  await checkPageUserWidths(page);
-  await checkPageGetsFilmList(page);
-  await checkInputWiring(page);
-  await checkCaseCellsShareWidth(page);
-  await checkSampleImportCell(page);
-  await checkNarrowCanvas(page);
-  await checkUnrenderableCell(page);
-  await checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' });
+  await step('checkIconBoard', () => checkIconBoard(page));
+  await step('checkAssetBoard', () => checkAssetBoard(page));
+  await step('checkAgentCreate', () => checkAgentCreate(page));
+  await step('checkReadyHintsAtDirection', () => checkReadyHintsAtDirection(page));
+  await step('checkLogoColours', () => checkLogoColours());
+  await step('checkFirstPartFoundations', () => checkFirstPartFoundations(page));
+  await step('checkThemeColour', () => checkThemeColour(page));
+  await step('checkRadiusCellBoard', () => checkRadiusCellBoard(page));
+  await step('checkSpacingCellBoard', () => checkSpacingCellBoard(page));
+  await step('checkLogoCellWhileDrawing', () => checkLogoCellWhileDrawing(page));
+  await step('checkSurfaceLevels', () => checkSurfaceLevels(page));
+  await step('checkPageUserWidths', () => checkPageUserWidths(page));
+  await step('checkPageGetsFilmList', () => checkPageGetsFilmList(page));
+  await step('checkInputWiring', () => checkInputWiring(page));
+  await step('checkCaseCellsShareWidth', () => checkCaseCellsShareWidth(page));
+  await step('checkSampleImportCell', () => checkSampleImportCell(page));
+  await step('checkNarrowCanvas', () => checkNarrowCanvas(page));
+  await step('checkUnrenderableCell', () => checkUnrenderableCell(page));
+  await step('checkMergeGuard', () => checkMergeGuard(page, { sketch: 'elements-kopfleiste', why: 'no pick' }));
   if (shots) await page.screenshot({ path: `${shots}-merge.png` });
-  await checkHeaderWraps(page, { sketch: 'elements-kopfleiste' });
-  await checkMergeGuard(page, { sketch: 'components-filmkarte', why: 'a pick of no direction' });
+  await step('checkHeaderWraps', () => checkHeaderWraps(page, { sketch: 'elements-kopfleiste' }));
+  await step('checkMergeGuard', () =>
+    checkMergeGuard(page, { sketch: 'components-filmkarte', why: 'a pick of no direction' }),
+  );
 
-  for (const [index, testCase] of CASES.entries()) await playCase(page, testCase, index);
-  await checkRoundNote(page);
+  for (const [index, testCase] of CASES.entries())
+    await step(`playCase ${testCase.sketch ?? index}`, () => playCase(page, testCase, index));
+  await step('checkRoundNote', () => checkRoundNote(page));
 
   const merged = await page
     .locator('nav li button')
@@ -3409,14 +3418,14 @@ const checkFullFlow = async (page) => {
       ),
     `merged parts have their own rows: ${merged.map(({ product, label }) => `${product}/${label}`).join(' | ')}`,
   );
-  await checkInteractionChange(page);
-  await checkMutedColorChange(page);
-  await checkIconsChange(page);
-  await checkRecordSwitchChange(page);
-  await checkManyRecordsChange(page);
-  await checkChangeCasesFontWiring(page);
-  await checkCheckingPageOpensAtBase(page);
-  await checkNoProductsHint(page);
+  await step('checkInteractionChange', () => checkInteractionChange(page));
+  await step('checkMutedColorChange', () => checkMutedColorChange(page));
+  await step('checkIconsChange', () => checkIconsChange(page));
+  await step('checkRecordSwitchChange', () => checkRecordSwitchChange(page));
+  await step('checkManyRecordsChange', () => checkManyRecordsChange(page));
+  await step('checkChangeCasesFontWiring', () => checkChangeCasesFontWiring(page));
+  await step('checkCheckingPageOpensAtBase', () => checkCheckingPageOpensAtBase(page));
+  await step('checkNoProductsHint', () => checkNoProductsHint(page));
 };
 
 try {
