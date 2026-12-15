@@ -55,6 +55,7 @@ import {
   readyCommandOf,
   workspaceRoot,
   writeJson,
+  waitHint,
 } from './shared.mjs';
 import { buildSampleDataLinesOf, sampleSetLinesOf } from './sample.mjs';
 import { recordPlannedWork } from './work.mjs';
@@ -310,7 +311,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
         `The page's drawings sorted to ${target} give a its switches ${JSON.stringify(pageSwitches)}: ` +
           'keep each as an input of the piece, renamed to its real name when the cut-down part calls it differently.',
       );
-    console.log("Next: run wait in the background; it prints the user's choice as work.");
+    console.log(`Next: ${waitHint('run wait in the background')}; it prints the user's choice as work.`);
     return;
   }
   if (layer === 'pages' && keys.length > 1)
@@ -321,7 +322,7 @@ export async function createSketch({ designRoot, project, product, layer, name, 
     );
   console.log(
     `Next: fill ${keys.join('/')} template and styles in ${sketchDir}, run describe for each direction, ` +
-      `then run ${readyCommandOf(product, sketch)}, then run wait in the background.`,
+      `then run ${readyCommandOf(product, sketch)}, then ${waitHint('run wait in the background')}.`,
   );
 }
 

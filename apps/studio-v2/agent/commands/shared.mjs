@@ -70,6 +70,20 @@ export const OWN_WORK_COMMANDS = new Set([
 
 export const agentCommand = agentCommandOf();
 
+/** A `claude -p` run has no person watching and no wake-up for a background command. */
+export function isHeadlessRun() {
+  return (process.env['CLAUDE_CODE_ENTRYPOINT'] ?? '').startsWith('sdk-');
+}
+
+/**
+ * How a hint tells the agent to wait: the interactive text, or `wait --once` in a headless run.
+ * @param {string} interactive
+ * @param {boolean} [headless]
+ */
+export function waitHint(interactive, headless = isHeadlessRun()) {
+  return headless ? 'run wait --once' : interactive;
+}
+
 /** @param {string} value */
 export const shellArgumentOf = (value) =>
   /^[\w@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;

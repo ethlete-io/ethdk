@@ -37,6 +37,7 @@ import {
   productsOf,
   projectRootAbove,
   reportedWorkOf,
+  isHeadlessRun,
   requireName,
 } from './commands/shared.mjs';
 import { foundationChangeEditsOf } from './commands/foundation-changes.mjs';
@@ -55,12 +56,28 @@ import {
 
 const HEADLESS_WAIT_NOTE = 'Headless run (claude -p): checking once, not blocking. Use wait --once here.';
 
-/** A `claude -p` run has no person watching and no wake-up for a background command. */
-function isHeadlessRun() {
-  return (process.env['CLAUDE_CODE_ENTRYPOINT'] ?? '').startsWith('sdk-');
-}
+/** @param {boolean} headless */
+const waitStepsOf = (headless) =>
+  headless
+    ? `2. Run wait --once in the foreground: it checks once without blocking (0 with open notes or round requests,
+   2 without). This is a run without a person watching (claude -p): a background wait never wakes you, and a wait
+   without --once or --timeout checks once and returns instead of blocking.
+     ${agentCommand} wait --once --product <p>
+3. Run wait --once again after it returns, when you finish a step: it reports everything not told yet,`
+    : `2. Run wait in the background with completion notifications. wait blocks until new work
+   arrives (or --timeout runs out): in the foreground it stops you. It exits 0 for new work,
+   or 2 on timeout. In Claude Code, run it as its own Bash call with run_in_background: true,
+   with nothing chained before it:
+     ${agentCommand} wait --product <p>
+   In a plain shell, put the whole line in the background (a bare & covers only the last command):
+     (${agentCommand} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
+   wait --once checks once without blocking (0 with open notes or round requests, 2 without). Use it in a run
+   without a person watching (claude -p): there a background wait never wakes you, and a wait without --once
+   or --timeout checks once and returns instead of blocking.
+3. Re-arm wait in the background after it returns: it reports everything not told yet,`;
 
-const help = `Usage: ${agentCommand} <command> [--project <dir>]
+/** @param {boolean} [headless] */
+export const helpOf = (headless = isHeadlessRun()) => `Usage: ${agentCommand} <command> [--project <dir>]
 Example: ${agentCommand} create --product <p> --layer ${layers[0]} --name logo
 Layers: ${layers.join(', ')}.
 The project defaults to the current directory. A product is a folder under
@@ -160,17 +177,7 @@ Read a file, also a task's output file, with the Read tool, never cat, head, tai
    the direction, --cost says briefly what building it would take, both in the language
    of the user's notes. Studio shows both
    beside the drawing, so the drawing itself carries no caption explaining the direction.
-2. Run wait in the background with completion notifications. wait blocks until new work
-   arrives (or --timeout runs out): in the foreground it stops you. It exits 0 for new work,
-   or 2 on timeout. In Claude Code, run it as its own Bash call with run_in_background: true,
-   with nothing chained before it:
-     ${agentCommand} wait --product <p>
-   In a plain shell, put the whole line in the background (a bare & covers only the last command):
-     (${agentCommand} wait --product <p>; echo "exit $?") > wait.log 2>&1 &
-   wait --once checks once without blocking (0 with open notes or round requests, 2 without). Use it in a run
-   without a person watching (claude -p): there a background wait never wakes you, and a wait without --once
-   or --timeout checks once and returns instead of blocking.
-3. Re-arm wait in the background after it returns: it reports everything not told yet,
+${waitStepsOf(headless)}
    also work that arrived between waits, and nothing your own commands printed. Leave notes open until a round starts or a note is addressed.
    A note on one direction starts no round: the user collects notes and starts the round with "Neue Runde"
    in Studio, and wait reports the round request; until then start no round and change no direction.
@@ -242,7 +249,7 @@ let stepTimesFile = null;
 async function main(argv) {
   const [command, ...args] = argv;
   if (!command || command === '--help' || args.includes('--help')) {
-    console.log(help);
+    console.log(helpOf());
     return;
   }
   if (!Object.hasOwn(commandOptions, command)) throw new UsageError(`Unknown command ${command}.`);

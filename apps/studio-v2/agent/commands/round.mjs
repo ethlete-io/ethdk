@@ -29,6 +29,7 @@ import {
   openSketchesOf,
   readyStepOf,
   writeJson,
+  waitHint,
 } from './shared.mjs';
 
 /** @import { AddressedOptions, SketchJson, SortOptions, WorkEntry, WorkOptions } from './shared.mjs' */
@@ -374,5 +375,7 @@ export function markAddressed({ designRoot, product, sketch, note, round: given 
   }
 
   console.log(`Addressed ${label} ${round === undefined ? `note ${note}` : `round ${round}`}.`);
-  console.log(`Next: run ready --product ${product} --sketch ${sketch}, then keep wait running in the background.`);
+  console.log(
+    `Next: run ready --product ${product} --sketch ${sketch}, then ${waitHint('keep wait running in the background')}.`,
+  );
 }

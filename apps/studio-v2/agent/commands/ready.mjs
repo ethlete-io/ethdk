@@ -39,6 +39,7 @@ import {
   workspaceRoot,
   writeJson,
   writeText,
+  waitHint,
 } from './shared.mjs';
 
 /** @import { CopyOptions, DescribeOptions, ReadyOptions, SketchJson } from './shared.mjs' */
@@ -381,7 +382,7 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
     await timeStep('unchanged users', () =>
       recordUnchangedUsers(sketchFile, json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot, product, sketch),
     );
-  console.log('Next: keep wait running in the background for notes on the ready sketch.');
+  console.log(`Next: ${waitHint('keep wait running in the background')} for notes on the ready sketch.`);
   const undrawn = json ? undrawnBlocksOf(designRoot, product, json) : [];
   if (undrawn.length)
     console.log(

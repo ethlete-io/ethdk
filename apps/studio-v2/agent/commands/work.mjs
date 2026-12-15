@@ -92,6 +92,7 @@ import {
   readyStepOf,
   shellArgumentOf,
   undescribedKeysOf,
+  waitHint,
 } from './shared.mjs';
 
 /** @import { PlannedSketch, SketchJson, WorkEntry, WorkOptions } from './shared.mjs' */
@@ -1054,7 +1055,7 @@ export async function printWork({ options, work, stillOpen = [], timedOut = fals
         ? `${index + 1}. ${agentCommand} ${command}${projectArg}`
         : `${index + 1}. ${command.text}`,
     );
-  console.log('Then: re-arm wait in the background');
+  console.log(`Then: ${waitHint('re-arm wait in the background')}`);
 
   const quiet = waiting && !options.verbose;
   const toldLines = quiet ? reportedLinesOf(options.designRoot) : new Set();

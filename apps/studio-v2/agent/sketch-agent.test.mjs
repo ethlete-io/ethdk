@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AGENT_LAUNCHER } from '../server/agent-line.mts';
+import { waitHint } from './commands/shared.mjs';
 import {
   chooseSubSketchMode,
   designRootOf,
@@ -514,6 +515,21 @@ test('a headless run (claude -p) never blocks on wait: it checks once and exits 
   const once = runWith(project, headless, 'wait', '--once', '--product', product);
   assert.equal(once.status, 2, once.stderr);
   assert.doesNotMatch(once.stderr, /Headless run/u);
+});
+
+test('a hint says wait --once in a headless run and keeps the interactive text otherwise', () => {
+  const interactive = 're-arm wait in the background';
+  assert.equal(waitHint(interactive, true), 'run wait --once');
+  assert.equal(waitHint(interactive, false), interactive);
+});
+
+test('help names wait --once in a headless run and no background wait', (t) => {
+  const { project } = copyProject(t);
+  const headless = { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' };
+  const helpText = runWith(project, headless, '--help').stdout;
+  assert.match(helpText, /^2\. Run wait --once in the foreground/mu);
+  assert.doesNotMatch(helpText, /Re-arm wait in the background/u);
+  assert.match(run(project, '--help').stdout, /^2\. Run wait in the background/mu);
 });
 
 test('wait help tells a headless run to use wait --once', (t) => {
