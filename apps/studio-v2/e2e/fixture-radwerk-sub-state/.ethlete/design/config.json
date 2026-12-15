@@ -1,8 +1,0 @@
-{
-  "port": 4581,
-  "products": {
-    "radwerk": {
-      "base": "@ethlete/components"
-    }
-  }
-}

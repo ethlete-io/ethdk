@@ -1101,6 +1101,64 @@ test('cells of a part with no width of its own are all pictured at the case widt
   );
 });
 
+test('the picture of a part shown in its page holds the whole page, also below the phone screen (B1657)', async (t) => {
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-round>
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block">
+    <div data-cell-screen style="max-height:844px;overflow-y:auto">
+      <div data-sk-frame style="width:390px"><div data-direction-root>
+        <div style="height:800px;background:#eee">Kopf</div>
+        <div style="height:800px;background:rgb(${DRAWING_BLUE.join(',')})">Serien</div>
+      </div></div>
+    </div>
+  </et-direction-cell>
+</section>`,
+  );
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'hoerbar',
+    'components-series-card',
+    ['a'],
+    designRoot,
+    [],
+    5000,
+  );
+
+  assert.equal(missing, null);
+  const whole = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  assert.equal(whole.height, 1600);
+  assert.equal(holdsColour(pixelsWithin(whole, { x: 0, y: 1500, width: 390, height: 50 }), DRAWING_BLUE), true);
+});
+
+test('the width-less cell of a component in its page is the one framed at the case width, not the last (B1662)', async (t) => {
+  const cellAt = (width: number, colour: readonly number[]) => `
+  <et-direction-cell data-layout-measured data-direction="a" style="display:block">
+    <div data-sk-frame style="width:${width}px"><div data-direction-root><div style="height:60px;background:rgb(${colour.join(',')})">Karte</div></div></div>
+  </et-direction-cell>`;
+  const designRoot = await servedCells(
+    t,
+    `<!doctype html><body style="margin:0"><section data-round>${cellAt(390, DRAWING_BLUE)}${cellAt(900, SIDEBAR_RED)}</section>`,
+  );
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'hoerbar',
+    'components-series-card',
+    ['a'],
+    designRoot,
+    [],
+    5000,
+    390,
+  );
+
+  assert.equal(missing, null);
+  const picture = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  assert.equal(holdsColour(picture, DRAWING_BLUE), true);
+  assert.equal(holdsColour(picture, SIDEBAR_RED), false);
+});
+
 const RECORD_NAMES = ['Film A', 'Film B', 'Film C', 'Film D', 'Film E', 'Serie A', 'Serie B'];
 
 const RECORD_ROUND = `<!doctype html><body style="margin:0"><section data-round>

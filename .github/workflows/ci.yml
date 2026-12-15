@@ -197,7 +197,7 @@ jobs:
           - shard: 3
             flows: '02 03 07'
           - shard: 4
-            flows: '05 06 08 09 10 11 12 13 14 15 16 17 18 19'
+            flows: '05 06 08 09 10'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 

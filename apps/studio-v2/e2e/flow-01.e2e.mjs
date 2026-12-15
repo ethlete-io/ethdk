@@ -1490,6 +1490,17 @@ const checkLogoCellWhileDrawing = async (page) => {
     drawn && !afterDrawing.hint && !afterDrawing.studioName,
     `a drawn logo cell shows its board with the product's themes only, no Studio theme name ${JSON.stringify(afterDrawing)}`,
   );
+  const described = agent(
+    ...['describe', '--product', 'tomflix', '--sketch', 'foundations-logo', '--direction', 'a'],
+    ...['--description', 'Logo', '--cost', 'kurz'],
+  );
+  const describedOutput = `${described.stdout}${described.stderr}`;
+  expect(
+    described.status === 0 &&
+      !/not attached/u.test(describedOutput) &&
+      /Picture of cell a, board Logo as Studio renders it now[^\n]*\.png/u.test(describedOutput),
+    `describe pictures the board Logo of a logo cell, which keeps its board across change detection ${describedOutput.slice(-600)}`,
+  );
   rmSync(dir, { recursive: true, force: true });
 };
 
@@ -3233,6 +3244,72 @@ const consoleLines = [];
 const missingFiles = [];
 const errors = [];
 
+const checkCheckingPageOpensAtBase = async (page) => {
+  const hoerbar = join(design, 'hoerbar');
+  cpSync(fileURLToPath(new URL('./fixture-hoerbar-8-folge/.ethlete/design/hoerbar', import.meta.url)), hoerbar, {
+    recursive: true,
+  });
+  await page.setViewportSize({ width: 3077, height: 1268 });
+  await page.goto(`${base}/#${encodeURIComponent('hoerbar/pages-folge')}`);
+  await page.locator('[data-adapted] [data-change-equal] summary').waitFor({ timeout: 90000 });
+  await page.waitForTimeout(3000);
+  const boxes = await page.evaluate(() => {
+    const section = document.querySelector('[data-adapted]');
+    const boxOf = (target) => {
+      const { top, right, bottom, left } = target.getBoundingClientRect();
+      return { top, right, bottom, left };
+    };
+    const textBoxOf = (element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return boxOf(range);
+    };
+    const labels = ['h3', '[data-change-count]', '[data-change-equal] summary'].map((selector) => {
+      const label = section.querySelector(selector);
+      const box = textBoxOf(label);
+      const y = (box.top + box.bottom) / 2;
+      return {
+        text: label.textContent.trim().replace(/\s+/gu, ' '),
+        box,
+        shown:
+          label.scrollWidth <= label.clientWidth + 1 &&
+          [box.left + 1, box.right - 1].every((x) => label.contains(document.elementFromPoint(x, y))),
+      };
+    });
+    return {
+      header: boxOf(document.querySelector('header')),
+      labels: [{ text: 'the sketch title', box: textBoxOf(document.querySelector('[data-sketch-title]')) }, ...labels],
+    };
+  });
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const [title, ...labels] = boxes.labels;
+  expect(
+    labels.every((label) => label.shown && !overlaps(label.box, boxes.header)) &&
+      [title, ...labels].every((label, index, all) =>
+        all.slice(index + 1).every((other) => !overlaps(label.box, other.box)),
+      ) &&
+      labels[0].text === 'Basis geändert: vorher / nachher' &&
+      labels[2].text === 'Gleich: 10 Fälle',
+    `opening a checking page shows its base comparison below the header, fully visible ${JSON.stringify(boxes)}`,
+  );
+  await page.setViewportSize({ width: 1400, height: 900 });
+  rmSync(hoerbar, { recursive: true, force: true });
+};
+
+const checkNoProductsHint = async (page) => {
+  await page.goto('about:blank');
+  for (const product of readdirSync(design))
+    if (statSync(join(design, product)).isDirectory()) rmSync(join(design, product), { recursive: true, force: true });
+  await page.goto(`${base}/`);
+  const hint = page.locator('[data-no-products]');
+  await hint.waitFor({ timeout: 30000 });
+  const text = (await hint.innerText()).replace(/\s+/gu, ' ');
+  expect(
+    /Noch kein Produkt/u.test(text) && /Erster Schritt/u.test(text),
+    `a project without products names the first step: ${text}`,
+  );
+};
+
 const checkFullFlow = async (page) => {
   await page.evaluate(() => (window.__studioMarker = 1));
   expect(
@@ -3292,6 +3369,8 @@ const checkFullFlow = async (page) => {
   await checkIconsChange(page);
   await checkRecordSwitchChange(page);
   await checkManyRecordsChange(page);
+  await checkCheckingPageOpensAtBase(page);
+  await checkNoProductsHint(page);
 };
 
 try {

@@ -1,9 +1,0 @@
-{
-  "target": "components/order-detail-dialog",
-  "status": "ready",
-  "createdAt": "2026-12-14T11:11:00.000Z",
-  "parent": { "sketch": "pages-auftraege", "direction": "a" },
-  "rounds": [{ "key": "r1", "title": "Runde 1", "note": "" }],
-  "variantInfo": { "a": { "round": "r1", "note": "", "description": "Wie gezeichnet", "cost": "klein" } },
-  "change": { "part": "components/order-detail-dialog", "notes": [] }
-}
