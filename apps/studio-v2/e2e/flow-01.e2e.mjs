@@ -2787,6 +2787,20 @@ export default class PosterKarteComponent {
     shown.every(({ frame, card }) => Math.abs(frame - 220) <= 2 && card === frame && frame < 390),
     `case view cells all take the widest case's width (220), narrower than 390: ${JSON.stringify(shown)}`,
   );
+  const measureContainment = await page.evaluate(() => {
+    const scope = document.createElement('div');
+    scope.setAttribute('data-sk-measure-case', '');
+    scope.innerHTML = '<div><div><span style="container-type: inline-size"></span></div></div>';
+    document.body.append(scope);
+    const nested = getComputedStyle(scope.querySelector('span')).containerType;
+    scope.remove();
+
+    return nested;
+  });
+  expect(
+    measureContainment === 'normal',
+    `a case width measure turns size containment off at every depth, not only on the host (${measureContainment})`,
+  );
   if (shots) await page.locator('[data-part-matrix]').screenshot({ path: `${shots}-case-view.png` });
   await page.unroute(`${posters}*`);
 
@@ -3243,6 +3257,36 @@ const consoleLines = [];
 const missingFiles = [];
 const errors = [];
 
+const checkChangeCasesFontWiring = async (page) => {
+  const hoerbar = join(design, 'hoerbar');
+  cpSync(fileURLToPath(new URL('./fixture-hoerbar-checking/.ethlete/design/hoerbar', import.meta.url)), hoerbar, {
+    recursive: true,
+  });
+  await page.addInitScript(() => {
+    window.__fontEvents = { done: 0, lastAt: performance.now() };
+    document.fonts.addEventListener('loadingdone', () => {
+      window.__fontEvents.done++;
+      window.__fontEvents.lastAt = performance.now();
+    });
+  });
+  await page.goto('about:blank');
+  await page.goto(`${base}/#${encodeURIComponent('hoerbar/components-app-header')}`);
+  const adapted = page.locator('[data-adapted]');
+  await adapted.locator('et-direction-cell [data-direction-root] > :not(style)').first().waitFor({ timeout: 90000 });
+  const settled = await page
+    .waitForFunction(() => performance.now() - window.__fontEvents.lastAt > 1500, null, { timeout: 15000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const loadingdone = await page.evaluate(() => window.__fontEvents.done);
+  expect(
+    settled && loadingdone < 20,
+    `the change comparison stops re-measuring on loadingdone of loaded fonts (settled ${settled}, ${loadingdone} loadingdone)`,
+  );
+  rmSync(hoerbar, { recursive: true, force: true });
+};
+
 const checkCheckingPageOpensAtBase = async (page) => {
   const hoerbar = join(design, 'hoerbar');
   cpSync(fileURLToPath(new URL('./fixture-hoerbar-8-folge/.ethlete/design/hoerbar', import.meta.url)), hoerbar, {
@@ -3370,6 +3414,7 @@ const checkFullFlow = async (page) => {
   await checkIconsChange(page);
   await checkRecordSwitchChange(page);
   await checkManyRecordsChange(page);
+  await checkChangeCasesFontWiring(page);
   await checkCheckingPageOpensAtBase(page);
   await checkNoProductsHint(page);
 };

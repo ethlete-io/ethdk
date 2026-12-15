@@ -1,0 +1,20 @@
+{
+  "target": "components/app-header",
+  "status": "checking",
+  "createdAt": "2026-12-14T04:53:40.000Z",
+  "mode": "work-out",
+  "rounds": [{ "key": "r1" }],
+  "variantInfo": { "a": { "round": "r1" } },
+  "change": { "part": "components/app-header", "notes": [] },
+  "checkingFor": {
+    "part": "foundations/logo",
+    "at": "2026-12-14T05:14:51.500Z",
+    "also": [{ "part": "components/nav-item", "at": "2026-12-14T05:14:52.500Z" }]
+  },
+  "recheck": {
+    "changed": [],
+    "unresolved": [],
+    "checkedAt": "2026-12-14T05:19:30.000Z",
+    "adaptedAt": "2026-12-14T05:19:30.000Z"
+  }
+}
