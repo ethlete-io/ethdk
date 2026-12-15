@@ -19,7 +19,7 @@ a stall a rehearsal finds is a new row.
 A rerun after a fix uses the prompt that found the stall; the regression run of the other rehearsal uses
 its next prompt. Each run otherwise takes the next prompt of its product in turn.
 
-A rehearsal is through when colours, font, spacing, radius, logo and both pages are merged.
+A rehearsal is through when colours, font, spacing, radius, logo and both pages are merged and no change request is open: the stand-in logs each change it asks with `stand-in.mjs request <layer>/<name> <change>`, and a later merge of that part closes it (Tom 15.12., construction, no model call).
 
 ## Products
 
