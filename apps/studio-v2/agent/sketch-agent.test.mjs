@@ -2940,7 +2940,7 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   mkdirSync(join(sdkRoot, 'libs', 'components'), { recursive: true });
   writeFileSync(
     join(sdkRoot, 'libs', 'components', 'index.ts'),
-    "export class ButtonComponent {}\nexport const sdkOnly = 'sdk';\n",
+    "export class ButtonComponent {}\nexport type SdkOnly = 'sdk';\n",
   );
   writeFileSync(
     join(sdkRoot, 'tsconfig.base.json'),
@@ -2951,12 +2951,12 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   writeFileSync(
     entry,
     readFileSync(entry, 'utf8')
-      .replace('{ ButtonComponent }', '{ ButtonComponent, sdkOnly }')
+      .replace('{ ButtonComponent }', '{ ButtonComponent, type SdkOnly }')
       .replace(
         ':host { display: block; }',
         ':host { display: block; color: var(--et-theme-color-primary-solid); margin: var(--et-tone-fill); }',
       )
-      .replace('class DirectionComponent {}', 'class DirectionComponent {\n  marker = sdkOnly;\n}'),
+      .replace('class DirectionComponent {}', "class DirectionComponent {\n  marker: SdkOnly = 'sdk';\n}"),
   );
   const identity = { designRoot: sdkDesign, product: 'sdk', sketch: 'components-button', write: writeFileMaking };
   assert.deepEqual(pickDirection({ ...identity, direction: 'a' }), { ok: true });
@@ -2969,12 +2969,12 @@ test('ready --product sdk checks theme tokens against the asking product and typ
       variantInfo: { ...json.variantInfo, a: { ...json.variantInfo.a, description: 'Runder.', cost: 'Klein.' } },
     }),
   );
-  const ready = () =>
+  const ready = (env = {}) =>
     spawnSync(process.execPath, [script, 'ready', '--product', 'sdk', '--sketch', 'components-button'], {
       cwd: project,
       encoding: 'utf8',
       timeout: 60_000,
-      env: { ...process.env, STUDIO_V2_SDK: sdkRoot },
+      env: { ...process.env, STUDIO_V2_SDK: sdkRoot, ...env },
     });
 
   const refused = ready();
@@ -2988,6 +2988,7 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   assert.equal(readJson(sketchFile).status, 'ready');
 
   const { recordStudioUrl, forgetStudioUrl } = await import('../server/cell-picture.mts');
+  const { runningStudioOf } = await import('../server/running-studio.mts');
   const { createServer } = await import('node:net');
   const closed = createServer();
   await new Promise((done) => closed.listen(0, '127.0.0.1', done));
@@ -2995,13 +2996,21 @@ test('ready --product sdk checks theme tokens against the asking product and typ
   await new Promise((done) => closed.close(done));
   recordStudioUrl(designRoot, address);
   t.after(() => forgetStudioUrl(designRoot));
-  const unpictured = ready();
-  assert.equal(unpictured.status, 0, unpictured.stderr);
+  const registered = runningStudioOf(designRoot);
+  const pictured = ready();
+  assert.equal(pictured.status, 0, pictured.stderr);
+  assert.match(pictured.stdout, /Picture of cell a|contact sheet/iu);
+  assert.equal(readJson(sketchFile).status, 'ready');
+  assert.deepEqual(runningStudioOf(designRoot), registered);
+
+  const unpictured = ready({ PLAYWRIGHT_BROWSERS_PATH: join(project, 'missing-browsers') });
+  assert.equal(unpictured.status, 1, unpictured.stdout + unpictured.stderr);
   assert.match(
     unpictured.stderr,
-    /Tool error, not a finding of the sketch: Studio cannot picture the cell .*does not answer/u,
+    /Ready refused because Studio could not check the drawing.*Executable doesn't exist/u,
   );
-  assert.equal(readJson(sketchFile).status, 'ready');
+  assert.equal(readJson(sketchFile).status, 'in progress');
+  assert.deepEqual(runningStudioOf(designRoot), registered);
 });
 
 test('describe --product sdk pictures the cell in the Studio that runs for the asking project', async (t) => {

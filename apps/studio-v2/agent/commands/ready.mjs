@@ -29,6 +29,7 @@ import { unsetPieceVarMessagesOf } from '../../server/unset-piece-vars.mts';
 import { timeStep } from '../../server/step-times.mts';
 import { userLanguageLineOf } from '../../server/user-language.mts';
 import { productWidthsOf, standsAtProductWidths } from '../../server/product-widths.mts';
+import { privateStudioFor } from '../../server/private-studio.mts';
 import {
   COST_MAX,
   DESCRIBE_PICTURE_WAIT,
@@ -130,9 +131,15 @@ function caseWidthOf(designRoot, product, json) {
  * @param {string} product
  * @param {string} sketch
  * @param {string[]} directions
- * @param {{ everyWidth?: boolean, wait?: number }} [options]
+ * @param {{ everyWidth?: boolean, wait?: number, openPrivate?: () => Promise<import('../../server/running-studio.mts').RunningStudio> }} [options]
  */
-async function cellPictureLinesOf(designRoot, product, sketch, directions, { everyWidth = false, wait } = {}) {
+async function cellPictureLinesOf(
+  designRoot,
+  product,
+  sketch,
+  directions,
+  { everyWidth = false, wait, openPrivate } = {},
+) {
   const sketchFile = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
   const stored = existsSync(sketchFile) ? /** @type {SketchJson} */ (readJson(sketchFile)) : undefined;
   // Must run before the pictures: Studio hides the round of a ready change sketch, so no cell would be found.
@@ -155,6 +162,7 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
     widths,
     wait,
     caseWidthOf(designRoot, product, json),
+    openPrivate,
   );
 
   const lines = [];
@@ -289,14 +297,15 @@ function recordBlocks(sketchDir, product, sketch, blocks) {
  * @param {string} studioDesignRoot
  * @param {string} product
  * @param {string} sketch
+ * @param {import('../../server/running-studio.mts').RunningStudio} [running]
  */
-async function recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketch) {
+async function recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketch, running) {
   const json = /** @type {SketchJson} */ (readJson(sketchFile));
   delete json.unchangedUsers;
   writeJson(sketchFile, json);
   if (!json.scope && !json.change?.parts?.length && !mergedDirectionOf(dirname(sketchFile), json)) return;
 
-  const unchanged = await unchangedUsersOf(studioDesignRoot, product, sketch);
+  const unchanged = await unchangedUsersOf(studioDesignRoot, product, sketch, running);
   if (!unchanged?.length) return;
   writeJson(sketchFile, { .../** @type {SketchJson} */ (readJson(sketchFile)), unchangedUsers: unchanged });
   console.log(`Studio folds ${unchanged.length} users that look the same before and after: ${unchanged.join(', ')}.`);
@@ -326,6 +335,8 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   };
   const sketchFile = join(sketchDir, 'sketch.json');
   const json = /** @type {SketchJson | null} */ (existsSync(sketchFile) ? readJson(sketchFile) : null);
+  const studioDesignRoot = json?.sdkFor ? designRootOf(json.sdkFor.project) : designRoot;
+  await using privateStudio = privateStudioFor(studioDesignRoot, json?.sdkFor && resolve(designRoot, '../..'));
   const checkedFiles = json
     ? readyKeysOf(sketchDir, json)
         .map((key) => join(sketchDir, key, DIRECTION_ENTRY))
@@ -338,14 +349,12 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   const picturedAt = Date.now();
   const { pictures, problems, lines, failure, pictured } = json
     ? await timeStep('cell pictures', () =>
-        cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), { everyWidth: true }),
+        cellPictureLinesOf(designRoot, product, sketch, readyKeysOf(sketchDir, json), {
+          everyWidth: true,
+          openPrivate: privateStudio.open,
+        }),
       )
     : { pictures: [], problems: [], lines: [], failure: null, pictured: false };
-  if (failure)
-    console.error(
-      `Tool error, not a finding of the sketch: Studio cannot picture the cell (${failure}). Ready checks on ` +
-        'without the picture; report the error and do not change the sketch for it.',
-    );
   const themeProject = json?.sdkFor?.project ?? project ?? process.cwd();
   const sheets = startContactSheets(product, sketch, pictures);
   const templateCheck = await timeStep('wait for template check', () => startedTemplateCheck);
@@ -365,6 +374,7 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
         ? (/** @type {string} */ direction) =>
             problems.filter((problem) => problem.direction === direction).map(({ problem }) => problem)
         : undefined,
+      pictureFailure: failure && `Ready refused because Studio could not check the drawing. ${failure}`,
       typeErrorsOf: (/** @type {string[]} */ files) => timedTypeCheckOf(files)(),
       startTypeErrorsOf: (/** @type {string[]} */ files) =>
         collectStartedTypeErrors && isChecked(files) ? collectStartedTypeErrors : timedTypeCheckOf(files),
@@ -383,8 +393,8 @@ export async function markSketchReady({ designRoot, project, product, sketch, bl
   console.log(userLanguageLineOf(designRoot, [product]));
   console.log(`Marked ${product}/${sketch} ready.`);
   if (json?.change?.part)
-    await timeStep('unchanged users', () =>
-      recordUnchangedUsers(sketchFile, json.sdkFor ? designRootOf(json.sdkFor.project) : designRoot, product, sketch),
+    await timeStep('unchanged users', async () =>
+      recordUnchangedUsers(sketchFile, studioDesignRoot, product, sketch, await privateStudio.opened()),
     );
   console.log(`Next: ${waitHint('keep wait running in the background')} for notes on the ready sketch.`);
   const undrawn = json ? undrawnBlocksOf(designRoot, product, json) : [];

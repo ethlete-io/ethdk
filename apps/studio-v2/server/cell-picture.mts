@@ -18,7 +18,14 @@ import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
 import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
 import { DIRECTION_ENTRY } from './sketch-store.mts';
-import { designRootHashOf, runningStudioOf, studioFileOf } from './running-studio.mts';
+import {
+  designRootHashOf,
+  isPrivateStudio,
+  type RunningStudio,
+  runningStudioOf,
+  setPrivateStudioUrl,
+  studioFileOf,
+} from './running-studio.mts';
 import { lanesOf, PAIR_PARAM } from '../src/app/rebuild-pair-filter.mts';
 import { isLoadFailure } from '../src/app/switch-failures.mts';
 import { switchFailuresOf } from './sketch-clipped.mts';
@@ -49,7 +56,9 @@ const preparePictureFolder = (designRoot: string) => {
 /** Records the URL of the Studio server that shows this design root, so the agent script can picture its cells. */
 export const recordStudioUrl = (designRoot: string, address: AddressInfo | string | null) => {
   if (!address || typeof address === 'string') return;
-  writeFileMaking(studioFileOf(designRoot), JSON.stringify({ url: studioUrlOf(address), pid: process.pid }));
+  const url = studioUrlOf(address);
+  if (isPrivateStudio()) setPrivateStudioUrl(url);
+  else writeFileMaking(studioFileOf(designRoot), JSON.stringify({ url, pid: process.pid }));
 };
 
 /** The URL Node's fetch and Chromium both reach a server listening on `address` at. */
@@ -64,6 +73,7 @@ export const studioUrlOf = (address: AddressInfo) => {
 
 /** Forgets the Studio URL of this design root when it still belongs to this process. */
 export const forgetStudioUrl = (designRoot: string) => {
+  if (isPrivateStudio()) return setPrivateStudioUrl(null);
   const running = runningStudioOf(designRoot);
   if (running?.pid === process.pid) rmSync(studioFileOf(designRoot), { force: true });
 };
@@ -139,6 +149,21 @@ type CellPictures = {
   missing: string | null;
   failed: boolean;
 };
+
+const missingPictures = (reason: string, failed: boolean): CellPictures => ({
+  pictures: [],
+  unshown: [],
+  problems: [],
+  missing: reason,
+  failed,
+});
+
+const unreachableStudioOf = async ({ url }: RunningStudio) =>
+  fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(5000), redirect: 'error' }).then(
+    (response) => (response.ok ? null : `${url} returned HTTP ${response.status}`),
+    (error: unknown) =>
+      `${url} does not answer: ${firstLineOf(error instanceof Error && error.cause ? error.cause : error)}`,
+  );
 
 /**
  * A ready sketch hides its last round, so the worked direction is found in the page review or as the "nachher" cell
@@ -962,9 +987,9 @@ const overflowOf = (frame: Locator) =>
  * pictures the direction's cell of each width and names the outermost elements wider than that frame. A foundation's
  * picture is its board: the drawing, or the example grid when the cell shows only that (icons), plus one picture
  * (`board`) per board section or example its cell shows beside it.
- * `missing` says why no picture exists when Studio does not run or cannot render. `wait` bounds the milliseconds Studio
- * may take to show a cell, and again the milliseconds a shown cell may take to draw. With `caseWidth`, a cell without a
- * width of its own is pictured in a frame of that width.
+ * `openPrivate` supplies Studio when the running one cannot render. `missing` says why Studio could not render.
+ * `wait` bounds the milliseconds Studio may take to show a cell, and again the milliseconds a shown cell may take to
+ * draw. With `caseWidth`, a cell without a width of its own is pictured in a frame of that width.
  */
 export const cellPicturesOf = async (
   designRoot: string,
@@ -975,41 +1000,53 @@ export const cellPicturesOf = async (
   widths: ProductWidth[] = [],
   wait = 60000,
   caseWidth: number | null = null,
+  openPrivate?: () => Promise<RunningStudio>,
 ): Promise<CellPictures> => {
+  if (openPrivate && !directions.length) {
+    const file = join(sketchDirOf(designRoot, product, sketch), 'sketch.json');
+    return missingPictures(`No directions to check in ${file}`, true);
+  }
+  const render = ({ url }: RunningStudio) =>
+    renderCellPictures(url, designRoot, product, sketch, directions, widths, wait, caseWidth, !!openPrivate);
   const running = runningStudioOf(studioDesignRoot);
-  if (!running)
-    return {
-      pictures: [],
-      unshown: [],
-      problems: [],
-      missing: 'Studio v2 does not run for this project',
-      failed: false,
-    };
+  const unavailable = running && (await unreachableStudioOf(running));
+  const live = running
+    ? unavailable
+      ? missingPictures(unavailable, true)
+      : await render(running)
+    : missingPictures('Studio v2 does not run for this project', false);
+  if (!openPrivate || !live.missing) return live;
 
-  const silent = await fetch(running.url, { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then(
-    () => null,
-    (error: unknown) => (error instanceof Error ? (error.cause instanceof Error ? error.cause : error).message : error),
-  );
-  if (silent) {
+  try {
+    return await render(await openPrivate());
+  } catch (error) {
     return {
-      pictures: [],
-      unshown: [],
-      problems: [],
-      missing: `Studio could not render the cell (${running.url} does not answer: ${silent})`,
+      ...live,
+      missing: `${live.missing}. ${error instanceof Error ? error.message : String(error)}`,
       failed: true,
     };
   }
+};
 
+const renderCellPictures = async (
+  url: string,
+  designRoot: string,
+  product: string,
+  sketch: string,
+  directions: string[],
+  widths: ProductWidth[],
+  wait: number,
+  caseWidth: number | null,
+  requireDrawing: boolean,
+): Promise<CellPictures> => {
   const sketchDir = sketchDirOf(designRoot, product, sketch);
   const target = sketchTargetOf(sketchDir);
   const foundation = !!target?.startsWith('foundations/');
   const drawsNothing = foundationOf(target)?.drawsNothing;
-  const browser = await timeStep('launch browser', async () => {
-    const { chromium } = await import('playwright');
-    return chromium.launch();
-  });
+  let browser: Browser | undefined;
   const pictures: CellPicture[] = [];
   const unshown: UnshownCell[] = [];
+  const unchecked: string[] = [];
   const problems: CellProblem[] = [];
   const drawnProblems = new Map<string, Set<string>>();
   const casesPictured = new Set<string>();
@@ -1020,6 +1057,10 @@ export const cellPicturesOf = async (
   );
 
   try {
+    browser = await timeStep('launch browser', async () => {
+      const { chromium } = await import('playwright');
+      return chromium.launch();
+    });
     const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, locale: 'de-DE' });
     await page.addInitScript(logConsole);
     const openedAt = Date.now();
@@ -1027,7 +1068,7 @@ export const cellPicturesOf = async (
       if (response.status() >= 400) failedRequests.push(`Vite antwortet ${response.status()} für ${response.url()}`);
     });
     await timeStep(`open ${sketch} in Studio`, () =>
-      page.goto(`${running.url}/#${encodeURIComponent(`${product}/${sketch}`)}`),
+      page.goto(`${url}/#${encodeURIComponent(`${product}/${sketch}`)}`),
     );
     await page.addStyleTag({ content: UNCAPPED_SCREEN_STYLE });
     const folder = preparePictureFolder(designRoot);
@@ -1055,7 +1096,7 @@ export const cellPicturesOf = async (
       const selector = directionSelectorOf(product, sketch, direction);
       const blankHost = drawsNothing ? ':not(style)' : selector;
       const blank = cell.filter({ has: page.locator(`[data-sk-frame] [data-direction-root] > ${blankHost}:empty`) });
-      const unavailable =
+      const absent =
         drawsNothing ||
         (existsSync(entry) &&
           readFileSync(entry, 'utf8') === emptyDirectionSource(selector, undefined, buildsOnSdk(designRoot, product)))
@@ -1065,7 +1106,7 @@ export const cellPicturesOf = async (
       const left = (await cell.count()) ? wait : Math.max(1, deadline - Date.now());
       const shows = await timeStep(
         `compile and render cell ${cellName}`,
-        () => rendered.or(unavailable).first().waitFor({ timeout: left }),
+        () => rendered.or(absent).first().waitFor({ timeout: left }),
         left,
       ).then(
         () => true,
@@ -1091,10 +1132,12 @@ export const cellPicturesOf = async (
         ];
         const state = errors.length ? errors.join('; ') : loading ? '' : await unshownStateOf(cell);
         const cause = state ? `: ${state}` : '';
+        const detail = `${reason} within ${wait / 1000} s${cause}`;
+        unchecked.push(`${entry} (cell ${cellName}): ${detail}`);
         unshown.push({
           direction,
           width,
-          reason: `${reason} within ${wait / 1000} s${cause}`,
+          reason: detail,
           ...(errors.length ? { cause: true } : {}),
         });
         continue;
@@ -1103,6 +1146,7 @@ export const cellPicturesOf = async (
       await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
       if (!(await rendered.isVisible())) {
         const expected = drawsNothing && (await blank.isVisible());
+        if (!expected) unchecked.push(`${entry} (cell ${cellName}): the direction has no visible drawing`);
         unshown.push(
           expected
             ? { direction, width, reason: 'this foundation defines values and draws nothing', cause: true }
@@ -1207,18 +1251,26 @@ export const cellPicturesOf = async (
       }),
     );
   } catch (error) {
+    const source =
+      error instanceof Error
+        ? error.stack
+            ?.split('\n')
+            .find((line) => line.includes('cell-picture.mts:'))
+            ?.trim()
+        : undefined;
     return {
       pictures: withTiles(pictures),
       unshown,
       problems,
-      missing: `Studio could not render ${at} (${error instanceof Error ? error.message.split('\n')[0] : error})`,
+      missing: `Studio could not render ${at} (${firstLineOf(error)})${source ? ` ${source}` : ''}`,
       failed: true,
     };
   } finally {
-    await browser.close();
+    await browser?.close();
   }
 
-  return { pictures: withTiles(pictures), unshown, problems, missing: null, failed: false };
+  const uncheckedCells = requireDrawing && unchecked.length ? unchecked.join('\n') : null;
+  return { pictures: withTiles(pictures), unshown, problems, missing: uncheckedCells, failed: !!uncheckedCells };
 };
 
 const FOCUS_ROOM = 4;
@@ -1627,8 +1679,8 @@ export const unchangedUsersOf = async (
   studioDesignRoot: string,
   product: string,
   sketch: string,
+  running = runningStudioOf(studioDesignRoot),
 ): Promise<string[] | null> => {
-  const running = runningStudioOf(studioDesignRoot);
   if (!running) return null;
 
   const { chromium } = await import('playwright');

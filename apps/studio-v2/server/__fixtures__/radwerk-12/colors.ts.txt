@@ -1,0 +1,55 @@
+import { Component } from '@angular/core';
+import type { ColorTheme, SurfaceTheme } from '@ethlete/core';
+
+export const surfaceThemes: SurfaceTheme[] = [
+  { name: 'light-sunken', type: 'light', elevation: -1, background: '214 212 201', color: '28 36 32', colorMuted: '58 66 61', colorSubtle: '72 80 75', border: '180 179 166' },
+  { name: 'light', type: 'light', elevation: 0, isDefault: true, background: '241 240 232', color: '28 36 32', colorMuted: '72 80 75', colorSubtle: '90 98 93', border: '212 211 200' },
+  { name: 'light-elevated', type: 'light', elevation: 1, background: '255 255 255', color: '28 36 32', colorMuted: '74 82 77', colorSubtle: '96 104 99', border: '214 213 203' },
+  { name: 'light-elevated-2', type: 'light', elevation: 2, background: '238 237 229', color: '28 36 32', colorMuted: '70 78 73', colorSubtle: '86 94 89', border: '204 203 192' },
+];
+
+export const colorThemes: ColorTheme[] = [
+  { name: 'brand', isDefault: true, primary: { color: { default: '27 122 53', hover: '22 104 45', focus: '22 104 45', active: '18 88 38', disabled: '165 208 177' }, onColor: { default: '255 255 255' }, inkColor: { default: '16 78 34' } } },
+  { name: 'success', type: 'success', primary: { color: { default: '46 160 96', hover: '71 171 115', focus: '71 171 115', active: '39 136 82', disabled: '171 217 191' }, onColor: { default: '0 0 0' }, inkColor: { default: '18 84 46' } } },
+  { name: 'warning', type: 'warning', primary: { color: { default: '222 160 40', hover: '226 171 66', focus: '226 171 66', active: '189 136 34', disabled: '242 217 169' }, onColor: { default: '0 0 0' }, inkColor: { default: '112 70 0' } } },
+  { name: 'error', type: 'error', primary: { color: { default: '196 43 58', hover: '214 58 72', focus: '214 58 72', active: '168 36 49', disabled: '239 176 182' }, onColor: { default: '255 255 255' }, inkColor: { default: '140 26 38' } } },
+];
+
+const rgb = (value: string) => `rgb(${value})`;
+
+@Component({
+  selector: 'et-radwerk-colors-board',
+  template: `
+    <div class="grid gap-[12px] p-[24px]">
+      @for (surface of surfaces; track surface.name) {
+        <section
+          class="grid gap-[8px] p-[16px] rounded-[var(--et-radius-md)] border"
+          [style.background]="rgb(surface.background)"
+          [style.color]="rgb(surface.color)"
+          [style.border-color]="rgb(surface.border ?? surface.color)"
+        >
+          <strong>{{ surface.name }}</strong>
+          <span [style.color]="rgb(surface.colorMuted ?? surface.color)">Gedämpfter Text</span>
+          <span [style.color]="rgb(surface.colorSubtle ?? surface.color)">Dezenter Text</span>
+          <div class="flex flex-wrap gap-[8px]">
+            @for (theme of themes; track theme.name) {
+              <span
+                class="px-[10px] py-[4px] rounded-[var(--et-radius-full)] text-[13px] font-semibold"
+                [style.background]="rgb(theme.primary.color.default)"
+                [style.color]="rgb(theme.primary.onColor.default)"
+              >{{ theme.name }}</span>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  `,
+  styles: `:host { display: block; container-type: inline-size; }`,
+})
+export default class DirectionComponent {
+  protected readonly rgb = rgb;
+  protected readonly surfaces = surfaceThemes;
+  protected readonly themes = colorThemes;
+}
+
+export const switches = {} as const;

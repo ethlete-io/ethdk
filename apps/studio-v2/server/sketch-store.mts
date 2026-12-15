@@ -103,6 +103,7 @@ import { layoutEntriesOf, layoutOf, recordLayout, recordSwitchFailures, switchFa
 import { markReady } from './sketch-ready.mts';
 import { startTypeErrorsOf, templateCheckOf, typeErrorsOf, writeEditorTsconfig } from './sketch-typecheck.mts';
 import { forgetStudioUrl, recordStudioUrl } from './cell-picture.mts';
+import { isPrivateStudio } from './running-studio.mts';
 import { type CaseFingerprints, takeSketchCases, untilCompared } from './sketch-recheck.mts';
 import {
   beforeFolderOf,
@@ -963,9 +964,12 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
     },
   },
   configureServer(server) {
-    writeAgentLauncher(projectRoot, undefined, sdkRoot ?? undefined);
-    writeAgentLine(projectRoot);
-    if (!toolIsInside(projectRoot, agentScriptOf())) removeOldDesignTools(projectRoot);
+    const privateRender = isPrivateStudio();
+    if (!privateRender) {
+      writeAgentLauncher(projectRoot, undefined, sdkRoot ?? undefined);
+      writeAgentLine(projectRoot);
+      if (!toolIsInside(projectRoot, agentScriptOf())) removeOldDesignTools(projectRoot);
+    }
     const designRoot = designRootOf(projectRoot);
     const sdkDesignRoot = sdkRoot ? designRootOf(sdkRoot) : null;
     const progress = sketchProgress({ designRoot, compiles: compilesWith(server) });
@@ -984,7 +988,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
     // The old Studio writes the same tsconfig.json files in the checkout that holds this tool.
     const productDirs = () =>
-      toolIsInside(projectRoot, agentScriptOf())
+      privateRender || toolIsInside(projectRoot, agentScriptOf())
         ? []
         : subdirectories(designRoot)
             .map((product) => join(designRoot, product))
@@ -1043,7 +1047,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
       for (const id of sketchIdsOf(root, product)) settle(root, product, id);
     };
 
-    for (const product of subdirectories(designRoot)) settleChanges(designRoot, product);
+    if (!privateRender) for (const product of subdirectories(designRoot)) settleChanges(designRoot, product);
 
     const settleChangeOf = (file: string) => {
       const match = /([^\\/]+)[\\/]sketches[\\/]([^\\/]+)[\\/]sketch\.json$/u.exec(file);
@@ -1056,7 +1060,7 @@ export const sketchStore = (projectRoot: string, sdkRoot: string | null = null):
 
     const onFile = (file: string) => {
       if (!isDesignFile(file) || file.endsWith('.tmp') || isEditorTsconfig(file)) return;
-      settleChangeOf(file);
+      if (!privateRender) settleChangeOf(file);
       queue = queue
         .then(() =>
           progressOfFile(file)

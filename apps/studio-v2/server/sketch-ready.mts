@@ -164,6 +164,7 @@ export const markReady = (options: {
   layoutOf: (direction: string) => LayoutEntry[];
   switchFailuresOf: (direction: string) => string[];
   drawnProblemsOf?: (direction: string) => string[];
+  pictureFailure?: string | null;
   typeErrorsOf: (files: string[]) => Map<string, string>;
   /** Starts the type check so it runs during the template check; without it `typeErrorsOf` runs first. */
   startTypeErrorsOf?: (files: string[]) => () => Map<string, string>;
@@ -347,6 +348,7 @@ export const markReady = (options: {
   );
   findings.push(...copyFindings);
   const blocks = findings.filter(({ severity }) => severity === 'block').map(({ message }) => message);
+  if (options.pictureFailure) blocks.push(options.pictureFailure);
 
   if (blocks.length) {
     const refusedHints = [
