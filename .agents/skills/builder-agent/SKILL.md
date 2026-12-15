@@ -23,7 +23,8 @@ Compute by ssh: `ethlete-mac`, Windows "rack" `trbor@192.168.1.115` (never shut 
 - Commit with `git commit -- <paths>`: code, spec, changeset; the message holds what was built, verified and not verified.
 - In a bite or throwaway worktree, commit only with `git -C <worktree> commit`.
 - Push with `yarn push` once the running CI run on `next` has finished; fix what pre-push reports.
-- Never wait in the foreground, for CI or for a subagent. One background watcher holds the push until CI ends;
+- Never wait in the foreground, for CI or for a subagent. One background watcher (`gh run watch <id> --interval 60`,
+  never the 3 s default: it drains the GitHub API budget) holds the push until CI ends;
   meanwhile take the next slice or restart. A plain `agent-sessions restart` is `/clear` in the same process:
   subagents and background shells keep running, so never wait for them; their results land in
   `.claude/handoffs/agent-results/`. Only `--process` stops them.
