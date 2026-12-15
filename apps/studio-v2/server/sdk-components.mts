@@ -11,7 +11,7 @@ import {
   sdkOverrideDiffOf,
   themeableMarkupOf,
 } from './sdk-override.mts';
-import { sdkDeviationsOf } from './sdk-deviations.mts';
+import { type SdkDeviation, sdkDeviationsOf } from './sdk-deviations.mts';
 import { partSdkUsesOf, sdkUseOf } from './sdk-use.mts';
 import type { PartSummary } from './sketch-store.mts';
 
@@ -111,6 +111,13 @@ export const sdkComponentModuleOf = (designRoot: string, id: string) => {
   ].join('\n');
 };
 
+const deviationBelongsTo = (deviation: SdkDeviation, part: PartSummary) =>
+  deviation.part === part.part ||
+  (part.part.startsWith(`${COMPONENTS_LAYER}/`) &&
+    (deviation.kind === 'rule'
+      ? part.part === `${COMPONENTS_LAYER}/${deviation.className.slice('et-'.length)}`
+      : part.sdk?.className === deviation.className || part.override?.className === deviation.className));
+
 /**
  * The product's parts with one inherited `components/<name>` per SDK component a merged non-theme part uses, when the
  * product builds on the SDK; a part the product merged under that name wins.
@@ -178,9 +185,9 @@ export const withSdkComponents = (
     projectRoot,
   );
 
-  return [...withOverrides, ...inherited].map((part) =>
-    deviations.length && (part.part.startsWith('foundations/') || part.part.startsWith(`${COMPONENTS_LAYER}/`))
-      ? { ...part, deviations }
-      : part,
-  );
+  return [...withOverrides, ...inherited].map((part) => {
+    const own = deviations.filter((deviation) => deviationBelongsTo(deviation, part));
+
+    return own.length ? { ...part, deviations: own } : part;
+  });
 };

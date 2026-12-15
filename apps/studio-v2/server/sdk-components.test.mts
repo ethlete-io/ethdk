@@ -23,6 +23,13 @@ class TooltipDirective {
 i0.ɵɵngDeclareClassMetadata({ type: TooltipDirective });
 `;
 
+const BADGE_COMPONENT = `
+class BadgeComponent {
+	static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.0.0", type: BadgeComponent, isStandalone: true, selector: "[et-badge]", template: "<ng-content />" });
+}
+i0.ɵɵngDeclareClassMetadata({ type: BadgeComponent });
+`;
+
 const KOPFLEISTE = partSource(
   ['ButtonComponent', 'TooltipDirective', 'SelectComponent'],
   '<header><button et-button etTooltip="Suche" (click)="search()">{{ "Suchen" }}</button><et-select /></header>',
@@ -44,7 +51,7 @@ const project = (parts: Record<string, string>) => {
       'fesm2022',
       'ethlete-components.mjs',
     ),
-    TOOLTIP_DIRECTIVE,
+    TOOLTIP_DIRECTIVE + BADGE_COMPONENT,
   );
 
   return created;
@@ -199,17 +206,23 @@ test("a merged part's change reaches its product's SDK component views, a sketch
 test('a foundations rule on an SDK class in @layer components is listed as a deviation on the foundations and component parts', () => {
   const { designRoot, remove } = project({
     'elements/kopfleiste': KOPFLEISTE,
+    'elements/plakette': partSource(['BadgeComponent'], '<span et-badge>neu</span>'),
+    'foundations/spacing':
+      "import { Component } from '@angular/core';\n@Component({ selector: 'shop-space', template: ``, styles: `:host { --et-space: 4px; }` })\nexport default class Part {}\n",
     'foundations/typography':
       "import { Component } from '@angular/core';\n@Component({ selector: 'shop-type', template: ``, styles: `:host { --et-font-family: Inter; } @layer components { .et-button { text-transform: uppercase; } }` })\nexport default class Part {}\n",
   });
 
   try {
     onSdk(designRoot);
-    const parts = withSdkComponents([{ part: 'foundations/typography' } as PartSummary], {
-      designRoot,
-      product: 'shop',
-      look,
-    });
+    const parts = withSdkComponents(
+      [{ part: 'foundations/typography' }, { part: 'foundations/spacing' }] as PartSummary[],
+      {
+        designRoot,
+        product: 'shop',
+        look,
+      },
+    );
     const expected = [
       {
         kind: 'rule',
@@ -221,8 +234,12 @@ test('a foundations rule on an SDK class in @layer components is listed as a dev
       },
     ];
 
-    assert.deepEqual(parts.find(({ part }) => part === 'foundations/typography')?.deviations, expected);
-    assert.deepEqual(parts.find(({ part }) => part === 'components/button')?.deviations, expected);
+    const deviationsOf = (name: string) => parts.find(({ part }) => part === name)?.deviations;
+
+    assert.deepEqual(deviationsOf('foundations/typography'), expected);
+    assert.deepEqual(deviationsOf('components/button'), expected);
+    assert.equal(deviationsOf('foundations/spacing'), undefined);
+    assert.equal(deviationsOf('components/badge'), undefined);
   } finally {
     remove();
   }
