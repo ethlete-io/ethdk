@@ -121,9 +121,15 @@ static fallback inside `var(--token, <fallback>)` is permitted, not required.
 Theme names are registered by the application, never hardcoded in the SDK; `:where()` and
 theme-name details: `.agents/skills/ethlete-component-css/SKILL.md`.
 
-**Style an SDK component's state through its inputs** (`pressed`, `pressedColor`, `variant`,
-`color`), never with a `!`-utility or an `--et-*` override in an app template. If no input fits,
-ask the doc session for one.
+**Style an SDK component in a product by this ladder, and stop at the first step that fits:**
+
+1. An **input** (`variant`, `color`, `pressed`, `pressedColor`, ...).
+2. A public **`--et-*` variable**, set product-wide: the public `--et-*` variables are customisation API.
+3. One property is missing: **one product-wide rule** on the SDK's public class (`.et-button`), in the
+   product's own `@layer components`, kept in its foundations CSS. List each such rule as a deviation from the SDK.
+4. **Headless**, only when the anatomy is different.
+
+Never use a `!`-utility, a `--_et-*` private variable, or a per-instance tweak where an input fits.
 
 ## Delegating: sonnet by default
 
