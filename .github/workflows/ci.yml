@@ -158,19 +158,6 @@ jobs:
       - if: contains(format(',{0},', inputs.projects), ',storybook-e2e,')
         run: yarn nx run storybook-e2e:test
 
-      - if: contains(format(',{0},', inputs.projects), ',studio-v2,')
-        name: Studio v2 flows
-        shell: bash
-        run: |
-          failed=()
-          for flow in apps/studio-v2/e2e/flow-*.e2e.mjs; do
-            echo "::group::$flow"
-            node "$flow" || failed+=("$flow")
-            echo "::endgroup::"
-          done
-          for flow in "${failed[@]}"; do echo "::error title=studio-v2 e2e::$flow failed"; done
-          [ "${#failed[@]}" -eq 0 ]
-
       - name: Report the runner load
         if: always()
         run: node tools/scripts/ci-load-report.mjs "$RUNNER_TEMP/vmstat.log" "$RUNNER_TEMP/unit-tests.log"
@@ -189,6 +176,51 @@ jobs:
           retention-days: 7
 
       - run: yarn test:e2e-helpers
+
+  studio-v2-flows:
+    name: Studio v2 flows (${{ matrix.shard }}/4)
+    if: contains(format(',{0},', inputs.projects), ',studio-v2,')
+    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
+    # playwright:v1.64.1-noble
+    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Balanced by the durations of run 49508710598 (flow-01 and flow-04 take about 12 min each, the rest 16 min).
+          - shard: 1
+            flows: '01'
+          - shard: 2
+            flows: '04'
+          - shard: 3
+            flows: '02 03 07'
+          - shard: 4
+            flows: '05 06 08 09 10 11 12 13 14 15 16 17 18 19'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache-key: studio-v2-flows
+
+      - uses: ./.github/actions/playwright
+
+      - name: Run the flows
+        shell: bash
+        env:
+          FLOWS: ${{ matrix.flows }}
+        run: |
+          failed=()
+          for number in $FLOWS; do
+            flow="apps/studio-v2/e2e/flow-$number.e2e.mjs"
+            echo "::group::$flow"
+            node "$flow" || failed+=("$flow")
+            echo "::endgroup::"
+          done
+          for flow in "${failed[@]}"; do echo "::error title=studio-v2 e2e::$flow failed"; done
+          [ "${#failed[@]}" -eq 0 ]
 
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}
@@ -398,7 +430,18 @@ jobs:
     # that leaves out Storybook on purpose is still a green run.
     if: always()
     needs:
-      [checks, test, query-clock-edges, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
+      [
+        checks,
+        test,
+        studio-v2-flows,
+        query-clock-edges,
+        build,
+        storybook,
+        storybook-test,
+        storybook-e2e,
+        csp-e2e,
+        docs-examples-e2e,
+      ]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
@@ -409,7 +452,7 @@ jobs:
   deploy:
     name: Deploy
     if: ${{ !cancelled() && inputs.deploy && !contains(needs.*.result, 'failure') }}
-    needs: [checks, test, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
+    needs: [checks, test, studio-v2-flows, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
