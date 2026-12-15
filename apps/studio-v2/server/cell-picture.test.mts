@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import {
   cellPicturesOf,
+  MAX_TILE_HEIGHT,
+  READABLE_HEIGHT,
   forgetStudioUrl,
   recordStudioUrl,
   studioUrlOf,
@@ -15,7 +17,7 @@ import {
 } from './cell-picture.mts';
 import { contactSheetsOf } from './contact-sheet.mts';
 import { recordSwitchFailures } from './sketch-clipped.mts';
-import { pixelsOfPng } from './picture-compare.mts';
+import { pixelsOfPng, pixelsWithin } from './picture-compare.mts';
 import { runningStudioOf } from './running-studio.mts';
 import { chromium, type Locator, type Page } from 'playwright';
 import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
@@ -93,6 +95,50 @@ const servedCells = async (t: { after: (fn: () => void) => void }, html: string)
   recordStudioUrl(designRoot, server.address());
   return designRoot;
 };
+
+const TALL_CELL = `<!doctype html><body style="margin:0;background:#0f0f0f">
+<section data-round>
+  <et-direction-cell data-direction="a" style="display:block">
+    <div data-sk-frame style="width:572px;height:5000px;background:#fff">
+      <div data-direction-root><div style="height:5000px;background:linear-gradient(#fff,#000)">Page</div></div>
+    </div>
+  </et-direction-cell>
+</section>`;
+
+test('a page cell taller than a model reads is also pictured as stacked tiles, each at full width, as radwerk-9 572 x 5000', async (t) => {
+  const designRoot = await servedCells(t, TALL_CELL);
+
+  const { pictures, missing } = await cellPicturesOf(
+    designRoot,
+    'radwerk',
+    'pages-termin-buchen',
+    ['a'],
+    designRoot,
+    [],
+    10000,
+  );
+
+  assert.equal(missing, null);
+  const whole = pixelsOfPng(readFileSync(pictures[0]?.file ?? ''));
+  assert.deepEqual({ width: whole.width, height: whole.height }, { width: 572, height: 5000 });
+  const tiles = (pictures[0]?.tiles ?? []).map((file) => pixelsOfPng(readFileSync(file)));
+  assert.ok(tiles.length >= 4);
+  for (const tile of tiles) {
+    assert.equal(tile.width, 572);
+    assert.ok(tile.height <= MAX_TILE_HEIGHT && tile.height <= READABLE_HEIGHT);
+  }
+  const first = tiles[0];
+  assert.deepEqual(first?.data, pixelsWithin(whole, { x: 0, y: 0, width: 572, height: first?.height ?? 0 }).data);
+  assert.ok((tiles.at(-1)?.height ?? 0) > 0);
+});
+
+test('a short cell picture has no tiles', async (t) => {
+  const designRoot = await servedCells(t, CROPPED_CELL);
+
+  const { pictures } = await cellPicturesOf(designRoot, 'blog', 'components-callout', ['a'], designRoot, [], 10000);
+
+  assert.equal(pictures[0]?.tiles, undefined);
+});
 
 const FRACTIONAL_CELL = `<!doctype html><body style="margin:0;background:#0f0f0f">
 <section data-round>

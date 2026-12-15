@@ -157,10 +157,12 @@ async function cellPictureLinesOf(designRoot, product, sketch, directions, { eve
   );
 
   const lines = [];
-  for (const { direction, width, file, overflow, switchCase, unforced, board } of pictures) {
+  for (const { direction, width, file, overflow, switchCase, unforced, board, tiles } of pictures) {
     const cell = `${width ? `${direction} at ${width.name} ${width.width} x ${width.height}` : direction}${switchCase ? ` with ${switchCase}` : ''}${board ? `, board ${board}` : ''}`;
     lines.push({
-      text: `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
+      text: tiles
+        ? `Picture of cell ${cell} as Studio renders it now, cut into ${tiles.length} stacked parts so each reads at full width. Open every part, top to bottom, and check together they show your description: ${tiles.join(', ')}.`
+        : `Picture of cell ${cell} as Studio renders it now: ${file}. Open it and check it shows your description.`,
       picture: true,
     });
     if (unforced)

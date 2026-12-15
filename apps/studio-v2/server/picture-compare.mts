@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export type Pixels = { width: number; height: number; data: Uint8Array };
 
@@ -143,4 +143,33 @@ export const samePixels = (before: Pixels, after: Pixels, tolerance = 2) => {
     }
 
   return true;
+};
+
+const chunkOf = (type: string, body: Buffer) => {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(body.length, 0);
+  head.write(type, 4, 'latin1');
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+
+  return Buffer.concat([head, body, tail]);
+};
+
+/** Encodes RGBA pixels as an 8-bit RGBA PNG. */
+export const pngOfPixels = ({ width, height, data }: Pixels): Buffer => {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const stride = width * 4;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(data.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+
+  return Buffer.concat([
+    SIGNATURE,
+    chunkOf('IHDR', header),
+    chunkOf('IDAT', deflateSync(raw)),
+    chunkOf('IEND', Buffer.alloc(0)),
+  ]);
 };

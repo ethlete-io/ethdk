@@ -1,10 +1,19 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, Locator, Page } from 'playwright';
 import type { RebuildVerdictEntry } from '../src/app/part-cases.types.ts';
-import { type Pixels, pixelsOfPng, pixelsWithin, samePixels } from './picture-compare.mts';
+import { type Pixels, pixelsOfPng, pixelsWithin, pngOfPixels, samePixels } from './picture-compare.mts';
 import { foldedUsersOf, type UserCrops } from './unchanged-users.mts';
 import type { ProductWidth } from './product-widths.mts';
 import { directionSelectorOf, emptyDirectionSource, sketchDirOf, writeFileMaking } from './sketch-actions.mts';
@@ -66,7 +75,51 @@ export type CellPicture = {
   switchCase?: string;
   unforced?: string;
   board?: string;
+  tiles?: string[];
 };
+export const MAX_TILE_HEIGHT = 1400;
+export const TILE_OVERLAP = 40;
+export const READABLE_HEIGHT = 1568;
+
+/** The top and height of each stacked tile of a picture `height` tall: none when it is short enough to be read whole. */
+export const tileRowsOf = (height: number): { top: number; height: number }[] => {
+  if (height <= READABLE_HEIGHT) return [];
+
+  const rows: { top: number; height: number }[] = [];
+  for (let top = 0; top < height; top += MAX_TILE_HEIGHT - TILE_OVERLAP) {
+    const tile = Math.min(MAX_TILE_HEIGHT, height - top);
+    rows.push({ top, height: tile });
+    if (top + tile >= height) break;
+  }
+
+  return rows;
+};
+
+const tilesOf = (file: string): string[] => {
+  try {
+    const picture = pixelsOfPng(readFileSync(file));
+
+    return tileRowsOf(picture.height).map((row, index) => {
+      const tile = file.replace(/\.png$/u, `-part-${index + 1}.png`);
+      writeFileSync(
+        tile,
+        pngOfPixels(pixelsWithin(picture, { x: 0, y: row.top, width: picture.width, height: row.height })),
+      );
+
+      return tile;
+    });
+  } catch {
+    return [];
+  }
+};
+
+const withTiles = (pictures: CellPicture[]): CellPicture[] =>
+  pictures.map((picture) => {
+    const tiles = tilesOf(picture.file);
+
+    return tiles.length ? { ...picture, tiles } : picture;
+  });
+
 export type UnshownCell = { direction: string; width: ProductWidth | null; reason: string; cause?: boolean };
 
 export const unshownTextOf = ({ direction, width, reason, cause }: UnshownCell) => {
@@ -1150,7 +1203,7 @@ export const cellPicturesOf = async (
     );
   } catch (error) {
     return {
-      pictures,
+      pictures: withTiles(pictures),
       unshown,
       problems,
       missing: `Studio could not render ${at} (${error instanceof Error ? error.message.split('\n')[0] : error})`,
@@ -1160,7 +1213,7 @@ export const cellPicturesOf = async (
     await browser.close();
   }
 
-  return { pictures, unshown, problems, missing: null, failed: false };
+  return { pictures: withTiles(pictures), unshown, problems, missing: null, failed: false };
 };
 
 const FOCUS_ROOM = 4;
