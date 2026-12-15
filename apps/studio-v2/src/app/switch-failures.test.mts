@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLE_LABELS, sampleLabelOf } from './axis-rows.mts';
 import { folderChangesEntry } from './change-folders.mts';
-import { failureLineOf, germanRenderErrorOf, hostPartOf, partOfSketch, switchLabelOf } from './switch-failures.mts';
+import { drawnTypeOf } from './drawn-type.mts';
+import {
+  failureLineOf,
+  germanRenderErrorOf,
+  hostPartOf,
+  loadFailureOf,
+  partOfSketch,
+  switchLabelOf,
+} from './switch-failures.mts';
 
 const title = (name: string) => ({ title: name });
 
@@ -44,6 +52,27 @@ test('another render error keeps its message without the docs link', () => {
   );
 
   assert.equal(text, 'a/b: Die Komponente wirft beim Rendern: NG0100: Expression changed.');
+});
+
+test('the ready refusal for the Tomflix colours board names the missing default export and how to add it', () => {
+  class ColorsBoard {
+    static ɵcmp = {};
+  }
+  const entry = '/.ethlete/design/tomflix/sketches/foundations-farben-zweit/c/direction.component.ts';
+
+  assert.throws(
+    () => drawnTypeOf({ ColorsBoard }, entry),
+    (error: unknown) => {
+      const refusal = loadFailureOf(String(error));
+
+      assert.match(
+        refusal,
+        /^zeigt statt des Teils einen Fehler: .*direction\.component\.ts hat keinen export default einer Komponente/u,
+      );
+      assert.match(refusal, /Schreibe export default class … oder export default <Klasse>/u);
+      return true;
+    },
+  );
 });
 
 test('a sketch key names its part', () => {

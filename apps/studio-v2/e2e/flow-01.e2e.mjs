@@ -2050,19 +2050,18 @@ const checkSurfaceLevels = async (page) => {
   writeFileMaking(config, JSON.stringify({ products: { tomflix: { base: '@ethlete/components' } } }));
   try {
     await page.locator('nav button[aria-label="foundations-farben-zweit · foundations/colors"]').click();
-    writeFileMaking(file, farLevels);
+    writeFileMaking(file, `${farLevels}\nexport default ColorsBoard;\n`);
     const far = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
     expect(
-      !levelLines(far.stderr).length,
-      `ready on a colours direction whose surface levels are far enough apart names no level pair ${far.stderr}`,
+      !levelLines(far.stderr).length && !far.stderr.includes('could not check the drawing'),
+      `ready on a colours direction whose surface levels are far enough apart checks its cell and names no level pair ${far.stderr}`,
     );
-    writeFileMaking(file, `${farLevels}\nexport default ColorsBoard;\n`);
     const farDeltas = await cellDeltas();
     expect(
       /ΔE/u.test(farDeltas) && !farDeltas.includes('zu ähnlich'),
       `a colours direction cell whose surface levels are far enough apart shows their ΔE and no "zu ähnlich": ${farDeltas}`,
     );
-    writeFileMaking(file, closeLevels);
+    writeFileMaking(file, `${closeLevels}\nexport default ColorsBoard;\n`);
     const close = agent('ready', '--product', 'tomflix', '--sketch', 'foundations-farben-zweit');
     const lines = levelLines(close.stderr);
     expect(
@@ -2072,7 +2071,6 @@ const checkSurfaceLevels = async (page) => {
         readJson(join(sketch, 'sketch.json')).status === 'in progress',
       `ready on a colours direction with surface levels under ΔE 5 refuses and names each pair ${close.stderr}`,
     );
-    writeFileMaking(file, `${closeLevels}\nexport default ColorsBoard;\n`);
     await waitFor(
       async () => (await cellDeltas()).includes('zu ähnlich'),
       'a cell with close surface levels says "zu ähnlich"',
