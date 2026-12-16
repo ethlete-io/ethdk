@@ -22,7 +22,7 @@ import {
   PRODUCTS,
   USAGE_TITLE,
 } from './frames.data';
-import { AUDIENCES, GUIDE_STEPS, GuideStep, MOOD_IDS, moodById, NO_FEELING, SAMPLE_BRAND } from './guide.data';
+import { GUIDE_STEPS, GuideStep, MOOD_IDS, moodById, recommendMood, SAMPLE_BRAND } from './guide.data';
 import { GuidePanelComponent } from './guide-panel.component';
 import { NodeTreeComponent } from './node-tree.component';
 import { PreviewBoxComponent } from './preview-box.component';
@@ -145,11 +145,10 @@ const FIRST_GUIDE_STATE: NodeState = { current: false, rounds: [{ number: 1, not
     >
       @if (guided()) {
         <et-guide-panel
-          [(audience)]="audience"
-          [(feeling)]="feeling"
+          [(audiences)]="audiences"
+          [(feelings)]="feelings"
           [step]="step()"
           [recommended]="recommended()"
-          [chosen]="chosenMood()"
           (next)="next()"
         />
       } @else {
@@ -235,23 +234,12 @@ export class FrameFigmaComponent {
   protected guided = computed(() => this.productId() === NEW_PRODUCT.id);
   protected step = signal<GuideStep>('start');
   protected reached = signal(0);
-  protected audience = signal<string | null>(null);
-  protected feeling = signal<string | null>(null);
+  protected audiences = signal<string[]>([]);
+  protected feelings = signal<string[]>([]);
   private chosen = signal<string | null>(null);
   private guideState = signal<NodeState>(FIRST_GUIDE_STATE);
   protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
-  protected recommended = computed(() => {
-    const feeling = this.feeling();
-    if (feeling && feeling !== NO_FEELING) return moodById(feeling);
-
-    return moodById(AUDIENCES.find((option) => option.id === this.audience())?.mood ?? 'frisch');
-  });
-  protected chosenMood = computed(() => {
-    const id = this.chosen();
-
-    return id ? moodById(id) : null;
-  });
-
+  protected recommended = computed(() => recommendMood(this.audiences(), this.feelings()));
   protected nodeId = signal('knopf');
   protected tool = signal<'move' | 'comment'>('move');
   protected selection = signal<FigmaSelection | null>(null);
@@ -318,8 +306,8 @@ export class FrameFigmaComponent {
     this.productId.set(NEW_PRODUCT.id);
     this.step.set('start');
     this.reached.set(0);
-    this.audience.set(null);
-    this.feeling.set(null);
+    this.audiences.set([]);
+    this.feelings.set([]);
     this.chosen.set(null);
     this.guideState.set(FIRST_GUIDE_STATE);
   }

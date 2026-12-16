@@ -77,6 +77,28 @@ export const AUDIENCES: { id: string; name: string; mood: MoodId }[] = [
 ];
 
 export const NO_FEELING = 'offen';
+export const NO_AUDIENCE = 'offen';
+
+export const recommendMood = (audiences: string[], feelings: string[]): Mood => {
+  const votes = new Map<MoodId, number>();
+  const vote = (id: MoodId) => votes.set(id, (votes.get(id) ?? 0) + 1);
+
+  for (const feeling of feelings) {
+    if (feeling !== NO_FEELING) vote(moodById(feeling).id);
+  }
+  for (const audience of audiences) {
+    const mood = AUDIENCES.find((option) => option.id === audience)?.mood;
+    if (mood && audience !== NO_AUDIENCE) vote(mood);
+  }
+
+  const top = Math.max(0, ...votes.values());
+  if (!top) return moodById('frisch');
+
+  const tied = [...votes].filter(([, count]) => count === top).map(([id]) => id);
+  const firstFelt = feelings.map((feeling) => moodById(feeling).id).find((id) => tied.includes(id));
+
+  return moodById(firstFelt ?? (tied.includes('frisch') ? 'frisch' : (tied[0] as MoodId)));
+};
 
 export const SAMPLE_BRAND = {
   name: 'Frischling',

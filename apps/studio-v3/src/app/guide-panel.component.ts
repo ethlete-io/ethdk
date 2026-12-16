@@ -3,6 +3,8 @@ import {
   BUTTON_IMPORTS,
   DESCRIPTION_IMPORTS,
   FORM_FIELD_IMPORTS,
+  CHECKBOX_IMPORTS,
+  CHOICE_FIELD_IMPORTS,
   INPUT_IMPORTS,
   RADIO_GROUP_IMPORTS,
 } from '@ethlete/components';
@@ -12,13 +14,20 @@ import {
   GUIDE_STEPS,
   GuideStep,
   Mood,
-  moodById,
   MOODS,
+  NO_AUDIENCE,
   NO_FEELING,
   SAMPLE_BRAND,
   START_CASES,
   START_WHY,
 } from './guide.data';
+
+const toggled = (current: string[], pick: { id: string; none: string }) => {
+  const { id, none } = pick;
+  if (current.includes(id)) return current.filter((item) => item !== id);
+
+  return id === none ? [id] : [...current.filter((item) => item !== none), id];
+};
 
 @Component({
   selector: 'et-guide-panel',
@@ -47,28 +56,33 @@ import {
       }
       @case ('fragen') {
         <et-figma-section heading="Für wen ist die Marke?">
-          <et-radio-group [(value)]="audience" aria-label="Für wen ist die Marke?">
-            @for (option of AUDIENCES; track option.id) {
-              <et-radio [value]="option.id">{{ option.name }}</et-radio>
-            }
-          </et-radio-group>
+          @for (option of AUDIENCES; track option.id) {
+            <et-choice-field>
+              <et-checkbox [checked]="audiences().includes(option.id)" (checkedChange)="toggleAudience(option.id)" />
+              <et-label>{{ option.name }}</et-label>
+            </et-choice-field>
+          }
         </et-figma-section>
         <et-figma-section heading="Wie soll sie wirken?">
-          <et-radio-group [(value)]="feeling" aria-label="Wie soll sie wirken?">
-            @for (option of MOODS; track option.id) {
-              <et-radio [value]="option.id">
+          @for (option of MOODS; track option.id) {
+            <et-choice-field>
+              <et-checkbox [checked]="feelings().includes(option.id)" (checkedChange)="toggleFeeling(option.id)" />
+              <et-label>
                 {{ option.name }}
-                @if (option.id === suggested().id) {
+                @if (option.id === recommended().id) {
                   <span class="text-et-tone-brand-text">Empfehlung</span>
                 }
-              </et-radio>
-            }
-            <et-radio [value]="NO_FEELING">Weiß ich nicht, empfiehl mir was</et-radio>
-          </et-radio-group>
+              </et-label>
+            </et-choice-field>
+          }
+          <et-choice-field>
+            <et-checkbox [checked]="feelings().includes(NO_FEELING)" (checkedChange)="toggleFeeling(NO_FEELING)" />
+            <et-label>Weiß ich nicht, empfiehl mir was</et-label>
+          </et-choice-field>
         </et-figma-section>
         <et-figma-section heading="Empfehlung">
-          <span class="text-sm font-semibold text-et-tone-brand-text">{{ suggested().name }}</span>
-          <span class="text-sm">{{ suggested().why }}</span>
+          <span class="text-sm font-semibold text-et-tone-brand-text">{{ recommended().name }}</span>
+          <span class="text-sm">{{ recommended().why }}</span>
         </et-figma-section>
       }
       @default {
@@ -76,11 +90,6 @@ import {
           <span class="text-sm font-semibold text-et-tone-brand-text">{{ recommended().name }}</span>
           <span class="text-sm">{{ recommended().why }}</span>
         </et-figma-section>
-        @if (chosen(); as mood) {
-          <et-figma-section heading="Aktuell">
-            <span class="text-sm">{{ mood.name }}</span>
-          </et-figma-section>
-        }
       }
     }
     @if (nextLabel(); as label) {
@@ -94,6 +103,8 @@ import {
     BUTTON_IMPORTS,
     DESCRIPTION_IMPORTS,
     FORM_FIELD_IMPORTS,
+    CHECKBOX_IMPORTS,
+    CHOICE_FIELD_IMPORTS,
     INPUT_IMPORTS,
     RADIO_GROUP_IMPORTS,
     FigmaSectionComponent,
@@ -103,9 +114,8 @@ import {
 export class GuidePanelComponent {
   public step = input.required<GuideStep>();
   public recommended = input.required<Mood>();
-  public chosen = input<Mood | null>(null);
-  public audience = model<string | null>(null);
-  public feeling = model<string | null>(null);
+  public audiences = model<string[]>([]);
+  public feelings = model<string[]>([]);
   public next = output();
 
   protected readonly CASES = START_CASES;
@@ -117,8 +127,13 @@ export class GuidePanelComponent {
   protected idea = signal(SAMPLE_BRAND.idea);
   protected startCase = signal<unknown>('nichts');
 
-  protected suggested = computed(() =>
-    moodById(AUDIENCES.find((option) => option.id === this.audience())?.mood ?? 'frisch'),
-  );
   protected nextLabel = computed(() => GUIDE_STEPS.find((candidate) => candidate.id === this.step())?.next ?? '');
+
+  protected toggleAudience(id: string) {
+    this.audiences.update((current) => toggled(current, { id, none: NO_AUDIENCE }));
+  }
+
+  protected toggleFeeling(id: string) {
+    this.feelings.update((current) => toggled(current, { id, none: NO_FEELING }));
+  }
 }
