@@ -5,7 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1780 | Explorer statt Schrittliste | Links ein Baum: Foundations (Farben, Schrift, Abstände, Icons, Logo), später Komponenten und Seiten; beim Einrichten füllen sich die Knoten nacheinander (Fortschritt), keine eigene Schrittliste; Klick auf einen fertigen Knoten zeigt sein Aktuell auf der Beispielseite, „Daran weiterarbeiten“ startet dort eine neue Runde | OK (Tom) | Subagent |
 
 Geparkt:
 
