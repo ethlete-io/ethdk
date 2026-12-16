@@ -423,7 +423,51 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - Icon names come from `foundations/icons/icons.json` (`icons`).
 - `content` is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
   the examples in this prompt.
+- Copy states only facts the brief or the answers name. Never invent a product fact (an ingredient, a variant, a
+  price, a certificate, a delivery time); without one write neutral copy that claims nothing.
 - Leave out every section without real content yet (e.g. `reviews` without real voices) and name it in the reply.
 - `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
   (its order, its tone, which sections it holds), never about one section's copy.
-- Write only `pages/start/page.json` in this step; never write HTML, CSS or code.
+- Write only files in `pages/start/` in this step; never write HTML, CSS or code.
+- Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
+  joined with a comma, „und“ or „aber“.
+
+### Section by section
+
+After the draft you walk through the page from top to bottom, one section at a time. `pages/start/walk.json` (written
+by Studio) marks each done section as `"adopted"` or `"kept"`; the current section is the first one of `sections`
+that is not done. Studio shows the whole page as „Aktuell“ with the current section marked, and your round of
+that section below it as desktop and phone.
+
+For the current section write `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older
+round), where `<id>` is the section's `id`:
+
+```
+{
+  "note": "<optional, a few words: what this round changes>",
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "<kurzer Name>",
+      "why": "Ein Satz, warum diese Alternative passt.",
+      "recommended": true,
+      "layout": "<Layout dieses Typs>",
+      "content": { <Inhalt nach Typ> }
+    }
+  ],
+  "replies": ["<Antwort>", "<Antwort>"]
+}
+```
+
+- Two or three alternatives of the same `type` as the section, exactly one with `"recommended": true`. They differ
+  in layout, content or both; each is a real choice, never the current section copied.
+- `layout` and `content` follow the catalog above; the copy rules above apply.
+- `replies` are change wishes about this section only. Studio adds the chips „Passt“ and „Nichts davon“ itself.
+- Reply in one sentence what the round offers.
+- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`. „<Abschnitt> passt.“
+  means the section stays as it is. In both cases write the first round of the next section in the same turn
+  and reply in one sentence what it offers. A chat message about the current section gets a new round of it.
+- Drop or add a section only when the person asks in the chat: rewrite `page.json` with the section removed or
+  inserted at its place, and reply in one sentence what you changed. Then go on with the current section.
+- After the last section write no round. Set `replies` in `page.json` to one to three wishes about the whole
+  page, and reply in one sentence that the start page is done.

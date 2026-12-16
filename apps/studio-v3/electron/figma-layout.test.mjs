@@ -191,3 +191,47 @@ test('a comment on the phone frame of the start page pins on the phone frame', (
 
   assert.deepEqual([pin.x, pin.y], [phone.x + 10, phone.y + 20]);
 });
+
+test('a section round lays out below the marked page as one desktop and phone pair per alternative', () => {
+  const sectionPage = (layout) => ({ sections: [{ ...page.sections[0], layout }], replies: [] });
+  const layout = pageLayoutOf({
+    option: { ...directionOf('page'), page },
+    label: 'Aktuell',
+    marked: 'header',
+    rounds: [
+      {
+        number: 1,
+        note: '',
+        title: 'Kopf',
+        plural: 'Alternativen',
+        replies: [],
+        options: [
+          { ...directionOf('a'), page: sectionPage('center') },
+          { ...directionOf('b'), page: sectionPage('left') },
+        ],
+      },
+    ],
+  });
+  const [desktop, , a, aPhone, b] = layout.frames;
+
+  assert.deepEqual(
+    layout.rows.map((row) => row.label),
+    ['Aktuell', 'Runde 1 · Kopf'],
+  );
+  assert.deepEqual(
+    layout.frames.map((frame) => [frame.selectId, frame.round, frame.optionId]),
+    [
+      ['page-desktop', null, 'desktop'],
+      ['page-phone', null, 'phone'],
+      ['r1:a', 1, 'a'],
+      ['r1:a', 1, 'a'],
+      ['r1:b', 1, 'b'],
+      ['r1:b', 1, 'b'],
+    ],
+  );
+  assert.equal(desktop.marked, 'header');
+  assert.equal(a.marked, null);
+  assert.ok(a.y > desktop.y + desktop.h);
+  assert.equal(aPhone.y, a.y);
+  assert.ok(b.y > a.y + a.h);
+});

@@ -171,6 +171,26 @@ export type PageSection = {
 
 export type StartPage = { sections: PageSection[]; replies: string[] };
 
+export type SectionAlternative = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  layout: string;
+  content: Record<string, unknown>;
+};
+
+export type SectionRound = {
+  section: string;
+  type: PageSectionType;
+  number: number;
+  note: string;
+  replies: string[];
+  alternatives: SectionAlternative[];
+};
+
+export type PageWalk = { done: Record<string, 'adopted' | 'kept'>; current: string | null };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
@@ -188,6 +208,8 @@ export type StartState = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   page: StartPage | null;
+  sectionRounds: SectionRound[];
+  walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -211,7 +233,7 @@ export type StudioComment = CommentDraft & {
   afterRound: number | null;
 };
 
-export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
+export type AdoptRequest = { step: GuideStep; round: number; id: string; section?: string; text: string };
 
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
@@ -240,6 +262,8 @@ export type Chat = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   page: StartPage | null;
+  sectionRounds: SectionRound[];
+  walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -271,6 +295,7 @@ type StudioApi = {
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
+  keepSection: (request: { key: string; productId: string; section: string; text: string }) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
@@ -344,6 +369,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logo: action.logo,
         logoSvgs: action.logoSvgs,
         page: action.page ?? null,
+        sectionRounds: action.sectionRounds ?? [],
+        walk: action.walk ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
       };
@@ -401,6 +428,8 @@ const reduce = (state: State, action: Action): State => {
       logo: null,
       logoSvgs: {},
       page: null,
+      sectionRounds: [],
+      walk: null,
       comments: [],
       adoptedUpTo: {},
     };
@@ -488,6 +517,14 @@ export class StudioBridge {
 
     this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
     this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
+  }
+
+  public keepSection(chat: Chat, request: { section: string; text: string }) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
+    this.call(chat.key, (api) => api.keepSection({ key: chat.key, productId, ...request }));
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {

@@ -37,6 +37,7 @@ export type FigmaFrame = {
   icons: SiteIcons | null;
   logo: string | null;
   page: StartPage | null;
+  marked: string | null;
   variant: boolean;
   round: number | null;
   adoptedRound: number | null;
@@ -113,6 +114,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, 
     icons: option.icons,
     logo: option.logo ?? null,
     page: option.page ?? null,
+    marked: null,
     variant,
     round,
     adoptedRound,
@@ -212,46 +214,107 @@ export const PAGE_DESKTOP_W = 1280;
 export const PAGE_PHONE_W = 390;
 const PAGE_PHONE_GAP = 160;
 
-/** Lays out the start page draft as a desktop and a phone frame side by side, each as tall as its content measured. */
-export const pageLayoutOf = ({
-  option,
-  heights = {},
-  zoom = 1,
-}: {
-  option: CanvasOption & { page: StartPage };
-  heights?: Readonly<Record<string, number>>;
-  zoom?: number;
-}): FigmaLayout => {
-  const unit = labelUnitOf(zoom);
-  const y = (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
-  const frames = [
-    { id: 'page-desktop', optionId: 'desktop', label: 'Desktop', x: 0, w: PAGE_DESKTOP_W },
-    { id: 'page-phone', optionId: 'phone', label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
-  ].map(({ id, optionId, label, x, w }) => ({
-    ...frameOf(option, {
+type PairInput = {
+  option: CanvasOption;
+  idBase: string;
+  selectId: string;
+  round: number | null;
+  y: number;
+  heights: Readonly<Record<string, number>>;
+  marked: string | null;
+};
+
+const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInput): FigmaFrame[] =>
+  [
+    { suffix: 'desktop', label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
+    { suffix: 'phone', label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
+  ].map(({ suffix, label, x, w }) => {
+    const id = `${idBase}-${suffix}`;
+    const frame = frameOf(option, {
       idBase: id,
-      selectId: id,
-      round: null,
+      selectId: round === null ? id : selectId,
+      round,
       adoptedRound: null,
       x,
       y,
       h: Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0)),
-    }),
-    optionId,
-    label,
-    selectLabel: label,
-    w,
-  }));
+    });
 
-  return {
-    rows: [{ id: 'page', label: 'Startseite · Entwurf', y: 0, toggle: null }],
-    frames,
-    bounds: {
-      width: PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W,
-      height: y + Math.max(...frames.map((frame) => frame.h)),
-    },
-    zoom,
+    return {
+      ...frame,
+      optionId: round === null ? suffix : option.id,
+      label,
+      selectLabel: round === null ? label : option.name,
+      recommended: frame.recommended && suffix === 'desktop',
+      marked,
+      w,
+    };
+  });
+
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured; `rounds` (one section's alternatives, a pair each) follow below, newest first, older ones collapsed unless `expanded`. */
+export const pageLayoutOf = ({
+  option,
+  heights = {},
+  zoom = 1,
+  label = 'Startseite · Entwurf',
+  marked = null,
+  rounds = [],
+  expanded = new Set(),
+}: {
+  option: CanvasOption & { page: StartPage };
+  heights?: Readonly<Record<string, number>>;
+  zoom?: number;
+  label?: string;
+  marked?: string | null;
+  rounds?: CanvasRound[];
+  expanded?: ReadonlySet<number>;
+}): FigmaLayout => {
+  const unit = labelUnitOf(zoom);
+  const rows: FigmaRow[] = [{ id: 'page', label, y: 0, toggle: null }];
+  const frames: FigmaFrame[] = [];
+  let y = (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
+  const place = (pair: FigmaFrame[]) => {
+    frames.push(...pair);
+    y += Math.max(...pair.map((frame) => frame.h));
   };
+  place(pairOf({ option, idBase: 'page', selectId: 'page', round: null, y, heights, marked }));
+
+  const newest = rounds.at(-1);
+  for (const round of [...rounds].reverse()) {
+    const isNewest = round === newest;
+    const open = isNewest || expanded.has(round.number);
+    y += open ? ROW_GAP : ROW_GAP / 2;
+    rows.push({
+      id: `round-${round.number}`,
+      label: open
+        ? `Runde ${round.number} · ${round.title}${round.note ? ` · ${round.note}` : ''}`
+        : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      y,
+      toggle: isNewest ? null : { round: round.number, open },
+    });
+    if (!open) {
+      y += ROW_LABEL_H * unit;
+      continue;
+    }
+    y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
+    round.options.forEach((choice, index) => {
+      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
+      y += CHIP_H * unit;
+      place(
+        pairOf({
+          option: choice,
+          idBase: `r${round.number}-${choice.id}`,
+          selectId: `r${round.number}:${choice.id}`,
+          round: round.number,
+          y,
+          heights,
+          marked: null,
+        }),
+      );
+    });
+  }
+
+  return { rows, frames, bounds: { width: PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W, height: y }, zoom };
 };
 
 export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };

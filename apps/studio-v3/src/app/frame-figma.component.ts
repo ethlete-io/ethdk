@@ -12,10 +12,14 @@ import {
   roundsLayoutOf,
   shownRoundsOf,
 } from './figma-layout';
-import { explorerOf, nodeStepOf, selectedNodeOf } from './explorer-tree';
+import { explorerOf, nodeStepOf, SECTION_NAMES, selectedNodeOf } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
+
+const KEEP_REPLY = 'Passt';
+
+const SECTION_VALUE_PREFIX = 'startseite/';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -25,6 +29,12 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   icons: { adopted: 'Icons', option: 'Iconset' },
   logo: { adopted: 'Logo', option: 'Logo' },
   startseite: { adopted: 'Startseite', option: 'Startseite' },
+};
+
+const sectionNameOf = (chat: Chat | null, id: string | null) => {
+  const section = chat?.page?.sections.find((candidate) => candidate.id === id);
+
+  return section ? SECTION_NAMES[section.type] : null;
 };
 
 const canvasOf = (
@@ -45,8 +55,32 @@ const canvasOf = (
     };
     const logo = chat.logo;
     if (step === 'startseite' && chat.page) {
+      const page = chat.page;
+      const section = page.sections.find((candidate) => candidate.id === chat.walk?.current);
+
       return {
-        rounds: [],
+        rounds: section
+          ? chat.sectionRounds
+              .filter((round) => round.section === section.id)
+              .map((round) => ({
+                number: round.number,
+                note: round.note,
+                replies: round.replies,
+                title: SECTION_NAMES[section.type],
+                plural: 'Alternativen',
+                options: round.alternatives.map((alternative) => ({
+                  id: alternative.id,
+                  name: alternative.name,
+                  recommended: alternative.recommended,
+                  ...site,
+                  logo: chat.logoSvgs['adopted'] ?? null,
+                  page: {
+                    sections: [{ ...section, layout: alternative.layout, content: alternative.content }],
+                    replies: [],
+                  },
+                })),
+              }))
+          : [],
         current: {
           id: 'page',
           name: 'Startseite',
@@ -297,6 +331,7 @@ const canvasOf = (
               <et-tree
                 [dataSource]="group.source"
                 [value]="group.value"
+                [expandedValues]="group.expanded"
                 [attr.aria-label]="group.name ?? 'Einrichtung'"
                 (valueChange)="pickNode($event)"
               >
@@ -362,7 +397,7 @@ const canvasOf = (
           [replies]="replies()"
           [context]="chatContext()"
           [drafts]="drafts().length"
-          (send)="bridge.send(current, { text: $event, step: step(), context: chatContext(), comments: drafts() })"
+          (send)="send(current, $event)"
           (answer)="bridge.answer(current, $event)"
         />
       </aside>
@@ -425,33 +460,62 @@ export class FrameFigmaComponent {
 
     return selectedNodeOf(this.explorer(), requested);
   });
+  protected step = computed<GuideStep>(() =>
+    nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
+  );
+  protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
+  private sectionPick = signal<{ key: string; section: string } | null>(null);
+  public markedSection = computed(() => {
+    const chat = this.chat();
+    const walk = chat?.walk;
+    if (!chat || !walk) return null;
+    const picked = this.sectionPick();
+
+    return picked?.key === chat.key && picked.section in walk.done ? picked.section : walk.current;
+  });
   protected explorerSources = computed(
     () => {
       const node = this.selectedNode();
 
       return this.explorer().map((group) => {
-        const nodes: TreeNode<GuideStep>[] = group.nodes.map((item) => ({
+        const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: item.step,
           label: item.name,
-          isLeaf: true,
+          isLeaf: !item.sections.length,
           disabled: item.state === 'open',
         }));
+        const children = Object.fromEntries(
+          group.nodes.map((item) => [
+            item.step,
+            item.sections.map((section): TreeNode<string> => ({
+              value: `${SECTION_VALUE_PREFIX}${section.id}`,
+              label: section.name,
+              isLeaf: true,
+              disabled: section.state === 'open',
+            })),
+          ]),
+        );
+        const marked = node === 'startseite' ? this.markedSection() : null;
+        const value = group.nodes.some((item) => item.step === node)
+          ? marked
+            ? `${SECTION_VALUE_PREFIX}${marked}`
+            : node
+          : null;
 
         return {
           id: group.id,
           name: group.name,
-          source: { loadChildren: (parent: TreeNode<GuideStep> | null) => (parent ? [] : nodes) },
-          value: group.nodes.some((item) => item.step === node) ? node : null,
-          key: JSON.stringify([nodes, node]),
+          source: {
+            loadChildren: (parent: TreeNode<string> | null) => (parent ? (children[parent.value] ?? []) : nodes),
+          },
+          value,
+          expanded: group.nodes.filter((item) => item.sections.length).map((item) => item.step as string),
+          key: JSON.stringify([nodes, children, value]),
         };
       });
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
-  protected step = computed<GuideStep>(() =>
-    nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
-  );
-  protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
   private canvasState = computed(() => canvasOf(this.chat(), this.step()));
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
@@ -466,7 +530,19 @@ export class FrameFigmaComponent {
     if (current && page) {
       const heights = this.heights();
 
-      return (zoom: number) => pageLayoutOf({ option: { ...current, page }, heights, zoom });
+      const walk = this.chat()?.walk;
+      const marked = this.markedSection();
+      const rounds = marked && marked === walk?.current ? this.canvasState().rounds : [];
+      const options = {
+        option: { ...current, page },
+        heights,
+        label: walk ? 'Aktuell' : 'Startseite · Entwurf',
+        marked,
+        rounds,
+        expanded: this.expanded(),
+      };
+
+      return (zoom: number) => pageLayoutOf({ ...options, zoom });
     }
     const input = {
       rounds: this.canvasState().rounds,
@@ -481,7 +557,7 @@ export class FrameFigmaComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.markedSection() ?? ''}`,
   );
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;
@@ -502,6 +578,19 @@ export class FrameFigmaComponent {
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
+    const walk = this.chat()?.walk;
+    if (key && page && walk) {
+      const newestOfSection = this.shownRounds().at(-1);
+      if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies };
+      if (newestOfSection) {
+        return {
+          key: `${key}:startseite:${walk.current}:${newestOfSection.number}`,
+          texts: [KEEP_REPLY, ...newestOfSection.replies],
+        };
+      }
+
+      return { key: `${key}:startseite:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
+    }
     if (key && page) return { key: `${key}:${this.step()}:page`, texts: page.replies };
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
@@ -513,7 +602,10 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     const variant = this.selection()?.variant;
     if (!words) return null;
+    const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
+    if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
+    if (section) return `${words.adopted} › ${section}`;
     const result = this.resultOf(step);
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 
@@ -569,8 +661,17 @@ export class FrameFigmaComponent {
     this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
   }
 
-  protected pickNode(step: unknown) {
+  protected pickNode(value: unknown) {
     const key = this.chat()?.key;
+    if (key && typeof value === 'string' && value.startsWith(SECTION_VALUE_PREFIX)) {
+      this.sectionPick.set({ key, section: value.slice(SECTION_VALUE_PREFIX.length) });
+      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+      this.selection.set(null);
+
+      return;
+    }
+    const step = value;
+    if (key) this.sectionPick.set(null);
     const node = this.explorer()
       .flatMap((group) => group.nodes)
       .find((candidate) => candidate.step === step);
@@ -594,6 +695,19 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
+    const section = step === 'startseite' ? chat.walk?.current : null;
+    if (section) {
+      this.bridge.adopt(chat, {
+        step,
+        round: variant.round,
+        id: variant.id,
+        section,
+        text: `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`,
+      });
+      this.selection.set(null);
+
+      return;
+    }
     const again = this.resultOf(step) ? ' erneut' : '';
     this.bridge.adopt(chat, {
       step,
@@ -602,6 +716,17 @@ export class FrameFigmaComponent {
       text: `${words.adopted} „${variant.label}“${again} übernommen.`,
     });
     this.selection.set(null);
+  }
+
+  protected send(chat: Chat, text: string) {
+    const section = this.step() === 'startseite' ? chat.walk?.current : null;
+    if (section && text === KEEP_REPLY) {
+      this.sectionPick.set(null);
+      this.bridge.keepSection(chat, { section, text: `${sectionNameOf(chat, section)} passt.` });
+
+      return;
+    }
+    this.bridge.send(chat, { text, step: this.step(), context: this.chatContext(), comments: this.drafts() });
   }
 
   protected measured(heights: Record<string, number>) {

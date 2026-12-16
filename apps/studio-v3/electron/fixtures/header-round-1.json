@@ -1,0 +1,22 @@
+{
+  "note": "",
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Mittig",
+      "why": "Ein ruhiger Kopf.",
+      "recommended": true,
+      "layout": "center",
+      "content": { "nav": ["Sorten", "Fragen"], "button": "Bestellen" }
+    },
+    {
+      "id": "b",
+      "name": "Links knapp",
+      "why": "Wenig Navigation.",
+      "recommended": false,
+      "layout": "left",
+      "content": { "nav": ["Sorten"] }
+    }
+  ],
+  "replies": ["Mehr Navigation"]
+}

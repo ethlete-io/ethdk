@@ -120,6 +120,7 @@ const VIEW_SAVE_DELAY = 400;
                 [spacing]="frame.spacing"
                 [icons]="frame.icons"
                 [logo]="frame.logo"
+                [marked]="frame.marked"
                 [style.min-height.px]="FRAME_MIN_H"
                 [attr.data-frame-id]="frame.id"
                 class="pointer-events-none"

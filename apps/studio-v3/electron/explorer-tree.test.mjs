@@ -98,7 +98,9 @@ test('after Logo the Startseite node under Seiten runs', async () => {
     groups.map((group) => group.name),
     [null, 'Foundations', 'Seiten'],
   );
-  assert.deepEqual(groups[2].nodes, [{ step: 'startseite', name: 'Startseite', state: 'running', result: null }]);
+  assert.deepEqual(groups[2].nodes, [
+    { step: 'startseite', name: 'Startseite', state: 'running', result: null, sections: [] },
+  ]);
   assert.ok(
     groups
       .slice(0, 2)
@@ -119,6 +121,15 @@ test('the written start page draft fills the Startseite node', async () => {
 
   assert.deepEqual(state.errors, []);
   assert.equal(state.page.sections[0].type, 'header');
-  assert.deepEqual(groups[2].nodes[0], { step: 'startseite', name: 'Startseite', state: 'done', result: 'Entwurf' });
+  assert.deepEqual(
+    { ...groups[2].nodes[0], sections: groups[2].nodes[0].sections.map((section) => section.state) },
+    {
+      step: 'startseite',
+      name: 'Startseite',
+      state: 'done',
+      result: 'Entwurf',
+      sections: ['running', 'open', 'open', 'open', 'open', 'open', 'open'],
+    },
+  );
   assert.equal(selectedNodeOf(groups, null), 'startseite');
 });

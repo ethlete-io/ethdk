@@ -1,16 +1,36 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { GuideStep, StartState } from './studio-bridge';
+import type { GuideStep, PageSectionType, StartState } from './studio-bridge';
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
-export type ExplorerNode = { step: GuideStep; name: string; state: ExplorerNodeState; result: string | null };
+export type ExplorerSection = { id: string; name: string; state: ExplorerNodeState };
+
+export type ExplorerNode = {
+  step: GuideStep;
+  name: string;
+  state: ExplorerNodeState;
+  result: string | null;
+  sections: ExplorerSection[];
+};
+
+export const SECTION_NAMES: Record<PageSectionType, string> = {
+  header: 'Kopf',
+  hero: 'Bühne',
+  benefits: 'Vorteile',
+  products: 'Produkte',
+  reviews: 'Stimmen',
+  faq: 'Fragen',
+  newsletter: 'Newsletter',
+  footer: 'Fuß',
+};
 
 export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
 
 export type ExplorerResults = Pick<
   StartState,
   'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
->;
+> &
+  Partial<Pick<StartState, 'walk'>>;
 
 const ORDER: GuideStep[] = [
   'start',
@@ -52,7 +72,7 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     abstaende: results.spacing?.name,
     icons: results.icons?.name,
     logo: results.logo?.name,
-    startseite: results.page ? 'Entwurf' : null,
+    startseite: results.page ? (results.walk && !results.walk.current ? 'Fertig' : 'Entwurf') : null,
   })[step as string] ?? null;
 
 /** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs. */
@@ -63,8 +83,16 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
       const result = resultOf(step, results);
       const state: ExplorerNodeState = result ? 'done' : step === nodeStepOf(current) ? 'running' : 'open';
 
-      return { step, name, state, result };
+      return { step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [] };
     }),
+  }));
+
+/** The start page sections in page order: adopted or kept ones are done, the walk's current one runs. */
+const sectionsOf = ({ page, walk }: ExplorerResults): ExplorerSection[] =>
+  (page?.sections ?? []).map((section) => ({
+    id: section.id,
+    name: SECTION_NAMES[section.type],
+    state: walk && section.id in walk.done ? 'done' : walk?.current === section.id ? 'running' : 'open',
   }));
 
 /** The selected node: `requested` when it is done or running, else the running node, else the last done one. */

@@ -62,3 +62,89 @@ export function pageOf(text) {
 
   return { sections, replies: repliesOf(data.replies) };
 }
+
+export const PAGE_DIR = 'pages/start';
+export const WALK_FILE = 'pages/start/walk.json';
+
+const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-(\d+)\.json$/;
+
+/** The section id and round number of a section round file name such as `vorteile-round-2.json`, else null. */
+export const sectionRoundFileOf = (file) => {
+  const match = SECTION_ROUND_FILE.exec(file);
+
+  return match ? { section: match[1], number: Number(match[2]) } : null;
+};
+
+const alternativeOf = (type, alternative, index) => {
+  const where = `Alternative ${index + 1}`;
+  if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
+    throw new Error(`${where} braucht "id" und "name"`);
+  }
+  const layouts = SECTION_LAYOUTS[type];
+  if (!layouts.includes(alternative.layout)) {
+    throw new Error(
+      `${where} ("${alternative.id}"): "layout" "${alternative.layout}" gibt es für ${type} nicht, erlaubt sind ${layouts.join(', ')}`,
+    );
+  }
+  if (!alternative.content || typeof alternative.content !== 'object' || Array.isArray(alternative.content)) {
+    throw new Error(`${where} ("${alternative.id}") braucht "content" als Objekt`);
+  }
+  if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
+
+  return {
+    id: alternative.id.trim(),
+    name: alternative.name.trim(),
+    why: alternative.why.trim(),
+    recommended: alternative.recommended === true,
+    layout: alternative.layout,
+    content: alternative.content,
+  };
+};
+
+/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to. */
+export function sectionRoundOf(text, { section, number, page }) {
+  const target = page?.sections.find((candidate) => candidate.id === section);
+  if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
+  const data = JSON.parse(text);
+  if (!data || !Array.isArray(data.alternatives) || data.alternatives.length < 2 || data.alternatives.length > 3) {
+    throw new Error('"alternatives" braucht zwei oder drei Alternativen');
+  }
+  const alternatives = data.alternatives.map((alternative, index) => alternativeOf(target.type, alternative, index));
+  if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
+    throw new Error('Jede Alternative braucht eine eigene "id"');
+  }
+  if (alternatives.filter((alternative) => alternative.recommended).length !== 1) {
+    throw new Error('Genau eine Alternative braucht "recommended": true');
+  }
+
+  return {
+    section,
+    type: target.type,
+    number,
+    note: isText(data.note) ? data.note.trim() : '',
+    replies: repliesOf(data.replies),
+    alternatives,
+  };
+}
+
+/** The walk through the page: which sections are done ("adopted" or "kept") and the first one still open, null when all are done. */
+export function walkOf(page, stored) {
+  const done = {};
+  for (const section of page?.sections ?? []) {
+    const state = stored && typeof stored === 'object' ? stored[section.id] : null;
+    if (state === 'adopted' || state === 'kept') done[section.id] = state;
+  }
+
+  return { done, current: page?.sections.find((section) => !(section.id in done))?.id ?? null };
+}
+
+/** The page file text with section `sectionId` replaced by the layout, content and why of `alternative`; every other key stays. */
+export function pageWithAlternativeOf(text, sectionId, alternative) {
+  const data = JSON.parse(text);
+  const at = data.sections.findIndex((section) => section.id === sectionId);
+  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+  const { layout, content, why } = alternative;
+  data.sections[at] = { ...data.sections[at], layout, content, why };
+
+  return `${JSON.stringify(data, null, 2)}\n`;
+}

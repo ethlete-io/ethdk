@@ -32,7 +32,17 @@ import {
   SITE_ICONS,
 } from './icons.mjs';
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
-import { PAGE_FILE, pageIconsOf, pageOf } from './page.mjs';
+import {
+  PAGE_DIR,
+  PAGE_FILE,
+  pageIconsOf,
+  pageOf,
+  pageWithAlternativeOf,
+  sectionRoundFileOf,
+  sectionRoundOf,
+  WALK_FILE,
+  walkOf,
+} from './page.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -208,6 +218,17 @@ export async function startStateOf(folder) {
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
+  const sectionRounds = [];
+  if (page) {
+    for (const file of await readdir(join(folder, PAGE_DIR)).catch(() => [])) {
+      const of = sectionRoundFileOf(file);
+      if (!of) continue;
+      const round = await parsed(join(folder, PAGE_DIR, file), `${PAGE_DIR}/${file}`, (text) =>
+        sectionRoundOf(text, { ...of, page }),
+      );
+      if (round) sectionRounds.push(round);
+    }
+  }
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key) => {
@@ -258,6 +279,8 @@ export async function startStateOf(folder) {
     logo,
     logoSvgs,
     page,
+    sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+    walk: page ? walkOf(page, await readJson(join(folder, WALK_FILE))) : null,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,
@@ -267,10 +290,35 @@ export async function startStateOf(folder) {
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder);
+  if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
   const path = join(folder, 'start', 'adopted.json');
   await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
+}
+
+async function adoptSectionAlternative(folder, state, { section, round, id }) {
+  const alternative = state.sectionRounds
+    .find((candidate) => candidate.section === section && candidate.number === round)
+    ?.alternatives.find((candidate) => candidate.id === id);
+  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+  const path = join(folder, PAGE_FILE);
+  await writeFile(path, pageWithAlternativeOf(await readFile(path, 'utf8'), section, alternative));
+  await markSection(folder, section, 'adopted');
+}
+
+async function markSection(folder, section, state) {
+  const path = join(folder, WALK_FILE);
+  await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [section]: state }, null, 2)}\n`);
+}
+
+/** Keeps a start page section as it is ("Passt"): the walk moves on to the next section. */
+export async function keepSection(folder, section) {
+  const { page } = await startStateOf(folder);
+  if (!page?.sections.some((candidate) => candidate.id === section)) {
+    throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
+  }
+  await markSection(folder, section, 'kept');
 }
 
 async function writeAdopted(folder, state, { step, round, id }) {
@@ -653,10 +701,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return viewWrites;
   });
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
-  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, text }) => {
+  ipcMain.handle('section:keep', async (_event, { key, productId, section, text }) => {
+    await keepSection(productFolderOf(productId), section);
+    await emitStart(key, productId);
+    await send(key, productId, text, { event: true });
+  });
+  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, text }) => {
     const folder = productFolderOf(productId);
     const again = sessionStepOf(await stepOf(folder)) !== step;
-    await adoptOption(folder, { step, round, id });
+    await adoptOption(folder, { step, round, id, section });
     await emitStart(key, productId);
     await send(key, productId, text, { event: true, step: again ? step : null });
   });
