@@ -55,4 +55,12 @@ and names what works; the next round mixes them. No real agent, data or views ye
 
 ## Tom's UI/UX feedback
 
+- Frame round 1 (16.12., e4a118ad40): none feels right. (b) preview-centred is closest (maybe biased by v1's
+  sidebar), but has no way to navigate: no explorer, no way to another page. The tool must not be a strict
+  linear story (inefficient); learning a tool is fine, but no Premiere/Maya-style complexity.
+- Round 2 (16.12., 26f505f09f): anchor is Figma: designers know it, so its conventions should carry over. (e)'s
+  canvas is interesting, but not everything in one canvas: at fifa.gg scale it would crash, and working on a
+  button wants focus, not the whole product around it. Hunting for the frame to click before setting
+  something is clunky.
+
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
