@@ -62,5 +62,10 @@ and names what works; the next round mixes them. No real agent, data or views ye
   canvas is interesting, but not everything in one canvas: at fifa.gg scale it would crash, and working on a
   button wants focus, not the whole product around it. Hunting for the frame to click before setting
   something is clunky.
+- Round 3 (16.12., d01999a1d2): (f) is the direction. Unclear: why round 2 frames are small and what the frames
+  above them are; what "Variante A/B/C" in the panel are (not visible on the canvas). Explorer: back to a tree.
+  Pick a variant by clicking its frame; the merge button sits in a bottom-centred toolbar, which also holds the
+  comment mode etc.; canvas controls bottom right. "Gefällt mir alles nicht" can live on the canvas. The
+  "Nächster Schritt" line goes too.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
