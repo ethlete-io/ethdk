@@ -1,0 +1,48 @@
+import { angular } from '@oxc-angular/vite';
+import tailwindcss from '@tailwindcss/postcss';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
+const basePaths = (
+  JSON.parse(readFileSync(`${workspaceRoot}tsconfig.base.json`, 'utf8')) as {
+    compilerOptions: { paths: Record<string, string[]> };
+  }
+).compilerOptions.paths;
+const sdkAliases = Object.entries(basePaths)
+  .filter(([name]) => name.startsWith('@ethlete/'))
+  .map(([name, [target]]) => ({
+    find: new RegExp(`^${name}$`, 'u'),
+    replacement: resolve(workspaceRoot, target ?? ''),
+  }));
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4520);
+
+export default defineConfig({
+  root,
+  css: { postcss: { plugins: [tailwindcss()] } },
+  cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
+  plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })],
+  resolve: {
+    tsconfigPaths: true,
+    alias: sdkAliases,
+    dedupe: [
+      '@angular/common',
+      '@angular/core',
+      '@angular/forms',
+      '@angular/platform-browser',
+      '@angular/router',
+      'rxjs',
+      'tslib',
+    ],
+  },
+  server: {
+    fs: { allow: [searchForWorkspaceRoot(root)] },
+    port,
+    strictPort: true,
+    hmr: { overlay: false },
+  },
+  build: { outDir: `${workspaceRoot}dist/apps/studio-v3`, emptyOutDir: true },
+});

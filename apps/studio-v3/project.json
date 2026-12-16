@@ -1,0 +1,41 @@
+{
+  "name": "studio-v3",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/studio-v3/src",
+  "tags": ["type:app", "scope:studio-v3"],
+  "targets": {
+    "app": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "electron apps/studio-v3/electron/main.mjs"
+      }
+    },
+    "electron-headless": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/studio-v3/electron/headless.mjs"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "options": {
+        "command": "vite --config apps/studio-v3/vite.config.mts"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/dist/apps/studio-v3"],
+      "options": {
+        "command": "vite build --config apps/studio-v3/vite.config.mts"
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["ngc -p apps/studio-v3/tsconfig.app.json --noEmit", "tsc -p apps/studio-v3/tsconfig.node.json"]
+      }
+    }
+  }
+}
