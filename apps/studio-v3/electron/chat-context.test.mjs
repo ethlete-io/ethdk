@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -118,6 +118,46 @@ test('a send carries the state Studio shows to the agent, the chat log keeps onl
 
     assert.match(log, /Gezeigt in Studio: Richtung „Ruhiger Salbei“ aus Runde 1\.\\n\\nweiter/);
     assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'weiter']);
+  } finally {
+    studio.stop();
+  }
+});
+
+test('comment drafts reach the agent only with the send, as one message with every comment', async () => {
+  const folder = await productWithRound('entwuerfe');
+  const studio = openStudio();
+  const base = { key: 'entwuerfe', productId: 'entwuerfe' };
+  const place = { step: 'richtung', round: 1, option: 'a', optionName: 'Ruhiger Salbei', section: null };
+  try {
+    for (const [x, y, text] of [
+      [10, 20, 'Zu blass'],
+      [30, 40, 'Mehr Luft'],
+      [50, 60, 'Anderes Grün'],
+    ]) {
+      await studio.call('comment:add', { ...base, comment: { ...place, x, y, text } });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const before = (await readFile(stdinLog, 'utf8').catch(() => '')).split('\n').length - 1;
+    const drafts = (await readdir(join(folder, 'comments'))).map((file) => file.replace('.json', ''));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    assert.equal(drafts.length, 3);
+    assert.equal((await readFile(stdinLog, 'utf8')).split('\n').length - 1, before);
+    assert.deepEqual(await kindsOf(folder).catch(() => []), []);
+
+    await studio.call('chat:send', { ...base, text: '', step: 'richtung', commentIds: drafts });
+    let log = '';
+    await until(async () => (log = await readFile(stdinLog, 'utf8')).includes('Anderes'));
+    const lines = log.trim().split('\n').slice(before);
+    log = lines.join('\n');
+
+    assert.equal(lines.length, 1);
+    for (const text of ['Zu blass', 'Mehr Luft', 'Anderes Grün']) assert.match(log, new RegExp(text));
+    assert.match(log, /x 10 \/ y 20/);
+    assert.match(log, /x 50 \/ y 60/);
+    for (const id of drafts) {
+      assert.match(await readFile(join(folder, 'comments', `${id}.json`), 'utf8'), /"sentAt": "\d{4}-/);
+    }
   } finally {
     studio.stop();
   }
