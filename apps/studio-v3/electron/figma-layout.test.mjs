@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { labelBoxesOf, roundsLayoutOf, viewShowsFrame } from '../src/app/figma-layout.ts';
+import { labelBoxesOf, pageLayoutOf, pinsOnCanvasOf, roundsLayoutOf, viewShowsFrame } from '../src/app/figma-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
 const LUFTIG_MEASURED_IN_APP = 730;
@@ -157,4 +157,37 @@ test('a remembered view scrolled past the only frame of a shorter layout shows n
 
   assert.equal(viewShowsFrame(current, { scale: 0.77, tx: 72, ty: -1100, ...viewport }), false);
   assert.equal(viewShowsFrame(current, { scale: 0.77, tx: 72, ty: 72, ...viewport }), true);
+});
+
+const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
+
+test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, each as tall as measured', () => {
+  const layout = pageLayoutOf({
+    option: { ...directionOf('page'), page },
+    heights: { 'page-desktop': 2400, 'page-phone': 4100 },
+  });
+  const [desktop, phone] = layout.frames;
+
+  assert.deepEqual(
+    layout.frames.map((frame) => [frame.optionId, frame.w, frame.h]),
+    [
+      ['desktop', 1280, 2400],
+      ['phone', 390, 4100],
+    ],
+  );
+  assert.equal(phone.y, desktop.y);
+  assert.ok(phone.x > desktop.x + desktop.w);
+  assert.equal(layout.bounds.width, phone.x + phone.w);
+  assert.equal(layout.bounds.height, phone.y + phone.h);
+  assert.ok(layout.frames.every((frame) => frame.page === page && frame.round === null));
+});
+
+test('a comment on the phone frame of the start page pins on the phone frame', () => {
+  const layout = pageLayoutOf({ option: { ...directionOf('page'), page } });
+  const phone = layout.frames.find((frame) => frame.optionId === 'phone');
+  const [pin] = pinsOnCanvasOf(layout, {
+    pins: [{ id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 20, text: 'Größer', sentAt: null }],
+  });
+
+  assert.deepEqual([pin.x, pin.y], [phone.x + 10, phone.y + 20]);
 });

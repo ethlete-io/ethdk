@@ -26,12 +26,13 @@ import {
   iconFileOf,
   iconFilesOf,
   iconRoundOf,
+  ICON_NAMES,
   ICONS_DIR,
   iconsRoundNumberOf,
   SITE_ICONS,
 } from './icons.mjs';
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
-import { PAGE_FILE, pageOf } from './page.mjs';
+import { PAGE_FILE, pageIconsOf, pageOf } from './page.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -72,10 +73,12 @@ const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
 const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
 const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
 
-async function iconSvgsOf(iconRounds, icons) {
+async function iconSvgsOf(iconRounds, icons, page) {
   const uses = [
     ...iconRounds.flatMap((round) => round.sets.map((choice) => [choice.set, round.cardIcons])),
-    ...(icons ? [[icons.set, icons.cardIcons]] : []),
+    ...(icons
+      ? [[icons.set, [...icons.cardIcons, ...pageIconsOf(page).filter((name) => ICON_NAMES.includes(name))]]]
+      : []),
   ];
   const svgs = {};
   for (const [set, cardIcons] of uses) {
@@ -251,7 +254,7 @@ export async function startStateOf(folder) {
     typography,
     spacing,
     icons,
-    iconSvgs: await iconSvgsOf(iconRounds, icons),
+    iconSvgs: await iconSvgsOf(iconRounds, icons, page),
     logo,
     logoSvgs,
     page,

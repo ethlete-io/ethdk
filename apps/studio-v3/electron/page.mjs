@@ -41,6 +41,12 @@ const sectionOf = (section, index) => {
   };
 };
 
+/** The icon names the sections of a parsed page use. */
+export const pageIconsOf = (page) =>
+  (page?.sections ?? []).flatMap((section) =>
+    (Array.isArray(section.content.items) ? section.content.items : []).map((item) => item?.icon).filter(isText),
+  );
+
 /** Parses `pages/start/page.json`, the start page as an ordered list of sections from the fixed catalog. */
 export function pageOf(text) {
   const data = JSON.parse(text);

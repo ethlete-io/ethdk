@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale } from './studio-bridge';
+import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-bridge';
 
 export type CanvasOption = {
   id: string;
@@ -11,6 +11,7 @@ export type CanvasOption = {
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
   logo?: string | null;
+  page?: StartPage | null;
 };
 
 export type CanvasRound = {
@@ -35,6 +36,7 @@ export type FigmaFrame = {
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
   logo: string | null;
+  page: StartPage | null;
   variant: boolean;
   round: number | null;
   adoptedRound: number | null;
@@ -110,6 +112,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, 
     spacing: option.spacing,
     icons: option.icons,
     logo: option.logo ?? null,
+    page: option.page ?? null,
     variant,
     round,
     adoptedRound,
@@ -203,6 +206,52 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
   }
 
   return { rows, frames, bounds: { width: FRAME_W, height: y }, zoom };
+};
+
+export const PAGE_DESKTOP_W = 1280;
+export const PAGE_PHONE_W = 390;
+const PAGE_PHONE_GAP = 160;
+
+/** Lays out the start page draft as a desktop and a phone frame side by side, each as tall as its content measured. */
+export const pageLayoutOf = ({
+  option,
+  heights = {},
+  zoom = 1,
+}: {
+  option: CanvasOption & { page: StartPage };
+  heights?: Readonly<Record<string, number>>;
+  zoom?: number;
+}): FigmaLayout => {
+  const unit = labelUnitOf(zoom);
+  const y = (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
+  const frames = [
+    { id: 'page-desktop', optionId: 'desktop', label: 'Desktop', x: 0, w: PAGE_DESKTOP_W },
+    { id: 'page-phone', optionId: 'phone', label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
+  ].map(({ id, optionId, label, x, w }) => ({
+    ...frameOf(option, {
+      idBase: id,
+      selectId: id,
+      round: null,
+      adoptedRound: null,
+      x,
+      y,
+      h: Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0)),
+    }),
+    optionId,
+    label,
+    selectLabel: label,
+    w,
+  }));
+
+  return {
+    rows: [{ id: 'page', label: 'Startseite · Entwurf', y: 0, toggle: null }],
+    frames,
+    bounds: {
+      width: PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W,
+      height: y + Math.max(...frames.map((frame) => frame.h)),
+    },
+    zoom,
+  };
 };
 
 export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };

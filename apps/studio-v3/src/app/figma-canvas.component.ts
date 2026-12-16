@@ -27,6 +27,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
+import { PageSiteComponent } from './page-site.component';
 import { GuideStep, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
@@ -109,17 +110,34 @@ const VIEW_SAVE_DELAY = 400;
             role="button"
             tabindex="0"
           >
-            <et-direction-site
-              [direction]="frame.direction"
-              [palette]="frame.palette"
-              [typography]="frame.typography"
-              [spacing]="frame.spacing"
-              [icons]="frame.icons"
-              [logo]="frame.logo"
-              [style.min-height.px]="FRAME_MIN_H"
-              [attr.data-frame-id]="frame.id"
-              class="pointer-events-none"
-            />
+            @if (frame.page; as page) {
+              <et-page-site
+                #site
+                [page]="page"
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [icons]="frame.icons"
+                [logo]="frame.logo"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+                class="pointer-events-none"
+              />
+            } @else {
+              <et-direction-site
+                #site
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [icons]="frame.icons"
+                [logo]="frame.logo"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+                class="pointer-events-none"
+              />
+            }
           </div>
         }
       </div>
@@ -343,6 +361,7 @@ const VIEW_SAVE_DELAY = 400;
     TEXTAREA_IMPORTS,
     AutoSurfaceDirective,
     DirectionSiteComponent,
+    PageSiteComponent,
   ],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
@@ -367,8 +386,8 @@ export class FigmaCanvasComponent {
   public adopt = output();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
-  private sites = viewChildren(DirectionSiteComponent, { read: ElementRef<HTMLElement> });
-  private siteComponents = viewChildren(DirectionSiteComponent);
+  private sites = viewChildren('site', { read: ElementRef<HTMLElement> });
+  private siteComponents = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
   private commentField = viewChild(TextareaComponent);
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');

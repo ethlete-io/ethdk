@@ -18,7 +18,7 @@ const NAV = [
   { label: 'Kontakt', icon: 'mail' },
 ];
 
-const maskOf = (svg: string | undefined): Record<string, string> | null =>
+export const maskOf = (svg: string | undefined): Record<string, string> | null =>
   svg
     ? {
         'mask-image': `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`,
@@ -40,6 +40,13 @@ export class SiteSectionDirective {
     return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
   }
 }
+
+/** The innermost marked section under a viewport point, e.g. "Überschrift". */
+export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: { x: number; y: number }) =>
+  sections
+    .filter((section) => section.contains(point))
+    .at(-1)
+    ?.name() ?? null;
 
 @Component({
   selector: 'et-direction-site',
@@ -181,11 +188,6 @@ export class DirectionSiteComponent {
 
   /** The innermost marked section of the sample site under a viewport point, e.g. "Überschrift". */
   public sectionAt(point: { x: number; y: number }) {
-    return (
-      this.sections()
-        .filter((section) => section.contains(point))
-        .at(-1)
-        ?.name() ?? null
-    );
+    return sectionNameAt(this.sections(), point);
   }
 }

@@ -1,0 +1,414 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
+import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
+import {
+  Direction,
+  PageSection,
+  PageSectionType,
+  Pairing,
+  PaletteColors,
+  SiteIcons,
+  SpacingScale,
+  StartPage,
+} from './studio-bridge';
+
+const SECTION_NAMES: Record<PageSectionType, string> = {
+  header: 'Kopf',
+  hero: 'Bühne',
+  benefits: 'Vorteile',
+  products: 'Produkte',
+  reviews: 'Stimmen',
+  faq: 'Fragen',
+  newsletter: 'Newsletter',
+  footer: 'Fuß',
+};
+
+type Item = {
+  icon: Record<string, string> | null;
+  title: string;
+  text: string;
+  price: string;
+  quote: string;
+  name: string;
+  question: string;
+  answer: string;
+};
+
+type SectionView = {
+  id: string;
+  type: PageSectionType;
+  layout: string;
+  name: string;
+  eyebrow: string;
+  title: string;
+  headline: string;
+  text: string;
+  button: string;
+  secondary: string;
+  placeholder: string;
+  nav: string[];
+  links: string[];
+  items: Item[];
+  css: Record<string, string>;
+};
+
+const LAYOUT_CSS: Record<string, Record<string, string>> = {
+  'header:left': { root: '@3xl:flex-row @3xl:items-center', nav: '@3xl:ml-auto' },
+  'header:center': { root: 'items-center', nav: 'justify-center' },
+  'hero:split': { root: '@3xl:grid-cols-2', copy: 'items-start', text: 'text-et-surface-text-muted' },
+  'hero:center': { copy: 'mx-auto items-center text-center', text: 'text-et-surface-text-muted' },
+  'hero:full': {
+    root: 'bg-(--et-tone-fill-rest) text-(--et-tone-on-fill-rest)',
+    copy: 'mx-auto items-center text-center',
+  },
+  'benefits:cards': {
+    list: '@3xl:grid-cols-3',
+    item: 'flex-col rounded-(--et-radius-lg) border bg-et-surface-next-background p-(--space-4)',
+  },
+  'benefits:list': { list: '@3xl:grid-cols-2', item: 'border-b pb-(--space-4)' },
+  'products:grid': { list: 'grid @3xl:grid-cols-3' },
+  'products:row': { list: 'flex overflow-hidden', item: 'w-[70%] @3xl:w-[30%]' },
+  'faq:columns': { list: '@3xl:grid-cols-2' },
+  'newsletter:inline': { box: 'rounded-(--et-radius-lg) p-(--space-5) @3xl:flex-row @3xl:items-end' },
+  'newsletter:card': { box: 'mx-auto max-w-3xl items-center rounded-(--et-radius-lg) p-(--space-6) text-center' },
+  'footer:simple': { root: '@3xl:flex-row @3xl:items-center', links: '@3xl:ml-auto' },
+  'footer:cols': { root: '@3xl:grid @3xl:grid-cols-[2fr_3fr]', links: '@3xl:grid @3xl:grid-cols-2' },
+};
+
+const FOUR_COLUMNS: Record<string, string> = {
+  'benefits:cards': '@3xl:grid-cols-4',
+  'products:grid': 'grid @3xl:grid-cols-4',
+};
+
+const cssOf = (section: PageSection, count: number) => {
+  const key = [section.type, section.layout].join(':');
+  const css = LAYOUT_CSS[key] ?? {};
+  const four = count === 4 ? FOUR_COLUMNS[key] : undefined;
+
+  return four ? { ...css, list: four } : css;
+};
+
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
+
+const textsOf = (value: unknown) => (Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []);
+
+const recordOf = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionView => {
+  const content = section.content;
+  const items = (Array.isArray(content['items']) ? content['items'] : []).map(recordOf).map((item) => ({
+    icon: maskOf(icons?.svgs[textOf(item['icon'])]),
+    title: textOf(item['title']),
+    text: textOf(item['text']),
+    price: textOf(item['price']),
+    quote: textOf(item['quote']),
+    name: textOf(item['name']),
+    question: textOf(item['question']),
+    answer: textOf(item['answer']),
+  }));
+
+  return {
+    id: section.id,
+    type: section.type,
+    layout: section.layout,
+    name: SECTION_NAMES[section.type],
+    eyebrow: textOf(content['eyebrow']),
+    title: textOf(content['title']),
+    headline: textOf(content['headline']),
+    text: textOf(content['text']),
+    button: textOf(content['button']),
+    secondary: textOf(content['secondary']),
+    placeholder: textOf(content['placeholder']),
+    nav: textsOf(content['nav']),
+    links: textsOf(content['links']),
+    items,
+    css: cssOf(section, items.length),
+  };
+};
+
+@Component({
+  selector: 'et-page-site',
+  template: `
+    <div
+      [style]="themeStyle()"
+      class="et-color--inherited et-surface--direction @container flex flex-1 flex-col bg-et-surface-background text-et-surface-text"
+    >
+      @for (section of sections(); track section.id) {
+        @switch (section.type) {
+          @case ('header') {
+            <header
+              [class]="section.css['root']"
+              [etSiteSection]="section.name"
+              class="flex flex-col gap-(--space-3) border-b border-et-surface-border px-(--space-5) py-(--space-4) @3xl:px-(--space-7)"
+            >
+              <ng-container
+                *ngTemplateOutlet="
+                  brandTpl;
+                  context: {
+                    $implicit: section.layout === 'center' ? 'h-[3.2rem] self-center' : 'h-[3.2rem] self-start',
+                  }
+                "
+              />
+              <nav
+                [class]="section.css['nav']"
+                class="flex flex-wrap items-center gap-x-(--space-5) gap-y-(--space-1) text-sm text-et-surface-text-muted"
+              >
+                @for (item of section.nav; track $index) {
+                  <span>{{ item }}</span>
+                }
+                @if (section.button) {
+                  <button class="pointer-events-none" et-button type="button" size="sm" tabindex="-1">
+                    {{ section.button }}
+                  </button>
+                }
+              </nav>
+            </header>
+          }
+          @case ('hero') {
+            <section
+              [class]="section.css['root']"
+              [etSiteSection]="section.name"
+              class="grid items-center gap-(--space-6) px-(--space-5) py-(--space-7) @3xl:px-(--space-7) @3xl:py-(--space-8)"
+            >
+              <div [class]="section.css['copy']" class="flex max-w-3xl flex-col gap-(--space-3)">
+                @if (section.eyebrow) {
+                  <span class="text-sm font-semibold tracking-wide uppercase opacity-80">{{ section.eyebrow }}</span>
+                }
+                <h1
+                  [style.font-family]="headingFont()"
+                  [style.font-weight]="headingWeight()"
+                  class="m-0 text-[3.2rem] leading-[1.1] font-bold @3xl:text-[4.8rem]"
+                >
+                  {{ section.headline }}
+                </h1>
+                <p [class]="section.css['text']" class="m-0 text-base @3xl:text-lg">
+                  {{ section.text }}
+                </p>
+                <div class="mt-(--space-2) flex flex-wrap gap-(--space-2)">
+                  @if (section.button) {
+                    <button class="pointer-events-none" et-button type="button" tabindex="-1">
+                      {{ section.button }}
+                      @if (arrow(); as icon) {
+                        <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
+                      }
+                    </button>
+                  }
+                  @if (section.secondary) {
+                    <button class="pointer-events-none" et-button type="button" variant="outline" tabindex="-1">
+                      {{ section.secondary }}
+                    </button>
+                  }
+                </div>
+              </div>
+              @if (section.layout === 'split') {
+                <div
+                  class="flex aspect-4/3 items-center justify-center rounded-(--et-radius-lg) bg-et-surface-next-background p-(--space-6)"
+                >
+                  <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[8rem] max-w-full' }" />
+                </div>
+              }
+            </section>
+          }
+          @case ('benefits') {
+            <section
+              [etSiteSection]="section.name"
+              class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+            >
+              <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+              <div [class]="section.css['list']" class="grid gap-(--space-4)">
+                @for (item of section.items; track $index) {
+                  <div [class]="section.css['item']" class="flex gap-(--space-3) border-et-surface-border">
+                    @if (item.icon; as icon) {
+                      <span [style]="icon" class="size-[2.4rem] shrink-0 bg-current text-et-tone-text"></span>
+                    }
+                    <div class="flex flex-col gap-(--space-1)">
+                      <span
+                        [style.font-family]="headingFont()"
+                        [style.font-weight]="headingWeight()"
+                        class="text-lg font-semibold"
+                        >{{ item.title }}</span
+                      >
+                      <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+          @case ('products') {
+            <section
+              [etSiteSection]="section.name"
+              class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+            >
+              <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+              <div [class]="section.css['list']" class="gap-(--space-4)">
+                @for (item of section.items; track $index) {
+                  <div [class]="section.css['item']" class="flex shrink-0 flex-col gap-(--space-2)">
+                    <div class="aspect-square rounded-(--et-radius-lg) bg-et-surface-next-background"></div>
+                    <span
+                      [style.font-family]="headingFont()"
+                      [style.font-weight]="headingWeight()"
+                      class="text-lg font-semibold"
+                      >{{ item.title }}</span
+                    >
+                    <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
+                    @if (item.price) {
+                      <span class="font-semibold text-et-tone-text">{{ item.price }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            </section>
+          }
+          @case ('reviews') {
+            <section
+              [etSiteSection]="section.name"
+              class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+            >
+              <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+              @if (section.layout === 'quote') {
+                @if (section.items[0]; as item) {
+                  <figure class="m-0 mx-auto flex max-w-3xl flex-col items-center gap-(--space-3) text-center">
+                    <blockquote [style.font-family]="headingFont()" class="m-0 text-xl @3xl:text-2xl">
+                      „{{ item.quote }}“
+                    </blockquote>
+                    <figcaption class="text-sm text-et-surface-text-muted">{{ item.name }}</figcaption>
+                  </figure>
+                }
+              } @else {
+                <div class="grid gap-(--space-4) @3xl:grid-cols-3">
+                  @for (item of section.items; track $index) {
+                    <figure
+                      class="m-0 flex flex-col gap-(--space-2) rounded-(--et-radius-lg) border border-et-surface-border p-(--space-4)"
+                    >
+                      <blockquote class="m-0">„{{ item.quote }}“</blockquote>
+                      <figcaption class="text-sm text-et-surface-text-muted">{{ item.name }}</figcaption>
+                    </figure>
+                  }
+                </div>
+              }
+            </section>
+          }
+          @case ('faq') {
+            <section
+              [etSiteSection]="section.name"
+              class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+            >
+              <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+              <div [class]="section.css['list']" class="grid gap-x-(--space-6) gap-y-(--space-4)">
+                @for (item of section.items; track $index) {
+                  <div class="flex flex-col gap-(--space-1) border-b border-et-surface-border pb-(--space-3)">
+                    <span class="font-semibold">{{ item.question }}</span>
+                    <span class="text-sm text-et-surface-text-muted">{{ item.answer }}</span>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+          @case ('newsletter') {
+            <section [etSiteSection]="section.name" class="px-(--space-5) py-(--space-7) @3xl:px-(--space-7)">
+              <div [class]="section.css['box']" class="flex flex-col gap-(--space-4) bg-et-surface-next-background">
+                <div class="flex flex-1 flex-col gap-(--space-1)">
+                  <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+                  <span class="text-sm text-et-surface-text-muted">{{ section.text }}</span>
+                </div>
+                <div class="pointer-events-none flex w-full flex-col gap-(--space-2) @3xl:w-auto @3xl:flex-row">
+                  <et-form-field class="@3xl:w-[28rem]">
+                    <et-input [placeholder]="section.placeholder" [attr.aria-label]="section.placeholder" />
+                  </et-form-field>
+                  <button et-button type="button" tabindex="-1">{{ section.button }}</button>
+                </div>
+              </div>
+            </section>
+          }
+          @case ('footer') {
+            <footer
+              [class]="section.css['root']"
+              [etSiteSection]="section.name"
+              class="mt-auto flex flex-col gap-(--space-4) border-t border-et-surface-border px-(--space-5) py-(--space-6) text-sm text-et-surface-text-muted @3xl:px-(--space-7)"
+            >
+              <div class="flex flex-col gap-(--space-2)">
+                @if (section.layout === 'cols') {
+                  <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[2.4rem] self-start' }" />
+                }
+                <span>{{ section.text }}</span>
+              </div>
+              <div [class]="section.css['links']" class="flex flex-wrap gap-x-(--space-5) gap-y-(--space-2)">
+                @for (link of section.links; track $index) {
+                  <span>{{ link }}</span>
+                }
+              </div>
+            </footer>
+          }
+        }
+      }
+    </div>
+
+    <ng-template #brandTpl let-size>
+      @if (logoUrl(); as url) {
+        <img [src]="url" [alt]="direction().sample.brand" [class]="size + ' w-auto'" />
+      } @else {
+        <span
+          [style.font-family]="headingFont()"
+          [style.font-weight]="headingWeight()"
+          class="text-xl font-bold text-et-tone-text"
+          >{{ direction().sample.brand }}</span
+        >
+      }
+    </ng-template>
+
+    <ng-template #titleTpl let-title>
+      @if (title) {
+        <h2
+          [style.font-family]="headingFont()"
+          [style.font-weight]="headingWeight()"
+          class="m-0 text-2xl font-bold @3xl:text-[3.6rem] @3xl:leading-[1.15]"
+        >
+          {{ title }}
+        </h2>
+      }
+    </ng-template>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS, NgTemplateOutlet, SiteSectionDirective],
+  host: { class: 'flex flex-col' },
+})
+export class PageSiteComponent {
+  public page = input.required<StartPage>();
+  public direction = input.required<Direction>();
+  public palette = input<PaletteColors | null>(null);
+  public typography = input<Pairing | null>(null);
+  public spacing = input<SpacingScale | null>(null);
+  public icons = input<SiteIcons | null>(null);
+  public logo = input<string | null>(null);
+  private marked = viewChildren(SiteSectionDirective);
+
+  protected themeStyle = computed(() =>
+    siteStyleOf(this.direction(), {
+      palette: this.palette(),
+      typography: this.typography(),
+      spacing: this.spacing(),
+    }),
+  );
+  protected sections = computed(() => this.page().sections.map((section) => sectionViewOf(section, this.icons())));
+  protected logoUrl = computed(() => {
+    const svg = this.logo();
+
+    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+  });
+  protected arrow = computed(() => maskOf(this.icons()?.svgs['arrow-right']));
+  protected headingFont = computed(() => {
+    const heading = this.typography()?.heading;
+
+    return heading ? fontStackOf(heading) : headingFontOf(this.direction());
+  });
+  protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
+
+  /** The page section under a viewport point, e.g. "Bühne". */
+  public sectionAt(point: { x: number; y: number }) {
+    return sectionNameAt(this.marked(), point);
+  }
+}

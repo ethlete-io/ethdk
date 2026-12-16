@@ -3,7 +3,15 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS, TREE_IMPORTS, TreeN
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
-import { CanvasOption, CanvasRound, FigmaSelection, openPinsOf, roundsLayoutOf, shownRoundsOf } from './figma-layout';
+import {
+  CanvasOption,
+  CanvasRound,
+  FigmaSelection,
+  openPinsOf,
+  pageLayoutOf,
+  roundsLayoutOf,
+  shownRoundsOf,
+} from './figma-layout';
 import { explorerOf, nodeStepOf, selectedNodeOf } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
@@ -16,6 +24,7 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   abstaende: { adopted: 'Abstände', option: 'Abstandsskala' },
   icons: { adopted: 'Icons', option: 'Iconset' },
   logo: { adopted: 'Logo', option: 'Logo' },
+  startseite: { adopted: 'Startseite', option: 'Startseite' },
 };
 
 const canvasOf = (
@@ -25,7 +34,7 @@ const canvasOf = (
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
 
-  if (step === 'logo' && adopted && chat.colors && chat.typography && chat.icons) {
+  if ((step === 'logo' || step === 'startseite') && adopted && chat.colors && chat.typography && chat.icons) {
     const icons = { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons };
     const site = {
       direction: adopted,
@@ -35,6 +44,20 @@ const canvasOf = (
       icons,
     };
     const logo = chat.logo;
+    if (step === 'startseite' && chat.page) {
+      return {
+        rounds: [],
+        current: {
+          id: 'page',
+          name: 'Startseite',
+          recommended: false,
+          ...site,
+          logo: chat.logoSvgs['adopted'] ?? null,
+          page: chat.page,
+        },
+        adoptedRound: null,
+      };
+    }
 
     return {
       rounds: chat.logoRounds.map((round) => ({
@@ -438,6 +461,13 @@ export class FrameFigmaComponent {
   });
   private shownRounds = computed(() => shownRoundsOf(this.canvasState().rounds, this.adoptedUpTo()));
   protected layoutAt = computed(() => {
+    const current = this.canvasState().current;
+    const page = current?.page;
+    if (current && page) {
+      const heights = this.heights();
+
+      return (zoom: number) => pageLayoutOf({ option: { ...current, page }, heights, zoom });
+    }
     const input = {
       rounds: this.canvasState().rounds,
       current: this.canvasState().current,
@@ -483,6 +513,7 @@ export class FrameFigmaComponent {
     if (!words) return null;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
     const result = this.resultOf(step);
+    if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   });
