@@ -76,8 +76,8 @@ const FIRST_GUIDE_STATE: NodeState = { current: false, rounds: [{ number: 1, not
         class="flex h-12 shrink-0 items-center border-b border-et-surface-border bg-et-surface-background px-3"
         etAutoSurface
       >
-        <div class="w-1/3"></div>
-        <div class="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-sm">
+        <div class="flex-1"></div>
+        <div class="flex min-w-0 items-center justify-center gap-1.5 text-sm whitespace-nowrap">
           @if (guided()) {
             <span class="text-et-surface-text-muted">Neues Produkt /</span>
             <span class="font-semibold">{{ stepName() }}</span>
@@ -94,7 +94,7 @@ const FIRST_GUIDE_STATE: NodeState = { current: false, rounds: [{ number: 1, not
             <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
           }
         </div>
-        <div class="flex w-1/3 justify-end">
+        <div class="flex flex-1 justify-end">
           @if (!guided()) {
             <button (click)="previewing.set(true)" et-button type="button" size="sm" variant="outline">
               <i etIcon="et-play"></i>

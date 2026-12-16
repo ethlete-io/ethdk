@@ -54,7 +54,6 @@ const FIT_ICON: IconDefinition = {
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
-const CHIP_MIN_WIDTH = 96;
 const CLICK_SLOP = 3;
 
 @Component({
@@ -120,6 +119,9 @@ const CLICK_SLOP = 3;
               }
               @case ('site') {
                 <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" />
+              }
+              @case ('site-phone') {
+                <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" device="phone" />
               }
               @default {
                 <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
@@ -276,11 +278,11 @@ const CLICK_SLOP = 3;
       >
         <i etIcon="studio-comment"></i>
       </button>
-      @if (selection()?.variant; as picked) {
+      @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        <button (click)="adopt.emit()" et-button type="button" size="xs">{{ picked.label }} übernehmen</button>
+        <button (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
         <button (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
-          An {{ picked.label }} weiterarbeiten
+          Daran weiterarbeiten
         </button>
       }
     </div>
@@ -377,11 +379,13 @@ export class FigmaCanvasComponent {
     })),
   );
   protected chipsOnScreen = computed(() => {
-    const chips = this.layout().frames.map((frame) => ({
-      frame,
-      left: this.tx() + frame.x * this.scale(),
-      top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
-    }));
+    const chips = this.layout()
+      .frames.filter((frame) => frame.label)
+      .map((frame) => ({
+        frame,
+        left: this.tx() + frame.x * this.scale(),
+        top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
+      }));
 
     return chips.map((chip, index) => {
       const next = chips[index + 1];
@@ -389,9 +393,7 @@ export class FigmaCanvasComponent {
 
       return {
         ...chip,
-        maxWidth: sameRow
-          ? Math.max(next.left - chip.left - 4, 0)
-          : Math.max(chip.frame.w * this.scale(), CHIP_MIN_WIDTH),
+        maxWidth: sameRow ? Math.max(next.left - chip.left - 4, 0) : null,
       };
     });
   });
@@ -418,22 +420,21 @@ export class FigmaCanvasComponent {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
         this.reason.set('');
-        requestAnimationFrame(() => this.fit());
+        requestAnimationFrame(() => this.fit('width'));
       });
     });
   }
 
-  public fit() {
+  public fit(mode: 'all' | 'width' = 'all') {
     const element = this.viewport().nativeElement;
     const bounds = this.layout().bounds;
-    const scale = Math.min(
-      (element.clientWidth - FIT_PADDING * 2) / bounds.width,
-      (element.clientHeight - FIT_PADDING * 2) / bounds.height,
-      1,
-    );
+    const widthScale = (element.clientWidth - FIT_PADDING * 2) / bounds.width;
+    const heightScale = (element.clientHeight - FIT_PADDING * 2) / bounds.height;
+    const scale = Math.min(mode === 'width' ? widthScale : Math.min(widthScale, heightScale), 1);
+    const height = bounds.height * scale;
     this.scale.set(scale);
     this.tx.set((element.clientWidth - bounds.width * scale) / 2);
-    this.ty.set((element.clientHeight - bounds.height * scale) / 2);
+    this.ty.set(height > element.clientHeight - FIT_PADDING * 2 ? FIT_PADDING : (element.clientHeight - height) / 2);
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
@@ -587,13 +588,13 @@ export class FigmaCanvasComponent {
       case 'desktop':
         return [
           ['Gerät', 'Desktop'],
-          ['Breite', '1440'],
+          ['Breite', String(frame.w)],
           ['Daten', 'Normal'],
         ];
       case 'phone':
         return [
           ['Gerät', 'Handy'],
-          ['Breite', '390'],
+          ['Breite', String(frame.w)],
           ['Daten', 'Normal'],
         ];
       default:
