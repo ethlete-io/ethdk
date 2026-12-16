@@ -105,5 +105,16 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
   his click-through in between; each still ends with a shot the doc session judges. Every step: the agent
   proposes with a recommendation in the chat, the canvas shows the live result on the chosen direction, the
   result lands in the product's foundations. Then Tom clicks the whole flow at once.
+- Agent context (Tom 16.12.): each step starts a fresh agent that reads only the brief and the adopted
+  foundations from the product folder (handoff/resume style); anything discussed but not in a file, the agent
+  writes as a short note into the product at the end of a step. No single agent process across all steps.
+- Foundations run (Tom 16.12., B1766): clicked through Start → Logo. "Gefällt mir alles nicht" goes (the chat
+  does that). After Übernehmen he expected the rounds and rejected variants to vanish. Abstände lacked the
+  prototype's two sliders (direct control instead of one of three); fine for now, belongs to live editing later.
+  Decided: the tile goes; above the chat input the agent writes 2-4 reply chips per round, a click only fills
+  the input. After Übernehmen the canvas shows only the adopted result; rounds stay as files in the product
+  folder, not shown in Studio for now, the agent can go back to them on request.
+- Canvas logic (Tom 16.12.): v1's canvas logic (apps/ethlete-studio) is mature; reuse it where it fits
+  (zoom, label spacing, layout). This is logic, not look: v1 stays no UI reference.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
