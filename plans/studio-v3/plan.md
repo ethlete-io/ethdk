@@ -145,3 +145,7 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Start question (Tom 16.12.): "Was hast du schon?" (Figma, logo, nothing) offers "Weiß ich nicht, empfiehl
   mir was"; that makes no sense there, "Noch nichts" covers it. The don't-know option only where a
   recommendation can answer the question (B1786).
+- Continue without direction (Tom 16.12.): "Daran weiterarbeiten" on the adopted logo made new variants without
+  context. The agent may always ask back instead of building something wild-west style. Decided (Tom 16.12.): the
+  button goes; click the finished node and write the change in the chat; the chat shows which frame is in
+  context (above the input); a request without direction gets a question with chips, not a round (B1788).
