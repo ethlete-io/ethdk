@@ -174,6 +174,7 @@ export type Chat = {
   productId: string | null;
   step: GuideStep;
   busy: boolean;
+  status: string | null;
   items: ChatItem[];
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
@@ -196,6 +197,7 @@ type StudioEvent =
   | { key: string; type: 'text'; id: string; text: string }
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
+  | { key: string; type: 'status'; text: string }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
@@ -241,7 +243,9 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'history':
       return chat.items.length ? chat : { ...chat, items: action.items };
     case 'busy':
-      return { ...chat, busy: action.busy };
+      return { ...chat, busy: action.busy, status: null };
+    case 'status':
+      return chat.busy ? { ...chat, status: action.text } : chat;
     case 'error':
       return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
     case 'product':
@@ -278,11 +282,17 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logoSvgs: action.logoSvgs,
       };
     case 'sent':
-      return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
+      return {
+        ...chat,
+        busy: true,
+        status: null,
+        items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }],
+      };
     case 'answered':
       return {
         ...chat,
         busy: true,
+        status: null,
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -303,6 +313,7 @@ const reduce = (state: State, action: Action): State => {
       productId: action.productId,
       step: action.step,
       busy: false,
+      status: null,
       items: [],
       rounds: [],
       colorRounds: [],

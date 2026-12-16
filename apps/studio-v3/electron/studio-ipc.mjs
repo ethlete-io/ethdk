@@ -29,6 +29,7 @@ import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRo
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
+import { agentStatusOf } from './agent-status.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
@@ -493,6 +494,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       items: productId ? await readChatLog(chatLogPathOf(cwd)) : [],
       reported: new Set(),
       saveTimer: null,
+      status: null,
     };
     session.agent = agentOf({
       cwd,
@@ -504,7 +506,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           emit({ key, type: 'busy', busy: false });
           return;
         }
+        const status = agentStatusOf(event, cwd);
+        if (status && status !== session.status) {
+          session.status = status;
+          emit({ key, type: 'status', text: status });
+        }
         if (event.type === 'turn-end') {
+          session.status = null;
           record(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
@@ -525,6 +533,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const send = async (key, productId, text, { answers = null, silent = false } = {}) => {
     const session = await sessionOf(key, productId);
     if (!silent) record(session, (items) => (answers ? withAnswers(items, answers) : withUserText(items, text)));
+    session.status = null;
     emit({ key, type: 'busy', busy: true });
     session.agent.send(text);
   };
