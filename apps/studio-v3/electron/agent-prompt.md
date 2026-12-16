@@ -405,7 +405,8 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
       "content": { <Inhalt nach Typ> },
       "why": "Ein Satz, warum dieser Abschnitt hier steht."
     }
-  ]
+  ],
+  "replies": ["<Antwort>", "<Antwort>"]
 }
 ```
 
@@ -423,4 +424,6 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - `content` is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
   the examples in this prompt.
 - Leave out every section without real content yet (e.g. `reviews` without real voices) and name it in the reply.
+- `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
+  (its order, its tone, which sections it holds), never about one section's copy.
 - Write only `pages/start/page.json` in this step; never write HTML, CSS or code.

@@ -1,29 +1,102 @@
 {
   "sections": [
     {
-      "id": "kopf",
+      "id": "header",
       "type": "header",
       "layout": "left",
-      "content": { "nav": ["Angebot", "Über uns", "Kontakt"] },
-      "why": "Die Marke steht links, die Navigation bleibt kurz."
+      "content": {
+        "nav": ["Zahnpasta", "Zutaten", "Über uns", "Fragen"],
+        "button": "Zum Shop"
+      },
+      "why": "Die Navigation führt schnell zu den Produkten und zu den Zutaten."
     },
     {
-      "id": "buehne",
+      "id": "hero",
       "type": "hero",
       "layout": "split",
       "content": {
-        "headline": "Brot vom Vortag, frisch verteilt",
-        "text": "Bäckereien geben ab, Nachbarn holen ab.",
-        "button": "Abholstelle finden"
+        "eyebrow": "Natürliche Zahnpasta",
+        "headline": "Frische, die der Natur nichts nimmt",
+        "text": "Zahnpasta aus natürlichen Zutaten, ehrlich gemacht und plastikfrei verpackt.",
+        "button": "Jetzt kaufen",
+        "secondary": "Unsere Zutaten"
       },
-      "why": "Die Bühne sagt in einem Satz, worum es geht."
+      "why": "Der erste Blick zeigt, was Frischling ist und wo man kauft."
     },
     {
-      "id": "fuss",
+      "id": "vorteile",
+      "type": "benefits",
+      "layout": "cards",
+      "content": {
+        "title": "Warum Frischling",
+        "items": [
+          {
+            "icon": "leaf",
+            "title": "Natürliche Zutaten",
+            "text": "Minze, Kräuter und nichts, was du nicht aussprechen kannst."
+          },
+          { "icon": "heart", "title": "Ohne Plastik", "text": "Unsere Verpackung kommt aus Glas und Papier." },
+          { "icon": "shield", "title": "Fair hergestellt", "text": "Wir wissen, woher jede Zutat stammt." }
+        ]
+      },
+      "why": "Die drei Gründe aus der Richtung tragen die Marke."
+    },
+    {
+      "id": "sorten",
+      "type": "products",
+      "layout": "grid",
+      "content": {
+        "title": "Unsere Sorten",
+        "items": [
+          { "title": "Klare Minze", "text": "Kühl und frisch für jeden Morgen." },
+          { "title": "Salbei und Kräuter", "text": "Mild und würzig für empfindliche Zähne." },
+          { "title": "Sanfte Fenchel", "text": "Leicht süßlich und ganz ohne Schärfe." }
+        ]
+      },
+      "why": "Hier wählt man die Sorte und kauft."
+    },
+    {
+      "id": "fragen",
+      "type": "faq",
+      "layout": "list",
+      "content": {
+        "title": "Häufige Fragen",
+        "items": [
+          { "question": "Enthält Frischling Fluorid?", "answer": "Jede Sorte gibt es mit und ohne Fluorid." },
+          {
+            "question": "Wie lange reicht ein Glas?",
+            "answer": "Ein Glas reicht bei zweimal täglichem Putzen etwa zwei Monate."
+          },
+          {
+            "question": "Was mache ich mit dem leeren Glas?",
+            "answer": "Du kannst es wiederverwenden oder ins Altglas geben."
+          }
+        ]
+      },
+      "why": "Die Fragen nehmen Zweifel vor dem Kauf."
+    },
+    {
+      "id": "newsletter",
+      "type": "newsletter",
+      "layout": "card",
+      "content": {
+        "title": "Neue Sorten zuerst",
+        "text": "Wir schreiben dir, wenn eine neue Sorte kommt.",
+        "placeholder": "Deine E-Mail-Adresse",
+        "button": "Anmelden"
+      },
+      "why": "Der Newsletter hält Kontakt zu Interessierten."
+    },
+    {
+      "id": "footer",
       "type": "footer",
       "layout": "simple",
-      "content": { "text": "Ein Projekt aus der Nachbarschaft.", "links": ["Impressum", "Datenschutz"] },
-      "why": "Der Fuß hält nur das Nötige."
+      "content": {
+        "text": "Frischling – natürliche Zahnpasta ohne Plastik.",
+        "links": ["Impressum", "Datenschutz", "Versand", "Kontakt"]
+      },
+      "why": "Der Fuß enthält die Pflichtangaben."
     }
-  ]
+  ],
+  "replies": ["Kürzer", "Ruhiger", "Mehr Produkte"]
 }

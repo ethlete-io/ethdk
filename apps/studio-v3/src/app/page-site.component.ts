@@ -317,7 +317,10 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                 </div>
                 <div class="pointer-events-none flex w-full flex-col gap-(--space-2) @3xl:w-auto @3xl:flex-row">
                   <et-form-field class="@3xl:w-[28rem]">
-                    <et-input [placeholder]="section.placeholder" [attr.aria-label]="section.placeholder" />
+                    <et-input
+                      [placeholder]="section.placeholder"
+                      [aria-label]="section.placeholder || section.button"
+                    />
                   </et-form-field>
                   <button et-button type="button" tabindex="-1">{{ section.button }}</button>
                 </div>

@@ -1,3 +1,5 @@
+import { repliesOf } from './replies.mjs';
+
 export const PAGE_FILE = 'pages/start/page.json';
 
 export const SECTION_LAYOUTS = {
@@ -58,5 +60,5 @@ export function pageOf(text) {
     throw new Error('Jeder Abschnitt braucht eine eigene "id"');
   }
 
-  return { sections };
+  return { sections, replies: repliesOf(data.replies) };
 }

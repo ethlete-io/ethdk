@@ -9,6 +9,7 @@ const pageWith = (section) =>
       { id: 'buehne', type: 'hero', layout: 'split', content: { headline: 'Überschrift' }, why: 'Ein Satz.' },
       ...(section ? [section] : []),
     ],
+    replies: ['Ruhiger'],
   });
 
 test('a valid page keeps its sections in order', () => {
@@ -35,4 +36,15 @@ test('an unknown layout is refused with the layouts of that type', () => {
     () => pageOf(pageWith({ id: 'fuss', type: 'footer', layout: 'grid', content: {}, why: 'x' })),
     /"layout" "grid" gibt es für footer nicht, erlaubt sind simple, cols/,
   );
+});
+
+test('a page without replies is refused, so the draft gets reply chips', () => {
+  const page = JSON.parse(pageWith(null));
+  delete page.replies;
+
+  assert.throws(() => pageOf(JSON.stringify(page)), /"replies" braucht ein bis drei kurze Antworten/);
+});
+
+test('a page keeps its replies for the chat chips', () => {
+  assert.deepEqual(pageOf(pageWith(null)).replies, ['Ruhiger']);
 });

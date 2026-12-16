@@ -501,6 +501,8 @@ export class FrameFigmaComponent {
   });
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
+    const page = this.canvasState().current?.page;
+    if (key && page) return { key: `${key}:${this.step()}:page`, texts: page.replies };
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
 

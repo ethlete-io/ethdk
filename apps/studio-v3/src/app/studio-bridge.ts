@@ -169,7 +169,7 @@ export type PageSection = {
   why: string;
 };
 
-export type StartPage = { sections: PageSection[] };
+export type StartPage = { sections: PageSection[]; replies: string[] };
 
 export type StartState = {
   step: GuideStep | null;
