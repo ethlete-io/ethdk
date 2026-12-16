@@ -82,6 +82,7 @@ const NEW_PRODUCT_LABEL = 'Neues Produkt';
             [(expanded)]="expanded"
             [layout]="layout()"
             [fitKey]="fitKey()"
+            [focusRow]="focusRow()"
             [selection]="selection()"
             [pins]="pins()"
             [busy]="current.busy"
@@ -166,6 +167,12 @@ export class FrameFigmaComponent {
   protected fitKey = computed(
     () => `${this.selected()}:${this.step()}:${this.chat()?.rounds.length ?? 0}:${this.chat()?.adopted?.id ?? ''}`,
   );
+  protected focusRow = computed(() => {
+    const newest = this.chat()?.rounds.at(-1);
+    if (!newest) return null;
+
+    return this.chat()?.adopted?.round === newest.number ? 'current' : `round-${newest.number}`;
+  });
   protected pins = computed(() => this.allPins()[this.selected() ?? ''] ?? []);
 
   protected startProduct() {

@@ -21,7 +21,7 @@ import {
   PLUS_ICON,
   provideIcons,
 } from '@ethlete/components';
-import { AutoSurfaceDirective } from '@ethlete/core';
+import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
 import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, LABEL_OFFSET } from './figma-layout';
 
@@ -172,7 +172,7 @@ const CLICK_SLOP = 3;
           <span
             [style.left.px]="mark.left"
             [style.top.px]="mark.top"
-            class="absolute h-7 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
+            class="absolute h-7 -translate-x-full rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
             >Empfehlung</span
           >
         }
@@ -280,6 +280,7 @@ const CLICK_SLOP = 3;
 export class FigmaCanvasComponent {
   public layout = input.required<FigmaLayout>();
   public fitKey = input.required<string>();
+  public focusRow = input<string | null>(null);
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<FigmaPin[]>([]);
@@ -293,6 +294,7 @@ export class FigmaCanvasComponent {
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
+  private viewportSize = signalElementDimensions(this.viewport);
   public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected tileOpen = signal(false);
   protected reason = signal('');
@@ -301,6 +303,7 @@ export class FigmaCanvasComponent {
   public ty = signal(0);
   protected dragging = signal(false);
   private pressed = false;
+  private viewMoved = false;
 
   protected transform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
   protected percent = computed(() => Math.round(this.scale() * 100));
@@ -335,8 +338,8 @@ export class FigmaCanvasComponent {
       .frames.filter((frame) => frame.recommended)
       .map((frame) => ({
         id: frame.id,
-        left: this.tx() + frame.x * this.scale(),
-        top: this.ty() + (frame.y + frame.h) * this.scale() + 8,
+        left: this.tx() + (frame.x + frame.w) * this.scale(),
+        top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
       })),
   );
   protected pinsOnScreen = computed(() =>
@@ -353,8 +356,14 @@ export class FigmaCanvasComponent {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
         this.reason.set('');
+        this.viewMoved = false;
         requestAnimationFrame(() => requestAnimationFrame(() => this.fit('width')));
       });
+    });
+
+    effect(() => {
+      const size = this.viewportSize().client;
+      if (size && !this.viewMoved) untracked(() => this.fit('width'));
     });
   }
 
@@ -373,13 +382,17 @@ export class FigmaCanvasComponent {
     const heightScale = (element.clientHeight - FIT_PADDING * 2) / bounds.height;
     const scale = Math.min(mode === 'width' ? widthScale : Math.min(widthScale, heightScale), 1);
     const height = bounds.height * scale;
+    const focus = mode === 'width' ? this.layout().rows.find((row) => row.id === this.focusRow()) : undefined;
     this.scale.set(scale);
     this.tx.set((element.clientWidth - bounds.width * scale) / 2);
-    this.ty.set(height > element.clientHeight - FIT_PADDING * 2 ? FIT_PADDING : (element.clientHeight - height) / 2);
+    if (focus) this.ty.set(FIT_PADDING - focus.anchorY * scale + focus.labelsAbove);
+    else
+      this.ty.set(height > element.clientHeight - FIT_PADDING * 2 ? FIT_PADDING : (element.clientHeight - height) / 2);
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
     const element = this.viewport().nativeElement;
+    this.viewMoved = true;
     const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, this.scale() * factor));
     const ratio = next / this.scale();
     const x = origin?.x ?? element.clientWidth / 2;
@@ -401,6 +414,7 @@ export class FigmaCanvasComponent {
 
   protected openTile() {
     this.tileOpen.set(true);
+    this.viewMoved = true;
     const tile = this.layout().tile;
     if (!tile) return;
 
@@ -462,6 +476,7 @@ export class FigmaCanvasComponent {
       if (Math.hypot(event.clientX - this.start.x, event.clientY - this.start.y) <= CLICK_SLOP) return;
 
       this.dragging.set(true);
+      this.viewMoved = true;
       this.viewport().nativeElement.setPointerCapture(event.pointerId);
     }
 

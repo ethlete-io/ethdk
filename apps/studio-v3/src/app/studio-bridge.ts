@@ -106,6 +106,8 @@ const upsert = (items: ChatItem[], item: ChatItem) => {
   return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
 };
 
+const sameSet = (a: QuestionSet, b: QuestionSet) => JSON.stringify(a) === JSON.stringify(b);
+
 const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
     case 'text':
@@ -117,6 +119,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'product':
       return { ...chat, productId: action.productId };
     case 'questions':
+      if (chat.items.some((item) => item.kind === 'questions' && !item.answered && sameSet(item.set, action.set))) {
+        return chat;
+      }
+
       return {
         ...chat,
         step: action.set.step,

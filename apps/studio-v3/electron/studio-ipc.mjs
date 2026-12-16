@@ -147,7 +147,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     for (const text of state.errors) emit({ key, type: 'error', text });
   };
 
+  const emitOpenQuestions = async (key, productId) => {
+    const start = join(productFolderOf(productId), 'start');
+    const text = await readText(join(start, 'questions.json'));
+    if (text === null) return;
+    const answers = (await readJson(join(start, 'answers.json'))) ?? {};
+    try {
+      const set = questionSetOf(text);
+      if (set.questions.some((question) => question.id in answers)) return;
+      emit({ key, type: 'questions', set });
+    } catch (error) {
+      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+    }
+  };
+
   const watchProduct = async (key, productId) => {
+    await emitOpenQuestions(key, productId);
     const watching = watchers.get(key);
     if (watching?.productId === productId) {
       watching.shown = null;

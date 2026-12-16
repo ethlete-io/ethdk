@@ -1,0 +1,65 @@
+{
+  "note": "Erste Vorschläge",
+  "directions": [
+    {
+      "id": "a",
+      "name": "Ruhiger Salbei",
+      "why": "Sanftes Salbeigrün mit viel Luft wirkt natürlich und ruhig, genau wie du es dir wünschst.",
+      "recommended": true,
+      "colors": { "primary": "#4f7a5c", "background": "#f5f7f2", "text": "#1f2a22" },
+      "fonts": { "heading": "Serif", "body": "Inter" },
+      "radius": 16,
+      "sample": {
+        "brand": "Frischling",
+        "headline": "Frische, die der Natur nichts nimmt",
+        "subline": "Zahnpasta aus natürlichen Zutaten, ehrlich gemacht und plastikfrei verpackt.",
+        "button": "Unsere Geschichte",
+        "cards": [
+          { "title": "Natürliche Zutaten", "text": "Minze, Kräuter und nichts, was du nicht aussprechen kannst." },
+          { "title": "Ohne Plastik", "text": "Unsere Verpackung kommt aus Glas und Papier." },
+          { "title": "Fair hergestellt", "text": "Wir wissen, woher jede Zutat stammt." }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "name": "Minzfrisch und klar",
+      "why": "Ein helles Minzblau bringt Frische hinein und spricht junge Erwachsene modern an.",
+      "recommended": false,
+      "colors": { "primary": "#2a7f86", "background": "#f2f8f8", "text": "#142426" },
+      "fonts": { "heading": "Jost", "body": "Inter" },
+      "radius": 24,
+      "sample": {
+        "brand": "Frischling",
+        "headline": "Morgens frisch. Abends gut fürs Gewissen.",
+        "subline": "Natürliche Zahnpasta für alle, die bewusst leben wollen.",
+        "button": "Frischling kennenlernen",
+        "cards": [
+          { "title": "Klar erklärt", "text": "Jede Zutat und warum sie drin ist." },
+          { "title": "Nachfüllbar", "text": "Einmal kaufen, immer wieder befüllen." },
+          { "title": "Echt frisch", "text": "Kühle Minze ohne künstliche Zusätze." }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "name": "Erdig und schlicht",
+      "why": "Tiefes Moosgrün auf Sandton erzählt eine bodenständige Geschichte mit Haltung.",
+      "recommended": false,
+      "colors": { "primary": "#3d5a40", "background": "#f4efe6", "text": "#2a2620" },
+      "fonts": { "heading": "Jost", "body": "Serif" },
+      "radius": 0,
+      "sample": {
+        "brand": "Frischling",
+        "headline": "Weniger drin. Mehr dahinter.",
+        "subline": "Wir machen Zahnpasta so einfach, wie sie sein sollte.",
+        "button": "Mehr erfahren",
+        "cards": [
+          { "title": "Unsere Werte", "text": "Ehrlich, einfach und gut für die Erde." },
+          { "title": "Kleine Manufaktur", "text": "Mit Sorgfalt in kleinen Mengen gemacht." },
+          { "title": "Kreislauf", "text": "Leere Gläser nehmen wir gern zurück." }
+        ]
+      }
+    }
+  ]
+}
