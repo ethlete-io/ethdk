@@ -19,7 +19,8 @@ export type FigmaFrame = {
 export type FigmaRow = {
   id: string;
   label: string;
-  y: number;
+  anchorY: number;
+  labelsAbove: number;
   toggle: { round: number; open: boolean } | null;
 };
 
@@ -42,7 +43,8 @@ export const SWATCHES = [1, 2, 3, 4, 5, 6];
 const UNIT_W = 768;
 const UNIT_H = 360;
 const UNIT_GAP = 48;
-const ROW_GAP = 72;
+const ROW_GAP = 320;
+const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
 const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
 type UnitInput = {
@@ -66,7 +68,7 @@ const unitOf = ({ node, idBase, selectId, base, round, variant, x, y }: UnitInpu
       {
         ...common,
         id: `${idBase}:phone`,
-        label: variant ? `${base.slice(-1)} · Handy` : 'Handy',
+        label: variant ? `${base} · Handy` : 'Handy',
         kind: 'phone',
         x: x + 584,
         w: 184,
@@ -100,7 +102,13 @@ export const layoutOf = (input: {
   let bottom = HEADER_H;
 
   if (state.current) {
-    rows.push({ id: 'current', label: 'Aktuell', y, toggle: null });
+    rows.push({
+      id: 'current',
+      label: 'Aktuell',
+      anchorY: y + FRAMES_OFFSET,
+      labelsAbove: FRAMES_OFFSET_SCREEN,
+      toggle: null,
+    });
     frames.push(
       ...unitOf({
         node,
@@ -127,7 +135,8 @@ export const layoutOf = (input: {
       label: open
         ? `Runde ${round.number} · ${round.note}`
         : `Runde ${round.number} · ${round.variants.length} Varianten`,
-      y,
+      anchorY: open ? y + FRAMES_OFFSET : y,
+      labelsAbove: open ? FRAMES_OFFSET_SCREEN : 0,
       toggle: isNewest ? null : { round: round.number, open },
     });
 

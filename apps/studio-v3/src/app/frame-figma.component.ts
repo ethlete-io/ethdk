@@ -16,7 +16,6 @@ import {
   kindLabel,
   LETTERS,
   NodeState,
-  NODES,
   nodeById,
   nodeStateOf,
   PRODUCTS,
@@ -31,15 +30,6 @@ import { PreviewBoxComponent } from './preview-box.component';
     <aside class="flex w-64 shrink-0 flex-col border-r border-et-surface-border bg-et-surface-background" etAutoSurface>
       <div class="flex flex-col gap-1 border-b border-et-surface-border px-4 py-3">
         <span class="text-base font-semibold">{{ PRODUCTS[0]!.name }}</span>
-        @if (suggestion(); as next) {
-          <button
-            (click)="nodeId.set(next.id)"
-            class="w-fit text-left text-xs text-et-surface-text-muted hover:text-et-surface-text"
-            type="button"
-          >
-            Nächster Schritt: {{ next.name }}
-          </button>
-        }
       </div>
       <et-node-tree [selected]="nodeId()" (choose)="nodeId.set($event)" class="min-h-0 flex-1" />
     </aside>
@@ -187,7 +177,6 @@ export class FrameFigmaComponent {
   protected dataset = signal('Normal');
   public overrides = signal<Record<string, NodeState>>({});
   public allPins = signal<Record<string, FigmaPin[]>>({});
-  public dismissed = signal<string | null>(null);
 
   protected node = computed(() => nodeById(this.nodeId()));
   protected kind = computed(() => kindLabel(this.node().kind));
@@ -211,12 +200,6 @@ export class FrameFigmaComponent {
             ['Status', this.node().open ? 'Offen' : 'Fertig'],
           ]),
   );
-  protected suggestion = computed(() =>
-    NODES.find(
-      (item) => item.open && item.kind === 'grundlage' && item.id !== this.nodeId() && item.id !== this.dismissed(),
-    ),
-  );
-
   constructor() {
     effect(() => {
       this.nodeId();
