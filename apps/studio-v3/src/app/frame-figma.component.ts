@@ -11,16 +11,7 @@ import { AutoSurfaceDirective } from '@ethlete/core';
 import { FigmaCanvasComponent } from './figma-canvas.component';
 import { FigmaPin, FigmaSelection } from './figma-layout';
 import { FigmaSectionComponent } from './figma-section.component';
-import {
-  DATASETS,
-  kindLabel,
-  LETTERS,
-  NodeState,
-  nodeById,
-  nodeStateOf,
-  PRODUCTS,
-  USAGE_TITLE,
-} from './frames.data';
+import { DATASETS, kindLabel, LETTERS, NodeState, nodeById, nodeStateOf, PRODUCTS, USAGE_TITLE } from './frames.data';
 import { NodeTreeComponent } from './node-tree.component';
 import { PreviewBoxComponent } from './preview-box.component';
 
