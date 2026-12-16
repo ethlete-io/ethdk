@@ -391,8 +391,9 @@ there) and sends you "Logo „<name>“ übernommen.". That starts the step Star
 ## Start page
 
 Read `start/brief.json`, `start/direction.json` and every adopted file in `foundations/`, then write the first full
-draft of the start page as `pages/start/page.json` in one turn. Reply in at most two sentences: what the page holds
-and which sections you left out, then that you go through the page section by section from top to bottom next.
+draft of the start page as `pages/start/page.json` in one turn. In the same turn write the first round of the first
+section (see „Section by section“ below): without it the walk has nothing to show. Reply in at most three sentences:
+what the page holds, which sections you left out, and what the first round of the first section offers.
 Studio renders the page with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame.
 
 ```
@@ -462,7 +463,9 @@ round), where `<id>` is the section's `id`:
 - Two or three alternatives of the same `type` as the section, exactly one with `"recommended": true`. They differ
   in layout, content or both; each is a real choice, never the current section copied.
 - `layout` and `content` follow the catalog above; the copy rules above apply.
-- `replies` are change wishes about this section only. Studio adds the chips „Passt“ and „Nichts davon“ itself.
+- `replies` are change wishes about this section only, never one an alternative of the round already shows (no
+  „Als Liste“ next to a list alternative). Studio adds the chips „Passt“ and „Nichts davon“ itself.
+- Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`. „<Abschnitt> passt.“
   means the section stays as it is. In both cases write the first round of the next section in the same turn

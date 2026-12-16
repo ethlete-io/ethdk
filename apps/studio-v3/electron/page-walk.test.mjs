@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { explorerOf } from '../src/app/explorer-tree.ts';
+import { explorerOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
 import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
 import { adoptOption, keepSection, startStateOf } from './studio-ipc.mjs';
 
@@ -42,6 +42,7 @@ test('a section round keeps its alternatives with the section type', () => {
     [
       ['a', 'center', true],
       ['b', 'left', false],
+      ['c', 'left', false],
     ],
   );
 });
@@ -87,8 +88,8 @@ test('Übernehmen writes the alternative into page.json and moves on to the next
     id: 'header',
     type: 'header',
     layout: 'left',
-    content: { nav: ['Sorten'] },
-    why: 'Wenig Navigation.',
+    content: { nav: ['Sorten', 'Zutaten', 'Fragen'], button: 'Jetzt kaufen' },
+    why: 'Weniger Punkte führen direkter zu den Sorten.',
   });
   assert.deepEqual(written.sections.slice(1), JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections.slice(1));
   assert.deepEqual(state.walk, { done: { header: 'adopted' }, current: 'hero' });
@@ -136,4 +137,22 @@ test('a stray walk entry for a dropped section is ignored', async () => {
   writeFileSync(join(folder, 'pages', 'start', 'walk.json'), JSON.stringify({ team: 'kept', header: 'kept' }));
 
   assert.deepEqual((await startStateOf(folder)).walk, { done: { header: 'kept' }, current: 'hero' });
+});
+
+test('a done section shows no walk chips: „Passt“ there would keep the current section instead', async () => {
+  const folder = productWithPage('chips');
+  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
+  const { page: adopted, walk, sectionRounds } = await startStateOf(folder);
+  const chips = (marked) =>
+    walkRepliesOf({
+      key: 'k',
+      page: adopted,
+      walk,
+      marked,
+      newest: sectionRounds.find((r) => r.section === marked) ?? null,
+    });
+
+  assert.equal(walk.current, 'hero');
+  assert.equal(chips('header'), null);
+  assert.deepEqual(chips('hero'), { key: 'k:startseite:hero', texts: ['Passt', ...adopted.replies] });
 });

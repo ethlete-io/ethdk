@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { labelBoxesOf, pageLayoutOf, pinsOnCanvasOf, roundsLayoutOf, viewShowsFrame } from '../src/app/figma-layout.ts';
+import {
+  FRAME_MIN_H,
+  labelBoxesOf,
+  pageLayoutOf,
+  pinsOnCanvasOf,
+  roundsLayoutOf,
+  viewShowsFrame,
+} from '../src/app/figma-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
 const LUFTIG_MEASURED_IN_APP = 730;
@@ -198,6 +205,7 @@ test('a section round lays out below the marked page as one desktop and phone pa
     option: { ...directionOf('page'), page },
     label: 'Aktuell',
     marked: 'header',
+    heights: { 'page-desktop': 300, 'r1-a-desktop': 120, 'r1-a-phone': 180 },
     rounds: [
       {
         number: 1,
@@ -234,4 +242,6 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.ok(a.y > desktop.y + desktop.h);
   assert.equal(aPhone.y, a.y);
   assert.ok(b.y > a.y + a.h);
+  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 180]);
+  assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
 });

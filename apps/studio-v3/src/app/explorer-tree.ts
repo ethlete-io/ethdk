@@ -1,5 +1,5 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { GuideStep, PageSectionType, StartState } from './studio-bridge';
+import type { GuideStep, PageSectionType, PageWalk, SectionRound, StartPage, StartState } from './studio-bridge';
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
@@ -107,4 +107,27 @@ export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | n
     reachable.at(-1)?.step ??
     'richtung'
   );
+};
+
+export const KEEP_REPLY = 'Passt';
+
+export const walkRepliesOf = ({
+  key,
+  page,
+  walk,
+  marked,
+  newest,
+}: {
+  key: string;
+  page: StartPage;
+  walk: PageWalk;
+  marked: string | null;
+  newest: SectionRound | null;
+}): { key: string; texts: string[] } | null => {
+  if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies };
+  if (marked !== walk.current) return null;
+  if (newest)
+    return { key: `${key}:startseite:${walk.current}:${newest.number}`, texts: [KEEP_REPLY, ...newest.replies] };
+
+  return { key: `${key}:startseite:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
 };

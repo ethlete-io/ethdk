@@ -12,12 +12,10 @@ import {
   roundsLayoutOf,
   shownRoundsOf,
 } from './figma-layout';
-import { explorerOf, nodeStepOf, SECTION_NAMES, selectedNodeOf } from './explorer-tree';
+import { explorerOf, KEEP_REPLY, nodeStepOf, SECTION_NAMES, selectedNodeOf, walkRepliesOf } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
-
-const KEEP_REPLY = 'Passt';
 
 const SECTION_VALUE_PREFIX = 'startseite/';
 
@@ -580,16 +578,13 @@ export class FrameFigmaComponent {
     const page = this.canvasState().current?.page;
     const walk = this.chat()?.walk;
     if (key && page && walk) {
-      const newestOfSection = this.shownRounds().at(-1);
-      if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies };
-      if (newestOfSection) {
-        return {
-          key: `${key}:startseite:${walk.current}:${newestOfSection.number}`,
-          texts: [KEEP_REPLY, ...newestOfSection.replies],
-        };
-      }
+      const newest = walk.current
+        ? (this.chat()
+            ?.sectionRounds.filter((round) => round.section === walk.current)
+            .at(-1) ?? null)
+        : null;
 
-      return { key: `${key}:startseite:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
+      return walkRepliesOf({ key, page, walk, marked: this.markedSection(), newest });
     }
     if (key && page) return { key: `${key}:${this.step()}:page`, texts: page.replies };
     const newest = this.shownRounds().at(-1);

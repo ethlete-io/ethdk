@@ -45,6 +45,7 @@ export type FigmaFrame = {
   y: number;
   w: number;
   h: number;
+  minH: number;
 };
 
 export type FigmaRow = {
@@ -122,6 +123,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, 
     y,
     w: FRAME_W,
     h,
+    minH: FRAME_MIN_H,
   };
 };
 
@@ -230,6 +232,7 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInp
     { suffix: 'phone', label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
   ].map(({ suffix, label, x, w }) => {
     const id = `${idBase}-${suffix}`;
+    const minH = round === null ? FRAME_MIN_H : 0;
     const frame = frameOf(option, {
       idBase: id,
       selectId: round === null ? id : selectId,
@@ -237,11 +240,12 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInp
       adoptedRound: null,
       x,
       y,
-      h: Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0)),
+      h: Math.max(minH, Math.ceil(heights[id] ?? FRAME_MIN_H)),
     });
 
     return {
       ...frame,
+      minH,
       optionId: round === null ? suffix : option.id,
       label,
       selectLabel: round === null ? label : option.name,
@@ -251,7 +255,7 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInp
     };
   });
 
-/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured; `rounds` (one section's alternatives, a pair each) follow below, newest first, older ones collapsed unless `expanded`. */
+/** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured; `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
   option,
   heights = {},

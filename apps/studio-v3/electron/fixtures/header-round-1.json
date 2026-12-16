@@ -1,22 +1,38 @@
 {
-  "note": "",
+  "note": "Erste Alternativen",
   "alternatives": [
     {
       "id": "a",
-      "name": "Mittig",
-      "why": "Ein ruhiger Kopf.",
+      "name": "Mittig und ruhig",
+      "why": "Das Logo steht in der Mitte und gibt dem Kopf eine ruhige Ordnung.",
       "recommended": true,
       "layout": "center",
-      "content": { "nav": ["Sorten", "Fragen"], "button": "Bestellen" }
+      "content": {
+        "nav": ["Zahnpasta", "Zutaten", "Über uns", "Fragen"],
+        "button": "Zum Shop"
+      }
     },
     {
       "id": "b",
-      "name": "Links knapp",
-      "why": "Wenig Navigation.",
+      "name": "Kurz zum Kauf",
+      "why": "Weniger Punkte führen direkter zu den Sorten.",
       "recommended": false,
       "layout": "left",
-      "content": { "nav": ["Sorten"] }
+      "content": {
+        "nav": ["Sorten", "Zutaten", "Fragen"],
+        "button": "Jetzt kaufen"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Nur Navigation",
+      "why": "Ohne Button wirkt der Kopf leiser.",
+      "recommended": false,
+      "layout": "left",
+      "content": {
+        "nav": ["Zahnpasta", "Zutaten", "Über uns", "Fragen", "Shop"]
+      }
     }
   ],
-  "replies": ["Mehr Navigation"]
+  "replies": ["Weniger Punkte", "Ohne Button", "Logo mittig"]
 }

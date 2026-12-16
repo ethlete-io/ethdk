@@ -121,7 +121,7 @@ const VIEW_SAVE_DELAY = 400;
                 [icons]="frame.icons"
                 [logo]="frame.logo"
                 [marked]="frame.marked"
-                [style.min-height.px]="FRAME_MIN_H"
+                [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
                 class="pointer-events-none"
               />
