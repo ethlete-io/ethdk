@@ -84,6 +84,63 @@
   --color-et-tone-warning-text-active: rgb(245 198 109);
   --color-et-tone-warning-text-disabled: rgb(96 81 52);
 
+  /* frisch theme */
+  --color-et-tone-frisch-fill: rgb(41 174 147);
+  --color-et-tone-frisch-fill-hover: rgb(62 192 166);
+  --color-et-tone-frisch-fill-focus: rgb(62 192 166);
+  --color-et-tone-frisch-fill-active: rgb(30 150 126);
+  --color-et-tone-frisch-fill-disabled: rgb(160 200 190);
+
+  --color-et-tone-frisch-on-fill: rgb(16 59 51);
+  --color-et-tone-frisch-on-fill-hover: rgb(16 59 51);
+  --color-et-tone-frisch-on-fill-focus: rgb(16 59 51);
+  --color-et-tone-frisch-on-fill-active: rgb(16 59 51);
+  --color-et-tone-frisch-on-fill-disabled: rgb(16 59 51);
+
+  --color-et-tone-frisch-text: rgb(22 120 101);
+  --color-et-tone-frisch-text-hover: rgb(22 120 101);
+  --color-et-tone-frisch-text-focus: rgb(22 120 101);
+  --color-et-tone-frisch-text-active: rgb(22 120 101);
+  --color-et-tone-frisch-text-disabled: rgb(160 200 190);
+
+  /* klar theme */
+  --color-et-tone-klar-fill: rgb(23 105 211);
+  --color-et-tone-klar-fill-hover: rgb(48 126 228);
+  --color-et-tone-klar-fill-focus: rgb(48 126 228);
+  --color-et-tone-klar-fill-active: rgb(16 86 180);
+  --color-et-tone-klar-fill-disabled: rgb(150 175 210);
+
+  --color-et-tone-klar-on-fill: rgb(255 255 255);
+  --color-et-tone-klar-on-fill-hover: rgb(255 255 255);
+  --color-et-tone-klar-on-fill-focus: rgb(255 255 255);
+  --color-et-tone-klar-on-fill-active: rgb(255 255 255);
+  --color-et-tone-klar-on-fill-disabled: rgb(255 255 255);
+
+  --color-et-tone-klar-text: rgb(23 105 211);
+  --color-et-tone-klar-text-hover: rgb(23 105 211);
+  --color-et-tone-klar-text-focus: rgb(23 105 211);
+  --color-et-tone-klar-text-active: rgb(23 105 211);
+  --color-et-tone-klar-text-disabled: rgb(150 175 210);
+
+  /* ruhig theme */
+  --color-et-tone-ruhig-fill: rgb(99 131 103);
+  --color-et-tone-ruhig-fill-hover: rgb(114 148 118);
+  --color-et-tone-ruhig-fill-focus: rgb(114 148 118);
+  --color-et-tone-ruhig-fill-active: rgb(82 112 86);
+  --color-et-tone-ruhig-fill-disabled: rgb(170 180 170);
+
+  --color-et-tone-ruhig-on-fill: rgb(255 255 255);
+  --color-et-tone-ruhig-on-fill-hover: rgb(255 255 255);
+  --color-et-tone-ruhig-on-fill-focus: rgb(255 255 255);
+  --color-et-tone-ruhig-on-fill-active: rgb(255 255 255);
+  --color-et-tone-ruhig-on-fill-disabled: rgb(255 255 255);
+
+  --color-et-tone-ruhig-text: rgb(79 107 83);
+  --color-et-tone-ruhig-text-hover: rgb(79 107 83);
+  --color-et-tone-ruhig-text-focus: rgb(79 107 83);
+  --color-et-tone-ruhig-text-active: rgb(79 107 83);
+  --color-et-tone-ruhig-text-disabled: rgb(170 180 170);
+
   /* Dynamic tone colors (references runtime CSS variables) */
   --color-et-tone-fill: var(--et-tone-fill-rest);
   --color-et-tone-fill-hover: var(--et-tone-fill-hover);
@@ -186,6 +243,66 @@
     --et-tone-text-focus: rgb(245 198 109);
     --et-tone-text-active: rgb(245 198 109);
     --et-tone-text-disabled: rgb(96 81 52);
+  }
+
+  .et-color--frisch {
+    --et-tone-fill-rest: rgb(41 174 147);
+    --et-tone-fill-hover: rgb(62 192 166);
+    --et-tone-fill-focus: rgb(62 192 166);
+    --et-tone-fill-active: rgb(30 150 126);
+    --et-tone-fill-disabled: rgb(160 200 190);
+
+    --et-tone-on-fill-rest: rgb(16 59 51);
+    --et-tone-on-fill-hover: rgb(16 59 51);
+    --et-tone-on-fill-focus: rgb(16 59 51);
+    --et-tone-on-fill-active: rgb(16 59 51);
+    --et-tone-on-fill-disabled: rgb(16 59 51);
+
+    --et-tone-text-rest: rgb(22 120 101);
+    --et-tone-text-hover: rgb(22 120 101);
+    --et-tone-text-focus: rgb(22 120 101);
+    --et-tone-text-active: rgb(22 120 101);
+    --et-tone-text-disabled: rgb(160 200 190);
+  }
+
+  .et-color--klar {
+    --et-tone-fill-rest: rgb(23 105 211);
+    --et-tone-fill-hover: rgb(48 126 228);
+    --et-tone-fill-focus: rgb(48 126 228);
+    --et-tone-fill-active: rgb(16 86 180);
+    --et-tone-fill-disabled: rgb(150 175 210);
+
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(255 255 255);
+
+    --et-tone-text-rest: rgb(23 105 211);
+    --et-tone-text-hover: rgb(23 105 211);
+    --et-tone-text-focus: rgb(23 105 211);
+    --et-tone-text-active: rgb(23 105 211);
+    --et-tone-text-disabled: rgb(150 175 210);
+  }
+
+  .et-color--ruhig {
+    --et-tone-fill-rest: rgb(99 131 103);
+    --et-tone-fill-hover: rgb(114 148 118);
+    --et-tone-fill-focus: rgb(114 148 118);
+    --et-tone-fill-active: rgb(82 112 86);
+    --et-tone-fill-disabled: rgb(170 180 170);
+
+    --et-tone-on-fill-rest: rgb(255 255 255);
+    --et-tone-on-fill-hover: rgb(255 255 255);
+    --et-tone-on-fill-focus: rgb(255 255 255);
+    --et-tone-on-fill-active: rgb(255 255 255);
+    --et-tone-on-fill-disabled: rgb(255 255 255);
+
+    --et-tone-text-rest: rgb(79 107 83);
+    --et-tone-text-hover: rgb(79 107 83);
+    --et-tone-text-focus: rgb(79 107 83);
+    --et-tone-text-active: rgb(79 107 83);
+    --et-tone-text-disabled: rgb(170 180 170);
   }
 }
 

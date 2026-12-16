@@ -9,7 +9,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { FigmaCanvasComponent } from './figma-canvas.component';
-import { FigmaPin, FigmaSelection } from './figma-layout';
+import { FigmaPin, FigmaSelection, nodeLayoutOf } from './figma-layout';
 import { FigmaSectionComponent } from './figma-section.component';
 import { DATASETS, kindLabel, LETTERS, NodeState, nodeById, nodeStateOf, PRODUCTS, USAGE_TITLE } from './frames.data';
 import { NodeTreeComponent } from './node-tree.component';
@@ -50,8 +50,9 @@ import { PreviewBoxComponent } from './preview-box.component';
       <div class="relative flex min-h-0 flex-1">
         <et-figma-canvas
           [(tool)]="tool"
-          [node]="node()"
-          [state]="state()"
+          [(expanded)]="expanded"
+          [layout]="layout()"
+          [fitKey]="fitKey()"
           [selection]="selection()"
           [pins]="pins()"
           (choose)="selection.set($event)"
@@ -171,7 +172,12 @@ export class FrameFigmaComponent {
 
   protected node = computed(() => nodeById(this.nodeId()));
   protected kind = computed(() => kindLabel(this.node().kind));
-  protected state = computed(() => this.overrides()[this.nodeId()] ?? nodeStateOf(this.node()));
+  public state = computed(() => this.overrides()[this.nodeId()] ?? nodeStateOf(this.node()));
+  protected expanded = signal<ReadonlySet<number>>(new Set());
+  protected layout = computed(() =>
+    nodeLayoutOf({ node: this.node(), state: this.state(), expanded: this.expanded() }),
+  );
+  protected fitKey = computed(() => `${this.nodeId()}:${this.state().rounds.length}`);
   protected pins = computed(() => this.allPins()[this.nodeId()] ?? []);
   protected usageTitle = computed(() => USAGE_TITLE[this.node().kind]);
   protected usages = computed(() =>

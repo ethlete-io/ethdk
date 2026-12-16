@@ -1,12 +1,15 @@
 import { BOARD_STATES, BOARD_VARIANTS, NodeState, ProductNode } from './frames.data';
 
-export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches';
+export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches' | 'site';
 
 export type FigmaFrame = {
   id: string;
   selectId: string;
+  selectLabel: string;
   label: string;
   title: string;
+  mood: string | null;
+  recommended: boolean;
   kind: FigmaFrameKind;
   variant: boolean;
   round: number | null;
@@ -47,20 +50,20 @@ const ROW_GAP = 320;
 const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
 const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
-type UnitInput = {
-  node: ProductNode;
+export type UnitInput = {
   idBase: string;
   selectId: string;
-  base: string;
+  name: string | null;
   round: number | null;
-  variant: boolean;
   x: number;
   y: number;
 };
 
-const unitOf = ({ node, idBase, selectId, base, round, variant, x, y }: UnitInput): FigmaFrame[] => {
+const nodeUnitOf = (node: ProductNode, { idBase, selectId, name, round, x, y }: UnitInput): FigmaFrame[] => {
+  const variant = name !== null;
+  const base = variant ? `Variante ${name}` : node.name;
   const title = variant ? `${node.name} · ${base}` : node.name;
-  const common = { selectId, title, variant, round, y, h: UNIT_H };
+  const common = { selectId, selectLabel: base, title, variant, round, mood: null, recommended: false, y, h: UNIT_H };
 
   if (node.kind === 'seite') {
     return [
@@ -88,17 +91,28 @@ const unitOf = ({ node, idBase, selectId, base, round, variant, x, y }: UnitInpu
   ];
 };
 
-export const layoutOf = (input: {
-  node: ProductNode;
+type LayoutInput = {
   state: NodeState;
   expanded: ReadonlySet<number>;
-}): FigmaLayout => {
-  const { node, state, expanded } = input;
+  unit: { w: number; h: number; tileW: number };
+  unitsOf: (input: UnitInput) => FigmaFrame[];
+};
+
+export const nodeLayoutOf = (input: { node: ProductNode; state: NodeState; expanded: ReadonlySet<number> }) =>
+  layoutOf({
+    state: input.state,
+    expanded: input.expanded,
+    unit: { w: UNIT_W, h: UNIT_H, tileW: UNIT_W },
+    unitsOf: (unit) => nodeUnitOf(input.node, unit),
+  });
+
+const layoutOf = (input: LayoutInput): FigmaLayout => {
+  const { state, expanded, unit, unitsOf } = input;
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
   let tile: FigmaTile | null = null;
   let y = 0;
-  let width = UNIT_W;
+  let width = unit.w;
   let bottom = HEADER_H;
 
   if (state.current) {
@@ -110,18 +124,9 @@ export const layoutOf = (input: {
       toggle: null,
     });
     frames.push(
-      ...unitOf({
-        node,
-        idBase: 'current',
-        selectId: 'current',
-        base: node.name,
-        round: null,
-        variant: false,
-        x: 0,
-        y: y + FRAMES_OFFSET,
-      }),
+      ...unitsOf({ idBase: 'current', selectId: 'current', name: null, round: null, x: 0, y: y + FRAMES_OFFSET }),
     );
-    bottom = y + FRAMES_OFFSET + UNIT_H;
+    bottom = y + FRAMES_OFFSET + unit.h;
     y = bottom + ROW_GAP;
   }
 
@@ -149,27 +154,25 @@ export const layoutOf = (input: {
     const frameY = y + FRAMES_OFFSET;
     round.variants.forEach((name, index) => {
       frames.push(
-        ...unitOf({
-          node,
+        ...unitsOf({
           idBase: `r${round.number}-${name}`,
           selectId: `r${round.number}:${name}`,
-          base: `Variante ${name}`,
+          name,
           round: round.number,
-          variant: true,
-          x: index * (UNIT_W + UNIT_GAP),
+          x: index * (unit.w + UNIT_GAP),
           y: frameY,
         }),
       );
     });
 
     if (isNewest) {
-      tile = { x: round.variants.length * (UNIT_W + UNIT_GAP), y: frameY, w: UNIT_W, h: UNIT_H };
+      tile = { x: round.variants.length * (unit.w + UNIT_GAP), y: frameY, w: unit.tileW, h: unit.h };
       width = Math.max(width, tile.x + tile.w);
     } else {
-      width = Math.max(width, round.variants.length * (UNIT_W + UNIT_GAP) - UNIT_GAP);
+      width = Math.max(width, round.variants.length * (unit.w + UNIT_GAP) - UNIT_GAP);
     }
 
-    bottom = y + FRAMES_OFFSET + UNIT_H;
+    bottom = y + FRAMES_OFFSET + unit.h;
     y = bottom + ROW_GAP;
   }
 
@@ -180,7 +183,75 @@ export type FigmaSelection = {
   id: string;
   label: string;
   props: [string, string][];
-  variant?: { round: number; name: string };
+  variant?: { round: number; name: string; label: string };
 };
 
 export type FigmaPin = { x: number; y: number; text: string };
+
+const SITE_W = 560;
+const MARK_SPACE = 96;
+const SITE_H = 400;
+
+export const guideLayoutOf = (input: {
+  state: NodeState;
+  expanded: ReadonlySet<number>;
+  chosen: string | null;
+  recommended: string;
+  moodName: (id: string) => string;
+}): FigmaLayout => {
+  const layout = layoutOf({
+    state: input.state,
+    expanded: input.expanded,
+    unit: { w: SITE_W, h: SITE_H, tileW: SITE_W },
+    unitsOf: ({ idBase, selectId, name, round, x, y }) => {
+      const mood = name ?? input.chosen;
+      const label = mood ? input.moodName(mood) : '';
+
+      return [
+        {
+          id: `${idBase}:site`,
+          selectId,
+          selectLabel: label,
+          label,
+          title: label,
+          kind: 'site',
+          mood,
+          recommended: name !== null && name === input.recommended,
+          variant: name !== null,
+          round,
+          x,
+          y,
+          w: SITE_W,
+          h: SITE_H,
+        },
+      ];
+    },
+  });
+  const marked = layout.frames.some((frame) => frame.recommended);
+
+  return marked ? { ...layout, bounds: { ...layout.bounds, height: layout.bounds.height + MARK_SPACE } } : layout;
+};
+
+export const sketchLayoutOf = (label: string): FigmaLayout => ({
+  rows: [],
+  frames: [
+    {
+      id: 'sketch:site',
+      selectId: 'sketch',
+      selectLabel: label,
+      label,
+      title: label,
+      kind: 'site',
+      mood: null,
+      recommended: false,
+      variant: false,
+      round: null,
+      x: 0,
+      y: LABEL_OFFSET,
+      w: SITE_W,
+      h: SITE_H,
+    },
+  ],
+  tile: null,
+  bounds: { width: SITE_W, height: LABEL_OFFSET + SITE_H },
+});

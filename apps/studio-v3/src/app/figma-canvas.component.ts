@@ -24,15 +24,16 @@ import {
 import { AutoSurfaceDirective } from '@ethlete/core';
 import {
   FigmaFrame,
+  FigmaLayout,
   FigmaPin,
   FigmaSelection,
   LABEL_OFFSET,
-  layoutOf,
   SET_STATES,
   SET_VARIANTS,
   SWATCHES,
 } from './figma-layout';
-import { NodeState, ProductNode } from './frames.data';
+import { moodById } from './guide.data';
+import { MoodSiteComponent } from './mood-site.component';
 import { PreviewBoxComponent } from './preview-box.component';
 
 const CURSOR_ICON: IconDefinition = {
@@ -116,6 +117,9 @@ const CLICK_SLOP = 3;
               }
               @case ('phone') {
                 <et-preview-box [label]="frame.title" class="h-full p-2" device="phone" />
+              }
+              @case ('site') {
+                <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" />
               }
               @default {
                 <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
@@ -224,6 +228,14 @@ const CLICK_SLOP = 3;
             {{ chip.frame.label }}
           </span>
         }
+        @for (mark of marksOnScreen(); track mark.id) {
+          <span
+            [style.left.px]="mark.left"
+            [style.top.px]="mark.top"
+            class="absolute h-7 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
+            >Empfehlung</span
+          >
+        }
       </div>
       @for (pin of pinsOnScreen(); track $index) {
         <span
@@ -266,9 +278,9 @@ const CLICK_SLOP = 3;
       </button>
       @if (selection()?.variant; as picked) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        <button (click)="adopt.emit()" et-button type="button" size="xs">Variante {{ picked.name }} übernehmen</button>
+        <button (click)="adopt.emit()" et-button type="button" size="xs">{{ picked.label }} übernehmen</button>
         <button (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
-          An {{ picked.name }} weiterarbeiten
+          An {{ picked.label }} weiterarbeiten
         </button>
       }
     </div>
@@ -314,35 +326,41 @@ const CLICK_SLOP = 3;
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, AutoSurfaceDirective, PreviewBoxComponent],
+  imports: [
+    BUTTON_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    ICON_IMPORTS,
+    INPUT_IMPORTS,
+    AutoSurfaceDirective,
+    MoodSiteComponent,
+    PreviewBoxComponent,
+  ],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class FigmaCanvasComponent {
-  public node = input.required<ProductNode>();
-
-  public state = input.required<NodeState>();
+  public layout = input.required<FigmaLayout>();
+  public fitKey = input.required<string>();
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<FigmaPin[]>([]);
+  public expanded = model<ReadonlySet<number>>(new Set());
   public choose = output<FigmaSelection | null>();
   public pinAdd = output<{ x: number; y: number }>();
   public adopt = output();
   public continueWork = output();
   public newRound = output<string>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
-  private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
 
+  private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected readonly SWATCHES = SWATCHES;
+  protected readonly MOOD_BY_ID = moodById;
   protected readonly STATES = SET_STATES;
-  protected readonly VARIANTS = SET_VARIANTS;
 
-  public expanded = signal<ReadonlySet<number>>(new Set());
+  protected readonly VARIANTS = SET_VARIANTS;
   protected tileOpen = signal(false);
   protected reason = signal('');
-  public roundCount = computed(() => this.state().rounds.length);
-  protected layout = computed(() => layoutOf({ node: this.node(), state: this.state(), expanded: this.expanded() }));
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -377,6 +395,15 @@ export class FigmaCanvasComponent {
       };
     });
   });
+  protected marksOnScreen = computed(() =>
+    this.layout()
+      .frames.filter((frame) => frame.recommended)
+      .map((frame) => ({
+        id: frame.id,
+        left: this.tx() + frame.x * this.scale(),
+        top: this.ty() + (frame.y + frame.h) * this.scale() + 8,
+      })),
+  );
   protected pinsOnScreen = computed(() =>
     this.pins().map((pin) => ({ left: this.tx() + pin.x * this.scale(), top: this.ty() + pin.y * this.scale() })),
   );
@@ -386,8 +413,7 @@ export class FigmaCanvasComponent {
 
   constructor() {
     effect(() => {
-      this.node();
-      this.roundCount();
+      this.fitKey();
       untracked(() => {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
@@ -467,9 +493,12 @@ export class FigmaCanvasComponent {
 
     this.choose.emit({
       id: frame.selectId,
-      label: frame.variant ? `Variante ${this.letterOf(frame)}` : frame.label,
+      label: frame.selectLabel,
       props: this.propsOf(frame),
-      variant: frame.variant && frame.round ? { round: frame.round, name: this.letterOf(frame) } : undefined,
+      variant:
+        frame.variant && frame.round
+          ? { round: frame.round, name: this.letterOf(frame), label: frame.selectLabel }
+          : undefined,
     });
   }
 
