@@ -1,10 +1,10 @@
-import { Direction, DirectionFont, PaletteColors } from './studio-bridge';
+import { Direction, DirectionFont, Pairing, PaletteColors, TypeFace } from './studio-bridge';
 
 type Rgb = [number, number, number];
 
 const FONT_STACKS: Record<DirectionFont, string> = {
   Inter: "'Inter', sans-serif",
-  Jost: "'Jost Variable', sans-serif",
+  Jost: "'Jost', sans-serif",
   Serif: "ui-serif, Georgia, 'Times New Roman', serif",
 };
 
@@ -87,8 +87,9 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
   };
 };
 
-/** The direction's theme variables with a full colour palette laid over its own colours. */
-export const siteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
+export const fontStackOf = (face: TypeFace) => `'${face.font}', ${face.fallback}`;
+
+const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
   if (!palette) return directionStyleOf(direction);
 
   const { primary, background, text } = palette;
@@ -99,6 +100,19 @@ export const siteStyleOf = (direction: Direction, palette: PaletteColors | null)
     '--et-surface-border': css(rgbOf(palette.border)),
     '--et-surface-text-muted': css(rgbOf(palette.textMuted)),
   };
+};
+
+/** The direction's theme variables with an adopted colour palette and font pairing laid over its own. */
+export const siteStyleOf = (
+  direction: Direction,
+  { palette, typography }: { palette: PaletteColors | null; typography: Pairing | null },
+): Record<string, string> => {
+  const style = paletteStyleOf(direction, palette);
+  if (!typography) return style;
+
+  const body = fontStackOf(typography.body);
+
+  return { ...style, '--et-font-family': body, 'font-family': body };
 };
 
 /** The SDK tone variables of one fill colour, for a badge in that colour. */

@@ -1,0 +1,29 @@
+{
+  "note": "Erste Vorschläge",
+  "pairings": [
+    {
+      "id": "a",
+      "name": "Warm und ehrlich",
+      "why": "Fraunces gibt den Überschriften eine warme, natürliche Note, Source Sans 3 bleibt im Text ruhig und gut lesbar.",
+      "recommended": true,
+      "heading": { "font": "Fraunces", "weight": 600 },
+      "body": { "font": "Source Sans 3" }
+    },
+    {
+      "id": "b",
+      "name": "Klassisch ruhig",
+      "why": "Lora wirkt weich und vertraut, zusammen mit Inter bleibt alles klar und unaufgeregt.",
+      "recommended": false,
+      "heading": { "font": "Lora", "weight": 600 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "c",
+      "name": "Freundlich modern",
+      "why": "Figtree durchgehend wirkt offen und zugänglich, gut für Familien und junge Leute.",
+      "recommended": false,
+      "heading": { "font": "Figtree", "weight": 700 },
+      "body": { "font": "Figtree" }
+    }
+  ]
+}

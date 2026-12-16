@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, watch } from 'node:fs';
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -14,8 +14,16 @@ import {
 } from './chat-log.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { FONTS_DIR } from './fonts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
+import {
+  adoptedPairingOf,
+  fontFilesOf,
+  pairingRoundOf,
+  typographyCssOf,
+  typographyRoundNumberOf,
+} from './typography.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
@@ -31,6 +39,9 @@ const designRootOf = (project) => join(project, '.ethlete', 'design');
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
 
+const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
+const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
+
 async function productsOf(project) {
   const root = designRootOf(project);
   const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
@@ -43,7 +54,11 @@ async function productsOf(project) {
     const questions = await readJson(join(folder, 'start', 'questions.json'));
     const step = laterStepOf(
       questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-      existsSync(join(folder, 'start', 'direction.json')) ? 'farben' : null,
+      existsSync(join(colorsFolderOf(folder), 'colors.json'))
+        ? 'schrift'
+        : existsSync(join(folder, 'start', 'direction.json'))
+          ? 'farben'
+          : null,
     );
     products.push({ id: entry.name, name: product.name, step });
   }
@@ -51,13 +66,12 @@ async function productsOf(project) {
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
-
 async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
   const colorRounds = [];
+  const typographyRounds = [];
   const errors = [];
   const parsed = async (path, label, parse) => {
     const text = await readText(path);
@@ -72,12 +86,16 @@ async function startStateOf(folder) {
   for (const file of files) {
     const number = roundNumberOf(file);
     const colorNumber = colorRoundNumberOf(file);
+    const typographyNumber = typographyRoundNumberOf(file);
     if (number !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
       if (round) rounds.push(round);
     } else if (colorNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
       if (round) colorRounds.push(round);
+    } else if (typographyNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => pairingRoundOf(text, typographyNumber));
+      if (round) typographyRounds.push(round);
     }
   }
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
@@ -86,14 +104,21 @@ async function startStateOf(folder) {
     'foundations/colors/colors.json',
     adoptedPaletteOf,
   );
+  const typography = await parsed(
+    join(typographyFolderOf(folder), 'typography.json'),
+    'foundations/typography/typography.json',
+    adoptedPairingOf,
+  );
   const byNumber = (a, b) => a.number - b.number;
 
   return {
-    step: adopted ? 'farben' : null,
+    step: colors ? 'schrift' : adopted ? 'farben' : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
+    typographyRounds: typographyRounds.sort(byNumber),
     adopted,
     colors,
+    typography,
     errors,
   };
 }
@@ -115,6 +140,20 @@ async function adoptOption(folder, { step, round, id }) {
     await mkdir(colors, { recursive: true });
     await writeFile(join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`);
     await writeFile(join(colors, 'colors.css'), colorsCssOf(palette));
+    return;
+  }
+  if (step === 'schrift') {
+    const pairing = state.typographyRounds
+      .find((candidate) => candidate.number === round)
+      ?.pairings.find((p) => p.id === id);
+    if (!pairing) throw new Error(`Schriftpaar ${id} aus Runde ${round} nicht gefunden`);
+    const typography = typographyFolderOf(folder);
+    const fonts = join(folder, 'assets', 'fonts');
+    await mkdir(typography, { recursive: true });
+    await mkdir(fonts, { recursive: true });
+    for (const file of fontFilesOf(pairing)) await copyFile(new URL(file, FONTS_DIR), join(fonts, file));
+    await writeFile(join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`);
+    await writeFile(join(typography, 'typography.css'), typographyCssOf(pairing));
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

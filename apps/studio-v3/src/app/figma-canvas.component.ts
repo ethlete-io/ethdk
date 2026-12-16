@@ -75,7 +75,12 @@ const CLICK_SLOP = 3;
             role="button"
             tabindex="0"
           >
-            <et-direction-site [direction]="frame.direction" [palette]="frame.palette" class="pointer-events-none" />
+            <et-direction-site
+              [direction]="frame.direction"
+              [palette]="frame.palette"
+              [typography]="frame.typography"
+              class="pointer-events-none"
+            />
           </div>
         }
         @if (layout().tile; as tile) {

@@ -3,13 +3,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben';
+export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
   { id: 'fragen', name: 'Ein paar Fragen' },
   { id: 'richtung', name: 'Richtung' },
   { id: 'farben', name: 'Farben' },
+  { id: 'schrift', name: 'Schrift' },
 ];
 
 const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
@@ -75,12 +76,29 @@ export type PaletteRound = { number: number; note: string; palettes: Palette[] }
 
 export type AdoptedPalette = Palette & { round: number };
 
+export type TypeFace = { font: string; fallback: string; weight: number };
+
+export type Pairing = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  heading: TypeFace;
+  body: TypeFace;
+};
+
+export type PairingRound = { number: number; note: string; pairings: Pairing[] };
+
+export type AdoptedPairing = Pairing & { round: number };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
+  typographyRounds: PairingRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
+  typography: AdoptedPairing | null;
 };
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
@@ -97,8 +115,10 @@ export type Chat = {
   items: ChatItem[];
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
+  typographyRounds: PairingRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
+  typography: AdoptedPairing | null;
 };
 
 type StudioEvent =
@@ -174,8 +194,10 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         step: laterStepOf(chat.step, action.step),
         rounds: action.rounds,
         colorRounds: action.colorRounds,
+        typographyRounds: action.typographyRounds,
         adopted: action.adopted,
         colors: action.colors,
+        typography: action.typography,
       };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
@@ -206,8 +228,10 @@ const reduce = (state: State, action: Action): State => {
       items: [],
       rounds: [],
       colorRounds: [],
+      typographyRounds: [],
       adopted: null,
       colors: null,
+      typography: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };
