@@ -139,4 +139,9 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   earlier step's Aktuell shows older state (Icons still has the temporary logo from before Logo). The Logo step
   shows the whole site frame, which is impractical. Better: a dedicated screen per foundation; a logo is also
   more than a word mark (same for the other foundations). Tom: maybe fine for now; priority is reaching the
-  next flows (prototype 2, start page). Open: Q1/Q2 of 16.12.
+  next flows (prototype 2, start page). Decided (Tom 16.12.): dedicated foundation screens come later, as the next foundations
+  stage (they also end the stale Aktuell). Next: the five test rows B1781-B1786 without acceptance in between,
+  then the start page flow of prototype 2 (full draft first, then section by section), with Tom present.
+- Start question (Tom 16.12.): "Was hast du schon?" (Figma, logo, nothing) offers "Weiß ich nicht, empfiehl
+  mir was"; that makes no sense there, "Noch nichts" covers it. The don't-know option only where a
+  recommendation can answer the question (B1786).
