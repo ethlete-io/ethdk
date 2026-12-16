@@ -74,8 +74,12 @@ pair.
 - Slice A (draft, B1791): after Logo the agent writes the full draft in one turn; the explorer gets "Seiten" →
   "Startseite"; the canvas shows the page as desktop + phone; the chat says what it built and that the walk goes
   top to bottom next.
-- Slice B (section walk, B1792): open questions for Tom (how a section's alternatives show, how the walk
-  advances, add/drop of sections, parts list).
+- Slice B (section walk, B1792), decided (Tom 17.12.): a section's alternatives are a variant round of that
+  section alone (desktop + phone each), with the whole page above as "Aktuell" and the current section marked
+  (to be optimised later). Übernehmen of an alternative or a "Passt" chip moves on to the next section; in the
+  explorer the sections sit below "Startseite" and fill one by one. Dropping or adding a section only through
+  the chat, no buttons. The parts list (which parts are used where) comes with the components stage, once
+  sections are built from real parts.
 
 ## Tom's UI/UX feedback
 
