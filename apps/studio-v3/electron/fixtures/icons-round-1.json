@@ -1,0 +1,24 @@
+{
+  "note": "Erste Vorschläge",
+  "cardIcons": ["leaf", "heart", "shield"],
+  "sets": [
+    {
+      "id": "a",
+      "set": "phosphor-light",
+      "why": "Die feine Kontur passt zu den ruhigen Überschriften und den großen Abständen.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "set": "lucide",
+      "why": "Die runden Enden wirken freundlich und bleiben trotzdem schlicht.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "set": "phosphor-fill",
+      "why": "Die gefüllten, weichen Formen passen zu den runden Ecken und setzen kräftigere Akzente.",
+      "recommended": false
+    }
+  ]
+}

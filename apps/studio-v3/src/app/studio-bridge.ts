@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende';
+export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
@@ -12,6 +12,7 @@ export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'farben', name: 'Farben' },
   { id: 'schrift', name: 'Schrift' },
   { id: 'abstaende', name: 'Abstände' },
+  { id: 'icons', name: 'Icons' },
 ];
 
 const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
@@ -108,16 +109,46 @@ export type ScaleRound = { number: number; note: string; scales: SpacingScale[] 
 
 export type AdoptedScale = SpacingScale & { round: number };
 
+export type IconChoice = {
+  id: string;
+  set: string;
+  name: string;
+  style: string;
+  licence: string;
+  why: string;
+  recommended: boolean;
+};
+
+export type IconRound = { number: number; note: string; cardIcons: string[]; sets: IconChoice[] };
+
+export type AdoptedIcons = {
+  round: number;
+  id: string;
+  set: string;
+  name: string;
+  style: string;
+  licence: string;
+  cardIcons: string[];
+  icons: string[];
+};
+
+export type IconSvgs = Record<string, Record<string, string>>;
+
+export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
+  iconRounds: IconRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
   spacing: AdoptedScale | null;
+  icons: AdoptedIcons | null;
+  iconSvgs: IconSvgs;
 };
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
@@ -136,10 +167,13 @@ export type Chat = {
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
+  iconRounds: IconRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
   spacing: AdoptedScale | null;
+  icons: AdoptedIcons | null;
+  iconSvgs: IconSvgs;
 };
 
 type StudioEvent =
@@ -217,10 +251,13 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         colorRounds: action.colorRounds,
         typographyRounds: action.typographyRounds,
         spacingRounds: action.spacingRounds,
+        iconRounds: action.iconRounds,
         adopted: action.adopted,
         colors: action.colors,
         typography: action.typography,
         spacing: action.spacing,
+        icons: action.icons,
+        iconSvgs: action.iconSvgs,
       };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
@@ -253,10 +290,13 @@ const reduce = (state: State, action: Action): State => {
       colorRounds: [],
       typographyRounds: [],
       spacingRounds: [],
+      iconRounds: [],
       adopted: null,
       colors: null,
       typography: null,
       spacing: null,
+      icons: null,
+      iconSvgs: {},
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

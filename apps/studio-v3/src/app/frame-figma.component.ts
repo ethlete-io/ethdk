@@ -13,6 +13,7 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   farben: { adopted: 'Farben', option: 'Palette' },
   schrift: { adopted: 'Schrift', option: 'Schriftpaar' },
   abstaende: { adopted: 'Abstände', option: 'Abstandsskala' },
+  icons: { adopted: 'Icons', option: 'Iconset' },
 };
 
 const canvasOf = (
@@ -20,6 +21,37 @@ const canvasOf = (
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
+
+  if (chat.step === 'icons' && adopted && chat.colors && chat.typography) {
+    const palette = chat.colors.colors;
+    const typography = chat.typography;
+    const spacing = chat.spacing;
+    const icons = chat.icons;
+    const site = { direction: adopted, palette, typography, spacing };
+
+    return {
+      rounds: chat.iconRounds.map((round) => ({
+        number: round.number,
+        note: round.note,
+        title: 'Icons',
+        plural: 'Iconsets',
+        options: round.sets.map((choice) => ({
+          ...choice,
+          ...site,
+          icons: { svgs: chat.iconSvgs[choice.set] ?? {}, cardIcons: round.cardIcons },
+        })),
+      })),
+      current: icons
+        ? {
+            ...icons,
+            recommended: false,
+            ...site,
+            icons: { svgs: chat.iconSvgs[icons.set] ?? {}, cardIcons: icons.cardIcons },
+          }
+        : { ...(spacing ?? typography), recommended: false, ...site, icons: null },
+      adoptedRound: icons?.round ?? null,
+    };
+  }
 
   if (chat.step === 'abstaende' && adopted && chat.colors && chat.typography) {
     const palette = chat.colors.colors;
@@ -32,11 +64,18 @@ const canvasOf = (
         note: round.note,
         title: 'Abstände',
         plural: 'Abstandsskalen',
-        options: round.scales.map((scale) => ({ ...scale, direction: adopted, palette, typography, spacing: scale })),
+        options: round.scales.map((scale) => ({
+          ...scale,
+          direction: adopted,
+          palette,
+          typography,
+          spacing: scale,
+          icons: null,
+        })),
       })),
       current: spacing
-        ? { ...spacing, recommended: false, direction: adopted, palette, typography, spacing }
-        : { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null },
+        ? { ...spacing, recommended: false, direction: adopted, palette, typography, spacing, icons: null }
+        : { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null, icons: null },
       adoptedRound: spacing?.round ?? null,
     };
   }
@@ -57,11 +96,20 @@ const canvasOf = (
           palette,
           typography: pairing,
           spacing: null,
+          icons: null,
         })),
       })),
       current: typography
-        ? { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null }
-        : { ...chat.colors, recommended: false, direction: adopted, palette, typography: null, spacing: null },
+        ? { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null, icons: null }
+        : {
+            ...chat.colors,
+            recommended: false,
+            direction: adopted,
+            palette,
+            typography: null,
+            spacing: null,
+            icons: null,
+          },
       adoptedRound: typography?.round ?? null,
     };
   }
@@ -81,11 +129,28 @@ const canvasOf = (
           palette: palette.colors,
           typography: null,
           spacing: null,
+          icons: null,
         })),
       })),
       current: colors
-        ? { ...colors, recommended: false, direction: adopted, palette: colors.colors, typography: null, spacing: null }
-        : { ...adopted, recommended: false, direction: adopted, palette: null, typography: null, spacing: null },
+        ? {
+            ...colors,
+            recommended: false,
+            direction: adopted,
+            palette: colors.colors,
+            typography: null,
+            spacing: null,
+            icons: null,
+          }
+        : {
+            ...adopted,
+            recommended: false,
+            direction: adopted,
+            palette: null,
+            typography: null,
+            spacing: null,
+            icons: null,
+          },
       adoptedRound: colors?.round ?? null,
     };
   }
@@ -102,10 +167,19 @@ const canvasOf = (
         palette: null,
         typography: null,
         spacing: null,
+        icons: null,
       })),
     })),
     current: adopted
-      ? { ...adopted, recommended: false, direction: adopted, palette: null, typography: null, spacing: null }
+      ? {
+          ...adopted,
+          recommended: false,
+          direction: adopted,
+          palette: null,
+          typography: null,
+          spacing: null,
+          icons: null,
+        }
       : null,
     adoptedRound: adopted?.round ?? null,
   };
@@ -194,6 +268,7 @@ const canvasOf = (
             (adopt)="adopt(current)"
             (continueWork)="continueWork(current)"
             (newRound)="bridge.send(current, 'Gefällt mir alles nicht: ' + $event)"
+            (heights)="measured($event)"
           />
         </div>
       }
@@ -235,6 +310,7 @@ export class FrameFigmaComponent {
   protected selection = signal<FigmaSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private allPins = signal<Record<string, FigmaPin[]>>({});
+  private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
 
   protected entries = computed(() => {
     const chats = Object.values(this.bridge.chats());
@@ -266,6 +342,7 @@ export class FrameFigmaComponent {
       rounds: this.canvasState().rounds,
       current: this.canvasState().current,
       expanded: this.expanded(),
+      heights: this.heights(),
     }),
   );
   protected fitKey = computed(
@@ -318,6 +395,10 @@ export class FrameFigmaComponent {
     const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
     this.bridge.send(chat, `Daran weiterarbeiten: ${option} „${variant.label}“ aus Runde ${variant.round}.`);
     this.selection.set(null);
+  }
+
+  protected measured(heights: Record<string, number>) {
+    this.heights.update((current) => ({ ...current, ...heights }));
   }
 
   protected addPin(position: { x: number; y: number }) {

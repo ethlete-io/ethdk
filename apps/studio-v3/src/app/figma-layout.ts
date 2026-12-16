@@ -1,4 +1,5 @@
-import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale } from './studio-bridge';
 
 export type CanvasOption = {
   id: string;
@@ -8,6 +9,7 @@ export type CanvasOption = {
   palette: PaletteColors | null;
   typography: Pairing | null;
   spacing: SpacingScale | null;
+  icons: SiteIcons | null;
 };
 
 export type CanvasRound = { number: number; note: string; title: string; plural: string; options: CanvasOption[] };
@@ -23,6 +25,7 @@ export type FigmaFrame = {
   palette: PaletteColors | null;
   typography: Pairing | null;
   spacing: SpacingScale | null;
+  icons: SiteIcons | null;
   variant: boolean;
   round: number | null;
   x: number;
@@ -52,22 +55,23 @@ export const LABEL_OFFSET = 28;
 export const HEADER_H = 28;
 
 const FRAME_W = 960;
-const FRAME_H = 600;
+export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 const TILE_H = 200;
 const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
 const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
-type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number };
+type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number; h: number };
 
 type LayoutInput = {
   rounds: CanvasRound[];
   current: CanvasOption | null;
   expanded: ReadonlySet<number>;
+  heights?: Readonly<Record<string, number>>;
 };
 
-const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y }: UnitInput): FigmaFrame => {
+const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: UnitInput): FigmaFrame => {
   const variant = round !== null;
 
   return {
@@ -81,19 +85,20 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y }: UnitIn
     palette: option.palette,
     typography: option.typography,
     spacing: option.spacing,
+    icons: option.icons,
     variant,
     round,
     x,
     y,
     w: FRAME_W,
-    h: FRAME_H,
+    h,
   };
 };
 
 /** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option. */
 export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
-  const { rounds, current, expanded } = input;
-  const unit = { w: FRAME_W, h: FRAME_H };
+  const { rounds, current, expanded, heights = {} } = input;
+  const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
   let tile: FigmaTile | null = null;
@@ -108,8 +113,11 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
       labelsAbove: FRAMES_OFFSET_SCREEN,
       toggle: null,
     });
-    frames.push(frameOf(current, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET }));
-    bottom = y + FRAMES_OFFSET + unit.h;
+    const h = heightOf('current');
+    frames.push(
+      frameOf(current, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET, h }),
+    );
+    bottom = y + FRAMES_OFFSET + h;
     y = bottom + ROW_GAP;
   }
 
@@ -134,30 +142,26 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
       continue;
     }
 
-    const frameY = y + FRAMES_OFFSET;
-    const step = unit.h + VARIANT_GAP;
-    round.options.forEach((option, index) => {
+    let frameY = y + FRAMES_OFFSET;
+    for (const option of round.options) {
+      const idBase = `r${round.number}-${option.id}`;
+      const h = heightOf(idBase);
       frames.push(
-        frameOf(option, {
-          idBase: `r${round.number}-${option.id}`,
-          selectId: `r${round.number}:${option.id}`,
-          round: round.number,
-          x: 0,
-          y: frameY + index * step,
-        }),
+        frameOf(option, { idBase, selectId: `r${round.number}:${option.id}`, round: round.number, x: 0, y: frameY, h }),
       );
-    });
+      frameY += h + VARIANT_GAP;
+    }
 
-    bottom = frameY + round.options.length * step - VARIANT_GAP;
+    bottom = frameY - VARIANT_GAP;
     if (isNewest) {
-      tile = { x: 0, y: bottom + VARIANT_GAP, w: unit.w, h: TILE_H };
+      tile = { x: 0, y: bottom + VARIANT_GAP, w: FRAME_W, h: TILE_H };
       bottom = tile.y + tile.h;
     }
 
     y = bottom + ROW_GAP;
   }
 
-  return { rows, frames, tile, bounds: { width: unit.w, height: bottom } };
+  return { rows, frames, tile, bounds: { width: FRAME_W, height: bottom } };
 };
 
 export type FigmaSelection = {

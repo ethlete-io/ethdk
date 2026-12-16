@@ -15,6 +15,16 @@ import {
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
+import {
+  adoptedIconsJsonOf,
+  adoptedIconsOf,
+  iconFileOf,
+  iconFilesOf,
+  iconRoundOf,
+  ICONS_DIR,
+  iconsRoundNumberOf,
+  SITE_ICONS,
+} from './icons.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -43,6 +53,23 @@ const readText = (path) => readFile(path, 'utf8').catch(() => null);
 const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
 const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
 const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
+const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
+
+async function iconSvgsOf(iconRounds, icons) {
+  const uses = [
+    ...iconRounds.flatMap((round) => round.sets.map((choice) => [choice.set, round.cardIcons])),
+    ...(icons ? [[icons.set, icons.cardIcons]] : []),
+  ];
+  const svgs = {};
+  for (const [set, cardIcons] of uses) {
+    svgs[set] ??= {};
+    for (const name of [...SITE_ICONS, ...cardIcons]) {
+      svgs[set][name] ??= await readFile(new URL(iconFileOf(set, name), ICONS_DIR), 'utf8');
+    }
+  }
+
+  return svgs;
+}
 
 async function productsOf(project) {
   const root = designRootOf(project);
@@ -56,13 +83,15 @@ async function productsOf(project) {
     const questions = await readJson(join(folder, 'start', 'questions.json'));
     const step = laterStepOf(
       questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-      existsSync(join(typographyFolderOf(folder), 'typography.json'))
-        ? 'abstaende'
-        : existsSync(join(colorsFolderOf(folder), 'colors.json'))
-          ? 'schrift'
-          : existsSync(join(folder, 'start', 'direction.json'))
-            ? 'farben'
-            : null,
+      existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+        ? 'icons'
+        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+          ? 'abstaende'
+          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+            ? 'schrift'
+            : existsSync(join(folder, 'start', 'direction.json'))
+              ? 'farben'
+              : null,
     );
     products.push({ id: entry.name, name: product.name, step });
   }
@@ -77,6 +106,7 @@ async function startStateOf(folder) {
   const colorRounds = [];
   const typographyRounds = [];
   const spacingRounds = [];
+  const iconRounds = [];
   const errors = [];
   const parsed = async (path, label, parse) => {
     const text = await readText(path);
@@ -93,6 +123,7 @@ async function startStateOf(folder) {
     const colorNumber = colorRoundNumberOf(file);
     const typographyNumber = typographyRoundNumberOf(file);
     const spacingNumber = spacingRoundNumberOf(file);
+    const iconsNumber = iconsRoundNumberOf(file);
     if (number !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
       if (round) rounds.push(round);
@@ -105,6 +136,9 @@ async function startStateOf(folder) {
     } else if (spacingNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => scaleRoundOf(text, spacingNumber));
       if (round) spacingRounds.push(round);
+    } else if (iconsNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => iconRoundOf(text, iconsNumber));
+      if (round) iconRounds.push(round);
     }
   }
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
@@ -123,18 +157,22 @@ async function startStateOf(folder) {
     'foundations/spacing/spacing.json',
     adoptedScaleOf,
   );
+  const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const byNumber = (a, b) => a.number - b.number;
 
   return {
-    step: typography ? 'abstaende' : colors ? 'schrift' : adopted ? 'farben' : null,
+    step: spacing ? 'icons' : typography ? 'abstaende' : colors ? 'schrift' : adopted ? 'farben' : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),
     spacingRounds: spacingRounds.sort(byNumber),
+    iconRounds: iconRounds.sort(byNumber),
     adopted,
     colors,
     typography,
     spacing,
+    icons,
+    iconSvgs: await iconSvgsOf(iconRounds, icons),
     errors,
   };
 }
@@ -179,6 +217,18 @@ async function adoptOption(folder, { step, round, id }) {
     await mkdir(spacing, { recursive: true });
     await writeFile(join(spacing, 'spacing.json'), `${JSON.stringify({ round, ...scale }, null, 2)}\n`);
     await writeFile(join(spacing, 'spacing.css'), spacingCssOf(scale));
+    return;
+  }
+  if (step === 'icons') {
+    const iconRound = state.iconRounds.find((candidate) => candidate.number === round);
+    const choice = iconRound?.sets.find((candidate) => candidate.id === id);
+    if (!choice) throw new Error(`Iconset ${id} aus Runde ${round} nicht gefunden`);
+    const icons = iconsFolderOf(folder);
+    const assets = join(folder, 'assets', 'icons');
+    await mkdir(icons, { recursive: true });
+    await mkdir(assets, { recursive: true });
+    for (const file of iconFilesOf(choice.set)) await copyFile(new URL(file.from, ICONS_DIR), join(assets, file.to));
+    await writeFile(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

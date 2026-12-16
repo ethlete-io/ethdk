@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import {
@@ -23,7 +24,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
-import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, LABEL_OFFSET } from './figma-layout';
+import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, FRAME_MIN_H, LABEL_OFFSET } from './figma-layout';
 
 const CURSOR_ICON: IconDefinition = {
   name: 'studio-cursor',
@@ -80,6 +81,9 @@ const CLICK_SLOP = 3;
               [palette]="frame.palette"
               [typography]="frame.typography"
               [spacing]="frame.spacing"
+              [icons]="frame.icons"
+              [style.min-height.px]="FRAME_MIN_H"
+              [attr.data-frame-id]="frame.id"
               class="pointer-events-none"
             />
           </div>
@@ -297,11 +301,14 @@ export class FigmaCanvasComponent {
   public adopt = output();
   public continueWork = output();
   public newRound = output<string>();
+  public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private sites = viewChildren(DirectionSiteComponent, { read: ElementRef<HTMLElement> });
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private viewportSize = signalElementDimensions(this.viewport);
   public readonly LABEL_OFFSET = LABEL_OFFSET;
+  protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected tileOpen = signal(false);
   protected reason = signal('');
   public scale = signal(1);
@@ -370,6 +377,18 @@ export class FigmaCanvasComponent {
     effect(() => {
       const size = this.viewportSize().client;
       if (size && !this.viewMoved) untracked(() => this.fit('width'));
+    });
+
+    effect((onCleanup) => {
+      const elements = this.sites().map((site) => site.nativeElement);
+      // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site; signalElementDimensions watches a single element
+      const observer = new ResizeObserver(() =>
+        this.heights.emit(
+          Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
+        ),
+      );
+      for (const element of elements) observer.observe(element);
+      onCleanup(() => observer.disconnect());
     });
   }
 

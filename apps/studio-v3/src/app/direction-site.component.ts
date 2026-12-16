@@ -1,14 +1,30 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { fontStackOf, headingFontOf, siteStyleOf, toneStyleOf } from './direction-theme';
-import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge';
+import { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale } from './studio-bridge';
+
+const NAV = [
+  { label: 'Angebot', icon: 'bag' },
+  { label: 'Über uns', icon: 'info' },
+  { label: 'Kontakt', icon: 'mail' },
+];
+
+const maskOf = (svg: string | undefined): Record<string, string> | null =>
+  svg
+    ? {
+        'mask-image': `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`,
+        'mask-size': 'contain',
+        'mask-repeat': 'no-repeat',
+        'mask-position': 'center',
+      }
+    : null;
 
 @Component({
   selector: 'et-direction-site',
   template: `
     <div
       [style]="themeStyle()"
-      class="et-color--inherited et-surface--direction flex h-full flex-col gap-(--space-6) bg-et-surface-background px-(--space-7) py-(--space-6) text-et-surface-text"
+      class="et-color--inherited et-surface--direction flex flex-1 flex-col gap-(--space-6) bg-et-surface-background px-(--space-7) py-(--space-6) text-et-surface-text"
     >
       <div class="flex items-center gap-(--space-5)">
         <span
@@ -17,9 +33,16 @@ import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge
           class="text-xl font-bold text-et-tone-text"
           >{{ direction().sample.brand }}</span
         >
-        <span class="ml-auto text-sm text-et-surface-text-muted">Angebot</span>
-        <span class="text-sm text-et-surface-text-muted">Über uns</span>
-        <span class="text-sm text-et-surface-text-muted">Kontakt</span>
+        <div class="ml-auto flex items-center gap-(--space-5)">
+          @for (item of nav(); track item.label) {
+            <span class="flex items-center gap-[0.5em] text-sm text-et-surface-text-muted">
+              @if (item.icon; as icon) {
+                <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
+              }
+              {{ item.label }}
+            </span>
+          }
+        </div>
       </div>
       <div class="flex max-w-2xl flex-col items-start gap-(--space-3)">
         <span
@@ -31,6 +54,9 @@ import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge
         <span class="text-lg text-et-surface-text-muted">{{ direction().sample.subline }}</span>
         <button class="pointer-events-none mt-2" et-button type="button" tabindex="-1">
           {{ direction().sample.button }}
+          @if (buttonIcon(); as icon) {
+            <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
+          }
         </button>
         @if (badges().length) {
           <div class="mt-2 flex gap-(--space-2)">
@@ -49,6 +75,9 @@ import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge
           <div
             class="flex flex-col gap-(--space-1) rounded-(--et-radius-lg) border border-et-surface-border bg-et-surface-next-background p-(--space-4)"
           >
+            @if (cardIcons()[$index]; as icon) {
+              <span [style]="icon" class="mb-(--space-2) size-[2.4rem] shrink-0 bg-current text-et-tone-text"></span>
+            }
             <span
               [style.font-family]="headingFont()"
               [style.font-weight]="headingWeight()"
@@ -63,13 +92,14 @@ import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS],
-  host: { class: 'block h-full' },
+  host: { class: 'flex flex-col' },
 })
 export class DirectionSiteComponent {
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
   public typography = input<Pairing | null>(null);
   public spacing = input<SpacingScale | null>(null);
+  public icons = input<SiteIcons | null>(null);
 
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
@@ -78,6 +108,15 @@ export class DirectionSiteComponent {
       spacing: this.spacing(),
     }),
   );
+  protected nav = computed(() =>
+    NAV.map((item) => ({ label: item.label, icon: maskOf(this.icons()?.svgs[item.icon]) })),
+  );
+  protected buttonIcon = computed(() => maskOf(this.icons()?.svgs['arrow-right']));
+  protected cardIcons = computed(() => {
+    const icons = this.icons();
+
+    return icons ? icons.cardIcons.map((name) => maskOf(icons.svgs[name])) : [];
+  });
   protected badges = computed(() => {
     const palette = this.palette();
     if (!palette) return [];
