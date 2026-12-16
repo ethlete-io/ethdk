@@ -4,7 +4,7 @@ import {
   CHECKBOX_IMPORTS,
   CHOICE_FIELD_IMPORTS,
   FORM_FIELD_IMPORTS,
-  INPUT_IMPORTS,
+  TEXTAREA_IMPORTS,
 } from '@ethlete/components';
 import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
 
@@ -97,15 +97,22 @@ const linesOf = (questions: Question[], answers: Answers) =>
         }
       </div>
     </div>
-    <div class="flex gap-2 border-t border-et-surface-border p-3">
+    <div class="flex items-end gap-2 border-t border-et-surface-border p-3">
       <et-form-field class="min-w-0 flex-1" size="sm">
-        <et-input [(value)]="draft" (keydown.enter)="sendDraft()" aria-label="Nachricht an den Agent" />
+        <et-textarea
+          [(value)]="draft"
+          [rows]="1"
+          [maxRows]="8"
+          (keydown.enter)="sendOnEnter($event)"
+          resize="none"
+          aria-label="Nachricht an den Agent"
+        />
       </et-form-field>
       <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">Senden</button>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CHECKBOX_IMPORTS, CHOICE_FIELD_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
+  imports: [BUTTON_IMPORTS, CHECKBOX_IMPORTS, CHOICE_FIELD_IMPORTS, FORM_FIELD_IMPORTS, TEXTAREA_IMPORTS],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
 })
 export class ChatPanelComponent {
@@ -152,6 +159,13 @@ export class ChatPanelComponent {
 
     const answers = this.picks()[item.id] ?? {};
     this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
+  }
+
+  protected sendOnEnter(event: Event) {
+    if (event instanceof KeyboardEvent && (event.shiftKey || event.isComposing)) return;
+
+    event.preventDefault();
+    this.sendDraft();
   }
 
   protected sendDraft() {
