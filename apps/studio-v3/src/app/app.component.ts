@@ -1,7 +1,7 @@
 import { Component, effect, signal, ViewEncapsulation } from '@angular/core';
 import { SEGMENTED_BUTTON_IMPORTS } from '@ethlete/components';
-import { FrameConversationComponent } from './frame-conversation.component';
-import { FrameGuidedComponent } from './frame-guided.component';
+import { FrameBoardComponent } from './frame-board.component';
+import { FrameExplorerComponent } from './frame-explorer.component';
 import { FramePreviewComponent } from './frame-preview.component';
 import { FRAMES, FrameId } from './frames.data';
 import { StudioLogoComponent } from './studio-logo.component';
@@ -11,7 +11,7 @@ const FRAME_KEY = 'studio-v3.frame';
 const storedFrame = (): FrameId => {
   const stored = localStorage.getItem(FRAME_KEY);
 
-  return FRAMES.some((frame) => frame.id === stored) ? (stored as FrameId) : 'guided';
+  return FRAMES.some((frame) => frame.id === stored) ? (stored as FrameId) : 'explorer';
 };
 
 @Component({
@@ -29,14 +29,14 @@ const storedFrame = (): FrameId => {
     </header>
     <main class="min-h-0 flex-1">
       @switch (frame()) {
-        @case ('guided') {
-          <et-frame-guided />
-        }
         @case ('preview') {
           <et-frame-preview />
         }
-        @case ('conversation') {
-          <et-frame-conversation />
+        @case ('explorer') {
+          <et-frame-explorer />
+        }
+        @case ('board') {
+          <et-frame-board />
         }
       }
     </main>
@@ -45,9 +45,9 @@ const storedFrame = (): FrameId => {
   imports: [
     SEGMENTED_BUTTON_IMPORTS,
     StudioLogoComponent,
-    FrameGuidedComponent,
     FramePreviewComponent,
-    FrameConversationComponent,
+    FrameExplorerComponent,
+    FrameBoardComponent,
   ],
   host: { class: 'flex h-dvh flex-col' },
 })
