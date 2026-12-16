@@ -5,8 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1775 | Nach Übernehmen nur Aktuell | Nach dem Übernehmen zeigt die Leinwand nur das Übernommene; Runden bleiben als Dateien, der Agent kann darauf zurückgreifen | OK (Tom) | Subagent |
-| B1776 | Leinwand-Abstände beim Zoomen | Namen, Empfehlung und Rundentitel überlappen bei kleinem Zoom Frames und einander, eine aufgeklappte Runde schiebt nichts nach unten; Abstände rechnen die festen Label-Höhen je Zoom ein. Suspect: Layout in Leinwand-Pixeln, Labels fest (ec9e015de3). Canvas-Logik von Studio v1 (apps/ethlete-studio) als Vorlage prüfen (Tom) | offen | Subagent |
 | B1777 | Studio merkt sich den Stand | Projekt, Produkt, Schritt und Zoom überstehen Reload und Neustart | offen | Subagent |
 | B1778 | Kommentar kennt den Bereich | Ein Kommentar auf einem Frame speichert den Bereich (Überschrift, Button …) nicht (section: null im echten Lauf), der Agent bekommt ihn darum nicht. Suspect: Klickpunkt wird nicht über sectionAt aufgelöst (B1771) | offen | Subagent |
 
