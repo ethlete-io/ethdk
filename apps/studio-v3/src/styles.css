@@ -5,6 +5,7 @@
 @import './styles/reset-colors.css';
 @import './styles/themes.css';
 @import './styles/surface-themes.css';
+@import '@fontsource-variable/jost/wght.css';
 
 @font-face {
   font-family: 'Inter';

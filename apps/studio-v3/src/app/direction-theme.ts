@@ -1,0 +1,90 @@
+import { Direction, DirectionFont } from './studio-bridge';
+
+type Rgb = [number, number, number];
+
+const FONT_STACKS: Record<DirectionFont, string> = {
+  Inter: "'Inter', sans-serif",
+  Jost: "'Jost Variable', sans-serif",
+  Serif: "ui-serif, Georgia, 'Times New Roman', serif",
+};
+
+const WHITE: Rgb = [255, 255, 255];
+const BLACK: Rgb = [0, 0, 0];
+
+const rgbOf = (hex: string): Rgb => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
+
+const mix = (from: Rgb, [to, amount]: [Rgb, number]): Rgb =>
+  from.map((value, index) => Math.round(value + ((to[index] ?? value) - value) * amount)) as Rgb;
+
+const css = (rgb: Rgb) => `rgb(${rgb.join(' ')})`;
+
+const luminance = (rgb: Rgb) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((value) => {
+    const channel = value / 255;
+
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const contrast = (a: Rgb, b: Rgb) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+};
+
+const readableOn = (background: Rgb, { wanted, toward }: { wanted: Rgb; toward: Rgb }) => {
+  for (let amount = 0; amount <= 1; amount += 0.1) {
+    const candidate = mix(wanted, [toward, amount]);
+    if (contrast(candidate, background) >= 4.5) return candidate;
+  }
+
+  return toward;
+};
+
+/** The SDK colour and surface theme variables of one direction, for a `[style]` binding on its frame. */
+export const directionStyleOf = (direction: Direction): Record<string, string> => {
+  const primary = rgbOf(direction.colors.primary);
+  const background = rgbOf(direction.colors.background);
+  const text = rgbOf(direction.colors.text);
+  const dark = luminance(background) < 0.2;
+  const lift = dark ? WHITE : BLACK;
+  const onFill = contrast(WHITE, primary) >= contrast(BLACK, primary) ? WHITE : BLACK;
+  const ink = readableOn(background, { wanted: primary, toward: text });
+  const radius = `${direction.radius}px`;
+  const font = FONT_STACKS[direction.fonts.body];
+
+  return {
+    '--et-surface-background': css(background),
+    '--et-surface-next-background': css(mix(background, [lift, 0.05])),
+    '--et-surface-text': css(text),
+    '--et-surface-text-muted': css(mix(text, [background, 0.3])),
+    '--et-surface-text-subtle': css(mix(text, [background, 0.45])),
+    '--et-surface-border': css(mix(text, [background, 0.82])),
+    '--et-surface-tint': css(mix(text, [background, 0.3])),
+    '--et-tone-fill-rest': css(primary),
+    '--et-tone-fill-hover': css(mix(primary, [lift, 0.12])),
+    '--et-tone-fill-focus': css(mix(primary, [lift, 0.14])),
+    '--et-tone-fill-active': css(mix(primary, [dark ? BLACK : WHITE, 0.15])),
+    '--et-tone-fill-disabled': css(mix(primary, [background, 0.55])),
+    '--et-tone-on-fill-rest': css(onFill),
+    '--et-tone-on-fill-hover': css(onFill),
+    '--et-tone-on-fill-focus': css(onFill),
+    '--et-tone-on-fill-active': css(onFill),
+    '--et-tone-on-fill-disabled': css(mix(onFill, [background, 0.4])),
+    '--et-tone-text-rest': css(ink),
+    '--et-tone-text-hover': css(ink),
+    '--et-tone-text-focus': css(ink),
+    '--et-tone-text-active': css(ink),
+    '--et-tone-text-disabled': css(mix(ink, [background, 0.5])),
+    '--et-radius-xs': radius,
+    '--et-radius-sm': radius,
+    '--et-radius-md': radius,
+    '--et-radius-lg': radius,
+    '--et-font-family': font,
+    'font-family': font,
+  };
+};
+
+export const headingFontOf = (direction: Direction) => FONT_STACKS[direction.fonts.heading];

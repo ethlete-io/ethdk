@@ -22,17 +22,8 @@ import {
   provideIcons,
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
-import {
-  FigmaFrame,
-  FigmaLayout,
-  FigmaPin,
-  FigmaSelection,
-  LABEL_OFFSET,
-  SET_STATES,
-  SET_VARIANTS,
-  SWATCHES,
-} from './figma-layout';
-import { PreviewBoxComponent } from './preview-box.component';
+import { DirectionSiteComponent } from './direction-site.component';
+import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, LABEL_OFFSET } from './figma-layout';
 
 const CURSOR_ICON: IconDefinition = {
   name: 'studio-cursor',
@@ -84,52 +75,7 @@ const CLICK_SLOP = 3;
             role="button"
             tabindex="0"
           >
-            @switch (frame.kind) {
-              @case ('set') {
-                <div class="grid h-full grid-cols-[auto_repeat(4,1fr)] grid-rows-[auto_repeat(3,1fr)] gap-3 p-6">
-                  <span></span>
-                  @for (state of STATES; track state) {
-                    <span class="text-sm text-et-surface-text-muted">{{ state }}</span>
-                  }
-                  @for (variant of VARIANTS; track variant) {
-                    <span class="flex w-20 items-center text-sm text-et-surface-text-muted">{{ variant }}</span>
-                    @for (state of STATES; track state) {
-                      <div
-                        [class.outline-2]="selection()?.id === cellId(variant, state)"
-                        [class.outline-et-tone-brand-fill]="selection()?.id === cellId(variant, state)"
-                        (click)="chooseCell($event, { frame, variant, state })"
-                        (keydown.enter)="chooseCell($event, { frame, variant, state })"
-                        class="flex cursor-pointer items-center justify-center rounded-md bg-et-surface-next-background"
-                        role="button"
-                        tabindex="0"
-                      >
-                        <span class="h-6 w-1/2 rounded-sm bg-et-tone-brand-fill"></span>
-                      </div>
-                    }
-                  }
-                </div>
-              }
-              @case ('desktop') {
-                <et-preview-box [label]="frame.title" class="h-full p-3" device="desktop" />
-              }
-              @case ('phone') {
-                <et-preview-box [label]="frame.title" class="h-full p-2" device="phone" />
-              }
-              @default {
-                <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
-                  @for (swatch of SWATCHES; track swatch) {
-                    <div class="flex flex-col gap-2">
-                      <span
-                        [class.bg-et-tone-brand-fill]="swatch % 2 === 1"
-                        [class.bg-et-surface-next-background]="swatch % 2 === 0"
-                        class="min-h-0 flex-1 rounded-md"
-                      ></span>
-                      <span class="text-xs text-et-surface-text-muted">{{ frame.title }} {{ swatch }}</span>
-                    </div>
-                  }
-                </div>
-              }
-            }
+            <et-direction-site [direction]="frame.direction" class="pointer-events-none" />
           </div>
         }
         @if (layout().tile; as tile) {
@@ -154,7 +100,7 @@ const CLICK_SLOP = 3;
                   />
                 </et-form-field>
                 <div class="flex gap-2">
-                  <button [disabled]="!reason().trim()" (click)="submitReason()" et-button type="button">
+                  <button [disabled]="!reason().trim() || busy()" (click)="submitReason()" et-button type="button">
                     Neue Runde
                   </button>
                   <button (click)="tileOpen.set(false)" et-button type="button" variant="transparent" color="surface">
@@ -272,8 +218,8 @@ const CLICK_SLOP = 3;
       </button>
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        <button (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
-        <button (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
+        <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
+        <button [disabled]="busy()" (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
           Daran weiterarbeiten
         </button>
       }
@@ -320,7 +266,14 @@ const CLICK_SLOP = 3;
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, AutoSurfaceDirective, PreviewBoxComponent],
+  imports: [
+    BUTTON_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    ICON_IMPORTS,
+    INPUT_IMPORTS,
+    AutoSurfaceDirective,
+    DirectionSiteComponent,
+  ],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
@@ -331,6 +284,7 @@ export class FigmaCanvasComponent {
   public selection = input<FigmaSelection | null>(null);
   public pins = input<FigmaPin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
+  public busy = input(false);
   public choose = output<FigmaSelection | null>();
   public pinAdd = output<{ x: number; y: number }>();
   public adopt = output();
@@ -340,10 +294,6 @@ export class FigmaCanvasComponent {
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   public readonly LABEL_OFFSET = LABEL_OFFSET;
-  protected readonly SWATCHES = SWATCHES;
-  protected readonly STATES = SET_STATES;
-
-  protected readonly VARIANTS = SET_VARIANTS;
   protected tileOpen = signal(false);
   protected reason = signal('');
   public scale = signal(1);
@@ -403,7 +353,7 @@ export class FigmaCanvasComponent {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
         this.reason.set('');
-        requestAnimationFrame(() => this.fit('width'));
+        requestAnimationFrame(() => requestAnimationFrame(() => this.fit('width')));
       });
     });
   }
@@ -411,7 +361,7 @@ export class FigmaCanvasComponent {
   public fit(mode: 'all' | 'width' = 'all') {
     const element = this.viewport().nativeElement;
     const bounds = this.layout().bounds;
-    if (!bounds.width || !bounds.height) {
+    if (!this.layout().frames.length || !element.clientWidth) {
       this.scale.set(1);
       this.tx.set(element.clientWidth / 2);
       this.ty.set(element.clientHeight / 2);
@@ -441,10 +391,6 @@ export class FigmaCanvasComponent {
 
   protected isFrameSelected(frame: FigmaFrame) {
     return this.selection()?.id === frame.selectId;
-  }
-
-  protected cellId(variant: string, state: string) {
-    return `set:${variant}:${state}`;
   }
 
   protected resetScroll() {
@@ -478,6 +424,8 @@ export class FigmaCanvasComponent {
     if (!text) return;
 
     this.newRound.emit(text);
+    this.tileOpen.set(false);
+    this.reason.set('');
   }
 
   protected chooseFrame(frame: FigmaFrame) {
@@ -486,27 +434,10 @@ export class FigmaCanvasComponent {
     this.choose.emit({
       id: frame.selectId,
       label: frame.selectLabel,
-      props: this.propsOf(frame),
       variant:
         frame.variant && frame.round
-          ? { round: frame.round, name: this.letterOf(frame), label: frame.selectLabel }
+          ? { round: frame.round, id: frame.direction.id, label: frame.selectLabel }
           : undefined,
-    });
-  }
-
-  protected chooseCell(event: Event, cell: { frame: FigmaFrame; variant: string; state: string }) {
-    const { frame, variant, state } = cell;
-    if (this.tool() === 'comment' || frame.variant) return;
-
-    event.stopPropagation();
-    this.choose.emit({
-      id: this.cellId(variant, state),
-      label: `${variant} · ${state}`,
-      props: [
-        ['Variante', variant],
-        ['Zustand', state],
-        ['Größe', 'M'],
-      ],
     });
   }
 
@@ -553,46 +484,6 @@ export class FigmaCanvasComponent {
       });
     } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
       this.choose.emit(null);
-    }
-  }
-
-  private letterOf(frame: FigmaFrame) {
-    return frame.selectId.split(':')[1] ?? '';
-  }
-
-  private propsOf(frame: FigmaFrame): [string, string][] {
-    if (frame.variant) {
-      return [
-        ['Runde', String(frame.round)],
-        ['Variante', this.letterOf(frame)],
-        ['Basis', 'Aktuell'],
-      ];
-    }
-
-    switch (frame.kind) {
-      case 'set':
-        return [
-          ['Variante', `${SET_VARIANTS.length} Varianten`],
-          ['Zustand', `${SET_STATES.length} Zustände`],
-          ['Größe', 'M'],
-        ];
-      case 'desktop':
-        return [
-          ['Gerät', 'Desktop'],
-          ['Breite', String(frame.w)],
-          ['Daten', 'Normal'],
-        ];
-      case 'phone':
-        return [
-          ['Gerät', 'Handy'],
-          ['Breite', String(frame.w)],
-          ['Daten', 'Normal'],
-        ];
-      default:
-        return [
-          ['Typ', 'Wert'],
-          ['Verwendet', 'ja'],
-        ];
     }
   }
 }

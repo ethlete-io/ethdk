@@ -1,15 +1,12 @@
-import { BOARD_STATES, BOARD_VARIANTS, NodeState, ProductNode } from './frames.data';
-
-export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches';
+import { AdoptedDirection, Direction, DirectionRound } from './studio-bridge';
 
 export type FigmaFrame = {
   id: string;
   selectId: string;
   selectLabel: string;
   label: string;
-  title: string;
   recommended: boolean;
-  kind: FigmaFrameKind;
+  direction: Direction;
   variant: boolean;
   round: number | null;
   x: number;
@@ -38,90 +35,52 @@ export type FigmaLayout = {
 export const LABEL_OFFSET = 28;
 export const HEADER_H = 28;
 
-export const SET_VARIANTS = BOARD_VARIANTS;
-export const SET_STATES = BOARD_STATES;
-export const SWATCHES = [1, 2, 3, 4, 5, 6];
-
-const UNIT_W = 768;
-const UNIT_H = 360;
+const FRAME_W = 960;
+const FRAME_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 const TILE_H = 200;
-const DESKTOP_W = 768;
-const DESKTOP_H = 480;
-const PHONE_W = 390;
-const PHONE_H = 844;
-const PAIR_GAP = 32;
-const PAIR_W = DESKTOP_W + PAIR_GAP + PHONE_W;
 const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
 const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
-export type UnitInput = {
-  idBase: string;
-  selectId: string;
-  name: string | null;
-  round: number | null;
-  x: number;
-  y: number;
-};
-
-const nodeUnitOf = (node: ProductNode, { idBase, selectId, name, round, x, y }: UnitInput): FigmaFrame[] => {
-  const variant = name !== null;
-  const base = variant ? `Variante ${name}` : node.name;
-  const title = variant ? `${node.name} · ${base}` : node.name;
-  const common = { selectId, selectLabel: base, title, variant, round, recommended: false, y, h: UNIT_H };
-
-  if (node.kind === 'seite') {
-    return [
-      { ...common, id: `${idBase}:desktop`, label: base, kind: 'desktop', x, w: DESKTOP_W, h: DESKTOP_H },
-      {
-        ...common,
-        id: `${idBase}:phone`,
-        label: '',
-        kind: 'phone',
-        x: x + DESKTOP_W + PAIR_GAP,
-        w: PHONE_W,
-        h: PHONE_H,
-      },
-    ];
-  }
-
-  return [
-    {
-      ...common,
-      id: `${idBase}:${node.kind === 'baustein' ? 'set' : 'swatches'}`,
-      label: variant || node.kind === 'grundlage' ? base : `${base} · Komponentensatz`,
-      kind: node.kind === 'baustein' ? 'set' : 'swatches',
-      x,
-      w: UNIT_W,
-    },
-  ];
-};
+type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number };
 
 type LayoutInput = {
-  state: NodeState;
+  rounds: DirectionRound[];
+  adopted: AdoptedDirection | null;
   expanded: ReadonlySet<number>;
-  unit: { w: number; h: number };
-  unitsOf: (input: UnitInput) => FigmaFrame[];
 };
 
-export const nodeLayoutOf = (input: { node: ProductNode; state: NodeState; expanded: ReadonlySet<number> }) =>
-  layoutOf({
-    state: input.state,
-    expanded: input.expanded,
-    unit: input.node.kind === 'seite' ? { w: PAIR_W, h: PHONE_H } : { w: UNIT_W, h: UNIT_H },
-    unitsOf: (unit) => nodeUnitOf(input.node, unit),
-  });
+const frameOf = (direction: Direction, { idBase, selectId, round, x, y }: UnitInput): FigmaFrame => {
+  const variant = round !== null;
 
-const layoutOf = (input: LayoutInput): FigmaLayout => {
-  const { state, expanded, unit, unitsOf } = input;
+  return {
+    id: idBase,
+    selectId,
+    selectLabel: direction.name,
+    label: direction.name,
+    recommended: variant && direction.recommended,
+    direction,
+    variant,
+    round,
+    x,
+    y,
+    w: FRAME_W,
+    h: FRAME_H,
+  };
+};
+
+/** Lays out the adopted direction as "Aktuell" and the direction rounds newest first, one frame per direction. */
+export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
+  const { rounds, adopted, expanded } = input;
+  const unit = { w: FRAME_W, h: FRAME_H };
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
   let tile: FigmaTile | null = null;
   let y = 0;
   let bottom = HEADER_H;
 
-  if (state.current) {
+  if (adopted) {
     rows.push({
       id: 'current',
       label: 'Aktuell',
@@ -129,23 +88,21 @@ const layoutOf = (input: LayoutInput): FigmaLayout => {
       labelsAbove: FRAMES_OFFSET_SCREEN,
       toggle: null,
     });
-    frames.push(
-      ...unitsOf({ idBase: 'current', selectId: 'current', name: null, round: null, x: 0, y: y + FRAMES_OFFSET }),
-    );
+    frames.push(frameOf(adopted, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET }));
     bottom = y + FRAMES_OFFSET + unit.h;
     y = bottom + ROW_GAP;
   }
 
-  const newest = state.rounds.at(-1);
+  const newest = rounds.at(-1);
 
-  for (const round of [...state.rounds].reverse()) {
+  for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
     const open = isNewest || expanded.has(round.number);
     rows.push({
       id: `round-${round.number}`,
       label: open
-        ? `Runde ${round.number} · ${round.note}`
-        : `Runde ${round.number} · ${round.variants.length} Varianten`,
+        ? `Runde ${round.number} · Richtung${round.note ? ` · ${round.note}` : ''}`
+        : `Runde ${round.number} · ${round.directions.length} Richtungen`,
       anchorY: open ? y + FRAMES_OFFSET : y,
       labelsAbove: open ? FRAMES_OFFSET_SCREEN : 0,
       toggle: isNewest ? null : { round: round.number, open },
@@ -159,12 +116,11 @@ const layoutOf = (input: LayoutInput): FigmaLayout => {
 
     const frameY = y + FRAMES_OFFSET;
     const step = unit.h + VARIANT_GAP;
-    round.variants.forEach((name, index) => {
+    round.directions.forEach((direction, index) => {
       frames.push(
-        ...unitsOf({
-          idBase: `r${round.number}-${name}`,
-          selectId: `r${round.number}:${name}`,
-          name,
+        frameOf(direction, {
+          idBase: `r${round.number}-${direction.id}`,
+          selectId: `r${round.number}:${direction.id}`,
           round: round.number,
           x: 0,
           y: frameY + index * step,
@@ -172,7 +128,7 @@ const layoutOf = (input: LayoutInput): FigmaLayout => {
       );
     });
 
-    bottom = frameY + round.variants.length * step - VARIANT_GAP;
+    bottom = frameY + round.directions.length * step - VARIANT_GAP;
     if (isNewest) {
       tile = { x: 0, y: bottom + VARIANT_GAP, w: unit.w, h: TILE_H };
       bottom = tile.y + tile.h;
@@ -187,8 +143,7 @@ const layoutOf = (input: LayoutInput): FigmaLayout => {
 export type FigmaSelection = {
   id: string;
   label: string;
-  props: [string, string][];
-  variant?: { round: number; name: string; label: string };
+  variant?: { round: number; id: string; label: string };
 };
 
 export type FigmaPin = { x: number; y: number; text: string };

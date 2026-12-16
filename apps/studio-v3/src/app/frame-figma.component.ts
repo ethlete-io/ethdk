@@ -3,8 +3,7 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/com
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent } from './chat-panel.component';
 import { FigmaCanvasComponent } from './figma-canvas.component';
-import { EMPTY_LAYOUT, FigmaPin, FigmaSelection } from './figma-layout';
-import { NodeTreeComponent } from './node-tree.component';
+import { directionLayoutOf, FigmaPin, FigmaSelection } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -62,13 +61,11 @@ const NEW_PRODUCT_LABEL = 'Neues Produkt';
             </li>
           }
         </ol>
-      } @else if (chat()) {
-        <et-node-tree class="min-h-0 flex-1" />
       }
     </aside>
 
     <section class="flex min-w-0 flex-1 flex-col">
-      @if (chat()) {
+      @if (chat(); as current) {
         <div
           class="flex h-12 shrink-0 items-center justify-center gap-1.5 border-b border-et-surface-border bg-et-surface-background px-3 text-sm whitespace-nowrap"
           etAutoSurface
@@ -83,12 +80,16 @@ const NEW_PRODUCT_LABEL = 'Neues Produkt';
           <et-figma-canvas
             [(tool)]="tool"
             [(expanded)]="expanded"
-            [layout]="LAYOUT"
+            [layout]="layout()"
             [fitKey]="fitKey()"
             [selection]="selection()"
             [pins]="pins()"
+            [busy]="current.busy"
             (choose)="selection.set($event)"
             (pinAdd)="addPin($event)"
+            (adopt)="adopt(current)"
+            (continueWork)="continueWork(current)"
+            (newRound)="bridge.send(current, 'Gefällt mir alles nicht: ' + $event)"
           />
         </div>
       }
@@ -115,7 +116,6 @@ const NEW_PRODUCT_LABEL = 'Neues Produkt';
     AutoSurfaceDirective,
     ChatPanelComponent,
     FigmaCanvasComponent,
-    NodeTreeComponent,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
@@ -124,7 +124,6 @@ export class FrameFigmaComponent {
   private canvas = viewChild(FigmaCanvasComponent);
 
   protected readonly STEPS = GUIDE_STEPS;
-  protected readonly LAYOUT = EMPTY_LAYOUT;
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -136,15 +135,11 @@ export class FrameFigmaComponent {
   protected entries = computed(() => {
     const chats = Object.values(this.bridge.chats());
     const products = this.project()?.products ?? [];
-    const pending = chats
-      .filter((chat) => !chat.productId || !products.some((product) => product.id === chat.productId))
-      .map((chat) => ({ key: chat.key, name: NEW_PRODUCT_LABEL }));
-    const listed = products.map((product) => ({
+
+    return products.map((product) => ({
       key: chats.find((chat) => chat.productId === product.id)?.key ?? product.id,
       name: product.name,
     }));
-
-    return [...listed, ...pending];
   });
   protected chat = computed<Chat | null>(() => {
     const key = this.selected();
@@ -161,7 +156,16 @@ export class FrameFigmaComponent {
   protected step = computed<GuideStep>(() => this.chat()?.step ?? 'start');
   protected stepIndex = computed(() => GUIDE_STEPS.findIndex((item) => item.id === this.step()));
   protected stepName = computed(() => GUIDE_STEPS[this.stepIndex()]?.name ?? '');
-  protected fitKey = computed(() => `${this.selected()}:${this.step()}`);
+  protected layout = computed(() =>
+    directionLayoutOf({
+      rounds: this.chat()?.rounds ?? [],
+      adopted: this.chat()?.adopted ?? null,
+      expanded: this.expanded(),
+    }),
+  );
+  protected fitKey = computed(
+    () => `${this.selected()}:${this.step()}:${this.chat()?.rounds.length ?? 0}:${this.chat()?.adopted?.id ?? ''}`,
+  );
   protected pins = computed(() => this.allPins()[this.selected() ?? ''] ?? []);
 
   protected startProduct() {
@@ -175,6 +179,22 @@ export class FrameFigmaComponent {
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
+    this.selection.set(null);
+  }
+
+  protected adopt(chat: Chat) {
+    const variant = this.selection()?.variant;
+    if (!variant) return;
+
+    this.bridge.adopt(chat, { round: variant.round, id: variant.id });
+    this.selection.set(null);
+  }
+
+  protected continueWork(chat: Chat) {
+    const variant = this.selection()?.variant;
+    if (!variant) return;
+
+    this.bridge.send(chat, `Daran weiterarbeiten: Richtung „${variant.label}“ aus Runde ${variant.round}.`);
     this.selection.set(null);
   }
 

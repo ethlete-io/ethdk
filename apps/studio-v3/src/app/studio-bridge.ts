@@ -29,11 +29,42 @@ export type QuestionSet = { step: GuideStep; questions: Question[] };
 
 export type Answers = Record<string, string[]>;
 
+export type DirectionFont = 'Inter' | 'Jost' | 'Serif';
+
+export type Direction = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  colors: { primary: string; background: string; text: string };
+  fonts: { heading: DirectionFont; body: DirectionFont };
+  radius: number;
+  sample: {
+    brand: string;
+    headline: string;
+    subline: string;
+    button: string;
+    cards: { title: string; text: string }[];
+  };
+};
+
+export type DirectionRound = { number: number; note: string; directions: Direction[] };
+
+export type AdoptedDirection = Direction & { round: number };
+
 export type ChatItem =
   | { kind: 'agent' | 'user' | 'error'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
-export type Chat = { key: string; productId: string | null; step: GuideStep; busy: boolean; items: ChatItem[] };
+export type Chat = {
+  key: string;
+  productId: string | null;
+  step: GuideStep;
+  busy: boolean;
+  items: ChatItem[];
+  rounds: DirectionRound[];
+  adopted: AdoptedDirection | null;
+};
 
 type StudioEvent =
   | { type: 'project'; project: ProjectInfo | null }
@@ -41,7 +72,8 @@ type StudioEvent =
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
-  | { key: string; type: 'questions'; set: QuestionSet };
+  | { key: string; type: 'questions'; set: QuestionSet }
+  | { key: string; type: 'start'; rounds: DirectionRound[]; adopted: AdoptedDirection | null };
 
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
@@ -49,6 +81,8 @@ type StudioApi = {
   startChat: (request: { key: string }) => Promise<void>;
   send: (request: { key: string; productId: string | null; text: string }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  watchProduct: (request: { key: string; productId: string }) => Promise<void>;
+  adopt: (request: { productId: string; round: number; id: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -90,6 +124,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
           ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null }]
           : chat.items,
       };
+    case 'start':
+      return { ...chat, rounds: action.rounds, adopted: action.adopted };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
     case 'answered':
@@ -114,7 +150,15 @@ const reduce = (state: State, action: Action): State => {
   const current = state.chats[action.key];
   if (action.type === 'open') {
     if (current) return state;
-    const chat: Chat = { key: action.key, productId: action.productId, step: action.step, busy: false, items: [] };
+    const chat: Chat = {
+      key: action.key,
+      productId: action.productId,
+      step: action.step,
+      busy: false,
+      items: [],
+      rounds: [],
+      adopted: null,
+    };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };
   }
@@ -171,6 +215,12 @@ export class StudioBridge {
 
   public openProduct(product: Product) {
     this.local$.next({ key: product.id, type: 'open', productId: product.id, step: product.step ?? 'start' });
+    this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
+  }
+
+  public adopt(chat: Chat, pick: { round: number; id: string }) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.adopt({ productId, ...pick }));
   }
 
   public send(chat: Chat, text: string) {

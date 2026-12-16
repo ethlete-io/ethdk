@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, watch } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { questionSetOf } from './questions.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
@@ -35,6 +36,33 @@ async function productsOf(project) {
   }
 
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+async function startStateOf(folder) {
+  const start = join(folder, 'start');
+  const files = await readdir(start).catch(() => []);
+  const rounds = [];
+  const errors = [];
+  for (const file of files) {
+    const number = roundNumberOf(file);
+    if (number === null) continue;
+    try {
+      rounds.push(directionRoundOf(await readFile(join(start, file), 'utf8'), number));
+    } catch (error) {
+      errors.push(`start/${file} ist ungültig: ${error.message}`);
+    }
+  }
+  const adoptedText = await readText(join(start, 'direction.json'));
+  let adopted = null;
+  if (adoptedText !== null) {
+    try {
+      adopted = adoptedDirectionOf(adoptedText);
+    } catch (error) {
+      errors.push(`start/direction.json ist ungültig: ${error.message}`);
+    }
+  }
+
+  return { rounds: rounds.sort((a, b) => a.number - b.number), adopted, errors };
 }
 
 function agentOf({ cwd, onEvent }) {
@@ -99,6 +127,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const sessions = new Map();
+  const watchers = new Map();
   let project = fixedProject;
 
   const emit = (event) => {
@@ -108,6 +137,44 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     project ? { path: project, name: basename(project), products: await productsOf(project) } : null;
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
+  const emitStart = async (key, productId) => {
+    const state = await startStateOf(productFolderOf(productId));
+    const shown = JSON.stringify(state);
+    const watcher = watchers.get(key);
+    if (!watcher || watcher.shown === shown) return;
+    watcher.shown = shown;
+    emit({ key, type: 'start', rounds: state.rounds, adopted: state.adopted });
+    for (const text of state.errors) emit({ key, type: 'error', text });
+  };
+
+  const watchProduct = async (key, productId) => {
+    if (watchers.get(key)?.productId === productId) return;
+    watchers.get(key)?.close();
+    const start = join(productFolderOf(productId), 'start');
+    await mkdir(start, { recursive: true });
+    let timer = null;
+    const fsWatcher = watch(start, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void emitStart(key, productId), 150);
+    });
+    watchers.set(key, {
+      productId,
+      shown: null,
+      close: () => {
+        clearTimeout(timer);
+        fsWatcher.close();
+      },
+    });
+    await emitStart(key, productId);
+  };
+
+  const stopAll = () => {
+    for (const session of sessions.values()) session.agent.stop();
+    sessions.clear();
+    for (const watcher of watchers.values()) watcher.close();
+    watchers.clear();
+  };
+
   const afterTurn = async (key, session) => {
     const info = await projectInfo();
     emit({ type: 'project', project: info });
@@ -116,8 +183,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!created) return;
       session.productId = created.id;
       emit({ key, type: 'product', productId: created.id });
+      await watchProduct(key, created.id);
     }
 
+    await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
     if (text === null || text === session.questions) return;
     session.questions = text;
@@ -175,12 +244,19 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const picked = await dialog.showOpenDialog(window, { title: 'Projekt öffnen', properties: ['openDirectory'] });
     if (picked.canceled || !picked.filePaths[0]) return projectInfo();
 
-    for (const session of sessions.values()) session.agent.stop();
-    sessions.clear();
+    stopAll();
     project = picked.filePaths[0];
     await writeFile(settingsPath, JSON.stringify({ project }));
 
     return projectInfo();
+  });
+  ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
+  ipcMain.handle('direction:adopt', async (_event, { productId, round, id }) => {
+    const state = await startStateOf(productFolderOf(productId));
+    const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
+    if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
+    const path = join(productFolderOf(productId), 'start', 'direction.json');
+    await writeFile(path, `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF));
   ipcMain.handle('chat:send', (_event, { key, productId, text }) => send(key, productId, text));
@@ -204,7 +280,5 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   }
 
-  return () => {
-    for (const session of sessions.values()) session.agent.stop();
-  };
+  return stopAll;
 }
