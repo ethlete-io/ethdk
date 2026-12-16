@@ -4,30 +4,57 @@ import {
   effect,
   ElementRef,
   input,
+  model,
   output,
   signal,
   untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS, ICON_IMPORTS, MINUS_ICON, PLUS_ICON, provideIcons } from '@ethlete/components';
+import {
+  BUTTON_IMPORTS,
+  FORM_FIELD_IMPORTS,
+  ICON_IMPORTS,
+  IconDefinition,
+  INPUT_IMPORTS,
+  MINUS_ICON,
+  PLUS_ICON,
+  provideIcons,
+} from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import {
-  boundsOf,
   FigmaFrame,
   FigmaPin,
   FigmaSelection,
+  HEADER_H,
   LABEL_OFFSET,
   layoutOf,
   SET_STATES,
   SET_VARIANTS,
+  SWATCHES,
 } from './figma-layout';
-import { ProductNode } from './frames.data';
+import { NodeState, ProductNode } from './frames.data';
 import { PreviewBoxComponent } from './preview-box.component';
+
+const CURSOR_ICON: IconDefinition = {
+  name: 'studio-cursor',
+  data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3.5a.5.5 0 0 1 .83-.38l13 10.5a.5.5 0 0 1-.28.88l-5.6.5 3.1 5.7a.5.5 0 0 1-.2.68l-1.7.93a.5.5 0 0 1-.68-.2l-3.1-5.7-3.9 4.1A.5.5 0 0 1 6 20.5z" /></svg>`,
+};
+
+const COMMENT_ICON: IconDefinition = {
+  name: 'studio-comment',
+  data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3a9 9 0 1 1-4.4 16.9L3 21l1.2-4.4A9 9 0 0 1 12 3z" /></svg>`,
+};
+
+const FIT_ICON: IconDefinition = {
+  name: 'studio-fit',
+  data: `<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`,
+};
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
+const READABLE_SCALE = 0.4;
 const CLICK_SLOP = 3;
 
 @Component({
@@ -42,29 +69,46 @@ const CLICK_SLOP = 3;
       (pointerup)="endPan($event)"
       (pointercancel)="endPan($event)"
       (wheel)="zoomWheel($event)"
+      (scroll)="resetScroll()"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
       <div #layer [style.transform]="transform()" class="absolute top-0 left-0 origin-top-left">
-        @for (frame of frames(); track frame.id) {
-          <div
+        @for (row of layout().rows; track row.id) {
+          <div [style.top.px]="row.y" [style.height.px]="HEADER_H" class="absolute left-0 flex items-center">
+            @if (row.toggle; as toggle) {
+              <button
+                [attr.aria-expanded]="toggle.open"
+                (click)="toggleRound(toggle.round)"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+              >
+                <span class="w-3 text-et-surface-text-muted">{{ toggle.open ? '▾' : '▸' }}</span>
+                <span class="text-xl">{{ row.label }}</span>
+              </button>
+            } @else {
+              <span class="px-2 text-2xl font-semibold whitespace-nowrap">{{ row.label }}</span>
+            }
+          </div>
+        }
+        @for (frame of layout().frames; track frame.id) {
+          <span
             [style.left.px]="frame.x"
             [style.top.px]="frame.y - LABEL_OFFSET"
-            [style.width.px]="frame.w"
-            class="absolute flex flex-col"
+            [style.max-width.px]="frame.w"
+            [class.bg-et-tone-brand-fill]="isFrameSelected(frame)"
+            [class.text-et-tone-brand-on-fill]="isFrameSelected(frame)"
+            [class.text-et-surface-text-muted]="!isFrameSelected(frame)"
+            (click)="chooseFrame(frame)"
+            (keydown.enter)="chooseFrame(frame)"
+            class="absolute h-7 cursor-pointer truncate rounded-sm px-1.5 text-xl leading-7"
+            role="button"
+            tabindex="0"
           >
-            <span
-              [class.bg-et-tone-brand-fill]="isFrameSelected(frame)"
-              [class.text-et-tone-brand-on-fill]="isFrameSelected(frame)"
-              [class.text-et-surface-text-muted]="!isFrameSelected(frame)"
-              (click)="chooseFrame(frame)"
-              (keydown.enter)="chooseFrame(frame)"
-              class="h-7 w-fit max-w-full cursor-pointer truncate rounded-sm px-1.5 text-sm leading-7"
-              role="button"
-              tabindex="0"
-            >
-              {{ frame.label }}
-            </span>
-          </div>
+            {{ frame.label }}
+          </span>
           <div
             [style.left.px]="frame.x"
             [style.top.px]="frame.y"
@@ -72,12 +116,9 @@ const CLICK_SLOP = 3;
             [style.height.px]="frame.h"
             [class.outline-2]="isFrameSelected(frame)"
             [class.outline-et-tone-brand-fill]="isFrameSelected(frame)"
-            [class.border-dashed]="frame.kind === 'set'"
-            [class.border-et-tone-brand-fill]="frame.kind === 'set'"
-            [class.border-et-surface-border]="frame.kind !== 'set'"
             (click)="chooseFrame(frame)"
             (keydown.enter)="chooseFrame(frame)"
-            class="absolute overflow-hidden rounded-lg border bg-et-surface-background"
+            class="absolute overflow-hidden rounded-lg border border-et-surface-border bg-et-surface-background"
             role="button"
             tabindex="0"
           >
@@ -86,16 +127,16 @@ const CLICK_SLOP = 3;
                 <div class="grid h-full grid-cols-[auto_repeat(4,1fr)] grid-rows-[auto_repeat(3,1fr)] gap-3 p-6">
                   <span></span>
                   @for (state of STATES; track state) {
-                    <span class="text-xs text-et-surface-text-muted">{{ state }}</span>
+                    <span class="text-sm text-et-surface-text-muted">{{ state }}</span>
                   }
                   @for (variant of VARIANTS; track variant) {
-                    <span class="flex w-20 items-center text-xs text-et-surface-text-muted">{{ variant }}</span>
+                    <span class="flex w-20 items-center text-sm text-et-surface-text-muted">{{ variant }}</span>
                     @for (state of STATES; track state) {
                       <div
                         [class.outline-2]="selection()?.id === cellId(variant, state)"
                         [class.outline-et-tone-brand-fill]="selection()?.id === cellId(variant, state)"
-                        (click)="$event.stopPropagation(); chooseCell(variant, state)"
-                        (keydown.enter)="chooseCell(variant, state)"
+                        (click)="chooseCell($event, { frame, variant, state })"
+                        (keydown.enter)="chooseCell($event, { frame, variant, state })"
                         class="flex cursor-pointer items-center justify-center rounded-md bg-et-surface-next-background"
                         role="button"
                         tabindex="0"
@@ -107,20 +148,69 @@ const CLICK_SLOP = 3;
                 </div>
               }
               @case ('desktop') {
-                <et-preview-box [label]="node().name" class="h-full p-3" device="desktop" />
+                <et-preview-box [label]="frame.title" class="h-full p-3" device="desktop" />
               }
               @case ('phone') {
-                <et-preview-box [label]="node().name" class="h-full p-2" device="phone" />
-              }
-              @case ('variant') {
-                <et-preview-box [label]="frame.label" class="h-full p-3" device="desktop" />
+                <et-preview-box [label]="frame.title" class="h-full p-2" device="phone" />
               }
               @default {
-                <div class="flex h-full flex-col gap-2 p-4">
-                  <span class="min-h-0 flex-1 rounded-md bg-et-tone-brand-fill"></span>
-                  <span class="h-5 rounded-sm bg-et-surface-next-background"></span>
+                <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
+                  @for (swatch of SWATCHES; track swatch) {
+                    <div class="flex flex-col gap-2">
+                      <span
+                        [class.bg-et-tone-brand-fill]="swatch % 2 === 1"
+                        [class.bg-et-surface-next-background]="swatch % 2 === 0"
+                        class="min-h-0 flex-1 rounded-md"
+                      ></span>
+                      <span class="text-xs text-et-surface-text-muted">{{ frame.title }} {{ swatch }}</span>
+                    </div>
+                  }
                 </div>
               }
+            }
+          </div>
+        }
+        @if (layout().tile; as tile) {
+          <div
+            [style.left.px]="tile.x"
+            [style.top.px]="tile.y"
+            [style.width.px]="tile.w"
+            [style.height.px]="tile.h"
+            (pointerdown)="$event.stopPropagation()"
+            class="absolute flex items-center justify-center rounded-lg border-2 border-dashed border-et-surface-border"
+            role="presentation"
+          >
+            @if (tileOpen()) {
+              <div class="flex w-96 flex-col gap-3">
+                <span class="text-base font-semibold">Was stört dich?</span>
+                <et-form-field>
+                  <et-input
+                    [(value)]="reason"
+                    (keydown.enter)="submitReason()"
+                    placeholder="Zum Beispiel: zu laut, zu eng"
+                    aria-label="Was stört dich?"
+                  />
+                </et-form-field>
+                <div class="flex gap-2">
+                  <button [disabled]="!reason().trim()" (click)="submitReason()" et-button type="button">
+                    Neue Runde
+                  </button>
+                  <button (click)="tileOpen.set(false)" et-button type="button" variant="transparent" color="surface">
+                    Abbrechen
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <button
+                (click)="openTile()"
+                class="size-full"
+                et-button
+                type="button"
+                variant="transparent"
+                color="surface"
+              >
+                <span class="text-2xl">Gefällt mir alles nicht</span>
+              </button>
             }
           </div>
         }
@@ -141,6 +231,43 @@ const CLICK_SLOP = 3;
       etAutoSurface
     >
       <button
+        [pressed]="tool() === 'move'"
+        (click)="tool.set('move')"
+        et-button
+        type="button"
+        size="sm"
+        variant="transparent"
+        color="surface"
+        aria-label="Bewegen (V)"
+      >
+        <i etIcon="studio-cursor"></i>
+      </button>
+      <button
+        [pressed]="tool() === 'comment'"
+        (click)="tool.set('comment')"
+        et-button
+        type="button"
+        size="sm"
+        variant="transparent"
+        color="surface"
+        aria-label="Kommentar (C)"
+      >
+        <i etIcon="studio-comment"></i>
+      </button>
+      @if (selection()?.variant; as picked) {
+        <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
+        <button (click)="adopt.emit()" et-button type="button" size="xs">Variante {{ picked.name }} übernehmen</button>
+        <button (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
+          An {{ picked.name }} weiterarbeiten
+        </button>
+      }
+    </div>
+    <div
+      (pointerdown)="$event.stopPropagation()"
+      class="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+      etAutoSurface
+    >
+      <button
         (click)="zoomBy(1 / 1.25)"
         et-button
         type="button"
@@ -151,7 +278,7 @@ const CLICK_SLOP = 3;
       >
         <i etIcon="et-minus"></i>
       </button>
-      <span class="w-12 text-center text-sm">{{ percent() }}%</span>
+      <span class="w-11 text-center text-sm">{{ percent() }}%</span>
       <button
         (click)="zoomBy(1.25)"
         et-button
@@ -163,30 +290,50 @@ const CLICK_SLOP = 3;
       >
         <i etIcon="et-plus"></i>
       </button>
-      <button (click)="fit()" et-button type="button" size="sm" variant="transparent" color="surface">Einpassen</button>
+      <button
+        (click)="fit()"
+        et-button
+        type="button"
+        size="sm"
+        variant="transparent"
+        color="surface"
+        aria-label="Einpassen"
+      >
+        <i etIcon="studio-fit"></i>
+      </button>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, ICON_IMPORTS, AutoSurfaceDirective, PreviewBoxComponent],
-  providers: [provideIcons(MINUS_ICON, PLUS_ICON)],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, AutoSurfaceDirective, PreviewBoxComponent],
+  providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class FigmaCanvasComponent {
   public node = input.required<ProductNode>();
 
-  public tool = input<'move' | 'comment'>('move');
+  public state = input.required<NodeState>();
+  public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<FigmaPin[]>([]);
   public choose = output<FigmaSelection | null>();
   public pinAdd = output<{ x: number; y: number }>();
+  public adopt = output();
+  public continueWork = output();
+  public newRound = output<string>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
 
   protected readonly LABEL_OFFSET = LABEL_OFFSET;
+  protected readonly HEADER_H = HEADER_H;
+  protected readonly SWATCHES = SWATCHES;
   protected readonly STATES = SET_STATES;
   protected readonly VARIANTS = SET_VARIANTS;
 
-  protected frames = computed(() => layoutOf(this.node()));
+  public expanded = signal<ReadonlySet<number>>(new Set());
+  protected tileOpen = signal(false);
+  protected reason = signal('');
+  public roundCount = computed(() => this.state().rounds.length);
+  protected layout = computed(() => layoutOf({ node: this.node(), state: this.state(), expanded: this.expanded() }));
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -205,21 +352,28 @@ export class FigmaCanvasComponent {
   constructor() {
     effect(() => {
       this.node();
-      untracked(() => requestAnimationFrame(() => this.fit()));
+      this.roundCount();
+      untracked(() => {
+        this.expanded.set(new Set());
+        this.tileOpen.set(false);
+        this.reason.set('');
+        requestAnimationFrame(() => this.fit(false));
+      });
     });
   }
 
-  public fit() {
+  public fit(all = true) {
     const element = this.viewport().nativeElement;
-    const bounds = boundsOf(this.frames());
-    const scale = Math.min(
+    const bounds = this.layout().bounds;
+    const fitted = Math.min(
       (element.clientWidth - FIT_PADDING * 2) / bounds.width,
       (element.clientHeight - FIT_PADDING * 2) / bounds.height,
       1,
     );
+    const scale = all ? fitted : Math.max(fitted, READABLE_SCALE);
     this.scale.set(scale);
-    this.tx.set((element.clientWidth - bounds.width * scale) / 2 - bounds.left * scale);
-    this.ty.set((element.clientHeight - bounds.height * scale) / 2 - bounds.top * scale);
+    this.tx.set(scale > fitted ? FIT_PADDING : (element.clientWidth - bounds.width * scale) / 2);
+    this.ty.set(scale > fitted ? FIT_PADDING : (element.clientHeight - bounds.height * scale) / 2);
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
@@ -234,22 +388,62 @@ export class FigmaCanvasComponent {
   }
 
   protected isFrameSelected(frame: FigmaFrame) {
-    return this.selection()?.id === frame.id;
+    return this.selection()?.id === frame.selectId;
   }
 
   protected cellId(variant: string, state: string) {
     return `set:${variant}:${state}`;
   }
 
+  protected resetScroll() {
+    const element = this.viewport().nativeElement;
+    element.scrollLeft = 0;
+    element.scrollTop = 0;
+  }
+
+  protected openTile() {
+    this.tileOpen.set(true);
+    const tile = this.layout().tile;
+    if (!tile) return;
+
+    const element = this.viewport().nativeElement;
+    this.scale.set(1);
+    this.tx.set(element.clientWidth / 2 - (tile.x + tile.w / 2));
+    this.ty.set(element.clientHeight / 2 - (tile.y + tile.h / 2));
+  }
+
+  protected toggleRound(round: number) {
+    this.expanded.update((current) => {
+      const next = new Set(current);
+      if (!next.delete(round)) next.add(round);
+
+      return next;
+    });
+  }
+
+  protected submitReason() {
+    const text = this.reason().trim();
+    if (!text) return;
+
+    this.newRound.emit(text);
+  }
+
   protected chooseFrame(frame: FigmaFrame) {
     if (this.tool() === 'comment') return;
 
-    this.choose.emit({ id: frame.id, label: frame.label, props: this.propsOf(frame) });
+    this.choose.emit({
+      id: frame.selectId,
+      label: frame.variant ? `Variante ${this.letterOf(frame)}` : frame.label,
+      props: this.propsOf(frame),
+      variant: frame.variant && frame.round ? { round: frame.round, name: this.letterOf(frame) } : undefined,
+    });
   }
 
-  protected chooseCell(variant: string, state: string) {
-    if (this.tool() === 'comment') return;
+  protected chooseCell(event: Event, cell: { frame: FigmaFrame; variant: string; state: string }) {
+    const { frame, variant, state } = cell;
+    if (this.tool() === 'comment' || frame.variant) return;
 
+    event.stopPropagation();
     this.choose.emit({
       id: this.cellId(variant, state),
       label: `${variant} · ${state}`,
@@ -307,7 +501,19 @@ export class FigmaCanvasComponent {
     }
   }
 
+  private letterOf(frame: FigmaFrame) {
+    return frame.selectId.split(':')[1] ?? '';
+  }
+
   private propsOf(frame: FigmaFrame): [string, string][] {
+    if (frame.variant) {
+      return [
+        ['Runde', String(frame.round)],
+        ['Variante', this.letterOf(frame)],
+        ['Basis', 'Aktuell'],
+      ];
+    }
+
     switch (frame.kind) {
       case 'set':
         return [
@@ -326,12 +532,6 @@ export class FigmaCanvasComponent {
           ['Gerät', 'Handy'],
           ['Breite', '390'],
           ['Daten', 'Normal'],
-        ];
-      case 'variant':
-        return [
-          ['Runde', '2'],
-          ['Basis', 'B'],
-          ['Größe', 'M'],
         ];
       default:
         return [

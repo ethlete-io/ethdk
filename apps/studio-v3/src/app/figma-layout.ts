@@ -1,105 +1,177 @@
-import { BOARD_STATES, BOARD_VARIANTS, ProductNode, roundsOfNode } from './frames.data';
+import { BOARD_STATES, BOARD_VARIANTS, NodeState, ProductNode } from './frames.data';
 
-export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'variant' | 'token';
+export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches';
 
 export type FigmaFrame = {
   id: string;
+  selectId: string;
   label: string;
+  title: string;
   kind: FigmaFrameKind;
+  variant: boolean;
+  round: number | null;
   x: number;
   y: number;
   w: number;
   h: number;
 };
 
+export type FigmaRow = {
+  id: string;
+  label: string;
+  y: number;
+  toggle: { round: number; open: boolean } | null;
+};
+
+export type FigmaTile = { x: number; y: number; w: number; h: number };
+
+export type FigmaLayout = {
+  rows: FigmaRow[];
+  frames: FigmaFrame[];
+  tile: FigmaTile | null;
+  bounds: { width: number; height: number };
+};
+
 export const LABEL_OFFSET = 28;
+export const HEADER_H = 28;
 
 export const SET_VARIANTS = BOARD_VARIANTS;
 export const SET_STATES = BOARD_STATES;
+export const SWATCHES = [1, 2, 3, 4, 5, 6];
 
-const GAP = 80;
+const UNIT_W = 768;
+const UNIT_H = 360;
+const UNIT_GAP = 48;
+const ROW_GAP = 72;
+const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
-export const layoutOf = (node: ProductNode): FigmaFrame[] => {
-  const rounds = roundsOfNode(node);
-  const second = rounds[1]?.variants ?? [];
+type UnitInput = {
+  node: ProductNode;
+  idBase: string;
+  selectId: string;
+  base: string;
+  round: number | null;
+  variant: boolean;
+  x: number;
+  y: number;
+};
 
-  if (node.kind === 'baustein') {
-    const set: FigmaFrame = {
-      id: 'set',
-      label: `${node.name} · Komponentensatz`,
-      kind: 'set',
-      x: 0,
-      y: 0,
-      w: 680,
-      h: 340,
-    };
-    const extra = second.map((label, index): FigmaFrame => ({
-      id: `r2-${index}`,
-      label: `Runde 2 · ${label}`,
-      kind: 'variant',
-      x: set.w + GAP,
-      y: index * (150 + 20 + LABEL_OFFSET),
-      w: 360,
-      h: 150,
-    }));
-
-    return [set, ...extra];
-  }
+const unitOf = ({ node, idBase, selectId, base, round, variant, x, y }: UnitInput): FigmaFrame[] => {
+  const title = variant ? `${node.name} · ${base}` : node.name;
+  const common = { selectId, title, variant, round, y, h: UNIT_H };
 
   if (node.kind === 'seite') {
-    const desktop: FigmaFrame = {
-      id: 'desktop',
-      label: `${node.name} · Desktop`,
-      kind: 'desktop',
-      x: 0,
-      y: 0,
-      w: 720,
-      h: 480,
-    };
-    const phone: FigmaFrame = {
-      id: 'phone',
-      label: `${node.name} · Handy`,
-      kind: 'phone',
-      x: 720 + GAP,
-      y: 0,
-      w: 240,
-      h: 480,
-    };
-    const extra = second.map((label, index): FigmaFrame => ({
-      id: `r2-${index}`,
-      label: `Runde 2 · ${label}`,
-      kind: 'variant',
-      x: index * (360 + GAP),
-      y: 480 + GAP + LABEL_OFFSET,
-      w: 360,
-      h: 240,
-    }));
-
-    return [desktop, phone, ...extra];
+    return [
+      { ...common, id: `${idBase}:desktop`, label: `${base} · Desktop`, kind: 'desktop', x, w: 560 },
+      {
+        ...common,
+        id: `${idBase}:phone`,
+        label: variant ? `${base.slice(-1)} · Handy` : 'Handy',
+        kind: 'phone',
+        x: x + 584,
+        w: 184,
+      },
+    ];
   }
 
-  const tokens = [1, 2, 3, 4, 5, 6].map((token, index): FigmaFrame => ({
-    id: `token-${token}`,
-    label: `${node.name} ${token}`,
-    kind: 'token',
-    x: (index % 3) * (240 + 48),
-    y: Math.floor(index / 3) * (180 + 48 + LABEL_OFFSET),
-    w: 240,
-    h: 180,
-  }));
-
-  return tokens;
+  return [
+    {
+      ...common,
+      id: `${idBase}:${node.kind === 'baustein' ? 'set' : 'swatches'}`,
+      label: variant || node.kind === 'grundlage' ? base : `${base} · Komponentensatz`,
+      kind: node.kind === 'baustein' ? 'set' : 'swatches',
+      x,
+      w: UNIT_W,
+    },
+  ];
 };
 
-export const boundsOf = (frames: FigmaFrame[]) => {
-  const left = Math.min(...frames.map((frame) => frame.x));
-  const top = Math.min(...frames.map((frame) => frame.y - LABEL_OFFSET));
-  const right = Math.max(...frames.map((frame) => frame.x + frame.w));
-  const bottom = Math.max(...frames.map((frame) => frame.y + frame.h));
+export const layoutOf = (input: {
+  node: ProductNode;
+  state: NodeState;
+  expanded: ReadonlySet<number>;
+}): FigmaLayout => {
+  const { node, state, expanded } = input;
+  const rows: FigmaRow[] = [];
+  const frames: FigmaFrame[] = [];
+  let tile: FigmaTile | null = null;
+  let y = 0;
+  let width = UNIT_W;
+  let bottom = HEADER_H;
 
-  return { left, top, width: right - left, height: bottom - top };
+  if (state.current) {
+    rows.push({ id: 'current', label: 'Aktuell', y, toggle: null });
+    frames.push(
+      ...unitOf({
+        node,
+        idBase: 'current',
+        selectId: 'current',
+        base: node.name,
+        round: null,
+        variant: false,
+        x: 0,
+        y: y + FRAMES_OFFSET,
+      }),
+    );
+    bottom = y + FRAMES_OFFSET + UNIT_H;
+    y = bottom + ROW_GAP;
+  }
+
+  const newest = state.rounds.at(-1);
+
+  for (const round of [...state.rounds].reverse()) {
+    const isNewest = round === newest;
+    const open = isNewest || expanded.has(round.number);
+    rows.push({
+      id: `round-${round.number}`,
+      label: open
+        ? `Runde ${round.number} · ${round.note}`
+        : `Runde ${round.number} · ${round.variants.length} Varianten`,
+      y,
+      toggle: isNewest ? null : { round: round.number, open },
+    });
+
+    if (!open) {
+      bottom = y + HEADER_H;
+      y = bottom + ROW_GAP / 2;
+      continue;
+    }
+
+    const frameY = y + FRAMES_OFFSET;
+    round.variants.forEach((name, index) => {
+      frames.push(
+        ...unitOf({
+          node,
+          idBase: `r${round.number}-${name}`,
+          selectId: `r${round.number}:${name}`,
+          base: `Variante ${name}`,
+          round: round.number,
+          variant: true,
+          x: index * (UNIT_W + UNIT_GAP),
+          y: frameY,
+        }),
+      );
+    });
+
+    if (isNewest) {
+      tile = { x: round.variants.length * (UNIT_W + UNIT_GAP), y: frameY, w: UNIT_W, h: UNIT_H };
+      width = Math.max(width, tile.x + tile.w);
+    } else {
+      width = Math.max(width, round.variants.length * (UNIT_W + UNIT_GAP) - UNIT_GAP);
+    }
+
+    bottom = y + FRAMES_OFFSET + UNIT_H;
+    y = bottom + ROW_GAP;
+  }
+
+  return { rows, frames, tile, bounds: { width, height: bottom } };
 };
 
-export type FigmaSelection = { id: string; label: string; props: [string, string][] };
+export type FigmaSelection = {
+  id: string;
+  label: string;
+  props: [string, string][];
+  variant?: { round: number; name: string };
+};
 
 export type FigmaPin = { x: number; y: number; text: string };

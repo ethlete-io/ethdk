@@ -5,16 +5,17 @@ export type Product = {
 };
 
 export type Round = {
-  label: string;
+  number: number;
+  note: string;
   variants: string[];
 };
 
-export type FrameId = 'explorer' | 'figma';
+export type NodeState = {
+  current: boolean;
+  rounds: Round[];
+};
 
-export const FRAMES: { id: FrameId; label: string }[] = [
-  { id: 'explorer', label: 'd · Explorer' },
-  { id: 'figma', label: 'f · Figma-artig' },
-];
+export const LETTERS = ['A', 'B', 'C'];
 
 export const PRODUCTS: Product[] = [
   { id: 'laufclub', name: 'Laufclub', status: 'Startseite in Arbeit' },
@@ -84,11 +85,11 @@ export const NODES: ProductNode[] = [
   { kind: 'baustein', id: 'kopfzeile', name: 'Kopfzeile', open: false, usage: usageOfBaustein('kopfzeile') },
   { kind: 'baustein', id: 'hero', name: 'Titelbereich', open: false, usage: usageOfBaustein('hero') },
   { kind: 'baustein', id: 'produktkarte', name: 'Produktkarte', open: true, usage: usageOfBaustein('produktkarte') },
-  { kind: 'baustein', id: 'knopf', name: 'Knopf', open: false, usage: usageOfBaustein('knopf') },
+  { kind: 'baustein', id: 'knopf', name: 'Knopf', open: true, usage: usageOfBaustein('knopf') },
   { kind: 'baustein', id: 'formularfeld', name: 'Formularfeld', open: true, usage: usageOfBaustein('formularfeld') },
   { kind: 'baustein', id: 'fusszeile', name: 'Fußzeile', open: false, usage: usageOfBaustein('fusszeile') },
   { kind: 'seite', id: 'startseite', name: 'Startseite', open: true, usage: pageParts('startseite') },
-  { kind: 'seite', id: 'sorten', name: 'Sorten', open: false, usage: pageParts('sorten') },
+  { kind: 'seite', id: 'sorten', name: 'Sorten', open: true, usage: pageParts('sorten') },
   { kind: 'seite', id: 'ueber-uns', name: 'Über uns', open: false, usage: pageParts('ueber-uns') },
 ];
 
@@ -104,13 +105,21 @@ export const USAGE_TITLE: Record<NodeKind, string> = {
   seite: 'Enthält',
 };
 
-export const roundsOfNode = (node: ProductNode): Round[] => {
-  const first = { label: 'Runde 1', variants: [`${node.name} A`, `${node.name} B`, `${node.name} C`] };
+const FIRST_ROUND: Round = { number: 1, note: 'Erste Ideen', variants: LETTERS };
 
-  return node.open
-    ? [first]
-    : [first, { label: 'Runde 2', variants: [`${node.name} B + C`, `${node.name} B, leichter`] }];
+const STATE_BY_ID: Record<string, NodeState> = {
+  startseite: {
+    current: true,
+    rounds: [FIRST_ROUND, { number: 2, note: 'Ruhigerer Titelbereich, größere Karten', variants: LETTERS }],
+  },
+  knopf: {
+    current: true,
+    rounds: [FIRST_ROUND, { number: 2, note: 'Rundere Ecken, mehr Abstand', variants: LETTERS }],
+  },
 };
+
+export const nodeStateOf = (node: ProductNode): NodeState =>
+  STATE_BY_ID[node.id] ?? (node.open ? { current: false, rounds: [FIRST_ROUND] } : { current: true, rounds: [] });
 
 export const DATASETS = ['Normal', 'Leer', 'Lädt', 'Fehler'];
 
