@@ -37,6 +37,7 @@ export type FigmaFrame = {
   logo: string | null;
   variant: boolean;
   round: number | null;
+  adoptedRound: number | null;
   x: number;
   y: number;
   w: number;
@@ -73,18 +74,27 @@ export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM)
 
 const labelUnitOf = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
 
-type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number; h: number };
+type UnitInput = {
+  idBase: string;
+  selectId: string;
+  round: number | null;
+  adoptedRound: number | null;
+  x: number;
+  y: number;
+  h: number;
+};
 
 type LayoutInput = {
   rounds: CanvasRound[];
   current: CanvasOption | null;
+  currentRound?: number | null;
   adoptedUpTo?: number | null;
   expanded: ReadonlySet<number>;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
 };
 
-const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: UnitInput): FigmaFrame => {
+const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, x, y, h }: UnitInput): FigmaFrame => {
   const variant = round !== null;
 
   return {
@@ -102,6 +112,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: Uni
     logo: option.logo ?? null,
     variant,
     round,
+    adoptedRound,
     x,
     y,
     w: FRAME_W,
@@ -130,14 +141,20 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
   };
 
   const placeOptions = (
-    options: { option: CanvasOption; idBase: string; selectId: string; round: number | null }[],
+    options: {
+      option: CanvasOption;
+      idBase: string;
+      selectId: string;
+      round: number | null;
+      adoptedRound: number | null;
+    }[],
   ) => {
     y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
-    options.forEach(({ option, idBase, selectId, round }, index) => {
+    options.forEach(({ option, idBase, selectId, round, adoptedRound }, index) => {
       if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
       y += CHIP_H * unit;
       const h = heightOf(idBase);
-      frames.push(frameOf(option, { idBase, selectId, round, x: 0, y, h }));
+      frames.push(frameOf(option, { idBase, selectId, round, adoptedRound, x: 0, y, h }));
       y += h;
     });
     gapAfter = ROW_GAP;
@@ -145,7 +162,15 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
 
   if (current) {
     startRow({ id: 'current', label: 'Aktuell', toggle: null });
-    placeOptions([{ option: current, idBase: 'current', selectId: 'current', round: null }]);
+    placeOptions([
+      {
+        option: current,
+        idBase: 'current',
+        selectId: 'current',
+        round: null,
+        adoptedRound: input.currentRound ?? null,
+      },
+    ]);
   }
 
   const newest = rounds.at(-1);
@@ -168,6 +193,7 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
           idBase: `r${round.number}-${option.id}`,
           selectId: `r${round.number}:${option.id}`,
           round: round.number,
+          adoptedRound: null,
         })),
       );
     } else {
@@ -245,42 +271,57 @@ export type FigmaSelection = {
   variant?: { round: number; id: string; label: string };
 };
 
-export type FigmaPin = { id: string; number: number; x: number; y: number; text: string };
+export type FigmaPin = { id: string; number: number; x: number; y: number; text: string; draft: boolean };
 
 export type FramePin = {
   id: string;
   step: string;
   round: number | null;
   option: string;
+  adoptedRound?: number | null;
   x: number;
   y: number;
   text: string;
+  sentAt?: string | null;
+  afterRound?: number | null;
 };
 
-/** Places each pin of the step on its own frame (round and option); a pin whose frame is not on the canvas is left out. */
-export const pinsOnCanvasOf = (
-  layout: FigmaLayout,
-  { pins, step }: { pins: readonly FramePin[]; step: string },
-): FigmaPin[] =>
-  pins
-    .filter((pin) => pin.step === step)
-    .flatMap((pin, index) => {
-      const frame = layout.frames.find(
-        (candidate) => candidate.round === pin.round && candidate.optionId === pin.option,
-      );
+/** The comments of `step` that still show a pin: drafts, and sent comments no later round of the step has answered yet. */
+export const openPinsOf = <T extends FramePin>(
+  pins: readonly T[],
+  { step, roundNumbers }: { step: string; roundNumbers: readonly number[] },
+): T[] =>
+  pins.filter((pin) => {
+    const after = pin.afterRound ?? null;
 
-      return frame
-        ? [
-            {
-              id: pin.id,
-              number: index + 1,
-              x: frame.x + Math.min(pin.x, frame.w),
-              y: frame.y + Math.min(pin.y, frame.h),
-              text: pin.text,
-            },
-          ]
-        : [];
-    });
+    return (
+      pin.step === step && (pin.sentAt === null || after === null || !roundNumbers.some((number) => number > after))
+    );
+  });
+
+/** Places each pin on its own frame: a round's option, or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
+export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly FramePin[] }): FigmaPin[] =>
+  pins.flatMap((pin, index) => {
+    const frame = layout.frames.find(
+      (candidate) =>
+        candidate.round === pin.round &&
+        candidate.optionId === pin.option &&
+        (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)),
+    );
+
+    return frame
+      ? [
+          {
+            id: pin.id,
+            number: index + 1,
+            x: frame.x + Math.min(pin.x, frame.w),
+            y: frame.y + Math.min(pin.y, frame.h),
+            text: pin.text,
+            draft: pin.sentAt === null,
+          },
+        ]
+      : [];
+  });
 
 /** The frame under a canvas point, with the point relative to the frame's top-left corner. */
 export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) => {

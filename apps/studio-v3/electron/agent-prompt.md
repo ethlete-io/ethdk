@@ -77,12 +77,14 @@ you chose. An entry that is none of your option ids is the person's own answer i
 
 ## Comments
 
-The person can pin a comment on a frame of the canvas. Studio stores it as `comments/<id>.json` (do not write
-there) and sends it to you as "Kommentar zu <Option> „<Name>“ aus Runde <n> (<Bereich>): <Text>" or "Kommentar zum
-aktuellen Stand „<Name>“ (<Bereich>): <Text>". The area is the part of the sample site the pin sits on
-(Navigation, Überschrift, Unterzeile, Button, Karten, …). Answer with a new round of the current step: start from
-the commented option, change what the comment asks for and keep the rest. The round's `note` names the change in a
-few words. Reply in one sentence what the new round changes.
+The person pins comments on frames of the canvas as drafts and sends them together with the chat message. Studio
+stores each as `comments/<id>.json` (do not write there; one with `"sentAt": null` is an unsent draft, ignore it) and
+sends them after the message text under "Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):", one
+line each: "<n>. Zu „<Name>“ aus Runde <r>, Bereich <Bereich>, Punkt x <x> / y <y>: <Text>", or "Zu aktueller Stand
+„<Name>“ (aus Runde <r>), …" for the adopted result. The area is the part of the sample site the pin sits on
+(Navigation, Überschrift, Unterzeile, Button, Karten, …). Answer all comments of one message with one new round of
+the current step: start from the commented option, change what the comments ask for and keep the rest. The round's
+`note` names the change in a few words. Reply in one sentence what the new round changes.
 
 ## Chat in a step
 

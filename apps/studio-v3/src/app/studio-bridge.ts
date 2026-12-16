@@ -180,6 +180,7 @@ export type StartState = {
 export type CommentDraft = {
   step: GuideStep;
   round: number | null;
+  adoptedRound: number | null;
   option: string;
   optionName: string;
   section: string | null;
@@ -188,12 +189,18 @@ export type CommentDraft = {
   text: string;
 };
 
-export type StudioComment = CommentDraft & { id: string; createdAt: string | null };
+export type StudioComment = CommentDraft & {
+  id: string;
+  createdAt: string | null;
+  sentAt: string | null;
+  afterRound: number | null;
+};
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
 
 export type ChatItem =
-  | { kind: 'agent' | 'user' | 'event' | 'error'; id: string; text: string }
+  | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
+  | { kind: 'agent' | 'event' | 'error'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
 export type Chat = {
@@ -242,19 +249,22 @@ type StudioApi = {
     text: string;
     step: GuideStep | null;
     context: string | null;
+    commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
-  addComment: (request: { key: string; productId: string; comment: CommentDraft; text: string }) => Promise<void>;
+  addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
+  updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
+  deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
 type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
-  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string }
+  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[] }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -325,7 +335,12 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         busy: true,
         status: null,
-        items: [...chat.items, { kind: action.kind, id: nextId(), text: action.text }],
+        items: [
+          ...chat.items,
+          action.kind === 'user' && action.comments?.length
+            ? { kind: 'user', id: nextId(), text: action.text, comments: action.comments }
+            : { kind: action.kind, id: nextId(), text: action.text },
+        ],
       };
     case 'answered':
       return {
@@ -457,19 +472,32 @@ export class StudioBridge {
     this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
   }
 
-  public comment(chat: Chat, input: { comment: CommentDraft; text: string }) {
-    const { comment, text } = input;
+  public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
-    if (!productId) return;
-
-    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text });
-    this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, text }));
+    if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
   }
 
-  public send(chat: Chat, message: { text: string; step: GuideStep | null; context: string | null }) {
-    const { text, step, context } = message;
-    this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text });
-    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text, step, context }));
+  public updateComment(chat: Chat, draft: { id: string; text: string }) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.updateComment({ key: chat.key, productId, ...draft }));
+  }
+
+  public deleteComment(chat: Chat, id: string) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.deleteComment({ key: chat.key, productId, id }));
+  }
+
+  /** Sends the text and the drafts `comments` as one message; the drafts become sent comments. */
+  public send(
+    chat: Chat,
+    message: { text: string; step: GuideStep | null; context: string | null; comments?: StudioComment[] },
+  ) {
+    const { text, step, context, comments = [] } = message;
+    const commentIds = comments.map((comment) => comment.id);
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, comments });
+    this.call(chat.key, (api) =>
+      api.send({ key: chat.key, productId: chat.productId, text, step, context, commentIds }),
+    );
   }
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {

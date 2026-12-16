@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GUIDE_STEPS } from './questions.mjs';
 
@@ -8,7 +8,11 @@ const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 
 export const commentsFolderOf = (folder) => join(folder, 'comments');
 
-/** A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option. */
+/**
+ * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
+ * `adoptedRound` names the round the shown result came from. `sentAt` null is a draft; `afterRound` is the step's newest
+ * round when it was sent.
+ */
 export function commentOf(value) {
   if (!value || typeof value !== 'object') throw new Error('Kommentar ist kein Objekt');
   if (!isText(value.id) || !/^[a-z0-9-]+$/.test(value.id))
@@ -36,19 +40,80 @@ export function commentOf(value) {
     y: Math.round(value.y),
     text: value.text.trim(),
     createdAt: isText(value.createdAt) ? value.createdAt : null,
+    adoptedRound: value.round === null && Number.isInteger(value.adoptedRound) ? value.adoptedRound : null,
+    sentAt:
+      'sentAt' in value
+        ? isText(value.sentAt)
+          ? value.sentAt
+          : null
+        : isText(value.createdAt)
+          ? value.createdAt
+          : null,
+    afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
   };
 }
 
 export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>
   `${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-${suffix}`;
 
-/** Writes a new comment as `comments/<id>.json` in the product folder and returns it. */
-export async function addComment(folder, draft, now = new Date()) {
-  const comment = commentOf({ ...draft, id: commentIdOf(now), createdAt: now.toISOString() });
+const writeComment = async (folder, comment) => {
   await mkdir(commentsFolderOf(folder), { recursive: true });
   await writeFile(join(commentsFolderOf(folder), `${comment.id}.json`), `${JSON.stringify(comment, null, 2)}\n`);
 
   return comment;
+};
+
+const draftOf = async (folder, id) => {
+  if (!isText(id) || !/^[a-z0-9-]+$/.test(id)) throw new Error('Unbekannter Kommentar');
+  const comment = commentOf(JSON.parse(await readFile(join(commentsFolderOf(folder), `${id}.json`), 'utf8')));
+  if (comment.sentAt !== null) throw new Error(`Kommentar "${id}" ist schon gesendet`);
+
+  return comment;
+};
+
+/** Writes a new draft as `comments/<id>.json` in the product folder and returns it; a draft is not sent to the agent. */
+export const addComment = (folder, draft, now = new Date()) =>
+  writeComment(
+    folder,
+    commentOf({ ...draft, id: commentIdOf(now), createdAt: now.toISOString(), sentAt: null, afterRound: null }),
+  );
+
+export const updateDraft = async (folder, { id, text }) =>
+  writeComment(folder, commentOf({ ...(await draftOf(folder, id)), text }));
+
+export async function deleteDraft(folder, id) {
+  await draftOf(folder, id);
+  await rm(join(commentsFolderOf(folder), `${id}.json`));
+}
+
+/** Marks the drafts `ids` as sent, with the newest round of their step from `newestRoundOf(step)`; returns them in pin order. */
+export async function sendDrafts(folder, ids, { newestRoundOf, now = new Date() }) {
+  const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
+  const sent = [];
+  for (const draft of drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
+    sent.push(
+      await writeComment(folder, { ...draft, sentAt: now.toISOString(), afterRound: newestRoundOf(draft.step) }),
+    );
+  }
+
+  return sent;
+}
+
+const placeOf = (comment) =>
+  comment.round === null
+    ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
+    : `„${comment.optionName}“ aus Runde ${comment.round}`;
+
+/** The one message a send gives the agent: the typed text, then each comment with its frame and the point in it. */
+export function messageWithCommentsOf(text, comments) {
+  if (!comments.length) return text;
+  const lines = comments.map(
+    (comment, index) =>
+      `${index + 1}. Zu ${placeOf(comment)}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+  );
+  const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
+
+  return [text.trim(), [head, ...lines].join('\n')].filter(Boolean).join('\n\n');
 }
 
 /** Reads every comment of a product, oldest first; an unreadable file becomes an error line. */

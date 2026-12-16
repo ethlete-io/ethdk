@@ -28,9 +28,13 @@ export function writeChatLog(path, items) {
 
 export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
 
-export const withUserText = (items, text) => [...items, { kind: 'user', id: randomUUID(), text }];
+/** Adds the person's message; comments sent with it stay on the same item. */
+export const withUserText = (items, text, comments = []) => [
+  ...items,
+  comments.length ? { kind: 'user', id: randomUUID(), text, comments } : { kind: 'user', id: randomUUID(), text },
+];
 
-/** Adds a message Studio wrote for an action (adopt, comment): the chat shows it as an event line, not as the person's bubble. */
+/** Adds a message Studio wrote for an action (adopt): the chat shows it as an event line, not as the person's bubble. */
 export const withEventText = (items, text) => [...items, { kind: 'event', id: randomUUID(), text }];
 
 export function withQuestions(items, set) {

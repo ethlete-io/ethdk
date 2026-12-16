@@ -3,7 +3,7 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS, TREE_IMPORTS, TreeN
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
-import { CanvasOption, CanvasRound, FigmaSelection, roundsLayoutOf, shownRoundsOf } from './figma-layout';
+import { CanvasOption, CanvasRound, FigmaSelection, openPinsOf, roundsLayoutOf, shownRoundsOf } from './figma-layout';
 import { explorerOf, nodeStepOf, selectedNodeOf } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
@@ -315,12 +315,13 @@ const canvasOf = (
             [viewTarget]="viewTarget()"
             [savedView]="savedView()"
             [selection]="selection()"
-            [pins]="stepComments()"
-            [nextPin]="nextPin()"
+            [pins]="openComments()"
             [busy]="current.busy"
             (viewChange)="rememberZoom($event)"
             (choose)="selection.set($event)"
             (commentAdd)="addComment(current, $event)"
+            (commentEdit)="bridge.updateComment(current, $event)"
+            (commentDelete)="bridge.deleteComment(current, $event)"
             (adopt)="adopt(current)"
             (heights)="measured($event)"
           />
@@ -337,7 +338,8 @@ const canvasOf = (
           [chat]="current"
           [replies]="replies()"
           [context]="chatContext()"
-          (send)="bridge.send(current, { text: $event, step: step(), context: chatContext() })"
+          [drafts]="drafts().length"
+          (send)="bridge.send(current, { text: $event, step: step(), context: chatContext(), comments: drafts() })"
           (answer)="bridge.answer(current, $event)"
         />
       </aside>
@@ -439,6 +441,7 @@ export class FrameFigmaComponent {
     const input = {
       rounds: this.canvasState().rounds,
       current: this.canvasState().current,
+      currentRound: this.canvasState().adoptedRound,
       adoptedUpTo: this.adoptedUpTo(),
       expanded: this.expanded(),
       heights: this.heights(),
@@ -483,10 +486,13 @@ export class FrameFigmaComponent {
 
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   });
-  protected stepComments = computed(() =>
-    (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),
+  protected openComments = computed(() =>
+    openPinsOf(this.chat()?.comments ?? [], {
+      step: this.step(),
+      roundNumbers: this.canvasState().rounds.map((round) => round.number),
+    }),
   );
-  protected nextPin = computed(() => this.stepComments().length + 1);
+  protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
 
   private restoredProject: string | null = null;
 
@@ -570,24 +576,17 @@ export class FrameFigmaComponent {
   }
 
   protected addComment(chat: Chat, { frame, x, y, section, text }: CommentEvent) {
-    const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
-    const subject = frame.round
-      ? `Kommentar zu ${option} „${frame.label}“ aus Runde ${frame.round}`
-      : `Kommentar zum aktuellen Stand „${frame.label}“`;
-    this.bridge.comment(chat, {
-      comment: {
-        step: this.step(),
-        round: frame.round,
-        option: frame.optionId,
-        optionName: frame.label,
-        section,
-        x,
-        y,
-        text,
-      },
-      text: `${subject}${section ? ` (${section})` : ''}: ${text}`,
+    this.bridge.addComment(chat, {
+      step: this.step(),
+      round: frame.round,
+      adoptedRound: frame.round === null ? frame.adoptedRound : null,
+      option: frame.optionId,
+      optionName: frame.label,
+      section,
+      x,
+      y,
+      text,
     });
-    this.tool.set('move');
   }
 
   public handleKey(event: KeyboardEvent) {

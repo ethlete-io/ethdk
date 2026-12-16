@@ -32,6 +32,7 @@ import {
   CHIP_H,
   FigmaFrame,
   FigmaLayout,
+  FigmaPin,
   FigmaSelection,
   FRAME_MIN_H,
   frameAt,
@@ -48,7 +49,14 @@ export type ViewTarget = { productId: string; step: GuideStep };
 
 export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
 
-type CommentDraftState = { key: number; frame: FigmaFrame; x: number; y: number; section: string | null };
+type CommentBoxState = {
+  key: number;
+  editId: string | null;
+  place: { frame: FigmaFrame; x: number; y: number; section: string | null } | null;
+  at: { x: number; y: number };
+  number: number;
+  label: string;
+};
 
 const CURSOR_ICON: IconDefinition = {
   name: 'studio-cursor',
@@ -177,24 +185,37 @@ const VIEW_SAVE_DELAY = 400;
         }
       </div>
       @for (pin of pinsOnScreen(); track pin.id) {
-        <span
+        <button
           [style.left.px]="pin.left"
           [style.top.px]="pin.top"
           [attr.data-pin]="pin.id"
+          [attr.data-draft]="pin.draft || null"
           [title]="pin.text"
-          class="absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
+          [class.border-2]="pin.draft"
+          [class.border-et-tone-brand-fill]="pin.draft"
+          [class.bg-et-surface-background]="pin.draft"
+          [class.text-et-tone-brand-text]="pin.draft"
+          [class.bg-et-tone-brand-fill]="!pin.draft"
+          [class.text-et-tone-brand-on-fill]="!pin.draft"
+          [class.cursor-pointer]="pin.draft"
+          (pointerdown)="$event.stopPropagation()"
+          (click)="editDraft(pin)"
+          class="absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none text-xs font-semibold"
+          type="button"
         >
           {{ pin.number }}
-        </span>
+        </button>
       }
       @for (pending of draftOnScreen(); track pending.key) {
-        <span
-          [style.left.px]="pending.left"
-          [style.top.px]="pending.top"
-          class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
-        >
-          {{ nextPin() }}
-        </span>
+        @if (!pending.editing) {
+          <span
+            [style.left.px]="pending.left"
+            [style.top.px]="pending.top"
+            class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-et-tone-brand-fill bg-et-surface-background text-xs font-semibold text-et-tone-brand-text"
+          >
+            {{ pending.number }}
+          </span>
+        }
         <div
           [style.left.px]="pending.left + 12"
           [style.top.px]="pending.top"
@@ -216,18 +237,25 @@ const VIEW_SAVE_DELAY = 400;
             />
           </et-form-field>
           <div class="flex gap-2">
-            <button
-              [disabled]="!commentText().trim() || busy()"
-              (click)="submitComment()"
-              et-button
-              type="button"
-              size="sm"
-            >
-              Senden
+            <button [disabled]="!commentText().trim()" (click)="submitComment()" et-button type="button" size="sm">
+              {{ pending.editing ? 'Speichern' : 'Hinzufügen' }}
             </button>
             <button (click)="cancelComment()" et-button type="button" size="sm" variant="transparent" color="surface">
               Abbrechen
             </button>
+            @if (pending.editing) {
+              <button
+                (click)="deleteDraft()"
+                class="ml-auto"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="danger"
+              >
+                Löschen
+              </button>
+            }
           </div>
         </div>
       }
@@ -329,12 +357,13 @@ export class FigmaCanvasComponent {
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<readonly FramePin[]>([]);
-  public nextPin = input(1);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<FigmaSelection | null>();
   public commentAdd = output<CommentEvent>();
+  public commentEdit = output<{ id: string; text: string }>();
+  public commentDelete = output<string>();
   public adopt = output();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
@@ -346,7 +375,7 @@ export class FigmaCanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
-  private draft = signal<CommentDraftState | null>(null);
+  private draft = signal<CommentBoxState | null>(null);
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -381,7 +410,7 @@ export class FigmaCanvasComponent {
       })),
   );
   protected pinsOnScreen = computed(() =>
-    pinsOnCanvasOf(this.layout(), { pins: this.pins(), step: this.step() }).map((pin) => ({
+    pinsOnCanvasOf(this.layout(), { pins: this.pins() }).map((pin) => ({
       ...pin,
       left: this.tx() + pin.x * this.scale(),
       top: this.ty() + pin.y * this.scale(),
@@ -395,9 +424,11 @@ export class FigmaCanvasComponent {
     return [
       {
         key: draft.key,
-        left: this.tx() + (draft.frame.x + draft.x) * this.scale(),
-        top: this.ty() + (draft.frame.y + draft.y) * this.scale(),
-        label: draft.section ? `${draft.frame.label} · ${draft.section}` : draft.frame.label,
+        left: this.tx() + draft.at.x * this.scale(),
+        top: this.ty() + draft.at.y * this.scale(),
+        label: draft.label,
+        number: draft.number,
+        editing: draft.editId !== null,
       },
     ];
   });
@@ -536,9 +567,31 @@ export class FigmaCanvasComponent {
   protected submitComment() {
     const draft = this.draft();
     const text = this.commentText().trim();
-    if (!draft || !text || this.busy()) return;
+    if (!draft || !text) return;
 
-    this.commentAdd.emit({ ...draft, text });
+    if (draft.editId) this.commentEdit.emit({ id: draft.editId, text });
+    else if (draft.place) this.commentAdd.emit({ ...draft.place, text });
+    this.cancelComment();
+  }
+
+  protected editDraft(pin: FigmaPin) {
+    if (!pin.draft) return;
+
+    this.commentText.set(pin.text);
+    this.draft.set({
+      key: (this.draft()?.key ?? 0) + 1,
+      editId: pin.id,
+      place: null,
+      at: { x: pin.x, y: pin.y },
+      number: pin.number,
+      label: `Entwurf ${pin.number}`,
+    });
+    requestAnimationFrame(() => this.commentField()?.focus());
+  }
+
+  protected deleteDraft() {
+    const id = this.draft()?.editId;
+    if (id) this.commentDelete.emit(id);
     this.cancelComment();
   }
 
@@ -611,10 +664,14 @@ export class FigmaCanvasComponent {
 
     this.commentText.set('');
     const site = this.siteComponents()[this.layout().frames.indexOf(hit.frame)];
+    const section = site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null;
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
-      ...hit,
-      section: site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null,
+      editId: null,
+      place: { ...hit, section },
+      at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
+      number: this.pins().length + 1,
+      label: section ? `${hit.frame.label} · ${section}` : hit.frame.label,
     });
     requestAnimationFrame(() => this.commentField()?.focus());
   }

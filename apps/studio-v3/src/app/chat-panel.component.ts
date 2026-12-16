@@ -7,6 +7,7 @@ import {
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
 } from '@ethlete/components';
+import { sendLabelOf } from './comment-drafts';
 import { Answers, Chat, ChatItem, GuideStep, Question, UNSURE_ID } from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
@@ -43,8 +44,18 @@ const linesOf = (questions: Question[], answers: Answers) =>
         @for (item of chat().items; track item.id) {
           @switch (item.kind) {
             @case ('user') {
-              <div class="ml-8 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm text-et-tone-brand-on-fill">
-                <span class="whitespace-pre-wrap">{{ item.text }}</span>
+              <div
+                class="ml-8 flex flex-col gap-1 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm text-et-tone-brand-on-fill"
+              >
+                @if (item.text) {
+                  <span class="whitespace-pre-wrap">{{ item.text }}</span>
+                }
+                @for (comment of item.comments ?? []; track comment.id) {
+                  <span class="text-xs whitespace-pre-wrap">
+                    {{ $index + 1 }} · {{ comment.optionName }}{{ comment.section ? ' · ' + comment.section : '' }}:
+                    {{ comment.text }}
+                  </span>
+                }
               </div>
             }
             @case ('event') {
@@ -175,7 +186,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
             aria-label="Nachricht an den Agent"
           />
         </et-form-field>
-        <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">Senden</button>
+        <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">
+          {{ sendLabel() }}
+        </button>
       </div>
     </div>
   `,
@@ -194,6 +207,7 @@ export class ChatPanelComponent {
   public chat = input.required<Chat>();
   public replies = input<ChatReplies | null>(null);
   public context = input<string | null>(null);
+  public drafts = input(0);
   public send = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
@@ -204,7 +218,8 @@ export class ChatPanelComponent {
 
   protected readonly OWN_ID = OWN_ID;
 
-  protected canSend = computed(() => !!this.draft().trim() && !this.chat().busy);
+  protected canSend = computed(() => (!!this.draft().trim() || this.drafts() > 0) && !this.chat().busy);
+  protected sendLabel = computed(() => sendLabelOf(this.drafts()));
   protected shownReplies = computed(() => {
     const replies = this.replies();
 
@@ -286,7 +301,11 @@ export class ChatPanelComponent {
   }
 
   protected sendDraft() {
-    if (this.sendText(this.draft())) this.draft.set('');
+    if (!this.canSend()) return;
+
+    this.send.emit(this.draft().trim());
+    this.draft.set('');
+    this.dismissReplies();
   }
 
   protected sendText(value: string) {

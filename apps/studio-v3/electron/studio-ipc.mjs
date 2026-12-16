@@ -14,7 +14,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
-import { addComment, readComments } from './comments.mjs';
+import { addComment, deleteDraft, messageWithCommentsOf, readComments, sendDrafts, updateDraft } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -603,18 +603,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     key,
     productId,
     text,
-    { answers = null, silent = false, event = false, step = null, context = null } = {},
+    { answers = null, silent = false, event = false, step = null, context = null, comments = [] } = {},
   ) => {
     const session = await sessionOf(key, productId, step);
     const recorded = answers
       ? (items) => withAnswers(items, answers)
       : event
         ? (items) => withEventText(items, text)
-        : (items) => withUserText(items, text);
+        : (items) => withUserText(items, text, comments);
     if (!silent) record(session, recorded);
     session.status = null;
     emit({ key, type: 'busy', busy: true });
-    const message = withShownContextOf(text, context);
+    const message = withShownContextOf(messageWithCommentsOf(text, comments), context);
     session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, message) : message);
     session.fresh = false;
   };
@@ -650,15 +650,28 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitStart(key, productId);
     await send(key, productId, text, { event: true, step: again ? step : null });
   });
-  ipcMain.handle('comment:add', async (_event, { key, productId, comment, text }) => {
+  ipcMain.handle('comment:add', async (_event, { key, productId, comment }) => {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
-    await send(key, productId, text, { event: true, step: comment.step });
+  });
+  ipcMain.handle('comment:update', async (_event, { key, productId, id, text }) => {
+    await updateDraft(productFolderOf(productId), { id, text });
+    await emitStart(key, productId);
+  });
+  ipcMain.handle('comment:delete', async (_event, { key, productId, id }) => {
+    await deleteDraft(productFolderOf(productId), id);
+    await emitStart(key, productId);
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
-  ipcMain.handle('chat:send', (_event, { key, productId, text, step, context }) =>
-    send(key, productId, text, { step, context }),
-  );
+  ipcMain.handle('chat:send', async (_event, { key, productId, text, step, context, commentIds = [] }) => {
+    if (!productId || !commentIds.length) return send(key, productId, text, { step, context });
+    const folder = productFolderOf(productId);
+    const state = await startStateOf(folder);
+    const newestRoundOf = (of) => Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number));
+    const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
+    await emitStart(key, productId);
+    await send(key, productId, text, { step, context, comments });
+  });
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const session = sessions.get(key);
     const id = session?.productId ?? productId;

@@ -3,7 +3,16 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { addComment, commentIdOf, commentOf, readComments } from './comments.mjs';
+import {
+  addComment,
+  commentIdOf,
+  commentOf,
+  deleteDraft,
+  messageWithCommentsOf,
+  readComments,
+  sendDrafts,
+  updateDraft,
+} from './comments.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'studio-v3-comments-'));
 
@@ -20,7 +29,7 @@ const draft = {
   text: '  Die Überschrift wirkt zu schwer.  ',
 };
 
-test('a new comment lands as one file in comments/ with its frame and the position inside it', async () => {
+test('a new comment lands as one draft file in comments/ with its frame and the position inside it', async () => {
   const comment = await addComment(folder, draft, new Date('2026-12-16T20:15:30Z'));
 
   assert.match(comment.id, /^20261216-201530-[0-9a-f]{4}$/);
@@ -37,6 +46,9 @@ test('a new comment lands as one file in comments/ with its frame and the positi
     y: 141,
     text: 'Die Überschrift wirkt zu schwer.',
     createdAt: '2026-12-16T20:15:30.000Z',
+    adoptedRound: null,
+    sentAt: null,
+    afterRound: null,
   });
 });
 
@@ -78,4 +90,54 @@ test('a comment without text or outside its frame is refused', () => {
   assert.throws(() => commentOf({ ...valid, text: '   ' }), /hat keinen Text/);
   assert.throws(() => commentOf({ ...valid, x: -1 }), /"x" und "y" im Frame/);
   assert.throws(() => commentOf({ ...valid, step: 'unbekannt' }), /keinen gültigen "step"/);
+});
+
+test('a draft can be edited and deleted until it is sent, then it is fixed', async () => {
+  const other = mkdtempSync(join(tmpdir(), 'studio-v3-drafts-'));
+  try {
+    const first = await addComment(other, draft, new Date('2026-12-16T20:00:00Z'));
+    const second = await addComment(other, { ...draft, text: 'Weg damit' }, new Date('2026-12-16T20:01:00Z'));
+    await updateDraft(other, { id: first.id, text: '  Etwas leichter  ' });
+    await deleteDraft(other, second.id);
+
+    const [sent] = await sendDrafts(other, [first.id], {
+      newestRoundOf: () => 3,
+      now: new Date('2026-12-16T20:05:00Z'),
+    });
+    assert.equal(sent.text, 'Etwas leichter');
+    assert.deepEqual((await readComments(other)).comments, [
+      { ...sent, sentAt: '2026-12-16T20:05:00.000Z', afterRound: 3 },
+    ]);
+    await assert.rejects(updateDraft(other, { id: first.id, text: 'zu spät' }), /schon gesendet/);
+    await assert.rejects(deleteDraft(other, first.id), /schon gesendet/);
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test('a comment written before drafts existed counts as sent', () => {
+  const legacy = commentOf({ ...draft, id: 'alt', createdAt: '2026-12-16T22:13:48.461Z' });
+  assert.equal(legacy.sentAt, '2026-12-16T22:13:48.461Z');
+  assert.equal(legacy.afterRound, null);
+});
+
+test('the agent message lists each comment with its frame and the point in it, also without typed text', () => {
+  const at = (text, extra) => ({ ...commentOf({ ...draft, id: 'x', text }), ...extra });
+  const message = messageWithCommentsOf('', [
+    at('Grün ist zu kalt', { round: 2, optionName: 'Wald', section: 'Button', x: 40, y: 300 }),
+    at('Mehr Kontrast', { round: null, adoptedRound: 1, optionName: 'Salbei', section: null, x: 500, y: 12 }),
+    at('Text zu blass', { round: 2, optionName: 'Moos', section: 'Karten', x: 10, y: 520 }),
+  ]);
+
+  assert.equal(
+    message,
+    [
+      'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):',
+      '1. Zu „Wald“ aus Runde 2, Bereich Button, Punkt x 40 / y 300: Grün ist zu kalt',
+      '2. Zu aktueller Stand „Salbei“ (aus Runde 1), Punkt x 500 / y 12: Mehr Kontrast',
+      '3. Zu „Moos“ aus Runde 2, Bereich Karten, Punkt x 10 / y 520: Text zu blass',
+    ].join('\n'),
+  );
+  assert.match(messageWithCommentsOf('Bitte wärmer', [at('Grün', {})]), /^Bitte wärmer\n\nKommentare/);
+  assert.equal(messageWithCommentsOf('Nur Text', []), 'Nur Text');
 });
