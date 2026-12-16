@@ -9,6 +9,8 @@ import {
 } from '@ethlete/components';
 import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
 
+const REJECT_REPLY = 'Nichts davon';
+
 export type ChatReplies = { key: string; texts: string[] };
 
 const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
@@ -187,7 +189,9 @@ export class ChatPanelComponent {
   protected shownReplies = computed(() => {
     const replies = this.replies();
 
-    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key) ? replies.texts : [];
+    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key)
+      ? [REJECT_REPLY, ...replies.texts]
+      : [];
   });
 
   protected optionsOf(question: Question) {

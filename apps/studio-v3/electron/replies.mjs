@@ -1,9 +1,12 @@
 export const REPLY_MAX_LENGTH = 60;
 
-/** Parses a round's `replies`: two to four short, distinct answers the person can put into the chat. */
+export const REJECT_REPLY = 'Nichts davon';
+export const AGENT_REPLIES_MAX = 3;
+
+/** Parses a round's `replies`: one to three short, distinct answers the person can put into the chat; extra ones are dropped. */
 export function repliesOf(value) {
-  if (!Array.isArray(value) || value.length < 2 || value.length > 4) {
-    throw new Error('"replies" braucht zwei bis vier kurze Antworten');
+  if (!Array.isArray(value) || value.length < 1) {
+    throw new Error('"replies" braucht ein bis drei kurze Antworten');
   }
 
   const replies = value.map((reply, index) => {
@@ -17,5 +20,8 @@ export function repliesOf(value) {
   });
   if (new Set(replies).size !== replies.length) throw new Error('Jede Antwort in "replies" muss anders sein');
 
-  return replies;
+  const own = replies.filter((reply) => reply.toLowerCase() !== REJECT_REPLY.toLowerCase());
+  if (own.length === 0) throw new Error('"replies" braucht mindestens eine Antwort zur Dimension des Schritts');
+
+  return own.slice(0, AGENT_REPLIES_MAX);
 }

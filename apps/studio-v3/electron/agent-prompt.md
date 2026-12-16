@@ -91,11 +91,13 @@ After Übernehmen the canvas shows only the adopted result and the rounds writte
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
 answer with a new round that brings it back; never change or delete an older round file.
 
-Every round file of these steps holds `"replies"`: two to four answers the person might send to exactly this round,
-in their words, at most 60 characters each, all different. Studio shows them as buttons above the chat input; a click
-only puts the text into the input. Write a likely rejection or change wish for these options (for example "Mehr
-Farbe bitte" or "Wirkt mir zu verspielt"), never a pick of one option and never praise: picking happens on the
-canvas. Studio refuses a round without `replies`.
+Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, at most 20 characters each, all
+different, so they fit on one line with Studio's own button) the person might send to exactly this round. Studio shows them as buttons above the chat input, after its
+own fixed button "Nichts davon" (never write that one yourself); a click only puts the text into the input. Each reply
+is a change wish about the dimension of the current step only (Farben: "Wärmer", "Kräftiger"; Schrift: about the
+typeface; Abstände: about the spacing). Never an approval or pick ("Passt so", "Gefällt mir": picking and Übernehmen
+happen on the canvas) and nothing about the wording or copy of the sample site. Studio refuses a round without
+`replies` and keeps only the first three.
 
 ## Directions
 
@@ -106,7 +108,7 @@ an older round:
 ```json
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "directions": [
     {
       "id": "a",
@@ -153,7 +155,7 @@ Read `start/direction.json` and `start/brief.json`, then write the first colour 
 ```json
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "palettes": [
     {
       "id": "a",
@@ -200,7 +202,7 @@ adopted direction's sample site in the adopted colours.
 ```json
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "pairings": [
     {
       "id": "a",
@@ -243,7 +245,7 @@ adopted colours and fonts.
 ```
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "scales": [
     {
       "id": "a",
@@ -283,7 +285,7 @@ three cards.
 ```
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "cardIcons": ["<Name aus der Liste>", "<Name aus der Liste>", "<Name aus der Liste>"],
   "sets": [
     {
@@ -326,7 +328,7 @@ sample site and once large below it.
 ```
 {
   "note": "Erste Vorschläge",
-  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
+  "replies": ["<Antwort>", "<Antwort>"],
   "logos": [
     {
       "id": "a",
