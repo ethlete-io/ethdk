@@ -5,7 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1746 | Studio v2 aus CI nehmen | Job `studio-v2-flows` in `.github/workflows/ci.yml` und seine Einträge in `needs` streichen; die ungespeicherten B1730-Dateien verwerfen (`apps/studio-v2/**`, `.changeset/b1730-drawing-round-hides-pick-and-notes.md`). `apps/studio-v2` selbst bleibt bis v3 Teil 1 kann ([Plan](studio-v3/plan.md)). | Tom 16.12. (v2 wird nicht weiterentwickelt) | Builder |
 
 Geparkt:
 

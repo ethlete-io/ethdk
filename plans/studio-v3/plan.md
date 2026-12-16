@@ -53,6 +53,14 @@ start page, changes), switched by a toggle. (a) Guided: project overview, each f
 (c) Conversation-centred: a thread with the agent, each decision a card with a preview. Tom clicks all three
 and names what works; the next round mixes them. No real agent, data or views yet.
 
+## Slice 1: guided start, case 1 (start, questions, direction)
+
+Inside frame (f): "Neues Produkt" opens the guided start of prototype 1, steps Start → Ein paar Fragen →
+Richtung. Start offers the three cases, only "nothing exists" active. The questions and each step's
+recommendation sit in a right-hand panel (Figma's properties side). Richtung shows three moods as variant frames
+of a round on the canvas, each frame a sample site in that mood (SDK theming); pick by frame click, "übernehmen"
+in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no agent yet.
+
 ## Tom's UI/UX feedback
 
 - Frame round 1 (16.12., e4a118ad40): none feels right. (b) preview-centred is closest (maybe biased by v1's
@@ -67,5 +75,13 @@ and names what works; the next round mixes them. No real agent, data or views ye
   Pick a variant by clicking its frame; the merge button sits in a bottom-centred toolbar, which also holds the
   comment mode etc.; canvas controls bottom right. "Gefällt mir alles nicht" can live on the canvas. The
   "Nächster Schritt" line goes too.
+- Round 4 (16.12., 507fb9bc6e, ec9e015de3): good enough to start real work; (f) round 4 is the frame. The wide
+  Startseite at 22% zoom and the truncated phone chips are not judged yet.
+- Slice 1 (16.12., d0f322cdda): clicked through. The questions in "Ein paar Fragen" should allow several
+  answers (multiple choice).
+- Next (Tom 16.12.): Richtung's mood frames readable (now 37% zoom, tiny text) and desktop + phone side by side,
+  as the responsive decision says; then step "Farben".
+- Guided start (16.12.): too much jumping left (steps) ↔ right (panel) ↔ canvas; "Neues Produkt" probably wants
+  a wizard later. The agent chat should come in now, not later. Open: where the chat sits, real agent or scripted.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
