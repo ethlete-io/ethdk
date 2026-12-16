@@ -99,15 +99,25 @@ setInterval(() => undefined, 1000);
       await until(async () => (await turns()).length === 5);
       await second.call('chat:send', { ...request, step: 'logo', text: 'Weiter mit Farben' });
       await until(async () => (await turns()).length === 6);
+      await second.call('option:adopt', {
+        ...request,
+        step: 'richtung',
+        round: 1,
+        id: 'a',
+        text: 'Richtung „Klar“ erneut übernommen.',
+      });
+      await until(async () => (await turns()).length === 7);
     } finally {
       second.stop();
     }
 
-    const [richtung, sameStep, reopened, farben, back, ahead] = await turns();
+    const [richtung, sameStep, reopened, farben, back, ahead, readopted] = await turns();
     assert.equal(back.resume, richtung.sessionId);
     assert.equal(back.text, 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).');
     assert.equal(ahead.resume, farben.sessionId);
     assert.equal(ahead.text, 'Weiter mit Farben');
+    assert.equal(readopted.resume, richtung.sessionId);
+    assert.equal(readopted.text, 'Richtung „Klar“ erneut übernommen.');
     assert.ok(richtung.sessionId);
     assert.match(richtung.text, /^Schritt Richtung\./);
     assert.match(richtung.text, /start\/brief\.json/);
@@ -143,6 +153,7 @@ setInterval(() => undefined, 1000);
         'Richtung „Klar“ übernommen.',
         'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
         'Weiter mit Farben',
+        'Richtung „Klar“ erneut übernommen.',
       ],
     );
   } finally {
