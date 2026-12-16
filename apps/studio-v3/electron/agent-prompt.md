@@ -87,6 +87,10 @@ that rejects the round or wishes a change answers with the next round file of th
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
 what the new round changes. A question gets a short answer and no new round.
 
+After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
+of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
+answer with a new round that brings it back; never change or delete an older round file.
+
 Every round file of these steps holds `"replies"`: two to four answers the person might send to exactly this round,
 in their words, at most 60 characters each, all different. Studio shows them as buttons above the chat input; a click
 only puts the text into the input. Write a likely rejection or change wish for these options (for example "Mehr

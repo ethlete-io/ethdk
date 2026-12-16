@@ -53,3 +53,55 @@ test('the canvas ends at the last frame of the newest round, with no reject tile
   assert.equal('tile' in layout, false);
   assert.equal(layout.bounds.height, lastBottom);
 });
+
+const directionOf = (id) => ({
+  id,
+  name: `Richtung ${id}`,
+  recommended: id === 'a',
+  direction: null,
+  palette: null,
+  typography: null,
+  spacing: null,
+  icons: null,
+});
+const directionRound = (number) => ({
+  number,
+  note: '',
+  title: 'Richtung',
+  plural: 'Richtungen',
+  replies: [],
+  options: ['a', 'b', 'c'].map(directionOf),
+});
+
+test('after Übernehmen the step shows only the adopted result, no rounds and no round headers', () => {
+  const adopted = roundsLayoutOf({
+    rounds: [directionRound(1), directionRound(2)],
+    current: directionOf('b'),
+    adoptedUpTo: 2,
+    expanded: new Set(),
+  });
+
+  assert.deepEqual(
+    adopted.rows.map((row) => row.id),
+    ['current'],
+  );
+  assert.deepEqual(
+    adopted.frames.map((frame) => frame.id),
+    ['current'],
+  );
+});
+
+test('a round after Übernehmen shows next to Aktuell, the rounds before it stay hidden', () => {
+  const continued = roundsLayoutOf({
+    rounds: [directionRound(1), directionRound(2), directionRound(3)],
+    current: directionOf('b'),
+    adoptedUpTo: 2,
+    expanded: new Set([1, 2]),
+  });
+
+  assert.deepEqual(
+    continued.rows.map((row) => row.id),
+    ['current', 'round-3'],
+  );
+  assert.equal(continued.rows[1].toggle, null);
+});

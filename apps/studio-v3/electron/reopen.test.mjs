@@ -39,3 +39,17 @@ test('a product that went through every step reopens with every adopted foundati
   assert.ok(Object.keys(state.iconSvgs[state.icons.set]).length > 0);
   assert.equal((await productsOf(project))[0].step, 'logo');
 });
+
+test('Übernehmen records the newest round of the step, and a reopen reads it back', async () => {
+  const other = join(project, '.ethlete', 'design', 'zweites');
+  mkdirSync(join(other, 'start'), { recursive: true });
+  writeFileSync(join(other, 'product.json'), JSON.stringify({ name: 'Zweites' }));
+  copyFileSync(fixture('round-1.json'), join(other, 'start', 'round-1.json'));
+  copyFileSync(fixture('round-2.json'), join(other, 'start', 'round-2.json'));
+
+  await adoptOption(other, { step: 'richtung', round: 1, id: 'a' });
+
+  const state = await startStateOf(other);
+  assert.equal(state.adopted.round, 1);
+  assert.deepEqual(state.adoptedUpTo, { richtung: 2 });
+});

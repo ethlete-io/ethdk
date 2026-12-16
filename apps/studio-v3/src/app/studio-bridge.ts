@@ -162,6 +162,7 @@ export type StartState = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   comments: StudioComment[];
+  adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
 
 export type CommentDraft = {
@@ -205,6 +206,7 @@ export type Chat = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   comments: StudioComment[];
+  adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
 
 type StudioEvent =
@@ -297,6 +299,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logo: action.logo,
         logoSvgs: action.logoSvgs,
         comments: action.comments,
+        adoptedUpTo: action.adoptedUpTo ?? {},
       };
     case 'sent':
       return {
@@ -347,6 +350,7 @@ const reduce = (state: State, action: Action): State => {
       logo: null,
       logoSvgs: {},
       comments: [],
+      adoptedUpTo: {},
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

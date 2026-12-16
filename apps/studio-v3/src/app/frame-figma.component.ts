@@ -3,7 +3,14 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/com
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
-import { CanvasOption, CanvasRound, FigmaSelection, pinsOnCanvasOf, roundsLayoutOf } from './figma-layout';
+import {
+  CanvasOption,
+  CanvasRound,
+  FigmaSelection,
+  pinsOnCanvasOf,
+  roundsLayoutOf,
+  shownRoundsOf,
+} from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -374,29 +381,36 @@ export class FrameFigmaComponent {
   protected stepIndex = computed(() => GUIDE_STEPS.findIndex((item) => item.id === this.step()));
   protected stepName = computed(() => GUIDE_STEPS[this.stepIndex()]?.name ?? '');
   private canvasState = computed(() => canvasOf(this.chat()));
+  private adoptedUpTo = computed(() => {
+    const { adoptedRound } = this.canvasState();
+    if (adoptedRound === null) return null;
+
+    return this.chat()?.adoptedUpTo[this.step()] ?? adoptedRound;
+  });
+  private shownRounds = computed(() => shownRoundsOf(this.canvasState().rounds, this.adoptedUpTo()));
   protected layout = computed(() =>
     roundsLayoutOf({
       rounds: this.canvasState().rounds,
       current: this.canvasState().current,
+      adoptedUpTo: this.adoptedUpTo(),
       expanded: this.expanded(),
       heights: this.heights(),
     }),
   );
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.canvasState().rounds.length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
   );
   protected focusRow = computed(() => {
-    const newest = this.canvasState().rounds.at(-1);
-    if (!newest) return null;
+    const newest = this.shownRounds().at(-1);
+    if (newest) return `round-${newest.number}`;
 
-    return this.canvasState().adoptedRound === newest.number ? 'current' : `round-${newest.number}`;
+    return this.adoptedUpTo() === null ? null : 'current';
   });
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
-    const { rounds, adoptedRound } = this.canvasState();
-    const newest = rounds.at(-1);
-    if (!key || !newest || adoptedRound === newest.number) return null;
+    const newest = this.shownRounds().at(-1);
+    if (!key || !newest) return null;
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });

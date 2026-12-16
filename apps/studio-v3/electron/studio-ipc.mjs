@@ -110,6 +110,22 @@ export async function stepOf(folder) {
   );
 }
 
+const ROUNDS_KEY_OF_STEP = {
+  richtung: 'rounds',
+  farben: 'colorRounds',
+  schrift: 'typographyRounds',
+  abstaende: 'spacingRounds',
+  icons: 'iconRounds',
+  logo: 'logoRounds',
+};
+
+const adoptedUpToOf = (data) =>
+  Object.fromEntries(
+    Object.entries(data && typeof data === 'object' ? data : {}).filter(
+      ([step, number]) => step in ROUNDS_KEY_OF_STEP && Number.isInteger(number),
+    ),
+  );
+
 export async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
@@ -223,12 +239,21 @@ export async function startStateOf(folder) {
     logo,
     logoSvgs,
     comments: (await readComments(folder)).comments,
+    adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,
   };
 }
 
-export async function adoptOption(folder, { step, round, id }) {
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. */
+export async function adoptOption(folder, request) {
   const state = await startStateOf(folder);
+  await writeAdopted(folder, state, request);
+  const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
+  const path = join(folder, 'start', 'adopted.json');
+  await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
+}
+
+async function writeAdopted(folder, state, { step, round, id }) {
   if (step === 'richtung') {
     const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
     if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);

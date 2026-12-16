@@ -72,6 +72,7 @@ type UnitInput = { idBase: string; selectId: string; round: number | null; x: nu
 type LayoutInput = {
   rounds: CanvasRound[];
   current: CanvasOption | null;
+  adoptedUpTo?: number | null;
   expanded: ReadonlySet<number>;
   heights?: Readonly<Record<string, number>>;
 };
@@ -101,9 +102,14 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: Uni
   };
 };
 
-/** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option. */
+/** Rounds the canvas shows: after Übernehmen only those written later than the adopt. */
+export const shownRoundsOf = (rounds: CanvasRound[], adoptedUpTo: number | null) =>
+  adoptedUpTo === null ? rounds : rounds.filter((round) => round.number > adoptedUpTo);
+
+/** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option; rounds up to `adoptedUpTo` are left out. */
 export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
-  const { rounds, current, expanded, heights = {} } = input;
+  const { current, expanded, heights = {} } = input;
+  const rounds = shownRoundsOf(input.rounds, input.adoptedUpTo ?? null);
   const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
