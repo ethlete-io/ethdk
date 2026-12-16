@@ -1,0 +1,50 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+const upsert = (items, item) => {
+  const index = items.findIndex((candidate) => candidate.id === item.id);
+
+  return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
+};
+
+export const chatLogPathOf = (productFolder) => join(productFolder, 'start', 'chat.json');
+
+export async function readChatLog(path) {
+  try {
+    const items = JSON.parse(await readFile(path, 'utf8'));
+
+    return Array.isArray(items) ? items : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeChatLog(path, items) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(items, null, 2)}\n`);
+}
+
+export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
+
+export const withUserText = (items, text) => [...items, { kind: 'user', id: randomUUID(), text }];
+
+export function withQuestions(items, set) {
+  if (set.questions.length === 0) return items;
+  if (
+    items.some(
+      (item) => item.kind === 'questions' && !item.answered && JSON.stringify(item.set) === JSON.stringify(set),
+    )
+  ) {
+    return items;
+  }
+
+  return [...items, { kind: 'questions', id: randomUUID(), set, answered: null }];
+}
+
+export function withAnswers(items, answers) {
+  const index = items.findLastIndex((item) => item.kind === 'questions' && !item.answered);
+
+  return index === -1 ? items : items.map((item, at) => (at === index ? { ...item, answered: answers } : item));
+}

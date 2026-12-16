@@ -69,6 +69,7 @@ export type Chat = {
 type StudioEvent =
   | { type: 'project'; project: ProjectInfo | null }
   | { key: string; type: 'text'; id: string; text: string }
+  | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
@@ -112,6 +113,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
   switch (action.type) {
     case 'text':
       return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
+    case 'history':
+      return chat.items.length ? chat : { ...chat, items: action.items };
     case 'busy':
       return { ...chat, busy: action.busy };
     case 'error':

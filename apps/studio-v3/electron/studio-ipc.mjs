@@ -3,6 +3,15 @@ import { existsSync, readFileSync, watch } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  chatLogPathOf,
+  readChatLog,
+  withAgentText,
+  withAnswers,
+  withQuestions,
+  withUserText,
+  writeChatLog,
+} from './chat-log.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { questionSetOf } from './questions.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -147,6 +156,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     for (const text of state.errors) emit({ key, type: 'error', text });
   };
 
+  const emitHistory = async (key, productId) => {
+    emit({ key, type: 'history', items: await readChatLog(chatLogPathOf(productFolderOf(productId))) });
+  };
+
   const emitOpenQuestions = async (key, productId) => {
     const start = join(productFolderOf(productId), 'start');
     const text = await readText(join(start, 'questions.json'));
@@ -162,6 +175,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const watchProduct = async (key, productId) => {
+    await emitHistory(key, productId);
     await emitOpenQuestions(key, productId);
     const watching = watchers.get(key);
     if (watching?.productId === productId) {
@@ -189,10 +203,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const stopAll = () => {
-    for (const session of sessions.values()) session.agent.stop();
+    for (const session of sessions.values()) {
+      session.agent.stop();
+      record(session, (items) => items);
+    }
     sessions.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
+  };
+
+  const record = (session, change, { now = true } = {}) => {
+    session.items = change(session.items);
+    if (!session.productId) return;
+    clearTimeout(session.saveTimer);
+    const save = () => writeChatLog(chatLogPathOf(productFolderOf(session.productId)), session.items);
+    if (now) save();
+    else session.saveTimer = setTimeout(save, 400);
   };
 
   const afterTurn = async (key, session) => {
@@ -202,6 +228,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const created = info?.products.find((product) => !session.known.has(product.id));
       if (!created) return;
       session.productId = created.id;
+      record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
       await watchProduct(key, created.id);
     }
@@ -211,7 +238,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (text === null || text === session.questions) return;
     session.questions = text;
     try {
-      emit({ key, type: 'questions', set: questionSetOf(text) });
+      const set = questionSetOf(text);
+      record(session, (items) => withQuestions(items, set));
+      emit({ key, type: 'questions', set });
     } catch (error) {
       emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
     }
@@ -229,23 +258,30 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       productId,
       known,
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
+      items: productId ? await readChatLog(chatLogPathOf(cwd)) : [],
+      saveTimer: null,
     };
     session.agent = agentOf({
       cwd,
       onEvent: (event) => {
         if (event.type === 'exit') {
+          record(session, (items) => items);
           sessions.delete(key);
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
           return;
         }
         if (event.type === 'turn-end') {
+          record(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
           return;
         }
-        if (event.type === 'text') emit({ key, ...event });
+        if (event.type === 'text') {
+          record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
+          emit({ key, ...event });
+        }
       },
     });
     sessions.set(key, session);
@@ -253,8 +289,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return session;
   };
 
-  const send = async (key, productId, text) => {
+  const send = async (key, productId, text, { answers = null, silent = false } = {}) => {
     const session = await sessionOf(key, productId);
+    if (!silent) record(session, (items) => withUserText(answers ? withAnswers(items, answers) : items, text));
     emit({ key, type: 'busy', busy: true });
     session.agent.send(text);
   };
@@ -278,7 +315,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const path = join(productFolderOf(productId), 'start', 'direction.json');
     await writeFile(path, `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
   });
-  ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF));
+  ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
   ipcMain.handle('chat:send', (_event, { key, productId, text }) => send(key, productId, text));
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const session = sessions.get(key);
@@ -288,7 +325,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await mkdir(join(productFolderOf(id), 'start'), { recursive: true });
       await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
     }
-    await send(key, id, text);
+    await send(key, id, text, { answers });
   });
 
   if (!project) {
