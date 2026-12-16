@@ -1,4 +1,7 @@
-export const GUIDE_STEPS = ['start', 'fragen', 'richtung'];
+export const GUIDE_STEPS = ['start', 'fragen', 'richtung', 'farben'];
+
+/** The later of two guide steps; null counts as before every step. */
+export const laterStepOf = (a, b) => (GUIDE_STEPS.indexOf(a) >= GUIDE_STEPS.indexOf(b) ? a : b);
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 

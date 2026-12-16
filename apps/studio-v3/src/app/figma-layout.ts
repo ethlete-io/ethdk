@@ -1,4 +1,14 @@
-import { AdoptedDirection, Direction, DirectionRound } from './studio-bridge';
+import { Direction, PaletteColors } from './studio-bridge';
+
+export type CanvasOption = {
+  id: string;
+  name: string;
+  recommended: boolean;
+  direction: Direction;
+  palette: PaletteColors | null;
+};
+
+export type CanvasRound = { number: number; note: string; title: string; plural: string; options: CanvasOption[] };
 
 export type FigmaFrame = {
   id: string;
@@ -6,7 +16,9 @@ export type FigmaFrame = {
   selectLabel: string;
   label: string;
   recommended: boolean;
+  optionId: string;
   direction: Direction;
+  palette: PaletteColors | null;
   variant: boolean;
   round: number | null;
   x: number;
@@ -46,21 +58,23 @@ const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number };
 
 type LayoutInput = {
-  rounds: DirectionRound[];
-  adopted: AdoptedDirection | null;
+  rounds: CanvasRound[];
+  current: CanvasOption | null;
   expanded: ReadonlySet<number>;
 };
 
-const frameOf = (direction: Direction, { idBase, selectId, round, x, y }: UnitInput): FigmaFrame => {
+const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y }: UnitInput): FigmaFrame => {
   const variant = round !== null;
 
   return {
     id: idBase,
     selectId,
-    selectLabel: direction.name,
-    label: direction.name,
-    recommended: variant && direction.recommended,
-    direction,
+    selectLabel: option.name,
+    label: option.name,
+    recommended: variant && option.recommended,
+    optionId: option.id,
+    direction: option.direction,
+    palette: option.palette,
     variant,
     round,
     x,
@@ -70,9 +84,9 @@ const frameOf = (direction: Direction, { idBase, selectId, round, x, y }: UnitIn
   };
 };
 
-/** Lays out the adopted direction as "Aktuell" and the direction rounds newest first, one frame per direction. */
-export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
-  const { rounds, adopted, expanded } = input;
+/** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option. */
+export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
+  const { rounds, current, expanded } = input;
   const unit = { w: FRAME_W, h: FRAME_H };
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
@@ -80,7 +94,7 @@ export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
   let y = 0;
   let bottom = HEADER_H;
 
-  if (adopted) {
+  if (current) {
     rows.push({
       id: 'current',
       label: 'Aktuell',
@@ -88,7 +102,7 @@ export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
       labelsAbove: FRAMES_OFFSET_SCREEN,
       toggle: null,
     });
-    frames.push(frameOf(adopted, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET }));
+    frames.push(frameOf(current, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET }));
     bottom = y + FRAMES_OFFSET + unit.h;
     y = bottom + ROW_GAP;
   }
@@ -101,8 +115,8 @@ export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
     rows.push({
       id: `round-${round.number}`,
       label: open
-        ? `Runde ${round.number} · Richtung${round.note ? ` · ${round.note}` : ''}`
-        : `Runde ${round.number} · ${round.directions.length} Richtungen`,
+        ? `Runde ${round.number} · ${round.title}${round.note ? ` · ${round.note}` : ''}`
+        : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
       anchorY: open ? y + FRAMES_OFFSET : y,
       labelsAbove: open ? FRAMES_OFFSET_SCREEN : 0,
       toggle: isNewest ? null : { round: round.number, open },
@@ -116,11 +130,11 @@ export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
 
     const frameY = y + FRAMES_OFFSET;
     const step = unit.h + VARIANT_GAP;
-    round.directions.forEach((direction, index) => {
+    round.options.forEach((option, index) => {
       frames.push(
-        frameOf(direction, {
-          idBase: `r${round.number}-${direction.id}`,
-          selectId: `r${round.number}:${direction.id}`,
+        frameOf(option, {
+          idBase: `r${round.number}-${option.id}`,
+          selectId: `r${round.number}:${option.id}`,
           round: round.number,
           x: 0,
           y: frameY + index * step,
@@ -128,7 +142,7 @@ export const directionLayoutOf = (input: LayoutInput): FigmaLayout => {
       );
     });
 
-    bottom = frameY + round.directions.length * step - VARIANT_GAP;
+    bottom = frameY + round.options.length * step - VARIANT_GAP;
     if (isNewest) {
       tile = { x: 0, y: bottom + VARIANT_GAP, w: unit.w, h: TILE_H };
       bottom = tile.y + tile.h;

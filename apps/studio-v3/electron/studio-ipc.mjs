@@ -12,8 +12,9 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
+import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
-import { questionSetOf } from './questions.mjs';
+import { laterStepOf, questionSetOf } from './questions.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
@@ -40,38 +41,83 @@ async function productsOf(project) {
     if (typeof product?.name !== 'string') continue;
 
     const questions = await readJson(join(folder, 'start', 'questions.json'));
-    const step = questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null);
+    const step = laterStepOf(
+      questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
+      existsSync(join(folder, 'start', 'direction.json')) ? 'farben' : null,
+    );
     products.push({ id: entry.name, name: product.name, step });
   }
 
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
+const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
+
 async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
+  const colorRounds = [];
   const errors = [];
+  const parsed = async (path, label, parse) => {
+    const text = await readText(path);
+    if (text === null) return null;
+    try {
+      return parse(text);
+    } catch (error) {
+      errors.push(`${label} ist ungültig: ${error.message}`);
+      return null;
+    }
+  };
   for (const file of files) {
     const number = roundNumberOf(file);
-    if (number === null) continue;
-    try {
-      rounds.push(directionRoundOf(await readFile(join(start, file), 'utf8'), number));
-    } catch (error) {
-      errors.push(`start/${file} ist ungültig: ${error.message}`);
+    const colorNumber = colorRoundNumberOf(file);
+    if (number !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
+      if (round) rounds.push(round);
+    } else if (colorNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
+      if (round) colorRounds.push(round);
     }
   }
-  const adoptedText = await readText(join(start, 'direction.json'));
-  let adopted = null;
-  if (adoptedText !== null) {
-    try {
-      adopted = adoptedDirectionOf(adoptedText);
-    } catch (error) {
-      errors.push(`start/direction.json ist ungültig: ${error.message}`);
-    }
-  }
+  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
+  const colors = await parsed(
+    join(colorsFolderOf(folder), 'colors.json'),
+    'foundations/colors/colors.json',
+    adoptedPaletteOf,
+  );
+  const byNumber = (a, b) => a.number - b.number;
 
-  return { rounds: rounds.sort((a, b) => a.number - b.number), adopted, errors };
+  return {
+    step: adopted ? 'farben' : null,
+    rounds: rounds.sort(byNumber),
+    colorRounds: colorRounds.sort(byNumber),
+    adopted,
+    colors,
+    errors,
+  };
+}
+
+async function adoptOption(folder, { step, round, id }) {
+  const state = await startStateOf(folder);
+  if (step === 'richtung') {
+    const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
+    if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
+    await writeFile(join(folder, 'start', 'direction.json'), `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
+    return;
+  }
+  if (step === 'farben') {
+    const palette = state.colorRounds
+      .find((candidate) => candidate.number === round)
+      ?.palettes.find((p) => p.id === id);
+    if (!palette) throw new Error(`Palette ${id} aus Runde ${round} nicht gefunden`);
+    const colors = colorsFolderOf(folder);
+    await mkdir(colors, { recursive: true });
+    await writeFile(join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`);
+    await writeFile(join(colors, 'colors.css'), colorsCssOf(palette));
+    return;
+  }
+  throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
 function agentOf({ cwd, onEvent }) {
@@ -152,8 +198,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const watcher = watchers.get(key);
     if (!watcher || watcher.shown === shown) return;
     watcher.shown = shown;
-    emit({ key, type: 'start', rounds: state.rounds, adopted: state.adopted });
-    for (const text of state.errors) emit({ key, type: 'error', text });
+    const { errors, ...shownState } = state;
+    emit({ key, type: 'start', ...shownState });
+    for (const text of errors) emit({ key, type: 'error', text });
   };
 
   const emitHistory = async (key, productId) => {
@@ -308,12 +355,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return projectInfo();
   });
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
-  ipcMain.handle('direction:adopt', async (_event, { productId, round, id }) => {
-    const state = await startStateOf(productFolderOf(productId));
-    const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
-    if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
-    const path = join(productFolderOf(productId), 'start', 'direction.json');
-    await writeFile(path, `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
+  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, text }) => {
+    await adoptOption(productFolderOf(productId), { step, round, id });
+    await emitStart(key, productId);
+    await send(key, productId, text);
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
   ipcMain.handle('chat:send', (_event, { key, productId, text }) => send(key, productId, text));

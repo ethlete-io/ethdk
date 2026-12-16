@@ -1,4 +1,4 @@
-import { Direction, DirectionFont } from './studio-bridge';
+import { Direction, DirectionFont, PaletteColors } from './studio-bridge';
 
 type Rgb = [number, number, number];
 
@@ -85,6 +85,28 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
     '--et-font-family': font,
     'font-family': font,
   };
+};
+
+/** The direction's theme variables with a full colour palette laid over its own colours. */
+export const siteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
+  if (!palette) return directionStyleOf(direction);
+
+  const { primary, background, text } = palette;
+
+  return {
+    ...directionStyleOf({ ...direction, colors: { primary, background, text } }),
+    '--et-surface-next-background': css(rgbOf(palette.surface)),
+    '--et-surface-border': css(rgbOf(palette.border)),
+    '--et-surface-text-muted': css(rgbOf(palette.textMuted)),
+  };
+};
+
+/** The SDK tone variables of one fill colour, for a badge in that colour. */
+export const toneStyleOf = (fill: string): Record<string, string> => {
+  const rgb = rgbOf(fill);
+  const onFill = contrast(WHITE, rgb) >= contrast(BLACK, rgb) ? WHITE : BLACK;
+
+  return { '--et-tone-fill-rest': css(rgb), '--et-tone-on-fill-rest': css(onFill) };
 };
 
 export const headingFontOf = (direction: Direction) => FONT_STACKS[direction.fonts.heading];

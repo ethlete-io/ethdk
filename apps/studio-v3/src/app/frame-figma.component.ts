@@ -3,10 +3,52 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/com
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent } from './chat-panel.component';
 import { FigmaCanvasComponent } from './figma-canvas.component';
-import { directionLayoutOf, FigmaPin, FigmaSelection } from './figma-layout';
+import { CanvasOption, CanvasRound, FigmaPin, FigmaSelection, roundsLayoutOf } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
+
+const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
+  richtung: { adopted: 'Richtung', option: 'Richtung' },
+  farben: { adopted: 'Farben', option: 'Palette' },
+};
+
+const canvasOf = (
+  chat: Chat | null,
+): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
+  const adopted = chat?.adopted ?? null;
+  if (!chat) return { rounds: [], current: null, adoptedRound: null };
+
+  if (chat.step === 'farben' && adopted) {
+    const colors = chat.colors;
+
+    return {
+      rounds: chat.colorRounds.map((round) => ({
+        number: round.number,
+        note: round.note,
+        title: 'Farben',
+        plural: 'Paletten',
+        options: round.palettes.map((palette) => ({ ...palette, direction: adopted, palette: palette.colors })),
+      })),
+      current: colors
+        ? { ...colors, recommended: false, direction: adopted, palette: colors.colors }
+        : { ...adopted, recommended: false, direction: adopted, palette: null },
+      adoptedRound: colors?.round ?? null,
+    };
+  }
+
+  return {
+    rounds: chat.rounds.map((round) => ({
+      number: round.number,
+      note: round.note,
+      title: 'Richtung',
+      plural: 'Richtungen',
+      options: round.directions.map((direction) => ({ ...direction, direction, palette: null })),
+    })),
+    current: adopted ? { ...adopted, recommended: false, direction: adopted, palette: null } : null,
+    adoptedRound: adopted?.round ?? null,
+  };
+};
 
 @Component({
   selector: 'et-frame-figma',
@@ -157,21 +199,23 @@ export class FrameFigmaComponent {
   protected step = computed<GuideStep>(() => this.chat()?.step ?? 'start');
   protected stepIndex = computed(() => GUIDE_STEPS.findIndex((item) => item.id === this.step()));
   protected stepName = computed(() => GUIDE_STEPS[this.stepIndex()]?.name ?? '');
+  private canvasState = computed(() => canvasOf(this.chat()));
   protected layout = computed(() =>
-    directionLayoutOf({
-      rounds: this.chat()?.rounds ?? [],
-      adopted: this.chat()?.adopted ?? null,
+    roundsLayoutOf({
+      rounds: this.canvasState().rounds,
+      current: this.canvasState().current,
       expanded: this.expanded(),
     }),
   );
   protected fitKey = computed(
-    () => `${this.selected()}:${this.step()}:${this.chat()?.rounds.length ?? 0}:${this.chat()?.adopted?.id ?? ''}`,
+    () =>
+      `${this.selected()}:${this.step()}:${this.canvasState().rounds.length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
   );
   protected focusRow = computed(() => {
-    const newest = this.chat()?.rounds.at(-1);
+    const newest = this.canvasState().rounds.at(-1);
     if (!newest) return null;
 
-    return this.chat()?.adopted?.round === newest.number ? 'current' : `round-${newest.number}`;
+    return this.canvasState().adoptedRound === newest.number ? 'current' : `round-${newest.number}`;
   });
   protected pins = computed(() => this.allPins()[this.selected() ?? ''] ?? []);
 
@@ -193,7 +237,16 @@ export class FrameFigmaComponent {
     const variant = this.selection()?.variant;
     if (!variant) return;
 
-    this.bridge.adopt(chat, { round: variant.round, id: variant.id });
+    const step = this.step();
+    const words = STEP_WORDS[step];
+    if (!words) return;
+
+    this.bridge.adopt(chat, {
+      step,
+      round: variant.round,
+      id: variant.id,
+      text: `${words.adopted} „${variant.label}“ übernommen.`,
+    });
     this.selection.set(null);
   }
 
@@ -201,7 +254,8 @@ export class FrameFigmaComponent {
     const variant = this.selection()?.variant;
     if (!variant) return;
 
-    this.bridge.send(chat, `Daran weiterarbeiten: Richtung „${variant.label}“ aus Runde ${variant.round}.`);
+    const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
+    this.bridge.send(chat, `Daran weiterarbeiten: ${option} „${variant.label}“ aus Runde ${variant.round}.`);
     this.selection.set(null);
   }
 

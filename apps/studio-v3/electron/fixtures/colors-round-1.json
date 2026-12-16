@@ -1,0 +1,59 @@
+{
+  "note": "Erste Vorschläge",
+  "palettes": [
+    {
+      "id": "a",
+      "name": "Salbei und Sand",
+      "why": "Bleibt nah an der gewählten Richtung und wirkt ruhig, natürlich und bodenständig.",
+      "recommended": true,
+      "colors": {
+        "primary": "#4f7a5c",
+        "accent": "#c9853a",
+        "background": "#f5f7f2",
+        "surface": "#eaefe6",
+        "border": "#d3dbcf",
+        "text": "#1f2a22",
+        "textMuted": "#55625a",
+        "success": "#2f7d4a",
+        "warning": "#b7791f",
+        "danger": "#b93a32"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Salbei und Möhre",
+      "why": "Ein warmer Cremeton und ein Möhrenorange machen die Seite freundlicher für Familien.",
+      "recommended": false,
+      "colors": {
+        "primary": "#3f6b4e",
+        "accent": "#d9822b",
+        "background": "#fbf8f1",
+        "surface": "#f2ecdf",
+        "border": "#ddd3c0",
+        "text": "#23291f",
+        "textMuted": "#5a5a4c",
+        "success": "#2f7d4a",
+        "warning": "#a86a12",
+        "danger": "#b3362d"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Kräutergarten",
+      "why": "Ein tieferes, kühleres Grün mit sonnigem Gelb wirkt besonders frisch und klar.",
+      "recommended": false,
+      "colors": {
+        "primary": "#2f6b5a",
+        "accent": "#e0b23c",
+        "background": "#f4f8f6",
+        "surface": "#e6efeb",
+        "border": "#cddcd5",
+        "text": "#17241f",
+        "textMuted": "#4e6159",
+        "success": "#2e7d4f",
+        "warning": "#a96b0d",
+        "danger": "#b23a3a"
+      }
+    }
+  ]
+}

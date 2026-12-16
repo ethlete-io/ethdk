@@ -1,7 +1,7 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { directionStyleOf, headingFontOf } from './direction-theme';
-import { Direction } from './studio-bridge';
+import { headingFontOf, siteStyleOf, toneStyleOf } from './direction-theme';
+import { Direction, PaletteColors } from './studio-bridge';
 
 @Component({
   selector: 'et-direction-site',
@@ -26,6 +26,17 @@ import { Direction } from './studio-bridge';
         <button class="pointer-events-none mt-2" et-button type="button" tabindex="-1">
           {{ direction().sample.button }}
         </button>
+        @if (badges().length) {
+          <div class="mt-2 flex gap-2">
+            @for (badge of badges(); track badge.label) {
+              <span
+                [style]="badge.style"
+                class="rounded-full bg-(--et-tone-fill-rest) px-3 py-1 text-sm text-(--et-tone-on-fill-rest)"
+                >{{ badge.label }}</span
+              >
+            }
+          </div>
+        }
       </div>
       <div class="mt-auto grid grid-cols-3 gap-5">
         @for (card of direction().sample.cards; track $index) {
@@ -46,7 +57,19 @@ import { Direction } from './studio-bridge';
 })
 export class DirectionSiteComponent {
   public direction = input.required<Direction>();
+  public palette = input<PaletteColors | null>(null);
 
-  protected themeStyle = computed(() => directionStyleOf(this.direction()));
+  protected themeStyle = computed(() => siteStyleOf(this.direction(), this.palette()));
+  protected badges = computed(() => {
+    const palette = this.palette();
+    if (!palette) return [];
+
+    return [
+      { label: 'Akzent', fill: palette.accent },
+      { label: 'Erfolg', fill: palette.success },
+      { label: 'Hinweis', fill: palette.warning },
+      { label: 'Fehler', fill: palette.danger },
+    ].map((badge) => ({ label: badge.label, style: toneStyleOf(badge.fill) }));
+  });
   protected headingFont = computed(() => headingFontOf(this.direction()));
 }

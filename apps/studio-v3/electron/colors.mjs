@@ -1,0 +1,119 @@
+export const PALETTE_KEYS = [
+  'primary',
+  'accent',
+  'background',
+  'surface',
+  'border',
+  'text',
+  'textMuted',
+  'success',
+  'warning',
+  'danger',
+];
+
+const ROUND_FILE = /^colors-round-(\d+)\.json$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+const WHITE = '#ffffff';
+const BLACK = '#000000';
+
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+const textOf = (value, where) => {
+  if (!isText(value)) throw new Error(`${where} fehlt`);
+
+  return value.trim();
+};
+
+const colourOf = (value, where) => {
+  if (typeof value !== 'string' || !HEX.test(value)) throw new Error(`${where} muss eine Farbe wie #1a2b3c sein`);
+
+  return value.toLowerCase();
+};
+
+const paletteOf = (palette, index) => {
+  const where = `Palette ${index + 1}`;
+  if (!palette || !isText(palette.id)) throw new Error(`${where} braucht "id"`);
+
+  return {
+    id: palette.id.trim(),
+    name: textOf(palette.name, `${where}.name`),
+    why: textOf(palette.why, `${where}.why`),
+    recommended: palette.recommended === true,
+    colors: Object.fromEntries(
+      PALETTE_KEYS.map((key) => [key, colourOf(palette.colors?.[key], `${where}.colors.${key}`)]),
+    ),
+  };
+};
+
+const luminance = (hex) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
+    const channel = parseInt(hex.slice(at, at + 2), 16) / 255;
+
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const contrast = (a, b) => {
+  const [light = 0, dark = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** White or black, whichever reads better on the given fill colour. */
+export const onColourOf = (fill) => (contrast(WHITE, fill) >= contrast(BLACK, fill) ? WHITE : BLACK);
+
+/** The round number of a `start/colors-round-<n>.json` file name, or null for any other file. */
+export function colorRoundNumberOf(fileName) {
+  const match = ROUND_FILE.exec(fileName);
+
+  return match ? Number(match[1]) : null;
+}
+
+/** Parses one `start/colors-round-<n>.json`, a round of two to four colour palettes. */
+export function paletteRoundOf(text, number) {
+  const data = JSON.parse(text);
+  if (!data || !Array.isArray(data.palettes) || data.palettes.length < 2 || data.palettes.length > 4) {
+    throw new Error('"palettes" braucht zwei bis vier Paletten');
+  }
+
+  const palettes = data.palettes.map(paletteOf);
+  if (new Set(palettes.map((palette) => palette.id)).size !== palettes.length) {
+    throw new Error('Jede Palette braucht eine eigene "id"');
+  }
+
+  return { number, note: isText(data.note) ? data.note.trim() : '', palettes };
+}
+
+/** Parses `foundations/colors/colors.json`, the adopted palette with its round. */
+export function adoptedPaletteOf(text) {
+  const data = JSON.parse(text);
+  if (!data || typeof data.round !== 'number') throw new Error('"round" fehlt');
+
+  return { round: data.round, ...paletteOf(data, 0) };
+}
+
+/** The product's `foundations/colors/colors.css`: the adopted palette as `:root` custom properties. */
+export function colorsCssOf(palette) {
+  const { colors } = palette;
+  const lines = [
+    ['surface', colors.background],
+    ['surface-elevated', colors.surface],
+    ['surface-border', colors.border],
+    ['text', colors.text],
+    ['text-muted', colors.textMuted],
+    ['primary', colors.primary],
+    ['on-primary', onColourOf(colors.primary)],
+    ['accent', colors.accent],
+    ['on-accent', onColourOf(colors.accent)],
+    ['success', colors.success],
+    ['on-success', onColourOf(colors.success)],
+    ['warning', colors.warning],
+    ['on-warning', onColourOf(colors.warning)],
+    ['danger', colors.danger],
+    ['on-danger', onColourOf(colors.danger)],
+  ].map(([name, value]) => `  --${name}: ${value};`);
+
+  return `body {\n  margin: 0;\n  background: var(--surface);\n  color: var(--text);\n}\n\n:root {\n${lines.join('\n')}\n}\n`;
+}

@@ -75,7 +75,7 @@ const CLICK_SLOP = 3;
             role="button"
             tabindex="0"
           >
-            <et-direction-site [direction]="frame.direction" class="pointer-events-none" />
+            <et-direction-site [direction]="frame.direction" [palette]="frame.palette" class="pointer-events-none" />
           </div>
         }
         @if (layout().tile; as tile) {
@@ -449,9 +449,7 @@ export class FigmaCanvasComponent {
       id: frame.selectId,
       label: frame.selectLabel,
       variant:
-        frame.variant && frame.round
-          ? { round: frame.round, id: frame.direction.id, label: frame.selectLabel }
-          : undefined,
+        frame.variant && frame.round ? { round: frame.round, id: frame.optionId, label: frame.selectLabel } : undefined,
     });
   }
 

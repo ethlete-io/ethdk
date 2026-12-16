@@ -3,13 +3,17 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung';
+export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
   { id: 'fragen', name: 'Ein paar Fragen' },
   { id: 'richtung', name: 'Richtung' },
+  { id: 'farben', name: 'Farben' },
 ];
+
+const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
+  b && GUIDE_STEPS.findIndex((step) => step.id === b) > GUIDE_STEPS.findIndex((step) => step.id === a) ? b : a;
 
 export const UNSURE_ID = 'unsure';
 
@@ -52,6 +56,35 @@ export type DirectionRound = { number: number; note: string; directions: Directi
 
 export type AdoptedDirection = Direction & { round: number };
 
+export type PaletteColors = {
+  primary: string;
+  accent: string;
+  background: string;
+  surface: string;
+  border: string;
+  text: string;
+  textMuted: string;
+  success: string;
+  warning: string;
+  danger: string;
+};
+
+export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
+
+export type PaletteRound = { number: number; note: string; palettes: Palette[] };
+
+export type AdoptedPalette = Palette & { round: number };
+
+export type StartState = {
+  step: GuideStep | null;
+  rounds: DirectionRound[];
+  colorRounds: PaletteRound[];
+  adopted: AdoptedDirection | null;
+  colors: AdoptedPalette | null;
+};
+
+export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
+
 export type ChatItem =
   | { kind: 'agent' | 'user' | 'error'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
@@ -63,7 +96,9 @@ export type Chat = {
   busy: boolean;
   items: ChatItem[];
   rounds: DirectionRound[];
+  colorRounds: PaletteRound[];
   adopted: AdoptedDirection | null;
+  colors: AdoptedPalette | null;
 };
 
 type StudioEvent =
@@ -74,7 +109,7 @@ type StudioEvent =
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
-  | { key: string; type: 'start'; rounds: DirectionRound[]; adopted: AdoptedDirection | null };
+  | ({ key: string; type: 'start' } & StartState);
 
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
@@ -83,7 +118,7 @@ type StudioApi = {
   send: (request: { key: string; productId: string | null; text: string }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
-  adopt: (request: { productId: string; round: number; id: string }) => Promise<void>;
+  adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -134,7 +169,14 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
           : chat.items,
       };
     case 'start':
-      return { ...chat, rounds: action.rounds, adopted: action.adopted };
+      return {
+        ...chat,
+        step: laterStepOf(chat.step, action.step),
+        rounds: action.rounds,
+        colorRounds: action.colorRounds,
+        adopted: action.adopted,
+        colors: action.colors,
+      };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
     case 'answered':
@@ -163,7 +205,9 @@ const reduce = (state: State, action: Action): State => {
       busy: false,
       items: [],
       rounds: [],
+      colorRounds: [],
       adopted: null,
+      colors: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };
@@ -224,9 +268,12 @@ export class StudioBridge {
     this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
   }
 
-  public adopt(chat: Chat, pick: { round: number; id: string }) {
+  public adopt(chat: Chat, request: AdoptRequest) {
     const productId = chat.productId;
-    if (productId) this.call(chat.key, (api) => api.adopt({ productId, ...pick }));
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'sent', text: request.text });
+    this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
   }
 
   public send(chat: Chat, text: string) {
