@@ -1,10 +1,10 @@
-import { Component, computed, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import { Component, computed, effect, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
-import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
+import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import { CanvasOption, CanvasRound, FigmaSelection, roundsLayoutOf, shownRoundsOf } from './figma-layout';
-import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
+import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
 
@@ -298,10 +298,13 @@ const canvasOf = (
             [step]="step()"
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
+            [viewTarget]="viewTarget()"
+            [savedView]="savedView()"
             [selection]="selection()"
             [pins]="stepComments()"
             [nextPin]="nextPin()"
             [busy]="current.busy"
+            (viewChange)="rememberZoom($event)"
             (choose)="selection.set($event)"
             (commentAdd)="addComment(current, $event)"
             (adopt)="adopt(current)"
@@ -397,6 +400,16 @@ export class FrameFigmaComponent {
     () =>
       `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
   );
+  protected viewTarget = computed<ViewTarget | null>(() => {
+    const productId = this.chat()?.productId;
+
+    return productId ? { productId, step: this.step() } : null;
+  });
+  protected savedView = computed(() => {
+    const target = this.viewTarget();
+
+    return target ? (this.bridge.remembered()?.zooms[zoomKeyOf(target.productId, target.step)] ?? null) : null;
+  });
   protected focusRow = computed(() => {
     const newest = this.shownRounds().at(-1);
     if (newest) return `round-${newest.number}`;
@@ -414,6 +427,31 @@ export class FrameFigmaComponent {
     (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),
   );
   protected nextPin = computed(() => this.stepComments().length + 1);
+
+  private restoredProject: string | null = null;
+
+  constructor() {
+    effect(() => {
+      const project = this.project();
+      if (!project || this.restoredProject === project.path) return;
+
+      this.restoredProject = project.path;
+      untracked(() => {
+        const product = project.products.find((candidate) => candidate.id === project.view.productId);
+        if (product) this.select(product.id);
+      });
+    });
+
+    effect(() => {
+      const productId = this.chat()?.productId;
+      const step = this.step();
+      if (productId) untracked(() => this.bridge.remember({ productId, step }));
+    });
+  }
+
+  protected rememberZoom({ target, zoom }: { target: ViewTarget; zoom: ViewZoom }) {
+    this.bridge.remember({ ...target, zoom });
+  }
 
   protected startProduct() {
     this.selected.set(this.bridge.startProduct());

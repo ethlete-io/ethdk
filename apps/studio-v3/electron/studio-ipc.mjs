@@ -17,6 +17,7 @@ import { addComment, readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
+import { readViewState, writeViewState } from './view-state.mjs';
 import {
   adoptedIconsJsonOf,
   adoptedIconsOf,
@@ -392,8 +393,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const emit = (event) => {
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
   };
-  const projectInfo = async () =>
-    project ? { path: project, name: basename(project), products: await productsOf(project) } : null;
+  const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
+  let viewWrites = Promise.resolve();
+  const projectInfo = async () => {
+    if (!project) return null;
+
+    const products = await productsOf(project);
+    const view = await readViewState(viewPath, { project, productIds: products.map((product) => product.id) });
+
+    return { path: project, name: basename(project), products, view };
+  };
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
   const emitStart = async (key, productId) => {
@@ -600,6 +609,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await writeFile(settingsPath, JSON.stringify({ project }));
 
     return projectInfo();
+  });
+  ipcMain.handle('view:remember', (_event, change) => {
+    const current = project;
+    if (!current) return;
+
+    viewWrites = viewWrites.then(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
+
+    return viewWrites;
   });
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, text }) => {

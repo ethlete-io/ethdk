@@ -23,8 +23,11 @@ import {
   TEXTAREA_IMPORTS,
   TextareaComponent,
 } from '@ethlete/components';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
+import { GuideStep, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
   FigmaFrame,
@@ -39,6 +42,8 @@ import {
   anchorYOf,
   zoomToFitHeight,
 } from './figma-layout';
+
+export type ViewTarget = { productId: string; step: GuideStep };
 
 export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
 
@@ -63,6 +68,7 @@ const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
 const CLICK_SLOP = 3;
+const VIEW_SAVE_DELAY = 400;
 
 @Component({
   selector: 'et-figma-canvas',
@@ -320,12 +326,15 @@ export class FigmaCanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
+  public viewTarget = input<ViewTarget | null>(null);
+  public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<readonly FramePin[]>([]);
   public nextPin = input(1);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
+  public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<FigmaSelection | null>();
   public commentAdd = output<CommentEvent>();
   public adopt = output();
@@ -347,6 +356,10 @@ export class FigmaCanvasComponent {
   protected dragging = signal(false);
   private pressed = false;
   private viewMoved = false;
+  private fitRun = 0;
+  private restoredKey: string | null = null;
+  private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
+  private viewUpdates$ = new Subject<void>();
 
   protected layout = computed(() => this.layoutAt()(this.scale()));
   private labelScale = computed(() => labelScaleOf(this.scale()));
@@ -396,13 +409,47 @@ export class FigmaCanvasComponent {
   private last = { x: 0, y: 0 };
 
   constructor() {
+    this.viewUpdates$
+      .pipe(
+        debounceTime(VIEW_SAVE_DELAY),
+        tap(() => this.flushView()),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     effect(() => {
       this.fitKey();
       untracked(() => {
         this.expanded.set(new Set());
         this.cancelComment();
+        this.flushView();
         this.viewMoved = false;
-        requestAnimationFrame(() => requestAnimationFrame(() => this.fit('width')));
+        const target = this.viewTarget();
+        if (!target || this.restoredKey !== zoomKeyOf(target.productId, target.step)) this.restoredKey = null;
+        const run = ++this.fitRun;
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (run === this.fitRun && !this.restoreView()) this.fit('width');
+          }),
+        );
+      });
+    });
+
+    effect(() => {
+      const zoom = { scale: this.scale(), tx: this.tx(), ty: this.ty() };
+      untracked(() => {
+        const target = this.viewTarget();
+        if (!this.viewMoved || !target) return;
+
+        if (
+          this.pendingView &&
+          zoomKeyOf(this.pendingView.target.productId, this.pendingView.target.step) !==
+            zoomKeyOf(target.productId, target.step)
+        ) {
+          this.flushView();
+        }
+        this.pendingView = { target, zoom };
+        this.viewUpdates$.next();
       });
     });
 
@@ -573,5 +620,27 @@ export class FigmaCanvasComponent {
       section: site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null,
     });
     requestAnimationFrame(() => this.commentField()?.focus());
+  }
+
+  private restoreView() {
+    const target = this.viewTarget();
+    const saved = this.savedView();
+    if (!target || !saved || !this.layoutAt()(1).frames.length) return false;
+
+    const key = zoomKeyOf(target.productId, target.step);
+    if (this.restoredKey === key) return false;
+
+    this.restoredKey = key;
+    this.viewMoved = true;
+    this.scale.set(saved.scale);
+    this.tx.set(saved.tx);
+    this.ty.set(saved.ty);
+
+    return true;
+  }
+
+  private flushView() {
+    if (this.pendingView) this.viewChange.emit(this.pendingView);
+    this.pendingView = null;
   }
 }

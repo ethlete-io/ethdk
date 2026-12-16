@@ -1,7 +1,7 @@
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
-import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
+import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
 
 export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo';
 
@@ -23,7 +23,19 @@ export const UNSURE_ID = 'unsure';
 
 export type Product = { id: string; name: string; step: GuideStep | null };
 
-export type ProjectInfo = { path: string; name: string; products: Product[] };
+export type ViewZoom = { scale: number; tx: number; ty: number };
+
+export type ViewState = {
+  productId: string | null;
+  steps: Record<string, GuideStep>;
+  zooms: Record<string, ViewZoom>;
+};
+
+export type ViewChange = { productId: string | null; step?: GuideStep; zoom?: ViewZoom };
+
+export type ProjectInfo = { path: string; name: string; products: Product[]; view: ViewState };
+
+export const zoomKeyOf = (productId: string, step: GuideStep) => `${productId}:${step}`;
 
 export type Question = {
   id: string;
@@ -226,6 +238,7 @@ type StudioApi = {
   startChat: (request: { key: string }) => Promise<void>;
   send: (request: { key: string; productId: string | null; text: string }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft; text: string }) => Promise<void>;
@@ -365,6 +378,7 @@ export class StudioBridge {
   private api = (this.document.defaultView as (Window & { studioV3?: StudioApi }) | null)?.studioV3 ?? null;
   private requests$ = new Subject<Observable<Action>>();
   private local$ = new Subject<Action>();
+  private view: ViewState | null = null;
 
   public readonly available = this.api !== null;
 
@@ -407,8 +421,26 @@ export class StudioBridge {
   }
 
   public openProduct(product: Product) {
-    this.local$.next({ key: product.id, type: 'open', productId: product.id, step: product.step ?? 'start' });
+    const step = laterStepOf(product.step ?? 'start', this.view?.steps[product.id] ?? null);
+    this.local$.next({ key: product.id, type: 'open', productId: product.id, step });
     this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
+  }
+
+  public remembered() {
+    return this.view;
+  }
+
+  public remember(change: ViewChange) {
+    const view = this.view;
+    if (view) {
+      const { productId, step, zoom } = change;
+      this.view = {
+        productId,
+        steps: productId && step ? { ...view.steps, [productId]: step } : view.steps,
+        zooms: productId && step && zoom ? { ...view.zooms, [zoomKeyOf(productId, step)]: zoom } : view.zooms,
+      };
+    }
+    void this.api?.rememberView(change).catch(() => undefined);
   }
 
   public adopt(chat: Chat, request: AdoptRequest) {
@@ -458,6 +490,9 @@ export class StudioBridge {
 
   private projectRequest(request: Promise<ProjectInfo | null>): Observable<Action> {
     return from(request).pipe(
+      tap((project) => {
+        this.view = project?.view ?? null;
+      }),
       map((project): Action => ({ type: 'project', project })),
       catchError(() => of<Action>({ type: 'project', project: null })),
     );
