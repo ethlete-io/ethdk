@@ -95,5 +95,10 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
   real dynamic data when back; testing with fake data makes no sense, so the fake data goes (Laufclub tree,
   fixed products, the three fixed moods, the Frischling sample). Products come from an opened project folder;
   the agent asks the questions, proposes the directions and writes the results into the product folder.
+- Agent tone (Tom 16.12.): serious and factual. No praise or enthusiasm about the idea ("klingt toll"), no
+  exclamation marks, no small talk; say what was done and what comes next.
+- No UI polish yet (Tom 16.12.): the current v3 UI is a placeholder and will be replaced; no slices or
+  questions on layout details (spacing, overlap, alignment). The bottom toolbar stays centred. Answered question
+  block: collapses to one line with the picked answers, no repeated user bubble (Q1 ok).
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
