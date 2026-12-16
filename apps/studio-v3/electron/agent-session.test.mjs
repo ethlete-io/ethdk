@@ -145,15 +145,15 @@ setInterval(() => undefined, 1000);
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
     assert.deepEqual(
-      chat.filter((item) => item.kind === 'user').map((item) => item.text),
+      chat.filter((item) => item.kind !== 'agent').map((item) => [item.kind, item.text]),
       [
-        'Daran weiterarbeiten: wärmer',
-        'Noch etwas ruhiger',
-        'Mehr Weißraum',
-        'Richtung „Klar“ übernommen.',
-        'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
-        'Weiter mit Farben',
-        'Richtung „Klar“ erneut übernommen.',
+        ['user', 'Daran weiterarbeiten: wärmer'],
+        ['user', 'Noch etwas ruhiger'],
+        ['user', 'Mehr Weißraum'],
+        ['event', 'Richtung „Klar“ übernommen.'],
+        ['user', 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).'],
+        ['user', 'Weiter mit Farben'],
+        ['event', 'Richtung „Klar“ erneut übernommen.'],
       ],
     );
   } finally {

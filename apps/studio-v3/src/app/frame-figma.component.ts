@@ -318,12 +318,10 @@ const canvasOf = (
             [pins]="stepComments()"
             [nextPin]="nextPin()"
             [busy]="current.busy"
-            [currentAdopted]="canvasState().adoptedRound !== null"
             (viewChange)="rememberZoom($event)"
             (choose)="selection.set($event)"
             (commentAdd)="addComment(current, $event)"
             (adopt)="adopt(current)"
-            (continueWork)="continueWork(current)"
             (heights)="measured($event)"
           />
         </div>
@@ -338,7 +336,8 @@ const canvasOf = (
         <et-chat-panel
           [chat]="current"
           [replies]="replies()"
-          (send)="bridge.send(current, { text: $event, step: step() })"
+          [context]="chatContext()"
+          (send)="bridge.send(current, { text: $event, step: step(), context: chatContext() })"
           (answer)="bridge.answer(current, $event)"
         />
       </aside>
@@ -428,7 +427,7 @@ export class FrameFigmaComponent {
     nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
   );
   protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
-  protected canvasState = computed(() => canvasOf(this.chat(), this.step()));
+  private canvasState = computed(() => canvasOf(this.chat(), this.step()));
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
@@ -473,6 +472,16 @@ export class FrameFigmaComponent {
     if (!key || !newest) return null;
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
+  });
+  protected chatContext = computed(() => {
+    const step = this.step();
+    const words = STEP_WORDS[step];
+    const variant = this.selection()?.variant;
+    if (!words) return null;
+    if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
+    const result = this.resultOf(step);
+
+    return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   });
   protected stepComments = computed(() =>
     (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),
@@ -552,19 +561,6 @@ export class FrameFigmaComponent {
       round: variant.round,
       id: variant.id,
       text: `${words.adopted} „${variant.label}“${again} übernommen.`,
-    });
-    this.selection.set(null);
-  }
-
-  protected continueWork(chat: Chat) {
-    const selection = this.selection();
-    if (!selection) return;
-
-    const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
-    const source = selection.variant ? `aus Runde ${selection.variant.round}` : '(aktueller Stand)';
-    this.bridge.send(chat, {
-      text: `Daran weiterarbeiten: ${option} „${selection.label}“ ${source}.`,
-      step: this.step(),
     });
     this.selection.set(null);
   }

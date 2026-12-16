@@ -47,6 +47,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
                 <span class="whitespace-pre-wrap">{{ item.text }}</span>
               </div>
             }
+            @case ('event') {
+              <div class="self-center px-4 text-center text-xs text-et-surface-text-muted">{{ item.text }}</div>
+            }
             @case ('agent') {
               <div class="mr-4 text-sm whitespace-pre-wrap">{{ item.text }}</div>
             }
@@ -144,11 +147,22 @@ const linesOf = (questions: Question[], answers: Answers) =>
       @if (shownReplies().length) {
         <div class="flex flex-wrap gap-2">
           @for (reply of shownReplies(); track reply) {
-            <button (click)="draft.set(reply)" et-button type="button" size="xs" variant="outline" color="surface">
+            <button
+              [disabled]="chat().busy"
+              (click)="sendText(reply)"
+              et-button
+              type="button"
+              size="xs"
+              variant="outline"
+              color="surface"
+            >
               {{ reply }}
             </button>
           }
         </div>
+      }
+      @if (context(); as shown) {
+        <span class="truncate text-xs text-et-surface-text-muted">Im Kontext: {{ shown }}</span>
       }
       <div class="flex items-end gap-2">
         <et-form-field class="min-w-0 flex-1" size="sm">
@@ -179,6 +193,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
 export class ChatPanelComponent {
   public chat = input.required<Chat>();
   public replies = input<ChatReplies | null>(null);
+  public context = input<string | null>(null);
   public send = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
@@ -271,12 +286,17 @@ export class ChatPanelComponent {
   }
 
   protected sendDraft() {
-    const text = this.draft().trim();
-    if (!text || this.chat().busy) return;
+    if (this.sendText(this.draft())) this.draft.set('');
+  }
+
+  protected sendText(value: string) {
+    const text = value.trim();
+    if (!text || this.chat().busy) return false;
 
     this.send.emit(text);
-    this.draft.set('');
     this.dismissReplies();
+
+    return true;
   }
 
   private dismissReplies() {

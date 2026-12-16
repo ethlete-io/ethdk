@@ -9,6 +9,7 @@ import {
   readChatLog,
   withAgentText,
   withAnswers,
+  withEventText,
   withQuestions,
   withUserText,
   writeChatLog,
@@ -34,7 +35,14 @@ import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
-import { freshStepTurnOf, sessionStepFor, sessionStepOf, storedSessionIdOf, storeSessionId } from './agent-session.mjs';
+import {
+  freshStepTurnOf,
+  sessionStepFor,
+  sessionStepOf,
+  storedSessionIdOf,
+  storeSessionId,
+  withShownContextOf,
+} from './agent-session.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
@@ -591,12 +599,23 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return session;
   };
 
-  const send = async (key, productId, text, { answers = null, silent = false, step = null } = {}) => {
+  const send = async (
+    key,
+    productId,
+    text,
+    { answers = null, silent = false, event = false, step = null, context = null } = {},
+  ) => {
     const session = await sessionOf(key, productId, step);
-    if (!silent) record(session, (items) => (answers ? withAnswers(items, answers) : withUserText(items, text)));
+    const recorded = answers
+      ? (items) => withAnswers(items, answers)
+      : event
+        ? (items) => withEventText(items, text)
+        : (items) => withUserText(items, text);
+    if (!silent) record(session, recorded);
     session.status = null;
     emit({ key, type: 'busy', busy: true });
-    session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, text) : text);
+    const message = withShownContextOf(text, context);
+    session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, message) : message);
     session.fresh = false;
   };
 
@@ -629,24 +648,29 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const again = sessionStepOf(await stepOf(folder)) !== step;
     await adoptOption(folder, { step, round, id });
     await emitStart(key, productId);
-    await send(key, productId, text, { step: again ? step : null });
+    await send(key, productId, text, { event: true, step: again ? step : null });
   });
   ipcMain.handle('comment:add', async (_event, { key, productId, comment, text }) => {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
-    await send(key, productId, text, { step: comment.step });
+    await send(key, productId, text, { event: true, step: comment.step });
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
-  ipcMain.handle('chat:send', (_event, { key, productId, text, step }) => send(key, productId, text, { step }));
+  ipcMain.handle('chat:send', (_event, { key, productId, text, step, context }) =>
+    send(key, productId, text, { step, context }),
+  );
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const session = sessions.get(key);
     const id = session?.productId ?? productId;
+    let step = null;
     if (id) {
-      const path = join(productFolderOf(id), 'start', 'answers.json');
-      await mkdir(join(productFolderOf(id), 'start'), { recursive: true });
+      const start = join(productFolderOf(id), 'start');
+      const path = join(start, 'answers.json');
+      await mkdir(start, { recursive: true });
       await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
+      step = (await readJson(join(start, 'questions.json')))?.step ?? null;
     }
-    await send(key, id, text, { answers });
+    await send(key, id, text, { answers, step });
   });
 
   if (!project) {

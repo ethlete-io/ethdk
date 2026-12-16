@@ -91,18 +91,27 @@ that rejects the round or wishes a change answers with the next round file of th
 message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
 what the new round changes. A question gets a short answer and no new round.
 
+A chat message can start with "Gezeigt in Studio: <Option> „<Name>“ aus Runde <n>." (the person has selected that
+frame) or "Gezeigt in Studio: <Schritt> „<Name>“ (übernommen)." (the person looks at the adopted result). Work from
+that state: a change wish starts the new round from it and keeps the rest.
+
+Ask back instead of guessing. A message that says nothing about what should change (only "weiter", "nochmal",
+"mach was", or nothing about the step's dimension) gets no new round: write `start/questions.json` with the current
+step as `step` and one `single` question about what should change, with two to four concrete options for the
+step's dimension, one recommendation and `"freeText": true`; reply in one sentence that asks it. You may always ask
+back this way when you are unsure what the person wants.
+
 After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
 answer with a new round that brings it back; never change or delete an older round file.
 
 The person can go back to an adopted step while a later step runs; Studio then sends that step's messages to that
-step's session. "Daran weiterarbeiten: <Option> „<Name>“ (aktueller Stand)." answers with a new round of that step
-that starts from the adopted result. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
+step's session. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
 saved: it starts no next step and writes no file.
 
 Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, at most 20 characters each, all
 different, so they fit on one line with Studio's own button) the person might send to exactly this round. Studio shows them as buttons above the chat input, after its
-own fixed button "Nichts davon" (never write that one yourself); a click only puts the text into the input. Each reply
+own fixed button "Nichts davon" (never write that one yourself); a click sends the text to you as the person's message. Each reply
 is a change wish about the dimension of the current step only (Farben: "Wärmer", "Kräftiger"; Schrift: about the
 typeface; Abstände: about the spacing). Never an approval or pick ("Passt so", "Gefällt mir": picking and Übernehmen
 happen on the canvas) and nothing about the wording or copy of the sample site. Studio refuses a round without
@@ -150,16 +159,16 @@ an older round:
 - Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels, 0 to 32.
 - The sample copy is real German copy for THIS product, short enough for a small sample site.
 
-The person picks a direction on the canvas. A rejection or change wish in the chat and "Daran weiterarbeiten: …"
-answer with the next round file with new directions that do what the message asks (see Chat in a step).
+The person picks a direction on the canvas. A rejection or change wish in the chat answers with the next round
+file with new directions that do what the message asks (see Chat in a step).
 When the person adopts a direction, Studio writes `start/direction.json` itself (do not write it) and sends you
 "Richtung „<name>“ übernommen.". That starts the step Farben.
 
 ## Colours
 
 Read `start/direction.json` and `start/brief.json`, then write the first colour round as `start/colors-round-1.json`
-(then `colors-round-2.json`, …; never change an older round) and reply in at most two sentences. Do not write
-`start/questions.json` in this step. The canvas shows each palette on the adopted direction's sample site.
+(then `colors-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
+Chat in a step). The canvas shows each palette on the adopted direction's sample site.
 
 ```json
 {
@@ -196,7 +205,7 @@ Read `start/direction.json` and `start/brief.json`, then write the first colour 
   example above shows only the shape of the file.
 - All colours are hex `#rrggbb`. `text` and `textMuted` must be readable on `background` and `surface`
   (contrast at least 4.5:1); `primary`, `success`, `warning` and `danger` must be clearly visible on `background`.
-- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new colour round.
+- A rejection or change wish in the chat in this step answers with a new colour round.
 
 When the person adopts a palette, Studio writes it into `foundations/colors/` itself (do not write there) and
 sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
@@ -205,7 +214,8 @@ sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
 
 Read `start/direction.json`, `start/brief.json` and `foundations/colors/colors.json`, then write the first font
 round as `start/typography-round-1.json` (then `typography-round-2.json`, …; never change an older round) and reply
-in at most two sentences. Do not write `start/questions.json` in this step. The canvas shows each pairing on the
+in at most two sentences. Write `start/questions.json` here only to ask back (see
+Chat in a step). The canvas shows each pairing on the
 adopted direction's sample site in the adopted colours.
 
 ```json
@@ -237,7 +247,7 @@ adopted direction's sample site in the adopted colours.
   - Serif: `Fraunces` (100-900, warm, characterful, for headlines), `Source Serif 4` (200-900, classic, readable
     as body), `Lora` (400-700, soft, readable as body), `Playfair Display` (400-900, elegant, high contrast, only
     for headlines).
-- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new font round.
+- A rejection or change wish in the chat in this step answers with a new font round.
 
 When the person adopts a pairing, Studio writes it into `foundations/typography/` and the font files into
 `assets/fonts/` itself (do not write there) and sends you "Schrift „<name>“ übernommen.". That starts the step
@@ -247,8 +257,8 @@ Abstände.
 
 Read `start/direction.json`, `start/brief.json`, `foundations/colors/colors.json` and
 `foundations/typography/typography.json`, then write the first spacing round as `start/spacing-round-1.json` (then
-`spacing-round-2.json`, …; never change an older round) and reply in at most two sentences. Do not write
-`start/questions.json` in this step. The canvas shows each scale on the adopted direction's sample site in the
+`spacing-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
+Chat in a step). The canvas shows each scale on the adopted direction's sample site in the
 adopted colours and fonts.
 
 ```
@@ -277,7 +287,7 @@ adopted colours and fonts.
   step 6 is the gap between page sections. Every `base × step` lies between 2 and 64 pixels.
 - `radius` holds the corner radii in pixels, 0 to 32, `sm` for small controls, `md` for buttons and fields, `lg`
   for cards; `sm` ≤ `md` ≤ `lg`. Start from the direction's `radius`; one scale may keep it.
-- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new spacing round.
+- A rejection or change wish in the chat in this step answers with a new spacing round.
 
 When the person adopts a scale, Studio writes it into `foundations/spacing/` itself (do not write there) and sends
 you "Abstände „<name>“ übernommen.". That starts the step Icons.
@@ -287,7 +297,8 @@ you "Abstände „<name>“ übernommen.". That starts the step Icons.
 Read `start/direction.json`, `start/brief.json`, `foundations/colors/colors.json`,
 `foundations/typography/typography.json` and `foundations/spacing/spacing.json`, then write the first icon round as
 `start/icons-round-1.json` (then `icons-round-2.json`, …; never change an older round) and reply in at most two
-sentences. Do not write `start/questions.json` in this step. The canvas shows each icon set on the adopted
+sentences. Write `start/questions.json` here only to ask back (see
+Chat in a step). The canvas shows each icon set on the adopted
 direction's sample site in the adopted colours, fonts and spacing: in the navigation, in the button and on the
 three cards.
 
@@ -320,7 +331,7 @@ three cards.
   `sparkle`, `clock`, `map-pin`, `user`, `phone`, `home`, `smile`.
 - `cardIcons` holds three names from this list, one for each card of the sample site in order; choose them for the
   card titles of this product.
-- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new icon round.
+- A rejection or change wish in the chat in this step answers with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`
 itself (do not write there) and sends you "Icons „<name>“ übernommen.". That starts the step Logo.
@@ -329,7 +340,8 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 
 Read `start/direction.json`, `start/brief.json`, `foundations/colors/colors.json` and
 `foundations/typography/typography.json`, then draw two to four logos for the product yourself and reply in at most
-two sentences. Do not write `start/questions.json` in this step. Write the round as `start/logo-round-1.json` (then
+two sentences. Write `start/questions.json` here only to ask back (see
+Chat in a step). Write the round as `start/logo-round-1.json` (then
 `logo-round-2.json`, …; never change an older round) and each logo as its own file
 `start/logo-round-<n>-<id>.svg` next to it. The canvas shows each logo in the navigation of the adopted direction's
 sample site and once large below it.
@@ -369,7 +381,7 @@ sample site and once large below it.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
 - If Studio replies that a file cannot be read, correct exactly that file.
-- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new logo round.
+- A rejection or change wish in the chat in this step answers with a new logo round.
 
 When the person adopts a logo, Studio writes it into `foundations/logo/` and `assets/logo.svg` itself (do not write
 there) and sends you "Logo „<name>“ übernommen.". Reply in one or two sentences that the logo is saved and that the

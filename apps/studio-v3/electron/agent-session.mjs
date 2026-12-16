@@ -66,3 +66,6 @@ export function freshStepTurnOf(folder, step, text) {
     text,
   ].join('\n');
 }
+
+/** The message the agent gets for a chat send: the state Studio shows in context, then the person's text. */
+export const withShownContextOf = (text, context) => (context ? `Gezeigt in Studio: ${context}.\n\n${text}` : text);

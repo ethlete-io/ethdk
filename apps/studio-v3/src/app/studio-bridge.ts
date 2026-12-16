@@ -193,7 +193,7 @@ export type StudioComment = CommentDraft & { id: string; createdAt: string | nul
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
 
 export type ChatItem =
-  | { kind: 'agent' | 'user' | 'error'; id: string; text: string }
+  | { kind: 'agent' | 'user' | 'event' | 'error'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
 export type Chat = {
@@ -236,7 +236,13 @@ type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
   startChat: (request: { key: string }) => Promise<void>;
-  send: (request: { key: string; productId: string | null; text: string; step: GuideStep | null }) => Promise<void>;
+  send: (request: {
+    key: string;
+    productId: string | null;
+    text: string;
+    step: GuideStep | null;
+    context: string | null;
+  }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
@@ -248,7 +254,7 @@ type StudioApi = {
 type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
-  | { key: string; type: 'sent'; text: string }
+  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -288,7 +294,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
 
       return {
         ...chat,
-        step: action.set.step,
+        step: laterStepOf(chat.step, action.set.step),
         items: action.set.questions.length
           ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null }]
           : chat.items,
@@ -319,7 +325,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         busy: true,
         status: null,
-        items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }],
+        items: [...chat.items, { kind: action.kind, id: nextId(), text: action.text }],
       };
     case 'answered':
       return {
@@ -447,7 +453,7 @@ export class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'sent', text: request.text });
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
     this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
   }
 
@@ -456,14 +462,14 @@ export class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'sent', text });
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text });
     this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, text }));
   }
 
-  public send(chat: Chat, message: { text: string; step: GuideStep | null }) {
-    const { text, step } = message;
-    this.local$.next({ key: chat.key, type: 'sent', text });
-    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text, step }));
+  public send(chat: Chat, message: { text: string; step: GuideStep | null; context: string | null }) {
+    const { text, step, context } = message;
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text });
+    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text, step, context }));
   }
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {

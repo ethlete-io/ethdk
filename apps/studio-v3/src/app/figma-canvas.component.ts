@@ -261,14 +261,9 @@ const VIEW_SAVE_DELAY = 400;
       >
         <i etIcon="studio-comment"></i>
       </button>
-      @if (selection()?.variant || (currentAdopted() && selection()?.id === 'current')) {
+      @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        @if (selection()?.variant) {
-          <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
-        }
-        <button [disabled]="busy()" (click)="continueWork.emit()" et-button type="button" size="xs" variant="outline">
-          Daran weiterarbeiten
-        </button>
+        <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
       }
     </div>
     <div
@@ -337,12 +332,10 @@ export class FigmaCanvasComponent {
   public nextPin = input(1);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
-  public currentAdopted = input(false);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<FigmaSelection | null>();
   public commentAdd = output<CommentEvent>();
   public adopt = output();
-  public continueWork = output();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private sites = viewChildren(DirectionSiteComponent, { read: ElementRef<HTMLElement> });

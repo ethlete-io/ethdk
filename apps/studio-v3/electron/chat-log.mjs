@@ -30,6 +30,9 @@ export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent',
 
 export const withUserText = (items, text) => [...items, { kind: 'user', id: randomUUID(), text }];
 
+/** Adds a message Studio wrote for an action (adopt, comment): the chat shows it as an event line, not as the person's bubble. */
+export const withEventText = (items, text) => [...items, { kind: 'event', id: randomUUID(), text }];
+
 export function withQuestions(items, set) {
   if (set.questions.length === 0) return items;
   if (
