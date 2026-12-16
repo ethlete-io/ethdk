@@ -111,8 +111,8 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
 - Foundations run (Tom 16.12., B1766): clicked through Start → Logo. "Gefällt mir alles nicht" goes (the chat
   does that). After Übernehmen he expected the rounds and rejected variants to vanish. Abstände lacked the
   prototype's two sliders (direct control instead of one of three); fine for now, belongs to live editing later.
-  Decided: the tile goes; above the chat input the agent writes 2-4 reply chips per round, a click only fills
-  the input. After Übernehmen the canvas shows only the adopted result; rounds stay as files in the product
+  Decided: the tile goes; above the chat input the agent writes 2-4 reply chips per round, a click sends it at
+  once (Tom 16.12. after B1780, was: only fills the input; B1783). After Übernehmen the canvas shows only the adopted result; rounds stay as files in the product
   folder, not shown in Studio for now, the agent can go back to them on request.
 - Canvas logic (Tom 16.12.): v1's canvas logic (apps/ethlete-studio) is mature; reuse it where it fits
   (zoom, label spacing, layout). This is logic, not look: v1 stays no UI reference.
@@ -126,3 +126,17 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   Schrift, Abstände, Icons, Logo), later components and pages. During setup the foundation nodes fill one by
   one (that is the progress); a click on a finished node shows its Aktuell on the sample site, "Daran
   weiterarbeiten" starts a new round there (B1780).
+- Question choice (Tom 16.12., test after B1780): "Wer soll die Seite nutzen?" was multiple choice although
+  "Nur ich selbst" excludes the other answers, and two options carried "Empfehlung". Multiple choice only when
+  every option combines with the others; otherwise single choice or reworded options (B1781).
+- Own answer last (Tom 16.12.): "Eigene Antwort" is always the last option, right above its text field;
+  "Weiß ich nicht, empfiehl mir was" sits above it and clears the other choices in multiple choice (B1782).
+- Chip click sends (Tom 16.12.): a reply chip click sends its text to the agent at once, also "Nichts
+  davon"; it no longer only fills the input (B1783).
+- Studio actions in the chat (Tom 16.12.): messages Studio writes on an action (adopt, "Daran weiterarbeiten")
+  show as a muted centred event line, not as Tom's bubble; typed text and chip clicks stay bubbles (B1784).
+- Foundation screens (Tom 16.12., test after B1780): every foundation step shows the same sample site, and an
+  earlier step's Aktuell shows older state (Icons still has the temporary logo from before Logo). The Logo step
+  shows the whole site frame, which is impractical. Better: a dedicated screen per foundation; a logo is also
+  more than a word mark (same for the other foundations). Tom: maybe fine for now; priority is reaching the
+  next flows (prototype 2, start page). Open: Q1/Q2 of 16.12.
