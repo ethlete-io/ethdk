@@ -18,6 +18,15 @@ test('a real question round keeps step, options and recommendations', () => {
   assert.match(set.questions[1].why, /Frische/);
 });
 
+test('a question offers a free-text answer only when the agent asks for one', () => {
+  const data = JSON.parse(fixture);
+  data.questions[0].freeText = true;
+  const [audience, feeling] = questionSetOf(JSON.stringify(data)).questions;
+
+  assert.equal(audience.freeText, true);
+  assert.equal(feeling.freeText, false);
+});
+
 test('the richtung step has no questions', () => {
   assert.deepEqual(questionSetOf('{ "step": "richtung", "questions": [] }'), { step: 'richtung', questions: [] });
 });

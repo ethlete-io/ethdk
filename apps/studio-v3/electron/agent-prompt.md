@@ -35,7 +35,8 @@ them in one sentence. Each write replaces the file with the current round:
         { "id": "praxen", "label": "Zahnarztpraxen" }
       ],
       "recommended": ["familien"],
-      "why": "Ein Satz, warum du das empfiehlst."
+      "why": "Ein Satz, warum du das empfiehlst.",
+      "freeText": true
     }
   ]
 }
@@ -45,11 +46,14 @@ them in one sentence. Each write replaces the file with the current round:
 - One to three questions per round, two to five options each, short labels. Every question allows several
   answers. The app adds the option "Weiß ich nicht, empfiehl mir was" (id `unsure`) itself: do not add it.
 - `recommended` holds the option ids you recommend for this person; `why` explains it in one sentence.
+- `"freeText": true` adds the option "Eigene Antwort" with a text field. Set it when your options cannot cover
+  every likely answer (a name, an audience, a place, a feeling in the person's words); leave it out when the
+  options are complete (yes/no, a fixed set).
 - Use new question ids in every round.
 
 The app writes the answers to `start/answers.json` (`{ "<question id>": ["<option id>", …] }`, merged over all
 rounds) and sends them to you as a chat message. `unsure` means: decide yourself and say in one sentence what
-you chose.
+you chose. An entry that is none of your option ids is the person's own answer in their words.
 
 ## Steps
 

@@ -25,7 +25,14 @@ const questionOf = (question, index) => {
   const ids = new Set(options.map((option) => option.id));
   const recommended = Array.isArray(question.recommended) ? question.recommended.filter((id) => ids.has(id)) : [];
 
-  return { id: question.id, text: question.text, options, recommended, why: isText(question.why) ? question.why : '' };
+  return {
+    id: question.id,
+    text: question.text,
+    options,
+    recommended,
+    why: isText(question.why) ? question.why : '',
+    freeText: question.freeText === true,
+  };
 };
 
 /** Parses `start/questions.json`, the agent's current step and question round. */

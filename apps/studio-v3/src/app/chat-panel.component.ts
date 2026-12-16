@@ -10,6 +10,8 @@ import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
 
 const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
+const OWN_ID = '__own';
+
 const toggled = (current: string[], id: string) => {
   if (current.includes(id)) return current.filter((item) => item !== id);
 
@@ -73,6 +75,19 @@ const linesOf = (questions: Question[], answers: Answers) =>
                           </et-label>
                         </et-choice-field>
                       }
+                      @if (isPicked(item, { question: question.id, option: OWN_ID })) {
+                        <et-form-field size="sm">
+                          <et-textarea
+                            [value]="ownTextOf(item.id, question.id)"
+                            [rows]="1"
+                            [maxRows]="4"
+                            [disabled]="chat().busy"
+                            (valueChange)="setOwnText({ itemId: item.id, questionId: question.id, text: $event })"
+                            resize="none"
+                            aria-label="Eigene Antwort"
+                          />
+                        </et-form-field>
+                      }
                       @if (question.why) {
                         <span class="text-xs text-et-surface-text-muted">{{ question.why }}</span>
                       }
@@ -122,11 +137,16 @@ export class ChatPanelComponent {
 
   protected draft = signal('');
   private picks = signal<Record<string, Answers>>({});
+  private ownTexts = signal<Record<string, Record<string, string>>>({});
+
+  protected readonly OWN_ID = OWN_ID;
 
   protected canSend = computed(() => !!this.draft().trim() && !this.chat().busy);
 
   protected optionsOf(question: Question) {
-    return [...question.options, { id: UNSURE_ID, label: UNSURE_LABEL }];
+    const own = question.freeText ? [{ id: OWN_ID, label: 'Eigene Antwort' }] : [];
+
+    return [...question.options, ...own, { id: UNSURE_ID, label: UNSURE_LABEL }];
   }
 
   protected isPicked(item: ChatItem, pick: { question: string; option: string }) {
@@ -143,9 +163,17 @@ export class ChatPanelComponent {
     });
   }
 
+  protected ownTextOf(itemId: string, questionId: string) {
+    return this.ownTexts()[itemId]?.[questionId] ?? '';
+  }
+
+  protected setOwnText({ itemId, questionId, text }: { itemId: string; questionId: string; text: string }) {
+    this.ownTexts.update((all) => ({ ...all, [itemId]: { ...all[itemId], [questionId]: text } }));
+  }
+
   protected isComplete(item: ChatItem) {
     if (item.kind !== 'questions') return false;
-    const answers = this.picks()[item.id] ?? {};
+    const answers = this.answersOf(item.id);
 
     return item.set.questions.every((question) => (answers[question.id]?.length ?? 0) > 0);
   }
@@ -157,7 +185,7 @@ export class ChatPanelComponent {
   protected submit(item: ChatItem) {
     if (item.kind !== 'questions' || !this.isComplete(item)) return;
 
-    const answers = this.picks()[item.id] ?? {};
+    const answers = this.answersOf(item.id);
     this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
   }
 
@@ -174,5 +202,16 @@ export class ChatPanelComponent {
 
     this.send.emit(text);
     this.draft.set('');
+  }
+
+  private answersOf(itemId: string): Answers {
+    const picks = this.picks()[itemId] ?? {};
+
+    return Object.fromEntries(
+      Object.entries(picks).map(([questionId, ids]) => [
+        questionId,
+        ids.flatMap((id) => (id === OWN_ID ? [this.ownTextOf(itemId, questionId).trim()].filter(Boolean) : [id])),
+      ]),
+    );
   }
 }

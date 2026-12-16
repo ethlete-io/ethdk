@@ -31,6 +31,7 @@ export type Question = {
   options: { id: string; label: string }[];
   recommended: string[];
   why: string;
+  freeText: boolean;
 };
 
 export type QuestionSet = { step: GuideStep; questions: Question[] };
