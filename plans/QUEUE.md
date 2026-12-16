@@ -5,7 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1770 | Agent-Status im Chat | Statt nur „Agent schreibt …“ zeigt der Chat, was der Agent gerade tut (z. B. liest Briefing, schreibt Farbvorschläge), aus den Tool-Schritten des Streams | offen | Subagent |
 | B1771 | Kommentar schreiben | Im Kommentar-Modus öffnet der Pin ein Textfeld; der Kommentar wird gespeichert und geht an den Agenten, der mit einer neuen Runde antwortet (Plan: Comments) | offen | Subagent |
 | B1772 | Pin hängt am Frame | Ein Kommentar-Pin gehört zu seinem Frame und seiner Runde; eine neue Runde übernimmt ihn nicht an derselben Stelle. Suspect: Pin in Leinwand-Koordinaten statt am Frame | mit B1771 | Subagent |
 | B1773 | Kontext je Schritt frisch | Jeder Schritt startet einen frischen Agenten; er liest nur Briefing und übernommene Foundations aus dem Produktordner (wie Handoff/Resume), statt einen Prozess über alle Schritte wachsen zu lassen | OK (Tom) | Subagent |
