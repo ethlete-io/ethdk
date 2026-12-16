@@ -4,6 +4,7 @@
     {
       "id": "audience",
       "text": "Für wen ist Frischling gedacht?",
+      "choice": "multiple",
       "options": [
         { "id": "kinder", "label": "Kinder und Familien" },
         { "id": "erwachsene", "label": "Junge Erwachsene" },
@@ -16,6 +17,7 @@
     {
       "id": "feeling",
       "text": "Wie soll sich die Marke anfühlen?",
+      "choice": "multiple",
       "options": [
         { "id": "verspielt", "label": "Verspielt und fröhlich" },
         { "id": "natuerlich", "label": "Natürlich und ruhig" },

@@ -4,6 +4,7 @@ import {
   CHECKBOX_IMPORTS,
   CHOICE_FIELD_IMPORTS,
   FORM_FIELD_IMPORTS,
+  RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
 } from '@ethlete/components';
 import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
@@ -60,20 +61,39 @@ const linesOf = (questions: Question[], answers: Answers) =>
                   @for (question of item.set.questions; track question.id) {
                     <div class="flex flex-col gap-1">
                       <span class="text-sm font-semibold">{{ question.text }}</span>
-                      @for (option of optionsOf(question); track option.id) {
-                        <et-choice-field>
-                          <et-checkbox
-                            [checked]="isPicked(item, { question: question.id, option: option.id })"
-                            [disabled]="chat().busy"
-                            (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
-                          />
-                          <et-label>
-                            {{ option.label }}
-                            @if (question.recommended.includes(option.id)) {
-                              <span class="text-et-tone-brand-text">Empfehlung</span>
-                            }
-                          </et-label>
-                        </et-choice-field>
+                      @if (question.choice === 'single') {
+                        <et-radio-group
+                          [value]="pickOf(item.id, question.id)"
+                          [disabled]="chat().busy"
+                          [aria-label]="question.text"
+                          (valueChange)="pickOne(item.id, { question: question.id, option: $event })"
+                          size="sm"
+                        >
+                          @for (option of optionsOf(question); track option.id) {
+                            <et-radio [value]="option.id">
+                              {{ option.label }}
+                              @if (question.recommended.includes(option.id)) {
+                                <span class="text-et-tone-brand-text">Empfehlung</span>
+                              }
+                            </et-radio>
+                          }
+                        </et-radio-group>
+                      } @else {
+                        @for (option of optionsOf(question); track option.id) {
+                          <et-choice-field>
+                            <et-checkbox
+                              [checked]="isPicked(item, { question: question.id, option: option.id })"
+                              [disabled]="chat().busy"
+                              (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
+                            />
+                            <et-label>
+                              {{ option.label }}
+                              @if (question.recommended.includes(option.id)) {
+                                <span class="text-et-tone-brand-text">Empfehlung</span>
+                              }
+                            </et-label>
+                          </et-choice-field>
+                        }
                       }
                       @if (isPicked(item, { question: question.id, option: OWN_ID })) {
                         <et-form-field size="sm">
@@ -127,7 +147,14 @@ const linesOf = (questions: Question[], answers: Answers) =>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CHECKBOX_IMPORTS, CHOICE_FIELD_IMPORTS, FORM_FIELD_IMPORTS, TEXTAREA_IMPORTS],
+  imports: [
+    BUTTON_IMPORTS,
+    CHECKBOX_IMPORTS,
+    CHOICE_FIELD_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    RADIO_GROUP_IMPORTS,
+    TEXTAREA_IMPORTS,
+  ],
   host: { class: 'flex min-h-0 flex-1 flex-col' },
 })
 export class ChatPanelComponent {
@@ -153,6 +180,17 @@ export class ChatPanelComponent {
     const answers = item.kind === 'questions' ? this.picks()[item.id] : null;
 
     return answers?.[pick.question]?.includes(pick.option) ?? false;
+  }
+
+  protected pickOf(itemId: string, questionId: string) {
+    return this.picks()[itemId]?.[questionId]?.[0] ?? null;
+  }
+
+  protected pickOne(itemId: string, pick: { question: string; option: unknown }) {
+    if (typeof pick.option !== 'string') return;
+    const option = pick.option;
+
+    this.picks.update((all) => ({ ...all, [itemId]: { ...all[itemId], [pick.question]: [option] } }));
   }
 
   protected toggle(itemId: string, pick: { question: string; option: string }) {

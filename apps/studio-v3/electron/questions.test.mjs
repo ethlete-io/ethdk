@@ -27,6 +27,33 @@ test('a question offers a free-text answer only when the agent asks for one', ()
   assert.equal(feeling.freeText, false);
 });
 
+test('the agent decides per question between single and multiple choice', () => {
+  const data = JSON.parse(fixture);
+  data.questions[1].choice = 'single';
+  data.questions[1].recommended = ['natuerlich'];
+  const [audience, feeling] = questionSetOf(JSON.stringify(data)).questions;
+
+  assert.equal(audience.choice, 'multiple');
+  assert.equal(feeling.choice, 'single');
+  assert.deepEqual(feeling.recommended, ['natuerlich']);
+});
+
+test('a single-choice question needs exactly one recommendation', () => {
+  const data = JSON.parse(fixture);
+  data.questions[1].choice = 'single';
+
+  assert.throws(() => questionSetOf(JSON.stringify(data)), /Einzelauswahl.*genau eine Empfehlung, nicht 2/);
+  data.questions[1].recommended = [];
+  assert.throws(() => questionSetOf(JSON.stringify(data)), /genau eine Empfehlung, nicht 0/);
+});
+
+test('a question without a choice mode is refused', () => {
+  const data = JSON.parse(fixture);
+  delete data.questions[0].choice;
+
+  assert.throws(() => questionSetOf(JSON.stringify(data)), /braucht "choice"/);
+});
+
 test('the richtung step has no questions', () => {
   assert.deepEqual(questionSetOf('{ "step": "richtung", "questions": [] }'), { step: 'richtung', questions: [] });
 });
@@ -45,7 +72,10 @@ test('invalid files are refused with a readable reason', () => {
     /keine Antworten/,
   );
   assert.throws(
-    () => questionSetOf('{ "step": "fragen", "questions": [{ "id": "a", "text": "A?", "options": [{ "id": "x" }] }] }'),
+    () =>
+      questionSetOf(
+        '{ "step": "fragen", "questions": [{ "id": "a", "text": "A?", "choice": "single", "options": [{ "id": "x" }] }] }',
+      ),
     /braucht "id" und "label"/,
   );
   assert.throws(() => questionSetOf('{'), SyntaxError);

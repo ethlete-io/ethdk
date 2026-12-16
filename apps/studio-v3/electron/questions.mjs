@@ -24,6 +24,14 @@ const questionOf = (question, index) => {
   const options = question.options.map(optionOf);
   const ids = new Set(options.map((option) => option.id));
   const recommended = Array.isArray(question.recommended) ? question.recommended.filter((id) => ids.has(id)) : [];
+  if (question.choice !== 'single' && question.choice !== 'multiple') {
+    throw new Error(`Frage "${question.id}" braucht "choice": "single" oder "multiple"`);
+  }
+  if (question.choice === 'single' && recommended.length !== 1) {
+    throw new Error(
+      `Frage "${question.id}" ist Einzelauswahl ("choice": "single") und braucht genau eine Empfehlung, nicht ${recommended.length}`,
+    );
+  }
 
   return {
     id: question.id,
@@ -31,6 +39,7 @@ const questionOf = (question, index) => {
     options,
     recommended,
     why: isText(question.why) ? question.why : '',
+    choice: question.choice,
     freeText: question.freeText === true,
   };
 };

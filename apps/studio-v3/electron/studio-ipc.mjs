@@ -451,6 +451,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
+    const questionErrors = [];
     if (text !== null && text !== session.questions) {
       session.questions = text;
       try {
@@ -458,13 +459,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         record(session, (items) => withQuestions(items, set));
         emit({ key, type: 'questions', set });
       } catch (error) {
-        emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+        questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
+        emit({ key, type: 'error', text: questionErrors[0] });
       }
     }
     const { errors } = await startStateOf(productFolderOf(session.productId));
-    const unreported = errors.filter((error) => !session.reported.has(error));
+    const fileErrors = errors.filter((error) => !session.reported.has(error));
+    for (const error of fileErrors) session.reported.add(error);
+    const unreported = [...questionErrors, ...fileErrors];
     if (!unreported.length) return;
-    for (const error of unreported) session.reported.add(error);
     await send(
       key,
       session.productId,

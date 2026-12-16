@@ -98,3 +98,61 @@ setInterval(() => undefined, 1000);
     await rm(dir, { recursive: true });
   }
 });
+
+test('a single-choice question with two recommendations goes back to the agent', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-refusal-'));
+  const bin = join(dir, 'bin');
+  const project = join(dir, 'project');
+  const start = join(project, '.ethlete', 'design', 'frischling', 'start');
+  const stdinLog = join(dir, 'stdin.log');
+  const invalid = JSON.parse(await readFile(questionsFixture, 'utf8'));
+  invalid.questions[1].choice = 'single';
+  await mkdir(bin);
+  await mkdir(start, { recursive: true });
+  await writeFile(join(project, '.ethlete', 'design', 'frischling', 'product.json'), '{ "name": "Frischling" }');
+  await writeFile(
+    join(bin, 'claude'),
+    `#!/usr/bin/env node
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+let turns = 0;
+process.stdin.on('data', (chunk) => {
+  appendFileSync(${JSON.stringify(stdinLog)}, chunk);
+  if (turns++ > 0) return;
+  writeFileSync('start/questions.json', ${JSON.stringify(JSON.stringify(invalid))});
+  process.stdout.write(readFileSync(${JSON.stringify(fixture)}, 'utf8'));
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  await chmod(join(bin, 'claude'), 0o755);
+  const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
+  process.env.PATH = `${bin}:${previous.path}`;
+  process.env.STUDIO_V3_PROJECT = project;
+
+  const studio = openStudio(dir);
+  try {
+    await studio.call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zahnpasta für Erwachsene' });
+    const logged = () => readFile(stdinLog, 'utf8').catch(() => '');
+    let log = '';
+    await until(() => {
+      void logged().then((text) => (log = text));
+
+      return log.includes('Einzelauswahl');
+    });
+
+    assert.match(
+      log,
+      /Studio kann diese Dateien nicht lesen:\\nstart\/questions.json ist ungültig: Frage \\"feeling\\" ist Einzelauswahl/,
+    );
+    assert.equal(
+      studio.events.some((event) => event.type === 'questions'),
+      false,
+    );
+  } finally {
+    studio.stop();
+    process.env.PATH = previous.path;
+    if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
+    else process.env.STUDIO_V3_PROJECT = previous.project;
+    await rm(dir, { recursive: true });
+  }
+});

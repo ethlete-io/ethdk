@@ -20,8 +20,8 @@ sentences instead.
 ## Questions
 
 Never list answer options in your reply text. Ask every question with options through the file
-`start/questions.json`; the app shows the questions under your reply as checkboxes, so your reply only introduces
-them in one sentence. Each write replaces the file with the current round:
+`start/questions.json`; the app shows the questions under your reply as radio buttons or checkboxes, so your reply
+only introduces them in one sentence. Each write replaces the file with the current round:
 
 ```json
 {
@@ -30,6 +30,7 @@ them in one sentence. Each write replaces the file with the current round:
     {
       "id": "audience",
       "text": "Für wen ist die Marke?",
+      "choice": "multiple",
       "options": [
         { "id": "familien", "label": "Familien mit Kindern" },
         { "id": "praxen", "label": "Zahnarztpraxen" }
@@ -43,9 +44,13 @@ them in one sentence. Each write replaces the file with the current round:
 ```
 
 - `step` is `start`, `fragen`, `richtung`, `farben`, `schrift`, `abstaende`, `icons` or `logo`: the step the person is in now. The app shows it as progress.
-- One to three questions per round, two to five options each, short labels. Every question allows several
-  answers. The app adds the option "Weiß ich nicht, empfiehl mir was" (id `unsure`) itself: do not add it.
-- `recommended` holds the option ids you recommend for this person; `why` explains it in one sentence.
+- One to three questions per round, two to five options each, short labels. The app adds the option "Weiß ich nicht, empfiehl mir was" (id `unsure`) itself: do not add it.
+- `choice` is `single` (radio buttons, exactly one answer) when the answers exclude each other: one accent
+  colour, one tone, one name. It is `multiple` (checkboxes) only when several answers can hold at once: several
+  audiences, several feelings. Decide this for every question.
+- `recommended` holds the option ids you recommend for this person: exactly one for a `single` question, one or
+  more for a `multiple` one; `why` explains it in one sentence. The app refuses a `single` question with more
+  than one recommendation.
 - `"freeText": true` adds the option "Eigene Antwort" with a text field. Set it when your options cannot cover
   every likely answer (a name, an audience, a place, a feeling in the person's words); leave it out when the
   options are complete (yes/no, a fixed set).

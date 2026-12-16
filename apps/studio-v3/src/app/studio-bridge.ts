@@ -31,6 +31,7 @@ export type Question = {
   options: { id: string; label: string }[];
   recommended: string[];
   why: string;
+  choice: 'single' | 'multiple';
   freeText: boolean;
 };
 
