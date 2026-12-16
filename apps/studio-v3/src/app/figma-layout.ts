@@ -46,8 +46,7 @@ export type FigmaFrame = {
 export type FigmaRow = {
   id: string;
   label: string;
-  anchorY: number;
-  labelsAbove: number;
+  y: number;
   toggle: { round: number; open: boolean } | null;
 };
 
@@ -55,17 +54,24 @@ export type FigmaLayout = {
   rows: FigmaRow[];
   frames: FigmaFrame[];
   bounds: { width: number; height: number };
+  zoom: number;
 };
 
-export const LABEL_OFFSET = 28;
-export const HEADER_H = 28;
+export const ROW_LABEL_H = 32;
+export const CHIP_H = 28;
+const ROW_LABEL_GAP = 8;
+const FRAME_LABEL_GAP = 16;
+const ROUND_LABEL_GAP = 40;
+const LABEL_MIN_ZOOM = 0.25;
 
 const FRAME_W = 960;
 export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
-const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
-const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
+
+export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM);
+
+const labelUnitOf = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
 
 type UnitInput = { idBase: string; selectId: string; round: number | null; x: number; y: number; h: number };
 
@@ -75,6 +81,7 @@ type LayoutInput = {
   adoptedUpTo?: number | null;
   expanded: ReadonlySet<number>;
   heights?: Readonly<Record<string, number>>;
+  zoom?: number;
 };
 
 const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: UnitInput): FigmaFrame => {
@@ -108,28 +115,37 @@ export const shownRoundsOf = (rounds: CanvasRound[], adoptedUpTo: number | null)
 
 /** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option; rounds up to `adoptedUpTo` are left out. */
 export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
-  const { current, expanded, heights = {} } = input;
+  const { current, expanded, heights = {}, zoom = 1 } = input;
   const rounds = shownRoundsOf(input.rounds, input.adoptedUpTo ?? null);
   const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
+  const unit = labelUnitOf(zoom);
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
   let y = 0;
-  let bottom = HEADER_H;
+  let gapAfter = 0;
+
+  const startRow = (row: Omit<FigmaRow, 'y'>) => {
+    if (rows.length) y += Math.max(gapAfter, ROUND_LABEL_GAP * unit);
+    rows.push({ ...row, y });
+  };
+
+  const placeOptions = (
+    options: { option: CanvasOption; idBase: string; selectId: string; round: number | null }[],
+  ) => {
+    y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
+    options.forEach(({ option, idBase, selectId, round }, index) => {
+      if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
+      y += CHIP_H * unit;
+      const h = heightOf(idBase);
+      frames.push(frameOf(option, { idBase, selectId, round, x: 0, y, h }));
+      y += h;
+    });
+    gapAfter = ROW_GAP;
+  };
 
   if (current) {
-    rows.push({
-      id: 'current',
-      label: 'Aktuell',
-      anchorY: y + FRAMES_OFFSET,
-      labelsAbove: FRAMES_OFFSET_SCREEN,
-      toggle: null,
-    });
-    const h = heightOf('current');
-    frames.push(
-      frameOf(current, { idBase: 'current', selectId: 'current', round: null, x: 0, y: y + FRAMES_OFFSET, h }),
-    );
-    bottom = y + FRAMES_OFFSET + h;
-    y = bottom + ROW_GAP;
+    startRow({ id: 'current', label: 'Aktuell', toggle: null });
+    placeOptions([{ option: current, idBase: 'current', selectId: 'current', round: null }]);
   }
 
   const newest = rounds.at(-1);
@@ -137,38 +153,90 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
     const open = isNewest || expanded.has(round.number);
-    rows.push({
+    startRow({
       id: `round-${round.number}`,
       label: open
         ? `Runde ${round.number} · ${round.title}${round.note ? ` · ${round.note}` : ''}`
         : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
-      anchorY: open ? y + FRAMES_OFFSET : y,
-      labelsAbove: open ? FRAMES_OFFSET_SCREEN : 0,
       toggle: isNewest ? null : { round: round.number, open },
     });
 
-    if (!open) {
-      bottom = y + HEADER_H;
-      y = bottom + ROW_GAP / 2;
-      continue;
-    }
-
-    let frameY = y + FRAMES_OFFSET;
-    for (const option of round.options) {
-      const idBase = `r${round.number}-${option.id}`;
-      const h = heightOf(idBase);
-      frames.push(
-        frameOf(option, { idBase, selectId: `r${round.number}:${option.id}`, round: round.number, x: 0, y: frameY, h }),
+    if (open) {
+      placeOptions(
+        round.options.map((option) => ({
+          option,
+          idBase: `r${round.number}-${option.id}`,
+          selectId: `r${round.number}:${option.id}`,
+          round: round.number,
+        })),
       );
-      frameY += h + VARIANT_GAP;
+    } else {
+      y += ROW_LABEL_H * unit;
+      gapAfter = ROW_GAP / 2;
     }
-
-    bottom = frameY - VARIANT_GAP;
-
-    y = bottom + ROW_GAP;
   }
 
-  return { rows, frames, bounds: { width: FRAME_W, height: bottom } };
+  return { rows, frames, bounds: { width: FRAME_W, height: y }, zoom };
+};
+
+export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
+
+export const labelBoxesOf = (layout: FigmaLayout): LabelBox[] => {
+  const unit = labelUnitOf(layout.zoom);
+
+  return [
+    ...layout.rows.map((row) => ({
+      id: row.id,
+      kind: 'row' as const,
+      x: 0,
+      y: row.y,
+      w: layout.bounds.width,
+      h: ROW_LABEL_H * unit,
+    })),
+    ...layout.frames.map((frame) => ({
+      id: frame.id,
+      kind: 'chip' as const,
+      x: frame.x,
+      y: frame.y - CHIP_H * unit,
+      w: frame.w,
+      h: CHIP_H * unit,
+    })),
+  ];
+};
+
+export type ZoomAnchor = { frameId: string; offset: number; inFrame: boolean } | null;
+
+export const zoomAnchorOf = (layout: FigmaLayout, y: number): ZoomAnchor => {
+  const frame = layout.frames.find((candidate) => candidate.y + candidate.h >= y) ?? layout.frames.at(-1);
+  if (!frame) return null;
+
+  return y >= frame.y || (frame === layout.frames.at(-1) && y > frame.y + frame.h)
+    ? { frameId: frame.id, offset: y - frame.y, inFrame: true }
+    : { frameId: frame.id, offset: (frame.y - y) * layout.zoom, inFrame: false };
+};
+
+export const anchorYOf = (layout: FigmaLayout, { anchor, fallback }: { anchor: ZoomAnchor; fallback: number }) => {
+  const frame = anchor && layout.frames.find((candidate) => candidate.id === anchor.frameId);
+  if (!anchor || !frame) return fallback;
+
+  return anchor.inFrame ? frame.y + anchor.offset : frame.y - anchor.offset / layout.zoom;
+};
+
+export const zoomToFitHeight = (
+  layoutAt: (zoom: number) => FigmaLayout,
+  { height, max, min }: { height: number; max: number; min: number },
+) => {
+  if (layoutAt(max).bounds.height * max <= height) return max;
+
+  let low = min;
+  let high = max;
+  for (let step = 0; step < 24; step++) {
+    const middle = (low + high) / 2;
+    if (layoutAt(middle).bounds.height * middle <= height) low = middle;
+    else high = middle;
+  }
+
+  return low;
 };
 
 export type FigmaSelection = {
@@ -227,4 +295,4 @@ export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) =>
   return frame ? { frame, x: point.x - frame.x, y: point.y - frame.y } : null;
 };
 
-export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 } };
+export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };

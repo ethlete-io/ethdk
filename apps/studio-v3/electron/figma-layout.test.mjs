@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { roundsLayoutOf } from '../src/app/figma-layout.ts';
+import { labelBoxesOf, roundsLayoutOf } from '../src/app/figma-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
 const LUFTIG_MEASURED_IN_APP = 730;
@@ -105,3 +105,42 @@ test('a round after Übernehmen shows next to Aktuell, the rounds before it stay
   );
   assert.equal(continued.rows[1].toggle, null);
 });
+
+const ZOOMS = [0.1, 0.24, 0.68, 1, 4];
+const richtungRounds = (expanded, zoom) =>
+  roundsLayoutOf({
+    rounds: [directionRound(1), directionRound(2), directionRound(3)],
+    current: directionOf('b'),
+    expanded,
+    zoom,
+  });
+const boxesOf = (layout) => [
+  ...labelBoxesOf(layout).map((box) => ({ ...box, id: `${box.kind}:${box.id}`, frame: box.id })),
+  ...layout.frames.map((frame) => ({ ...frame, id: `frame:${frame.id}`, frame: frame.id })),
+];
+const MIN_LABEL_GAP = 8;
+const overlaps = (a, b, gap) => a.x < b.x + b.w && b.x < a.x + a.w && a.y - gap < b.y + b.h && b.y - gap < a.y + a.h;
+
+for (const zoom of ZOOMS) {
+  for (const expanded of [new Set(), new Set([1, 2])]) {
+    test(`at ${zoom * 100}% zoom with rounds ${[...expanded].join(', ') || 'none'} open no label comes within 8 label px of a frame or another label`, () => {
+      const boxes = boxesOf(richtungRounds(expanded, zoom));
+      const gap = MIN_LABEL_GAP / Math.max(zoom, 0.25);
+      for (const [index, a] of boxes.entries()) {
+        for (const b of boxes.slice(index + 1)) {
+          const nameOnItsFrame = a.frame === b.frame && a.id !== b.id;
+          assert.ok(!overlaps(a, b, nameOnItsFrame ? 0 : gap), `${a.id} crowds ${b.id}`);
+        }
+      }
+    });
+  }
+
+  test(`at ${zoom * 100}% zoom opening round 2 pushes round 1 down by more than its frames`, () => {
+    const closed = richtungRounds(new Set(), zoom);
+    const open = richtungRounds(new Set([2]), zoom);
+    const rowY = (layout) => layout.rows.find((row) => row.id === 'round-1').y;
+    const added = open.frames.filter((frame) => frame.round === 2).reduce((sum, frame) => sum + frame.h, 0);
+
+    assert.ok(rowY(open) - rowY(closed) > added);
+  });
+}

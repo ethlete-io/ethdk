@@ -25,7 +25,20 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
-import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, FRAME_MIN_H, frameAt, LABEL_OFFSET } from './figma-layout';
+import {
+  CHIP_H,
+  FigmaFrame,
+  FigmaLayout,
+  FigmaSelection,
+  FRAME_MIN_H,
+  frameAt,
+  FramePin,
+  labelScaleOf,
+  pinsOnCanvasOf,
+  zoomAnchorOf,
+  anchorYOf,
+  zoomToFitHeight,
+} from './figma-layout';
 
 export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
 
@@ -100,7 +113,9 @@ const CLICK_SLOP = 3;
           <div
             [style.top.px]="row.top"
             [style.left.px]="row.left"
-            class="pointer-events-auto absolute flex h-7 items-center"
+            [style.transform]="labelTransform()"
+            [attr.data-row]="row.id"
+            class="pointer-events-auto absolute flex h-8 origin-top-left items-center"
           >
             @if (row.toggle; as toggle) {
               <button
@@ -123,30 +138,35 @@ const CLICK_SLOP = 3;
           </div>
         }
         @for (chip of chipsOnScreen(); track chip.frame.id) {
-          <span
+          <div
             [style.left.px]="chip.left"
             [style.top.px]="chip.top"
-            [style.max-width.px]="chip.maxWidth"
-            [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
-            [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
-            [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
-            [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
-            (click)="chooseFrame(chip.frame)"
-            (keydown.enter)="chooseFrame(chip.frame)"
-            class="pointer-events-auto absolute h-7 cursor-pointer truncate rounded-sm px-1.5 text-base leading-7"
-            role="button"
-            tabindex="0"
+            [style.width.px]="chip.width"
+            [style.transform]="labelTransform()"
+            [attr.data-chip]="chip.frame.id"
+            class="absolute flex h-7 origin-top-left items-center gap-1.5"
           >
-            {{ chip.frame.label }}
-          </span>
-        }
-        @for (mark of marksOnScreen(); track mark.id) {
-          <span
-            [style.left.px]="mark.left"
-            [style.top.px]="mark.top"
-            class="absolute h-7 -translate-x-full rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
-            >Empfehlung</span
-          >
+            <span
+              [title]="chip.frame.label"
+              [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
+              [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
+              [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
+              [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
+              (click)="chooseFrame(chip.frame)"
+              (keydown.enter)="chooseFrame(chip.frame)"
+              class="pointer-events-auto min-w-0 cursor-pointer truncate rounded-sm px-1.5 text-base leading-7"
+              role="button"
+              tabindex="0"
+            >
+              {{ chip.frame.label }}
+            </span>
+            @if (chip.frame.recommended) {
+              <span
+                class="shrink-0 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
+                >Empfehlung</span
+              >
+            }
+          </div>
         }
       </div>
       @for (pin of pinsOnScreen(); track pin.id) {
@@ -296,12 +316,13 @@ const CLICK_SLOP = 3;
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class FigmaCanvasComponent {
-  public layout = input.required<FigmaLayout>();
+  public layoutAt = input.required<(zoom: number) => FigmaLayout>();
+  public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
-  public pins = input<FigmaPin[]>([]);
+  public pins = input<readonly FramePin[]>([]);
   public nextPin = input(1);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
@@ -317,7 +338,6 @@ export class FigmaCanvasComponent {
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private viewportSize = signalElementDimensions(this.viewport);
-  public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
   private draft = signal<CommentDraftState | null>(null);
@@ -328,45 +348,30 @@ export class FigmaCanvasComponent {
   private pressed = false;
   private viewMoved = false;
 
+  protected layout = computed(() => this.layoutAt()(this.scale()));
+  private labelScale = computed(() => labelScaleOf(this.scale()));
+  protected labelTransform = computed(() => `scale(${this.labelScale()})`);
   protected transform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
   protected percent = computed(() => Math.round(this.scale() * 100));
   protected rowsOnScreen = computed(() =>
     this.layout().rows.map((row) => ({
       ...row,
       left: this.tx(),
-      top: this.ty() + row.anchorY * this.scale() - row.labelsAbove,
+      top: this.ty() + row.y * this.scale(),
     })),
   );
-  protected chipsOnScreen = computed(() => {
-    const chips = this.layout()
+  protected chipsOnScreen = computed(() =>
+    this.layout()
       .frames.filter((frame) => frame.label)
       .map((frame) => ({
         frame,
         left: this.tx() + frame.x * this.scale(),
-        top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
-      }));
-
-    return chips.map((chip, index) => {
-      const next = chips[index + 1];
-      const sameRow = next && next.frame.y === chip.frame.y;
-
-      return {
-        ...chip,
-        maxWidth: sameRow ? Math.max(next.left - chip.left - 4, 0) : null,
-      };
-    });
-  });
-  protected marksOnScreen = computed(() =>
-    this.layout()
-      .frames.filter((frame) => frame.recommended)
-      .map((frame) => ({
-        id: frame.id,
-        left: this.tx() + (frame.x + frame.w) * this.scale(),
-        top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
+        top: this.ty() + frame.y * this.scale() - CHIP_H * this.labelScale(),
+        width: (frame.w * this.scale()) / this.labelScale(),
       })),
   );
   protected pinsOnScreen = computed(() =>
-    this.pins().map((pin) => ({
+    pinsOnCanvasOf(this.layout(), { pins: this.pins(), step: this.step() }).map((pin) => ({
       ...pin,
       left: this.tx() + pin.x * this.scale(),
       top: this.ty() + pin.y * this.scale(),
@@ -421,8 +426,9 @@ export class FigmaCanvasComponent {
 
   public fit(mode: 'all' | 'width' = 'all') {
     const element = this.viewport().nativeElement;
-    const bounds = this.layout().bounds;
-    if (!this.layout().frames.length || !element.clientWidth) {
+    const layoutAt = this.layoutAt();
+    const width = layoutAt(1).bounds.width;
+    if (!layoutAt(1).frames.length || !element.clientWidth) {
       this.scale.set(1);
       this.tx.set(element.clientWidth / 2);
       this.ty.set(element.clientHeight / 2);
@@ -430,16 +436,17 @@ export class FigmaCanvasComponent {
       return;
     }
 
-    const widthScale = (element.clientWidth - FIT_PADDING * 2) / bounds.width;
-    const heightScale = (element.clientHeight - FIT_PADDING * 2) / bounds.height;
-    const scale = Math.min(mode === 'width' ? widthScale : Math.min(widthScale, heightScale), 1);
-    const height = bounds.height * scale;
-    const focus = mode === 'width' ? this.layout().rows.find((row) => row.id === this.focusRow()) : undefined;
+    const room = element.clientHeight - FIT_PADDING * 2;
+    const widthScale = Math.max(MIN_SCALE, Math.min((element.clientWidth - FIT_PADDING * 2) / width, 1));
+    const scale =
+      mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale, min: MIN_SCALE });
+    const layout = layoutAt(scale);
+    const height = layout.bounds.height * scale;
+    const focus = mode === 'width' ? layout.rows.find((row) => row.id === this.focusRow()) : undefined;
     this.scale.set(scale);
-    this.tx.set((element.clientWidth - bounds.width * scale) / 2);
-    if (focus) this.ty.set(FIT_PADDING - focus.anchorY * scale + focus.labelsAbove);
-    else
-      this.ty.set(height > element.clientHeight - FIT_PADDING * 2 ? FIT_PADDING : (element.clientHeight - height) / 2);
+    this.tx.set((element.clientWidth - width * scale) / 2);
+    if (focus) this.ty.set(FIT_PADDING - focus.y * scale);
+    else this.ty.set(height > room ? FIT_PADDING : (element.clientHeight - height) / 2);
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
@@ -449,8 +456,10 @@ export class FigmaCanvasComponent {
     const ratio = next / this.scale();
     const x = origin?.x ?? element.clientWidth / 2;
     const y = origin?.y ?? element.clientHeight / 2;
+    const canvasY = (y - this.ty()) / this.scale();
+    const anchor = zoomAnchorOf(this.layout(), canvasY);
     this.tx.set(x - (x - this.tx()) * ratio);
-    this.ty.set(y - (y - this.ty()) * ratio);
+    this.ty.set(y - anchorYOf(this.layoutAt()(next), { anchor, fallback: canvasY }) * next);
     this.scale.set(next);
   }
 

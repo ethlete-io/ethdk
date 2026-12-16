@@ -3,14 +3,7 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/com
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
-import {
-  CanvasOption,
-  CanvasRound,
-  FigmaSelection,
-  pinsOnCanvasOf,
-  roundsLayoutOf,
-  shownRoundsOf,
-} from './figma-layout';
+import { CanvasOption, CanvasRound, FigmaSelection, roundsLayoutOf, shownRoundsOf } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -301,11 +294,12 @@ const canvasOf = (
           <et-figma-canvas
             [(tool)]="tool"
             [(expanded)]="expanded"
-            [layout]="layout()"
+            [layoutAt]="layoutAt()"
+            [step]="step()"
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
             [selection]="selection()"
-            [pins]="pins()"
+            [pins]="stepComments()"
             [nextPin]="nextPin()"
             [busy]="current.busy"
             (choose)="selection.set($event)"
@@ -388,15 +382,17 @@ export class FrameFigmaComponent {
     return this.chat()?.adoptedUpTo[this.step()] ?? adoptedRound;
   });
   private shownRounds = computed(() => shownRoundsOf(this.canvasState().rounds, this.adoptedUpTo()));
-  protected layout = computed(() =>
-    roundsLayoutOf({
+  protected layoutAt = computed(() => {
+    const input = {
       rounds: this.canvasState().rounds,
       current: this.canvasState().current,
       adoptedUpTo: this.adoptedUpTo(),
       expanded: this.expanded(),
       heights: this.heights(),
-    }),
-  );
+    };
+
+    return (zoom: number) => roundsLayoutOf({ ...input, zoom });
+  });
   protected fitKey = computed(
     () =>
       `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}`,
@@ -414,10 +410,9 @@ export class FrameFigmaComponent {
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });
-  private stepComments = computed(() =>
+  protected stepComments = computed(() =>
     (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),
   );
-  protected pins = computed(() => pinsOnCanvasOf(this.layout(), { pins: this.stepComments(), step: this.step() }));
   protected nextPin = computed(() => this.stepComments().length + 1);
 
   protected startProduct() {
