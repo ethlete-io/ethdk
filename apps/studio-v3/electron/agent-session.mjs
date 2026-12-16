@@ -26,6 +26,15 @@ const sessionsPathOf = (folder) => join(folder, 'start', 'agent-sessions.json');
 /** The agent session a guide step runs in: Start and Fragen share the interview, every later step has its own. */
 export const sessionStepOf = (step) => (step && step in STEP_NAMES ? step : 'fragen');
 
+/** The session a message runs in: the requested step when the product has reached it, else the product's current step. */
+export const sessionStepFor = (current, requested) => {
+  const at = sessionStepOf(current);
+  if (!requested || !(requested in STEP_NAMES)) return at;
+  const order = Object.keys(STEP_NAMES);
+
+  return at in STEP_NAMES && order.indexOf(requested) <= order.indexOf(at) ? requested : at;
+};
+
 export async function storedSessionIdOf(folder, step) {
   try {
     const id = JSON.parse(await readFile(sessionsPathOf(folder), 'utf8'))[step];

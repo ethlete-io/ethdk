@@ -236,7 +236,7 @@ type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
   startChat: (request: { key: string }) => Promise<void>;
-  send: (request: { key: string; productId: string | null; text: string }) => Promise<void>;
+  send: (request: { key: string; productId: string | null; text: string; step: GuideStep | null }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
@@ -460,9 +460,10 @@ export class StudioBridge {
     this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, text }));
   }
 
-  public send(chat: Chat, text: string) {
+  public send(chat: Chat, message: { text: string; step: GuideStep | null }) {
+    const { text, step } = message;
     this.local$.next({ key: chat.key, type: 'sent', text });
-    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text }));
+    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text, step }));
   }
 
   public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {

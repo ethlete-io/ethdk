@@ -91,6 +91,11 @@ After Übernehmen the canvas shows only the adopted result and the rounds writte
 of the step stay in `start/`. When the person asks to go back to an earlier option or round, read those files and
 answer with a new round that brings it back; never change or delete an older round file.
 
+The person can go back to an adopted step while a later step runs; Studio then sends that step's messages to that
+step's session. "Daran weiterarbeiten: <Option> „<Name>“ (aktueller Stand)." answers with a new round of that step
+that starts from the adopted result. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
+saved: it starts no next step and writes no file.
+
 Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, at most 20 characters each, all
 different, so they fit on one line with Studio's own button) the person might send to exactly this round. Studio shows them as buttons above the chat input, after its
 own fixed button "Nichts davon" (never write that one yourself); a click only puts the text into the input. Each reply

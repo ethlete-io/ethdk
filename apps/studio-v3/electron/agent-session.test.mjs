@@ -91,11 +91,23 @@ setInterval(() => undefined, 1000);
         text: 'Richtung „Klar“ übernommen.',
       });
       await until(async () => (await turns()).length === 4);
+      await second.call('chat:send', {
+        ...request,
+        step: 'richtung',
+        text: 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
+      });
+      await until(async () => (await turns()).length === 5);
+      await second.call('chat:send', { ...request, step: 'logo', text: 'Weiter mit Farben' });
+      await until(async () => (await turns()).length === 6);
     } finally {
       second.stop();
     }
 
-    const [richtung, sameStep, reopened, farben] = await turns();
+    const [richtung, sameStep, reopened, farben, back, ahead] = await turns();
+    assert.equal(back.resume, richtung.sessionId);
+    assert.equal(back.text, 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).');
+    assert.equal(ahead.resume, farben.sessionId);
+    assert.equal(ahead.text, 'Weiter mit Farben');
     assert.ok(richtung.sessionId);
     assert.match(richtung.text, /^Schritt Richtung\./);
     assert.match(richtung.text, /start\/brief\.json/);
@@ -124,7 +136,14 @@ setInterval(() => undefined, 1000);
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
     assert.deepEqual(
       chat.filter((item) => item.kind === 'user').map((item) => item.text),
-      ['Daran weiterarbeiten: wärmer', 'Noch etwas ruhiger', 'Mehr Weißraum', 'Richtung „Klar“ übernommen.'],
+      [
+        'Daran weiterarbeiten: wärmer',
+        'Noch etwas ruhiger',
+        'Mehr Weißraum',
+        'Richtung „Klar“ übernommen.',
+        'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
+        'Weiter mit Farben',
+      ],
     );
   } finally {
     process.env.PATH = previous.path;

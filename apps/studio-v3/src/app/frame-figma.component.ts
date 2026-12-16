@@ -1,9 +1,10 @@
 import { Component, computed, effect, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS, TREE_IMPORTS, TreeNode } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import { CanvasOption, CanvasRound, FigmaSelection, roundsLayoutOf, shownRoundsOf } from './figma-layout';
+import { explorerOf, nodeStepOf, selectedNodeOf } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -19,11 +20,12 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
 
 const canvasOf = (
   chat: Chat | null,
+  step: GuideStep,
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
 
-  if (chat.step === 'logo' && adopted && chat.colors && chat.typography && chat.icons) {
+  if (step === 'logo' && adopted && chat.colors && chat.typography && chat.icons) {
     const icons = { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons };
     const site = {
       direction: adopted,
@@ -54,7 +56,7 @@ const canvasOf = (
     };
   }
 
-  if (chat.step === 'icons' && adopted && chat.colors && chat.typography) {
+  if (step === 'icons' && adopted && chat.colors && chat.typography) {
     const palette = chat.colors.colors;
     const typography = chat.typography;
     const spacing = chat.spacing;
@@ -86,7 +88,7 @@ const canvasOf = (
     };
   }
 
-  if (chat.step === 'abstaende' && adopted && chat.colors && chat.typography) {
+  if (step === 'abstaende' && adopted && chat.colors && chat.typography) {
     const palette = chat.colors.colors;
     const typography = chat.typography;
     const spacing = chat.spacing;
@@ -114,7 +116,7 @@ const canvasOf = (
     };
   }
 
-  if (chat.step === 'schrift' && adopted && chat.colors) {
+  if (step === 'schrift' && adopted && chat.colors) {
     const palette = chat.colors.colors;
     const typography = chat.typography;
 
@@ -149,7 +151,7 @@ const canvasOf = (
     };
   }
 
-  if (chat.step === 'farben' && adopted) {
+  if (step === 'farben' && adopted) {
     const colors = chat.colors;
 
     return {
@@ -263,25 +265,37 @@ const canvasOf = (
         }
       </div>
       @if (guided()) {
-        <ol class="flex flex-col gap-0.5 p-2">
-          @for (item of STEPS; track item.id; let index = $index) {
-            <li
-              [class.bg-et-tone-brand-fill]="item.id === step()"
-              [class.text-et-tone-brand-on-fill]="item.id === step()"
-              [class.text-et-surface-text-muted]="index > stepIndex()"
-              class="rounded-md px-3 py-1.5 text-sm"
-            >
-              {{ item.name }}
-            </li>
+        <nav class="flex flex-col gap-3 p-2" aria-label="Explorer">
+          @for (group of explorerSources(); track group.id) {
+            <div class="flex flex-col gap-1">
+              @if (group.name) {
+                <span class="px-2 text-xs text-et-surface-text-muted">{{ group.name }}</span>
+              }
+              <et-tree
+                [dataSource]="group.source"
+                [value]="group.value"
+                [attr.aria-label]="group.name ?? 'Einrichtung'"
+                (valueChange)="pickNode($event)"
+              >
+                <ng-template let-node etTreeNodeDef>
+                  <span class="flex min-w-0 items-baseline gap-2">
+                    <span class="shrink-0">{{ node.label }}</span>
+                    @if (resultOf(node.value); as result) {
+                      <span class="truncate text-xs opacity-70">{{ result }}</span>
+                    }
+                  </span>
+                </ng-template>
+              </et-tree>
+            </div>
           }
-        </ol>
+        </nav>
       }
     </aside>
 
     <section class="flex min-w-0 flex-1 flex-col">
       @if (chat(); as current) {
         <div
-          class="flex h-12 shrink-0 items-center justify-center gap-1.5 border-b border-et-surface-border bg-et-surface-background px-3 text-sm whitespace-nowrap"
+          class="flex h-12 shrink-0 items-center justify-center gap-1.5 overflow-hidden border-b border-et-surface-border bg-et-surface-background px-3 text-sm whitespace-nowrap"
           etAutoSurface
         >
           <span class="text-et-surface-text-muted">{{ productName() }} /</span>
@@ -304,6 +318,7 @@ const canvasOf = (
             [pins]="stepComments()"
             [nextPin]="nextPin()"
             [busy]="current.busy"
+            [currentAdopted]="canvasState().adoptedRound !== null"
             (viewChange)="rememberZoom($event)"
             (choose)="selection.set($event)"
             (commentAdd)="addComment(current, $event)"
@@ -323,7 +338,7 @@ const canvasOf = (
         <et-chat-panel
           [chat]="current"
           [replies]="replies()"
-          (send)="bridge.send(current, $event)"
+          (send)="bridge.send(current, { text: $event, step: step() })"
           (answer)="bridge.answer(current, $event)"
         />
       </aside>
@@ -334,6 +349,7 @@ const canvasOf = (
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
     SELECT_IMPORTS,
+    TREE_IMPORTS,
     AutoSurfaceDirective,
     ChatPanelComponent,
     FigmaCanvasComponent,
@@ -343,8 +359,6 @@ const canvasOf = (
 export class FrameFigmaComponent {
   protected bridge = injectStudioBridge();
   private canvas = viewChild(FigmaCanvasComponent);
-
-  protected readonly STEPS = GUIDE_STEPS;
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -374,10 +388,47 @@ export class FrameFigmaComponent {
   });
   protected productName = computed(() => this.product()?.name ?? NEW_PRODUCT_LABEL);
   protected guided = computed(() => !!this.chat() && (!this.product() || this.product()?.step !== null));
-  protected step = computed<GuideStep>(() => this.chat()?.step ?? 'start');
-  protected stepIndex = computed(() => GUIDE_STEPS.findIndex((item) => item.id === this.step()));
-  protected stepName = computed(() => GUIDE_STEPS[this.stepIndex()]?.name ?? '');
-  private canvasState = computed(() => canvasOf(this.chat()));
+  private reached = computed<GuideStep>(() => this.chat()?.step ?? 'start');
+  private nodePick = signal<{ key: string; current: GuideStep; step: GuideStep } | null>(null);
+  private explorer = computed(() => {
+    const chat = this.chat();
+
+    return chat ? explorerOf(chat.step, chat) : [];
+  });
+  private selectedNode = computed(() => {
+    const picked = this.nodePick();
+    const requested = picked?.key === this.chat()?.key && picked?.current === this.reached() ? picked.step : null;
+
+    return selectedNodeOf(this.explorer(), requested);
+  });
+  protected explorerSources = computed(
+    () => {
+      const node = this.selectedNode();
+
+      return this.explorer().map((group) => {
+        const nodes: TreeNode<GuideStep>[] = group.nodes.map((item) => ({
+          value: item.step,
+          label: item.name,
+          isLeaf: true,
+          disabled: item.state === 'open',
+        }));
+
+        return {
+          id: group.id,
+          name: group.name,
+          source: { loadChildren: (parent: TreeNode<GuideStep> | null) => (parent ? [] : nodes) },
+          value: group.nodes.some((item) => item.step === node) ? node : null,
+          key: JSON.stringify([nodes, node]),
+        };
+      });
+    },
+    { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
+  );
+  protected step = computed<GuideStep>(() =>
+    nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
+  );
+  protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
+  protected canvasState = computed(() => canvasOf(this.chat(), this.step()));
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
@@ -465,6 +516,26 @@ export class FrameFigmaComponent {
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
     this.selection.set(null);
+    const current = this.bridge.chats()[key]?.step;
+    const remembered = this.bridge.remembered()?.steps[key];
+    this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
+  }
+
+  protected pickNode(step: unknown) {
+    const key = this.chat()?.key;
+    const node = this.explorer()
+      .flatMap((group) => group.nodes)
+      .find((candidate) => candidate.step === step);
+    if (!key || !node || node.state === 'open') return;
+
+    this.nodePick.set({ key, current: this.reached(), step: node.step });
+    this.selection.set(null);
+  }
+
+  protected resultOf(step: unknown) {
+    return this.explorer()
+      .flatMap((group) => group.nodes)
+      .find((node) => node.step === step)?.result;
   }
 
   protected adopt(chat: Chat) {
@@ -475,21 +546,26 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
+    const again = this.resultOf(step) ? ' erneut' : '';
     this.bridge.adopt(chat, {
       step,
       round: variant.round,
       id: variant.id,
-      text: `${words.adopted} „${variant.label}“ übernommen.`,
+      text: `${words.adopted} „${variant.label}“${again} übernommen.`,
     });
     this.selection.set(null);
   }
 
   protected continueWork(chat: Chat) {
-    const variant = this.selection()?.variant;
-    if (!variant) return;
+    const selection = this.selection();
+    if (!selection) return;
 
     const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
-    this.bridge.send(chat, `Daran weiterarbeiten: ${option} „${variant.label}“ aus Runde ${variant.round}.`);
+    const source = selection.variant ? `aus Runde ${selection.variant.round}` : '(aktueller Stand)';
+    this.bridge.send(chat, {
+      text: `Daran weiterarbeiten: ${option} „${selection.label}“ ${source}.`,
+      step: this.step(),
+    });
     this.selection.set(null);
   }
 

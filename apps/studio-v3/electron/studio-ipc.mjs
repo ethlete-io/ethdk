@@ -33,7 +33,7 @@ import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
-import { freshStepTurnOf, sessionStepOf, storedSessionIdOf, storeSessionId } from './agent-session.mjs';
+import { freshStepTurnOf, sessionStepFor, sessionStepOf, storedSessionIdOf, storeSessionId } from './agent-session.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
@@ -522,10 +522,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     );
   };
 
-  const sessionOf = async (key, productId) => {
+  const sessionOf = async (key, productId, requested) => {
     if (!project) throw new Error('Kein Projekt geöffnet');
     const cwd = productId ? productFolderOf(productId) : designRootOf(project);
-    const step = sessionStepOf(productId ? await stepOf(cwd) : null);
+    const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
     const running = sessions.get(key);
     if (running?.step === step) return running;
     if (running) {
@@ -590,8 +590,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return session;
   };
 
-  const send = async (key, productId, text, { answers = null, silent = false } = {}) => {
-    const session = await sessionOf(key, productId);
+  const send = async (key, productId, text, { answers = null, silent = false, step = null } = {}) => {
+    const session = await sessionOf(key, productId, step);
     if (!silent) record(session, (items) => (answers ? withAnswers(items, answers) : withUserText(items, text)));
     session.status = null;
     emit({ key, type: 'busy', busy: true });
@@ -620,17 +620,19 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   });
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, text }) => {
-    await adoptOption(productFolderOf(productId), { step, round, id });
+    const folder = productFolderOf(productId);
+    const again = sessionStepOf(await stepOf(folder)) !== step;
+    await adoptOption(folder, { step, round, id });
     await emitStart(key, productId);
-    await send(key, productId, text);
+    await send(key, productId, text, { step: again ? step : null });
   });
   ipcMain.handle('comment:add', async (_event, { key, productId, comment, text }) => {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
-    await send(key, productId, text);
+    await send(key, productId, text, { step: comment.step });
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
-  ipcMain.handle('chat:send', (_event, { key, productId, text }) => send(key, productId, text));
+  ipcMain.handle('chat:send', (_event, { key, productId, text, step }) => send(key, productId, text, { step }));
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const session = sessions.get(key);
     const id = session?.productId ?? productId;

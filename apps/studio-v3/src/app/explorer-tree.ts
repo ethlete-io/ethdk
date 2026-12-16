@@ -1,0 +1,67 @@
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { GuideStep, StartState } from './studio-bridge';
+
+export type ExplorerNodeState = 'open' | 'running' | 'done';
+
+export type ExplorerNode = { step: GuideStep; name: string; state: ExplorerNodeState; result: string | null };
+
+export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
+
+export type ExplorerResults = Pick<StartState, 'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo'>;
+
+const ORDER: GuideStep[] = ['start', 'fragen', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'logo'];
+
+const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name: string }[] }[] = [
+  { id: 'setup', name: null, nodes: [{ step: 'richtung', name: 'Richtung' }] },
+  {
+    id: 'foundations',
+    name: 'Foundations',
+    nodes: [
+      { step: 'farben', name: 'Farben' },
+      { step: 'schrift', name: 'Schrift' },
+      { step: 'abstaende', name: 'Abstände' },
+      { step: 'icons', name: 'Icons' },
+      { step: 'logo', name: 'Logo' },
+    ],
+  },
+];
+
+/** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */
+export const nodeStepOf = (step: GuideStep): GuideStep =>
+  ORDER.indexOf(step) < ORDER.indexOf('richtung') ? 'richtung' : step;
+
+const resultOf = (step: GuideStep, results: ExplorerResults) =>
+  ({
+    richtung: results.adopted?.name,
+    farben: results.colors?.name,
+    schrift: results.typography?.name,
+    abstaende: results.spacing?.name,
+    icons: results.icons?.name,
+    logo: results.logo?.name,
+  })[step as string] ?? null;
+
+/** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs. */
+export const explorerOf = (current: GuideStep, results: ExplorerResults): ExplorerGroup[] =>
+  GROUPS.map((group) => ({
+    ...group,
+    nodes: group.nodes.map(({ step, name }) => {
+      const result = resultOf(step, results);
+      const state: ExplorerNodeState = result ? 'done' : step === nodeStepOf(current) ? 'running' : 'open';
+
+      return { step, name, state, result };
+    }),
+  }));
+
+/** The selected node: `requested` when it is done or running, else the running node, else the last done one. */
+export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | null): GuideStep => {
+  const nodes = groups.flatMap((group) => group.nodes);
+  const wanted = requested ? nodeStepOf(requested) : null;
+  const reachable = nodes.filter((node) => node.state !== 'open');
+
+  return (
+    reachable.find((node) => node.step === wanted)?.step ??
+    nodes.find((node) => node.state === 'running')?.step ??
+    reachable.at(-1)?.step ??
+    'richtung'
+  );
+};
