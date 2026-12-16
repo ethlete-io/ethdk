@@ -148,7 +148,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const watchProduct = async (key, productId) => {
-    if (watchers.get(key)?.productId === productId) return;
+    const watching = watchers.get(key);
+    if (watching?.productId === productId) {
+      watching.shown = null;
+      await emitStart(key, productId);
+      return;
+    }
     watchers.get(key)?.close();
     const start = join(productFolderOf(productId), 'start');
     await mkdir(start, { recursive: true });
