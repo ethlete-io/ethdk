@@ -14,6 +14,10 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
   starts. No unattended feature builds, no builder session pair.
 - The human flow is guided step by step with a recommendation per step, never a one-shot dump. Start cases
   (nothing / has a logo / Figma migration) all converge on foundations: logo, colours, font, spacing, icons.
+- v3's UI is designed fresh: neither v1 (`apps/ethlete-studio`) nor v2 is a UI reference; the three
+  prototypes below fix the flow only, never the look. Only the v1 logo stays (`shell-logo`).
+- Built straight in code as `apps/studio-v3`: Electron + Angular, SDK components wherever they fit (et-button,
+  fields, overlays); the look comes from SDK theming. No more HTML prototypes for v3.
 - `parts.md`-style system overviews are agent-internal, not shown to the human.
 - No agent bloat in the UI: no "new / reused / on mobile" text; the design shows it.
 - Responsive: preview shows desktop and phone side by side by default, free width as second mode. Nothing may
@@ -21,6 +25,8 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
   unmarked omissions; the only route to a page or action may never vanish.
 - Variants: all listed directly (suggestion marked), grouped by round with the round's note as heading, older
   rounds collapsed; "continue from X" and "don't like any" (free text) start the next round.
+- First version: case 1 (nothing exists) end to end: prototype parts 1 → 2 → 3, incl. part board, sample data
+  and comments. Later: live editing on the board, find-usages, start cases "has a logo" and "Figma migration".
 - Comments belong in every flow: a pin captures part, section, dataset and width; the agent answers with a
   variant round of the part.
 - "Where is it used" is a find-usages list from an index (counts per app/page), never renders pages; one page
@@ -34,10 +40,10 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
 3. Changes (rounds, replace, reorder, part board with states, sample data, comments):
    https://claude.ai/artifact/GC5bBwUDC1GNSuRAVSWRMC
 
-## Open
+## First slice
 
-- Scope of the first v3 version. Recommendation: case 1 end to end (prototype parts 1 → 2 → 3, incl. board,
-  sample data, comments); later: live editing on the board, find-usages, start cases "has a logo" and "Figma".
+App opens in an Electron window with the v1 logo; "New product" starts step 1 of the guided start (case 1):
+one decision in the middle with a recommendation, live brand preview on the right. B1746 (drop v2 CI) goes first.
 
 ## Tom's UI/UX feedback
 
