@@ -40,7 +40,7 @@ test('mid-setup: Richtung and Farben are done, Schrift runs, the rest waits', as
 
   assert.deepEqual(
     groups.map((group) => group.name),
-    [null, 'Foundations'],
+    [null, 'Foundations', 'Seiten'],
   );
   assert.deepEqual(statesOf(groups), {
     richtung: 'done',
@@ -49,6 +49,7 @@ test('mid-setup: Richtung and Farben are done, Schrift runs, the rest waits', as
     abstaende: 'open',
     icons: 'open',
     logo: 'open',
+    startseite: 'open',
   });
   const farben = groups[1].nodes[0];
   assert.equal(farben.result, (await startStateOf(folder)).colors.name);
@@ -76,7 +77,7 @@ test('a reopen restores a done or running node and falls back to the running one
   assert.equal(selectedNodeOf(groups, null), 'schrift');
 });
 
-test('after the last step nothing runs and the selection falls back to the last done node', async () => {
+test('after Logo the Startseite node under Seiten runs', async () => {
   const folder = await productWith('fertig', [
     ['round-1.json', 'richtung'],
     ['colors-round-1.json', 'farben'],
@@ -92,7 +93,32 @@ test('after the last step nothing runs and the selection falls back to the last 
 
   const groups = await treeOf(folder);
 
-  assert.ok(groups.flatMap((group) => group.nodes).every((node) => node.state === 'done'));
-  assert.equal(selectedNodeOf(groups, null), 'logo');
+  assert.equal(await stepOf(folder), 'startseite');
+  assert.deepEqual(
+    groups.map((group) => group.name),
+    [null, 'Foundations', 'Seiten'],
+  );
+  assert.deepEqual(groups[2].nodes, [{ step: 'startseite', name: 'Startseite', state: 'running', result: null }]);
+  assert.ok(
+    groups
+      .slice(0, 2)
+      .flatMap((group) => group.nodes)
+      .every((node) => node.state === 'done'),
+  );
+  assert.equal(selectedNodeOf(groups, null), 'startseite');
   assert.equal(selectedNodeOf(groups, 'abstaende'), 'abstaende');
+});
+
+test('the written start page draft fills the Startseite node', async () => {
+  const folder = join(project, 'fertig');
+  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
+
+  const state = await startStateOf(folder);
+  const groups = explorerOf(await stepOf(folder), state);
+
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.page.sections[0].type, 'header');
+  assert.deepEqual(groups[2].nodes[0], { step: 'startseite', name: 'Startseite', state: 'done', result: 'Entwurf' });
+  assert.equal(selectedNodeOf(groups, null), 'startseite');
 });

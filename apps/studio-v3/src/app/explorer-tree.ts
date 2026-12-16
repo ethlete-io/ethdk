@@ -7,9 +7,22 @@ export type ExplorerNode = { step: GuideStep; name: string; state: ExplorerNodeS
 
 export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
 
-export type ExplorerResults = Pick<StartState, 'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo'>;
+export type ExplorerResults = Pick<
+  StartState,
+  'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
+>;
 
-const ORDER: GuideStep[] = ['start', 'fragen', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'logo'];
+const ORDER: GuideStep[] = [
+  'start',
+  'fragen',
+  'richtung',
+  'farben',
+  'schrift',
+  'abstaende',
+  'icons',
+  'logo',
+  'startseite',
+];
 
 const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name: string }[] }[] = [
   { id: 'setup', name: null, nodes: [{ step: 'richtung', name: 'Richtung' }] },
@@ -24,6 +37,7 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
       { step: 'logo', name: 'Logo' },
     ],
   },
+  { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },
 ];
 
 /** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */
@@ -38,6 +52,7 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     abstaende: results.spacing?.name,
     icons: results.icons?.name,
     logo: results.logo?.name,
+    startseite: results.page ? 'Entwurf' : null,
   })[step as string] ?? null;
 
 /** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs. */

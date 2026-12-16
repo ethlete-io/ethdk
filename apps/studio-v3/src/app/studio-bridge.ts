@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo';
+export type GuideStep =
+  'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo' | 'startseite';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
@@ -14,6 +15,7 @@ export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'abstaende', name: 'Abstände' },
   { id: 'icons', name: 'Icons' },
   { id: 'logo', name: 'Logo' },
+  { id: 'startseite', name: 'Startseite' },
 ];
 
 const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
@@ -157,6 +159,18 @@ export type LogoRound = { number: number; note: string; replies: string[]; logos
 
 export type AdoptedLogo = LogoChoice & { round: number; file: string };
 
+export type PageSectionType = 'header' | 'hero' | 'benefits' | 'products' | 'reviews' | 'faq' | 'newsletter' | 'footer';
+
+export type PageSection = {
+  id: string;
+  type: PageSectionType;
+  layout: string;
+  content: Record<string, unknown>;
+  why: string;
+};
+
+export type StartPage = { sections: PageSection[] };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
@@ -173,6 +187,7 @@ export type StartState = {
   iconSvgs: IconSvgs;
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
+  page: StartPage | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -224,6 +239,7 @@ export type Chat = {
   iconSvgs: IconSvgs;
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
+  page: StartPage | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -327,6 +343,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logoRounds: action.logoRounds,
         logo: action.logo,
         logoSvgs: action.logoSvgs,
+        page: action.page ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
       };
@@ -383,6 +400,7 @@ const reduce = (state: State, action: Action): State => {
       logoRounds: [],
       logo: null,
       logoSvgs: {},
+      page: null,
       comments: [],
       adoptedUpTo: {},
     };

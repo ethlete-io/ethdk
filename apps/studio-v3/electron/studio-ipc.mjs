@@ -31,6 +31,7 @@ import {
   SITE_ICONS,
 } from './icons.mjs';
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
+import { PAGE_FILE, pageOf } from './page.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -106,17 +107,19 @@ export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
   return laterStepOf(
     questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-    existsSync(join(iconsFolderOf(folder), 'icons.json'))
-      ? 'logo'
-      : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
-        ? 'icons'
-        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
-          ? 'abstaende'
-          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
-            ? 'schrift'
-            : existsSync(join(folder, 'start', 'direction.json'))
-              ? 'farben'
-              : null,
+    existsSync(join(logoFolderOf(folder), 'logo.json'))
+      ? 'startseite'
+      : existsSync(join(iconsFolderOf(folder), 'icons.json'))
+        ? 'logo'
+        : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+          ? 'icons'
+          : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+            ? 'abstaende'
+            : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+              ? 'schrift'
+              : existsSync(join(folder, 'start', 'direction.json'))
+                ? 'farben'
+                : null,
   );
 }
 
@@ -201,6 +204,7 @@ export async function startStateOf(folder) {
   );
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
+  const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key) => {
@@ -223,17 +227,19 @@ export async function startStateOf(folder) {
   }
 
   return {
-    step: icons
-      ? 'logo'
-      : spacing
-        ? 'icons'
-        : typography
-          ? 'abstaende'
-          : colors
-            ? 'schrift'
-            : adopted
-              ? 'farben'
-              : null,
+    step: logo
+      ? 'startseite'
+      : icons
+        ? 'logo'
+        : spacing
+          ? 'icons'
+          : typography
+            ? 'abstaende'
+            : colors
+              ? 'schrift'
+              : adopted
+                ? 'farben'
+                : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),
@@ -248,6 +254,7 @@ export async function startStateOf(folder) {
     iconSvgs: await iconSvgsOf(iconRounds, icons),
     logo,
     logoSvgs,
+    page,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,

@@ -1,0 +1,29 @@
+{
+  "sections": [
+    {
+      "id": "kopf",
+      "type": "header",
+      "layout": "left",
+      "content": { "nav": ["Angebot", "Über uns", "Kontakt"] },
+      "why": "Die Marke steht links, die Navigation bleibt kurz."
+    },
+    {
+      "id": "buehne",
+      "type": "hero",
+      "layout": "split",
+      "content": {
+        "headline": "Brot vom Vortag, frisch verteilt",
+        "text": "Bäckereien geben ab, Nachbarn holen ab.",
+        "button": "Abholstelle finden"
+      },
+      "why": "Die Bühne sagt in einem Satz, worum es geht."
+    },
+    {
+      "id": "fuss",
+      "type": "footer",
+      "layout": "simple",
+      "content": { "text": "Ein Projekt aus der Nachbarschaft.", "links": ["Impressum", "Datenschutz"] },
+      "why": "Der Fuß hält nur das Nötige."
+    }
+  ]
+}

@@ -31,13 +31,13 @@ test('a product that went through every step reopens with every adopted foundati
 
   const state = await startStateOf(folder);
   assert.deepEqual(state.errors, []);
-  assert.equal(state.step, 'logo');
+  assert.equal(state.step, 'startseite');
   for (const key of ['adopted', 'colors', 'typography', 'spacing', 'icons', 'logo']) {
     assert.equal(state[key]?.round, 1, key);
   }
   assert.match(state.logoSvgs['adopted'], /^<svg /);
   assert.ok(Object.keys(state.iconSvgs[state.icons.set]).length > 0);
-  assert.equal((await productsOf(project))[0].step, 'logo');
+  assert.equal((await productsOf(project))[0].step, 'startseite');
 });
 
 test('Übernehmen records the newest round of the step, and a reopen reads it back', async () => {

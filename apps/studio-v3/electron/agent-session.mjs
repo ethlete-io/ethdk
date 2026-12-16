@@ -9,6 +9,7 @@ const STEP_NAMES = {
   abstaende: 'Abstände',
   icons: 'Icons',
   logo: 'Logo',
+  startseite: 'Startseite',
 };
 
 const ADOPTED_FILES = [
@@ -61,7 +62,9 @@ export function freshStepTurnOf(folder, step, text) {
   return [
     `Schritt ${name}. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte.`,
     `Lies zuerst das Briefing und die übernommenen Foundations: ${files.join(', ')}.`,
-    'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',
+    step === 'startseite'
+      ? 'Lies dann pages/start/page.json und die Kommentare in comments/, falls es sie gibt.'
+      : 'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',
     '',
     text,
   ].join('\n');

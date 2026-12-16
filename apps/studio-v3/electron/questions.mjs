@@ -1,4 +1,14 @@
-export const GUIDE_STEPS = ['start', 'fragen', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'logo'];
+export const GUIDE_STEPS = [
+  'start',
+  'fragen',
+  'richtung',
+  'farben',
+  'schrift',
+  'abstaende',
+  'icons',
+  'logo',
+  'startseite',
+];
 
 /** The later of two guide steps; null counts as before every step. */
 export const laterStepOf = (a, b) => (GUIDE_STEPS.indexOf(a) >= GUIDE_STEPS.indexOf(b) ? a : b);
