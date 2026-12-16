@@ -17,7 +17,11 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
 - v3's UI is designed fresh: neither v1 (`apps/ethlete-studio`) nor v2 is a UI reference; the three
   prototypes below fix the flow only, never the look. Only the v1 logo stays (`shell-logo`).
 - Built straight in code as `apps/studio-v3`: Electron + Angular, SDK components wherever they fit (et-button,
-  fields, overlays); the look comes from SDK theming. No more HTML prototypes for v3.
+  fields, overlays); the look comes from SDK theming. Styling is Tailwind utilities in templates, no component
+  CSS files (saves agent tokens; Tom 16.12.).
+- Performance is a first-class goal (Tom 16.12.): use Electron's native options wherever they pay off (native
+  modules / Rust via napi or Wasm, worker threads, utility processes, offscreen rendering) for indexing,
+  rendering, shots and checks; every perf claim is measured. No more HTML prototypes for v3.
 - `parts.md`-style system overviews are agent-internal, not shown to the human.
 - No agent bloat in the UI: no "new / reused / on mobile" text; the design shows it.
 - Responsive: preview shows desktop and phone side by side by default, free width as second mode. Nothing may
@@ -40,10 +44,14 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
 3. Changes (rounds, replace, reorder, part board with states, sample data, comments):
    https://claude.ai/artifact/GC5bBwUDC1GNSuRAVSWRMC
 
-## First slice
+## First slice: frame exploration (Tom 16.12.)
 
-App opens in an Electron window with the v1 logo; "New product" starts step 1 of the guided start (case 1):
-one decision in the middle with a recommendation, live brand preview on the right. B1746 (drop v2 CI) goes first.
+How the flows fit into one coherent UI is open, so v3 starts abstract: the empty app (Electron, Angular, SDK
+components, v1 logo) with three clickable frame sketches and placeholder content (boxes and labels for start,
+start page, changes), switched by a toggle. (a) Guided: project overview, each flow full screen step by step.
+(b) Preview-centred: the big live preview always in the middle, flows, variants and comments in a side panel.
+(c) Conversation-centred: a thread with the agent, each decision a card with a preview. Tom clicks all three
+and names what works; the next round mixes them. No real agent, data or views yet.
 
 ## Tom's UI/UX feedback
 
