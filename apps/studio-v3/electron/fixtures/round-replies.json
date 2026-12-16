@@ -1,0 +1,66 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Mehr Farbe bitte", "Wirkt mir zu kühl", "Natürlicher, weniger Technik", "Etwas hochwertiger bitte"],
+  "directions": [
+    {
+      "id": "a",
+      "name": "Frische Minze",
+      "why": "Das kräftige Minzgrün auf hellem Grund verbindet Frische mit Natürlichkeit.",
+      "recommended": true,
+      "colors": { "primary": "#2b7656", "background": "#f5faf6", "text": "#13261d" },
+      "fonts": { "heading": "Jost", "body": "Inter" },
+      "radius": 12,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Frische aus fünf echten Zutaten",
+        "subline": "Zahnpasta mit Pfefferminzöl und Kreide im Glas statt in der Tube.",
+        "button": "Zutaten ansehen",
+        "cards": [
+          { "title": "Pfefferminze", "text": "Ätherisches Öl für lange Frische." },
+          { "title": "Kreide", "text": "Reinigt sanft und gründlich." },
+          { "title": "Glas statt Plastik", "text": "Das Glas kannst du wieder befüllen." }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "name": "Erdig und warm",
+      "why": "Olivgrün und warmes Papierweiß betonen die natürlichen Zutaten und wirken bodenständig.",
+      "recommended": false,
+      "colors": { "primary": "#5c6a2e", "background": "#f6f1e7", "text": "#2a2419" },
+      "fonts": { "heading": "Serif", "body": "Inter" },
+      "radius": 4,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Was in deiner Zahnpasta steckt",
+        "subline": "Nur Zutaten aus der Natur, sorgfältig ausgewählt und offen genannt.",
+        "button": "Jetzt bestellen",
+        "cards": [
+          { "title": "Aus dem Garten", "text": "Pfefferminze aus deutschem Anbau." },
+          { "title": "Aus der Erde", "text": "Heilerde und Kreide für saubere Zähne." },
+          { "title": "Ohne Tube", "text": "Verpackt in Glas und Papier." }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "name": "Klar und ruhig",
+      "why": "Ein dunkles Petrol auf reinem Weiß wirkt klar und sorgfältig und lässt die Zutaten für sich sprechen.",
+      "recommended": false,
+      "colors": { "primary": "#1f5a5e", "background": "#ffffff", "text": "#121b1c" },
+      "fonts": { "heading": "Inter", "body": "Inter" },
+      "radius": 0,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Weniger drin. Mehr Wirkung.",
+        "subline": "Zahnpasta aus natürlichen Zutaten in einer Verpackung fast ohne Plastik.",
+        "button": "Zum Shop",
+        "cards": [
+          { "title": "Klare Rezeptur", "text": "Jede Zutat hat einen Zweck." },
+          { "title": "Wenig Plastik", "text": "Glas, Metall und Papier." },
+          { "title": "Bequem nachbestellen", "text": "Kommt, wenn du sie brauchst." }
+        ]
+      }
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { repliesOf } from './replies.mjs';
+
 export const STEP_COUNT = 7;
 export const RADIUS_KEYS = ['sm', 'md', 'lg'];
 
@@ -84,7 +86,7 @@ export function scaleRoundOf(text, number) {
     throw new Error('Jede Abstandsskala braucht eine eigene "id"');
   }
 
-  return { number, note: isText(data.note) ? data.note.trim() : '', scales };
+  return { number, note: isText(data.note) ? data.note.trim() : '', scales, replies: repliesOf(data.replies) };
 }
 
 /** Parses `foundations/spacing/spacing.json`, the adopted scale with its round. */

@@ -12,6 +12,7 @@ const roundOf = (file, number) => {
     note: round.note,
     title: 'Richtung',
     plural: 'Richtungen',
+    replies: round.replies,
     options: round.directions.map((direction) => ({
       ...direction,
       direction,

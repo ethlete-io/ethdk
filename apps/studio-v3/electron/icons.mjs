@@ -1,3 +1,5 @@
+import { repliesOf } from './replies.mjs';
+
 /** The icon sets Studio bundles in `src/icons/<id>/`, each with its licence text in `src/icons/<id>-LICENSE.txt`. */
 export const ICON_SETS = [
   { id: 'lucide', name: 'Lucide', style: 'Kontur 2 px, runde Enden', licence: 'ISC' },
@@ -115,7 +117,13 @@ export function iconRoundOf(text, number) {
     throw new Error('Genau ein Iconset braucht "recommended": true');
   }
 
-  return { number, note: isText(data.note) ? data.note.trim() : '', cardIcons: cardIconsOf(data.cardIcons), sets };
+  return {
+    number,
+    note: isText(data.note) ? data.note.trim() : '',
+    cardIcons: cardIconsOf(data.cardIcons),
+    sets,
+    replies: repliesOf(data.replies),
+  };
 }
 
 /** The `foundations/icons/icons.json` content for one adopted set of a round. */

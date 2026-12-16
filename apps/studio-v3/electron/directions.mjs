@@ -1,3 +1,5 @@
+import { repliesOf } from './replies.mjs';
+
 export const DIRECTION_FONTS = ['Inter', 'Jost', 'Serif'];
 
 const ROUND_FILE = /^round-(\d+)\.json$/;
@@ -84,7 +86,7 @@ export function directionRoundOf(text, number) {
     throw new Error('Jede Richtung braucht eine eigene "id"');
   }
 
-  return { number, note: isText(data.note) ? data.note.trim() : '', directions };
+  return { number, note: isText(data.note) ? data.note.trim() : '', directions, replies: repliesOf(data.replies) };
 }
 
 /** Parses `start/direction.json`, the adopted direction with its round and id. */

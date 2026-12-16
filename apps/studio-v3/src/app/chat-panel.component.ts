@@ -9,6 +9,8 @@ import {
 } from '@ethlete/components';
 import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
 
+export type ChatReplies = { key: string; texts: string[] };
+
 const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
 const OWN_ID = '__own';
@@ -132,18 +134,29 @@ const linesOf = (questions: Question[], answers: Answers) =>
         }
       </div>
     </div>
-    <div class="flex items-end gap-2 border-t border-et-surface-border p-3">
-      <et-form-field class="min-w-0 flex-1" size="sm">
-        <et-textarea
-          [(value)]="draft"
-          [rows]="1"
-          [maxRows]="8"
-          (keydown.enter)="sendOnEnter($event)"
-          resize="none"
-          aria-label="Nachricht an den Agent"
-        />
-      </et-form-field>
-      <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">Senden</button>
+    <div class="flex flex-col gap-2 border-t border-et-surface-border p-3">
+      @if (shownReplies().length) {
+        <div class="flex flex-wrap gap-2">
+          @for (reply of shownReplies(); track reply) {
+            <button (click)="draft.set(reply)" et-button type="button" size="xs" variant="outline" color="surface">
+              {{ reply }}
+            </button>
+          }
+        </div>
+      }
+      <div class="flex items-end gap-2">
+        <et-form-field class="min-w-0 flex-1" size="sm">
+          <et-textarea
+            [(value)]="draft"
+            [rows]="1"
+            [maxRows]="8"
+            (keydown.enter)="sendOnEnter($event)"
+            resize="none"
+            aria-label="Nachricht an den Agent"
+          />
+        </et-form-field>
+        <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">Senden</button>
+      </div>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -159,16 +172,23 @@ const linesOf = (questions: Question[], answers: Answers) =>
 })
 export class ChatPanelComponent {
   public chat = input.required<Chat>();
+  public replies = input<ChatReplies | null>(null);
   public send = output<string>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
   protected draft = signal('');
   private picks = signal<Record<string, Answers>>({});
   private ownTexts = signal<Record<string, Record<string, string>>>({});
+  private dismissedReplies = signal<ReadonlySet<string>>(new Set());
 
   protected readonly OWN_ID = OWN_ID;
 
   protected canSend = computed(() => !!this.draft().trim() && !this.chat().busy);
+  protected shownReplies = computed(() => {
+    const replies = this.replies();
+
+    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key) ? replies.texts : [];
+  });
 
   protected optionsOf(question: Question) {
     const own = question.freeText ? [{ id: OWN_ID, label: 'Eigene Antwort' }] : [];
@@ -225,6 +245,7 @@ export class ChatPanelComponent {
 
     const answers = this.answersOf(item.id);
     this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
+    this.dismissReplies();
   }
 
   protected sendOnEnter(event: Event) {
@@ -240,6 +261,12 @@ export class ChatPanelComponent {
 
     this.send.emit(text);
     this.draft.set('');
+    this.dismissReplies();
+  }
+
+  private dismissReplies() {
+    const key = this.replies()?.key;
+    if (key) this.dismissedReplies.update((keys) => new Set(keys).add(key));
   }
 
   private answersOf(itemId: string): Answers {

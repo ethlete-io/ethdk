@@ -1,7 +1,7 @@
 import { Component, computed, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
-import { ChatPanelComponent } from './chat-panel.component';
+import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
 import { CanvasOption, CanvasRound, FigmaSelection, pinsOnCanvasOf, roundsLayoutOf } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
@@ -38,6 +38,7 @@ const canvasOf = (
       rounds: chat.logoRounds.map((round) => ({
         number: round.number,
         note: round.note,
+        replies: round.replies,
         title: 'Logo',
         plural: 'Logos',
         options: round.logos.map((choice) => ({
@@ -64,6 +65,7 @@ const canvasOf = (
       rounds: chat.iconRounds.map((round) => ({
         number: round.number,
         note: round.note,
+        replies: round.replies,
         title: 'Icons',
         plural: 'Iconsets',
         options: round.sets.map((choice) => ({
@@ -93,6 +95,7 @@ const canvasOf = (
       rounds: chat.spacingRounds.map((round) => ({
         number: round.number,
         note: round.note,
+        replies: round.replies,
         title: 'Abstände',
         plural: 'Abstandsskalen',
         options: round.scales.map((scale) => ({
@@ -119,6 +122,7 @@ const canvasOf = (
       rounds: chat.typographyRounds.map((round) => ({
         number: round.number,
         note: round.note,
+        replies: round.replies,
         title: 'Schrift',
         plural: 'Schriftpaare',
         options: round.pairings.map((pairing) => ({
@@ -152,6 +156,7 @@ const canvasOf = (
       rounds: chat.colorRounds.map((round) => ({
         number: round.number,
         note: round.note,
+        replies: round.replies,
         title: 'Farben',
         plural: 'Paletten',
         options: round.palettes.map((palette) => ({
@@ -190,6 +195,7 @@ const canvasOf = (
     rounds: chat.rounds.map((round) => ({
       number: round.number,
       note: round.note,
+      replies: round.replies,
       title: 'Richtung',
       plural: 'Richtungen',
       options: round.directions.map((direction) => ({
@@ -299,7 +305,6 @@ const canvasOf = (
             (commentAdd)="addComment(current, $event)"
             (adopt)="adopt(current)"
             (continueWork)="continueWork(current)"
-            (newRound)="bridge.send(current, 'Gefällt mir alles nicht: ' + $event)"
             (heights)="measured($event)"
           />
         </div>
@@ -313,6 +318,7 @@ const canvasOf = (
       >
         <et-chat-panel
           [chat]="current"
+          [replies]="replies()"
           (send)="bridge.send(current, $event)"
           (answer)="bridge.answer(current, $event)"
         />
@@ -385,6 +391,14 @@ export class FrameFigmaComponent {
     if (!newest) return null;
 
     return this.canvasState().adoptedRound === newest.number ? 'current' : `round-${newest.number}`;
+  });
+  protected replies = computed<ChatReplies | null>(() => {
+    const key = this.chat()?.key;
+    const { rounds, adoptedRound } = this.canvasState();
+    const newest = rounds.at(-1);
+    if (!key || !newest || adoptedRound === newest.number) return null;
+
+    return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });
   private stepComments = computed(() =>
     (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),

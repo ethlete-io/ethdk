@@ -80,6 +80,19 @@ aktuellen Stand „<Name>“ (<Bereich>): <Text>". The area is the part of the s
 the commented option, change what the comment asks for and keep the rest. The round's `note` names the change in a
 few words. Reply in one sentence what the new round changes.
 
+## Chat in a step
+
+In the steps Richtung, Farben, Schrift, Abstände, Icons and Logo the person answers a round in the chat. A message
+that rejects the round or wishes a change answers with the next round file of the current step: keep what the
+message does not mention, change what it asks for, and name the change in the round's `note`. Reply in one sentence
+what the new round changes. A question gets a short answer and no new round.
+
+Every round file of these steps holds `"replies"`: two to four answers the person might send to exactly this round,
+in their words, at most 60 characters each, all different. Studio shows them as buttons above the chat input; a click
+only puts the text into the input. Write a likely rejection or change wish for these options (for example "Mehr
+Farbe bitte" or "Wirkt mir zu verspielt"), never a pick of one option and never praise: picking happens on the
+canvas. Studio refuses a round without `replies`.
+
 ## Directions
 
 A direction is a visual mood for the product. The canvas shows each one as a small sample site of this
@@ -89,6 +102,7 @@ an older round:
 ```json
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "directions": [
     {
       "id": "a",
@@ -121,8 +135,8 @@ an older round:
 - Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels, 0 to 32.
 - The sample copy is real German copy for THIS product, short enough for a small sample site.
 
-The person picks a direction on the canvas. "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" come as
-chat messages: write the next round file with new directions that answer the message, and reply in one sentence.
+The person picks a direction on the canvas. A rejection or change wish in the chat and "Daran weiterarbeiten: …"
+answer with the next round file with new directions that do what the message asks (see Chat in a step).
 When the person adopts a direction, Studio writes `start/direction.json` itself (do not write it) and sends you
 "Richtung „<name>“ übernommen.". That starts the step Farben.
 
@@ -135,6 +149,7 @@ Read `start/direction.json` and `start/brief.json`, then write the first colour 
 ```json
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "palettes": [
     {
       "id": "a",
@@ -166,7 +181,7 @@ Read `start/direction.json` and `start/brief.json`, then write the first colour 
   example above shows only the shape of the file.
 - All colours are hex `#rrggbb`. `text` and `textMuted` must be readable on `background` and `surface`
   (contrast at least 4.5:1); `primary`, `success`, `warning` and `danger` must be clearly visible on `background`.
-- "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" in this step answer with a new colour round.
+- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new colour round.
 
 When the person adopts a palette, Studio writes it into `foundations/colors/` itself (do not write there) and
 sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
@@ -181,6 +196,7 @@ adopted direction's sample site in the adopted colours.
 ```json
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "pairings": [
     {
       "id": "a",
@@ -206,7 +222,7 @@ adopted direction's sample site in the adopted colours.
   - Serif: `Fraunces` (100-900, warm, characterful, for headlines), `Source Serif 4` (200-900, classic, readable
     as body), `Lora` (400-700, soft, readable as body), `Playfair Display` (400-900, elegant, high contrast, only
     for headlines).
-- "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" in this step answer with a new font round.
+- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new font round.
 
 When the person adopts a pairing, Studio writes it into `foundations/typography/` and the font files into
 `assets/fonts/` itself (do not write there) and sends you "Schrift „<name>“ übernommen.". That starts the step
@@ -223,6 +239,7 @@ adopted colours and fonts.
 ```
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "scales": [
     {
       "id": "a",
@@ -245,7 +262,7 @@ adopted colours and fonts.
   step 6 is the gap between page sections. Every `base × step` lies between 2 and 64 pixels.
 - `radius` holds the corner radii in pixels, 0 to 32, `sm` for small controls, `md` for buttons and fields, `lg`
   for cards; `sm` ≤ `md` ≤ `lg`. Start from the direction's `radius`; one scale may keep it.
-- "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" in this step answer with a new spacing round.
+- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new spacing round.
 
 When the person adopts a scale, Studio writes it into `foundations/spacing/` itself (do not write there) and sends
 you "Abstände „<name>“ übernommen.". That starts the step Icons.
@@ -262,6 +279,7 @@ three cards.
 ```
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "cardIcons": ["<Name aus der Liste>", "<Name aus der Liste>", "<Name aus der Liste>"],
   "sets": [
     {
@@ -287,7 +305,7 @@ three cards.
   `sparkle`, `clock`, `map-pin`, `user`, `phone`, `home`, `smile`.
 - `cardIcons` holds three names from this list, one for each card of the sample site in order; choose them for the
   card titles of this product.
-- "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" in this step answer with a new icon round.
+- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new icon round.
 
 When the person adopts a set, Studio writes it into `foundations/icons/` and the icon files into `assets/icons/`
 itself (do not write there) and sends you "Icons „<name>“ übernommen.". That starts the step Logo.
@@ -304,6 +322,7 @@ sample site and once large below it.
 ```
 {
   "note": "Erste Vorschläge",
+  "replies": ["<Antwort>", "<Antwort>", "<Antwort>"],
   "logos": [
     {
       "id": "a",
@@ -335,7 +354,7 @@ sample site and once large below it.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
 - If Studio replies that a file cannot be read, correct exactly that file.
-- "Gefällt mir alles nicht: …" or "Daran weiterarbeiten: …" in this step answer with a new logo round.
+- A rejection or change wish in the chat and "Daran weiterarbeiten: …" in this step answer with a new logo round.
 
 When the person adopts a logo, Studio writes it into `foundations/logo/` and `assets/logo.svg` itself (do not write
 there) and sends you "Logo „<name>“ übernommen.". Reply in one or two sentences that the logo is saved and that the

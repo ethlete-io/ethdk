@@ -17,7 +17,6 @@ import {
   FORM_FIELD_IMPORTS,
   ICON_IMPORTS,
   IconDefinition,
-  INPUT_IMPORTS,
   MINUS_ICON,
   PLUS_ICON,
   provideIcons,
@@ -93,50 +92,6 @@ const CLICK_SLOP = 3;
               [attr.data-frame-id]="frame.id"
               class="pointer-events-none"
             />
-          </div>
-        }
-        @if (layout().tile; as tile) {
-          <div
-            [style.left.px]="tile.x"
-            [style.top.px]="tile.y"
-            [style.width.px]="tile.w"
-            [style.height.px]="tile.h"
-            (pointerdown)="$event.stopPropagation()"
-            class="absolute flex items-center justify-center rounded-lg border-2 border-dashed border-et-surface-border"
-            role="presentation"
-          >
-            @if (tileOpen()) {
-              <div class="flex w-96 flex-col gap-3">
-                <span class="text-base font-semibold">Was stört dich?</span>
-                <et-form-field>
-                  <et-input
-                    [(value)]="reason"
-                    (keydown.enter)="submitReason()"
-                    placeholder="Zum Beispiel: zu laut, zu eng"
-                    aria-label="Was stört dich?"
-                  />
-                </et-form-field>
-                <div class="flex gap-2">
-                  <button [disabled]="!reason().trim() || busy()" (click)="submitReason()" et-button type="button">
-                    Neue Runde
-                  </button>
-                  <button (click)="tileOpen.set(false)" et-button type="button" variant="transparent" color="surface">
-                    Abbrechen
-                  </button>
-                </div>
-              </div>
-            } @else {
-              <button
-                (click)="openTile()"
-                class="size-full"
-                et-button
-                type="button"
-                variant="transparent"
-                color="surface"
-              >
-                <span class="text-2xl">Gefällt mir alles nicht</span>
-              </button>
-            }
           </div>
         }
       </div>
@@ -333,7 +288,6 @@ const CLICK_SLOP = 3;
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
     ICON_IMPORTS,
-    INPUT_IMPORTS,
     TEXTAREA_IMPORTS,
     AutoSurfaceDirective,
     DirectionSiteComponent,
@@ -355,7 +309,6 @@ export class FigmaCanvasComponent {
   public commentAdd = output<CommentEvent>();
   public adopt = output();
   public continueWork = output();
-  public newRound = output<string>();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private sites = viewChildren(DirectionSiteComponent, { read: ElementRef<HTMLElement> });
@@ -366,8 +319,6 @@ export class FigmaCanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
-  protected tileOpen = signal(false);
-  protected reason = signal('');
   protected commentText = signal('');
   private draft = signal<CommentDraftState | null>(null);
   public scale = signal(1);
@@ -444,8 +395,6 @@ export class FigmaCanvasComponent {
       this.fitKey();
       untracked(() => {
         this.expanded.set(new Set());
-        this.tileOpen.set(false);
-        this.reason.set('');
         this.cancelComment();
         this.viewMoved = false;
         requestAnimationFrame(() => requestAnimationFrame(() => this.fit('width')));
@@ -515,18 +464,6 @@ export class FigmaCanvasComponent {
     element.scrollTop = 0;
   }
 
-  protected openTile() {
-    this.tileOpen.set(true);
-    this.viewMoved = true;
-    const tile = this.layout().tile;
-    if (!tile) return;
-
-    const element = this.viewport().nativeElement;
-    this.scale.set(1);
-    this.tx.set(element.clientWidth / 2 - (tile.x + tile.w / 2));
-    this.ty.set(element.clientHeight / 2 - (tile.y + tile.h / 2));
-  }
-
   protected toggleRound(round: number) {
     this.expanded.update((current) => {
       const next = new Set(current);
@@ -534,15 +471,6 @@ export class FigmaCanvasComponent {
 
       return next;
     });
-  }
-
-  protected submitReason() {
-    const text = this.reason().trim();
-    if (!text) return;
-
-    this.newRound.emit(text);
-    this.tileOpen.set(false);
-    this.reason.set('');
   }
 
   protected submitCommentOnEnter(event: Event) {

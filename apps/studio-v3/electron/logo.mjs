@@ -2,6 +2,7 @@ import fontverter from 'fontverter';
 import * as hb from 'harfbuzzjs';
 import { readFile } from 'node:fs/promises';
 import { FONTS_DIR, fontFileOf, fontNamed } from './fonts.mjs';
+import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^logo-round-(\d+)\.json$/;
 const ID = /^[a-z0-9-]+$/;
@@ -296,7 +297,12 @@ export function logoRoundOf(text, number) {
   if (logos.filter((logo) => logo.recommended).length !== 1)
     throw new Error('Genau ein Logo braucht "recommended": true');
 
-  return { number, note: typeof data.note === 'string' ? data.note.trim() : '', logos };
+  return {
+    number,
+    note: typeof data.note === 'string' ? data.note.trim() : '',
+    logos,
+    replies: repliesOf(data.replies),
+  };
 }
 
 /** Parses `foundations/logo/logo.json`, the adopted logo with its round and asset file. */

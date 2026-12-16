@@ -1,4 +1,5 @@
 import { FONTS, fontFileOf, fontLicenseOf, fontNamed } from './fonts.mjs';
+import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^typography-round-(\d+)\.json$/;
 const BODY_WEIGHT = 400;
@@ -58,7 +59,7 @@ export function pairingRoundOf(text, number) {
     throw new Error('Jedes Schriftpaar braucht eine eigene "id"');
   }
 
-  return { number, note: isText(data.note) ? data.note.trim() : '', pairings };
+  return { number, note: isText(data.note) ? data.note.trim() : '', pairings, replies: repliesOf(data.replies) };
 }
 
 /** Parses `foundations/typography/typography.json`, the adopted pairing with its round. */

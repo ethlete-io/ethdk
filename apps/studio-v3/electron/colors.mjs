@@ -1,3 +1,5 @@
+import { repliesOf } from './replies.mjs';
+
 export const PALETTE_KEYS = [
   'primary',
   'accent',
@@ -83,7 +85,7 @@ export function paletteRoundOf(text, number) {
     throw new Error('Jede Palette braucht eine eigene "id"');
   }
 
-  return { number, note: isText(data.note) ? data.note.trim() : '', palettes };
+  return { number, note: isText(data.note) ? data.note.trim() : '', palettes, replies: repliesOf(data.replies) };
 }
 
 /** Parses `foundations/colors/colors.json`, the adopted palette with its round. */

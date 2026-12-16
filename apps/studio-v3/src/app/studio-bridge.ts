@@ -58,7 +58,7 @@ export type Direction = {
   };
 };
 
-export type DirectionRound = { number: number; note: string; directions: Direction[] };
+export type DirectionRound = { number: number; note: string; replies: string[]; directions: Direction[] };
 
 export type AdoptedDirection = Direction & { round: number };
 
@@ -77,7 +77,7 @@ export type PaletteColors = {
 
 export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
 
-export type PaletteRound = { number: number; note: string; palettes: Palette[] };
+export type PaletteRound = { number: number; note: string; replies: string[]; palettes: Palette[] };
 
 export type AdoptedPalette = Palette & { round: number };
 
@@ -92,7 +92,7 @@ export type Pairing = {
   body: TypeFace;
 };
 
-export type PairingRound = { number: number; note: string; pairings: Pairing[] };
+export type PairingRound = { number: number; note: string; replies: string[]; pairings: Pairing[] };
 
 export type AdoptedPairing = Pairing & { round: number };
 
@@ -108,7 +108,7 @@ export type SpacingScale = {
   radius: SpacingRadius;
 };
 
-export type ScaleRound = { number: number; note: string; scales: SpacingScale[] };
+export type ScaleRound = { number: number; note: string; replies: string[]; scales: SpacingScale[] };
 
 export type AdoptedScale = SpacingScale & { round: number };
 
@@ -122,7 +122,7 @@ export type IconChoice = {
   recommended: boolean;
 };
 
-export type IconRound = { number: number; note: string; cardIcons: string[]; sets: IconChoice[] };
+export type IconRound = { number: number; note: string; replies: string[]; cardIcons: string[]; sets: IconChoice[] };
 
 export type AdoptedIcons = {
   round: number;
@@ -141,7 +141,7 @@ export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
 
 export type LogoChoice = { id: string; name: string; why: string; recommended: boolean };
 
-export type LogoRound = { number: number; note: string; logos: LogoChoice[] };
+export type LogoRound = { number: number; note: string; replies: string[]; logos: LogoChoice[] };
 
 export type AdoptedLogo = LogoChoice & { round: number; file: string };
 

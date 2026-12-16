@@ -24,6 +24,7 @@ const layout = roundsLayoutOf({
       note: spacingRound.note,
       title: 'Abstände',
       plural: 'Abstandsskalen',
+      replies: spacingRound.replies,
       options: spacingRound.scales.map(optionOf),
     },
   ],
@@ -46,10 +47,9 @@ test('no frame overlaps the next one when a frame is taller than the minimum', (
   }
 });
 
-test('the new-round tile and the bounds stay below the measured Luftig content', () => {
-  const luftig = layout.frames.find((frame) => frame.id === 'r1-c');
-  const contentBottom = (luftig?.y ?? 0) + LUFTIG_MEASURED_IN_APP;
+test('the canvas ends at the last frame of the newest round, with no reject tile below it', () => {
+  const lastBottom = Math.max(...layout.frames.map((frame) => frame.y + frame.h));
 
-  assert.ok(layout.tile && layout.tile.y >= contentBottom);
-  assert.ok(layout.bounds.height >= contentBottom);
+  assert.equal('tile' in layout, false);
+  assert.equal(layout.bounds.height, lastBottom);
 });

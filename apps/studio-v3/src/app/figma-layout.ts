@@ -13,7 +13,14 @@ export type CanvasOption = {
   logo?: string | null;
 };
 
-export type CanvasRound = { number: number; note: string; title: string; plural: string; options: CanvasOption[] };
+export type CanvasRound = {
+  number: number;
+  note: string;
+  title: string;
+  plural: string;
+  replies: string[];
+  options: CanvasOption[];
+};
 
 export type FigmaFrame = {
   id: string;
@@ -44,12 +51,9 @@ export type FigmaRow = {
   toggle: { round: number; open: boolean } | null;
 };
 
-export type FigmaTile = { x: number; y: number; w: number; h: number };
-
 export type FigmaLayout = {
   rows: FigmaRow[];
   frames: FigmaFrame[];
-  tile: FigmaTile | null;
   bounds: { width: number; height: number };
 };
 
@@ -60,7 +64,6 @@ const FRAME_W = 960;
 export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
-const TILE_H = 200;
 const FRAMES_OFFSET_SCREEN = HEADER_H + 8 + LABEL_OFFSET;
 const FRAMES_OFFSET = HEADER_H + 8 + LABEL_OFFSET;
 
@@ -104,7 +107,6 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
   const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
   const rows: FigmaRow[] = [];
   const frames: FigmaFrame[] = [];
-  let tile: FigmaTile | null = null;
   let y = 0;
   let bottom = HEADER_H;
 
@@ -156,15 +158,11 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
     }
 
     bottom = frameY - VARIANT_GAP;
-    if (isNewest) {
-      tile = { x: 0, y: bottom + VARIANT_GAP, w: FRAME_W, h: TILE_H };
-      bottom = tile.y + tile.h;
-    }
 
     y = bottom + ROW_GAP;
   }
 
-  return { rows, frames, tile, bounds: { width: FRAME_W, height: bottom } };
+  return { rows, frames, bounds: { width: FRAME_W, height: bottom } };
 };
 
 export type FigmaSelection = {
@@ -223,4 +221,4 @@ export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) =>
   return frame ? { frame, x: point.x - frame.x, y: point.y - frame.y } : null;
 };
 
-export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], tile: null, bounds: { width: 0, height: 0 } };
+export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 } };
