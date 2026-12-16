@@ -1,7 +1,6 @@
 export type Product = {
   id: string;
   name: string;
-  status: string;
 };
 
 export type Round = {
@@ -17,11 +16,7 @@ export type NodeState = {
 
 export const LETTERS = ['A', 'B', 'C'];
 
-export const PRODUCTS: Product[] = [
-  { id: 'laufclub', name: 'Laufclub', status: 'Startseite in Arbeit' },
-  { id: 'baeckerei', name: 'Bäckerei', status: 'Start fertig' },
-  { id: 'werkstatt', name: 'Werkstatt', status: '2 Änderungen offen' },
-];
+export const PRODUCTS: Product[] = [{ id: 'laufclub', name: 'Laufclub' }];
 
 export type NodeKind = 'grundlage' | 'baustein' | 'seite';
 
