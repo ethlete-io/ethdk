@@ -81,7 +81,19 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
   answers (multiple choice).
 - Next (Tom 16.12.): Richtung's mood frames readable (now 37% zoom, tiny text) and desktop + phone side by side,
   as the responsive decision says; then step "Farben".
+- Slice 2 (16.12., 875ad6fd4b): Richtung is a direction, not a real page, so a phone frame makes no sense
+  there. Desktop + phone pairs only for real pages; directions, foundations, parts and the guided start show
+  one frame.
 - Guided start (16.12.): too much jumping left (steps) ↔ right (panel) ↔ canvas; "Neues Produkt" probably wants
-  a wizard later. The agent chat should come in now, not later. Open: where the chat sits, real agent or scripted.
+  a wizard later. The agent chat should come in now, not later.
+- Agent chat (Tom 16.12.): the chat replaces the right-hand panel; the guided steps become agent messages with
+  answer chips inline, the left step list stays as progress (the chat is the wizard; a full-screen wizard only
+  if the jumping still bothers). Real agent from the first chat slice: Tom's OK for model calls from the v3
+  chat; it runs `claude` with `CLAUDE_CONFIG_DIR=$HOME/.claude-second` (Tom's `claude2` account) in the
+  product's `.ethlete/design`. Order: readable desktop + phone frames first, then the chat.
+- Real data only (Tom 16.12., leaving): build the chat while he is away so he can test the whole flow with
+  real dynamic data when back; testing with fake data makes no sense, so the fake data goes (Laufclub tree,
+  fixed products, the three fixed moods, the Frischling sample). Products come from an opened project folder;
+  the agent asks the questions, proposes the directions and writes the results into the product folder.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
