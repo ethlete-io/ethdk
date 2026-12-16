@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -31,6 +32,7 @@ import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
+import { freshStepTurnOf, sessionStepOf, storedSessionIdOf, storeSessionId } from './agent-session.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
@@ -83,26 +85,29 @@ export async function productsOf(project) {
     const folder = join(root, entry.name);
     const product = await readJson(join(folder, 'product.json'));
     if (typeof product?.name !== 'string') continue;
-
-    const questions = await readJson(join(folder, 'start', 'questions.json'));
-    const step = laterStepOf(
-      questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-      existsSync(join(iconsFolderOf(folder), 'icons.json'))
-        ? 'logo'
-        : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
-          ? 'icons'
-          : existsSync(join(typographyFolderOf(folder), 'typography.json'))
-            ? 'abstaende'
-            : existsSync(join(colorsFolderOf(folder), 'colors.json'))
-              ? 'schrift'
-              : existsSync(join(folder, 'start', 'direction.json'))
-                ? 'farben'
-                : null,
-    );
-    products.push({ id: entry.name, name: product.name, step });
+    products.push({ id: entry.name, name: product.name, step: await stepOf(folder) });
   }
 
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+/** The guide step a product folder is at, from its question round and adopted foundations. */
+export async function stepOf(folder) {
+  const questions = await readJson(join(folder, 'start', 'questions.json'));
+  return laterStepOf(
+    questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
+    existsSync(join(iconsFolderOf(folder), 'icons.json'))
+      ? 'logo'
+      : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+        ? 'icons'
+        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+          ? 'abstaende'
+          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+            ? 'schrift'
+            : existsSync(join(folder, 'start', 'direction.json'))
+              ? 'farben'
+              : null,
+  );
 }
 
 export async function startStateOf(folder) {
@@ -292,7 +297,7 @@ export async function adoptOption(folder, { step, round, id }) {
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
-function agentOf({ cwd, onEvent }) {
+function agentOf({ cwd, onEvent, sessionId, resume }) {
   const args = [
     '-p',
     '--input-format',
@@ -308,6 +313,8 @@ function agentOf({ cwd, onEvent }) {
     '--strict-mcp-config',
     '--append-system-prompt',
     readFileSync(PROMPT_PATH, 'utf8'),
+    resume ? '--resume' : '--session-id',
+    sessionId,
   ];
   const child = spawn('claude', args, {
     cwd,
@@ -482,28 +489,44 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const sessionOf = async (key, productId) => {
-    const running = sessions.get(key);
-    if (running) return running;
     if (!project) throw new Error('Kein Projekt geöffnet');
-
     const cwd = productId ? productFolderOf(productId) : designRootOf(project);
+    const step = sessionStepOf(productId ? await stepOf(cwd) : null);
+    const running = sessions.get(key);
+    if (running?.step === step) return running;
+    if (running) {
+      running.agent.stop();
+      record(running, (items) => items);
+      sessions.delete(key);
+    }
+
     await mkdir(cwd, { recursive: true });
     const known = new Set((await productsOf(project)).map((product) => product.id));
+    const storedId = productId ? await storedSessionIdOf(cwd, step) : null;
+    const sessionId = storedId ?? randomUUID();
+    if (productId && !storedId) await storeSessionId(cwd, step, sessionId);
     const session = {
       productId,
+      cwd,
+      step,
+      fresh: !storedId,
+      turns: 0,
       known,
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
-      items: productId ? await readChatLog(chatLogPathOf(cwd)) : [],
+      items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
       saveTimer: null,
       status: null,
     };
     session.agent = agentOf({
       cwd,
+      sessionId,
+      resume: !!storedId,
       onEvent: (event) => {
         if (event.type === 'exit') {
+          if (storedId && !session.turns) void storeSessionId(cwd, step, null);
           record(session, (items) => items);
-          sessions.delete(key);
+          if (sessions.get(key) === session) sessions.delete(key);
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
           return;
@@ -514,6 +537,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           emit({ key, type: 'status', text: status });
         }
         if (event.type === 'turn-end') {
+          session.turns++;
           session.status = null;
           record(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
@@ -537,7 +561,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!silent) record(session, (items) => (answers ? withAnswers(items, answers) : withUserText(items, text)));
     session.status = null;
     emit({ key, type: 'busy', busy: true });
-    session.agent.send(text);
+    session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, text) : text);
+    session.fresh = false;
   };
 
   ipcMain.handle('project:get', () => projectInfo());
