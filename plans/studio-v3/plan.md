@@ -100,5 +100,10 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
 - No UI polish yet (Tom 16.12.): the current v3 UI is a placeholder and will be replaced; no slices or
   questions on layout details (spacing, overlap, alignment). The bottom toolbar stays centred. Answered question
   block: collapses to one line with the picked answers, no repeated user bubble (Q1 ok).
+- Foundations in one go (Tom 16.12.): Tom tests the whole foundation setup of case 1 in one run, not step by
+  step. The slices Richtung → Farben → Schrift → Abstände → Icons → Logo are built one after the other without
+  his click-through in between; each still ends with a shot the doc session judges. Every step: the agent
+  proposes with a recommendation in the chat, the canvas shows the live result on the chosen direction, the
+  result lands in the product's foundations. Then Tom clicks the whole flow at once.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
