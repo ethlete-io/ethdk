@@ -26,7 +26,6 @@ import {
   FigmaFrame,
   FigmaPin,
   FigmaSelection,
-  HEADER_H,
   LABEL_OFFSET,
   layoutOf,
   SET_STATES,
@@ -54,7 +53,7 @@ const FIT_ICON: IconDefinition = {
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
 const FIT_PADDING = 72;
-const READABLE_SCALE = 0.4;
+const CHIP_MIN_WIDTH = 96;
 const CLICK_SLOP = 3;
 
 @Component({
@@ -73,42 +72,7 @@ const CLICK_SLOP = 3;
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
       <div #layer [style.transform]="transform()" class="absolute top-0 left-0 origin-top-left">
-        @for (row of layout().rows; track row.id) {
-          <div [style.top.px]="row.y" [style.height.px]="HEADER_H" class="absolute left-0 flex items-center">
-            @if (row.toggle; as toggle) {
-              <button
-                [attr.aria-expanded]="toggle.open"
-                (click)="toggleRound(toggle.round)"
-                et-button
-                type="button"
-                size="sm"
-                variant="transparent"
-                color="surface"
-              >
-                <span class="w-3 text-et-surface-text-muted">{{ toggle.open ? '▾' : '▸' }}</span>
-                <span class="text-xl">{{ row.label }}</span>
-              </button>
-            } @else {
-              <span class="px-2 text-2xl font-semibold whitespace-nowrap">{{ row.label }}</span>
-            }
-          </div>
-        }
         @for (frame of layout().frames; track frame.id) {
-          <span
-            [style.left.px]="frame.x"
-            [style.top.px]="frame.y - LABEL_OFFSET"
-            [style.max-width.px]="frame.w"
-            [class.bg-et-tone-brand-fill]="isFrameSelected(frame)"
-            [class.text-et-tone-brand-on-fill]="isFrameSelected(frame)"
-            [class.text-et-surface-text-muted]="!isFrameSelected(frame)"
-            (click)="chooseFrame(frame)"
-            (keydown.enter)="chooseFrame(frame)"
-            class="absolute h-7 cursor-pointer truncate rounded-sm px-1.5 text-xl leading-7"
-            role="button"
-            tabindex="0"
-          >
-            {{ frame.label }}
-          </span>
           <div
             [style.left.px]="frame.x"
             [style.top.px]="frame.y"
@@ -213,6 +177,52 @@ const CLICK_SLOP = 3;
               </button>
             }
           </div>
+        }
+      </div>
+      <div class="pointer-events-none absolute inset-0">
+        @for (row of rowsOnScreen(); track row.id) {
+          <div
+            [style.top.px]="row.top"
+            [style.left.px]="row.left"
+            class="pointer-events-auto absolute flex h-7 items-center"
+          >
+            @if (row.toggle; as toggle) {
+              <button
+                [attr.aria-expanded]="toggle.open"
+                (click)="toggleRound(toggle.round)"
+                et-button
+                type="button"
+                size="sm"
+                variant="transparent"
+                color="surface"
+              >
+                <span class="w-3 text-et-surface-text-muted">{{ toggle.open ? '▾' : '▸' }}</span>
+                <span class="text-lg">{{ row.label }}</span>
+              </button>
+            } @else {
+              <span class="rounded-sm bg-et-surface-next-background px-2 text-xl font-semibold whitespace-nowrap">{{
+                row.label
+              }}</span>
+            }
+          </div>
+        }
+        @for (chip of chipsOnScreen(); track chip.frame.id) {
+          <span
+            [style.left.px]="chip.left"
+            [style.top.px]="chip.top"
+            [style.max-width.px]="chip.maxWidth"
+            [class.bg-et-tone-brand-fill]="isFrameSelected(chip.frame)"
+            [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
+            [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
+            [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
+            (click)="chooseFrame(chip.frame)"
+            (keydown.enter)="chooseFrame(chip.frame)"
+            class="pointer-events-auto absolute h-7 cursor-pointer truncate rounded-sm px-1.5 text-base leading-7"
+            role="button"
+            tabindex="0"
+          >
+            {{ chip.frame.label }}
+          </span>
         }
       </div>
       @for (pin of pinsOnScreen(); track $index) {
@@ -323,8 +333,7 @@ export class FigmaCanvasComponent {
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
 
-  protected readonly LABEL_OFFSET = LABEL_OFFSET;
-  protected readonly HEADER_H = HEADER_H;
+  public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected readonly SWATCHES = SWATCHES;
   protected readonly STATES = SET_STATES;
   protected readonly VARIANTS = SET_VARIANTS;
@@ -342,6 +351,32 @@ export class FigmaCanvasComponent {
 
   protected transform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
   protected percent = computed(() => Math.round(this.scale() * 100));
+  protected rowsOnScreen = computed(() =>
+    this.layout().rows.map((row) => ({
+      ...row,
+      left: this.tx(),
+      top: this.ty() + row.anchorY * this.scale() - row.labelsAbove,
+    })),
+  );
+  protected chipsOnScreen = computed(() => {
+    const chips = this.layout().frames.map((frame) => ({
+      frame,
+      left: this.tx() + frame.x * this.scale(),
+      top: this.ty() + frame.y * this.scale() - LABEL_OFFSET,
+    }));
+
+    return chips.map((chip, index) => {
+      const next = chips[index + 1];
+      const sameRow = next && next.frame.y === chip.frame.y;
+
+      return {
+        ...chip,
+        maxWidth: sameRow
+          ? Math.max(next.left - chip.left - 4, 0)
+          : Math.max(chip.frame.w * this.scale(), CHIP_MIN_WIDTH),
+      };
+    });
+  });
   protected pinsOnScreen = computed(() =>
     this.pins().map((pin) => ({ left: this.tx() + pin.x * this.scale(), top: this.ty() + pin.y * this.scale() })),
   );
@@ -357,23 +392,22 @@ export class FigmaCanvasComponent {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
         this.reason.set('');
-        requestAnimationFrame(() => this.fit(false));
+        requestAnimationFrame(() => this.fit());
       });
     });
   }
 
-  public fit(all = true) {
+  public fit() {
     const element = this.viewport().nativeElement;
     const bounds = this.layout().bounds;
-    const fitted = Math.min(
+    const scale = Math.min(
       (element.clientWidth - FIT_PADDING * 2) / bounds.width,
       (element.clientHeight - FIT_PADDING * 2) / bounds.height,
       1,
     );
-    const scale = all ? fitted : Math.max(fitted, READABLE_SCALE);
     this.scale.set(scale);
-    this.tx.set(scale > fitted ? FIT_PADDING : (element.clientWidth - bounds.width * scale) / 2);
-    this.ty.set(scale > fitted ? FIT_PADDING : (element.clientHeight - bounds.height * scale) / 2);
+    this.tx.set((element.clientWidth - bounds.width * scale) / 2);
+    this.ty.set((element.clientHeight - bounds.height * scale) / 2);
   }
 
   public zoomBy(factor: number, origin?: { x: number; y: number }) {
