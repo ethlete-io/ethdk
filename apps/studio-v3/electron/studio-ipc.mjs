@@ -17,6 +17,7 @@ import { addComment, readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
+import { dialogStartOf } from './project-dialog.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import {
   adoptedIconsJsonOf,
@@ -601,7 +602,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   ipcMain.handle('project:get', () => projectInfo());
   ipcMain.handle('project:open', async () => {
-    const picked = await dialog.showOpenDialog(window, { title: 'Projekt öffnen', properties: ['openDirectory'] });
+    const picked = await dialog.showOpenDialog(window, {
+      title: 'Projekt öffnen',
+      defaultPath: dialogStartOf({ project, env: process.env, cwd: process.cwd() }),
+      properties: ['openDirectory'],
+    });
     if (picked.canceled || !picked.filePaths[0]) return projectInfo();
 
     stopAll();
