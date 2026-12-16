@@ -30,7 +30,7 @@ import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, FRAME_MIN_H, frameAt
 
 export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
 
-type CommentDraftState = { frame: FigmaFrame; x: number; y: number; section: string | null };
+type CommentDraftState = { key: number; frame: FigmaFrame; x: number; y: number; section: string | null };
 
 const CURSOR_ICON: IconDefinition = {
   name: 'studio-cursor',
@@ -205,7 +205,7 @@ const CLICK_SLOP = 3;
           {{ pin.number }}
         </span>
       }
-      @if (draftOnScreen(); as pending) {
+      @for (pending of draftOnScreen(); track pending.key) {
         <span
           [style.left.px]="pending.left"
           [style.top.px]="pending.top"
@@ -424,13 +424,16 @@ export class FigmaCanvasComponent {
 
   protected draftOnScreen = computed(() => {
     const draft = this.draft();
-    if (!draft) return null;
+    if (!draft) return [];
 
-    return {
-      left: this.tx() + (draft.frame.x + draft.x) * this.scale(),
-      top: this.ty() + (draft.frame.y + draft.y) * this.scale(),
-      label: draft.section ? `${draft.frame.label} · ${draft.section}` : draft.frame.label,
-    };
+    return [
+      {
+        key: draft.key,
+        left: this.tx() + (draft.frame.x + draft.x) * this.scale(),
+        top: this.ty() + (draft.frame.y + draft.y) * this.scale(),
+        label: draft.section ? `${draft.frame.label} · ${draft.section}` : draft.frame.label,
+      },
+    ];
   });
 
   private start = { x: 0, y: 0 };
@@ -627,7 +630,11 @@ export class FigmaCanvasComponent {
 
     this.commentText.set('');
     const site = this.siteComponents()[this.layout().frames.indexOf(hit.frame)];
-    this.draft.set({ ...hit, section: site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null });
+    this.draft.set({
+      key: (this.draft()?.key ?? 0) + 1,
+      ...hit,
+      section: site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null,
+    });
     requestAnimationFrame(() => this.commentField()?.focus());
   }
 }
