@@ -5,6 +5,8 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
+| B1791 | Startseite: erster Entwurf | Nach dem Logo baut der Agent in einem Zug einen ganzen Entwurf der Startseite aus deinen Grundlagen; links erscheint „Seiten → Startseite“, die Leinwand zeigt die Seite als Desktop und Handy | Neu (Tom 17.12.: vorbereiten) | Subagent |
+| B1792 | Startseite: Abschnitt für Abschnitt | Nach dem Entwurf geht der Agent die Seite von oben nach unten durch: je Abschnitt Alternativen oder „passt“ | Wartet auf Toms Antworten (Q1-Q3) | Subagent |
 
 Geparkt:
 

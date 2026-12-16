@@ -61,6 +61,22 @@ recommendation sit in a right-hand panel (Figma's properties side). Richtung sho
 of a round on the canvas, each frame a sample site in that mood (SDK theming); pick by frame click, "übernehmen"
 in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no agent yet.
 
+## Start page flow (prototype 2)
+
+After Logo the guided start goes on to the start page. Model, decided by the doc session (technical): the agent
+writes JSON only, as in every step; Studio renders. The page is `pages/start/page.json`: an ordered list of
+sections, each `{ id, type, layout, content, why }`, `type` from a fixed catalog Studio renders with the adopted
+foundations (header, hero, benefits, products, reviews, faq, newsletter, footer), `layout` one of the type's
+layouts, `content` German sample copy from the brief, `why` one sentence. Sections the agent proposes to leave out
+for now (e.g. reviews without real voices) are listed in the reply, not drawn. Real page: desktop + phone frame
+pair.
+
+- Slice A (draft, B1791): after Logo the agent writes the full draft in one turn; the explorer gets "Seiten" →
+  "Startseite"; the canvas shows the page as desktop + phone; the chat says what it built and that the walk goes
+  top to bottom next.
+- Slice B (section walk, B1792): open questions for Tom (how a section's alternatives show, how the walk
+  advances, add/drop of sections, parts list).
+
 ## Tom's UI/UX feedback
 
 - Frame round 1 (16.12., e4a118ad40): none feels right. (b) preview-centred is closest (maybe biased by v1's
