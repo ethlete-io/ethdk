@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('studioV3', {
+  project: () => ipcRenderer.invoke('project:get'),
+  openProject: () => ipcRenderer.invoke('project:open'),
+  startChat: (request) => ipcRenderer.invoke('chat:start', request),
+  send: (request) => ipcRenderer.invoke('chat:send', request),
+  answer: (request) => ipcRenderer.invoke('chat:answer', request),
+  onEvent: (listener) => {
+    const handler = (_event, event) => listener(event);
+    ipcRenderer.on('studio:event', handler);
+    return () => ipcRenderer.removeListener('studio:event', handler);
+  },
+});

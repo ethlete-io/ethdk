@@ -1,0 +1,214 @@
+import { DOCUMENT, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { defineRootProvider, toInjectFn } from '@ethlete/core';
+import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
+
+export type GuideStep = 'start' | 'fragen' | 'richtung';
+
+export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
+  { id: 'start', name: 'Start' },
+  { id: 'fragen', name: 'Ein paar Fragen' },
+  { id: 'richtung', name: 'Richtung' },
+];
+
+export const UNSURE_ID = 'unsure';
+
+export type Product = { id: string; name: string; step: GuideStep | null };
+
+export type ProjectInfo = { path: string; name: string; products: Product[] };
+
+export type Question = {
+  id: string;
+  text: string;
+  options: { id: string; label: string }[];
+  recommended: string[];
+  why: string;
+};
+
+export type QuestionSet = { step: GuideStep; questions: Question[] };
+
+export type Answers = Record<string, string[]>;
+
+export type ChatItem =
+  | { kind: 'agent' | 'user' | 'error'; id: string; text: string }
+  | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
+
+export type Chat = { key: string; productId: string | null; step: GuideStep; busy: boolean; items: ChatItem[] };
+
+type StudioEvent =
+  | { type: 'project'; project: ProjectInfo | null }
+  | { key: string; type: 'text'; id: string; text: string }
+  | { key: string; type: 'busy'; busy: boolean }
+  | { key: string; type: 'error'; text: string }
+  | { key: string; type: 'product'; productId: string }
+  | { key: string; type: 'questions'; set: QuestionSet };
+
+type StudioApi = {
+  project: () => Promise<ProjectInfo | null>;
+  openProject: () => Promise<ProjectInfo | null>;
+  startChat: (request: { key: string }) => Promise<void>;
+  send: (request: { key: string; productId: string | null; text: string }) => Promise<void>;
+  answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  onEvent: (listener: (event: StudioEvent) => void) => () => void;
+};
+
+type Action =
+  | StudioEvent
+  | { key: string; type: 'open'; productId: string | null; step: GuideStep }
+  | { key: string; type: 'sent'; text: string }
+  | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
+
+type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
+
+const INITIAL: State = { project: null, loaded: false, chats: {} };
+
+let localId = 0;
+
+const nextId = () => `local-${++localId}`;
+
+const upsert = (items: ChatItem[], item: ChatItem) => {
+  const index = items.findIndex((candidate) => candidate.id === item.id);
+
+  return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
+};
+
+const chatReduce = (chat: Chat, action: Action): Chat => {
+  switch (action.type) {
+    case 'text':
+      return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
+    case 'busy':
+      return { ...chat, busy: action.busy };
+    case 'error':
+      return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
+    case 'product':
+      return { ...chat, productId: action.productId };
+    case 'questions':
+      return {
+        ...chat,
+        step: action.set.step,
+        items: action.set.questions.length
+          ? [...chat.items, { kind: 'questions', id: nextId(), set: action.set, answered: null }]
+          : chat.items,
+      };
+    case 'sent':
+      return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
+    case 'answered':
+      return {
+        ...chat,
+        busy: true,
+        items: [
+          ...chat.items.map((item) =>
+            item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
+          ),
+          { kind: 'user', id: nextId(), text: action.text },
+        ],
+      };
+    default:
+      return chat;
+  }
+};
+
+const reduce = (state: State, action: Action): State => {
+  if (action.type === 'project') return { ...state, project: action.project, loaded: true };
+
+  const current = state.chats[action.key];
+  if (action.type === 'open') {
+    if (current) return state;
+    const chat: Chat = { key: action.key, productId: action.productId, step: action.step, busy: false, items: [] };
+
+    return { ...state, chats: { ...state.chats, [action.key]: chat } };
+  }
+  if (!current) return state;
+
+  return { ...state, chats: { ...state.chats, [action.key]: chatReduce(current, action) } };
+};
+
+export class StudioBridge {
+  private document = inject(DOCUMENT);
+  private api = (this.document.defaultView as (Window & { studioV3?: StudioApi }) | null)?.studioV3 ?? null;
+  private requests$ = new Subject<Observable<Action>>();
+  private local$ = new Subject<Action>();
+
+  public readonly available = this.api !== null;
+
+  private events$: Observable<StudioEvent> = this.api
+    ? new Observable<StudioEvent>((subscriber) => this.api?.onEvent((event) => subscriber.next(event))).pipe(share())
+    : EMPTY;
+
+  private state = toSignal(
+    merge(
+      this.events$,
+      this.local$,
+      this.requests$.pipe(mergeMap((request) => request)),
+      this.api ? this.projectRequest(this.api.project()) : of<Action>({ type: 'project', project: null }),
+    ).pipe(scan(reduce, INITIAL)),
+    { initialValue: INITIAL },
+  );
+
+  public project() {
+    return this.state().project;
+  }
+
+  public loaded() {
+    return this.state().loaded;
+  }
+
+  public chats() {
+    return this.state().chats;
+  }
+
+  public openProject() {
+    if (this.api) this.requests$.next(this.projectRequest(this.api.openProject()));
+  }
+
+  public startProduct() {
+    const key = `new-${Date.now()}`;
+    this.local$.next({ key, type: 'open', productId: null, step: 'start' });
+    this.call(key, (api) => api.startChat({ key }));
+
+    return key;
+  }
+
+  public openProduct(product: Product) {
+    this.local$.next({ key: product.id, type: 'open', productId: product.id, step: product.step ?? 'start' });
+  }
+
+  public send(chat: Chat, text: string) {
+    this.local$.next({ key: chat.key, type: 'sent', text });
+    this.call(chat.key, (api) => api.send({ key: chat.key, productId: chat.productId, text }));
+  }
+
+  public answer(chat: Chat, input: { itemId: string; answers: Answers; text: string }) {
+    const { itemId, answers, text } = input;
+    this.local$.next({ key: chat.key, type: 'answered', itemId, answers, text });
+    this.call(chat.key, (api) => api.answer({ key: chat.key, productId: chat.productId, answers, text }));
+  }
+
+  private call(key: string, request: (api: StudioApi) => Promise<void>) {
+    const api = this.api;
+    if (!api) return;
+
+    this.requests$.next(
+      from(request(api)).pipe(
+        mergeMap(() => EMPTY as Observable<Action>),
+        catchError((error: unknown) =>
+          from<Action[]>([
+            { key, type: 'error', text: error instanceof Error ? error.message : String(error) },
+            { key, type: 'busy', busy: false },
+          ]),
+        ),
+      ),
+    );
+  }
+
+  private projectRequest(request: Promise<ProjectInfo | null>): Observable<Action> {
+    return from(request).pipe(
+      map((project): Action => ({ type: 'project', project })),
+      catchError(() => of<Action>({ type: 'project', project: null })),
+    );
+  }
+}
+
+const STUDIO_BRIDGE_DEF = /* @__PURE__ */ defineRootProvider(() => new StudioBridge());
+
+export const injectStudioBridge = /* @__PURE__ */ toInjectFn(STUDIO_BRIDGE_DEF);

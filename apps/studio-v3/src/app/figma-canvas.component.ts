@@ -32,8 +32,6 @@ import {
   SET_VARIANTS,
   SWATCHES,
 } from './figma-layout';
-import { moodById } from './guide.data';
-import { MoodSiteComponent } from './mood-site.component';
 import { PreviewBoxComponent } from './preview-box.component';
 
 const CURSOR_ICON: IconDefinition = {
@@ -116,9 +114,6 @@ const CLICK_SLOP = 3;
               }
               @case ('phone') {
                 <et-preview-box [label]="frame.title" class="h-full p-2" device="phone" />
-              }
-              @case ('site') {
-                <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" />
               }
               @default {
                 <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
@@ -325,15 +320,7 @@ const CLICK_SLOP = 3;
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    BUTTON_IMPORTS,
-    FORM_FIELD_IMPORTS,
-    ICON_IMPORTS,
-    INPUT_IMPORTS,
-    AutoSurfaceDirective,
-    MoodSiteComponent,
-    PreviewBoxComponent,
-  ],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, AutoSurfaceDirective, PreviewBoxComponent],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
@@ -354,7 +341,6 @@ export class FigmaCanvasComponent {
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   public readonly LABEL_OFFSET = LABEL_OFFSET;
   protected readonly SWATCHES = SWATCHES;
-  protected readonly MOOD_BY_ID = moodById;
   protected readonly STATES = SET_STATES;
 
   protected readonly VARIANTS = SET_VARIANTS;
@@ -425,6 +411,14 @@ export class FigmaCanvasComponent {
   public fit(mode: 'all' | 'width' = 'all') {
     const element = this.viewport().nativeElement;
     const bounds = this.layout().bounds;
+    if (!bounds.width || !bounds.height) {
+      this.scale.set(1);
+      this.tx.set(element.clientWidth / 2);
+      this.ty.set(element.clientHeight / 2);
+
+      return;
+    }
+
     const widthScale = (element.clientWidth - FIT_PADDING * 2) / bounds.width;
     const heightScale = (element.clientHeight - FIT_PADDING * 2) / bounds.height;
     const scale = Math.min(mode === 'width' ? widthScale : Math.min(widthScale, heightScale), 1);

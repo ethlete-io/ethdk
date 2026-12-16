@@ -1,0 +1,36 @@
+export const GUIDE_STEPS = ['start', 'fragen', 'richtung'];
+
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+const optionOf = (option, index) => {
+  if (!option || !isText(option.id) || !isText(option.label)) {
+    throw new Error(`Antwort ${index + 1} braucht "id" und "label"`);
+  }
+
+  return { id: option.id, label: option.label };
+};
+
+const questionOf = (question, index) => {
+  if (!question || !isText(question.id) || !isText(question.text)) {
+    throw new Error(`Frage ${index + 1} braucht "id" und "text"`);
+  }
+  if (!Array.isArray(question.options) || question.options.length === 0) {
+    throw new Error(`Frage "${question.id}" hat keine Antworten`);
+  }
+
+  const options = question.options.map(optionOf);
+  const ids = new Set(options.map((option) => option.id));
+  const recommended = Array.isArray(question.recommended) ? question.recommended.filter((id) => ids.has(id)) : [];
+
+  return { id: question.id, text: question.text, options, recommended, why: isText(question.why) ? question.why : '' };
+};
+
+/** Parses `start/questions.json`, the agent's current step and question round. */
+export function questionSetOf(text) {
+  const data = JSON.parse(text);
+  if (!data || !GUIDE_STEPS.includes(data.step)) {
+    throw new Error(`"step" muss ${GUIDE_STEPS.join(', ')} sein`);
+  }
+
+  return { step: data.step, questions: (Array.isArray(data.questions) ? data.questions : []).map(questionOf) };
+}

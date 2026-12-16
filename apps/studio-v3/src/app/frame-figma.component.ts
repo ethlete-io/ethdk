@@ -1,345 +1,185 @@
-import { Component, computed, effect, signal, viewChild, ViewEncapsulation } from '@angular/core';
-import {
-  BUTTON_IMPORTS,
-  FORM_FIELD_IMPORTS,
-  ICON_IMPORTS,
-  PLAY_ICON,
-  provideIcons,
-  SELECT_IMPORTS,
-} from '@ethlete/components';
+import { Component, computed, signal, viewChild, ViewEncapsulation } from '@angular/core';
+import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { ChatPanelComponent } from './chat-panel.component';
 import { FigmaCanvasComponent } from './figma-canvas.component';
-import { FigmaPin, FigmaSelection, guideLayoutOf, nodeLayoutOf, sketchLayoutOf } from './figma-layout';
-import { FigmaSectionComponent } from './figma-section.component';
-import {
-  DATASETS,
-  kindLabel,
-  LETTERS,
-  NodeState,
-  nodeById,
-  nodeStateOf,
-  Product,
-  PRODUCTS,
-  USAGE_TITLE,
-} from './frames.data';
-import { GUIDE_STEPS, GuideStep, MOOD_IDS, moodById, recommendMood, SAMPLE_BRAND } from './guide.data';
-import { GuidePanelComponent } from './guide-panel.component';
+import { EMPTY_LAYOUT, FigmaPin, FigmaSelection } from './figma-layout';
 import { NodeTreeComponent } from './node-tree.component';
-import { PreviewBoxComponent } from './preview-box.component';
+import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
-const NEW_PRODUCT: Product = { id: 'frischling', name: SAMPLE_BRAND.name };
-
-const FIRST_GUIDE_STATE: NodeState = { current: false, rounds: [{ number: 1, note: 'Richtung', variants: MOOD_IDS }] };
+const NEW_PRODUCT_LABEL = 'Neues Produkt';
 
 @Component({
   selector: 'et-frame-figma',
   template: `
     <aside class="flex w-64 shrink-0 flex-col border-r border-et-surface-border bg-et-surface-background" etAutoSurface>
       <div class="flex flex-col gap-2 border-b border-et-surface-border px-4 py-3">
-        @if (products().length > 1) {
-          <et-form-field size="sm">
-            <et-select [(value)]="productId" clearable="false" aria-label="Produkt">
-              @for (product of products(); track product.id) {
-                <et-select-option [value]="product.id" [label]="product.name">{{ product.name }}</et-select-option>
-              }
-            </et-select>
-          </et-form-field>
-        } @else {
-          <span class="text-base font-semibold">{{ products()[0]!.name }}</span>
-        }
-        <button (click)="startProduct()" et-button type="button" size="sm" variant="outline">Neues Produkt</button>
-      </div>
-      @if (guided()) {
-        <div class="flex flex-col gap-0.5 p-2">
-          @for (item of STEPS; track item.id; let index = $index) {
+        @if (project(); as current) {
+          <div class="flex items-center gap-2">
+            <span [title]="current.path" class="min-w-0 flex-1 truncate text-xs text-et-surface-text-muted">{{
+              current.name
+            }}</span>
             <button
-              [variant]="item.id === step() ? 'tonal' : 'transparent'"
-              [color]="item.id === step() ? 'brand' : 'surface'"
-              [disabled]="index > reached()"
-              (click)="step.set(item.id)"
-              class="w-full justify-start"
+              (click)="bridge.openProject()"
               et-button
               type="button"
-              size="sm"
+              size="xs"
+              variant="transparent"
+              color="surface"
+            >
+              Wechseln
+            </button>
+          </div>
+          @if (entries().length) {
+            <et-form-field size="sm">
+              <et-select [value]="selected()" (valueChange)="select($event)" clearable="false" aria-label="Produkt">
+                @for (entry of entries(); track entry.key) {
+                  <et-select-option [value]="entry.key" [label]="entry.name">{{ entry.name }}</et-select-option>
+                }
+              </et-select>
+            </et-form-field>
+          }
+          <button (click)="startProduct()" et-button type="button" size="sm" variant="outline">Neues Produkt</button>
+        } @else if (bridge.loaded()) {
+          <button [disabled]="!bridge.available" (click)="bridge.openProject()" et-button type="button" size="sm">
+            Projekt öffnen
+          </button>
+          @if (!bridge.available) {
+            <span class="text-xs text-et-surface-text-muted">Projekte öffnen geht nur in der Studio-App.</span>
+          }
+        }
+      </div>
+      @if (guided()) {
+        <ol class="flex flex-col gap-0.5 p-2">
+          @for (item of STEPS; track item.id; let index = $index) {
+            <li
+              [class.bg-et-tone-brand-fill]="item.id === step()"
+              [class.text-et-tone-brand-on-fill]="item.id === step()"
+              [class.text-et-surface-text-muted]="index > stepIndex()"
+              class="rounded-md px-3 py-1.5 text-sm"
             >
               {{ item.name }}
-            </button>
+            </li>
           }
-        </div>
-      } @else {
-        <et-node-tree [selected]="nodeId()" (choose)="nodeId.set($event)" class="min-h-0 flex-1" />
+        </ol>
+      } @else if (chat()) {
+        <et-node-tree class="min-h-0 flex-1" />
       }
     </aside>
 
     <section class="flex min-w-0 flex-1 flex-col">
-      <div
-        class="flex h-12 shrink-0 items-center border-b border-et-surface-border bg-et-surface-background px-3"
-        etAutoSurface
-      >
-        <div class="flex-1"></div>
-        <div class="flex min-w-0 items-center justify-center gap-1.5 text-sm whitespace-nowrap">
-          @if (guided()) {
-            <span class="text-et-surface-text-muted">Neues Produkt /</span>
-            <span class="font-semibold">{{ stepName() }}</span>
-          } @else {
-            <span class="text-et-surface-text-muted"
-              >{{
-                node().kind === 'baustein' ? 'Bausteine' : node().kind === 'seite' ? 'Seiten' : 'Grundlagen'
-              }}
-              /</span
-            >
-            <span class="truncate font-semibold">{{ node().name }}</span>
-          }
+      @if (chat()) {
+        <div
+          class="flex h-12 shrink-0 items-center justify-center gap-1.5 border-b border-et-surface-border bg-et-surface-background px-3 text-sm whitespace-nowrap"
+          etAutoSurface
+        >
+          <span class="text-et-surface-text-muted">{{ productName() }} /</span>
+          <span class="font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
           @if (selection(); as picked) {
             <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
           }
         </div>
-        <div class="flex flex-1 justify-end">
-          @if (!guided()) {
-            <button (click)="previewing.set(true)" et-button type="button" size="sm" variant="outline">
-              <i etIcon="et-play"></i>
-              Vorschau
-            </button>
-          }
+        <div class="relative flex min-h-0 flex-1">
+          <et-figma-canvas
+            [(tool)]="tool"
+            [(expanded)]="expanded"
+            [layout]="LAYOUT"
+            [fitKey]="fitKey()"
+            [selection]="selection()"
+            [pins]="pins()"
+            (choose)="selection.set($event)"
+            (pinAdd)="addPin($event)"
+          />
         </div>
-      </div>
-      <div class="relative flex min-h-0 flex-1">
-        <et-figma-canvas
-          [(tool)]="tool"
-          [(expanded)]="expanded"
-          [layout]="layout()"
-          [fitKey]="fitKey()"
-          [selection]="selection()"
-          [pins]="pins()"
-          (choose)="selection.set($event)"
-          (pinAdd)="addPin($event)"
-          (adopt)="adopt()"
-          (continueWork)="continueWork()"
-          (newRound)="addRound($event)"
-        />
-        @if (previewing()) {
-          <div class="absolute inset-0 flex flex-col gap-3 bg-et-surface-background p-6" etAutoSurface>
-            <div class="flex items-center gap-3">
-              <span class="text-base font-semibold">{{ node().name }}</span>
-              <span class="text-sm text-et-surface-text-muted">Vorschau</span>
-              <button
-                (click)="previewing.set(false)"
-                class="ml-auto"
-                et-button
-                type="button"
-                size="sm"
-                variant="outline"
-              >
-                Schließen
-              </button>
-            </div>
-            <et-preview-box [label]="node().name" class="min-h-0 flex-1" device="desktop" />
-          </div>
-        }
-      </div>
+      }
     </section>
 
-    <aside
-      class="flex w-80 shrink-0 flex-col overflow-auto border-l border-et-surface-border bg-et-surface-background"
-      etAutoSurface
-    >
-      @if (guided()) {
-        <et-guide-panel
-          [(audiences)]="audiences"
-          [(feelings)]="feelings"
-          [step]="step()"
-          [recommended]="recommended()"
-          (next)="next()"
+    @if (chat(); as current) {
+      <aside
+        class="flex w-96 shrink-0 flex-col border-l border-et-surface-border bg-et-surface-background"
+        etAutoSurface
+      >
+        <et-chat-panel
+          [chat]="current"
+          (send)="bridge.send(current, $event)"
+          (answer)="bridge.answer(current, $event)"
         />
-      } @else {
-        <div class="flex flex-col border-b border-et-surface-border px-4 py-3">
-          <span class="text-xs text-et-surface-text-muted">{{ selection() ? 'Auswahl' : kind() }}</span>
-          <span class="truncate text-base font-semibold">{{ selection()?.label ?? node().name }}</span>
-        </div>
-        <et-figma-section heading="Eigenschaften">
-          @for (row of props(); track row[0]) {
-            <div class="flex items-center gap-2">
-              <span class="w-20 shrink-0 text-xs text-et-surface-text-muted">{{ row[0] }}</span>
-              <span class="min-w-0 flex-1 truncate rounded-md bg-et-surface-next-background px-2 py-1 text-xs">{{
-                row[1]
-              }}</span>
-            </div>
-          }
-        </et-figma-section>
-        <et-figma-section heading="Daten">
-          <et-form-field size="sm">
-            <et-select [(value)]="dataset" clearable="false" aria-label="Datensatz">
-              @for (option of DATASETS; track option) {
-                <et-select-option [value]="option" [label]="option">{{ option }}</et-select-option>
-              }
-            </et-select>
-          </et-form-field>
-        </et-figma-section>
-        <et-figma-section [heading]="usageTitle()">
-          @for (usage of usages(); track usage.node.id) {
-            <button
-              (click)="nodeId.set(usage.node.id)"
-              class="w-full justify-start"
-              et-button
-              type="button"
-              size="sm"
-              variant="transparent"
-              color="surface"
-            >
-              <span>{{ usage.node.name }}</span>
-              <span class="ml-auto text-et-surface-text-muted">{{ usage.count }}×</span>
-            </button>
-          }
-        </et-figma-section>
-        <et-figma-section heading="Kommentare">
-          @for (pin of pins(); track $index) {
-            <div class="flex gap-2 text-sm">
-              <span
-                class="flex size-5 shrink-0 items-center justify-center rounded-full bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
-                >{{ $index + 1 }}</span
-              >
-              <span>{{ pin.text }}</span>
-            </div>
-          } @empty {
-            <span class="text-xs text-et-surface-text-muted">Keine Kommentare</span>
-          }
-        </et-figma-section>
-      }
-    </aside>
+      </aside>
+    }
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
-    ICON_IMPORTS,
     SELECT_IMPORTS,
     AutoSurfaceDirective,
+    ChatPanelComponent,
     FigmaCanvasComponent,
-    FigmaSectionComponent,
-    GuidePanelComponent,
     NodeTreeComponent,
-    PreviewBoxComponent,
   ],
-  providers: [provideIcons(PLAY_ICON)],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
 export class FrameFigmaComponent {
-  private canvas = viewChild.required(FigmaCanvasComponent);
+  protected bridge = injectStudioBridge();
+  private canvas = viewChild(FigmaCanvasComponent);
 
-  protected readonly DATASETS = DATASETS;
   protected readonly STEPS = GUIDE_STEPS;
+  protected readonly LAYOUT = EMPTY_LAYOUT;
 
-  protected products = signal<Product[]>(PRODUCTS);
-  protected productId = signal<unknown>('laufclub');
-  protected guided = computed(() => this.productId() === NEW_PRODUCT.id);
-  protected step = signal<GuideStep>('start');
-  protected reached = signal(0);
-  protected audiences = signal<string[]>([]);
-  protected feelings = signal<string[]>([]);
-  private chosen = signal<string | null>(null);
-  private guideState = signal<NodeState>(FIRST_GUIDE_STATE);
-  protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
-  protected recommended = computed(() => recommendMood(this.audiences(), this.feelings()));
-  protected nodeId = signal('knopf');
+  protected project = computed(() => this.bridge.project());
+  protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
   protected selection = signal<FigmaSelection | null>(null);
-  protected previewing = signal(false);
-  protected dataset = signal('Normal');
-  public overrides = signal<Record<string, NodeState>>({});
-  public allPins = signal<Record<string, FigmaPin[]>>({});
-
-  protected node = computed(() => nodeById(this.nodeId()));
-  protected kind = computed(() => kindLabel(this.node().kind));
-  public state = computed(() =>
-    this.guided() ? this.guideState() : (this.overrides()[this.nodeId()] ?? nodeStateOf(this.node())),
-  );
   protected expanded = signal<ReadonlySet<number>>(new Set());
-  protected layout = computed(() => {
-    if (!this.guided()) return nodeLayoutOf({ node: this.node(), state: this.state(), expanded: this.expanded() });
-    if (this.step() !== 'richtung') return sketchLayoutOf(SAMPLE_BRAND.name);
+  private allPins = signal<Record<string, FigmaPin[]>>({});
 
-    return guideLayoutOf({
-      state: this.guideState(),
-      expanded: this.expanded(),
-      chosen: this.chosen(),
-      recommended: this.recommended().id,
-      moodName: (id) => moodById(id).name,
-    });
+  protected entries = computed(() => {
+    const chats = Object.values(this.bridge.chats());
+    const products = this.project()?.products ?? [];
+    const pending = chats
+      .filter((chat) => !chat.productId || !products.some((product) => product.id === chat.productId))
+      .map((chat) => ({ key: chat.key, name: NEW_PRODUCT_LABEL }));
+    const listed = products.map((product) => ({
+      key: chats.find((chat) => chat.productId === product.id)?.key ?? product.id,
+      name: product.name,
+    }));
+
+    return [...listed, ...pending];
   });
-  protected fitKey = computed(() =>
-    this.guided()
-      ? `guide:${this.step()}:${this.guideState().rounds.length}`
-      : `${this.nodeId()}:${this.state().rounds.length}`,
-  );
-  private pinKey = computed(() => (this.guided() ? `guide:${this.step()}` : this.nodeId()));
-  protected pins = computed(() => this.allPins()[this.pinKey()] ?? []);
-  protected usageTitle = computed(() => USAGE_TITLE[this.node().kind]);
-  protected usages = computed(() =>
-    this.node().usage.map((usage) => ({ node: nodeById(usage.id), count: usage.count })),
-  );
-  protected props = computed<[string, string][]>(
-    () =>
-      this.selection()?.props ??
-      (this.node().kind === 'baustein'
-        ? [
-            ['Variante', '3 Varianten'],
-            ['Zustand', '4 Zustände'],
-            ['Größe', 'M'],
-          ]
-        : [
-            ['Bereich', this.kind()],
-            ['Status', this.node().open ? 'Offen' : 'Fertig'],
-          ]),
-  );
-  constructor() {
-    effect(() => {
-      this.nodeId();
-      this.productId();
-      this.step();
-      this.selection.set(null);
-      this.previewing.set(false);
-    });
-  }
+  protected chat = computed<Chat | null>(() => {
+    const key = this.selected();
+
+    return key ? (this.bridge.chats()[key] ?? null) : null;
+  });
+  private product = computed<Product | null>(() => {
+    const id = this.chat()?.productId;
+
+    return this.project()?.products.find((product) => product.id === id) ?? null;
+  });
+  protected productName = computed(() => this.product()?.name ?? NEW_PRODUCT_LABEL);
+  protected guided = computed(() => !!this.chat() && (!this.product() || this.product()?.step !== null));
+  protected step = computed<GuideStep>(() => this.chat()?.step ?? 'start');
+  protected stepIndex = computed(() => GUIDE_STEPS.findIndex((item) => item.id === this.step()));
+  protected stepName = computed(() => GUIDE_STEPS[this.stepIndex()]?.name ?? '');
+  protected fitKey = computed(() => `${this.selected()}:${this.step()}`);
+  protected pins = computed(() => this.allPins()[this.selected() ?? ''] ?? []);
 
   protected startProduct() {
-    this.products.update((all) => (all.includes(NEW_PRODUCT) ? all : [...all, NEW_PRODUCT]));
-    this.productId.set(NEW_PRODUCT.id);
-    this.step.set('start');
-    this.reached.set(0);
-    this.audiences.set([]);
-    this.feelings.set([]);
-    this.chosen.set(null);
-    this.guideState.set(FIRST_GUIDE_STATE);
+    this.selected.set(this.bridge.startProduct());
+    this.selection.set(null);
   }
 
-  protected next() {
-    const index = GUIDE_STEPS.findIndex((item) => item.id === this.step()) + 1;
-    const following = GUIDE_STEPS[index];
-    if (!following) return;
+  protected select(key: unknown) {
+    if (typeof key !== 'string') return;
 
-    this.reached.update((reached) => Math.max(reached, index));
-    this.step.set(following.id);
-  }
-
-  protected adopt() {
-    if (this.guided()) this.chosen.set(this.selection()?.variant?.name ?? null);
-    this.setState({ current: true, rounds: [] });
-  }
-
-  protected continueWork() {
-    const variant = this.selection()?.variant;
-    if (variant) this.addRound(`Weiter an ${this.guided() ? variant.label : variant.name}`);
-  }
-
-  protected addRound(note: string) {
-    const state = this.state();
-    const number = (state.rounds.at(-1)?.number ?? 0) + 1;
-    const variants = this.guided() ? MOOD_IDS : LETTERS;
-    this.setState({ ...state, rounds: [...state.rounds, { number, note, variants }] });
+    const product = this.project()?.products.find((candidate) => candidate.id === key);
+    if (product) this.bridge.openProduct(product);
+    this.selected.set(key);
+    this.selection.set(null);
   }
 
   protected addPin(position: { x: number; y: number }) {
-    const id = this.pinKey();
+    const id = this.selected() ?? '';
     this.allPins.update((all) => ({
       ...all,
       [id]: [...(all[id] ?? []), { ...position, text: 'Neuer Kommentar' }],
@@ -354,22 +194,11 @@ export class FrameFigmaComponent {
     if (event.metaKey || event.ctrlKey || typing) return;
 
     if (event.key === 'Escape') {
-      this.previewing.set(false);
       this.selection.set(null);
-    } else if (event.code === 'Digit1' && event.shiftKey) this.canvas().fit();
-    else if (event.key === '+' || event.key === '=') this.canvas().zoomBy(1.25);
-    else if (event.key === '-') this.canvas().zoomBy(1 / 1.25);
+    } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
+    else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
+    else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
     else if (event.key === 'v' || event.key === 'V') this.tool.set('move');
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
-  }
-
-  private setState(state: NodeState) {
-    if (this.guided()) {
-      this.guideState.set(state);
-    } else {
-      const id = this.nodeId();
-      this.overrides.update((all) => ({ ...all, [id]: state }));
-    }
-    this.selection.set(null);
   }
 }

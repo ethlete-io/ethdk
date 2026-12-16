@@ -1,7 +1,6 @@
 @layer theme, base, components, utilities;
 
 @import 'tailwindcss' source('../');
-@import '@fontsource-variable/jost';
 
 @import './styles/reset-colors.css';
 @import './styles/themes.css';
@@ -18,9 +17,6 @@
 @theme {
   --spacing: 0.4rem;
   --font-sans: 'Inter', sans-serif;
-  --font-frisch: 'Jost Variable', sans-serif;
-  --font-klar: 'Inter', sans-serif;
-  --font-ruhig: 'Noto Serif', Georgia, serif;
 
   --text-*: initial;
   --text-xs: 1.2rem;

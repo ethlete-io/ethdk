@@ -1,6 +1,6 @@
 import { Component, input, output, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
-import { NODE_GROUPS, nodesOfKind } from './frames.data';
+import { NODE_GROUPS, nodesOfKind, ProductNode } from './frames.data';
 
 @Component({
   selector: 'et-node-tree',
@@ -20,7 +20,7 @@ import { NODE_GROUPS, nodesOfKind } from './frames.data';
           <span class="text-xs font-semibold text-et-surface-text-muted">{{ group.label }}</span>
         </button>
         @if (!collapsed().has(group.kind)) {
-          @for (item of NODES_OF(group.kind); track item.id) {
+          @for (item of NODES_OF(nodes(), group.kind); track item.id) {
             <button
               [variant]="item.id === selected() ? 'tonal' : 'transparent'"
               [color]="item.id === selected() ? 'brand' : 'surface'"
@@ -45,6 +45,7 @@ import { NODE_GROUPS, nodesOfKind } from './frames.data';
   host: { class: 'flex flex-col gap-3 overflow-auto p-2' },
 })
 export class NodeTreeComponent {
+  public nodes = input<ProductNode[]>([]);
   public selected = input<string | null>(null);
   public choose = output<string>();
 

@@ -8,16 +8,7 @@
 
 declare module '@ethlete/core' {
   interface EthleteSurfaceThemeNameRegistry {
-    name:
-      | 'dark'
-      | 'dark-elevated'
-      | 'dark-elevated-2'
-      | 'frisch'
-      | 'frisch-card'
-      | 'klar'
-      | 'klar-card'
-      | 'ruhig'
-      | 'ruhig-card';
+    name: 'dark' | 'dark-elevated' | 'dark-elevated-2';
   }
 }
 

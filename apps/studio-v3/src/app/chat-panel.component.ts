@@ -1,0 +1,152 @@
+import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
+import {
+  BUTTON_IMPORTS,
+  CHECKBOX_IMPORTS,
+  CHOICE_FIELD_IMPORTS,
+  FORM_FIELD_IMPORTS,
+  INPUT_IMPORTS,
+} from '@ethlete/components';
+import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
+
+const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
+
+const toggled = (current: string[], id: string) => {
+  if (current.includes(id)) return current.filter((item) => item !== id);
+
+  return id === UNSURE_ID ? [id] : [...current.filter((item) => item !== UNSURE_ID), id];
+};
+
+const labelOf = (question: Question, id: string) =>
+  id === UNSURE_ID ? UNSURE_LABEL : (question.options.find((option) => option.id === id)?.label ?? id);
+
+@Component({
+  selector: 'et-chat-panel',
+  template: `
+    <div class="flex min-h-0 flex-1 flex-col-reverse overflow-auto">
+      <div class="flex flex-col gap-3 p-4">
+        @for (item of chat().items; track item.id) {
+          @switch (item.kind) {
+            @case ('user') {
+              <div
+                class="ml-8 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm whitespace-pre-wrap text-et-tone-brand-on-fill"
+              >
+                {{ item.text }}
+              </div>
+            }
+            @case ('agent') {
+              <div class="mr-4 text-sm whitespace-pre-wrap">{{ item.text }}</div>
+            }
+            @case ('error') {
+              <div class="rounded-lg border border-et-tone-danger-fill px-3 py-2 text-sm text-et-tone-danger-text">
+                {{ item.text }}
+              </div>
+            }
+            @case ('questions') {
+              <div class="flex flex-col gap-4 rounded-lg border border-et-surface-border p-3">
+                @for (question of item.set.questions; track question.id) {
+                  <div class="flex flex-col gap-1">
+                    <span class="text-sm font-semibold">{{ question.text }}</span>
+                    @for (option of optionsOf(question); track option.id) {
+                      <et-choice-field>
+                        <et-checkbox
+                          [checked]="isPicked(item, { question: question.id, option: option.id })"
+                          [disabled]="!!item.answered || chat().busy"
+                          (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
+                        />
+                        <et-label>
+                          {{ option.label }}
+                          @if (question.recommended.includes(option.id)) {
+                            <span class="text-et-tone-brand-text">Empfehlung</span>
+                          }
+                        </et-label>
+                      </et-choice-field>
+                    }
+                    @if (question.why) {
+                      <span class="text-xs text-et-surface-text-muted">{{ question.why }}</span>
+                    }
+                  </div>
+                }
+                @if (!item.answered) {
+                  <button
+                    [disabled]="!isComplete(item) || chat().busy"
+                    (click)="submit(item)"
+                    et-button
+                    type="button"
+                    size="sm"
+                  >
+                    Antworten
+                  </button>
+                }
+              </div>
+            }
+          }
+        }
+        @if (chat().busy) {
+          <span class="text-xs text-et-surface-text-muted">Agent schreibt …</span>
+        }
+      </div>
+    </div>
+    <div class="flex gap-2 border-t border-et-surface-border p-3">
+      <et-form-field class="min-w-0 flex-1" size="sm">
+        <et-input [(value)]="draft" (keydown.enter)="sendDraft()" aria-label="Nachricht an den Agent" />
+      </et-form-field>
+      <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">Senden</button>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [BUTTON_IMPORTS, CHECKBOX_IMPORTS, CHOICE_FIELD_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS],
+  host: { class: 'flex min-h-0 flex-1 flex-col' },
+})
+export class ChatPanelComponent {
+  public chat = input.required<Chat>();
+  public send = output<string>();
+  public answer = output<{ itemId: string; answers: Answers; text: string }>();
+
+  protected draft = signal('');
+  private picks = signal<Record<string, Answers>>({});
+
+  protected canSend = computed(() => !!this.draft().trim() && !this.chat().busy);
+
+  protected optionsOf(question: Question) {
+    return [...question.options, { id: UNSURE_ID, label: UNSURE_LABEL }];
+  }
+
+  protected isPicked(item: ChatItem, pick: { question: string; option: string }) {
+    const answers = item.kind === 'questions' ? (item.answered ?? this.picks()[item.id]) : null;
+
+    return answers?.[pick.question]?.includes(pick.option) ?? false;
+  }
+
+  protected toggle(itemId: string, pick: { question: string; option: string }) {
+    this.picks.update((all) => {
+      const answers = all[itemId] ?? {};
+
+      return { ...all, [itemId]: { ...answers, [pick.question]: toggled(answers[pick.question] ?? [], pick.option) } };
+    });
+  }
+
+  protected isComplete(item: ChatItem) {
+    if (item.kind !== 'questions') return false;
+    const answers = this.picks()[item.id] ?? {};
+
+    return item.set.questions.every((question) => (answers[question.id]?.length ?? 0) > 0);
+  }
+
+  protected submit(item: ChatItem) {
+    if (item.kind !== 'questions' || !this.isComplete(item)) return;
+
+    const answers = this.picks()[item.id] ?? {};
+    const lines = item.set.questions.map(
+      (question) => `${question.text} ${(answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', ')}`,
+    );
+    this.answer.emit({ itemId: item.id, answers, text: lines.join('\n') });
+  }
+
+  protected sendDraft() {
+    const text = this.draft().trim();
+    if (!text || this.chat().busy) return;
+
+    this.send.emit(text);
+    this.draft.set('');
+  }
+}

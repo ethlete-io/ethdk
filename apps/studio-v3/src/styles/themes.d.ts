@@ -12,9 +12,6 @@ declare module '@ethlete/core' {
     danger: true;
     success: true;
     warning: true;
-    frisch: true;
-    klar: true;
-    ruhig: true;
   }
 }
 

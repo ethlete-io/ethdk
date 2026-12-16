@@ -1,0 +1,210 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { questionSetOf } from './questions.mjs';
+import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
+
+const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
+const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
+const CLAUDE_MISSING = 'Der Befehl `claude` wurde nicht gefunden. Installiere Claude Code und starte Studio neu.';
+
+const readJson = (path) =>
+  readFile(path, 'utf8').then(
+    (text) => JSON.parse(text),
+    () => null,
+  );
+
+const designRootOf = (project) => join(project, '.ethlete', 'design');
+
+const readText = (path) => readFile(path, 'utf8').catch(() => null);
+
+async function productsOf(project) {
+  const root = designRootOf(project);
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const products = [];
+  for (const entry of entries.filter((candidate) => candidate.isDirectory())) {
+    const folder = join(root, entry.name);
+    const product = await readJson(join(folder, 'product.json'));
+    if (typeof product?.name !== 'string') continue;
+
+    const questions = await readJson(join(folder, 'start', 'questions.json'));
+    const step = questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null);
+    products.push({ id: entry.name, name: product.name, step });
+  }
+
+  return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+function agentOf({ cwd, onEvent }) {
+  const args = [
+    '-p',
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--include-partial-messages',
+    '--permission-mode',
+    'acceptEdits',
+    '--tools',
+    'Read,Glob,Grep,Write,Edit',
+    '--strict-mcp-config',
+    '--append-system-prompt',
+    readFileSync(PROMPT_PATH, 'utf8'),
+  ];
+  const child = spawn('claude', args, {
+    cwd,
+    env: { ...process.env, CLAUDE_CONFIG_DIR: join(process.env.HOME ?? '', '.claude-second') },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const split = lineSplitterOf();
+  const parse = chatParserOf();
+  const log = process.env.STUDIO_V3_AGENT_LOG;
+  let stderr = '';
+  let stopped = false;
+
+  child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    if (log) void appendFile(log, chunk);
+    for (const line of split(chunk)) for (const event of parse(line)) onEvent(event);
+  });
+  child.stderr.setEncoding('utf8').on('data', (chunk) => {
+    stderr = (stderr + chunk).slice(-2000);
+  });
+  child.stdin.on('error', () => undefined);
+  child.once('error', (error) => {
+    stopped = true;
+    onEvent({ type: 'exit', error: error.code === 'ENOENT' ? CLAUDE_MISSING : error.message });
+  });
+  child.once('exit', (code, signal) => {
+    if (stopped) return;
+    stopped = true;
+    const detail = stderr.trim().split('\n').at(-1) ?? '';
+    onEvent({ type: 'exit', error: `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${detail}`.trim() });
+  });
+
+  return {
+    send: (text) =>
+      child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
+    stop: () => {
+      stopped = true;
+      child.kill('SIGTERM');
+    },
+  };
+}
+
+/** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
+export function registerStudioIpc({ ipcMain, dialog, app, window }) {
+  const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
+  const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
+  const sessions = new Map();
+  let project = fixedProject;
+
+  const emit = (event) => {
+    if (!window.isDestroyed()) window.webContents.send('studio:event', event);
+  };
+  const projectInfo = async () =>
+    project ? { path: project, name: basename(project), products: await productsOf(project) } : null;
+  const productFolderOf = (productId) => join(designRootOf(project), productId);
+
+  const afterTurn = async (key, session) => {
+    const info = await projectInfo();
+    emit({ type: 'project', project: info });
+    if (!session.productId) {
+      const created = info?.products.find((product) => !session.known.has(product.id));
+      if (!created) return;
+      session.productId = created.id;
+      emit({ key, type: 'product', productId: created.id });
+    }
+
+    const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
+    if (text === null || text === session.questions) return;
+    session.questions = text;
+    try {
+      emit({ key, type: 'questions', set: questionSetOf(text) });
+    } catch (error) {
+      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+    }
+  };
+
+  const sessionOf = async (key, productId) => {
+    const running = sessions.get(key);
+    if (running) return running;
+    if (!project) throw new Error('Kein Projekt geöffnet');
+
+    const cwd = productId ? productFolderOf(productId) : designRootOf(project);
+    await mkdir(cwd, { recursive: true });
+    const known = new Set((await productsOf(project)).map((product) => product.id));
+    const session = {
+      productId,
+      known,
+      questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
+    };
+    session.agent = agentOf({
+      cwd,
+      onEvent: (event) => {
+        if (event.type === 'exit') {
+          sessions.delete(key);
+          emit({ key, type: 'error', text: event.error });
+          emit({ key, type: 'busy', busy: false });
+          return;
+        }
+        if (event.type === 'turn-end') {
+          emit({ key, type: 'busy', busy: false });
+          if (event.error) emit({ key, type: 'error', text: event.error });
+          void afterTurn(key, session);
+          return;
+        }
+        if (event.type === 'text') emit({ key, ...event });
+      },
+    });
+    sessions.set(key, session);
+
+    return session;
+  };
+
+  const send = async (key, productId, text) => {
+    const session = await sessionOf(key, productId);
+    emit({ key, type: 'busy', busy: true });
+    session.agent.send(text);
+  };
+
+  ipcMain.handle('project:get', () => projectInfo());
+  ipcMain.handle('project:open', async () => {
+    const picked = await dialog.showOpenDialog(window, { title: 'Projekt öffnen', properties: ['openDirectory'] });
+    if (picked.canceled || !picked.filePaths[0]) return projectInfo();
+
+    for (const session of sessions.values()) session.agent.stop();
+    sessions.clear();
+    project = picked.filePaths[0];
+    await writeFile(settingsPath, JSON.stringify({ project }));
+
+    return projectInfo();
+  });
+  ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF));
+  ipcMain.handle('chat:send', (_event, { key, productId, text }) => send(key, productId, text));
+  ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
+    const session = sessions.get(key);
+    const id = session?.productId ?? productId;
+    if (id) {
+      const path = join(productFolderOf(id), 'start', 'answers.json');
+      await mkdir(join(productFolderOf(id), 'start'), { recursive: true });
+      await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
+    }
+    await send(key, id, text);
+  });
+
+  if (!project) {
+    try {
+      project = JSON.parse(readFileSync(settingsPath, 'utf8')).project ?? null;
+      if (project && !existsSync(project)) project = null;
+    } catch {
+      project = null;
+    }
+  }
+
+  return () => {
+    for (const session of sessions.values()) session.agent.stop();
+  };
+}

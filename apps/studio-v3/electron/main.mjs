@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
@@ -22,9 +23,11 @@ for (const [name, value] of gpuSwitchesOf(process.env, process.argv)) app.comman
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
+const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const stopping = new AbortController();
 let vite;
 let viteExited;
+let stopAgents = () => undefined;
 
 async function stopVite() {
   if (!vite) return;
@@ -40,6 +43,7 @@ async function stopVite() {
 function exit(code) {
   if (stopping.signal.aborted) return;
   stopping.abort();
+  stopAgents();
   void stopVite().then(
     () => app.exit(code),
     (error) => {
@@ -99,8 +103,10 @@ async function openWindow(url) {
   const studioWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: preloadPath },
   });
+
+  stopAgents = registerStudioIpc({ ipcMain, dialog, app, window: studioWindow });
 
   const openExternal = (destination) => {
     if (['https:', 'http:', 'mailto:', 'tel:'].includes(destination.protocol)) {
