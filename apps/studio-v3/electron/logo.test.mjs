@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import {
+  adoptedLogoJsonOf,
+  adoptedLogoOf,
+  LOGO_MAX_BYTES,
+  logoFileOf,
+  logoRoundNumberOf,
+  logoRoundOf,
+  logoSvgOf,
+} from './logo.mjs';
+import { laterStepOf } from './questions.mjs';
+
+const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const round = read('logo-round-1.json');
+const svg = read('logo-round-1-b.svg');
+const palette = JSON.parse(read('colors-round-1.json')).palettes[0].colors;
+const heading = JSON.parse(read('typography-round-1.json')).pairings[0].heading;
+const drawn = (source) => logoSvgOf(source, { palette, heading });
+
+test('a logo round keeps its logos and one recommendation', () => {
+  const parsed = logoRoundOf(round, 1);
+
+  assert.deepEqual(
+    parsed.logos.map((logo) => logo.id),
+    JSON.parse(round).logos.map((logo) => logo.id),
+  );
+  assert.equal(parsed.logos.filter((logo) => logo.recommended).length, 1);
+});
+
+test('a logo round without exactly one recommendation or with a bad id is refused', () => {
+  const logos = JSON.parse(round).logos;
+  const withLogos = (list) => JSON.stringify({ logos: list });
+
+  assert.throws(() => logoRoundOf(withLogos(logos.map((logo) => ({ ...logo, recommended: false }))), 1));
+  assert.throws(() => logoRoundOf(withLogos(logos.map((logo) => ({ ...logo, recommended: true }))), 1));
+  assert.throws(() => logoRoundOf(withLogos([{ ...logos[0], id: '../x' }, logos[1]]), 1));
+  assert.throws(() => logoRoundOf(withLogos([logos[0]]), 1));
+});
+
+test('a drawn logo turns its text into outlines and keeps no text or font reference', async () => {
+  const out = await drawn(svg);
+
+  assert.match(out, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[^"]+"/);
+  assert.doesNotMatch(out, /<text|font-family/);
+  assert.match(out, /<path fill="#1f2a22" d="M[\d.]+/);
+});
+
+test('scripts, foreign colours, links, other fonts, a missing viewBox and oversize files are refused', async () => {
+  const refused = [
+    svg.replace('<circle', '<script>alert(1)</script><circle'),
+    svg.replace('<circle', '<circle onload="x()"'),
+    svg.replace('<circle', '<image href="https://example.com/a.png"/><circle'),
+    svg.replace('fill="#4f7a5c"', 'fill="url(https://example.com/#a)"'),
+    svg.replace('fill="#4f7a5c"', 'fill="#ff0000"'),
+    svg.replace('font-family="Fraunces"', 'font-family="Arial"'),
+    svg.replace(/ viewBox="[^"]+"/, ''),
+    svg.replace('<svg', '<!DOCTYPE svg [<!ENTITY x "y">]><svg'),
+    svg.replace('</svg>', `<title>${'x'.repeat(LOGO_MAX_BYTES)}</title></svg>`),
+  ];
+  for (const source of refused) await assert.rejects(drawn(source));
+});
+
+test('logo files are named by round and id, and an adopted logo reads back', () => {
+  assert.equal(logoRoundNumberOf('logo-round-3.json'), 3);
+  assert.equal(logoRoundNumberOf('logo-round-1-a.svg'), null);
+  assert.equal(logoRoundNumberOf('icons-round-1.json'), null);
+  assert.equal(logoFileOf(2, 'b'), 'logo-round-2-b.svg');
+  const parsed = logoRoundOf(round, 1);
+  const adopted = adoptedLogoOf(JSON.stringify(adoptedLogoJsonOf(parsed, parsed.logos[0])));
+  assert.equal(adopted.file, 'logo.svg');
+  assert.equal(adopted.round, 1);
+});
+
+test('the logo step comes after the icons step', () => {
+  assert.equal(laterStepOf('icons', 'logo'), 'logo');
+});

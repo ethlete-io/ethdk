@@ -14,6 +14,7 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   schrift: { adopted: 'Schrift', option: 'Schriftpaar' },
   abstaende: { adopted: 'Abstände', option: 'Abstandsskala' },
   icons: { adopted: 'Icons', option: 'Iconset' },
+  logo: { adopted: 'Logo', option: 'Logo' },
 };
 
 const canvasOf = (
@@ -21,6 +22,36 @@ const canvasOf = (
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
+
+  if (chat.step === 'logo' && adopted && chat.colors && chat.typography && chat.icons) {
+    const icons = { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons };
+    const site = {
+      direction: adopted,
+      palette: chat.colors.colors,
+      typography: chat.typography,
+      spacing: chat.spacing,
+      icons,
+    };
+    const logo = chat.logo;
+
+    return {
+      rounds: chat.logoRounds.map((round) => ({
+        number: round.number,
+        note: round.note,
+        title: 'Logo',
+        plural: 'Logos',
+        options: round.logos.map((choice) => ({
+          ...choice,
+          ...site,
+          logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? null,
+        })),
+      })),
+      current: logo
+        ? { ...logo, recommended: false, ...site, logo: chat.logoSvgs['adopted'] ?? null }
+        : { ...chat.icons, recommended: false, ...site },
+      adoptedRound: logo?.round ?? null,
+    };
+  }
 
   if (chat.step === 'icons' && adopted && chat.colors && chat.typography) {
     const palette = chat.colors.colors;

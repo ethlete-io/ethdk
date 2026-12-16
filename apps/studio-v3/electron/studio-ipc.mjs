@@ -25,6 +25,7 @@ import {
   iconsRoundNumberOf,
   SITE_ICONS,
 } from './icons.mjs';
+import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -54,6 +55,7 @@ const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
 const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
 const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
 const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
+const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
 
 async function iconSvgsOf(iconRounds, icons) {
   const uses = [
@@ -71,7 +73,7 @@ async function iconSvgsOf(iconRounds, icons) {
   return svgs;
 }
 
-async function productsOf(project) {
+export async function productsOf(project) {
   const root = designRootOf(project);
   const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
   const products = [];
@@ -83,15 +85,17 @@ async function productsOf(project) {
     const questions = await readJson(join(folder, 'start', 'questions.json'));
     const step = laterStepOf(
       questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-      existsSync(join(spacingFolderOf(folder), 'spacing.json'))
-        ? 'icons'
-        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
-          ? 'abstaende'
-          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
-            ? 'schrift'
-            : existsSync(join(folder, 'start', 'direction.json'))
-              ? 'farben'
-              : null,
+      existsSync(join(iconsFolderOf(folder), 'icons.json'))
+        ? 'logo'
+        : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+          ? 'icons'
+          : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+            ? 'abstaende'
+            : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+              ? 'schrift'
+              : existsSync(join(folder, 'start', 'direction.json'))
+                ? 'farben'
+                : null,
     );
     products.push({ id: entry.name, name: product.name, step });
   }
@@ -99,7 +103,7 @@ async function productsOf(project) {
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-async function startStateOf(folder) {
+export async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
@@ -107,6 +111,7 @@ async function startStateOf(folder) {
   const typographyRounds = [];
   const spacingRounds = [];
   const iconRounds = [];
+  const logoRounds = [];
   const errors = [];
   const parsed = async (path, label, parse) => {
     const text = await readText(path);
@@ -124,6 +129,7 @@ async function startStateOf(folder) {
     const typographyNumber = typographyRoundNumberOf(file);
     const spacingNumber = spacingRoundNumberOf(file);
     const iconsNumber = iconsRoundNumberOf(file);
+    const logoNumber = logoRoundNumberOf(file);
     if (number !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
       if (round) rounds.push(round);
@@ -139,6 +145,9 @@ async function startStateOf(folder) {
     } else if (iconsNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => iconRoundOf(text, iconsNumber));
       if (round) iconRounds.push(round);
+    } else if (logoNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => logoRoundOf(text, logoNumber));
+      if (round) logoRounds.push(round);
     }
   }
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
@@ -158,26 +167,59 @@ async function startStateOf(folder) {
     adoptedScaleOf,
   );
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
+  const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const byNumber = (a, b) => a.number - b.number;
+  const logoSvgs = {};
+  const drawn = async (path, label, key) => {
+    const source = await readText(path);
+    if (source === null) return errors.push(`${label} fehlt`);
+    try {
+      logoSvgs[key] = await logoSvgOf(source, { palette: colors.colors, heading: typography.heading });
+    } catch (error) {
+      errors.push(`${label} ist ungültig: ${error.message}`);
+    }
+  };
+  if (colors && typography) {
+    for (const round of logoRounds) {
+      for (const choice of round.logos) {
+        const file = logoFileOf(round.number, choice.id);
+        await drawn(join(start, file), `start/${file}`, `${round.number}:${choice.id}`);
+      }
+    }
+    if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
+  }
 
   return {
-    step: spacing ? 'icons' : typography ? 'abstaende' : colors ? 'schrift' : adopted ? 'farben' : null,
+    step: icons
+      ? 'logo'
+      : spacing
+        ? 'icons'
+        : typography
+          ? 'abstaende'
+          : colors
+            ? 'schrift'
+            : adopted
+              ? 'farben'
+              : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),
     spacingRounds: spacingRounds.sort(byNumber),
     iconRounds: iconRounds.sort(byNumber),
+    logoRounds: logoRounds.sort(byNumber),
     adopted,
     colors,
     typography,
     spacing,
     icons,
     iconSvgs: await iconSvgsOf(iconRounds, icons),
+    logo,
+    logoSvgs,
     errors,
   };
 }
 
-async function adoptOption(folder, { step, round, id }) {
+export async function adoptOption(folder, { step, round, id }) {
   const state = await startStateOf(folder);
   if (step === 'richtung') {
     const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
@@ -229,6 +271,19 @@ async function adoptOption(folder, { step, round, id }) {
     await mkdir(assets, { recursive: true });
     for (const file of iconFilesOf(choice.set)) await copyFile(new URL(file.from, ICONS_DIR), join(assets, file.to));
     await writeFile(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
+    return;
+  }
+  if (step === 'logo') {
+    const logoRound = state.logoRounds.find((candidate) => candidate.number === round);
+    const choice = logoRound?.logos.find((candidate) => candidate.id === id);
+    const svg = state.logoSvgs[`${round}:${id}`];
+    if (!choice || !svg) throw new Error(`Logo ${id} aus Runde ${round} nicht gefunden`);
+    const logo = logoFolderOf(folder);
+    const assets = join(folder, 'assets');
+    await mkdir(logo, { recursive: true });
+    await mkdir(assets, { recursive: true });
+    await writeFile(join(assets, 'logo.svg'), `${svg}\n`);
+    await writeFile(join(logo, 'logo.json'), `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice), null, 2)}\n`);
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
@@ -396,15 +451,28 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
-    if (text === null || text === session.questions) return;
-    session.questions = text;
-    try {
-      const set = questionSetOf(text);
-      record(session, (items) => withQuestions(items, set));
-      emit({ key, type: 'questions', set });
-    } catch (error) {
-      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+    if (text !== null && text !== session.questions) {
+      session.questions = text;
+      try {
+        const set = questionSetOf(text);
+        record(session, (items) => withQuestions(items, set));
+        emit({ key, type: 'questions', set });
+      } catch (error) {
+        emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+      }
     }
+    const { errors } = await startStateOf(productFolderOf(session.productId));
+    const unreported = errors.filter((error) => !session.reported.has(error));
+    if (!unreported.length) return;
+    for (const error of unreported) session.reported.add(error);
+    await send(
+      key,
+      session.productId,
+      `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.`,
+      {
+        silent: true,
+      },
+    );
   };
 
   const sessionOf = async (key, productId) => {
@@ -420,6 +488,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       known,
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       items: productId ? await readChatLog(chatLogPathOf(cwd)) : [],
+      reported: new Set(),
       saveTimer: null,
     };
     session.agent = agentOf({

@@ -10,6 +10,7 @@ export type CanvasOption = {
   typography: Pairing | null;
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
+  logo?: string | null;
 };
 
 export type CanvasRound = { number: number; note: string; title: string; plural: string; options: CanvasOption[] };
@@ -26,6 +27,7 @@ export type FigmaFrame = {
   typography: Pairing | null;
   spacing: SpacingScale | null;
   icons: SiteIcons | null;
+  logo: string | null;
   variant: boolean;
   round: number | null;
   x: number;
@@ -86,6 +88,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y, h }: Uni
     typography: option.typography,
     spacing: option.spacing,
     icons: option.icons,
+    logo: option.logo ?? null,
     variant,
     round,
     x,

@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons';
+export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
@@ -13,6 +13,7 @@ export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'schrift', name: 'Schrift' },
   { id: 'abstaende', name: 'Abstände' },
   { id: 'icons', name: 'Icons' },
+  { id: 'logo', name: 'Logo' },
 ];
 
 const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
@@ -136,6 +137,12 @@ export type IconSvgs = Record<string, Record<string, string>>;
 
 export type SiteIcons = { svgs: Record<string, string>; cardIcons: string[] };
 
+export type LogoChoice = { id: string; name: string; why: string; recommended: boolean };
+
+export type LogoRound = { number: number; note: string; logos: LogoChoice[] };
+
+export type AdoptedLogo = LogoChoice & { round: number; file: string };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
@@ -143,12 +150,15 @@ export type StartState = {
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
+  logoRounds: LogoRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
   spacing: AdoptedScale | null;
   icons: AdoptedIcons | null;
   iconSvgs: IconSvgs;
+  logo: AdoptedLogo | null;
+  logoSvgs: Record<string, string>;
 };
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
@@ -168,12 +178,15 @@ export type Chat = {
   typographyRounds: PairingRound[];
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
+  logoRounds: LogoRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
   spacing: AdoptedScale | null;
   icons: AdoptedIcons | null;
   iconSvgs: IconSvgs;
+  logo: AdoptedLogo | null;
+  logoSvgs: Record<string, string>;
 };
 
 type StudioEvent =
@@ -258,6 +271,9 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         spacing: action.spacing,
         icons: action.icons,
         iconSvgs: action.iconSvgs,
+        logoRounds: action.logoRounds,
+        logo: action.logo,
+        logoSvgs: action.logoSvgs,
       };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
@@ -297,6 +313,9 @@ const reduce = (state: State, action: Action): State => {
       spacing: null,
       icons: null,
       iconSvgs: {},
+      logoRounds: [],
+      logo: null,
+      logoSvgs: {},
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

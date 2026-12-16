@@ -27,12 +27,16 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
       class="et-color--inherited et-surface--direction flex flex-1 flex-col gap-(--space-6) bg-et-surface-background px-(--space-7) py-(--space-6) text-et-surface-text"
     >
       <div class="flex items-center gap-(--space-5)">
-        <span
-          [style.font-family]="headingFont()"
-          [style.font-weight]="headingWeight()"
-          class="text-xl font-bold text-et-tone-text"
-          >{{ direction().sample.brand }}</span
-        >
+        @if (logoUrl(); as url) {
+          <img [src]="url" [alt]="direction().sample.brand" class="h-[3.2rem] w-auto" />
+        } @else {
+          <span
+            [style.font-family]="headingFont()"
+            [style.font-weight]="headingWeight()"
+            class="text-xl font-bold text-et-tone-text"
+            >{{ direction().sample.brand }}</span
+          >
+        }
         <div class="ml-auto flex items-center gap-(--space-5)">
           @for (item of nav(); track item.label) {
             <span class="flex items-center gap-[0.5em] text-sm text-et-surface-text-muted">
@@ -88,6 +92,11 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
           </div>
         }
       </div>
+      @if (logoUrl(); as url) {
+        <div class="flex justify-center border-t border-et-surface-border pt-(--space-7) pb-(--space-5)">
+          <img [src]="url" [alt]="direction().sample.brand" class="h-[12rem] w-auto max-w-full" />
+        </div>
+      }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -100,6 +109,7 @@ export class DirectionSiteComponent {
   public typography = input<Pairing | null>(null);
   public spacing = input<SpacingScale | null>(null);
   public icons = input<SiteIcons | null>(null);
+  public logo = input<string | null>(null);
 
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
@@ -111,6 +121,11 @@ export class DirectionSiteComponent {
   protected nav = computed(() =>
     NAV.map((item) => ({ label: item.label, icon: maskOf(this.icons()?.svgs[item.icon]) })),
   );
+  protected logoUrl = computed(() => {
+    const svg = this.logo();
+
+    return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
+  });
   protected buttonIcon = computed(() => maskOf(this.icons()?.svgs['arrow-right']));
   protected cardIcons = computed(() => {
     const icons = this.icons();

@@ -1,0 +1,12 @@
+{
+  "note": "Erste Vorschläge",
+  "logos": [
+    { "id": "a", "name": "Wortmarke", "why": "Die Wortmarke bleibt ruhig und lesbar.", "recommended": true },
+    {
+      "id": "b",
+      "name": "Mit Zeichen",
+      "why": "Das Zeichen gibt einen festen Anker neben dem Namen.",
+      "recommended": false
+    }
+  ]
+}
