@@ -141,12 +141,9 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return {
         ...chat,
         busy: true,
-        items: [
-          ...chat.items.map((item) =>
-            item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
-          ),
-          { kind: 'user', id: nextId(), text: action.text },
-        ],
+        items: chat.items.map((item) =>
+          item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
+        ),
       };
     default:
       return chat;

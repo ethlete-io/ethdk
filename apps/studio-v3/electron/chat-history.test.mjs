@@ -86,9 +86,9 @@ setInterval(() => undefined, 1000);
         ['user', 'Zahnpasta für Erwachsene'],
         ['agent', REPLY],
         ['questions', true],
-        ['user', 'Zielgruppe: Erwachsene'],
       ],
     );
+    assert.deepEqual(history?.items[2].answered, { audience: ['erwachsene'], feeling: ['frisch'] });
     assert.equal((await readFile(join(start, 'chat.json'), 'utf8')).includes(REPLY), true);
   } finally {
     second.stop();

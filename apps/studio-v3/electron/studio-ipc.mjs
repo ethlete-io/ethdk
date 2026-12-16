@@ -291,7 +291,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const send = async (key, productId, text, { answers = null, silent = false } = {}) => {
     const session = await sessionOf(key, productId);
-    if (!silent) record(session, (items) => withUserText(answers ? withAnswers(items, answers) : items, text));
+    if (!silent) record(session, (items) => (answers ? withAnswers(items, answers) : withUserText(items, text)));
     emit({ key, type: 'busy', busy: true });
     session.agent.send(text);
   };

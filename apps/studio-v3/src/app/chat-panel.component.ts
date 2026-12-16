@@ -19,6 +19,11 @@ const toggled = (current: string[], id: string) => {
 const labelOf = (question: Question, id: string) =>
   id === UNSURE_ID ? UNSURE_LABEL : (question.options.find((option) => option.id === id)?.label ?? id);
 
+const linesOf = (questions: Question[], answers: Answers) =>
+  questions.map(
+    (question) => question.text + ' ' + (answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', '),
+  );
+
 @Component({
   selector: 'et-chat-panel',
   template: `
@@ -42,31 +47,37 @@ const labelOf = (question: Question, id: string) =>
               </div>
             }
             @case ('questions') {
-              <div class="flex flex-col gap-4 rounded-lg border border-et-surface-border p-3">
-                @for (question of item.set.questions; track question.id) {
-                  <div class="flex flex-col gap-1">
-                    <span class="text-sm font-semibold">{{ question.text }}</span>
-                    @for (option of optionsOf(question); track option.id) {
-                      <et-choice-field>
-                        <et-checkbox
-                          [checked]="isPicked(item, { question: question.id, option: option.id })"
-                          [disabled]="!!item.answered || chat().busy"
-                          (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
-                        />
-                        <et-label>
-                          {{ option.label }}
-                          @if (question.recommended.includes(option.id)) {
-                            <span class="text-et-tone-brand-text">Empfehlung</span>
-                          }
-                        </et-label>
-                      </et-choice-field>
-                    }
-                    @if (question.why) {
-                      <span class="text-xs text-et-surface-text-muted">{{ question.why }}</span>
-                    }
-                  </div>
-                }
-                @if (!item.answered) {
+              @if (item.answered) {
+                <div class="flex flex-col gap-1 text-sm">
+                  @for (line of answerLines(item); track $index) {
+                    <span>{{ line }}</span>
+                  }
+                </div>
+              } @else {
+                <div class="flex flex-col gap-4 rounded-lg border border-et-surface-border p-3">
+                  @for (question of item.set.questions; track question.id) {
+                    <div class="flex flex-col gap-1">
+                      <span class="text-sm font-semibold">{{ question.text }}</span>
+                      @for (option of optionsOf(question); track option.id) {
+                        <et-choice-field>
+                          <et-checkbox
+                            [checked]="isPicked(item, { question: question.id, option: option.id })"
+                            [disabled]="chat().busy"
+                            (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
+                          />
+                          <et-label>
+                            {{ option.label }}
+                            @if (question.recommended.includes(option.id)) {
+                              <span class="text-et-tone-brand-text">Empfehlung</span>
+                            }
+                          </et-label>
+                        </et-choice-field>
+                      }
+                      @if (question.why) {
+                        <span class="text-xs text-et-surface-text-muted">{{ question.why }}</span>
+                      }
+                    </div>
+                  }
                   <button
                     [disabled]="!isComplete(item) || chat().busy"
                     (click)="submit(item)"
@@ -76,8 +87,8 @@ const labelOf = (question: Question, id: string) =>
                   >
                     Antworten
                   </button>
-                }
-              </div>
+                </div>
+              }
             }
           }
         }
@@ -112,7 +123,7 @@ export class ChatPanelComponent {
   }
 
   protected isPicked(item: ChatItem, pick: { question: string; option: string }) {
-    const answers = item.kind === 'questions' ? (item.answered ?? this.picks()[item.id]) : null;
+    const answers = item.kind === 'questions' ? this.picks()[item.id] : null;
 
     return answers?.[pick.question]?.includes(pick.option) ?? false;
   }
@@ -132,14 +143,15 @@ export class ChatPanelComponent {
     return item.set.questions.every((question) => (answers[question.id]?.length ?? 0) > 0);
   }
 
+  protected answerLines(item: ChatItem) {
+    return item.kind === 'questions' && item.answered ? linesOf(item.set.questions, item.answered) : [];
+  }
+
   protected submit(item: ChatItem) {
     if (item.kind !== 'questions' || !this.isComplete(item)) return;
 
     const answers = this.picks()[item.id] ?? {};
-    const lines = item.set.questions.map(
-      (question) => `${question.text} ${(answers[question.id] ?? []).map((id) => labelOf(question, id)).join(', ')}`,
-    );
-    this.answer.emit({ itemId: item.id, answers, text: lines.join('\n') });
+    this.answer.emit({ itemId: item.id, answers, text: linesOf(item.set.questions, answers).join('\n') });
   }
 
   protected sendDraft() {
