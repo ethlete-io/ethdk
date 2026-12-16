@@ -5,7 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1792 | Startseite: Abschnitt für Abschnitt | Nach dem Entwurf geht der Agent die Seite von oben nach unten durch: je Abschnitt Alternativen als Runde nur dieses Abschnitts (Seite als „Aktuell“ darüber), Übernehmen oder „Passt“ führt weiter, Abschnitte füllen sich im Explorer; weglassen/dazunehmen per Chat | OK (Tom 17.12.) | Subagent |
 
 Geparkt:
 
