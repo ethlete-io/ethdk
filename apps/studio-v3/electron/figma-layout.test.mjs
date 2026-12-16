@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { labelBoxesOf, roundsLayoutOf } from '../src/app/figma-layout.ts';
+import { labelBoxesOf, roundsLayoutOf, viewShowsFrame } from '../src/app/figma-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
 const LUFTIG_MEASURED_IN_APP = 730;
@@ -144,3 +144,17 @@ for (const zoom of ZOOMS) {
     assert.ok(rowY(open) - rowY(closed) > added);
   });
 }
+
+test('a remembered view scrolled past the only frame of a shorter layout shows no frame', () => {
+  const current = roundsLayoutOf({
+    rounds: [],
+    current: optionOf(spacingRound.scales[1]),
+    expanded: new Set(),
+    heights: {},
+    zoom: 0.77,
+  });
+  const viewport = { width: 800, height: 760 };
+
+  assert.equal(viewShowsFrame(current, { scale: 0.77, tx: 72, ty: -1100, ...viewport }), false);
+  assert.equal(viewShowsFrame(current, { scale: 0.77, tx: 72, ty: 72, ...viewport }), true);
+});

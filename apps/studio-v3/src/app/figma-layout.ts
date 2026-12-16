@@ -295,4 +295,17 @@ export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) =>
   return frame ? { frame, x: point.x - frame.x, y: point.y - frame.y } : null;
 };
 
+/** Whether a view at `zoom` (scale and offset) shows part of at least one frame of `layout`; a remembered view of an older layout may not. */
+export const viewShowsFrame = (
+  layout: FigmaLayout,
+  view: { scale: number; tx: number; ty: number; width: number; height: number },
+) =>
+  layout.frames.some(
+    (frame) =>
+      view.tx + (frame.x + frame.w) * view.scale > 0 &&
+      view.tx + frame.x * view.scale < view.width &&
+      view.ty + (frame.y + frame.h) * view.scale > 0 &&
+      view.ty + frame.y * view.scale < view.height,
+  );
+
 export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };

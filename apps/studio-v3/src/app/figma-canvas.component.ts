@@ -38,6 +38,7 @@ import {
   FramePin,
   labelScaleOf,
   pinsOnCanvasOf,
+  viewShowsFrame,
   zoomAnchorOf,
   anchorYOf,
   zoomToFitHeight,
@@ -629,6 +630,14 @@ export class FigmaCanvasComponent {
     const target = this.viewTarget();
     const saved = this.savedView();
     if (!target || !saved || !this.layoutAt()(1).frames.length) return false;
+
+    const element = this.viewport().nativeElement;
+    const shown = viewShowsFrame(this.layoutAt()(saved.scale), {
+      ...saved,
+      width: element.clientWidth,
+      height: element.clientHeight,
+    });
+    if (!shown) return false;
 
     const key = zoomKeyOf(target.productId, target.step);
     if (this.restoredKey === key) return false;
