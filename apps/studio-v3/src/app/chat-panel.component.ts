@@ -27,10 +27,8 @@ const labelOf = (question: Question, id: string) =>
         @for (item of chat().items; track item.id) {
           @switch (item.kind) {
             @case ('user') {
-              <div
-                class="ml-8 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm whitespace-pre-wrap text-et-tone-brand-on-fill"
-              >
-                {{ item.text }}
+              <div class="ml-8 self-end rounded-lg bg-et-tone-brand-fill px-3 py-2 text-sm text-et-tone-brand-on-fill">
+                <span class="whitespace-pre-wrap">{{ item.text }}</span>
               </div>
             }
             @case ('agent') {

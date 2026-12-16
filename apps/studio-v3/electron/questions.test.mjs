@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { questionSetOf } from './questions.mjs';
+
+const fixture = readFileSync(new URL('./fixtures/questions.json', import.meta.url), 'utf8');
+
+test('a real question round keeps step, options and recommendations', () => {
+  const set = questionSetOf(fixture);
+
+  assert.equal(set.step, 'fragen');
+  assert.deepEqual(
+    set.questions.map((question) => question.id),
+    ['audience', 'feeling'],
+  );
+  assert.equal(set.questions[0].options.length, 4);
+  assert.deepEqual(set.questions[0].recommended, ['erwachsene', 'nachhaltig']);
+  assert.match(set.questions[1].why, /Frische/);
+});
+
+test('the richtung step has no questions', () => {
+  assert.deepEqual(questionSetOf('{ "step": "richtung", "questions": [] }'), { step: 'richtung', questions: [] });
+});
+
+test('recommendations of unknown options are dropped', () => {
+  const data = JSON.parse(fixture);
+  data.questions[0].recommended = ['erwachsene', 'gibt-es-nicht'];
+
+  assert.deepEqual(questionSetOf(JSON.stringify(data)).questions[0].recommended, ['erwachsene']);
+});
+
+test('invalid files are refused with a readable reason', () => {
+  assert.throws(() => questionSetOf('{ "step": "ende" }'), /"step" muss/);
+  assert.throws(
+    () => questionSetOf('{ "step": "fragen", "questions": [{ "id": "a", "text": "A?" }] }'),
+    /keine Antworten/,
+  );
+  assert.throws(
+    () => questionSetOf('{ "step": "fragen", "questions": [{ "id": "a", "text": "A?", "options": [{ "id": "x" }] }] }'),
+    /braucht "id" und "label"/,
+  );
+  assert.throws(() => questionSetOf('{'), SyntaxError);
+});

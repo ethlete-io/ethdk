@@ -1,0 +1,29 @@
+{
+  "step": "fragen",
+  "questions": [
+    {
+      "id": "audience",
+      "text": "Für wen ist Frischling gedacht?",
+      "options": [
+        { "id": "kinder", "label": "Kinder und Familien" },
+        { "id": "erwachsene", "label": "Junge Erwachsene" },
+        { "id": "nachhaltig", "label": "Umweltbewusste Menschen" },
+        { "id": "empfindlich", "label": "Menschen mit empfindlichen Zähnen" }
+      ],
+      "recommended": ["erwachsene", "nachhaltig"],
+      "why": "Der Name Frischling klingt jung und natürlich, das passt gut zu jungen, bewussten Käufern."
+    },
+    {
+      "id": "feeling",
+      "text": "Wie soll sich die Marke anfühlen?",
+      "options": [
+        { "id": "verspielt", "label": "Verspielt und fröhlich" },
+        { "id": "natuerlich", "label": "Natürlich und ruhig" },
+        { "id": "sauber", "label": "Klar und medizinisch sauber" },
+        { "id": "frech", "label": "Frech und mutig" }
+      ],
+      "recommended": ["verspielt", "natuerlich"],
+      "why": "Ein fröhlicher, natürlicher Eindruck greift die Frische im Namen direkt auf."
+    }
+  ]
+}
