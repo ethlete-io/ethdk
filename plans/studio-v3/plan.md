@@ -118,6 +118,7 @@ in the bottom toolbar, and the chosen mood becomes "Aktuell". Static data, no ag
   (zoom, label spacing, layout). This is logic, not look: v1 stays no UI reference.
 
 Tom gives feedback on Studio UI/UX that bothers him; each point lands here and feeds the v3 slices.
+
 - Reply chips (Tom 16.12., after B1774): Studio always shows a fixed first chip "Nichts davon" (short, so more
   chips fit on the line); the agent adds 1-3 chips about the step's dimension only; no approval chips ("Passt
   so": Übernehmen does that) and nothing about the sample site's copy (B1779).
