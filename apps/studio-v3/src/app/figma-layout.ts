@@ -1,6 +1,6 @@
 import { BOARD_STATES, BOARD_VARIANTS, NodeState, ProductNode } from './frames.data';
 
-export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches' | 'site' | 'site-phone';
+export type FigmaFrameKind = 'set' | 'desktop' | 'phone' | 'swatches' | 'site';
 
 export type FigmaFrame = {
   id: string;
@@ -194,7 +194,7 @@ export type FigmaSelection = {
 
 export type FigmaPin = { x: number; y: number; text: string };
 
-const sitePairOf = (input: {
+const siteFrameOf = (input: {
   idBase: string;
   selectId: string;
   label: string;
@@ -204,23 +204,19 @@ const sitePairOf = (input: {
   round: number | null;
   x: number;
   y: number;
-}): FigmaFrame[] => {
+}): FigmaFrame => {
   const { idBase, label, ...common } = input;
-  const shared = { ...common, selectLabel: label, title: label };
 
-  return [
-    { ...shared, id: `${idBase}:site`, label, kind: 'site', w: DESKTOP_W, h: DESKTOP_H },
-    {
-      ...shared,
-      id: `${idBase}:site-phone`,
-      label: '',
-      kind: 'site-phone',
-      recommended: false,
-      x: input.x + DESKTOP_W + PAIR_GAP,
-      w: PHONE_W,
-      h: PHONE_H,
-    },
-  ];
+  return {
+    ...common,
+    selectLabel: label,
+    title: label,
+    id: `${idBase}:site`,
+    label,
+    kind: 'site',
+    w: DESKTOP_W,
+    h: DESKTOP_H,
+  };
 };
 
 export const guideLayoutOf = (input: {
@@ -233,37 +229,41 @@ export const guideLayoutOf = (input: {
   layoutOf({
     state: input.state,
     expanded: input.expanded,
-    unit: { w: PAIR_W, h: PHONE_H },
+    unit: { w: DESKTOP_W, h: DESKTOP_H },
     unitsOf: ({ idBase, selectId, name, round, x, y }) => {
       const mood = name ?? input.chosen;
 
-      return sitePairOf({
-        idBase,
-        selectId,
-        label: mood ? input.moodName(mood) : '',
-        mood,
-        recommended: name !== null && name === input.recommended,
-        variant: name !== null,
-        round,
-        x,
-        y,
-      });
+      return [
+        siteFrameOf({
+          idBase,
+          selectId,
+          label: mood ? input.moodName(mood) : '',
+          mood,
+          recommended: name !== null && name === input.recommended,
+          variant: name !== null,
+          round,
+          x,
+          y,
+        }),
+      ];
     },
   });
 
 export const sketchLayoutOf = (label: string): FigmaLayout => ({
   rows: [],
-  frames: sitePairOf({
-    idBase: 'sketch',
-    selectId: 'sketch',
-    label,
-    mood: null,
-    recommended: false,
-    variant: false,
-    round: null,
-    x: 0,
-    y: LABEL_OFFSET,
-  }),
+  frames: [
+    siteFrameOf({
+      idBase: 'sketch',
+      selectId: 'sketch',
+      label,
+      mood: null,
+      recommended: false,
+      variant: false,
+      round: null,
+      x: 0,
+      y: LABEL_OFFSET,
+    }),
+  ],
   tile: null,
-  bounds: { width: PAIR_W, height: LABEL_OFFSET + PHONE_H },
+  bounds: { width: DESKTOP_W, height: LABEL_OFFSET + DESKTOP_H },
 });

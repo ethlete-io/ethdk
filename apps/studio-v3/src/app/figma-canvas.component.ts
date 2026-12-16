@@ -120,9 +120,6 @@ const CLICK_SLOP = 3;
               @case ('site') {
                 <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" />
               }
-              @case ('site-phone') {
-                <et-mood-site [mood]="frame.mood ? MOOD_BY_ID(frame.mood) : null" device="phone" />
-              }
               @default {
                 <div class="grid h-full grid-cols-3 grid-rows-2 gap-4 p-6">
                   @for (swatch of SWATCHES; track swatch) {
