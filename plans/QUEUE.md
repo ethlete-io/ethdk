@@ -10,8 +10,9 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 | B1783 | Chip-Klick sendet sofort | Ein Klick auf einen Antwort-Chip (auch „Nichts davon“) schickt die Nachricht direkt an den Agenten, statt nur das Eingabefeld zu füllen | Neu (Tom 16.12.), nach seinem Test | Subagent |
 | B1784 | Studio-Aktionen im Chat abgesetzt | Nachrichten, die Studio bei einer Aktion schreibt („Richtung … übernommen“, „Daran weiterarbeiten …“), stehen als schmale graue Zeile in der Mitte statt als eigene Sprechblase; was Tom tippt oder per Chip schickt, bleibt Sprechblase | OK (Tom) | Subagent |
 | B1786 | Kein „Weiß ich nicht“ bei der Startfrage | Bei „Was hast du schon?“ (Figma, Logo, noch nichts) fällt „Weiß ich nicht, empfiehl mir was“ weg; diese Option gibt es nur, wo eine Empfehlung die Frage beantworten kann | OK (Tom) | Subagent |
-| B1787 | Projekt-Wechseln öffnet im Projektordner | „Wechseln“ öffnet den Ordner-Dialog heute in Downloads; er startet im Ordner des offenen Projekts (ohne Projekt: im Startordner von Studio) | Neu (Tom 16.12.) | Subagent |
 | B1788 | Weiterarbeiten nur mit Richtung | Der Knopf „Daran weiterarbeiten“ fällt weg: fertigen Knoten anklicken und in den Chat schreiben, was sich ändern soll; über dem Eingabefeld steht sichtbar, welcher Stand im Kontext ist (z. B. Logo „Bogen-T“); ohne Richtung fragt der Agent mit Frage und Chips nach, statt eine Runde zu bauen | OK (Tom) | Subagent |
+| B1789 | Erledigter Kommentar-Pin taucht wieder auf | Tom (Tomflix, Logo): der Kommentar „irgendwie ist das T so langweilig“ wurde mit einer neuen Runde beantwortet und „Bogen-T“ übernommen, trotzdem steht Pin 1 wieder auf dem Logo; ein beantworteter Kommentar zeigt keinen Pin mehr | Neu (Tom 16.12.), Fehler | Subagent |
+| B1790 | Kommentare sammeln, gemeinsam senden | Ein Kommentar ist erst ein Entwurf mit Pin (änder- und löschbar), der Agent baut noch nichts; der Senden-Knopf des Chats schickt alle Entwürfe plus Eingabetext in einer Nachricht und heißt dann z. B. „3 Kommentare senden“; mit Entwürfen darf das Eingabefeld leer sein | OK (Tom) | Subagent |
 
 Geparkt:
 

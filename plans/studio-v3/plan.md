@@ -149,3 +149,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   context. The agent may always ask back instead of building something wild-west style. Decided (Tom 16.12.): the
   button goes; click the finished node and write the change in the chat; the chat shows which frame is in
   context (above the input); a request without direction gets a question with chips, not a round (B1788).
+- Comments (Tom 16.12.): a handled comment's pin came back on the adopted logo (B1789). Comments should be
+  collected and sent together: with one send per comment the agent starts building at the first one, though
+  Tom wants to note several things on a screen. Decided: a comment is a draft with its pin (editable,
+  deletable) and starts nothing; the chat's send button sends all drafts plus the input text in one message,
+  labelled e.g. "3 Kommentare senden"; with drafts the input may be empty (B1790).
