@@ -12,6 +12,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
+import { addComment } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -553,6 +554,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, text }) => {
     await adoptOption(productFolderOf(productId), { step, round, id });
     await emitStart(key, productId);
+    await send(key, productId, text);
+  });
+  ipcMain.handle('comment:add', async (_event, { key, productId, comment, text }) => {
+    await addComment(productFolderOf(productId), comment);
     await send(key, productId, text);
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));

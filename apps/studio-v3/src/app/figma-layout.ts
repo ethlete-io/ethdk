@@ -175,4 +175,17 @@ export type FigmaSelection = {
 
 export type FigmaPin = { x: number; y: number; text: string };
 
+/** The frame under a canvas point, with the point relative to the frame's top-left corner. */
+export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) => {
+  const frame = layout.frames.find(
+    (candidate) =>
+      point.x >= candidate.x &&
+      point.x <= candidate.x + candidate.w &&
+      point.y >= candidate.y &&
+      point.y <= candidate.y + candidate.h,
+  );
+
+  return frame ? { frame, x: point.x - frame.x, y: point.y - frame.y } : null;
+};
+
 export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], tile: null, bounds: { width: 0, height: 0 } };

@@ -21,10 +21,16 @@ import {
   MINUS_ICON,
   PLUS_ICON,
   provideIcons,
+  TEXTAREA_IMPORTS,
+  TextareaComponent,
 } from '@ethlete/components';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
-import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, FRAME_MIN_H, LABEL_OFFSET } from './figma-layout';
+import { FigmaFrame, FigmaLayout, FigmaPin, FigmaSelection, FRAME_MIN_H, frameAt, LABEL_OFFSET } from './figma-layout';
+
+export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
+
+type CommentDraftState = { frame: FigmaFrame; x: number; y: number; section: string | null };
 
 const CURSOR_ICON: IconDefinition = {
   name: 'studio-cursor',
@@ -197,6 +203,50 @@ const CLICK_SLOP = 3;
           {{ $index + 1 }}
         </span>
       }
+      @if (draftOnScreen(); as pending) {
+        <span
+          [style.left.px]="pending.left"
+          [style.top.px]="pending.top"
+          class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
+        >
+          {{ pins().length + 1 }}
+        </span>
+        <div
+          [style.left.px]="pending.left + 12"
+          [style.top.px]="pending.top"
+          (pointerdown)="$event.stopPropagation()"
+          (wheel)="$event.stopPropagation()"
+          class="absolute flex w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
+          etAutoSurface
+        >
+          <span class="truncate text-xs text-et-surface-text-muted">{{ pending.label }}</span>
+          <et-form-field size="sm">
+            <et-textarea
+              [(value)]="commentText"
+              [rows]="3"
+              [maxRows]="8"
+              (keydown.enter)="submitCommentOnEnter($event)"
+              (keydown.escape)="cancelComment()"
+              resize="none"
+              aria-label="Kommentar"
+            />
+          </et-form-field>
+          <div class="flex gap-2">
+            <button
+              [disabled]="!commentText().trim() || busy()"
+              (click)="submitComment()"
+              et-button
+              type="button"
+              size="sm"
+            >
+              Senden
+            </button>
+            <button (click)="cancelComment()" et-button type="button" size="sm" variant="transparent" color="surface">
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      }
     </div>
     <div
       (pointerdown)="$event.stopPropagation()"
@@ -282,6 +332,7 @@ const CLICK_SLOP = 3;
     FORM_FIELD_IMPORTS,
     ICON_IMPORTS,
     INPUT_IMPORTS,
+    TEXTAREA_IMPORTS,
     AutoSurfaceDirective,
     DirectionSiteComponent,
   ],
@@ -298,13 +349,15 @@ export class FigmaCanvasComponent {
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
   public choose = output<FigmaSelection | null>();
-  public pinAdd = output<{ x: number; y: number }>();
+  public commentAdd = output<CommentEvent>();
   public adopt = output();
   public continueWork = output();
   public newRound = output<string>();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private sites = viewChildren(DirectionSiteComponent, { read: ElementRef<HTMLElement> });
+  private siteComponents = viewChildren(DirectionSiteComponent);
+  private commentField = viewChild(TextareaComponent);
 
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private viewportSize = signalElementDimensions(this.viewport);
@@ -312,6 +365,8 @@ export class FigmaCanvasComponent {
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected tileOpen = signal(false);
   protected reason = signal('');
+  protected commentText = signal('');
+  private draft = signal<CommentDraftState | null>(null);
   public scale = signal(1);
   public tx = signal(0);
   public ty = signal(0);
@@ -360,6 +415,17 @@ export class FigmaCanvasComponent {
     this.pins().map((pin) => ({ left: this.tx() + pin.x * this.scale(), top: this.ty() + pin.y * this.scale() })),
   );
 
+  protected draftOnScreen = computed(() => {
+    const draft = this.draft();
+    if (!draft) return null;
+
+    return {
+      left: this.tx() + (draft.frame.x + draft.x) * this.scale(),
+      top: this.ty() + (draft.frame.y + draft.y) * this.scale(),
+      label: draft.section ? `${draft.frame.label} · ${draft.section}` : draft.frame.label,
+    };
+  });
+
   private start = { x: 0, y: 0 };
   private last = { x: 0, y: 0 };
 
@@ -370,6 +436,7 @@ export class FigmaCanvasComponent {
         this.expanded.set(new Set());
         this.tileOpen.set(false);
         this.reason.set('');
+        this.cancelComment();
         this.viewMoved = false;
         requestAnimationFrame(() => requestAnimationFrame(() => this.fit('width')));
       });
@@ -468,6 +535,27 @@ export class FigmaCanvasComponent {
     this.reason.set('');
   }
 
+  protected submitCommentOnEnter(event: Event) {
+    if ((event as KeyboardEvent).shiftKey) return;
+
+    event.preventDefault();
+    this.submitComment();
+  }
+
+  protected submitComment() {
+    const draft = this.draft();
+    const text = this.commentText().trim();
+    if (!draft || !text || this.busy()) return;
+
+    this.commentAdd.emit({ ...draft, text });
+    this.cancelComment();
+  }
+
+  protected cancelComment() {
+    this.draft.set(null);
+    this.commentText.set('');
+  }
+
   protected chooseFrame(frame: FigmaFrame) {
     if (this.tool() === 'comment') return;
 
@@ -516,13 +604,23 @@ export class FigmaCanvasComponent {
     if (!wasClick || event.type === 'pointercancel') return;
 
     if (this.tool() === 'comment') {
-      const rect = this.viewport().nativeElement.getBoundingClientRect();
-      this.pinAdd.emit({
-        x: (event.clientX - rect.left - this.tx()) / this.scale(),
-        y: (event.clientY - rect.top - this.ty()) / this.scale(),
-      });
+      this.openComment(event);
     } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
       this.choose.emit(null);
     }
+  }
+
+  private openComment(event: PointerEvent) {
+    const rect = this.viewport().nativeElement.getBoundingClientRect();
+    const hit = frameAt(this.layout(), {
+      x: (event.clientX - rect.left - this.tx()) / this.scale(),
+      y: (event.clientY - rect.top - this.ty()) / this.scale(),
+    });
+    if (!hit) return;
+
+    this.commentText.set('');
+    const site = this.siteComponents()[this.layout().frames.indexOf(hit.frame)];
+    this.draft.set({ ...hit, section: site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null });
+    requestAnimationFrame(() => this.commentField()?.focus());
   }
 }

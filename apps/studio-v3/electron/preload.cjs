@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('studioV3', {
   answer: (request) => ipcRenderer.invoke('chat:answer', request),
   watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
   adopt: (request) => ipcRenderer.invoke('option:adopt', request),
+  addComment: (request) => ipcRenderer.invoke('comment:add', request),
   onEvent: (listener) => {
     const handler = (_event, event) => listener(event);
     ipcRenderer.on('studio:event', handler);

@@ -163,6 +163,17 @@ export type StartState = {
   logoSvgs: Record<string, string>;
 };
 
+export type CommentDraft = {
+  step: GuideStep;
+  round: number | null;
+  option: string;
+  optionName: string;
+  section: string | null;
+  x: number;
+  y: number;
+  text: string;
+};
+
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
 
 export type ChatItem =
@@ -211,6 +222,7 @@ type StudioApi = {
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
+  addComment: (request: { key: string; productId: string; comment: CommentDraft; text: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -395,6 +407,15 @@ export class StudioBridge {
 
     this.local$.next({ key: chat.key, type: 'sent', text: request.text });
     this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
+  }
+
+  public comment(chat: Chat, input: { comment: CommentDraft; text: string }) {
+    const { comment, text } = input;
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'sent', text });
+    this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment, text }));
   }
 
   public send(chat: Chat, text: string) {

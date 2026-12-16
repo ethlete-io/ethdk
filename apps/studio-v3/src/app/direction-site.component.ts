@@ -1,4 +1,13 @@
-import { Component, computed, input, ViewEncapsulation } from '@angular/core';
+import {
+  Component,
+  computed,
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  viewChildren,
+  ViewEncapsulation,
+} from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { fontStackOf, headingFontOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale } from './studio-bridge';
@@ -19,6 +28,19 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
       }
     : null;
 
+@Directive({ selector: '[etSiteSection]' })
+export class SiteSectionDirective {
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  public name = input.required<string>({ alias: 'etSiteSection' });
+
+  public contains(point: { x: number; y: number }) {
+    const box = this.host.nativeElement.getBoundingClientRect();
+
+    return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+  }
+}
+
 @Component({
   selector: 'et-direction-site',
   template: `
@@ -26,7 +48,7 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
       [style]="themeStyle()"
       class="et-color--inherited et-surface--direction flex flex-1 flex-col gap-(--space-6) bg-et-surface-background px-(--space-7) py-(--space-6) text-et-surface-text"
     >
-      <div class="flex items-center gap-(--space-5)">
+      <div class="flex items-center gap-(--space-5)" etSiteSection="Navigation">
         @if (logoUrl(); as url) {
           <img [src]="url" [alt]="direction().sample.brand" class="h-[3.2rem] w-auto" />
         } @else {
@@ -48,22 +70,25 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
           }
         </div>
       </div>
-      <div class="flex max-w-2xl flex-col items-start gap-(--space-3)">
+      <div class="flex max-w-2xl flex-col items-start gap-(--space-3)" etSiteSection="Kopfbereich">
         <span
           [style.font-family]="headingFont()"
           [style.font-weight]="headingWeight()"
           class="text-[4.4rem] leading-[1.1] font-bold"
+          etSiteSection="Überschrift"
           >{{ direction().sample.headline }}</span
         >
-        <span class="text-lg text-et-surface-text-muted">{{ direction().sample.subline }}</span>
-        <button class="pointer-events-none mt-2" et-button type="button" tabindex="-1">
+        <span class="text-lg text-et-surface-text-muted" etSiteSection="Unterzeile">{{
+          direction().sample.subline
+        }}</span>
+        <button class="pointer-events-none mt-2" et-button type="button" tabindex="-1" etSiteSection="Button">
           {{ direction().sample.button }}
           @if (buttonIcon(); as icon) {
             <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
           }
         </button>
         @if (badges().length) {
-          <div class="mt-2 flex gap-(--space-2)">
+          <div class="mt-2 flex gap-(--space-2)" etSiteSection="Farbmarken">
             @for (badge of badges(); track badge.label) {
               <span
                 [style]="badge.style"
@@ -74,7 +99,7 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
           </div>
         }
       </div>
-      <div class="mt-auto grid grid-cols-3 gap-(--space-4)">
+      <div class="mt-auto grid grid-cols-3 gap-(--space-4)" etSiteSection="Karten">
         @for (card of direction().sample.cards; track $index) {
           <div
             class="flex flex-col gap-(--space-1) rounded-(--et-radius-lg) border border-et-surface-border bg-et-surface-next-background p-(--space-4)"
@@ -93,14 +118,17 @@ const maskOf = (svg: string | undefined): Record<string, string> | null =>
         }
       </div>
       @if (logoUrl(); as url) {
-        <div class="flex justify-center border-t border-et-surface-border pt-(--space-7) pb-(--space-5)">
+        <div
+          class="flex justify-center border-t border-et-surface-border pt-(--space-7) pb-(--space-5)"
+          etSiteSection="Logo"
+        >
           <img [src]="url" [alt]="direction().sample.brand" class="h-[12rem] w-auto max-w-full" />
         </div>
       }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS],
+  imports: [BUTTON_IMPORTS, SiteSectionDirective],
   host: { class: 'flex flex-col' },
 })
 export class DirectionSiteComponent {
@@ -110,6 +138,7 @@ export class DirectionSiteComponent {
   public spacing = input<SpacingScale | null>(null);
   public icons = input<SiteIcons | null>(null);
   public logo = input<string | null>(null);
+  private sections = viewChildren(SiteSectionDirective);
 
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
@@ -149,4 +178,14 @@ export class DirectionSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
+
+  /** The innermost marked section of the sample site under a viewport point, e.g. "Überschrift". */
+  public sectionAt(point: { x: number; y: number }) {
+    return (
+      this.sections()
+        .filter((section) => section.contains(point))
+        .at(-1)
+        ?.name() ?? null
+    );
+  }
 }

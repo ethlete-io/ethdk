@@ -2,7 +2,7 @@ import { Component, computed, signal, viewChild, ViewEncapsulation } from '@angu
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent } from './chat-panel.component';
-import { FigmaCanvasComponent } from './figma-canvas.component';
+import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
 import { CanvasOption, CanvasRound, FigmaPin, FigmaSelection, roundsLayoutOf } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
@@ -295,7 +295,7 @@ const canvasOf = (
             [pins]="pins()"
             [busy]="current.busy"
             (choose)="selection.set($event)"
-            (pinAdd)="addPin($event)"
+            (commentAdd)="addComment(current, $event)"
             (adopt)="adopt(current)"
             (continueWork)="continueWork(current)"
             (newRound)="bridge.send(current, 'Gefällt mir alles nicht: ' + $event)"
@@ -432,11 +432,28 @@ export class FrameFigmaComponent {
     this.heights.update((current) => ({ ...current, ...heights }));
   }
 
-  protected addPin(position: { x: number; y: number }) {
+  protected addComment(chat: Chat, { frame, x, y, section, text }: CommentEvent) {
+    const option = STEP_WORDS[this.step()]?.option ?? 'Variante';
+    const subject = frame.round
+      ? `Kommentar zu ${option} „${frame.label}“ aus Runde ${frame.round}`
+      : `Kommentar zum aktuellen Stand „${frame.label}“`;
+    this.bridge.comment(chat, {
+      comment: {
+        step: this.step(),
+        round: frame.round,
+        option: frame.optionId,
+        optionName: frame.label,
+        section,
+        x,
+        y,
+        text,
+      },
+      text: `${subject}${section ? ` (${section})` : ''}: ${text}`,
+    });
     const id = this.selected() ?? '';
     this.allPins.update((all) => ({
       ...all,
-      [id]: [...(all[id] ?? []), { ...position, text: 'Neuer Kommentar' }],
+      [id]: [...(all[id] ?? []), { x: frame.x + x, y: frame.y + y, text }],
     }));
     this.tool.set('move');
   }
