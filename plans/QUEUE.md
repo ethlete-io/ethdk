@@ -5,8 +5,7 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1765 | Logo | Agent schlägt Logo-Varianten vor (Fall 1: nichts da), live, Ergebnis in den Foundations | läuft | Subagent |
-| B1766 | Testlauf Foundations | Tom klickt den ganzen Ablauf Start → Logo in einem Rutsch | wartet auf B1765 | Tom |
+| B1766 | Testlauf Foundations | Tom klickt den ganzen Ablauf Start → Logo in einem Rutsch | bereit, wartet auf Tom | Tom |
 
 Geparkt:
 
