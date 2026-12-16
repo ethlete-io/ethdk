@@ -1,16 +1,16 @@
 import { Component, computed, input, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 import { fontStackOf, headingFontOf, siteStyleOf, toneStyleOf } from './direction-theme';
-import { Direction, Pairing, PaletteColors } from './studio-bridge';
+import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge';
 
 @Component({
   selector: 'et-direction-site',
   template: `
     <div
       [style]="themeStyle()"
-      class="et-color--inherited et-surface--direction flex h-full flex-col gap-10 bg-et-surface-background px-14 py-10 text-et-surface-text"
+      class="et-color--inherited et-surface--direction flex h-full flex-col gap-(--space-6) bg-et-surface-background px-(--space-7) py-(--space-6) text-et-surface-text"
     >
-      <div class="flex items-center gap-6">
+      <div class="flex items-center gap-(--space-5)">
         <span
           [style.font-family]="headingFont()"
           [style.font-weight]="headingWeight()"
@@ -21,7 +21,7 @@ import { Direction, Pairing, PaletteColors } from './studio-bridge';
         <span class="text-sm text-et-surface-text-muted">Über uns</span>
         <span class="text-sm text-et-surface-text-muted">Kontakt</span>
       </div>
-      <div class="flex max-w-2xl flex-col items-start gap-4">
+      <div class="flex max-w-2xl flex-col items-start gap-(--space-3)">
         <span
           [style.font-family]="headingFont()"
           [style.font-weight]="headingWeight()"
@@ -33,7 +33,7 @@ import { Direction, Pairing, PaletteColors } from './studio-bridge';
           {{ direction().sample.button }}
         </button>
         @if (badges().length) {
-          <div class="mt-2 flex gap-2">
+          <div class="mt-2 flex gap-(--space-2)">
             @for (badge of badges(); track badge.label) {
               <span
                 [style]="badge.style"
@@ -44,11 +44,10 @@ import { Direction, Pairing, PaletteColors } from './studio-bridge';
           </div>
         }
       </div>
-      <div class="mt-auto grid grid-cols-3 gap-5">
+      <div class="mt-auto grid grid-cols-3 gap-(--space-4)">
         @for (card of direction().sample.cards; track $index) {
           <div
-            [style.border-radius.px]="direction().radius"
-            class="flex flex-col gap-1.5 border border-et-surface-border bg-et-surface-next-background p-5"
+            class="flex flex-col gap-(--space-1) rounded-(--et-radius-lg) border border-et-surface-border bg-et-surface-next-background p-(--space-4)"
           >
             <span
               [style.font-family]="headingFont()"
@@ -70,9 +69,14 @@ export class DirectionSiteComponent {
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
   public typography = input<Pairing | null>(null);
+  public spacing = input<SpacingScale | null>(null);
 
   protected themeStyle = computed(() =>
-    siteStyleOf(this.direction(), { palette: this.palette(), typography: this.typography() }),
+    siteStyleOf(this.direction(), {
+      palette: this.palette(),
+      typography: this.typography(),
+      spacing: this.spacing(),
+    }),
   );
   protected badges = computed(() => {
     const palette = this.palette();

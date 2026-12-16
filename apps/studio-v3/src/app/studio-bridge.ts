@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject } from 'rxjs';
 
-export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift';
+export type GuideStep = 'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
@@ -11,6 +11,7 @@ export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'richtung', name: 'Richtung' },
   { id: 'farben', name: 'Farben' },
   { id: 'schrift', name: 'Schrift' },
+  { id: 'abstaende', name: 'Abstände' },
 ];
 
 const laterStepOf = (a: GuideStep, b: GuideStep | null) =>
@@ -91,14 +92,32 @@ export type PairingRound = { number: number; note: string; pairings: Pairing[] }
 
 export type AdoptedPairing = Pairing & { round: number };
 
+export type SpacingRadius = { sm: number; md: number; lg: number };
+
+export type SpacingScale = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  base: number;
+  steps: number[];
+  radius: SpacingRadius;
+};
+
+export type ScaleRound = { number: number; note: string; scales: SpacingScale[] };
+
+export type AdoptedScale = SpacingScale & { round: number };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
+  spacingRounds: ScaleRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
+  spacing: AdoptedScale | null;
 };
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
@@ -116,9 +135,11 @@ export type Chat = {
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
   typographyRounds: PairingRound[];
+  spacingRounds: ScaleRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
+  spacing: AdoptedScale | null;
 };
 
 type StudioEvent =
@@ -195,9 +216,11 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         rounds: action.rounds,
         colorRounds: action.colorRounds,
         typographyRounds: action.typographyRounds,
+        spacingRounds: action.spacingRounds,
         adopted: action.adopted,
         colors: action.colors,
         typography: action.typography,
+        spacing: action.spacing,
       };
     case 'sent':
       return { ...chat, busy: true, items: [...chat.items, { kind: 'user', id: nextId(), text: action.text }] };
@@ -229,9 +252,11 @@ const reduce = (state: State, action: Action): State => {
       rounds: [],
       colorRounds: [],
       typographyRounds: [],
+      spacingRounds: [],
       adopted: null,
       colors: null,
       typography: null,
+      spacing: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

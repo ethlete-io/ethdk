@@ -1,4 +1,4 @@
-import { Direction, DirectionFont, Pairing, PaletteColors, TypeFace } from './studio-bridge';
+import { Direction, DirectionFont, Pairing, PaletteColors, SpacingScale, TypeFace } from './studio-bridge';
 
 type Rgb = [number, number, number];
 
@@ -102,12 +102,37 @@ const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Re
   };
 };
 
-/** The direction's theme variables with an adopted colour palette and font pairing laid over its own. */
+const SITE_SPACES_PX = [6, 8, 16, 20, 24, 40, 56];
+
+const px = (value: number) => `${value}px`;
+
+const spacingStyleOf = (spacing: SpacingScale | null): Record<string, string> => {
+  if (!spacing) return Object.fromEntries(SITE_SPACES_PX.map((value, index) => [`--space-${index + 1}`, px(value)]));
+
+  const { base, steps, radius } = spacing;
+
+  return {
+    '--spacing': px(base),
+    '--et-spacing': px(base),
+    ...Object.fromEntries(steps.map((step, index) => [`--space-${index + 1}`, px(base * step)])),
+    '--et-radius-xs': px(radius.sm),
+    '--et-radius-sm': px(radius.sm),
+    '--et-radius-md': px(radius.md),
+    '--et-radius-lg': px(radius.lg),
+    '--et-radius-xl': px(radius.lg),
+  };
+};
+
+/** The direction's theme variables with the adopted palette, font pairing and spacing scale laid over its own. */
 export const siteStyleOf = (
   direction: Direction,
-  { palette, typography }: { palette: PaletteColors | null; typography: Pairing | null },
+  {
+    palette,
+    typography,
+    spacing,
+  }: { palette: PaletteColors | null; typography: Pairing | null; spacing: SpacingScale | null },
 ): Record<string, string> => {
-  const style = paletteStyleOf(direction, palette);
+  const style = { ...paletteStyleOf(direction, palette), ...spacingStyleOf(spacing) };
   if (!typography) return style;
 
   const body = fontStackOf(typography.body);

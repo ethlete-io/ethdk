@@ -79,6 +79,7 @@ const CLICK_SLOP = 3;
               [direction]="frame.direction"
               [palette]="frame.palette"
               [typography]="frame.typography"
+              [spacing]="frame.spacing"
               class="pointer-events-none"
             />
           </div>

@@ -16,6 +16,7 @@ import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } fro
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
+import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import {
   adoptedPairingOf,
@@ -41,6 +42,7 @@ const readText = (path) => readFile(path, 'utf8').catch(() => null);
 
 const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
 const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
+const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
 
 async function productsOf(project) {
   const root = designRootOf(project);
@@ -54,11 +56,13 @@ async function productsOf(project) {
     const questions = await readJson(join(folder, 'start', 'questions.json'));
     const step = laterStepOf(
       questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-      existsSync(join(colorsFolderOf(folder), 'colors.json'))
-        ? 'schrift'
-        : existsSync(join(folder, 'start', 'direction.json'))
-          ? 'farben'
-          : null,
+      existsSync(join(typographyFolderOf(folder), 'typography.json'))
+        ? 'abstaende'
+        : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+          ? 'schrift'
+          : existsSync(join(folder, 'start', 'direction.json'))
+            ? 'farben'
+            : null,
     );
     products.push({ id: entry.name, name: product.name, step });
   }
@@ -72,6 +76,7 @@ async function startStateOf(folder) {
   const rounds = [];
   const colorRounds = [];
   const typographyRounds = [];
+  const spacingRounds = [];
   const errors = [];
   const parsed = async (path, label, parse) => {
     const text = await readText(path);
@@ -87,6 +92,7 @@ async function startStateOf(folder) {
     const number = roundNumberOf(file);
     const colorNumber = colorRoundNumberOf(file);
     const typographyNumber = typographyRoundNumberOf(file);
+    const spacingNumber = spacingRoundNumberOf(file);
     if (number !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
       if (round) rounds.push(round);
@@ -96,6 +102,9 @@ async function startStateOf(folder) {
     } else if (typographyNumber !== null) {
       const round = await parsed(join(start, file), `start/${file}`, (text) => pairingRoundOf(text, typographyNumber));
       if (round) typographyRounds.push(round);
+    } else if (spacingNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => scaleRoundOf(text, spacingNumber));
+      if (round) spacingRounds.push(round);
     }
   }
   const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
@@ -109,16 +118,23 @@ async function startStateOf(folder) {
     'foundations/typography/typography.json',
     adoptedPairingOf,
   );
+  const spacing = await parsed(
+    join(spacingFolderOf(folder), 'spacing.json'),
+    'foundations/spacing/spacing.json',
+    adoptedScaleOf,
+  );
   const byNumber = (a, b) => a.number - b.number;
 
   return {
-    step: colors ? 'schrift' : adopted ? 'farben' : null,
+    step: typography ? 'abstaende' : colors ? 'schrift' : adopted ? 'farben' : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),
     typographyRounds: typographyRounds.sort(byNumber),
+    spacingRounds: spacingRounds.sort(byNumber),
     adopted,
     colors,
     typography,
+    spacing,
     errors,
   };
 }
@@ -154,6 +170,15 @@ async function adoptOption(folder, { step, round, id }) {
     for (const file of fontFilesOf(pairing)) await copyFile(new URL(file, FONTS_DIR), join(fonts, file));
     await writeFile(join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`);
     await writeFile(join(typography, 'typography.css'), typographyCssOf(pairing));
+    return;
+  }
+  if (step === 'abstaende') {
+    const scale = state.spacingRounds.find((candidate) => candidate.number === round)?.scales.find((s) => s.id === id);
+    if (!scale) throw new Error(`Abstandsskala ${id} aus Runde ${round} nicht gefunden`);
+    const spacing = spacingFolderOf(folder);
+    await mkdir(spacing, { recursive: true });
+    await writeFile(join(spacing, 'spacing.json'), `${JSON.stringify({ round, ...scale }, null, 2)}\n`);
+    await writeFile(join(spacing, 'spacing.css'), spacingCssOf(scale));
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

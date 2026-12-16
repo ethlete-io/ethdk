@@ -1,0 +1,32 @@
+{
+  "note": "Erste Vorschläge",
+  "scales": [
+    {
+      "id": "a",
+      "name": "Kompakt",
+      "why": "Dichte Abstände zeigen viel auf einmal, wirken aber weniger ruhig als die gewählte Richtung.",
+      "recommended": false,
+      "base": 4,
+      "steps": [1, 2, 3, 4, 6, 10, 12],
+      "radius": { "sm": 6, "md": 10, "lg": 12 }
+    },
+    {
+      "id": "b",
+      "name": "Ausgewogen",
+      "why": "Genug Luft für Ruhe und trotzdem übersichtlich, die Ecken bleiben so weich wie in der Richtung.",
+      "recommended": true,
+      "base": 4,
+      "steps": [2, 3, 4, 6, 8, 14, 16],
+      "radius": { "sm": 8, "md": 12, "lg": 16 }
+    },
+    {
+      "id": "c",
+      "name": "Luftig",
+      "why": "Große Abstände und runde Ecken betonen das Natürliche und Gelassene besonders stark.",
+      "recommended": false,
+      "base": 8,
+      "steps": [1, 2, 3, 4, 6, 7, 8],
+      "radius": { "sm": 10, "md": 16, "lg": 24 }
+    }
+  ]
+}

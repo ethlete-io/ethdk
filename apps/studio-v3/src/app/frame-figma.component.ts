@@ -12,6 +12,7 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
   richtung: { adopted: 'Richtung', option: 'Richtung' },
   farben: { adopted: 'Farben', option: 'Palette' },
   schrift: { adopted: 'Schrift', option: 'Schriftpaar' },
+  abstaende: { adopted: 'Abstände', option: 'Abstandsskala' },
 };
 
 const canvasOf = (
@@ -19,6 +20,26 @@ const canvasOf = (
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
+
+  if (chat.step === 'abstaende' && adopted && chat.colors && chat.typography) {
+    const palette = chat.colors.colors;
+    const typography = chat.typography;
+    const spacing = chat.spacing;
+
+    return {
+      rounds: chat.spacingRounds.map((round) => ({
+        number: round.number,
+        note: round.note,
+        title: 'Abstände',
+        plural: 'Abstandsskalen',
+        options: round.scales.map((scale) => ({ ...scale, direction: adopted, palette, typography, spacing: scale })),
+      })),
+      current: spacing
+        ? { ...spacing, recommended: false, direction: adopted, palette, typography, spacing }
+        : { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null },
+      adoptedRound: spacing?.round ?? null,
+    };
+  }
 
   if (chat.step === 'schrift' && adopted && chat.colors) {
     const palette = chat.colors.colors;
@@ -30,11 +51,17 @@ const canvasOf = (
         note: round.note,
         title: 'Schrift',
         plural: 'Schriftpaare',
-        options: round.pairings.map((pairing) => ({ ...pairing, direction: adopted, palette, typography: pairing })),
+        options: round.pairings.map((pairing) => ({
+          ...pairing,
+          direction: adopted,
+          palette,
+          typography: pairing,
+          spacing: null,
+        })),
       })),
       current: typography
-        ? { ...typography, recommended: false, direction: adopted, palette, typography }
-        : { ...chat.colors, recommended: false, direction: adopted, palette, typography: null },
+        ? { ...typography, recommended: false, direction: adopted, palette, typography, spacing: null }
+        : { ...chat.colors, recommended: false, direction: adopted, palette, typography: null, spacing: null },
       adoptedRound: typography?.round ?? null,
     };
   }
@@ -53,11 +80,12 @@ const canvasOf = (
           direction: adopted,
           palette: palette.colors,
           typography: null,
+          spacing: null,
         })),
       })),
       current: colors
-        ? { ...colors, recommended: false, direction: adopted, palette: colors.colors, typography: null }
-        : { ...adopted, recommended: false, direction: adopted, palette: null, typography: null },
+        ? { ...colors, recommended: false, direction: adopted, palette: colors.colors, typography: null, spacing: null }
+        : { ...adopted, recommended: false, direction: adopted, palette: null, typography: null, spacing: null },
       adoptedRound: colors?.round ?? null,
     };
   }
@@ -68,9 +96,17 @@ const canvasOf = (
       note: round.note,
       title: 'Richtung',
       plural: 'Richtungen',
-      options: round.directions.map((direction) => ({ ...direction, direction, palette: null, typography: null })),
+      options: round.directions.map((direction) => ({
+        ...direction,
+        direction,
+        palette: null,
+        typography: null,
+        spacing: null,
+      })),
     })),
-    current: adopted ? { ...adopted, recommended: false, direction: adopted, palette: null, typography: null } : null,
+    current: adopted
+      ? { ...adopted, recommended: false, direction: adopted, palette: null, typography: null, spacing: null }
+      : null,
     adoptedRound: adopted?.round ?? null,
   };
 };

@@ -1,4 +1,4 @@
-import { Direction, Pairing, PaletteColors } from './studio-bridge';
+import { Direction, Pairing, PaletteColors, SpacingScale } from './studio-bridge';
 
 export type CanvasOption = {
   id: string;
@@ -7,6 +7,7 @@ export type CanvasOption = {
   direction: Direction;
   palette: PaletteColors | null;
   typography: Pairing | null;
+  spacing: SpacingScale | null;
 };
 
 export type CanvasRound = { number: number; note: string; title: string; plural: string; options: CanvasOption[] };
@@ -21,6 +22,7 @@ export type FigmaFrame = {
   direction: Direction;
   palette: PaletteColors | null;
   typography: Pairing | null;
+  spacing: SpacingScale | null;
   variant: boolean;
   round: number | null;
   x: number;
@@ -78,6 +80,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, x, y }: UnitIn
     direction: option.direction,
     palette: option.palette,
     typography: option.typography,
+    spacing: option.spacing,
     variant,
     round,
     x,
