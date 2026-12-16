@@ -173,7 +173,42 @@ export type FigmaSelection = {
   variant?: { round: number; id: string; label: string };
 };
 
-export type FigmaPin = { x: number; y: number; text: string };
+export type FigmaPin = { id: string; number: number; x: number; y: number; text: string };
+
+export type FramePin = {
+  id: string;
+  step: string;
+  round: number | null;
+  option: string;
+  x: number;
+  y: number;
+  text: string;
+};
+
+/** Places each pin of the step on its own frame (round and option); a pin whose frame is not on the canvas is left out. */
+export const pinsOnCanvasOf = (
+  layout: FigmaLayout,
+  { pins, step }: { pins: readonly FramePin[]; step: string },
+): FigmaPin[] =>
+  pins
+    .filter((pin) => pin.step === step)
+    .flatMap((pin, index) => {
+      const frame = layout.frames.find(
+        (candidate) => candidate.round === pin.round && candidate.optionId === pin.option,
+      );
+
+      return frame
+        ? [
+            {
+              id: pin.id,
+              number: index + 1,
+              x: frame.x + Math.min(pin.x, frame.w),
+              y: frame.y + Math.min(pin.y, frame.h),
+              text: pin.text,
+            },
+          ]
+        : [];
+    });
 
 /** The frame under a canvas point, with the point relative to the frame's top-left corner. */
 export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) => {

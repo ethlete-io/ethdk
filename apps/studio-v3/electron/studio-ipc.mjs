@@ -12,7 +12,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
-import { addComment } from './comments.mjs';
+import { addComment, readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -217,6 +217,7 @@ export async function startStateOf(folder) {
     iconSvgs: await iconSvgsOf(iconRounds, icons),
     logo,
     logoSvgs,
+    comments: (await readComments(folder)).comments,
     errors,
   };
 }
@@ -558,6 +559,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   });
   ipcMain.handle('comment:add', async (_event, { key, productId, comment, text }) => {
     await addComment(productFolderOf(productId), comment);
+    await emitStart(key, productId);
     await send(key, productId, text);
   });
   ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));

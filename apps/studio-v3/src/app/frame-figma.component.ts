@@ -3,7 +3,7 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS } from '@ethlete/com
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent } from './figma-canvas.component';
-import { CanvasOption, CanvasRound, FigmaPin, FigmaSelection, roundsLayoutOf } from './figma-layout';
+import { CanvasOption, CanvasRound, FigmaSelection, pinsOnCanvasOf, roundsLayoutOf } from './figma-layout';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -293,6 +293,7 @@ const canvasOf = (
             [focusRow]="focusRow()"
             [selection]="selection()"
             [pins]="pins()"
+            [nextPin]="nextPin()"
             [busy]="current.busy"
             (choose)="selection.set($event)"
             (commentAdd)="addComment(current, $event)"
@@ -340,7 +341,6 @@ export class FrameFigmaComponent {
   protected tool = signal<'move' | 'comment'>('move');
   protected selection = signal<FigmaSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
-  private allPins = signal<Record<string, FigmaPin[]>>({});
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
 
   protected entries = computed(() => {
@@ -386,7 +386,11 @@ export class FrameFigmaComponent {
 
     return this.canvasState().adoptedRound === newest.number ? 'current' : `round-${newest.number}`;
   });
-  protected pins = computed(() => this.allPins()[this.selected() ?? ''] ?? []);
+  private stepComments = computed(() =>
+    (this.chat()?.comments ?? []).filter((comment) => comment.step === this.step()),
+  );
+  protected pins = computed(() => pinsOnCanvasOf(this.layout(), { pins: this.stepComments(), step: this.step() }));
+  protected nextPin = computed(() => this.stepComments().length + 1);
 
   protected startProduct() {
     this.selected.set(this.bridge.startProduct());
@@ -450,11 +454,6 @@ export class FrameFigmaComponent {
       },
       text: `${subject}${section ? ` (${section})` : ''}: ${text}`,
     });
-    const id = this.selected() ?? '';
-    this.allPins.update((all) => ({
-      ...all,
-      [id]: [...(all[id] ?? []), { x: frame.x + x, y: frame.y + y, text }],
-    }));
     this.tool.set('move');
   }
 

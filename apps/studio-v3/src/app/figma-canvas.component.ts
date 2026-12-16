@@ -194,13 +194,15 @@ const CLICK_SLOP = 3;
           >
         }
       </div>
-      @for (pin of pinsOnScreen(); track $index) {
+      @for (pin of pinsOnScreen(); track pin.id) {
         <span
           [style.left.px]="pin.left"
           [style.top.px]="pin.top"
-          class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
+          [attr.data-pin]="pin.id"
+          [title]="pin.text"
+          class="absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
         >
-          {{ $index + 1 }}
+          {{ pin.number }}
         </span>
       }
       @if (draftOnScreen(); as pending) {
@@ -209,7 +211,7 @@ const CLICK_SLOP = 3;
           [style.top.px]="pending.top"
           class="pointer-events-none absolute flex size-7 -translate-y-full items-center justify-center rounded-full rounded-bl-none bg-et-tone-brand-fill text-xs font-semibold text-et-tone-brand-on-fill"
         >
-          {{ pins().length + 1 }}
+          {{ nextPin() }}
         </span>
         <div
           [style.left.px]="pending.left + 12"
@@ -346,6 +348,7 @@ export class FigmaCanvasComponent {
   public tool = model<'move' | 'comment'>('move');
   public selection = input<FigmaSelection | null>(null);
   public pins = input<FigmaPin[]>([]);
+  public nextPin = input(1);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
   public choose = output<FigmaSelection | null>();
@@ -412,7 +415,11 @@ export class FigmaCanvasComponent {
       })),
   );
   protected pinsOnScreen = computed(() =>
-    this.pins().map((pin) => ({ left: this.tx() + pin.x * this.scale(), top: this.ty() + pin.y * this.scale() })),
+    this.pins().map((pin) => ({
+      ...pin,
+      left: this.tx() + pin.x * this.scale(),
+      top: this.ty() + pin.y * this.scale(),
+    })),
   );
 
   protected draftOnScreen = computed(() => {

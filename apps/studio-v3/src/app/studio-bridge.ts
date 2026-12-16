@@ -161,6 +161,7 @@ export type StartState = {
   iconSvgs: IconSvgs;
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
+  comments: StudioComment[];
 };
 
 export type CommentDraft = {
@@ -173,6 +174,8 @@ export type CommentDraft = {
   y: number;
   text: string;
 };
+
+export type StudioComment = CommentDraft & { id: string; createdAt: string | null };
 
 export type AdoptRequest = { step: GuideStep; round: number; id: string; text: string };
 
@@ -201,6 +204,7 @@ export type Chat = {
   iconSvgs: IconSvgs;
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
+  comments: StudioComment[];
 };
 
 type StudioEvent =
@@ -292,6 +296,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logoRounds: action.logoRounds,
         logo: action.logo,
         logoSvgs: action.logoSvgs,
+        comments: action.comments,
       };
     case 'sent':
       return {
@@ -341,6 +346,7 @@ const reduce = (state: State, action: Action): State => {
       logoRounds: [],
       logo: null,
       logoSvgs: {},
+      comments: [],
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

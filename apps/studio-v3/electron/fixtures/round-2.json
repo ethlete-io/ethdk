@@ -1,0 +1,65 @@
+{
+  "note": "Leichtere Überschrift",
+  "directions": [
+    {
+      "id": "a",
+      "name": "Frische Werkstatt, kurz",
+      "why": "Die Schrift bleibt gleich, die kürzere Überschrift und ein weicherer Textton nehmen ihr Gewicht.",
+      "recommended": false,
+      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
+      "fonts": { "heading": "Jost", "body": "Inter" },
+      "radius": 10,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Ehrliche Zahnpasta",
+        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
+        "button": "Jetzt bestellen",
+        "cards": [
+          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
+          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
+          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "name": "Frische Werkstatt, offen",
+      "why": "Eine neutrale Schrift für die Überschrift wirkt leichter und lässt mehr Weiß um die Zeile.",
+      "recommended": true,
+      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
+      "fonts": { "heading": "Inter", "body": "Inter" },
+      "radius": 10,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Ehrliche Zahnpasta",
+        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
+        "button": "Jetzt bestellen",
+        "cards": [
+          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
+          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
+          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "name": "Frische Werkstatt, fein",
+      "why": "Eine feine Serifenschrift macht die Überschrift leicht und unterstreicht das Handwerkliche.",
+      "recommended": false,
+      "colors": { "primary": "#2c7a5f", "background": "#f4faf6", "text": "#22362d" },
+      "fonts": { "heading": "Serif", "body": "Inter" },
+      "radius": 10,
+      "sample": {
+        "brand": "Minzwerk",
+        "headline": "Ehrliche Zahnpasta",
+        "subline": "Natürliche Zutaten, frische Minze und fast kein Plastik.",
+        "button": "Jetzt bestellen",
+        "cards": [
+          { "title": "Echte Minze", "text": "Frischer Atem aus ätherischem Minzöl." },
+          { "title": "Wenig Plastik", "text": "Im Glas geliefert und nachfüllbar." },
+          { "title": "Klare Zutaten", "text": "Nur, was deine Zähne wirklich brauchen." }
+        ]
+      }
+    }
+  ]
+}
