@@ -44,16 +44,20 @@ only introduces them in one sentence. Each write replaces the file with the curr
 ```
 
 - `step` is `start`, `fragen`, `richtung`, `farben`, `schrift`, `abstaende`, `icons` or `logo`: the step the person is in now. The app shows it as progress.
-- One to three questions per round, two to five options each, short labels. The app adds the option "Weiß ich nicht, empfiehl mir was" (id `unsure`) itself: do not add it.
-- `choice` is `single` (radio buttons, exactly one answer) when the answers exclude each other: one accent
-  colour, one tone, one name. It is `multiple` (checkboxes) only when several answers can hold at once: several
-  audiences, several feelings. Decide this for every question.
-- `recommended` holds the option ids you recommend for this person: exactly one for a `single` question, one or
-  more for a `multiple` one; `why` explains it in one sentence. The app refuses a `single` question with more
-  than one recommendation.
-- `"freeText": true` adds the option "Eigene Antwort" with a text field. Set it when your options cannot cover
-  every likely answer (a name, an audience, a place, a feeling in the person's words); leave it out when the
-  options are complete (yes/no, a fixed set).
+- One to three questions per round, two to five options each, short labels and unique option ids within each
+  question. Leave `unsure` and `__own` to the app.
+- Use `choice: "multiple"` (checkboxes) only if every option can be combined with every other option.
+  If any pair conflicts, use `choice: "single"` (radio buttons) or reword the options so they can all be
+  selected together. For "Wer soll die Seite nutzen?", "Nur ich selbst" excludes every other audience.
+  To ask about several audiences, use "Ich selbst" without "Nur".
+- Set `recommended` to exactly one valid option id for a `single` question and explain the choice in `why`.
+  The app rejects a single-choice question with any other number of recommendations. For a `multiple`
+  question, recommend one or more options when you can make a recommendation.
+- The app adds "Weiß ich nicht, empfiehl mir was" only when there is a recommendation and the step is
+  outside `start`. For "Was hast du schon?", include "Noch nichts" among the options.
+- `"freeText": true` adds "Eigene Antwort" last, with its text field directly below it. Set it when your options
+  cannot cover every likely answer (a name, an audience, a place, a feeling in the person's words). Leave it
+  out when the options are complete (yes/no, a fixed set).
 - Use new question ids in every round.
 
 The app writes the answers to `start/answers.json` (`{ "<question id>": ["<option id>", …] }`, merged over all

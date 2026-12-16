@@ -21,8 +21,14 @@ const questionOf = (question, index) => {
     throw new Error(`Frage "${question.id}" hat keine Antworten`);
   }
 
-  const options = question.options.map(optionOf);
+  const options = question.options.map(optionOf).filter(({ id }) => id !== 'unsure' && id !== '__own');
+  if (options.length === 0) {
+    throw new Error(`Frage "${question.id}" hat keine Antworten`);
+  }
   const ids = new Set(options.map((option) => option.id));
+  if (ids.size !== options.length) {
+    throw new Error(`Frage "${question.id}": Antwort-IDs müssen eindeutig sein`);
+  }
   const recommended = Array.isArray(question.recommended) ? question.recommended.filter((id) => ids.has(id)) : [];
   if (question.choice !== 'single' && question.choice !== 'multiple') {
     throw new Error(`Frage "${question.id}" braucht "choice": "single" oder "multiple"`);

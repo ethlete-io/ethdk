@@ -7,7 +7,7 @@ import {
   RADIO_GROUP_IMPORTS,
   TEXTAREA_IMPORTS,
 } from '@ethlete/components';
-import { Answers, Chat, ChatItem, Question, UNSURE_ID } from './studio-bridge';
+import { Answers, Chat, ChatItem, GuideStep, Question, UNSURE_ID } from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
 
@@ -17,10 +17,12 @@ const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
 const OWN_ID = '__own';
 
-const toggled = (current: string[], id: string) => {
-  if (current.includes(id)) return current.filter((item) => item !== id);
+const checkedOptionsOf = (current: string[], { option, checked }: { option: string; checked: boolean }) => {
+  if (!checked) return current.filter((id) => id !== option);
+  if (option === UNSURE_ID) return [option];
+  if (current.includes(option)) return current;
 
-  return id === UNSURE_ID ? [id] : [...current.filter((item) => item !== UNSURE_ID), id];
+  return [...current.filter((id) => id !== UNSURE_ID), option];
 };
 
 const labelOf = (question: Question, id: string) =>
@@ -73,7 +75,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
                           (valueChange)="pickOne(item.id, { question: question.id, option: $event })"
                           size="sm"
                         >
-                          @for (option of optionsOf(question); track option.id) {
+                          @for (option of optionsOf(question, item.set.step); track option.id) {
                             <et-radio [value]="option.id">
                               {{ option.label }}
                               @if (question.recommended.includes(option.id)) {
@@ -83,12 +85,14 @@ const linesOf = (questions: Question[], answers: Answers) =>
                           }
                         </et-radio-group>
                       } @else {
-                        @for (option of optionsOf(question); track option.id) {
+                        @for (option of optionsOf(question, item.set.step); track option.id) {
                           <et-choice-field>
                             <et-checkbox
                               [checked]="isPicked(item, { question: question.id, option: option.id })"
                               [disabled]="chat().busy"
-                              (checkedChange)="toggle(item.id, { question: question.id, option: option.id })"
+                              (checkedChange)="
+                                setChecked(item.id, { question: question.id, option: option.id, checked: $event })
+                              "
                             />
                             <et-label>
                               {{ option.label }}
@@ -194,10 +198,14 @@ export class ChatPanelComponent {
       : [];
   });
 
-  protected optionsOf(question: Question) {
-    const own = question.freeText ? [{ id: OWN_ID, label: 'Eigene Antwort' }] : [];
+  protected optionsOf(question: Question, step: GuideStep) {
+    const options = question.options.filter(({ id }) => id !== UNSURE_ID && id !== OWN_ID);
+    if (step !== 'start' && options.some(({ id }) => question.recommended.includes(id))) {
+      options.push({ id: UNSURE_ID, label: UNSURE_LABEL });
+    }
+    if (question.freeText) options.push({ id: OWN_ID, label: 'Eigene Antwort' });
 
-    return [...question.options, ...own, { id: UNSURE_ID, label: UNSURE_LABEL }];
+    return options;
   }
 
   protected isPicked(item: ChatItem, pick: { question: string; option: string }) {
@@ -217,11 +225,14 @@ export class ChatPanelComponent {
     this.picks.update((all) => ({ ...all, [itemId]: { ...all[itemId], [pick.question]: [option] } }));
   }
 
-  protected toggle(itemId: string, pick: { question: string; option: string }) {
+  protected setChecked(itemId: string, pick: { question: string; option: string; checked: boolean }) {
     this.picks.update((all) => {
       const answers = all[itemId] ?? {};
 
-      return { ...all, [itemId]: { ...answers, [pick.question]: toggled(answers[pick.question] ?? [], pick.option) } };
+      return {
+        ...all,
+        [itemId]: { ...answers, [pick.question]: checkedOptionsOf(answers[pick.question] ?? [], pick) },
+      };
     });
   }
 
