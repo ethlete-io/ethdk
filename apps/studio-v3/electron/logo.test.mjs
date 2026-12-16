@@ -14,7 +14,7 @@ import { laterStepOf } from './questions.mjs';
 
 const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const round = read('logo-round-1.json');
-const svg = read('logo-round-1-b.svg');
+const svg = read('logo-round-1-a.svg');
 const palette = JSON.parse(read('colors-round-1.json')).palettes[0].colors;
 const heading = JSON.parse(read('typography-round-1.json')).pairings[0].heading;
 const drawn = (source) => logoSvgOf(source, { palette, heading });
@@ -49,9 +49,9 @@ test('a drawn logo turns its text into outlines and keeps no text or font refere
 
 test('scripts, foreign colours, links, other fonts, a missing viewBox and oversize files are refused', async () => {
   const refused = [
-    svg.replace('<circle', '<script>alert(1)</script><circle'),
-    svg.replace('<circle', '<circle onload="x()"'),
-    svg.replace('<circle', '<image href="https://example.com/a.png"/><circle'),
+    svg.replace('<path', '<script>alert(1)</script><path'),
+    svg.replace('<path', '<path onload="x()"'),
+    svg.replace('<path', '<image href="https://example.com/a.png"/><path'),
     svg.replace('fill="#4f7a5c"', 'fill="url(https://example.com/#a)"'),
     svg.replace('fill="#4f7a5c"', 'fill="#ff0000"'),
     svg.replace('font-family="Fraunces"', 'font-family="Arial"'),

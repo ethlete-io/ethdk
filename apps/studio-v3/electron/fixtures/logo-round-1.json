@@ -1,11 +1,22 @@
 {
   "note": "Erste Vorschläge",
   "logos": [
-    { "id": "a", "name": "Wortmarke", "why": "Die Wortmarke bleibt ruhig und lesbar.", "recommended": true },
+    {
+      "id": "a",
+      "name": "Blatt und Name",
+      "why": "Ein schlichtes Blatt neben dem Namen zeigt sofort die natürlichen Zutaten und bleibt ruhig.",
+      "recommended": true
+    },
     {
       "id": "b",
-      "name": "Mit Zeichen",
-      "why": "Das Zeichen gibt einen festen Anker neben dem Namen.",
+      "name": "Reine Wortmarke",
+      "why": "Nur der Name in Salbeigrün wirkt zurückhaltend und passt gut auf kleine Verpackungen.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "name": "Keimling im Kreis",
+      "why": "Ein kleiner Spross im Kreis über dem Namen steht für Frische und eignet sich als Siegel auf Glas und Papier.",
       "recommended": false
     }
   ]

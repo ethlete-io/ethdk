@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 68">
+  <title>Frischling</title>
+  <path d="M10 56 C10 32 26 14 54 10 C54 38 38 56 10 56 Z" fill="#4f7a5c"/>
+  <line x1="16" y1="50" x2="42" y2="24" stroke="#f5f7f2" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="68" y="50" font-family="Fraunces" font-size="44" font-weight="600" fill="#1f2a22">Frischling</text>
+</svg>

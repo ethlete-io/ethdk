@@ -23,8 +23,7 @@ test('a product that went through every step reopens with every adopted foundati
     ['icons-round-1.json', 'icons'],
     ['logo-round-1.json', 'logo'],
   ];
-  copyFileSync(fixture('logo-round-1-b.svg'), join(start, 'logo-round-1-a.svg'));
-  copyFileSync(fixture('logo-round-1-b.svg'), join(start, 'logo-round-1-b.svg'));
+  for (const id of ['a', 'b', 'c']) copyFileSync(fixture('logo-round-1-a.svg'), join(start, `logo-round-1-${id}.svg`));
   for (const [file, step] of rounds) {
     copyFileSync(fixture(file), join(start, file));
     await adoptOption(folder, { step, round: 1, id: 'a' });
