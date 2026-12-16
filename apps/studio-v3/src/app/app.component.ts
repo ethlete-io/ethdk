@@ -1,8 +1,7 @@
 import { Component, effect, signal, ViewEncapsulation } from '@angular/core';
 import { SEGMENTED_BUTTON_IMPORTS } from '@ethlete/components';
-import { FrameBoardComponent } from './frame-board.component';
 import { FrameExplorerComponent } from './frame-explorer.component';
-import { FramePreviewComponent } from './frame-preview.component';
+import { FrameFigmaComponent } from './frame-figma.component';
 import { FRAMES, FrameId } from './frames.data';
 import { StudioLogoComponent } from './studio-logo.component';
 
@@ -11,7 +10,7 @@ const FRAME_KEY = 'studio-v3.frame';
 const storedFrame = (): FrameId => {
   const stored = localStorage.getItem(FRAME_KEY);
 
-  return FRAMES.some((frame) => frame.id === stored) ? (stored as FrameId) : 'explorer';
+  return FRAMES.some((frame) => frame.id === stored) ? (stored as FrameId) : 'figma';
 };
 
 @Component({
@@ -29,26 +28,17 @@ const storedFrame = (): FrameId => {
     </header>
     <main class="min-h-0 flex-1">
       @switch (frame()) {
-        @case ('preview') {
-          <et-frame-preview />
-        }
         @case ('explorer') {
           <et-frame-explorer />
         }
-        @case ('board') {
-          <et-frame-board />
+        @case ('figma') {
+          <et-frame-figma />
         }
       }
     </main>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    SEGMENTED_BUTTON_IMPORTS,
-    StudioLogoComponent,
-    FramePreviewComponent,
-    FrameExplorerComponent,
-    FrameBoardComponent,
-  ],
+  imports: [SEGMENTED_BUTTON_IMPORTS, StudioLogoComponent, FrameExplorerComponent, FrameFigmaComponent],
   host: { class: 'flex h-dvh flex-col' },
 })
 export class AppComponent {

@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS, SEGMENTED_BUTTON_IMPORTS } from '@ethlete/components';
-import { DATASETS, kindLabel, nodeById, ProductNode, USAGE_TITLE } from './frames.data';
+import { DATASETS, kindLabel, nodeById, roundsOfNode, ProductNode, USAGE_TITLE } from './frames.data';
 import { PreviewBoxComponent } from './preview-box.component';
 
 const INITIAL_COMMENTS: Record<string, { author: string; text: string }[]> = {
@@ -129,14 +129,7 @@ export class InspectorComponent {
     ...(INITIAL_COMMENTS[this.nodeId()] ?? []),
     ...(this.extraComments()[this.nodeId()] ?? []),
   ]);
-  protected rounds = computed(() => {
-    const name = this.node().name;
-    const first = { label: 'Runde 1', variants: [`${name} A`, `${name} B`, `${name} C`] };
-
-    return this.node().open
-      ? [first]
-      : [first, { label: 'Runde 2', variants: [`${name} B + C`, `${name} B, leichter`] }];
-  });
+  protected rounds = computed(() => roundsOfNode(this.node()));
 
   protected choose(variant: string) {
     this.picks.update((picks) => ({ ...picks, [this.nodeId()]: variant }));
