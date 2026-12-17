@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageOf, SECTION_LAYOUTS, sectionRoundOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
+import { explorerOf, sectionContextOf } from '../src/app/explorer-tree.ts';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -57,12 +58,26 @@ test('adopting a real replace alternative changes the section kind and records t
   assert.deepEqual(before.errors, []);
   assert.equal(before.sectionRounds.length, 1);
 
-  await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'a' });
+  await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'c' });
   const sorten = pageOf(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')).sections.find(
     (section) => section.id === 'sorten',
   );
 
-  assert.equal(sorten.type, 'benefits');
+  assert.equal(sorten.type, 'hero');
+  assert.equal(sorten.name, 'Einladung zum Shop');
+  const after = await startStateOf(folder);
+  const tree = explorerOf('startseite', after)
+    .flatMap((group) => group.nodes)
+    .flatMap((node) => node.sections)
+    .map((node) => node.name);
+  assert.ok(tree.includes('Einladung zum Shop'));
+  assert.equal(
+    sectionContextOf(
+      after.page,
+      after.page.sections.find((section) => section.id === 'sorten'),
+    ),
+    'Startseite › Einladung zum Shop',
+  );
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
     settledAt: { sorten: 1 },
   });

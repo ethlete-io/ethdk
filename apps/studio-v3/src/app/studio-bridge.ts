@@ -164,6 +164,7 @@ export type PageSectionType = 'header' | 'hero' | 'benefits' | 'products' | 'rev
 export type PageSection = {
   id: string;
   type: PageSectionType;
+  name?: string;
   layout: string;
   content: Record<string, unknown>;
   why: string;

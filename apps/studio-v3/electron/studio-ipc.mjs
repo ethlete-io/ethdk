@@ -390,9 +390,10 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
 
   return serialized(folder, async () => {
     const fresh = await startStateOf(folder);
-    const alternative = fresh.sectionRounds
-      .find((candidate) => candidate.section === section && candidate.number === round)
-      ?.alternatives.find((candidate) => candidate.id === id);
+    const shownRound = fresh.sectionRounds.find(
+      (candidate) => candidate.section === section && candidate.number === round,
+    );
+    const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
     if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
     const pagePath = join(folder, PAGE_FILE);
     const walkPath = join(folder, WALK_FILE);
@@ -405,7 +406,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
     const settledAt = settledAtOf(await readJson(changesPath));
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
-      [pagePath, pageWithAlternativeOf(pageText, section, alternative)],
+      [pagePath, pageWithAlternativeOf(pageText, section, alternative, shownRound.replace)],
       ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
       [
         changesPath,

@@ -131,7 +131,7 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
     id: section.id,
     type: section.type,
     layout: section.layout,
-    name: SECTION_NAMES[section.type],
+    name: section.name ?? SECTION_NAMES[section.type],
     eyebrow: textOf(content['eyebrow']),
     title: textOf(content['title']),
     headline: textOf(content['headline']),

@@ -40,6 +40,7 @@ const sectionOf = (section, index) => {
     layout: section.layout,
     content: section.content,
     why: section.why.trim(),
+    ...(isText(section.name) ? { name: section.name.trim() } : {}),
   };
 };
 
@@ -180,13 +181,20 @@ export function walkOf(page, stored) {
   return { done, current: page?.sections.find((section) => !(section.id in done))?.id ?? null };
 }
 
-/** The page file text with section `sectionId` replaced by the layout, content and why of `alternative`; every other key stays. */
-export function pageWithAlternativeOf(text, sectionId, alternative) {
+/** The page file text with section `sectionId` replaced by the layout, content and why of `alternative` (and its name when `named`); every other key stays. */
+export function pageWithAlternativeOf(text, sectionId, alternative, named = false) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
-  const { type, layout, content, why } = alternative;
-  data.sections[at] = { ...data.sections[at], ...(type ? { type } : {}), layout, content, why };
+  const { type, layout, content, why, name } = alternative;
+  data.sections[at] = {
+    ...data.sections[at],
+    ...(type ? { type } : {}),
+    ...(named && isText(name) ? { name: name.trim() } : {}),
+    layout,
+    content,
+    why,
+  };
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }

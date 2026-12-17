@@ -108,7 +108,7 @@ export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readon
 const sectionsOf = ({ page, walk, parts, partRounds }: ExplorerResults): ExplorerSection[] => [
   ...(page?.sections ?? []).map((section) => ({
     id: section.id,
-    name: SECTION_NAMES[section.type],
+    name: section.name ?? SECTION_NAMES[section.type],
     state: (walk && section.id in walk.done
       ? 'done'
       : walk?.current === section.id
@@ -173,9 +173,9 @@ const PAGE_CONTEXT = 'Startseite';
 
 /** The section's name; two sections of one type on a page get their id appended so the agent can tell them apart. */
 export const sectionLabelOf = (page: StartPage, section: PageSection) => {
-  const name = SECTION_NAMES[section.type];
+  const name = section.name ?? SECTION_NAMES[section.type];
 
-  return page.sections.filter((candidate) => candidate.type === section.type).length > 1
+  return page.sections.filter((candidate) => (candidate.name ?? SECTION_NAMES[candidate.type]) === name).length > 1
     ? `${name} (${section.id})`
     : name;
 };
