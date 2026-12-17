@@ -255,8 +255,13 @@ export const replaceRequestOf = (page: StartPage, section: PageSection) => ({
   context: sectionContextOf(page, section),
 });
 
-export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSection) =>
-  rounds
+export const sectionRoundsOf = (
+  rounds: readonly SectionRound[],
+  target: PageSection | { section: PageSection; page: StartPage },
+) => {
+  const { section, page } = 'section' in target ? target : { section: target, page: undefined };
+
+  return rounds
     .filter((round) => round.section === section.id)
     .map((round) => ({
       number: round.number,
@@ -265,20 +270,31 @@ export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSe
       title: round.note
         ? ''
         : round.replace
-          ? `Ersatz für ${SECTION_NAMES[section.type]}`
+          ? `Ersatz für ${page ? sectionLabelOf(page, section) : SECTION_NAMES[section.type]}`
           : SECTION_NAMES[section.type],
       plural: 'Alternativen',
-      alternatives: round.alternatives.map((alternative: SectionAlternative) => ({
-        alternative,
-        section: {
+      alternatives: round.alternatives.map((alternative: SectionAlternative) => {
+        const shown: PageSection = {
           ...section,
           type: alternative.type,
           layout: alternative.layout,
           content: alternative.content,
           ...(round.replace ? { name: alternative.name } : {}),
-        },
-      })),
+        };
+        const labelled = page
+          ? {
+              ...shown,
+              name: sectionLabelOf(
+                { ...page, sections: page.sections.map((entry) => (entry.id === section.id ? shown : entry)) },
+                shown,
+              ),
+            }
+          : shown;
+
+        return { alternative, section: labelled };
+      }),
     }));
+};
 
 /** The German name of a part, from its kind and the slots that use it; never its id. */
 export const partNameOf = (record: Pick<PartRecord, 'kind' | 'usedBy'> | null | undefined) => {

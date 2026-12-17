@@ -135,7 +135,7 @@ const canvasOf = (
 
       return {
         rounds: section
-          ? sectionRoundsOf(chat.sectionRounds, section).map(({ alternatives, ...round }) => ({
+          ? sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
               ...round,
               kind: 'section' as const,
               targetId: section.id,

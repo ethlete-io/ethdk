@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageOf, SECTION_LAYOUTS, sectionRoundOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
-import { boardOf, explorerOf, sectionContextOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
+import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf } from './parts.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
@@ -127,4 +127,30 @@ test('a replacement named like another section gets the id suffix in the tree an
     ),
     'Startseite › Newsletter (sorten)',
   );
+});
+
+test('a replacement preview named like another section keeps the id suffix in its pin label', async () => {
+  const folder = productWith('replace-twin-preview', []);
+  const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
+  round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
+  writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+  const state = await startStateOf(folder);
+  const sorten = state.page.sections.find((section) => section.id === 'sorten');
+  const [shownRound] = sectionRoundsOf(state.sectionRounds, { section: sorten, page: state.page });
+  const twin = shownRound.alternatives.find((entry) => entry.alternative.id === 'c').section;
+
+  assert.equal(sectionLabelOf({ ...state.page, sections: [twin] }, twin), 'Newsletter (sorten)');
+});
+
+test('a second replacement round with no note is headed by the target own name', async () => {
+  const folder = productWith('replace-second-title', [['c2-replace-round.json', 'sorten-round-1.json']]);
+  const state = await startStateOf(folder);
+  const sorten = { ...state.page.sections.find((section) => section.id === 'sorten'), name: 'Einladung zum Shop' };
+  const page = {
+    ...state.page,
+    sections: state.page.sections.map((entry) => (entry.id === 'sorten' ? sorten : entry)),
+  };
+  const rounds = state.sectionRounds.map((entry) => ({ ...entry, note: '' }));
+
+  assert.equal(sectionRoundsOf(rounds, { section: sorten, page })[0].title, 'Ersatz für Einladung zum Shop');
 });
