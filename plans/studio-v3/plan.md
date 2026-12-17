@@ -181,7 +181,12 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   it starts from scratch for now, the case itself comes later (B1794).
 - Light or dark (Tom 17.12.): the question offered only Dunkel/Hell; "Beides" (both, with a switch) is missing.
   The same question had no "Eigene Antwort" although B1782 puts it last on every question (B1795).
-- Corner radii (Tom 17.12., Tomflix Abstände): two comments "Buttons voll rund" + "Karten eckiger" could not both
-  be done: spacing.mjs requires radius sm <= md <= lg (md buttons, lg cards) and caps at 32 px, so the agent
-  asked which matters more. That rule is invented: each role gets its own radius, no order, buttons may be a
-  full pill (B1796). Studio limits must not become design advice to the person.
+- No taste rules in Studio checks (Tom 17.12.): found when "Buttons voll rund" + "Karten eckiger" failed on an
+  invented radius order in spacing.mjs. Do not fix that one case (the step gets rebuilt soon): a step's checks
+  reject only what cannot render (missing value, broken unit), never an order, cap or pairing the person did
+  not ask for (B1796). Studio limits must not become design advice to the person.
+- No fixed section catalog (Tom 17.12.): every product got the same header/hero/cards/list/footer, so Tomflix
+  looked like the toothpaste test. The 8 hard-coded section types with 2-3 layouts each go: the agent builds the
+  sections a page needs. Test case: a fifa.gg public start page (floating pill header, a pill with a match list
+  below it, carousel + short news hero, next-up competition cards with matches, latest news, a competition section
+  with a Twitch stream, footer). Fine for now while the general flow is hardened; built after that (B1797).
