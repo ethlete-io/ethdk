@@ -191,6 +191,8 @@ const filledContrastsOf = async (primary) => {
       });
     const result = {};
 
+    await page.mouse.move(0, 0);
+    result.rest = await read();
     await button.hover();
     result.hover = await read();
     await page.mouse.move(0, 0);
@@ -202,23 +204,37 @@ const filledContrastsOf = async (primary) => {
     result.active = await read();
     await page.mouse.up();
 
-    return Object.fromEntries(
-      Object.entries(result).map(([state, { background, color }]) => [state, contrastOf(background, color)]),
-    );
+    return result;
   } finally {
     await browser.close();
   }
 };
 
-for (const primary of ['#808080', '#767676']) {
-  test(`a filled button keeps 4.5:1 label contrast on hover, focus and pointer down (${primary})`, async () => {
-    const contrasts = await filledContrastsOf(primary);
+const contrastsOf = (states) =>
+  Object.fromEntries(
+    Object.entries(states).map(([state, { background, color }]) => [state, contrastOf(background, color)]),
+  );
 
-    for (const state of ['hover', 'focus', 'active']) {
+for (const [primary, pressed] of [
+  ['#808080', true],
+  // A press is momentary and the SDK press mix lowers label contrast by design (decision B1828).
+  ['#767676', false],
+]) {
+  test(`a filled button keeps 4.5:1 label contrast on rest, hover${pressed ? ', focus and pointer down' : ' and focus'} (${primary})`, async () => {
+    const contrasts = contrastsOf(await filledContrastsOf(primary));
+
+    for (const state of pressed ? ['rest', 'hover', 'focus', 'active'] : ['rest', 'hover', 'focus']) {
       assert.ok(contrasts[state] >= 4.5, `${primary} ${state}: ${contrasts[state].toFixed(2)}:1`);
     }
   });
 }
+
+test('a pressed filled button shows a visibly different fill than at rest (Timetrack green)', async () => {
+  const { rest, active } = await filledContrastsOf('#3dd68c');
+  const delta = Math.max(...channelsOf(rest.background).map((c, i) => Math.abs(c - channelsOf(active.background)[i])));
+
+  assert.ok(delta >= 4, `${rest.background} -> ${active.background}: channel delta ${delta.toFixed(1)}`);
+});
 
 test('a focused filled button on a dark product keeps its focus ring visible against the canvas', async () => {
   const style = directionStyleOf(darkOne);
