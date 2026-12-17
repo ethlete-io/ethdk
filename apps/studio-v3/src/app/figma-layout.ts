@@ -749,11 +749,11 @@ export const viewNeedsFit = (
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) => layout.frames.length > 0 && !viewShowsFrame(layout, view);
 
-/** Whether a viewport resize refits the canvas: always while the view was never moved by hand, otherwise once it shows no frame. */
+/** Whether a viewport resize refits the canvas: always while the view was never moved by hand, otherwise once it shows no frame; a collapsed viewport (zero width or height) never refits. */
 export const resizeNeedsFit = (
   layout: FigmaLayout,
   { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
-) => !moved || viewNeedsFit(layout, view);
+) => view.width > 0 && view.height > 0 && (!moved || viewNeedsFit(layout, view));
 
 type ViewRect = { left: number; right: number; top: number; bottom: number };
 

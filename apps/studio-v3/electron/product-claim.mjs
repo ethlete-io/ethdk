@@ -23,6 +23,10 @@ export function createdProductOf({ products, written, claimedByOthers }) {
   return products.find((product) => product.id === written) ?? null;
 }
 
+/** The product a finished turn binds: the first folder this chat wrote into that became a product and no other chat holds; a reserved folder that never became one does not block a later one. */
+export const boundProductOf = ({ products, writes, claimedByOthers }) =>
+  writes.map((written) => createdProductOf({ products, written, claimedByOthers })).find(Boolean) ?? null;
+
 /** The folders other chats reserved by writing into them; a product a later chat opened does not take a reservation away. */
 export const reservedByOthersOf = (sessions, self) =>
   new Set(sessions.flatMap((other) => (other === self ? [] : [other.written])).filter(Boolean));

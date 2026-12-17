@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, watch } from 'node:fs';
+import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,7 +61,7 @@ import {
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import {
   claimedByOthersOf,
-  createdProductOf,
+  boundProductOf,
   reservedByOthersOf,
   reservedWriteOf,
   writtenProductOf,
@@ -374,6 +374,14 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
+const parsedOr = (text, fallback) => {
+  try {
+    return pageOf(text);
+  } catch {
+    return fallback;
+  }
+};
+
 async function adoptSectionAlternative(folder, state, { section, round, id }) {
   const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
@@ -395,8 +403,9 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
       ...fresh.sectionRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
     );
     const settledAt = settledAtOf(await readJson(changesPath));
+    const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
-      [pagePath, pageWithAlternativeOf(await readFile(pagePath, 'utf8'), section, alternative)],
+      [pagePath, pageWithAlternativeOf(pageText, section, alternative)],
       ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
       [
         changesPath,
@@ -404,7 +413,12 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
       ],
     ]);
 
-    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section, walkBefore: walkOf(fresh.page, walk) }) };
+    return {
+      replyRepeatsEvent: adoptReplyRepeatsEventOf({
+        section,
+        walkBefore: walkOf(parsedOr(pageText, fresh.page), walk),
+      }),
+    };
   });
 }
 
@@ -660,49 +674,44 @@ function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
   };
 }
 
-/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first; a folder that is replaced (renamed away and created again) is watched again. Returns a closer. */
+const ROUND_FOLDERS = ['start', 'pages', 'parts'];
+
+const isDirectory = (path) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder; a folder that appears or moves re-opens the watch, so a replaced subfolder stays watched. Returns a closer. */
 export async function watchRoundFolders(folder, onChange) {
-  const targets = [
-    [join(folder, 'start'), false],
-    [join(folder, PAGE_DIR), false],
-    [join(folder, 'parts'), true],
-  ];
-  const watchers = new Map();
-  let closed = false;
-  const arm = (path, recursive) => {
-    watchers.get(path)?.close();
-    watchers.delete(path);
-    if (closed || !existsSync(path)) return;
-    watchers.set(
-      path,
-      watch(path, { recursive }, onChange).on('error', () => undefined),
-    );
-  };
-  for (const [path, recursive] of targets) {
+  for (const path of [join(folder, 'start'), join(folder, PAGE_DIR), join(folder, 'parts')]) {
     await mkdir(path, { recursive: true });
-    arm(path, recursive);
   }
-  const parents = new Map();
-  for (const [path, recursive] of targets) {
-    const parent = dirname(path);
-    parents.set(parent, [...(parents.get(parent) ?? []), [path, recursive]]);
-  }
-  for (const [parent, children] of parents) {
-    watchers.set(
-      `${parent}/`,
-      watch(parent, (_type, name) => {
-        const replaced = children.filter(([path]) => basename(path) === name);
-        for (const [path, recursive] of replaced) arm(path, recursive);
-        if (replaced.length) onChange();
-      }).on('error', () => undefined),
-    );
-  }
+  let watcher = null;
+  let closed = false;
+  const arm = () => {
+    watcher?.close();
+    watcher = null;
+    if (closed) return;
+    try {
+      watcher = watch(folder, { recursive: true }, (_type, name) => {
+        const replaced = !name || isDirectory(join(folder, String(name)));
+        if (replaced) arm();
+        if (replaced || ROUND_FOLDERS.includes(String(name).split(/[\\/]/)[0])) onChange();
+      }).on('error', () => undefined);
+    } catch {
+      watcher = null;
+    }
+  };
+  arm();
 
   return {
     close: () => {
       closed = true;
-      watchers.forEach((watcher) => watcher.close());
-      watchers.clear();
+      watcher?.close();
+      watcher = null;
     },
   };
 }
@@ -715,6 +724,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const watchers = new Map();
   const chosenBase = new Map();
   let project = fixedProject;
+  let generation = 0;
 
   const emit = (event) => {
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
@@ -736,7 +746,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
   const emitStart = async (key, productId) => {
+    const at = generation;
     const state = await startStateOf(productFolderOf(productId));
+    if (at !== generation) return;
     const shown = JSON.stringify(state);
     const watcher = watchers.get(key);
     if (!watcher || watcher.shown === shown) return;
@@ -746,15 +758,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     for (const text of errors) emit({ key, type: 'error', text });
   };
 
-  const emitHistory = async (key, productId) => {
-    emit({ key, type: 'history', items: await readChatLog(chatLogPathOf(productFolderOf(productId))) });
+  const emitHistory = async (key, target) => {
+    const items = await readChatLog(chatLogPathOf(target.folder));
+    if (target.generation === generation) emit({ key, type: 'history', items });
   };
 
-  const emitOpenQuestions = async (key, productId) => {
-    const start = join(productFolderOf(productId), 'start');
+  const emitOpenQuestions = async (key, target) => {
+    const start = join(target.folder, 'start');
     const text = await readText(join(start, 'questions.json'));
     if (text === null) return;
     const answers = (await readJson(join(start, 'answers.json'))) ?? {};
+    if (target.generation !== generation) return;
     try {
       const set = questionSetOf(text);
       if (set.questions.some((question) => question.id in answers)) return;
@@ -768,11 +782,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const watchProduct = (key, productId) => {
     if (!watchQueues.has(key)) watchQueues.set(key, queueOf());
 
-    return watchQueues.get(key).run(() => watchProductNow(key, productId));
+    const target = { generation, folder: productFolderOf(productId) };
+
+    return watchQueues.get(key).run(() => watchProductNow(key, productId, target));
   };
-  const watchProductNow = async (key, productId) => {
-    await emitHistory(key, productId);
-    await emitOpenQuestions(key, productId);
+  const watchProductNow = async (key, productId, target) => {
+    const stale = () => target.generation !== generation;
+    if (stale()) return;
+    await emitHistory(key, target);
+    await emitOpenQuestions(key, target);
+    if (stale()) return;
     const watching = watchers.get(key);
     if (watching?.productId === productId) {
       watching.shown = null;
@@ -780,11 +799,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return;
     }
     watchers.get(key)?.close();
+    watchers.delete(key);
     let timer = null;
-    const fsWatcher = await watchRoundFolders(productFolderOf(productId), () => {
+    const fsWatcher = await watchRoundFolders(target.folder, () => {
       clearTimeout(timer);
       timer = setTimeout(() => void emitStart(key, productId), 150);
     });
+    if (stale()) {
+      clearTimeout(timer);
+      fsWatcher.close();
+      return;
+    }
     watchers.set(key, {
       productId,
       shown: null,
@@ -797,6 +822,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const stopAll = () => {
+    generation++;
     for (const session of sessions.values()) {
       session.agent.stop();
       record(session, (items) => items);
@@ -822,13 +848,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!active() || info?.path !== project) return;
     emit({ type: 'project', project: info });
     if (!session.productId) {
-      const created = createdProductOf({
+      const created = boundProductOf({
         products: info?.products ?? [],
-        written: session.written,
+        writes: [...session.writes],
         claimedByOthers: reservedByOthersOf([...sessions.values()], session),
       });
       if (!created) return;
       session.productId = created.id;
+      session.written = created.id;
       if (chosenBase.has(key)) {
         const base = chosenBase.get(key);
         chosenBase.delete(key);
@@ -911,6 +938,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       turns: 0,
       known,
       written: null,
+      writes: new Set(),
       pendingWrites: new Map(),
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
@@ -944,6 +972,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
             );
         if (written && event.id) session.pendingWrites.set(event.id, written);
         if (event.type === 'tool-result') {
+          if (session.pendingWrites.has(event.id) && !event.error)
+            session.writes.add(session.pendingWrites.get(event.id));
           const wrote = reservedWriteOf({
             wrote: session.pendingWrites.get(event.id),
             error: event.error,

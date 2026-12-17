@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { questionSetOf } from './questions.mjs';
@@ -31,9 +31,12 @@ export async function readChatLog(path) {
   }
 }
 
+/** Writes the chat log through a temp file and a rename, so a concurrent read never sees a half-written log. */
 export function writeChatLog(path, items) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(items, null, 2)}\n`);
+  const temp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temp, `${JSON.stringify(items, null, 2)}\n`);
+  renameSync(temp, path);
 }
 
 export const withAgentText = (items, id, text) => upsert(items, { kind: 'agent', id, text });
