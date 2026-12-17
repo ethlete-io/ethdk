@@ -87,7 +87,19 @@ test('invalid font rounds are refused with a readable reason', () => {
     /heading\.weight muss für Lora/,
   );
   assert.throws(
-    () => pairingRoundOf(withPairings([{ ...first, heading: { font: 'Inter', weight: 650 } }, second]), 1),
+    () => pairingRoundOf(withPairings([{ ...first, heading: { font: 'Inter', weight: '700' } }, second]), 1),
     /heading\.weight/,
   );
+});
+
+test('a heading weight anywhere in the font range passes, also light, black or between hundreds', () => {
+  const data = JSON.parse(fixture);
+  const [first, second] = data.pairings;
+  for (const weight of [100, 650, 900]) {
+    const round = pairingRoundOf(
+      JSON.stringify({ ...data, pairings: [{ ...first, heading: { font: 'Inter', weight } }, second] }),
+      1,
+    );
+    assert.equal(round.pairings[0].heading.weight, weight);
+  }
 });

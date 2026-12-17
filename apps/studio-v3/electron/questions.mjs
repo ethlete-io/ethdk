@@ -43,9 +43,9 @@ const questionOf = (question, index) => {
   if (question.choice !== 'single' && question.choice !== 'multiple') {
     throw new Error(`Frage "${question.id}" braucht "choice": "single" oder "multiple"`);
   }
-  if (question.choice === 'single' && recommended.length !== 1) {
+  if (question.choice === 'single' && recommended.length > 1) {
     throw new Error(
-      `Frage "${question.id}" ist Einzelauswahl ("choice": "single") und braucht genau eine Empfehlung, nicht ${recommended.length}`,
+      `Frage "${question.id}" ist Einzelauswahl ("choice": "single") und hat höchstens eine Empfehlung, nicht ${recommended.length}`,
     );
   }
 
@@ -54,9 +54,9 @@ const questionOf = (question, index) => {
     text: question.text,
     options,
     recommended,
-    why: isText(question.why) ? question.why : '',
+    why: recommended.length > 0 && isText(question.why) ? question.why : '',
     choice: question.choice,
-    freeText: question.freeText === true,
+    freeText: true,
   };
 };
 

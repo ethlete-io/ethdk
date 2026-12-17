@@ -46,7 +46,9 @@ const directionOf = (direction, index) => {
   const where = `Richtung ${index + 1}`;
   if (!direction || !isText(direction.id)) throw new Error(`${where} braucht "id"`);
   const radius = direction.radius;
-  if (typeof radius !== 'number' || radius < 0 || radius > 32) throw new Error(`${where}.radius muss 0 bis 32 sein`);
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius < 0) {
+    throw new Error(`${where}.radius muss eine Zahl ab 0 sein`);
+  }
 
   return {
     id: direction.id.trim(),

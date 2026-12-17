@@ -51,6 +51,30 @@ test('adopted fonts move the guide to Abstände', () => {
   assert.equal(laterStepOf('abstaende', 'farben'), 'abstaende');
 });
 
+test('full pill buttons with squarer cards pass and become radius tokens', () => {
+  const data = JSON.parse(fixture);
+  data.scales[0].radius = { sm: 999, md: 999, lg: 4 };
+  const [scale] = scaleRoundOf(JSON.stringify(data), 2).scales;
+  const css = spacingCssOf(scale);
+
+  assert.deepEqual(scale.radius, { sm: 999, md: 999, lg: 4 });
+  assert.match(css, /--et-radius-md: 999px;/);
+  assert.match(css, /--et-radius-lg: 4px;/);
+});
+
+test('steps in any order, a base above 8 and a gap above 64px pass', () => {
+  const data = JSON.parse(fixture);
+  Object.assign(data.scales[0], { base: 12, steps: [1, 2, 3, 3, 6, 10, 2] });
+
+  assert.deepEqual(scaleRoundOf(JSON.stringify(data), 2).scales[0].steps, [1, 2, 3, 3, 6, 10, 2]);
+});
+
+test('the agent prompt sets no radius cap, radius order or spacing range', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(prompt, /0 to 32|`sm` ≤ `md`|between 2 and 64|from 2 to 8|400, 500, 600, 700 or 800/);
+});
+
 test('invalid spacing rounds are refused with a readable reason', () => {
   const data = JSON.parse(fixture);
   const [first, second] = data.scales;
@@ -60,10 +84,9 @@ test('invalid spacing rounds are refused with a readable reason', () => {
 
   assert.throws(() => scaleRoundOf(withScales([first]), 1), /zwei bis vier/);
   assert.throws(() => scaleRoundOf(withScales([first, first]), 1), /eigene "id"/);
-  refused({ base: 12 }, /base muss eine ganze Zahl von 2 bis 8/);
+  refused({ base: 0 }, /base muss eine Zahl über 0/);
+  refused({ base: '4px' }, /base muss eine Zahl über 0/);
   refused({ steps: [1, 2, 3] }, /genau 7 Stufen/);
-  refused({ steps: [1, 2, 3, 3, 6, 10, 12] }, /steps muss aufsteigen/);
-  refused({ steps: [1, 2, 3, 4, 6, 10, 20] }, /ergibt 80px/);
-  refused({ radius: { sm: 12, md: 8, lg: 16 } }, /radius muss/);
+  refused({ steps: [1, 2, 3, -1, 6, 10, 12] }, /steps\[3\] muss eine Zahl ab 0/);
   refused({ radius: { sm: 4, md: 8 } }, /radius\.lg/);
 });

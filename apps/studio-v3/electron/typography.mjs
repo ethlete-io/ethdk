@@ -17,10 +17,8 @@ const faceOf = (face, where, { weighted }) => {
   if (!font) throw new Error(`${where}.font muss eine dieser Schriften sein: ${FONTS.map((f) => f.family).join(', ')}`);
   const weight = weighted ? face.weight : BODY_WEIGHT;
   const [min, max] = font.weights;
-  if (!Number.isInteger(weight) || weight % 100 !== 0 || weight < Math.max(min, 400) || weight > Math.min(max, 800)) {
-    throw new Error(
-      `${where}.weight muss für ${font.family} eine Hunderterzahl von ${Math.max(min, 400)} bis ${Math.min(max, 800)} sein`,
-    );
+  if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < min || weight > max) {
+    throw new Error(`${where}.weight muss für ${font.family} eine Zahl von ${min} bis ${max} sein`);
   }
 
   return { font: font.family, fallback: font.fallback, weight };

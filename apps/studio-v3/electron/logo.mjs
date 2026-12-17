@@ -1,11 +1,12 @@
 import fontverter from 'fontverter';
 import * as hb from 'harfbuzzjs';
 import { readFile } from 'node:fs/promises';
-import { FONTS_DIR, fontFileOf, fontNamed } from './fonts.mjs';
+import { FONTS, FONTS_DIR, fontFileOf, fontNamed } from './fonts.mjs';
 import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^logo-round-(\d+)\.json$/;
 const ID = /^[a-z0-9-]+$/;
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /** The largest logo SVG the agent may write, in bytes. */
 export const LOGO_MAX_BYTES = 20_000;
@@ -107,14 +108,14 @@ function treeOf(source) {
 
 const attributeOf = (node, key) => node.attributes.find(([name]) => name === key)?.[1] ?? null;
 
-function checkNode(node, colors, inside) {
+function checkNode(node, inside) {
   const allowed = ATTRIBUTES[node.name];
   if (node.name === 'svg' && inside) throw new Error('<svg> darf nicht verschachtelt sein');
   for (const [key, value] of node.attributes) {
     if (!allowed.includes(key)) throw new Error(`<${node.name}> darf kein Attribut "${key}" haben`);
     if (/url\(|javascript:|data:/i.test(value)) throw new Error(`"${key}" darf keinen Verweis enthalten`);
-    if ((key === 'fill' || key === 'stroke') && value !== 'none' && !colors.has(value.toLowerCase())) {
-      throw new Error(`"${key}=${value}" ist keine Farbe aus foundations/colors/colors.json`);
+    if ((key === 'fill' || key === 'stroke') && value !== 'none' && !HEX.test(value)) {
+      throw new Error(`"${key}=${value}" muss none oder eine Farbe wie #1a2b3c sein`);
     }
     if (node.name === 'text' && NUMERIC.has(key) && !Number.isFinite(Number(value))) {
       throw new Error(`<text> "${key}" muss eine Zahl ohne Einheit sein`);
@@ -130,7 +131,7 @@ function checkNode(node, colors, inside) {
     )
       throw new Error('<text> ist leer');
   }
-  for (const child of node.children) if (!('text' in child)) checkNode(child, colors, true);
+  for (const child of node.children) if (!('text' in child)) checkNode(child, true);
 }
 
 function viewBoxOf(svg) {
@@ -210,12 +211,12 @@ function outlineOf(node, { face, font }, heading) {
   return { name: 'path', attributes: [...kept, ['d', parts.join('')]], children: [] };
 }
 
-function outlined(node, shaping, heading) {
-  if (node.name === 'text') return outlineOf(node, shaping, heading);
+function outlined(node, shapings, heading) {
+  if (node.name === 'text') return outlineOf(node, shapings.get(familyOf(node)), heading);
 
   return {
     ...node,
-    children: node.children.map((child) => ('text' in child ? child : outlined(child, shaping, heading))),
+    children: node.children.map((child) => ('text' in child ? child : outlined(child, shapings, heading))),
   };
 }
 
@@ -228,34 +229,41 @@ const serialize = (node) => {
     : `<${node.name}${attributes}/>`;
 };
 
+const familyOf = (text) =>
+  (attributeOf(text, 'font-family') ?? '')
+    .split(',')[0]
+    .trim()
+    .replace(/^["']|["']$/g, '');
+
 /**
- * Checks one agent-drawn logo SVG and returns it self-contained: only plain shapes and text, colours from the
- * adopted palette, a viewBox, every `<text>` in the adopted heading font turned into outlines.
+ * Checks one agent-drawn logo SVG and returns it self-contained: only plain shapes and text, hex colours, a
+ * viewBox, every `<text>` in a Studio font turned into outlines.
  */
-export async function logoSvgOf(source, { palette, heading }) {
+export async function logoSvgOf(source, { heading }) {
   if (Buffer.byteLength(source) > LOGO_MAX_BYTES) throw new Error(`ist größer als ${LOGO_MAX_BYTES / 1000} kB`);
   if (/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(source)) throw new Error('DOCTYPE, ENTITY und CDATA sind nicht erlaubt');
   const svg = treeOf(source);
   viewBoxOf(svg);
-  checkNode(svg, new Set(Object.values(palette).map((color) => color.toLowerCase())), false);
+  checkNode(svg, false);
   const texts = [];
   const collect = (node) => {
     if (node.name === 'text') texts.push(node);
     for (const child of node.children) if (!('text' in child)) collect(child);
   };
   collect(svg);
-  for (const text of texts) {
-    const family = (attributeOf(text, 'font-family') ?? '')
-      .split(',')[0]
-      .trim()
-      .replace(/^["']|["']$/g, '');
-    if (family !== heading.font)
-      throw new Error(`<text> braucht font-family="${heading.font}", die übernommene Überschriftenschrift`);
+  const families = [...new Set(texts.map(familyOf))];
+  const unknown = families.find((family) => !fontNamed(family));
+  if (unknown !== undefined) {
+    throw new Error(
+      `<text> font-family="${unknown}" muss eine dieser Schriften sein: ${FONTS.map((f) => f.family).join(', ')}`,
+    );
   }
-  const shaping = texts.length ? await shapingFontOf(heading.font) : null;
+  const shapings = new Map(
+    await Promise.all(families.map((family) => shapingFontOf(family).then((shaping) => [family, shaping]))),
+  );
   const attributes = [['xmlns', 'http://www.w3.org/2000/svg'], ...svg.attributes.filter(([key]) => key !== 'xmlns')];
 
-  return serialize(outlined({ ...svg, attributes }, shaping, heading));
+  return serialize(outlined({ ...svg, attributes }, shapings, heading));
 }
 
 /** The round number of a `start/logo-round-<n>.json` file name, or null for any other file. */

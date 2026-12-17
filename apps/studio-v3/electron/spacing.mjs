@@ -4,9 +4,6 @@ export const STEP_COUNT = 7;
 export const RADIUS_KEYS = ['sm', 'md', 'lg'];
 
 const ROUND_FILE = /^spacing-round-(\d+)\.json$/;
-const BASE_RANGE = [2, 8];
-const STEP_RANGE = [2, 64];
-const RADIUS_RANGE = [0, 32];
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
@@ -16,53 +13,35 @@ const textOf = (value, where) => {
   return value.trim();
 };
 
-const wholeIn = (value, [min, max], where) => {
-  if (!Number.isInteger(value) || value < min || value > max) {
-    throw new Error(`${where} muss eine ganze Zahl von ${min} bis ${max} sein`);
+const pixelsOf = (value, where, { positive = false } = {}) => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (positive && value === 0)) {
+    throw new Error(`${where} muss eine Zahl ${positive ? 'über' : 'ab'} 0 sein`);
   }
 
   return value;
 };
 
-const stepsOf = (steps, base, where) => {
+const stepsOf = (steps, where) => {
   if (!Array.isArray(steps) || steps.length !== STEP_COUNT) {
     throw new Error(`${where}.steps braucht genau ${STEP_COUNT} Stufen`);
   }
 
-  return steps.map((step, index) => {
-    const at = `${where}.steps[${index}]`;
-    if (!Number.isInteger(step) || step < 1) throw new Error(`${at} muss eine ganze Zahl ab 1 sein`);
-    if (index > 0 && step <= steps[index - 1]) throw new Error(`${where}.steps muss aufsteigen`);
-    const [min, max] = STEP_RANGE;
-    if (step * base < min || step * base > max) {
-      throw new Error(`${at} × base ergibt ${step * base}px, erlaubt sind ${min} bis ${max}px`);
-    }
-
-    return step;
-  });
+  return steps.map((step, index) => pixelsOf(step, `${where}.steps[${index}]`));
 };
 
-const radiusOf = (radius, where) => {
-  const values = RADIUS_KEYS.map((key) => wholeIn(radius?.[key], RADIUS_RANGE, `${where}.radius.${key}`));
-  if (values.some((value, index) => index > 0 && value < (values[index - 1] ?? 0))) {
-    throw new Error(`${where}.radius muss von sm über md bis lg gleich bleiben oder wachsen`);
-  }
-
-  return Object.fromEntries(RADIUS_KEYS.map((key, index) => [key, values[index]]));
-};
+const radiusOf = (radius, where) =>
+  Object.fromEntries(RADIUS_KEYS.map((key) => [key, pixelsOf(radius?.[key], `${where}.radius.${key}`)]));
 
 const scaleOf = (scale, index) => {
   const where = `Abstandsskala ${index + 1}`;
   if (!scale || !isText(scale.id)) throw new Error(`${where} braucht "id"`);
-  const base = wholeIn(scale.base, BASE_RANGE, `${where}.base`);
-
   return {
     id: scale.id.trim(),
     name: textOf(scale.name, `${where}.name`),
     why: textOf(scale.why, `${where}.why`),
     recommended: scale.recommended === true,
-    base,
-    steps: stepsOf(scale.steps, base, where),
+    base: pixelsOf(scale.base, `${where}.base`, { positive: true }),
+    steps: stepsOf(scale.steps, where),
     radius: radiusOf(scale.radius, where),
   };
 };

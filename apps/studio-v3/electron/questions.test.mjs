@@ -21,6 +21,7 @@ compileFunction(outputText, ['require', 'exports'])((id) => panelImports[id], pa
 const injector = angular.createEnvironmentInjector([]);
 after(() => injector.destroy());
 
+const OWN = { id: '__own', label: 'Eigene Antwort' };
 const panelOf = () => angular.runInInjectionContext(injector, () => new panelExports.ChatPanelComponent());
 
 test('the agent prompt requires every pair of multiple-choice options to be compatible', () => {
@@ -43,13 +44,75 @@ test('a real question round keeps step, options and recommendations', () => {
   assert.match(set.questions[1].why, /Frische/);
 });
 
-test('a question offers a free-text answer only when the agent asks for one', () => {
+test('every question offers Eigene Antwort, also one the agent wrote without freeText', () => {
   const data = JSON.parse(fixture);
-  data.questions[0].freeText = true;
-  const [audience, feeling] = questionSetOf(JSON.stringify(data)).questions;
+  data.questions[0].freeText = false;
+  const questions = questionSetOf(JSON.stringify(data)).questions;
 
-  assert.equal(audience.freeText, true);
-  assert.equal(feeling.freeText, false);
+  assert.deepEqual(
+    questions.map((question) => question.freeText),
+    [true, true],
+  );
+});
+
+test('the real light or dark question offers Beides, Eigene Antwort and no unsure without a recommendation', () => {
+  const panel = panelOf();
+  const question = {
+    id: 'mode',
+    text: 'Soll die Seite hell oder dunkel sein?',
+    choice: 'single',
+    options: [
+      { id: 'dunkel', label: 'Dunkel' },
+      { id: 'hell', label: 'Hell' },
+      { id: 'beides', label: 'Beides, mit Umschalter' },
+    ],
+    recommended: ['dunkel'],
+    why: 'Ein dunkler Grund lässt Film-Cover stärker wirken.',
+  };
+  const [parsed] = questionSetOf(JSON.stringify({ step: 'fragen', questions: [question] })).questions;
+
+  assert.deepEqual(
+    panel.optionsOf(parsed, 'fragen').map(({ id }) => id),
+    ['dunkel', 'hell', 'beides', 'unsure', '__own'],
+  );
+});
+
+test('the agent prompt offers Beides for light or dark and keeps freeText to the app', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+
+  assert.match(prompt, /hell oder dunkel.*„Beides“/s);
+  assert.doesNotMatch(prompt, /"freeText"/);
+});
+
+test('a factual question has no recommendation, no why and no unsure', () => {
+  const panel = panelOf();
+  const question = {
+    id: 'assets',
+    text: 'Was hast du schon?',
+    choice: 'single',
+    options: [
+      { id: 'nothing', label: 'Noch nichts' },
+      { id: 'logo', label: 'Ein Logo' },
+      { id: 'figma', label: 'Eine Figma-Datei' },
+      { id: 'website', label: 'Eine bestehende Website' },
+    ],
+    why: 'Ein Satz ohne Empfehlung.',
+  };
+  const [parsed] = questionSetOf(JSON.stringify({ step: 'fragen', questions: [question] })).questions;
+
+  assert.deepEqual(parsed.recommended, []);
+  assert.equal(parsed.why, '');
+  assert.deepEqual(
+    panel.optionsOf(parsed, 'fragen').map(({ id }) => id),
+    ['nothing', 'logo', 'figma', 'website', '__own'],
+  );
+});
+
+test('the agent prompt gives facts no recommendation and offers an existing website', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+
+  assert.match(prompt, /question about facts.*no `recommended` and no\s+`why`/s);
+  assert.match(prompt, /Eine bestehende Website/);
 });
 
 test('the agent decides per question between single and multiple choice', () => {
@@ -63,13 +126,11 @@ test('the agent decides per question between single and multiple choice', () => 
   assert.deepEqual(feeling.recommended, ['natuerlich']);
 });
 
-test('a single-choice question needs exactly one recommendation', () => {
+test('a single-choice question has at most one recommendation', () => {
   const data = JSON.parse(fixture);
   data.questions[1].choice = 'single';
 
-  assert.throws(() => questionSetOf(JSON.stringify(data)), /Einzelauswahl.*genau eine Empfehlung, nicht 2/);
-  data.questions[1].recommended = [];
-  assert.throws(() => questionSetOf(JSON.stringify(data)), /genau eine Empfehlung, nicht 0/);
+  assert.throws(() => questionSetOf(JSON.stringify(data)), /Einzelauswahl.*höchstens eine Empfehlung, nicht 2/);
 });
 
 test('a recommended answer cannot produce two badges through a repeated option id', () => {
@@ -89,7 +150,7 @@ test('the agent cannot use a reserved option as the single recommendation', () =
   for (const id of ['unsure', '__own']) {
     question.options.push({ id, label: id });
     question.recommended = [id];
-    assert.throws(() => questionSetOf(JSON.stringify(data)), /genau eine Empfehlung, nicht 0/);
+    assert.deepEqual(questionSetOf(JSON.stringify(data)).questions[1].recommended, []);
     question.options.pop();
   }
 });
@@ -124,7 +185,7 @@ test('the start question keeps Noch nichts and hides unsure, even in saved round
   const set = questionSetOf(JSON.stringify({ step: 'start', questions: [question] }));
 
   assert.deepEqual(set.questions[0].options, options);
-  assert.deepEqual(panel.optionsOf(set.questions[0], set.step), options);
+  assert.deepEqual(panel.optionsOf(set.questions[0], set.step), [...options, OWN]);
   assert.deepEqual(panel.optionsOf(question, 'start'), options);
 });
 
@@ -133,7 +194,7 @@ test('unsure is offered only when the question has a recommendation', () => {
   const [base] = questionSetOf(fixture).questions;
   const question = { ...base, recommended: [] };
 
-  assert.deepEqual(panel.optionsOf(question, 'fragen'), base.options);
+  assert.deepEqual(panel.optionsOf(question, 'fragen'), [...base.options, OWN]);
 });
 
 test('checking unsure clears other picks, checking another answer clears unsure, and unchecking clears the pick', () => {

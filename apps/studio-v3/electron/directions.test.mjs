@@ -55,7 +55,8 @@ test('invalid rounds are refused with a readable reason', () => {
     () => directionRoundOf(withFirst({ fonts: { heading: 'Comic Sans', body: 'Inter' } }), 1),
     /fonts.heading/,
   );
-  assert.throws(() => directionRoundOf(withFirst({ radius: 40 }), 1), /0 bis 32/);
+  assert.throws(() => directionRoundOf(withFirst({ radius: -1 }), 1), /radius muss eine Zahl ab 0/);
+  assert.equal(directionRoundOf(withFirst({ radius: 999 }), 1).directions[0].radius, 999);
   assert.throws(
     () => directionRoundOf(withFirst({ sample: { ...data.directions[0].sample, cards: [] } }), 1),
     /genau drei/,

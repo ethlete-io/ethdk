@@ -15,9 +15,8 @@ import { laterStepOf } from './questions.mjs';
 const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const round = read('logo-round-1.json');
 const svg = read('logo-round-1-a.svg');
-const palette = JSON.parse(read('colors-round-1.json')).palettes[0].colors;
 const heading = JSON.parse(read('typography-round-1.json')).pairings[0].heading;
-const drawn = (source) => logoSvgOf(source, { palette, heading });
+const drawn = (source) => logoSvgOf(source, { heading });
 
 test('a logo round keeps its logos and one recommendation', () => {
   const parsed = logoRoundOf(round, 1);
@@ -47,13 +46,13 @@ test('a drawn logo turns its text into outlines and keeps no text or font refere
   assert.match(out, /<path fill="#1f2a22" d="M[\d.]+/);
 });
 
-test('scripts, foreign colours, links, other fonts, a missing viewBox and oversize files are refused', async () => {
+test('scripts, broken colours, links, fonts outside Studio, a missing viewBox and oversize files are refused', async () => {
   const refused = [
     svg.replace('<path', '<script>alert(1)</script><path'),
     svg.replace('<path', '<path onload="x()"'),
     svg.replace('<path', '<image href="https://example.com/a.png"/><path'),
     svg.replace('fill="#4f7a5c"', 'fill="url(https://example.com/#a)"'),
-    svg.replace('fill="#4f7a5c"', 'fill="#ff0000"'),
+    svg.replace('fill="#4f7a5c"', 'fill="rot"'),
     svg.replace('font-family="Fraunces"', 'font-family="Arial"'),
     svg.replace(/ viewBox="[^"]+"/, ''),
     svg.replace('<svg', '<!DOCTYPE svg [<!ENTITY x "y">]><svg'),
@@ -75,4 +74,13 @@ test('logo files are named by round and id, and an adopted logo reads back', () 
 
 test('the logo step comes after the icons step', () => {
   assert.equal(laterStepOf('icons', 'logo'), 'logo');
+});
+
+test('a logo in a colour outside the palette and another Studio font still draws', async () => {
+  const out = await drawn(
+    svg.replace('fill="#4f7a5c"', 'fill="#000000"').replace('font-family="Fraunces"', 'font-family="Jost"'),
+  );
+
+  assert.match(out, /fill="#000000"/);
+  assert.doesNotMatch(out, /<text|font-family/);
 });

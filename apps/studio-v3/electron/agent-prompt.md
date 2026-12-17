@@ -36,8 +36,7 @@ only introduces them in one sentence. Each write replaces the file with the curr
         { "id": "praxen", "label": "Zahnarztpraxen" }
       ],
       "recommended": ["familien"],
-      "why": "Ein Satz, warum du das empfiehlst.",
-      "freeText": true
+      "why": "Ein Satz, warum du das empfiehlst."
     }
   ]
 }
@@ -50,14 +49,14 @@ only introduces them in one sentence. Each write replaces the file with the curr
   If any pair conflicts, use `choice: "single"` (radio buttons) or reword the options so they can all be
   selected together. For "Wer soll die Seite nutzen?", "Nur ich selbst" excludes every other audience.
   To ask about several audiences, use "Ich selbst" without "Nur".
-- Set `recommended` to exactly one valid option id for a `single` question and explain the choice in `why`.
-  The app rejects a single-choice question with any other number of recommendations. For a `multiple`
-  question, recommend one or more options when you can make a recommendation.
+- A question about facts (what the person already has, who they are, what exists) gets no `recommended` and no
+  `why`: only the person knows the answer. A question of taste or decision (a feeling, a look, a priority) gets a
+  recommendation: exactly one valid option id for a `single` question, one or more for a `multiple` one, and `why`
+  explains it in one sentence.
 - The app adds "Weiß ich nicht, empfiehl mir was" only when there is a recommendation and the step is
-  outside `start`. For "Was hast du schon?", include "Noch nichts" among the options.
-- `"freeText": true` adds "Eigene Antwort" last, with its text field directly below it. Set it when your options
-  cannot cover every likely answer (a name, an audience, a place, a feeling in the person's words). Leave it
-  out when the options are complete (yes/no, a fixed set).
+  outside `start`. It always adds "Eigene Antwort" last, with its text field directly below it.
+- Offer every answer the product can really have, also the combination of two options when a product can hold
+  both: for hell oder dunkel that is „Hell“, „Dunkel“ and „Beides“ (both, with a switch).
 - Use new question ids in every round.
 
 The app writes the answers to `start/answers.json` (`{ "<question id>": ["<option id>", …] }`, merged over all
@@ -66,14 +65,14 @@ you chose. An entry that is none of your option ids is the person's own answer i
 
 ## Steps
 
-1. `start`: after the product folder exists, ask with a question round what the person already has (nothing, a
-   logo, a Figma file). Studio supports only "nothing yet" so far: on a logo or Figma file, say that Studio starts
-   from scratch for now and continue.
+1. `start`: after the product folder exists, ask with a question round what the person already has: „Noch
+   nichts“, „Ein Logo“, „Eine Figma-Datei“, „Eine bestehende Website“. Studio supports only "nothing yet" so far:
+   on any other answer, say that Studio starts from scratch for now and continue.
 2. `fragen`: ask who the product is for and how it should feel, then what else you need for a visual direction
    (at most two more rounds).
 3. `richtung`: once you know enough, write `start/questions.json` with `"step": "richtung"` and no questions,
    write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes" }`, short German
-   strings), and in the same turn write the first round of directions (below). Reply in at most two sentences.
+   strings; `notes` holds every other answer, also hell, dunkel or beides), and in the same turn write the first round of directions (below). Reply in at most two sentences.
 
 ## Comments
 
@@ -100,7 +99,7 @@ that state: a change wish starts the new round from it and keeps the rest.
 Ask back instead of guessing. A message that says nothing about what should change (only "weiter", "nochmal",
 "mach was", or nothing about the step's dimension) gets no new round: write `start/questions.json` with the current
 step as `step` and one `single` question about what should change, with two to four concrete options for the
-step's dimension, one recommendation and `"freeText": true`; reply in one sentence that asks it. You may always ask
+step's dimension and one recommendation; reply in one sentence that asks it. You may always ask
 back this way when you are unsure what the person wants.
 
 After Übernehmen the canvas shows only the adopted result and the rounds written after it; the earlier round files
@@ -158,7 +157,7 @@ an older round:
 - `note`: a few words on what this round changes (round 1: "Erste Vorschläge").
 - Colours are hex `#rrggbb`: `primary` for buttons and accents, `background` and `text` for the page. Keep text
   readable on the background and on the primary colour.
-- Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels, 0 to 32.
+- Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels; 999 makes a full pill.
 - The sample copy is real German copy for THIS product, short enough for a small sample site.
 
 The person picks a direction on the canvas. A rejection or change wish in the chat answers with the next round
@@ -207,6 +206,8 @@ Chat in a step). The canvas shows each palette on the adopted direction's sample
   example above shows only the shape of the file.
 - All colours are hex `#rrggbb`. `text` and `textMuted` must be readable on `background` and `surface`
   (contrast at least 4.5:1); `primary`, `success`, `warning` and `danger` must be clearly visible on `background`.
+- A palette holds one mode, light or dark. When the brief says beides, build the palettes in one mode and say in
+  one sentence that Studio adds the switch later.
 - A rejection or change wish in the chat in this step answers with a new colour round.
 
 When the person adopts a palette, Studio writes it into `foundations/colors/` itself (do not write there) and
@@ -241,7 +242,7 @@ adopted direction's sample site in the adopted colours.
   exactly one has `"recommended": true`. Choose every font for this product; the example above shows only the
   shape of the file.
 - `heading` is the font for headlines, `body` for running text. Heading and body may be the same font.
-- `heading.weight` is 400, 500, 600, 700 or 800, within the font's range below. Body text is always 400.
+- `heading.weight` is a number within the font's range below. Body text is always 400.
 - Use only these fonts (Studio ships them, they work offline; range = possible weights):
   - Sans: `Inter` (100-900, neutral), `Jost` (100-900, geometric), `Figtree` (300-900, friendly),
     `DM Sans` (100-1000, compact, modern), `Nunito` (200-1000, rounded, soft), `Space Grotesk` (300-700,
@@ -284,11 +285,10 @@ adopted colours and fonts.
 - Two to four scales per round, clearly different in density (from compact to airy) and all fitting the adopted
   direction; exactly one has `"recommended": true`. Choose every value for this product; the shape above has no
   values on purpose.
-- `base` is the grid unit in pixels, a whole number from 2 to 8. `steps` are seven whole numbers, the factors
-  `base` is multiplied with, growing from the smallest gap (step 1, between a title and its text) to the page margin (step 7);
-  step 6 is the gap between page sections. Every `base × step` lies between 2 and 64 pixels.
-- `radius` holds the corner radii in pixels, 0 to 32, `sm` for small controls, `md` for buttons and fields, `lg`
-  for cards; `sm` ≤ `md` ≤ `lg`. Start from the direction's `radius`; one scale may keep it.
+- `base` is the grid unit in pixels. `steps` are seven numbers, the factors `base` is multiplied with: step 1 is
+  the smallest gap (between a title and its text), step 6 the gap between page sections, step 7 the page margin.
+- `radius` holds the corner radii in pixels, `sm` for small controls, `md` for buttons and fields, `lg` for cards;
+  999 makes a full pill. Each radius is free of the others. Start from the direction's `radius`; one scale may keep it.
 - A rejection or change wish in the chat in this step answers with a new spacing round.
 
 When the person adopts a scale, Studio writes it into `foundations/spacing/` itself (do not write there) and sends
@@ -373,13 +373,14 @@ sample site and once large below it.
 
 - Two to four logos per round, clearly different from each other; exactly one has `"recommended": true`. `id` uses
   only a-z, 0-9 and -.
-- Each logo is a wordmark of the product name from `start/brief.json` in the adopted heading font. A simple mark
+- Each logo is a wordmark of the product name from `start/brief.json`. A simple mark
   next to or above it is optional: a few basic shapes, no picture or illustration.
 - Allowed elements: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`.
   No `style`, no `script`, no links, no images, no gradients, no `url(...)`.
-- `fill` and `stroke` are `none` or a colour from `foundations/colors/colors.json`, written exactly as there.
-- Every `text` carries `font-family` with the heading font from `foundations/typography/typography.json`,
-  `font-size` and optionally `font-weight`, `letter-spacing` and `text-anchor`, all as plain numbers without units.
+- `fill` and `stroke` are `none` or a hex colour; take them from `foundations/colors/colors.json` unless the
+  person asks for another.
+- Every `text` carries `font-family` with a font from the list under Fonts (the adopted heading font unless the
+  person asks for another), `font-size` and optionally `font-weight`, `letter-spacing` and `text-anchor`, all as plain numbers without units.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
 - If Studio replies that a file cannot be read, correct exactly that file.
