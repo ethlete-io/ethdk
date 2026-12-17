@@ -53,6 +53,11 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
   const lift = dark ? WHITE : BLACK;
   const onFill = contrast(WHITE, primary) >= contrast(BLACK, primary) ? WHITE : BLACK;
   const away = onFill === WHITE ? BLACK : WHITE;
+  const tintOf = (amount: number) => {
+    const towardLift = mix(primary, [lift, amount]);
+
+    return contrast(towardLift, onFill) >= 4.5 ? towardLift : mix(primary, [away, amount]);
+  };
   const ink = readableOn(background, { wanted: primary, toward: text });
   const radius = `${direction.radius}px`;
   const font = FONT_STACKS[direction.fonts.body];
@@ -67,7 +72,7 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
     '--et-surface-tint': css(mix(text, [background, 0.3])),
     '--et-tone-fill-rest': css(primary),
     '--et-tone-fill-hover': css(mix(primary, [away, 0.12])),
-    '--et-tone-fill-focus': css(mix(primary, [away, 0.14])),
+    '--et-tone-fill-focus': css(tintOf(0.14)),
     '--et-tone-fill-active': css(mix(primary, [away, 0.15])),
     '--et-tone-fill-disabled': css(mix(primary, [background, 0.55])),
     '--et-tone-on-fill-rest': css(onFill),

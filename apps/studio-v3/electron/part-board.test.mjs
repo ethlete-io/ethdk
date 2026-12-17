@@ -137,6 +137,7 @@ test('the card sample titles in the heading font and weight of the page', () => 
 const SDK_CSS = [
   'libs/core/src/lib/theming/color-interactive-styles.component.css',
   'libs/components/src/lib/button/button.component.css',
+  'libs/components/src/lib/focus-ring/focus-ring-styles.component.css',
 ]
   .map((path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8'))
   .join('\n');
@@ -218,3 +219,27 @@ for (const primary of ['#808080', '#767676']) {
     }
   });
 }
+
+test('a focused filled button on a dark product keeps its focus ring visible against the canvas', async () => {
+  const style = directionStyleOf(darkOne);
+  const vars = Object.entries(style)
+    .filter(([name]) => name.startsWith('--') || name === 'color-scheme')
+    .map(([name, value]) => `${name}:${value}`)
+    .join(';');
+  const browser = await chromium.launch();
+
+  try {
+    const page = await browser.newPage();
+    await page.setContent(
+      `<style>${SDK_CSS}</style><div style="background:#101010;padding:40px;${vars}">` +
+        '<button class="et-button et-color-interactive et-focus-ring" data-variant="filled">Los</button></div>',
+    );
+    await page.keyboard.press('Tab');
+    const ring = await page.locator('button').evaluate((element) => getComputedStyle(element).outlineColor);
+    const ringContrast = contrastOf(ring, 'rgb(16 16 16)');
+
+    assert.ok(ringContrast >= 3, `ring ${ring}: ${ringContrast.toFixed(2)}:1`);
+  } finally {
+    await browser.close();
+  }
+});
