@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { openPinsOf } from '../src/app/figma-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
@@ -94,6 +95,34 @@ test('a part round is read, adopting it changes the record for every section and
   assert.equal(primary.usedBy.length, 2);
   assert.deepEqual(after.partRounds, []);
   assert.equal(JSON.parse(readFileSync(join(folder, 'parts.json'), 'utf8')).settledAt['primary-button'], 1);
+  assert.deepEqual(after.settled, [{ kind: 'part', targetId: 'primary-button', number: 1 }]);
+});
+
+test('a pin on a part retires once its round is adopted, and so does a pin on a section', async () => {
+  const folder = productWith('retire');
+  writePartRound(folder, 'primary-button', 1, alternatives);
+  copyFileSync(fixture('c2-change-round.json'), join(folder, 'pages', 'start', 'hero-round-1.json'));
+  const pins = [
+    { step: 'startseite', sentAt: 'x', afterRound: 0, partId: 'primary-button' },
+    { step: 'startseite', sentAt: 'x', afterRound: 0, sectionId: 'hero' },
+  ];
+  const open = async () => {
+    const state = await startStateOf(folder);
+    const rounds = [
+      ...state.sectionRounds.map((round) => ({ kind: 'section', targetId: round.section, number: round.number })),
+      ...state.partRounds.map((round) => ({ kind: 'part', targetId: round.partId, number: round.number })),
+      ...state.settled,
+    ];
+
+    return openPinsOf(pins, { step: 'startseite', rounds }).length;
+  };
+  assert.equal(await open(), 0);
+
+  await adoptOption(folder, { step: 'startseite', partId: 'primary-button', round: 1, id: 'a' });
+  await adoptOption(folder, { step: 'startseite', section: 'hero', round: 1, id: 'a' });
+
+  assert.equal(await open(), 0);
+  assert.equal(openPinsOf(pins, { step: 'startseite', rounds: [] }).length, 2);
 });
 
 test('a part round with an appearance the SDK does not have is an error, not a round', async () => {

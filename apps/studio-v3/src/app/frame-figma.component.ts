@@ -21,6 +21,7 @@ import {
   KEEP_REPLY,
   markedPartOf,
   markedSectionOf,
+  partNameOf,
   partRoundsOf,
   nodeStepOf,
   NoteChip,
@@ -55,6 +56,9 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 
   return page && section ? sectionLabelOf(page, section) : null;
 };
+
+const partNameInOf = (chat: Chat | null, id: string | null) =>
+  partNameOf(chat?.parts.find((candidate) => candidate.id === id));
 
 const canvasOf = (
   chat: Chat | null,
@@ -660,6 +664,7 @@ export class FrameFigmaComponent {
         key,
         page,
         partId: part,
+        parts: this.chat()?.parts ?? [],
         rounds: this.chat()?.partRounds ?? [],
         selected: this.selection()?.variant ?? null,
       });
@@ -685,8 +690,9 @@ export class FrameFigmaComponent {
     const variant = this.selection()?.variant;
     if (!words) return null;
     const part = step === 'startseite' ? this.markedPart() : null;
-    if (variant && part) return `${part} „${variant.label}“ aus Runde ${variant.round}`;
-    if (part) return `${words.adopted} › ${part}`;
+    const partName = partNameInOf(this.chat(), part);
+    if (variant && part) return `${partName} „${variant.label}“ aus Runde ${variant.round}`;
+    if (part) return `${words.adopted} › ${partName}`;
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
@@ -709,6 +715,7 @@ export class FrameFigmaComponent {
         number: round.number,
       })),
       ...chat.partRounds.map((round) => ({ kind: 'part' as const, targetId: round.partId, number: round.number })),
+      ...chat.settled,
     ];
   });
   protected openComments = computed(() =>
@@ -806,7 +813,7 @@ export class FrameFigmaComponent {
         round: variant.round,
         id: variant.id,
         partId: part,
-        text: `${part} „${variant.label}“ übernommen.`,
+        text: `${partNameInOf(chat, part)} „${variant.label}“ übernommen.`,
       });
       this.selection.set(null);
 

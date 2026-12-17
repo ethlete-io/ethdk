@@ -5,6 +5,7 @@ import {
   changeRepliesOf,
   markedPartOf,
   noteMessageOf,
+  partNameOf,
   partRoundsOf,
 } from '../src/app/explorer-tree.ts';
 import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf, roundIdsOf } from '../src/app/figma-layout.ts';
@@ -151,6 +152,7 @@ test('part replies reuse the section chips and "Nichts davon" needs a note', () 
     key: 'k',
     page,
     partId: 'primary-button',
+    parts,
     rounds: [partRound],
     selected: null,
   });
@@ -159,7 +161,7 @@ test('part replies reuse the section chips and "Nichts davon" needs a note', () 
     replies.notes.map((note) => note.chip),
     ['Weiter an „Zart“', 'Nichts davon'],
   );
-  assert.equal(replies.notes[0].context, 'primary-button „Zart“ aus Runde 1');
+  assert.equal(replies.notes[0].context, 'Hauptbutton „Zart“ aus Runde 1');
   assert.equal(noteMessageOf(replies.notes[1], ''), null);
   assert.equal(noteMessageOf(replies.notes[1], ' Zu laut '), 'Nichts davon: Zu laut');
   assert.deepEqual(
@@ -175,4 +177,27 @@ test('part replies reuse the section chips and "Nichts davon" needs a note', () 
 test('the marked part is the part of the last round, none without rounds', () => {
   assert.equal(markedPartOf([partRound]), 'primary-button');
   assert.equal(markedPartOf([]), null);
+});
+
+test('a part is named in German from its kind and slots, never by its id', () => {
+  const header = { kind: 'button', usedBy: [{ sectionId: 'header', slot: 'header.button' }] };
+  const named = {
+    ...Object.fromEntries(parts.map((part) => [part.id, partNameOf(part)])),
+    'header-button': partNameOf(header),
+  };
+
+  assert.deepEqual(named, {
+    'primary-button': 'Hauptbutton',
+    'secondary-button': 'Zweitbutton',
+    'header-button': 'Kopfbutton',
+    card: 'Karte',
+  });
+  assert.equal(partNameOf(undefined), 'Bauteil');
+  const [round] = partRoundsOf([partRound], { record: { ...primary }, parts, page });
+  assert.equal(round.title, 'Hauptbutton');
+  assert.ok(
+    !changePartRepliesOf({ key: 'k', page, partId: 'primary-button', parts, rounds: [], selected: null }).key.includes(
+      'Hauptbutton',
+    ),
+  );
 });

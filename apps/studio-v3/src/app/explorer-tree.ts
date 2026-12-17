@@ -243,6 +243,17 @@ export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSe
       })),
     }));
 
+/** The German name of a part, from its kind and the slots that use it; never its id. */
+export const partNameOf = (record: Pick<PartRecord, 'kind' | 'usedBy'> | null | undefined) => {
+  if (record?.kind === 'card') return 'Karte';
+  if (record?.kind !== 'button') return 'Bauteil';
+  const slots = record.usedBy.map((use) => use.slot);
+  if (slots.length > 0 && slots.every((slot) => slot.endsWith('.secondary'))) return 'Zweitbutton';
+  if (slots.length > 0 && slots.every((slot) => slot.startsWith('header.'))) return 'Kopfbutton';
+
+  return 'Hauptbutton';
+};
+
 /** A part's rounds with each alternative laid on the page: only the sections that use the part, with the part's appearance replaced by the alternative's. */
 export const partRoundsOf = (
   rounds: readonly PartRound[],
@@ -259,7 +270,7 @@ export const partRoundsOf = (
       number: round.number,
       note: round.note,
       replies: round.replies,
-      title: round.note ? '' : record.id,
+      title: round.note ? '' : partNameOf(record),
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative) => ({
         alternative,
@@ -353,20 +364,22 @@ export const changePartRepliesOf = ({
   key,
   page,
   partId,
+  parts = [],
   rounds,
   selected,
 }: {
   key: string;
   page: StartPage;
   partId: string;
+  parts?: readonly PartRecord[];
   rounds: readonly PartRound[];
   selected: PickedVariant | null;
 }): ChangeReplies =>
   repliesOfTarget(
     {
       replyKey: `${key}:startseite:change:part:${partId}`,
-      name: partId,
-      context: `${PAGE_CONTEXT} › ${partId}`,
+      name: partNameOf(parts.find((part) => part.id === partId)),
+      context: `${PAGE_CONTEXT} › ${partNameOf(parts.find((part) => part.id === partId))}`,
       texts: page.replies,
       rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
     },

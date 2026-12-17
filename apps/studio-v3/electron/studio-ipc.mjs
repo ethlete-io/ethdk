@@ -234,8 +234,10 @@ export async function startStateOf(folder) {
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
   const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
   const sectionRounds = [];
+  const settled = [];
   if (page) {
     const settledAt = settledAtOf(await readJson(join(folder, CHANGES_FILE)));
+    for (const [targetId, number] of Object.entries(settledAt)) settled.push({ kind: 'section', targetId, number });
     for (const file of await readdir(join(folder, PAGE_DIR)).catch(() => [])) {
       const of = sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
@@ -250,10 +252,11 @@ export async function startStateOf(folder) {
   const parts = partRecordsOf(storedParts, page);
   const partRounds = [];
   for (const record of parts) {
-    const settled = storedParts?.settledAt[record.id] ?? 0;
+    const settledNumber = storedParts?.settledAt[record.id] ?? 0;
+    if (settledNumber > 0) settled.push({ kind: 'part', targetId: record.id, number: settledNumber });
     for (const file of await readdir(join(folder, partRoundsFolderOf(record.id))).catch(() => [])) {
       const number = partRoundNumberOf(file);
-      if (number === null || number <= settled) continue;
+      if (number === null || number <= settledNumber) continue;
       const round = await parsed(
         join(folder, partRoundsFolderOf(record.id), file),
         partRoundFileOf(record.id, number),
@@ -315,6 +318,7 @@ export async function startStateOf(folder) {
     sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
     parts,
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
+    settled,
     walk: page ? walkOf(page, await readJson(join(folder, WALK_FILE))) : null,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),

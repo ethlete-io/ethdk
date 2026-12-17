@@ -242,6 +242,7 @@ export type StartState = {
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   partRounds: PartRound[];
+  settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -309,6 +310,7 @@ export type Chat = {
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   partRounds: PartRound[];
+  settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -428,6 +430,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
         partRounds: action.partRounds ?? [],
+        settled: action.settled ?? [],
         walk: action.walk ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
@@ -495,6 +498,7 @@ const reduce = (state: State, action: Action): State => {
       sectionRounds: [],
       parts: [],
       partRounds: [],
+      settled: [],
       walk: null,
       comments: [],
       adoptedUpTo: {},
