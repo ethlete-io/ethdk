@@ -802,14 +802,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitOpenQuestions(key, target);
     if (stale()) return;
     const { folder } = target;
-    const watching = watchers.get(folder);
-    if (watchedFolders.get(key) === folder && watching) {
-      watching.shown.set(key, null);
+    if (watchedFolders.get(key) === folder && watchers.get(folder)?.active) {
+      watchers.get(folder).shown.set(key, null);
       await emitStart(key, productId);
       return;
     }
     unwatch(key);
-    if (!watching) {
+    const watching = watchers.get(folder);
+    if (!watching?.active) {
       let timer = null;
       const fsWatcher = await watchRoundFolders(
         folder,
@@ -823,16 +823,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           const failed = watchers.get(folder);
           if (!failed) return;
           failed.close();
-          watchers.delete(folder);
-          for (const watcherKey of failed.shown.keys()) watchedFolders.delete(watcherKey);
+          failed.active = false;
         },
       );
       const close = () => {
         clearTimeout(timer);
         fsWatcher.close();
       };
-      if (stale() || watchers.has(folder)) close();
-      else watchers.set(folder, { shown: new Map(), close });
+      if (stale() || watching?.active) close();
+      else if (watching) Object.assign(watching, { close, active: true });
+      else watchers.set(folder, { shown: new Map(), close, active: true });
     }
     if (stale() || !watchers.has(folder)) return;
     watchers.get(folder).shown.set(key, null);
@@ -850,11 +850,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     watchers.delete(folder);
   };
 
-  const stopAll = () => {
+  const flushChats = () => {
+    for (const session of sessions.values()) record(session, (items) => items);
+  };
+
+  const stopAll = ({ flushed = false } = {}) => {
     generation++;
     for (const session of sessions.values()) session.agent.stop();
     try {
-      for (const session of sessions.values()) record(session, (items) => items);
+      if (!flushed) flushChats();
     } finally {
       sessions.clear();
       for (const watcher of watchers.values()) watcher.close();
@@ -1094,7 +1098,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     });
     if (picked.canceled || !picked.filePaths[0]) return projectInfo();
 
-    stopAll();
+    try {
+      flushChats();
+    } catch (error) {
+      for (const [key, session] of sessions) {
+        if (session.productId)
+          emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+      }
+
+      return projectInfo();
+    }
+    stopAll({ flushed: true });
     project = picked.filePaths[0];
     await writeFile(settingsPath, JSON.stringify({ project }));
 

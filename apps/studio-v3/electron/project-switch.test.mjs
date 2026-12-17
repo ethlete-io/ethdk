@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -144,6 +145,55 @@ setInterval(() => undefined, 1000);
     assert.equal(
       shown.some((info) => info.path === a),
       false,
+    );
+  } finally {
+    studio.stop();
+    await setup.restore();
+  }
+});
+
+test('a chat log that cannot be saved keeps the project, its chats and the running turn', async () => {
+  const setup = await setUp(
+    'locked-log',
+    `#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+process.stdin.once('data', () => {
+  setTimeout(() => process.stdout.write(readFileSync(${JSON.stringify(fixture)}, 'utf8')), 300);
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  const { dir, a, b } = setup;
+  await productOf(a, 'frischling', 'Frischling');
+  await productOf(b, 'anders', 'Anders');
+  const studio = openStudio(dir, b);
+  const fs = createRequire(import.meta.url)('node:fs');
+  const original = fs.renameSync;
+  try {
+    await studio.call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zahnpasta' });
+    await studio.call('chat:start', { key: 'neu' });
+    fs.renameSync = (from, to) => {
+      if (String(to).endsWith('chat.json')) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+      return original(from, to);
+    };
+    syncBuiltinESMExports();
+    let opened;
+    try {
+      opened = await studio.call('project:open');
+    } finally {
+      fs.renameSync = original;
+      syncBuiltinESMExports();
+    }
+    await until(() => studio.events.some((event) => event.key === 'neu' && event.type === 'busy' && !event.busy));
+
+    assert.equal(opened.path, a);
+    assert.equal(
+      studio.events.some((event) => event.key === 'neu' && event.type === 'text'),
+      true,
+    );
+    assert.equal(
+      studio.events.some((event) => event.key === 'frischling' && event.type === 'error' && /EBUSY/.test(event.text)),
+      true,
     );
   } finally {
     studio.stop();

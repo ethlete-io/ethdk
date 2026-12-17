@@ -198,6 +198,25 @@ test('a product watch whose reopen failed is set up again on the next open', asy
         },
       );
       const failed = opened;
+      const before = studio.events.length;
+      const comment = {
+        step: 'richtung',
+        round: 1,
+        option: 'a',
+        optionName: 'A',
+        section: null,
+        x: 1,
+        y: 2,
+        text: 'Zu blass',
+      };
+      await studio.call('comment:add', { key: 'k', productId: 'p', comment });
+      const starts = studio.events.slice(before).filter((event) => event.key === 'k' && event.type === 'start');
+
+      assert.equal(starts.length, 1);
+      assert.deepEqual(
+        starts[0].comments.map((draft) => draft.text),
+        ['Zu blass'],
+      );
       await patched(
         'watch',
         (original) =>
