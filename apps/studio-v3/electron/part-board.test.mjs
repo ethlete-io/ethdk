@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
+import { directionStyleOf, headingStyleOfChat, siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
 
@@ -101,5 +101,45 @@ test('the board takes the product theme the page frame gets, not the Studio them
   assert.equal(style['--et-surface-background'], 'rgb(221 230 214)');
   assert.deepEqual(siteStyleOfChat({ ...chat, adopted: null }), {});
   const source = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
-  assert.match(source, /'\[style\]': 'themeStyle\(\)'/u);
+  assert.doesNotMatch(source, /'\[style\]'/u);
+  assert.match(source, /\[attr\.data-cell\]="[^"]*"\s+\[style\]="themeStyle\(\)"/u);
+});
+
+const light = {
+  colors: { primary: '#2f5539', background: '#ffffff', text: '#1d2a22' },
+  radius: 8,
+  fonts: { body: 'Inter', heading: 'Serif' },
+};
+const darkOne = { ...light, colors: { primary: '#2f5539', background: '#101010', text: '#eeeeee' } };
+
+test('a cell takes the colour scheme of the product, not the Studio dark one', () => {
+  assert.equal(directionStyleOf(light)['color-scheme'], 'light');
+  assert.equal(directionStyleOf(darkOne)['color-scheme'], 'dark');
+});
+
+test('the card sample titles in the heading font and weight of the page', () => {
+  const pairing = {
+    heading: { font: 'Fraunces', fallback: 'serif', weight: 600 },
+    body: { font: 'Inter', fallback: 'sans-serif', weight: 400 },
+  };
+  assert.deepEqual(headingStyleOfChat({ adopted: light, typography: pairing }), {
+    fontFamily: "'Fraunces', serif",
+    fontWeight: 600,
+  });
+  assert.deepEqual(headingStyleOfChat({ adopted: light, typography: null }), {
+    fontFamily: "ui-serif, Georgia, 'Times New Roman', serif",
+    fontWeight: null,
+  });
+  assert.deepEqual(headingStyleOfChat({ adopted: null, typography: null }), { fontFamily: null, fontWeight: null });
+});
+
+const luma = (value) => {
+  const [r, g, b] = value.match(/\d+/gu).map((v) => Number(v) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+test('a filled button hovers darker on a light product: the SDK reads the active token first', () => {
+  const style = directionStyleOf(light);
+  const hovered = style['--et-tone-fill-active'] ?? style['--et-tone-fill-hover'];
+  assert.ok(luma(hovered) < luma(style['--et-tone-fill-rest']));
 });

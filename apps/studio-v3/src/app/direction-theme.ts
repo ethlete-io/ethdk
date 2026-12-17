@@ -67,7 +67,7 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
     '--et-tone-fill-rest': css(primary),
     '--et-tone-fill-hover': css(mix(primary, [lift, 0.12])),
     '--et-tone-fill-focus': css(mix(primary, [lift, 0.14])),
-    '--et-tone-fill-active': css(mix(primary, [dark ? BLACK : WHITE, 0.15])),
+    '--et-tone-fill-active': css(mix(primary, [BLACK, 0.15])),
     '--et-tone-fill-disabled': css(mix(primary, [background, 0.55])),
     '--et-tone-on-fill-rest': css(onFill),
     '--et-tone-on-fill-hover': css(onFill),
@@ -85,6 +85,7 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
     '--et-radius-lg': radius,
     '--et-font-family': font,
     'font-family': font,
+    'color-scheme': dark ? 'dark' : 'light',
   };
 };
 
@@ -165,3 +166,14 @@ export const siteStyleOfChat = (chat: {
         spacing: chat.spacing,
       })
     : {};
+
+/** The heading font family and weight a page renders its titles with, from a chat's adopted steps. */
+export const headingStyleOfChat = (chat: {
+  adopted: Direction | null;
+  typography: Pairing | null;
+}): { fontFamily: string | null; fontWeight: number | null } => {
+  const heading = chat.typography?.heading;
+  const fontFamily = heading ? fontStackOf(heading) : chat.adopted ? headingFontOf(chat.adopted) : null;
+
+  return { fontFamily, fontWeight: heading?.weight ?? null };
+};

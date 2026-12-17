@@ -52,7 +52,11 @@ const STATE_LABELS: Record<BoardState, string> = {
             @for (appearance of entry.appearances; track appearance.id) {
               <span class="text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
               @for (state of states(entry); track state) {
-                <div [attr.data-cell]="appearance.id + ':' + state" class="flex items-start">
+                <div
+                  [attr.data-cell]="appearance.id + ':' + state"
+                  [style]="themeStyle()"
+                  class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
+                >
                   @if (entry.kind === 'button') {
                     <button
                       [variant]="value(appearance, 'variant')"
@@ -64,8 +68,13 @@ const STATE_LABELS: Record<BoardState, string> = {
                       Beispiel
                     </button>
                   } @else {
-                    <et-card [variant]="value(appearance, 'variant')" class="w-full flex-col gap-1">
-                      <span class="font-semibold">Titel</span>
+                    <et-card [variant]="value(appearance, 'variant')" class="w-full">
+                      <span
+                        [style.font-family]="headingFont()"
+                        [style.font-weight]="headingWeight()"
+                        class="text-lg font-semibold"
+                        >Titel</span
+                      >
                       <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
                     </et-card>
                   }
@@ -82,9 +91,7 @@ const STATE_LABELS: Record<BoardState, string> = {
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CardComponent],
   host: {
-    class:
-      'et-color--inherited et-surface--direction block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
-    '[style]': 'themeStyle()',
+    class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
   },
 })
 export class PartBoardComponent {
@@ -92,6 +99,8 @@ export class PartBoardComponent {
 
   public entries = input.required<readonly BoardEntry[]>();
   public themeStyle = input<Record<string, string>>({});
+  public headingFont = input<string | null>(null);
+  public headingWeight = input<number | null>(null);
   public jump = output<string>();
 
   constructor() {
