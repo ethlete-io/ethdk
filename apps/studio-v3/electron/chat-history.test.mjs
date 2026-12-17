@@ -14,7 +14,7 @@ const REPLY = 'Frischling ist angelegt, eine Zahnpasta-Website klingt toll! Sag 
 
 const windowOf = (events) => ({
   isDestroyed: () => false,
-  webContents: { send: (_channel, event) => events.push(event) },
+  webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
 });
 
 const openStudio = (project) => {

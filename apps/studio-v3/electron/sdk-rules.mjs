@@ -314,10 +314,10 @@ const LOGO_FILE = /logo/iu;
 
 const STYLE_CONTEXTS = [
   /<style\b[^>]*>([\s\S]*?)<\/style>/giu,
-  /(?<![\w-])style\s*=\s*"([^"]*)"/giu,
-  /(?<![\w-])style\s*=\s*'([^']*)'/giu,
-  /\[(?:style|ngStyle)[^\]]*\]\s*=\s*"([^"]*)"/giu,
-  /\[(?:style|ngStyle)[^\]]*\]\s*=\s*'([^']*)'/giu,
+  /(?<=<[\w-]+\s[^<>]*)(?<![\w-])(?:bind-)?style\s*=\s*"([^"]*)"/giu,
+  /(?<=<[\w-]+\s[^<>]*)(?<![\w-])(?:bind-)?style\s*=\s*'([^']*)'/giu,
+  /(?<=<[\w-]+\s[^<>]*)\[(?:style|ngStyle)[^\]]*\]\s*=\s*"([^"]*)"/giu,
+  /(?<=<[\w-]+\s[^<>]*)\[(?:style|ngStyle)[^\]]*\]\s*=\s*'([^']*)'/giu,
   /\bstyles\s*:\s*(\[[\s\S]*?\](?=\s*[,})])|`[^`]*`|'[^']*'|"[^"]*")/giu,
 ];
 

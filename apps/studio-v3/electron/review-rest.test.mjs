@@ -138,7 +138,10 @@ test('switching A, B, A before the first watch is set up leaves no watcher of A 
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: {},
     app: { getPath: () => join(root, 'user-data') },
-    window: { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+    },
   });
   const watch = (productId) => handlers.get('product:watch')({}, { key: 'k', productId });
   try {

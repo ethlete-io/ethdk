@@ -15,7 +15,10 @@ const openStudio = (project) => {
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     dialog: {},
     app: { getPath: () => project },
-    window: { isDestroyed: () => false, webContents: { send: (_channel, event) => events.push(event) } },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+    },
   });
 
   return { call: (name, request) => handlers.get(name)({}, request), events, stop };

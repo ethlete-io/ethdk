@@ -60,6 +60,7 @@ const openStudio = (dir, next, onEvent = () => undefined) => {
     window: {
       isDestroyed: () => false,
       webContents: {
+        on: () => undefined,
         send: (_channel, event) => {
           events.push(event);
           onEvent(event, call);

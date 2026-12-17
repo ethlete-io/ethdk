@@ -51,7 +51,7 @@ export function releaseBoardStates(debuggerOf) {
 
 /** Releases the board's debugger when the window navigates or reloads. */
 export function releaseBoardStatesOnNavigation(webContents) {
-  webContents.on('did-start-navigation', (event) => {
-    if (event.isMainFrame && !event.isSameDocument) releaseBoardStates(webContents.debugger).catch(() => undefined);
+  webContents.on('did-navigate', () => {
+    releaseBoardStates(webContents.debugger).catch(() => undefined);
   });
 }

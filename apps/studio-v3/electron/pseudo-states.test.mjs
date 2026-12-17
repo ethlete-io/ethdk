@@ -106,14 +106,24 @@ test('a reload with the board open detaches the debugger, a same-document naviga
   const webContents = Object.assign(new EventEmitter(), { debugger: debuggerOf });
   releaseBoardStatesOnNavigation(webContents);
   await forceBoardStates(debuggerOf);
-  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
-  webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+  webContents.emit('did-navigate-in-page', {}, 'http://localhost/#x', false);
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(debuggerOf.state.attached, true);
-  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  webContents.emit('did-navigate', {}, 'http://localhost/');
   for (let waited = 0; debuggerOf.state.attached && waited < 50; waited++) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   assert.equal(debuggerOf.state.attached, false);
   assert.equal(debuggerOf.state.forced.size, 0);
+});
+
+test('a cancelled navigation start keeps the forced states', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  const webContents = Object.assign(new EventEmitter(), { debugger: debuggerOf });
+  releaseBoardStatesOnNavigation(webContents);
+  await forceBoardStates(debuggerOf);
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(debuggerOf.state.attached, true);
+  assert.equal(debuggerOf.state.forced.size, 3);
 });

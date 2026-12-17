@@ -361,6 +361,23 @@ test('sdk-theming reads a single-quoted style binding and skips data-style', () 
   assert.deepEqual(sdkFindingsOf({ colors: null, css: [inert] }), []);
 });
 
+test('sdk-theming reads bind-style and ignores literal example text', () => {
+  const file = 'components/help/help.component.ts';
+  const bound = {
+    file,
+    css: '@Component({ template: `<p bind-style="\'color: rgb(var(--et-tone-text))\'"></p>` })',
+  };
+  assert.deepEqual(
+    sdkFindingsOf({ colors: null, css: [bound] }).map((finding) => finding.key),
+    ['sdk-theming:channel:--et-tone-text'],
+  );
+  const literal = {
+    file,
+    css: `@Component({ template: \`<code>[style.color]='rgb(var(--et-tone-text))'</code>\` })`,
+  };
+  assert.deepEqual(sdkFindingsOf({ colors: null, css: [literal] }), []);
+});
+
 test('CONTRAST tint: a tonal label under 4.5:1 hits even above 3:1', () => {
   const palette = {
     primary: '#5e5e5e',
