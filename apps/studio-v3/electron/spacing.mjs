@@ -35,13 +35,18 @@ const radiusOf = (radius, where) =>
 const scaleOf = (scale, index) => {
   const where = `Abstandsskala ${index + 1}`;
   if (!scale || !isText(scale.id)) throw new Error(`${where} braucht "id"`);
+  const base = pixelsOf(scale.base, `${where}.base`, { positive: true });
+  const steps = stepsOf(scale.steps, where);
+  const tooLarge = steps.findIndex((step) => !Number.isFinite(base * step));
+  if (tooLarge !== -1) throw new Error(`${where}: base × steps[${tooLarge}] ist zu groß`);
+
   return {
     id: scale.id.trim(),
     name: textOf(scale.name, `${where}.name`),
     why: textOf(scale.why, `${where}.why`),
     recommended: scale.recommended === true,
-    base: pixelsOf(scale.base, `${where}.base`, { positive: true }),
-    steps: stepsOf(scale.steps, where),
+    base,
+    steps,
     radius: radiusOf(scale.radius, where),
   };
 };

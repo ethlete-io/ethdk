@@ -377,10 +377,11 @@ sample site and once large below it.
   next to or above it is optional: a few basic shapes, no picture or illustration.
 - Allowed elements: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`.
   No `style`, no `script`, no links, no images, no gradients, no `url(...)`.
-- `fill` and `stroke` are `none` or a hex colour; take them from `foundations/colors/colors.json` unless the
-  person asks for another.
+- `fill` and `stroke` are `none` or a hex colour (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`); take them from
+  `foundations/colors/colors.json` unless the person asks for another.
 - Every `text` carries `font-family` with a font from the list under Fonts (the adopted heading font unless the
-  person asks for another), `font-size` and optionally `font-weight`, `letter-spacing` and `text-anchor`, all as plain numbers without units.
+  person asks for another), `font-size` and optionally `font-weight` and `letter-spacing`, all as plain numbers
+  without units, and optionally `text-anchor` as `start`, `middle` or `end`.
   Studio turns the text into outlines.
 - The `viewBox` fits the logo tightly with a small margin; the file stays below 20 kB.
 - If Studio replies that a file cannot be read, correct exactly that file.

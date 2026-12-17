@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readChatLog, withQuestions } from './chat-log.mjs';
+import { questionSetOf } from './questions.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/agent-reply.jsonl', import.meta.url));
@@ -153,6 +155,22 @@ setInterval(() => undefined, 1000);
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('an unanswered question saved in an older form is not shown twice on reopen', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-old-question-'));
+  const path = join(dir, 'chat.json');
+  const set = questionSetOf(await readFile(questionsFixture, 'utf8'));
+  const saved = { ...set, questions: set.questions.map((question) => ({ ...question, freeText: false })) };
+  await writeFile(path, JSON.stringify([{ kind: 'questions', id: 'q1', set: saved, answered: null }]));
+  try {
+    const items = await readChatLog(path);
+
+    assert.deepEqual(items[0].set, set);
+    assert.equal(withQuestions(items, set).length, 1);
+  } finally {
     await rm(dir, { recursive: true });
   }
 });

@@ -6,7 +6,8 @@ import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^logo-round-(\d+)\.json$/;
 const ID = /^[a-z0-9-]+$/;
-const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const ANCHORS = new Set(['start', 'middle', 'end']);
 
 /** The largest logo SVG the agent may write, in bytes. */
 export const LOGO_MAX_BYTES = 20_000;
@@ -119,6 +120,9 @@ function checkNode(node, inside) {
     }
     if (node.name === 'text' && NUMERIC.has(key) && !Number.isFinite(Number(value))) {
       throw new Error(`<text> "${key}" muss eine Zahl ohne Einheit sein`);
+    }
+    if (key === 'text-anchor' && !ANCHORS.has(value)) {
+      throw new Error(`"text-anchor=${value}" muss start, middle oder end sein`);
     }
   }
   if (node.name === 'text') {

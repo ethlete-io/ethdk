@@ -2,11 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { questionSetOf } from './questions.mjs';
 
 const upsert = (items, item) => {
   const index = items.findIndex((candidate) => candidate.id === item.id);
 
   return index === -1 ? [...items, item] : items.map((candidate, at) => (at === index ? item : candidate));
+};
+
+const normalizedItemOf = (item) => {
+  if (item?.kind !== 'questions') return item;
+  try {
+    return { ...item, set: questionSetOf(JSON.stringify(item.set)) };
+  } catch {
+    return item;
+  }
 };
 
 export const chatLogPathOf = (productFolder) => join(productFolder, 'start', 'chat.json');
@@ -15,7 +25,7 @@ export async function readChatLog(path) {
   try {
     const items = JSON.parse(await readFile(path, 'utf8'));
 
-    return Array.isArray(items) ? items : [];
+    return Array.isArray(items) ? items.map(normalizedItemOf) : [];
   } catch {
     return [];
   }

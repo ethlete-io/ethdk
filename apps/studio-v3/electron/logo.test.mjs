@@ -84,3 +84,13 @@ test('a logo in a colour outside the palette and another Studio font still draws
   assert.match(out, /fill="#000000"/);
   assert.doesNotMatch(out, /<text|font-family/);
 });
+
+test('alpha hex colours draw and text-anchor takes only start, middle or end', async () => {
+  const out = await drawn(
+    svg.replace('fill="#4f7a5c"', 'fill="#4f7a5c80"').replace('fill="#1f2a22"', 'fill="#1f2a" text-anchor="middle"'),
+  );
+
+  assert.match(out, /fill="#4f7a5c80"/);
+  assert.match(out, /fill="#1f2a"/);
+  await assert.rejects(drawn(svg.replace('font-size="44"', 'font-size="44" text-anchor="0.5"')));
+});

@@ -421,6 +421,7 @@ function agentOf({ cwd, onEvent, sessionId, resume }) {
   let stopped = false;
 
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
+    if (stopped) return;
     if (log) void appendFile(log, chunk);
     for (const line of split(chunk)) for (const event of parse(line)) onEvent(event);
   });
@@ -463,12 +464,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
   let viewWrites = Promise.resolve();
   const projectInfo = async () => {
-    if (!project) return null;
+    const current = project;
+    if (!current) return null;
 
-    const products = await productsOf(project);
-    const view = await readViewState(viewPath, { project, productIds: products.map((product) => product.id) });
+    const products = await productsOf(current);
+    const view = await readViewState(viewPath, {
+      project: current,
+      productIds: products.map((product) => product.id),
+    });
 
-    return { path: project, name: basename(project), products, view };
+    return { path: current, name: basename(current), products, view };
   };
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
@@ -543,13 +548,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     session.items = change(session.items);
     if (!session.productId) return;
     clearTimeout(session.saveTimer);
-    const save = () => writeChatLog(chatLogPathOf(productFolderOf(session.productId)), session.items);
+    const save = () => writeChatLog(chatLogPathOf(join(session.root, session.productId)), session.items);
     if (now) save();
     else session.saveTimer = setTimeout(save, 400);
   };
 
   const afterTurn = async (key, session) => {
+    const active = () => sessions.get(key) === session;
+    if (!active()) return;
     const info = await projectInfo();
+    if (!active() || info?.path !== project) return;
     emit({ type: 'project', project: info });
     if (!session.productId) {
       const created = info?.products.find((product) => !session.known.has(product.id));
@@ -608,6 +616,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (productId && !storedId) await storeSessionId(cwd, step, sessionId);
     const session = {
       productId,
+      root: designRootOf(project),
       cwd,
       step,
       fresh: !storedId,

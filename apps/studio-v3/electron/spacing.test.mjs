@@ -90,3 +90,13 @@ test('invalid spacing rounds are refused with a readable reason', () => {
   refused({ steps: [1, 2, 3, -1, 6, 10, 12] }, /steps\[3\] muss eine Zahl ab 0/);
   refused({ radius: { sm: 4, md: 8 } }, /radius\.lg/);
 });
+
+test('a scale whose base or product overflows to Infinity is refused, a large finite one passes', () => {
+  const data = JSON.parse(fixture);
+  const [first, second] = data.scales;
+  const withFirst = (change) => JSON.stringify({ ...data, scales: [{ ...first, ...change }, second] });
+
+  assert.throws(() => scaleRoundOf(withFirst({ base: 1 }).replace('"base":1,', '"base":1e999,'), 1), /base/);
+  assert.throws(() => scaleRoundOf(withFirst({ base: 1e308, steps: [1, 2, 3, 4, 5, 6, 7] }), 1), /steps\[1\]/);
+  assert.equal(scaleRoundOf(withFirst({ base: 20, steps: [1, 2, 3, 4, 10, 12, 16] }), 1).scales[0].base, 20);
+});
