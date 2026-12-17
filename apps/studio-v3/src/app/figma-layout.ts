@@ -710,6 +710,12 @@ export const viewNeedsFit = (
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) => layout.frames.length > 0 && !viewShowsFrame(layout, view);
 
+/** Whether a viewport resize refits the canvas: always while the view was never moved by hand, otherwise once it shows no frame. */
+export const resizeNeedsFit = (
+  layout: FigmaLayout,
+  { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
+) => !moved || viewNeedsFit(layout, view);
+
 type ViewRect = { left: number; right: number; top: number; bottom: number };
 
 /** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally; `boxes` are the section's boxes on every frame (desktop and mobile copies). */

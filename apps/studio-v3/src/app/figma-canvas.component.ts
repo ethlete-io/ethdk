@@ -52,6 +52,7 @@ import {
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
+  resizeNeedsFit,
   viewNeedsFit,
 } from './figma-layout';
 
@@ -646,7 +647,18 @@ export class FigmaCanvasComponent {
 
     effect(() => {
       const size = this.viewportSize().client;
-      if (size && !this.viewMoved) untracked(() => this.fit('width'));
+      if (!size) return;
+      untracked(() => {
+        const element = this.viewport().nativeElement;
+        const view = {
+          scale: this.scale(),
+          tx: this.tx(),
+          ty: this.ty(),
+          width: element.clientWidth,
+          height: element.clientHeight,
+        };
+        if (resizeNeedsFit(this.layoutAt()(view.scale), { moved: this.viewMoved, ...view })) this.fit('width');
+      });
     });
 
     effect((onCleanup) => {

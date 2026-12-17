@@ -26,3 +26,9 @@ export function createdProductOf({ products, written, claimedByOthers }) {
 /** The folders other chats reserved by writing into them; a product a later chat opened does not take a reservation away. */
 export const reservedByOthersOf = (sessions, self) =>
   new Set(sessions.flatMap((other) => (other === self ? [] : [other.written])).filter(Boolean));
+
+/** The folder a write result reserves for a chat without a product: the first successful result into a folder wins it, a later one of another chat reserves nothing. */
+export const reservedWriteOf = ({ wrote, error, session, sessions }) =>
+  wrote && !error && !session.productId && !session.written && !reservedByOthersOf(sessions, session).has(wrote)
+    ? wrote
+    : null;

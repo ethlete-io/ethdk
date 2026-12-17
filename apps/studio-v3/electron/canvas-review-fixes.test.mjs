@@ -6,6 +6,7 @@ import {
   pinPlaceOf,
   pinsOnCanvasOf,
   pinTargetOf,
+  resizeNeedsFit,
   revealShiftOf,
   sectionTopInFrameOf,
   selectionHeldBy,
@@ -32,6 +33,16 @@ test('a panned view that shows no frame of the new layout needs a fit, one that 
   assert.equal(viewNeedsFit(layout, view(-900, -900)), true);
   assert.equal(viewNeedsFit(layout, view(10, 10)), false);
   assert.equal(viewNeedsFit(layoutOf(), view(-900, -900)), false);
+});
+
+test('narrowing the window after a pan refits once the panned view shows no frame', () => {
+  const layout = layoutOf(frame('phone', 600, 0));
+  const wide = { scale: 1, tx: 0, ty: 0, width: 800, height: 400 };
+  const narrow = { ...wide, width: 500 };
+
+  assert.equal(resizeNeedsFit(layout, { moved: true, ...wide }), false);
+  assert.equal(resizeNeedsFit(layout, { moved: true, ...narrow }), true);
+  assert.equal(resizeNeedsFit(layout, { moved: false, ...wide }), true);
 });
 
 test('the comment editor is dropped when its frame left the canvas', () => {
@@ -169,12 +180,16 @@ test('a section round keeps recording no offset: its section id is the round tar
 });
 
 test('a measured section top counts from the frame border, so a pin lands on the clicked pixel', () => {
-  const site = 101;
-  const sectionStart = 301;
-  const top = sectionTopInFrameOf({ section: sectionStart, site, scale: 1, border: 1 });
-  const clickedInFrame = 231;
-  const sectionY = clickedInFrame - top;
-  assert.equal(top, 201);
-  assert.equal(0 + top + sectionY, clickedInFrame);
-  assert.equal(sectionTopInFrameOf({ section: 301, site: 101, scale: 0.5, border: 1 }), 401);
+  for (const scale of [1, 0.5, 2]) {
+    const border = 1;
+    const frameOuter = 40;
+    const site = frameOuter + border * scale;
+    const section = site + 300 * scale;
+    const click = section + 31 * scale;
+    const clickedInFrame = (click - frameOuter) / scale;
+    const sectionY = (click - section) / scale;
+    const top = sectionTopInFrameOf({ section, site, scale, border });
+
+    assert.equal(top + sectionY, clickedInFrame);
+  }
 });

@@ -59,7 +59,13 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
-import { claimedByOthersOf, createdProductOf, reservedByOthersOf, writtenProductOf } from './product-claim.mjs';
+import {
+  claimedByOthersOf,
+  createdProductOf,
+  reservedByOthersOf,
+  reservedWriteOf,
+  writtenProductOf,
+} from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates } from './pseudo-states.mjs';
 import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
@@ -351,15 +357,21 @@ export async function startStateOf(folder) {
   };
 }
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder);
-  if (request.partId) return adoptPartAlternative(folder, state, request);
+  if (request.partId) {
+    await adoptPartAlternative(folder, state, request);
+
+    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ partId: request.partId }) };
+  }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
   const path = join(folder, 'start', 'adopted.json');
   await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
+
+  return { replyRepeatsEvent: false };
 }
 
 async function adoptSectionAlternative(folder, state, { section, round, id }) {
@@ -367,7 +379,8 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
-  await serialized(folder, async () => {
+
+  return serialized(folder, async () => {
     const fresh = await startStateOf(folder);
     const alternative = fresh.sectionRounds
       .find((candidate) => candidate.section === section && candidate.number === round)
@@ -390,6 +403,8 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
         `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
       ],
     ]);
+
+    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section, walkBefore: walkOf(fresh.page, walk) }) };
   });
 }
 
@@ -645,20 +660,51 @@ function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
   };
 }
 
-/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first; returns a closer. */
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first; a folder that is replaced (renamed away and created again) is watched again. Returns a closer. */
 export async function watchRoundFolders(folder, onChange) {
   const targets = [
     [join(folder, 'start'), false],
     [join(folder, PAGE_DIR), false],
     [join(folder, 'parts'), true],
   ];
-  const watchers = [];
+  const watchers = new Map();
+  let closed = false;
+  const arm = (path, recursive) => {
+    watchers.get(path)?.close();
+    watchers.delete(path);
+    if (closed || !existsSync(path)) return;
+    watchers.set(
+      path,
+      watch(path, { recursive }, onChange).on('error', () => undefined),
+    );
+  };
   for (const [path, recursive] of targets) {
     await mkdir(path, { recursive: true });
-    watchers.push(watch(path, { recursive }, onChange));
+    arm(path, recursive);
+  }
+  const parents = new Map();
+  for (const [path, recursive] of targets) {
+    const parent = dirname(path);
+    parents.set(parent, [...(parents.get(parent) ?? []), [path, recursive]]);
+  }
+  for (const [parent, children] of parents) {
+    watchers.set(
+      `${parent}/`,
+      watch(parent, (_type, name) => {
+        const replaced = children.filter(([path]) => basename(path) === name);
+        for (const [path, recursive] of replaced) arm(path, recursive);
+        if (replaced.length) onChange();
+      }).on('error', () => undefined),
+    );
   }
 
-  return { close: () => watchers.forEach((watcher) => watcher.close()) };
+  return {
+    close: () => {
+      closed = true;
+      watchers.forEach((watcher) => watcher.close());
+      watchers.clear();
+    },
+  };
 }
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
@@ -718,7 +764,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
 
-  const watchProduct = async (key, productId) => {
+  const watchQueues = new Map();
+  const watchProduct = (key, productId) => {
+    if (!watchQueues.has(key)) watchQueues.set(key, queueOf());
+
+    return watchQueues.get(key).run(() => watchProductNow(key, productId));
+  };
+  const watchProductNow = async (key, productId) => {
     await emitHistory(key, productId);
     await emitOpenQuestions(key, productId);
     const watching = watchers.get(key);
@@ -892,9 +944,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
             );
         if (written && event.id) session.pendingWrites.set(event.id, written);
         if (event.type === 'tool-result') {
-          const wrote = session.pendingWrites.get(event.id);
+          const wrote = reservedWriteOf({
+            wrote: session.pendingWrites.get(event.id),
+            error: event.error,
+            session,
+            sessions: [...sessions.values()],
+          });
           session.pendingWrites.delete(event.id);
-          if (wrote && !event.error && !session.productId && !session.written) {
+          if (wrote) {
             session.written = wrote;
             if (chosenBase.has(key)) {
               void storeBaseReporting(designRootOf(project), wrote, chosenBase.get(key) ?? null, (text) =>
@@ -1013,12 +1070,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, partId, text }) => {
     const folder = productFolderOf(productId);
     const again = sessionStepOf(await stepOf(folder)) !== step;
-    await adoptOption(folder, { step, round, id, section, partId });
+    const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId });
     await emitStart(key, productId);
-    const walk = section ? (await startStateOf(folder)).walk : null;
     await send(key, productId, text, {
       event: true,
-      quiet: adoptReplyRepeatsEventOf({ partId, section, walk }),
+      quiet: replyRepeatsEvent,
       step: again ? step : null,
     });
   });
