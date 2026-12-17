@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { boardOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
+import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
+
+const section = (id, type, content, layout = 'center') => ({ id, type, layout, content, why: '' });
+const page = {
+  replies: [],
+  sections: [
+    section('hero', 'hero', { title: 'A', button: 'Los', secondary: 'Mehr' }),
+    section('benefits', 'benefits', { items: [{ title: 'x' }, { title: 'y' }, { title: 'z' }] }, 'cards'),
+    section('faq', 'faq', { items: [] }, 'list'),
+  ],
+};
+
+const board = (p, parts = partRecordsOf(null, p), base = null) => boardOf({ parts, partRounds: [], page: p, base });
+
+test('only parts a page uses get an entry, with usage per section', () => {
+  const entries = board(page);
+  assert.deepEqual(entries.map((entry) => entry.id).sort(), ['card', 'primary-button', 'secondary-button']);
+  const card = entries.find((entry) => entry.id === 'card');
+  assert.deepEqual(card.pages, [
+    { name: 'Startseite', total: 3, sections: [{ sectionId: 'benefits', section: 'Vorteile', count: 3 }] },
+  ]);
+});
+
+test('usage counts follow a dropped or replaced section', () => {
+  const without = { ...page, sections: page.sections.filter((s) => s.id !== 'benefits') };
+  assert.equal(
+    board(without).find((entry) => entry.id === 'card'),
+    undefined,
+  );
+  const replaced = {
+    ...page,
+    sections: page.sections.map((s) => (s.id === 'hero' ? { ...s, content: { title: 'A', button: 'Los' } } : s)),
+  };
+  assert.equal(
+    board(replaced).find((entry) => entry.id === 'secondary-button'),
+    undefined,
+  );
+});
+
+test('no page, no entries', () => {
+  assert.deepEqual(boardOf({ parts: [], partRounds: [], page: null, base: 'sdk' }), []);
+});
+
+test('tags come from the records only on the SDK base', () => {
+  assert.equal(tagOf({ inherited: true }, 'sdk'), 'geerbt');
+  assert.equal(tagOf({ inherited: false }, 'sdk'), 'überschrieben');
+  assert.equal(tagOf({ inherited: true }, null), null);
+  assert.equal(tagOf({ inherited: false }, null), null);
+});
+
+test('an overridden part shows its stored reason, only with the base', () => {
+  const text = partsWithReasonOf(null, { partId: 'primary-button', reason: 'Marke braucht Outline', page });
+  const parts = partRecordsOf(JSON.parse(text) && { parts: JSON.parse(text).parts, settledAt: {} }, page);
+  const sdk = board(page, parts, 'sdk').find((entry) => entry.id === 'primary-button');
+  assert.equal(sdk.tag, 'überschrieben');
+  assert.equal(sdk.reason, 'Marke braucht Outline');
+  const plain = board(page, parts, null).find((entry) => entry.id === 'primary-button');
+  assert.equal(plain.tag, null);
+  assert.equal(plain.reason, null);
+});
+
+test('buttons have four states, cards one', () => {
+  assert.deepEqual(statesOf('button'), ['default', 'hover', 'focus', 'disabled']);
+  assert.deepEqual(statesOf('card'), ['default']);
+});

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   chatLogPathOf,
@@ -59,6 +59,7 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
+import { baseOf, storeBase } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
@@ -331,6 +332,7 @@ export async function startStateOf(folder) {
     page,
     sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
     parts,
+    base: await baseOf(dirname(folder), basename(folder)),
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     settled,
     walk: page ? walkOf(page, await readJson(join(folder, WALK_FILE))) : null,
@@ -604,6 +606,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const sessions = new Map();
   const watchers = new Map();
+  const chosenBase = new Map();
   let project = fixedProject;
 
   const emit = (event) => {
@@ -711,6 +714,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const created = info?.products.find((product) => !session.known.has(product.id));
       if (!created) return;
       session.productId = created.id;
+      await storeBase(designRootOf(project), created.id, chosenBase.get(key) ?? null);
+      chosenBase.delete(key);
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
       await watchProduct(key, created.id);
@@ -906,7 +911,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await deleteDraft(productFolderOf(productId), id);
     await emitStart(key, productId);
   });
-  ipcMain.handle('chat:start', (_event, { key }) => send(key, null, KICKOFF, { silent: true }));
+  ipcMain.handle('chat:start', (_event, { key, base = null }) => {
+    chosenBase.set(key, base === 'sdk' ? 'sdk' : null);
+
+    return send(key, null, KICKOFF, { silent: true });
+  });
   ipcMain.handle('chat:send', async (_event, { key, productId, text, step, context, commentIds = [] }) => {
     if (!productId || !commentIds.length) return send(key, productId, text, { step, context });
     const folder = productFolderOf(productId);

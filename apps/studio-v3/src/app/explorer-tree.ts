@@ -428,3 +428,92 @@ export const noteMessageOf = (chip: NoteChip, note: string) => {
 
   return chip.id === 'further' ? `Weiter an „${chip.alternative}“: ${text}` : `Stattdessen: ${text}`;
 };
+
+export type PartBase = 'sdk' | null;
+
+export type PartTag = 'geerbt' | 'überschrieben';
+
+export type BoardAppearance = { id: string; label: string; appearance: Record<string, string>; proposed: boolean };
+
+export type BoardUse = { sectionId: string; section: string; count: number };
+
+export type BoardEntry = {
+  id: string;
+  name: string;
+  kind: PartRecord['kind'];
+  appearances: BoardAppearance[];
+  pages: { name: string; total: number; sections: BoardUse[] }[];
+  tag: PartTag | null;
+  reason: string | null;
+};
+
+export const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
+
+export type BoardState = (typeof BOARD_STATES)[number];
+
+/** The states a part kind has: a card has no hover, focus or disabled look of its own. */
+export const statesOf = (kind: PartRecord['kind']): readonly BoardState[] =>
+  kind === 'button' ? BOARD_STATES : ['default'];
+
+/** "geerbt" or "überschrieben" for a part of a product on the SDK base; without the base no tag. */
+export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): PartTag | null =>
+  base === 'sdk' ? (record.inherited ? 'geerbt' : 'überschrieben') : null;
+
+const instancesOf = (section: PageSection | undefined, slot: string) => {
+  const items = section?.content['items'];
+
+  return slot === 'tile' && Array.isArray(items) ? items.length : 1;
+};
+
+/** The parts a page really uses, each with its appearances (current, then proposals of an open round), usage per section and tag; a part no section uses has no entry. */
+export const boardOf = ({
+  parts,
+  partRounds,
+  page,
+  base,
+}: {
+  parts: readonly PartRecord[];
+  partRounds: readonly PartRound[];
+  page: StartPage | null;
+  base: PartBase;
+}): BoardEntry[] =>
+  !page
+    ? []
+    : parts
+        .filter((part) => part.usedBy.length > 0)
+        .map((part) => {
+          const sections = [...new Set(part.usedBy.map((use) => use.sectionId))].map((sectionId) => ({
+            sectionId,
+            section: SECTION_NAMES[page.sections.find((section) => section.id === sectionId)?.type ?? 'hero'],
+            count: part.usedBy
+              .filter((use) => use.sectionId === sectionId)
+              .reduce(
+                (sum, use) =>
+                  sum +
+                  instancesOf(
+                    page.sections.find((section) => section.id === sectionId),
+                    use.slot,
+                  ),
+                0,
+              ),
+          }));
+          const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
+
+          return {
+            id: part.id,
+            name: partNameOf(part),
+            kind: part.kind,
+            appearances: [
+              { id: 'current', label: 'Aktuell', appearance: part.appearance, proposed: false },
+              ...(newest?.alternatives ?? []).map((alternative) => ({
+                id: alternative.id,
+                label: alternative.name,
+                appearance: alternative.appearance,
+                proposed: true,
+              })),
+            ],
+            pages: [{ name: 'Startseite', total: sections.reduce((sum, use) => sum + use.count, 0), sections }],
+            tag: tagOf(part, base),
+            reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
+          };
+        });

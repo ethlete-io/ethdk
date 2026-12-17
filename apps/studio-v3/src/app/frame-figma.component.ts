@@ -1,6 +1,14 @@
 import { Component, computed, effect, signal, untracked, viewChild, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, SELECT_IMPORTS, TREE_IMPORTS, TreeNode } from '@ethlete/components';
+import {
+  BUTTON_IMPORTS,
+  FORM_FIELD_IMPORTS,
+  RADIO_GROUP_IMPORTS,
+  SELECT_IMPORTS,
+  TREE_IMPORTS,
+  TreeNode,
+} from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import {
@@ -20,6 +28,7 @@ import {
   answeredTargetOf,
   changePartRepliesOf,
   changeRepliesOf,
+  boardOf,
   explorerOf,
   isChangeMode,
   KEEP_REPLY,
@@ -354,7 +363,34 @@ const canvasOf = (
               </et-select>
             </et-form-field>
           }
-          <button (click)="startProduct()" et-button type="button" size="sm" variant="outline">Neues Produkt</button>
+          @if (choosingBase()) {
+            <et-radio-group
+              [value]="newBase() ?? 'own'"
+              (valueChange)="newBase.set($event === 'sdk' ? 'sdk' : null)"
+              aria-label="Basis"
+              size="sm"
+            >
+              <et-radio value="sdk">Erbt vom SDK</et-radio>
+              <et-radio value="own">Eigenständig</et-radio>
+            </et-radio-group>
+            <button (click)="startProduct()" et-button type="button" size="sm">Anlegen</button>
+          } @else {
+            <button (click)="choosingBase.set(true)" et-button type="button" size="sm" variant="outline">
+              Neues Produkt
+            </button>
+          }
+          @if (chat()?.page) {
+            <button
+              [attr.aria-pressed]="board()"
+              (click)="board.set(!board())"
+              et-button
+              type="button"
+              size="sm"
+              variant="outline"
+            >
+              Teile
+            </button>
+          }
         } @else if (bridge.loaded()) {
           <button [disabled]="!bridge.available" (click)="bridge.openProject()" et-button type="button" size="sm">
             Projekt öffnen
@@ -406,6 +442,9 @@ const canvasOf = (
           }
         </div>
         <div class="relative flex min-h-0 flex-1">
+          @if (board()) {
+            <et-part-board [entries]="boardEntries()" (jump)="jumpToSection($event)" class="absolute inset-0 z-10" />
+          }
           <et-figma-canvas
             [(tool)]="tool"
             [(expanded)]="expanded"
@@ -458,6 +497,8 @@ const canvasOf = (
   imports: [
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
+    RADIO_GROUP_IMPORTS,
+    PartBoardComponent,
     SELECT_IMPORTS,
     TREE_IMPORTS,
     AutoSurfaceDirective,
@@ -473,10 +514,12 @@ export class FrameFigmaComponent {
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
+  protected board = signal(false);
+  protected choosingBase = signal(false);
+  protected newBase = signal<'sdk' | null>('sdk');
   protected selection = signal<FigmaSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-
   protected entries = computed(() => {
     const chats = Object.values(this.bridge.chats());
     const products = this.project()?.products ?? [];
@@ -486,10 +529,16 @@ export class FrameFigmaComponent {
       name: product.name,
     }));
   });
+
   protected chat = computed<Chat | null>(() => {
     const key = this.selected();
 
     return key ? (this.bridge.chats()[key] ?? null) : null;
+  });
+  protected boardEntries = computed(() => {
+    const chat = this.chat();
+
+    return chat ? boardOf({ parts: chat.parts, partRounds: chat.partRounds, page: chat.page, base: chat.base }) : [];
   });
   private product = computed<Product | null>(() => {
     const id = this.chat()?.productId;
@@ -810,12 +859,15 @@ export class FrameFigmaComponent {
   }
 
   protected startProduct() {
-    this.selected.set(this.bridge.startProduct());
+    this.choosingBase.set(false);
+    this.board.set(false);
+    this.selected.set(this.bridge.startProduct(this.newBase()));
     this.selection.set(null);
   }
 
   protected select(key: unknown) {
     if (typeof key !== 'string') return;
+    this.board.set(false);
 
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
@@ -826,7 +878,13 @@ export class FrameFigmaComponent {
     this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
   }
 
+  protected jumpToSection(section: string) {
+    this.board.set(false);
+    this.pickNode(`${SECTION_VALUE_PREFIX}${section}`);
+  }
+
   protected pickNode(value: unknown) {
+    this.board.set(false);
     const key = this.chat()?.key;
     if (key && typeof value === 'string' && value.startsWith(`${SECTION_VALUE_PREFIX}${PART_NODE_PREFIX}`)) {
       this.sectionPick.set(null);

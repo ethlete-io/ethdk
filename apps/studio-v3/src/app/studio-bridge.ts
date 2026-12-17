@@ -241,6 +241,7 @@ export type StartState = {
   page: StartPage | null;
   sectionRounds: SectionRound[];
   parts: PartRecord[];
+  base: 'sdk' | null;
   partRounds: PartRound[];
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
@@ -310,6 +311,7 @@ export type Chat = {
   page: StartPage | null;
   sectionRounds: SectionRound[];
   parts: PartRecord[];
+  base: 'sdk' | null;
   partRounds: PartRound[];
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
@@ -331,7 +333,7 @@ type StudioEvent =
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
-  startChat: (request: { key: string }) => Promise<void>;
+  startChat: (request: { key: string; base: 'sdk' | null }) => Promise<void>;
   send: (request: {
     key: string;
     productId: string | null;
@@ -430,6 +432,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         page: action.page ?? null,
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
+        base: action.base ?? null,
         partRounds: action.partRounds ?? [],
         settled: action.settled ?? [],
         walk: action.walk ?? null,
@@ -498,6 +501,7 @@ const reduce = (state: State, action: Action): State => {
       page: null,
       sectionRounds: [],
       parts: [],
+      base: null,
       partRounds: [],
       settled: [],
       walk: null,
@@ -551,10 +555,10 @@ export class StudioBridge {
     if (this.api) this.requests$.next(this.projectRequest(this.api.openProject()));
   }
 
-  public startProduct() {
+  public startProduct(base: 'sdk' | null) {
     const key = `new-${Date.now()}`;
     this.local$.next({ key, type: 'open', productId: null, step: 'start' });
-    this.call(key, (api) => api.startChat({ key }));
+    this.call(key, (api) => api.startChat({ key, base }));
 
     return key;
   }
