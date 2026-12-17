@@ -13,6 +13,13 @@ import { PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import {
+  chooseNewProductBase,
+  closedNewProductForm,
+  NewProductForm,
+  newProductFormAfterSwitch,
+  openNewProductForm,
+} from './new-product-form';
+import {
   adoptTargetOf,
   CanvasOption,
   CanvasRound,
@@ -365,10 +372,10 @@ const canvasOf = (
               </et-select>
             </et-form-field>
           }
-          @if (choosingBase()) {
+          @if (newProduct().choosing) {
             <et-radio-group
-              [value]="newBase() ?? 'own'"
-              (valueChange)="newBase.set($event === 'sdk' ? 'sdk' : null)"
+              [value]="newProduct().base ?? 'own'"
+              (valueChange)="newProduct.set(chooseBase(newProduct(), $event === 'sdk' ? 'sdk' : null))"
               aria-label="Basis"
               size="sm"
             >
@@ -377,7 +384,7 @@ const canvasOf = (
             </et-radio-group>
             <button (click)="startProduct()" et-button type="button" size="sm">Anlegen</button>
           } @else {
-            <button (click)="choosingBase.set(true)" et-button type="button" size="sm" variant="outline">
+            <button (click)="newProduct.set(openForm())" et-button type="button" size="sm" variant="outline">
               Neues Produkt
             </button>
           }
@@ -526,8 +533,9 @@ export class FrameFigmaComponent {
   protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
   protected board = signal(false);
-  protected choosingBase = signal(false);
-  protected newBase = signal<'sdk' | null>('sdk');
+  protected newProduct = signal<NewProductForm>(closedNewProductForm);
+  protected chooseBase = chooseNewProductBase;
+  protected openForm = openNewProductForm;
   protected selection = signal<FigmaSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
@@ -887,9 +895,8 @@ export class FrameFigmaComponent {
   }
 
   protected startProduct() {
-    this.choosingBase.set(false);
-    const base = this.newBase();
-    this.newBase.set('sdk');
+    const base = this.newProduct().base;
+    this.newProduct.set(closedNewProductForm);
     this.board.set(false);
     this.selected.set(this.bridge.startProduct(base));
     this.selection.set(null);
@@ -898,6 +905,7 @@ export class FrameFigmaComponent {
   protected select(key: unknown) {
     if (typeof key !== 'string') return;
     this.board.set(false);
+    this.newProduct.update(newProductFormAfterSwitch);
 
     const product = this.project()?.products.find((candidate) => candidate.id === key);
     if (product) this.bridge.openProduct(product);
