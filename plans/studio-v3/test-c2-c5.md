@@ -10,7 +10,7 @@ Ein Durchgang für Tom, etwa 20 Minuten. Jeder Schritt sagt, was man klickt und 
 ## A. Neues Produkt mit Basis (C5, B1804)
 
 1. „Neues Produkt“: „Erbt vom SDK“ ist vorausgewählt, daneben steht „Eigenständig“.
-2. „Eigenständig“ wählen, oben die Produktauswahl zurück auf Frischling stellen, dann wieder „Neues Produkt“ öffnen: „Erbt vom SDK“ ist wieder gewählt. Bis B1833 bleibt das Formular beim Wechsel offen und behält „Eigenständig“.
+2. „Eigenständig“ wählen, oben die Produktauswahl zurück auf Frischling stellen, dann wieder „Neues Produkt“ öffnen: „Erbt vom SDK“ ist wieder gewählt.
 3. Optional mit echtem Agent: „Erbt vom SDK“ → „Anlegen“, eine Idee eintippen. Das neue Produkt behält die Basis auch nach einem Neustart von Studio.
 
 ## B. Änderungsmodus auf der Startseite (C2)
