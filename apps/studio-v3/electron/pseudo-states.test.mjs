@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { forceBoardStates, releaseBoardStates } from './pseudo-states.mjs';
+import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 
 test('hover cells get :hover and focus cells :focus, the other cells nothing', async () => {
   const forced = [];
@@ -33,7 +34,7 @@ const chromiumLikeDebugger = () => {
     attach: () => void (state.attached = true),
     detach: () => void (state.attached = false),
     sendCommand: async (method, params) => {
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 30));
       if (method === 'DOM.getDocument') {
         state.document++;
 
@@ -98,4 +99,21 @@ test('a board that reopens right after closing keeps its forced states', async (
   await Promise.all([closing, reopened]);
   assert.equal(debuggerOf.state.attached, true);
   assert.equal(debuggerOf.state.forced.size, 3);
+});
+
+test('a reload with the board open detaches the debugger, a same-document navigation does not', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  const webContents = Object.assign(new EventEmitter(), { debugger: debuggerOf });
+  releaseBoardStatesOnNavigation(webContents);
+  await forceBoardStates(debuggerOf);
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+  webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(debuggerOf.state.attached, true);
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  for (let waited = 0; debuggerOf.state.attached && waited < 50; waited++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(debuggerOf.state.attached, false);
+  assert.equal(debuggerOf.state.forced.size, 0);
 });

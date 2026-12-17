@@ -282,11 +282,11 @@ const toneFindingsOf = (palette) => {
       });
     }
     const tint = contrastRgb(ink, mixRgb(fill, [primary, TONE_FILL_AMOUNT]));
-    if (tint < MARK_RATIO) {
+    if (tint < TEXT_RATIO) {
       found.push({
         rule: 'CONTRAST',
         key: `CONTRAST:tint:${name}`,
-        text: `accent text on its tonal fill is ${tint.toFixed(1)}:1 on the ${name} colour, under ${MARK_RATIO}:1. Move primary further from the ${name} colour.`,
+        text: `accent text on its tonal fill is ${tint.toFixed(1)}:1 on the ${name} colour, under ${TEXT_RATIO}:1. Move primary further from the ${name} colour.`,
       });
     }
   }
@@ -314,9 +314,10 @@ const LOGO_FILE = /logo/iu;
 
 const STYLE_CONTEXTS = [
   /<style\b[^>]*>([\s\S]*?)<\/style>/giu,
-  /\bstyle\s*=\s*"([^"]*)"/giu,
-  /\bstyle\s*=\s*'([^']*)'/giu,
+  /(?<![\w-])style\s*=\s*"([^"]*)"/giu,
+  /(?<![\w-])style\s*=\s*'([^']*)'/giu,
   /\[(?:style|ngStyle)[^\]]*\]\s*=\s*"([^"]*)"/giu,
+  /\[(?:style|ngStyle)[^\]]*\]\s*=\s*'([^']*)'/giu,
   /\bstyles\s*:\s*(\[[\s\S]*?\](?=\s*[,})])|`[^`]*`|'[^']*'|"[^"]*")/giu,
 ];
 

@@ -16,7 +16,7 @@ import {
 } from './sdk-rules.mjs';
 
 const GOOD = {
-  primary: '#1a56db',
+  primary: '#1747c0',
   accent: '#0e7490',
   background: '#ffffff',
   surface: '#e8edf5',
@@ -342,4 +342,33 @@ test('sdk-theming ignores prose and string literals and reads style contexts onl
       .sort(),
     ['sdk-theming:channel:--et-surface-border', 'sdk-theming:channel:--et-tone-text'],
   );
+});
+
+test('sdk-theming reads a single-quoted style binding and skips data-style', () => {
+  const file = 'components/help/help.component.ts';
+  const single = {
+    file,
+    css: `@Component({ template: \`<p [style.color]='"rgb(var(--et-tone-text))"'></p>\` })`,
+  };
+  assert.deepEqual(
+    sdkFindingsOf({ colors: null, css: [single] }).map((finding) => finding.key),
+    ['sdk-theming:channel:--et-tone-text'],
+  );
+  const inert = {
+    file,
+    css: '@Component({ template: `<p data-style="color: rgb(var(--et-tone-text))"></p>` })',
+  };
+  assert.deepEqual(sdkFindingsOf({ colors: null, css: [inert] }), []);
+});
+
+test('CONTRAST tint: a tonal label under 4.5:1 hits even above 3:1', () => {
+  const palette = {
+    primary: '#5e5e5e',
+    background: '#ffffff',
+    surface: '#e6e6e6',
+    text: '#000000',
+    textMuted: '#000000',
+  };
+  const keys = sdkFindingsOf({ colors: { colors: palette } }).map((finding) => finding.key);
+  assert.ok(keys.includes('CONTRAST:tint:surface'), keys.join());
 });

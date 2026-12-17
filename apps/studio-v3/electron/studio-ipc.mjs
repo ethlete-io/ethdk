@@ -67,7 +67,7 @@ import {
   writtenProductOf,
 } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
-import { forceBoardStates, releaseBoardStates } from './pseudo-states.mjs';
+import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
 import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
@@ -1082,6 +1082,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
   });
+  releaseBoardStatesOnNavigation(window.webContents);
   ipcMain.handle('board:force-states', () => forceBoardStates(window.webContents.debugger).catch(() => undefined));
   ipcMain.handle('board:release-states', () => releaseBoardStates(window.webContents.debugger).catch(() => undefined));
   ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
