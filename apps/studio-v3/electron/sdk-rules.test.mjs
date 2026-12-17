@@ -426,3 +426,38 @@ test('CONTRAST tint: a tonal label under 4.5:1 hits even above 3:1', () => {
   const keys = sdkFindingsOf({ colors: { colors: palette } }).map((finding) => finding.key);
   assert.ok(keys.includes('CONTRAST:tint:surface'), keys.join());
 });
+
+const channelKeysOf = (file, css) =>
+  sdkFindingsOf({ colors: null, css: [{ file, css }] }).map((finding) => finding.key);
+const BAD_STYLE = 'style="color: rgb(var(--et-tone-text))"';
+
+test('sdk-theming still finds a violation in a template with a parse error', () => {
+  for (const markup of [
+    `<p ${BAD_STYLE}></p></div>`,
+    `<p ${BAD_STYLE}></p>@if (x) {<i></i>`,
+    `<p ${BAD_STYLE}></p><b></i>`,
+  ]) {
+    assert.deepEqual(channelKeysOf('a.html', markup), ['sdk-theming:channel:--et-tone-text'], markup);
+    assert.deepEqual(
+      channelKeysOf('a.component.ts', `@Component({ template: \`${markup}\` })`),
+      ['sdk-theming:channel:--et-tone-text'],
+      markup,
+    );
+  }
+});
+
+test('sdk-theming reads a template held in a same-file const, parentheses or a plain template literal', () => {
+  const keys = ['sdk-theming:channel:--et-tone-text'];
+  assert.deepEqual(
+    channelKeysOf('a.ts', `const MARKUP = '<p ${BAD_STYLE}></p>';\n@Component({ template: MARKUP })`),
+    keys,
+  );
+  assert.deepEqual(channelKeysOf('a.ts', `@Component({ template: ('<p ${BAD_STYLE}></p>') })`), keys);
+  assert.deepEqual(channelKeysOf('a.ts', `@Component({ template: (\`<p ${BAD_STYLE}></p>\` as string) })`), keys);
+});
+
+test('sdk-theming matches the style attribute of a plain html file case-insensitively', () => {
+  assert.deepEqual(channelKeysOf('a.html', '<p STYLE="color: rgb(var(--et-tone-text))"></p>'), [
+    'sdk-theming:channel:--et-tone-text',
+  ]);
+});

@@ -323,7 +323,7 @@ const SCRIPT_STYLE_CONTEXTS = [
   /\bstyles\s*:\s*(\[[\s\S]*?\](?=\s*[,})])|`[^`]*`|'[^']*'|"[^"]*")/giu,
 ];
 const COMPONENT_STYLES = SCRIPT_STYLE_CONTEXTS.slice(-1);
-const STYLE_ATTRIBUTE_NAMES = new Set(['style', 'ngStyle']);
+const STYLE_ATTRIBUTE_NAMES = new Set(['style', 'ngstyle']);
 const SKIPPED_NODE_KEYS = new Set(['sourceSpan', 'keySpan', 'valueSpan', 'startSourceSpan', 'endSourceSpan', 'i18n']);
 
 const regexStyleTextOf = (patterns, text) =>
@@ -331,6 +331,7 @@ const regexStyleTextOf = (patterns, text) =>
 
 const templateStyleTextOf = (template) => {
   const parsed = parseTemplate(template, 'studio-template.html');
+  if (parsed.errors?.length) return regexStyleTextOf(SCRIPT_STYLE_CONTEXTS.slice(0, -1), template);
   const found = [...parsed.styles];
   const seen = new Set();
   const visit = (node) => {
@@ -341,13 +342,13 @@ const templateStyleTextOf = (template) => {
       return;
     }
     const kind = node.constructor?.name;
-    if (kind === 'TextAttribute' && node.name === 'style' && typeof node.value === 'string') {
+    if (kind === 'TextAttribute' && node.name.toLowerCase() === 'style' && typeof node.value === 'string') {
       found.push(node.value);
     } else if (kind === 'BoundAttribute') {
       const isStyle =
         node.type === BindingType.Style ||
-        (node.type === BindingType.Property && STYLE_ATTRIBUTE_NAMES.has(node.name)) ||
-        (node.type === BindingType.Attribute && node.name === 'style');
+        (node.type === BindingType.Property && STYLE_ATTRIBUTE_NAMES.has(node.name.toLowerCase())) ||
+        (node.type === BindingType.Attribute && node.name.toLowerCase() === 'style');
       if (isStyle && typeof node.value?.source === 'string') found.push(node.value.source);
     }
     for (const [key, child] of Object.entries(node)) {
@@ -359,15 +360,38 @@ const templateStyleTextOf = (template) => {
   return found.join('\n');
 };
 
+const unwrapped = (node) => {
+  let current = node;
+  while (
+    current &&
+    (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current))
+  ) {
+    current = current.expression;
+  }
+
+  return current;
+};
+
+const literalTextOf = (node) =>
+  node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
+
 const componentTemplatesOf = (file, text) => {
   const templates = [];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const constants = new Map();
+  const collect = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const value = literalTextOf(unwrapped(node.initializer));
+      if (value !== null) constants.set(node.name.text, value);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(source);
   const visit = (node) => {
     if (ts.isPropertyAssignment(node) && node.name.getText(source).replace(/^['"]|['"]$/gu, '') === 'template') {
-      const { initializer } = node;
-      if (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer)) {
-        templates.push(initializer.text);
-      }
+      const initializer = unwrapped(node.initializer);
+      const value = ts.isIdentifier(initializer) ? constants.get(initializer.text) : literalTextOf(initializer);
+      if (value != null) templates.push(value);
     }
     ts.forEachChild(node, visit);
   };
