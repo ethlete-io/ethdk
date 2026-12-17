@@ -152,7 +152,7 @@ test('note fields send the texts of the spec', () => {
   assert.equal(noteMessageOf(further, ' Mehr Luft '), 'Weiter an „Mittig und ruhig“: Mehr Luft');
   assert.equal(noteMessageOf(further, ''), null);
   assert.equal(noteMessageOf(none, 'Zu laut'), 'Nichts davon: Zu laut');
-  assert.equal(noteMessageOf(none, ''), 'Nichts davon.');
+  assert.equal(noteMessageOf(none, ''), null);
   assert.equal(noteMessageOf(instead, 'Ein Video'), 'Stattdessen: Ein Video');
 });
 

@@ -865,10 +865,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await recordEvent(key, productId, text);
     await emitStart(key, productId);
   });
-  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, text }) => {
+  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, partId, text }) => {
     const folder = productFolderOf(productId);
     const again = sessionStepOf(await stepOf(folder)) !== step;
-    await adoptOption(folder, { step, round, id, section });
+    await adoptOption(folder, { step, round, id, section, partId });
     await emitStart(key, productId);
     await send(key, productId, text, { event: true, step: again ? step : null });
   });

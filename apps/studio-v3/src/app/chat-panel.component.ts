@@ -250,7 +250,7 @@ export class ChatPanelComponent {
   protected canSend = computed(() => {
     if (this.chat().busy) return false;
     const note = this.activeNote();
-    if (note) return note.id === 'none' || !!this.draft().trim();
+    if (note) return !!this.draft().trim();
 
     return !!this.draft().trim() || this.drafts() > 0;
   });

@@ -183,6 +183,23 @@ export type PartRecord = {
   usedBy: { sectionId: string; slot: string }[];
 };
 
+export type PartAlternative = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  appearance: Record<string, string>;
+};
+
+export type PartRound = {
+  partId: string;
+  kind: PartKind;
+  number: number;
+  note: string;
+  replies: string[];
+  alternatives: PartAlternative[];
+};
+
 export type SectionAlternative = {
   id: string;
   name: string;
@@ -224,6 +241,7 @@ export type StartState = {
   page: StartPage | null;
   sectionRounds: SectionRound[];
   parts: PartRecord[];
+  partRounds: PartRound[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -252,7 +270,14 @@ export type StudioComment = CommentDraft & {
   afterRound: number | null;
 };
 
-export type AdoptRequest = { step: GuideStep; round: number; id: string; section?: string; text: string };
+export type AdoptRequest = {
+  step: GuideStep;
+  round: number;
+  id: string;
+  section?: string;
+  partId?: string;
+  text: string;
+};
 
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
@@ -283,6 +308,7 @@ export type Chat = {
   page: StartPage | null;
   sectionRounds: SectionRound[];
   parts: PartRecord[];
+  partRounds: PartRound[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -401,6 +427,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         page: action.page ?? null,
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
+        partRounds: action.partRounds ?? [],
         walk: action.walk ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
@@ -467,6 +494,7 @@ const reduce = (state: State, action: Action): State => {
       page: null,
       sectionRounds: [],
       parts: [],
+      partRounds: [],
       walk: null,
       comments: [],
       adoptedUpTo: {},

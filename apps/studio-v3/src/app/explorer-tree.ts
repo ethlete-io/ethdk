@@ -4,6 +4,8 @@ import type {
   PageSection,
   PageSectionType,
   PageWalk,
+  PartRecord,
+  PartRound,
   SectionAlternative,
   SectionRound,
   StartPage,
@@ -132,8 +134,8 @@ export const walkRepliesOf = ({
   walk: PageWalk;
   marked: string | null;
   newest: SectionRound | null;
-}): { key: string; texts: string[] } | null => {
-  if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies };
+}): ChangeReplies | null => {
+  if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies, notes: [] };
   if (marked !== walk.current) return null;
   if (newest)
     return { key: `${key}:startseite:${walk.current}:${newest.number}`, texts: [KEEP_REPLY, ...newest.replies] };
@@ -241,6 +243,87 @@ export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSe
       })),
     }));
 
+/** A part's rounds with each alternative laid on the page: only the sections that use the part, with the part's appearance replaced by the alternative's. */
+export const partRoundsOf = (
+  rounds: readonly PartRound[],
+  { record, parts, page }: { record: PartRecord; parts: readonly PartRecord[]; page: StartPage },
+) => {
+  const users = new Set(record.usedBy.map((use) => use.sectionId));
+  const sections = page.sections.filter((section) => users.has(section.id));
+
+  return rounds
+    .filter((round) => round.partId === record.id)
+    .map((round) => ({
+      kind: 'part' as const,
+      targetId: record.id,
+      number: round.number,
+      note: round.note,
+      replies: round.replies,
+      title: round.note ? '' : record.id,
+      plural: 'Alternativen',
+      alternatives: round.alternatives.map((alternative) => ({
+        alternative,
+        page: { sections, replies: [] } satisfies StartPage,
+        parts: parts.map((part) => (part.id === record.id ? { ...part, appearance: alternative.appearance } : part)),
+      })),
+    }));
+};
+
+/** The part whose newest round the canvas shows when no section is marked: the part of the last round. */
+export const markedPartOf = (rounds: readonly PartRound[]) => rounds.at(-1)?.partId ?? null;
+
+type ChangeTarget = {
+  replyKey: string;
+  name: string;
+  context: string;
+  texts: string[];
+  rounds: readonly {
+    number: number;
+    replace: boolean;
+    replies: string[];
+    alternatives: readonly { name: string; recommended: boolean }[];
+  }[];
+};
+
+const repliesOfTarget = ({ replyKey, name, context, texts, rounds }: ChangeTarget, selected: PickedVariant | null) => {
+  const newest = rounds.at(-1);
+  if (!newest) return { key: replyKey, texts, notes: [] } satisfies ChangeReplies;
+
+  const none: NoteChip = {
+    id: 'none',
+    chip: 'Nichts davon',
+    label: 'Was stört dich an allen?',
+    alternative: null,
+    context,
+  };
+  const key = `${replyKey}:${newest.number}`;
+  if (newest.replace) {
+    const instead: NoteChip = {
+      id: 'instead',
+      chip: 'Eigene Antwort',
+      label: 'Was soll stattdessen hin?',
+      alternative: null,
+      context,
+    };
+
+    return { key, notes: [instead, none], texts: newest.replies } satisfies ChangeReplies;
+  }
+  const shown = selected && rounds.some((round) => round.number === selected.round) ? selected : null;
+  const recommended =
+    newest.alternatives.find((alternative) => alternative.recommended) ?? newest.alternatives[0] ?? null;
+  const target = shown ?? (recommended ? { round: newest.number, label: recommended.name } : null);
+  if (!target) return { key, notes: [none], texts: newest.replies } satisfies ChangeReplies;
+  const further: NoteChip = {
+    id: 'further',
+    chip: `Weiter an „${target.label}“`,
+    label: `Was soll an „${target.label}“ anders werden?`,
+    alternative: target.label,
+    context: `${name} „${target.label}“ aus Runde ${target.round}`,
+  };
+
+  return { key, notes: [further, none], texts: newest.replies } satisfies ChangeReplies;
+};
+
 export const changeRepliesOf = ({
   key,
   page,
@@ -253,52 +336,47 @@ export const changeRepliesOf = ({
   section: PageSection;
   rounds: readonly SectionRound[];
   selected: PickedVariant | null;
-}): ChangeReplies => {
-  const own = rounds.filter((round) => round.section === section.id);
-  const newest = own.at(-1);
-  if (!newest) return { key: `${key}:startseite:change:${section.id}`, texts: page.replies, notes: [] };
+}): ChangeReplies =>
+  repliesOfTarget(
+    {
+      replyKey: `${key}:startseite:change:${section.id}`,
+      name: sectionLabelOf(page, section),
+      context: sectionContextOf(page, section),
+      texts: page.replies,
+      rounds: rounds.filter((round) => round.section === section.id),
+    },
+    selected,
+  );
 
-  const name = sectionLabelOf(page, section);
-  const sectionContext = sectionContextOf(page, section);
-  const none: NoteChip = {
-    id: 'none',
-    chip: 'Nichts davon',
-    label: 'Was stört dich an allen?',
-    alternative: null,
-    context: sectionContext,
-  };
-  const replyKey = `${key}:startseite:change:${section.id}:${newest.number}`;
-  if (newest.replace) {
-    const instead: NoteChip = {
-      id: 'instead',
-      chip: 'Eigene Antwort',
-      label: 'Was soll stattdessen hin?',
-      alternative: null,
-      context: sectionContext,
-    };
-
-    return { key: replyKey, notes: [instead, none], texts: newest.replies };
-  }
-  const shown = selected && own.some((round) => round.number === selected.round) ? selected : null;
-  const recommended =
-    newest.alternatives.find((alternative) => alternative.recommended) ?? newest.alternatives[0] ?? null;
-  const target = shown ?? (recommended ? { round: newest.number, label: recommended.name } : null);
-  if (!target) return { key: replyKey, notes: [none], texts: newest.replies };
-  const further: NoteChip = {
-    id: 'further',
-    chip: `Weiter an „${target.label}“`,
-    label: `Was soll an „${target.label}“ anders werden?`,
-    alternative: target.label,
-    context: `${name} „${target.label}“ aus Runde ${target.round}`,
-  };
-
-  return { key: replyKey, notes: [further, none], texts: newest.replies };
-};
+/** The reply chips of a part's rounds, the same as for a section: "Weiter an" the shown or recommended alternative, "Nichts davon". */
+export const changePartRepliesOf = ({
+  key,
+  page,
+  partId,
+  rounds,
+  selected,
+}: {
+  key: string;
+  page: StartPage;
+  partId: string;
+  rounds: readonly PartRound[];
+  selected: PickedVariant | null;
+}): ChangeReplies =>
+  repliesOfTarget(
+    {
+      replyKey: `${key}:startseite:change:part:${partId}`,
+      name: partId,
+      context: `${PAGE_CONTEXT} › ${partId}`,
+      texts: page.replies,
+      rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
+    },
+    selected,
+  );
 
 export const noteMessageOf = (chip: NoteChip, note: string) => {
   const text = note.trim();
-  if (chip.id === 'none') return text ? `Nichts davon: ${text}` : 'Nichts davon.';
   if (!text) return null;
+  if (chip.id === 'none') return `Nichts davon: ${text}`;
 
   return chip.id === 'further' ? `Weiter an „${chip.alternative}“: ${text}` : `Stattdessen: ${text}`;
 };

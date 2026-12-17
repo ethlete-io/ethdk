@@ -1,5 +1,13 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
-import type { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale, StartPage } from './studio-bridge';
+import type {
+  Direction,
+  Pairing,
+  PaletteColors,
+  PartRecord,
+  SiteIcons,
+  SpacingScale,
+  StartPage,
+} from './studio-bridge';
 
 export type CanvasOption = {
   id: string;
@@ -12,9 +20,14 @@ export type CanvasOption = {
   icons: SiteIcons | null;
   logo?: string | null;
   page?: StartPage | null;
+  parts?: PartRecord[] | null;
 };
 
+export type RoundKind = 'section' | 'part';
+
 export type CanvasRound = {
+  kind?: RoundKind;
+  targetId?: string;
   number: number;
   note: string;
   title: string;
@@ -37,6 +50,9 @@ export type FigmaFrame = {
   icons: SiteIcons | null;
   logo: string | null;
   page: StartPage | null;
+  parts: PartRecord[] | null;
+  kind: RoundKind | null;
+  targetId: string | null;
   marked: string | null;
   variant: boolean;
   round: number | null;
@@ -54,6 +70,8 @@ export type FrameDevice = 'desktop' | 'phone';
 export type FigmaRow = {
   id: string;
   label: string;
+  kind: RoundKind | null;
+  targetId: string | null;
   y: number;
   toggle: { round: number; open: boolean } | null;
 };
@@ -77,12 +95,24 @@ export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 
+/** The frame id and select id of option `optionId` in round `number`; rounds of a section or part carry its kind and target so two targets' round 1 option "a" never share an id. */
+export const roundIdsOf = (
+  round: { kind?: RoundKind; targetId?: string; number: number },
+  optionId: string,
+): { idBase: string; selectId: string } => {
+  const scope = round.kind && round.targetId ? `${round.kind}-${round.targetId}-` : '';
+
+  return { idBase: `${scope}r${round.number}-${optionId}`, selectId: `${scope}r${round.number}:${optionId}` };
+};
+
 export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM);
 
 const labelUnitOf = (zoom: number) => 1 / Math.max(zoom, LABEL_MIN_ZOOM);
 
 type UnitInput = {
   idBase: string;
+  kind?: RoundKind | null;
+  targetId?: string | null;
   selectId: string;
   round: number | null;
   adoptedRound: number | null;
@@ -101,7 +131,10 @@ type LayoutInput = {
   zoom?: number;
 };
 
-const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, x, y, h }: UnitInput): FigmaFrame => {
+const frameOf = (
+  option: CanvasOption,
+  { idBase, selectId, round, adoptedRound, x, y, h, kind = null, targetId = null }: UnitInput,
+): FigmaFrame => {
   const variant = round !== null;
 
   return {
@@ -118,6 +151,9 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, 
     icons: option.icons,
     logo: option.logo ?? null,
     page: option.page ?? null,
+    parts: option.parts ?? null,
+    kind,
+    targetId,
     marked: null,
     variant,
     round,
@@ -146,9 +182,9 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
   let y = 0;
   let gapAfter = 0;
 
-  const startRow = (row: Omit<FigmaRow, 'y'>) => {
+  const startRow = (row: Omit<FigmaRow, 'y' | 'kind' | 'targetId'> & Partial<Pick<FigmaRow, 'kind' | 'targetId'>>) => {
     if (rows.length) y += Math.max(gapAfter, ROUND_LABEL_GAP * unit);
-    rows.push({ ...row, y });
+    rows.push({ kind: null, targetId: null, ...row, y });
   };
 
   const placeOptions = (
@@ -158,14 +194,16 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
       selectId: string;
       round: number | null;
       adoptedRound: number | null;
+      kind?: RoundKind | null;
+      targetId?: string | null;
     }[],
   ) => {
     y += (ROW_LABEL_H + ROW_LABEL_GAP) * unit;
-    options.forEach(({ option, idBase, selectId, round, adoptedRound }, index) => {
+    options.forEach(({ option, idBase, selectId, round, adoptedRound, kind, targetId }, index) => {
       if (index) y += Math.max(VARIANT_GAP, FRAME_LABEL_GAP * unit);
       y += CHIP_H * unit;
       const h = heightOf(idBase);
-      frames.push(frameOf(option, { idBase, selectId, round, adoptedRound, x: 0, y, h }));
+      frames.push(frameOf(option, { idBase, selectId, round, adoptedRound, x: 0, y, h, kind, targetId }));
       y += h;
     });
     gapAfter = ROW_GAP;
@@ -192,6 +230,8 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
     startRow({
       id: `round-${round.number}`,
       label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      kind: round.kind ?? null,
+      targetId: round.targetId ?? null,
       toggle: isNewest ? null : { round: round.number, open },
     });
 
@@ -199,10 +239,11 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
       placeOptions(
         round.options.map((option) => ({
           option,
-          idBase: `r${round.number}-${option.id}`,
-          selectId: `r${round.number}:${option.id}`,
+          ...roundIdsOf(round, option.id),
           round: round.number,
           adoptedRound: null,
+          kind: round.kind ?? null,
+          targetId: round.targetId ?? null,
         })),
       );
     } else {
@@ -221,6 +262,8 @@ const PAGE_PHONE_GAP = 160;
 type PairInput = {
   option: CanvasOption;
   idBase: string;
+  kind?: RoundKind | null;
+  targetId?: string | null;
   selectId: string;
   round: number | null;
   y: number;
@@ -228,7 +271,7 @@ type PairInput = {
   marked: string | null;
 };
 
-const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInput): FigmaFrame[] =>
+const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): FigmaFrame[] =>
   [
     { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
@@ -240,6 +283,8 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInp
       selectId: round === null ? id : selectId,
       round,
       adoptedRound: null,
+      kind,
+      targetId,
       x,
       y,
       h: Math.max(minH, Math.ceil(heights[id] ?? FRAME_MIN_H)),
@@ -277,7 +322,7 @@ export const pageLayoutOf = ({
   expanded?: ReadonlySet<number>;
 }): FigmaLayout => {
   const unit = labelUnitOf(zoom);
-  const rows: FigmaRow[] = [{ id: 'page', label, y: 0, toggle: null }];
+  const rows: FigmaRow[] = [{ id: 'page', label, kind: null, targetId: null, y: 0, toggle: null }];
   const frames: FigmaFrame[] = [];
   let y = (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
   const place = (pair: FigmaFrame[]) => {
@@ -294,6 +339,8 @@ export const pageLayoutOf = ({
     rows.push({
       id: `round-${round.number}`,
       label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      kind: round.kind ?? null,
+      targetId: round.targetId ?? null,
       y,
       toggle: isNewest ? null : { round: round.number, open },
     });
@@ -308,8 +355,9 @@ export const pageLayoutOf = ({
       place(
         pairOf({
           option: choice,
-          idBase: `r${round.number}-${choice.id}`,
-          selectId: `r${round.number}:${choice.id}`,
+          ...roundIdsOf(round, choice.id),
+          kind: round.kind ?? null,
+          targetId: round.targetId ?? null,
           round: round.number,
           y,
           heights,
@@ -396,6 +444,8 @@ export type FramePin = {
   round: number | null;
   option: string;
   adoptedRound?: number | null;
+  partId?: string;
+  sectionId?: string;
   device?: FrameDevice | null;
   x: number;
   y: number;
@@ -404,18 +454,42 @@ export type FramePin = {
   afterRound?: number | null;
 };
 
-/** The comments of `step` that still show a pin: drafts, and sent comments no later round of the step has answered yet. */
+export type RoundRef = { kind: RoundKind | null; targetId: string | null; number: number };
+
+type PinTarget = { kind: RoundKind; id: string } | null;
+
+/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). */
+export const pinTargetOf = (pin: { partId?: string; sectionId?: string }): PinTarget =>
+  pin.partId ? { kind: 'part', id: pin.partId } : pin.sectionId ? { kind: 'section', id: pin.sectionId } : null;
+
+/** The comments of `step` that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
   pins: readonly T[],
-  { step, roundNumbers }: { step: string; roundNumbers: readonly number[] },
+  { step, roundNumbers = [], rounds }: { step: string; roundNumbers?: readonly number[]; rounds?: readonly RoundRef[] },
 ): T[] =>
   pins.filter((pin) => {
     const after = pin.afterRound ?? null;
+    const target = pinTargetOf(pin);
+    const numbers = rounds
+      ? rounds
+          .filter(
+            (round) =>
+              (round.kind ?? null) === (target?.kind ?? null) && (round.targetId ?? null) === (target?.id ?? null),
+          )
+          .map((round) => round.number)
+      : roundNumbers;
 
-    return (
-      pin.step === step && (pin.sentAt === null || after === null || !roundNumbers.some((number) => number > after))
-    );
+    return pin.step === step && (pin.sentAt === null || after === null || !numbers.some((number) => number > after));
   });
+
+const frameHoldsTarget = (
+  frame: { round: number | null; kind: RoundKind | null; targetId: string | null },
+  pin: FramePin,
+) => {
+  const target = pinTargetOf(pin);
+
+  return frame.round === null || !frame.kind || !target || (frame.kind === target.kind && frame.targetId === target.id);
+};
 
 /** Places each pin on its own frame: a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly FramePin[] }): FigmaPin[] =>
@@ -424,6 +498,7 @@ export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly F
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
+        frameHoldsTarget(candidate, pin) &&
         (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
     );
@@ -488,20 +563,26 @@ export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y:
   );
 };
 
-/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. */
+/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. On a round's frame the pin names the round's own target, so it answers that round. */
 export const pinPlaceOf = ({
   frame,
   partId,
   sectionId,
 }: {
-  frame: { w: number };
+  frame: { w: number; round?: number | null; kind?: RoundKind | null; targetId?: string | null };
   partId: string | null;
   sectionId: string | null;
-}) => ({
-  ...(partId ? { partId } : {}),
-  ...(sectionId ? { sectionId } : {}),
-  width: frame.w,
-});
+}) => {
+  const owned = frame.round !== null && frame.round !== undefined && frame.targetId ? frame : null;
+  const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
+  const section = owned?.kind === 'section' ? owned.targetId : sectionId;
+
+  return {
+    ...(part ? { partId: part } : {}),
+    ...(section ? { sectionId: section } : {}),
+    width: frame.w,
+  };
+};
 
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>

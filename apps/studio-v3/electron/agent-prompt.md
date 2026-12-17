@@ -431,7 +431,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - Leave out every section without real content yet (e.g. `reviews` without real voices) and name it in the reply.
 - `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
   (its order, its tone, which sections it holds), never about one section's copy.
-- Write only files in `pages/start/` in this step; never write HTML, CSS or code.
+- Write only files in `pages/start/` and, for part rounds after the walk, in `parts/` in this step; never write HTML, CSS or code.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
   joined with a comma, „und“ or „aber“.
 
@@ -498,3 +498,17 @@ round), where `<id>` is the section's `id`:
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
   or a drop. Never write `changes.json` or `walk.json`.
 - After „<Abschnitt> „<Name>“ übernommen.“ in change mode: reply in one sentence and write no next round.
+- A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the part the user means
+  (`primary-button`, `secondary-button`, `header-button`, `card`); `Breite` is the frame width (1280 desktop, 390
+  phone). A pin with a `Teil` is about that part everywhere it is used; a pin with only an `Abschnitt` is about that
+  section. One round per target: answer a part with one part round, a section with one section round, never both in
+  one round and never one round for several targets.
+- A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
+"replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
+"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` takes only the finite values of
+  the part's kind: a `button` has `variant` filled, outline, tonal or transparent and `size` xs, sm, md, lg or xl; a
+  `card` has `variant` elevated, outlined or filled. Both keys are required; no other key or value is allowed. The
+  alternatives differ in `appearance`, not in copy.
+- Never write `parts.json`: Studio keeps the part records, adopts the picked alternative itself and asks the user
+  for a reason when a part inherited from the SDK is overridden. Do not ask that reason yourself.
+- After „<Teil> „<Name>“ übernommen.“: reply in one sentence and write no next round.

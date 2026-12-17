@@ -9,15 +9,19 @@ import {
   FigmaSelection,
   openPinsOf,
   pageLayoutOf,
+  RoundRef,
   roundsLayoutOf,
   shownRoundsOf,
 } from './figma-layout';
 import {
+  changePartRepliesOf,
   changeRepliesOf,
   explorerOf,
   isChangeMode,
   KEEP_REPLY,
+  markedPartOf,
   markedSectionOf,
+  partRoundsOf,
   nodeStepOf,
   NoteChip,
   noteMessageOf,
@@ -54,7 +58,7 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 
 const canvasOf = (
   chat: Chat | null,
-  { step, roundSection }: { step: GuideStep; roundSection: string | null },
+  { step, roundSection, roundPart }: { step: GuideStep; roundSection: string | null; roundPart: string | null },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
@@ -72,11 +76,42 @@ const canvasOf = (
     if (step === 'startseite' && chat.page) {
       const page = chat.page;
       const section = page.sections.find((candidate) => candidate.id === roundSection);
+      const record = chat.parts.find((candidate) => candidate.id === roundPart);
+      const startPage = {
+        id: 'page',
+        name: 'Startseite',
+        recommended: false,
+        ...site,
+        logo: chat.logoSvgs['adopted'] ?? null,
+        page: chat.page,
+      };
+      if (record && !section) {
+        return {
+          rounds: partRoundsOf(chat.partRounds, { record, parts: chat.parts, page }).map(
+            ({ alternatives, ...round }) => ({
+              ...round,
+              options: alternatives.map(({ alternative, page: shown, parts }) => ({
+                id: alternative.id,
+                name: alternative.name,
+                recommended: alternative.recommended,
+                ...site,
+                logo: chat.logoSvgs['adopted'] ?? null,
+                page: shown,
+                parts,
+              })),
+            }),
+          ),
+          current: startPage,
+          adoptedRound: null,
+        };
+      }
 
       return {
         rounds: section
           ? sectionRoundsOf(chat.sectionRounds, section).map(({ alternatives, ...round }) => ({
               ...round,
+              kind: 'section' as const,
+              targetId: section.id,
               options: alternatives.map(({ alternative, section: shown }) => ({
                 id: alternative.id,
                 name: alternative.name,
@@ -87,14 +122,7 @@ const canvasOf = (
               })),
             }))
           : [],
-        current: {
-          id: 'page',
-          name: 'Startseite',
-          recommended: false,
-          ...site,
-          logo: chat.logoSvgs['adopted'] ?? null,
-          page: chat.page,
-        },
+        current: startPage,
         adoptedRound: null,
       };
     }
@@ -490,6 +518,11 @@ export class FrameFigmaComponent {
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
+  public markedPart = computed(() => {
+    const chat = this.chat();
+
+    return this.changeMode() && !this.markedSection() ? markedPartOf(chat?.partRounds ?? []) : null;
+  });
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
@@ -545,7 +578,9 @@ export class FrameFigmaComponent {
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
-  private canvasState = computed(() => canvasOf(this.chat(), { step: this.step(), roundSection: this.roundSection() }));
+  private canvasState = computed(() =>
+    canvasOf(this.chat(), { step: this.step(), roundSection: this.roundSection(), roundPart: this.markedPart() }),
+  );
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
@@ -561,7 +596,7 @@ export class FrameFigmaComponent {
 
       const walk = this.chat()?.walk;
       const marked = this.markedSection();
-      const rounds = marked && marked === this.roundSection() ? this.canvasState().rounds : [];
+      const rounds = this.markedPart() || (marked && marked === this.roundSection()) ? this.canvasState().rounds : [];
       const options = {
         option: { ...current, page },
         heights,
@@ -619,6 +654,16 @@ export class FrameFigmaComponent {
         selected: this.selection()?.variant ?? null,
       });
     }
+    const part = this.markedPart();
+    if (key && page && part && this.changeMode()) {
+      return changePartRepliesOf({
+        key,
+        page,
+        partId: part,
+        rounds: this.chat()?.partRounds ?? [],
+        selected: this.selection()?.variant ?? null,
+      });
+    }
     if (key && page && walk) {
       const newest = walk.current
         ? (this.chat()
@@ -639,6 +684,9 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     const variant = this.selection()?.variant;
     if (!words) return null;
+    const part = step === 'startseite' ? this.markedPart() : null;
+    if (variant && part) return `${part} „${variant.label}“ aus Runde ${variant.round}`;
+    if (part) return `${words.adopted} › ${part}`;
     const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
@@ -648,11 +696,23 @@ export class FrameFigmaComponent {
 
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   });
+  private roundRefs = computed<RoundRef[]>(() => {
+    const chat = this.chat();
+    if (this.step() !== 'startseite' || !chat) {
+      return this.canvasState().rounds.map((round) => ({ kind: null, targetId: null, number: round.number }));
+    }
+
+    return [
+      ...chat.sectionRounds.map((round) => ({
+        kind: 'section' as const,
+        targetId: round.section,
+        number: round.number,
+      })),
+      ...chat.partRounds.map((round) => ({ kind: 'part' as const, targetId: round.partId, number: round.number })),
+    ];
+  });
   protected openComments = computed(() =>
-    openPinsOf(this.chat()?.comments ?? [], {
-      step: this.step(),
-      roundNumbers: this.canvasState().rounds.map((round) => round.number),
-    }),
+    openPinsOf(this.chat()?.comments ?? [], { step: this.step(), rounds: this.roundRefs() }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
 
@@ -739,6 +799,19 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
+    const part = step === 'startseite' ? this.markedPart() : null;
+    if (part) {
+      this.bridge.adopt(chat, {
+        step,
+        round: variant.round,
+        id: variant.id,
+        partId: part,
+        text: `${part} „${variant.label}“ übernommen.`,
+      });
+      this.selection.set(null);
+
+      return;
+    }
     const section = step === 'startseite' ? this.roundSection() : null;
     if (section) {
       this.bridge.adopt(chat, {
