@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { chromium } from 'playwright';
 import {
   draftHeldBy,
+  observeBorderBoxes,
   openPinsOf,
   pinPlaceOf,
   pinsOnCanvasOf,
@@ -191,5 +193,35 @@ test('a measured section top counts from the frame border, so a pin lands on the
     const top = sectionTopInFrameOf({ section, site, scale, border });
 
     assert.equal(top + sectionY, clickedInFrame);
+  }
+});
+
+test('padding on the section box above a pin re-measures the section tops, so the pin follows', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(
+      '<div style="display:flex;flex-direction:column;min-height:600px">' +
+        '<div id="header" style="display:flex;flex-direction:column"><header style="height:29px"></header></div>' +
+        '<div id="newsletter" style="height:105px"></div>' +
+        '</div>',
+    );
+    const tops = await page.evaluate(async (source) => {
+      const observe = new Function(`return (${source})`)();
+      const header = document.getElementById('header');
+      const newsletter = document.getElementById('newsletter');
+      const measured = [];
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      observe([header, newsletter], () => measured.push(newsletter.getBoundingClientRect().top));
+      await frame();
+      header.style.paddingBottom = '150px';
+      await frame();
+
+      return { measured, now: newsletter.getBoundingClientRect().top };
+    }, observeBorderBoxes.toString());
+
+    assert.equal(tops.measured.at(-1), tops.now);
+  } finally {
+    await browser.close();
   }
 });

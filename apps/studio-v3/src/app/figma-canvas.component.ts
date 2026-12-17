@@ -44,6 +44,7 @@ import {
   pinPlaceOf,
   labelScaleOf,
   pinsOnCanvasOf,
+  observeBorderBoxes,
   sectionTopInFrameOf,
   viewShowsFrame,
   zoomAnchorOf,
@@ -679,10 +680,7 @@ export class FigmaCanvasComponent {
         );
         this.measureSectionTops();
       };
-      // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site; signalElementDimensions watches a single element
-      const observer = new ResizeObserver(measure);
-      for (const element of [...elements, ...sections]) observer.observe(element);
-      onCleanup(() => observer.disconnect());
+      onCleanup(observeBorderBoxes([...elements, ...sections], measure));
     });
   }
 

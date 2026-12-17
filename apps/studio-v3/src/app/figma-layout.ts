@@ -544,6 +544,15 @@ export const sectionTopInFrameOf = ({
   border: number;
 }) => (section - site) / scale + border;
 
+/** Calls `measure` whenever the border box of one of `elements` changes size; returns the stop function. The border box, because padding on a section box moves the sections below it without changing its content box. */
+export const observeBorderBoxes = (elements: readonly Element[], measure: () => void) => {
+  // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site and section; signalElementDimensions watches a single element
+  const observer = new ResizeObserver(measure);
+  for (const element of elements) observer.observe(element, { box: 'border-box' });
+
+  return () => observer.disconnect();
+};
+
 /** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: FigmaLayout,
