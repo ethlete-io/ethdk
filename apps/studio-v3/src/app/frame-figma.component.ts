@@ -8,6 +8,7 @@ import {
   TreeNode,
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
+import { siteStyleOfChat } from './direction-theme';
 import { PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
@@ -444,7 +445,12 @@ const canvasOf = (
         </div>
         <div class="relative flex min-h-0 flex-1">
           @if (board()) {
-            <et-part-board [entries]="boardEntries()" (jump)="jumpToSection($event)" class="absolute inset-0 z-10" />
+            <et-part-board
+              [entries]="boardEntries()"
+              [themeStyle]="boardStyle()"
+              (jump)="jumpToSection($event)"
+              class="absolute inset-0 z-10"
+            />
           }
           <et-figma-canvas
             [(tool)]="tool"
@@ -542,6 +548,11 @@ export class FrameFigmaComponent {
     const chat = this.chat();
 
     return chat ? boardOf({ parts: chat.parts, partRounds: chat.partRounds, page: chat.page, base: chat.base }) : [];
+  });
+  protected boardStyle = computed(() => {
+    const chat = this.chat();
+
+    return chat ? siteStyleOfChat(chat) : {};
   });
   private product = computed<Product | null>(() => {
     const id = this.chat()?.productId;

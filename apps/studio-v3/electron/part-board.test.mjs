@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
 
@@ -84,4 +85,21 @@ test('the board pads with Tailwind spacing, since the --space-* scale only exist
   assert.ok(!source.includes('--space-'));
   assert.match(source, /data-part-board/u);
   assert.match(source, /class="[^"]*\bp-6\b[^"]*" data-part-board/u);
+});
+
+test('the board takes the product theme the page frame gets, not the Studio theme', () => {
+  const direction = {
+    colors: { primary: '#2f5539', background: '#dde6d6', text: '#1d2a22' },
+    radius: 8,
+    fonts: { body: 'Inter', heading: 'Inter' },
+  };
+  const palette = { ...direction.colors, surface: '#e8efe2', border: '#b9c8b0', textMuted: '#4a564e' };
+  const chat = { adopted: direction, colors: { colors: palette }, typography: null, spacing: null };
+  const style = siteStyleOfChat(chat);
+  assert.deepEqual(style, siteStyleOf(direction, { palette, typography: null, spacing: null }));
+  assert.equal(style['--et-tone-fill-rest'], 'rgb(47 85 57)');
+  assert.equal(style['--et-surface-background'], 'rgb(221 230 214)');
+  assert.deepEqual(siteStyleOfChat({ ...chat, adopted: null }), {});
+  const source = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
+  assert.match(source, /'\[style\]': 'themeStyle\(\)'/u);
 });

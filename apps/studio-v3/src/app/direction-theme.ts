@@ -1,4 +1,5 @@
-import { Direction, DirectionFont, Pairing, PaletteColors, SpacingScale, TypeFace } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { Direction, DirectionFont, Pairing, PaletteColors, SpacingScale, TypeFace } from './studio-bridge';
 
 type Rgb = [number, number, number];
 
@@ -149,3 +150,18 @@ export const toneStyleOf = (fill: string): Record<string, string> => {
 };
 
 export const headingFontOf = (direction: Direction) => FONT_STACKS[direction.fonts.heading];
+
+/** The theme variables the page frame gets, from a chat's adopted steps; empty until a direction is adopted. */
+export const siteStyleOfChat = (chat: {
+  adopted: Direction | null;
+  colors: { colors: PaletteColors } | null;
+  typography: Pairing | null;
+  spacing: SpacingScale | null;
+}): Record<string, string> =>
+  chat.adopted
+    ? siteStyleOf(chat.adopted, {
+        palette: chat.colors?.colors ?? null,
+        typography: chat.typography,
+        spacing: chat.spacing,
+      })
+    : {};

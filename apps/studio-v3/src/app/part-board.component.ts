@@ -81,12 +81,17 @@ const STATE_LABELS: Record<BoardState, string> = {
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CardComponent],
-  host: { class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text' },
+  host: {
+    class:
+      'et-color--inherited et-surface--direction block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
+    '[style]': 'themeStyle()',
+  },
 })
 export class PartBoardComponent {
   private bridge = injectStudioBridge();
 
   public entries = input.required<readonly BoardEntry[]>();
+  public themeStyle = input<Record<string, string>>({});
   public jump = output<string>();
 
   constructor() {
