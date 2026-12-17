@@ -60,6 +60,7 @@ import {
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { baseOf, storeBase } from './sdk-base.mjs';
+import { findingTrackerOf, fixMessageOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
@@ -540,7 +541,7 @@ async function writeAdopted(folder, state, { step, round, id }) {
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
-function agentOf({ cwd, onEvent, sessionId, resume }) {
+function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
   const args = [
     '-p',
     '--input-format',
@@ -555,7 +556,7 @@ function agentOf({ cwd, onEvent, sessionId, resume }) {
     'Read,Glob,Grep,Write,Edit',
     '--strict-mcp-config',
     '--append-system-prompt',
-    readFileSync(PROMPT_PATH, 'utf8'),
+    readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : ''),
     resume ? '--resume' : '--session-id',
     sessionId,
   ];
@@ -739,7 +740,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const fileErrors = errors.filter((error) => !session.reported.has(error));
     for (const error of fileErrors) session.reported.add(error);
     const unreported = [...questionErrors, ...fileErrors];
-    if (!unreported.length) return;
+    if (!unreported.length) return sdkStep(key, session);
     await send(
       key,
       session.productId,
@@ -748,6 +749,21 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         silent: true,
       },
     );
+  };
+
+  const sdkStep = async (key, session) => {
+    if (!session.productId) return;
+    const findings = await sdkCheckOf({
+      root: session.root,
+      productId: session.productId,
+      folder: productFolderOf(session.productId),
+    }).catch(() => []);
+    if (sessions.get(key) !== session) return;
+    const { fix, show } = session.findings.step(findings);
+    for (const finding of show) emit({ key, type: 'error', text: shownLineOf(finding) });
+    if (!fix.length) return;
+    session.quiet = true;
+    await send(key, session.productId, fixMessageOf(fix), { silent: true });
   };
 
   const sessionOf = async (key, productId, requested) => {
@@ -778,6 +794,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
+      findings: findingTrackerOf(),
+      quiet: false,
       saveTimer: null,
       status: null,
     };
@@ -785,6 +803,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       cwd,
       sessionId,
       resume: !!storedId,
+      sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
         if (event.type === 'exit') {
           if (storedId && !session.turns) void storeSessionId(cwd, step, null);
@@ -802,13 +821,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         if (event.type === 'turn-end') {
           session.turns++;
           session.status = null;
+          session.quiet = false;
           record(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
           return;
         }
-        if (event.type === 'text') {
+        if (event.type === 'text' && !session.quiet) {
           record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
           emit({ key, ...event });
         }
