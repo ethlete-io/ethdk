@@ -30,7 +30,7 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
 - Variants: all listed directly (suggestion marked), grouped by round with the round's note as heading, older
   rounds collapsed; "continue from X" and "don't like any" (free text) start the next round.
 - First version: case 1 (nothing exists) end to end: prototype parts 1 → 2 → 3, incl. part board, sample data
-  and comments. Later: live editing on the board, find-usages, start cases "has a logo" and "Figma migration".
+  and comments. Later: live editing on the board, find-usages, start cases "has a logo", "Figma migration" and "existing website" (Tom 17.12.).
 - Comments belong in every flow: a pin captures part, section, dataset and width; the agent answers with a
   variant round of the part.
 - "Where is it used" is a find-usages list from an index (counts per app/page), never renders pages; one page
@@ -174,3 +174,14 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   Tom wants to note several things on a screen. Decided: a comment is a draft with its pin (editable,
   deletable) and starts nothing; the chat's send button sends all drafts plus the input text in one message,
   labelled e.g. "3 Kommentare senden"; with drafts the input may be empty (B1790).
+- Recommendation only on choices (Tom 17.12.): "Was hast du schon?" marked "Noch nichts" as Empfehlung, which
+  is nonsense: a question about facts (what exists, who the person is) gets no recommendation; only questions of
+  taste or decision do (B1794).
+- Existing website (Tom 17.12.): "Was hast du schon?" also offers "Eine bestehende Website"; like logo and Figma
+  it starts from scratch for now, the case itself comes later (B1794).
+- Light or dark (Tom 17.12.): the question offered only Dunkel/Hell; "Beides" (both, with a switch) is missing.
+  The same question had no "Eigene Antwort" although B1782 puts it last on every question (B1795).
+- Corner radii (Tom 17.12., Tomflix Abstände): two comments "Buttons voll rund" + "Karten eckiger" could not both
+  be done: spacing.mjs requires radius sm <= md <= lg (md buttons, lg cards) and caps at 32 px, so the agent
+  asked which matters more. That rule is invented: each role gets its own radius, no order, buttons may be a
+  full pill (B1796). Studio limits must not become design advice to the person.
