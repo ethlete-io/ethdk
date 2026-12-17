@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('studioV3', {
   watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
   adopt: (request) => ipcRenderer.invoke('option:adopt', request),
   keepSection: (request) => ipcRenderer.invoke('section:keep', request),
+  moveSection: (request) => ipcRenderer.invoke('section:move', request),
+  dropSection: (request) => ipcRenderer.invoke('section:drop', request),
   addComment: (request) => ipcRenderer.invoke('comment:add', request),
   updateComment: (request) => ipcRenderer.invoke('comment:update', request),
   deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),

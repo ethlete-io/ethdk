@@ -176,6 +176,7 @@ export type SectionAlternative = {
   name: string;
   why: string;
   recommended: boolean;
+  type: PageSectionType;
   layout: string;
   content: Record<string, unknown>;
 };
@@ -183,6 +184,7 @@ export type SectionAlternative = {
 export type SectionRound = {
   section: string;
   type: PageSectionType;
+  replace: boolean;
   number: number;
   note: string;
   replies: string[];
@@ -297,6 +299,14 @@ type StudioApi = {
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   keepSection: (request: { key: string; productId: string; section: string; text: string }) => Promise<void>;
+  moveSection: (request: {
+    key: string;
+    productId: string;
+    section: string;
+    delta: -1 | 1;
+    text: string;
+  }) => Promise<void>;
+  dropSection: (request: { key: string; productId: string; section: string; text: string }) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
@@ -307,6 +317,7 @@ type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
   | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[] }
+  | { key: string; type: 'noted'; text: string }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
 
 type State = { project: ProjectInfo | null; loaded: boolean; chats: Record<string, Chat> };
@@ -387,6 +398,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
             : { kind: action.kind, id: nextId(), text: action.text },
         ],
       };
+    case 'noted':
+      return { ...chat, items: [...chat.items, { kind: 'event', id: nextId(), text: action.text }] };
     case 'answered':
       return {
         ...chat,
@@ -530,6 +543,22 @@ export class StudioBridge {
 
     this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
     this.call(chat.key, (api) => api.keepSection({ key: chat.key, productId, ...request }));
+  }
+
+  public moveSection(chat: Chat, request: { section: string; delta: -1 | 1; text: string }) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'noted', text: request.text });
+    this.call(chat.key, (api) => api.moveSection({ key: chat.key, productId, ...request }));
+  }
+
+  public dropSection(chat: Chat, request: { section: string; text: string }) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'noted', text: request.text });
+    this.call(chat.key, (api) => api.dropSection({ key: chat.key, productId, ...request }));
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {

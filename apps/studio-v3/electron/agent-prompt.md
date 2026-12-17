@@ -476,3 +476,19 @@ round), where `<id>` is the section's `id`:
   inserted at its place, and reply in one sentence what you changed. Then go on with the current section.
 - After the last section write no round. Set `replies` in `page.json` to one to three wishes about the whole
   page, and reply in one sentence that the start page is done.
+
+### Changes after the walk
+
+- After the last section the page stays open for changes. Every message names the section it is about in
+  „Gezeigt in Studio: Startseite › <Name>“ or a variant of it. A change wish answers with the next round file of
+  that section (`note` says the change). „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new
+  round that avoids every shown alternative.
+- „<Name>: Durch etwas anderes ersetzen.“ answers with a replace round: the round file has `"replace": true` and
+  three or four alternatives, each with its own `"type"` from the catalog that differs from the section's current
+  type, and `layout` and `content` of that type. They fit the brief and the page; avoid repeating a type the page
+  already holds. Exactly one is `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a
+  replace round built from the note.
+- A normal round of a changed section may carry `"type"` in an alternative only if it equals the section's type.
+- Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
+  or a drop. Never write `changes.json` or `walk.json`.
+- After „<Abschnitt> „<Name>“ übernommen.“ in change mode: reply in one sentence and write no next round.

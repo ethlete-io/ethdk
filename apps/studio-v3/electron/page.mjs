@@ -65,6 +65,17 @@ export function pageOf(text) {
 
 export const PAGE_DIR = 'pages/start';
 export const WALK_FILE = 'pages/start/walk.json';
+export const CHANGES_FILE = 'pages/start/changes.json';
+
+/** The `replacedAt` map of `changes.json` (section id to the round that replaced its type); anything else is ignored. */
+export const replacedAtOf = (stored) =>
+  Object.fromEntries(
+    Object.entries(
+      stored && typeof stored === 'object' && stored.replacedAt && typeof stored.replacedAt === 'object'
+        ? stored.replacedAt
+        : {},
+    ).filter(([, number]) => Number.isInteger(number)),
+  );
 
 const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-(\d+)\.json$/;
 
@@ -75,10 +86,24 @@ export const sectionRoundFileOf = (file) => {
   return match ? { section: match[1], number: Number(match[2]) } : null;
 };
 
-const alternativeOf = (type, alternative, index) => {
+const alternativeOf = (sectionType, replace, alternative, index) => {
   const where = `Alternative ${index + 1}`;
   if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
     throw new Error(`${where} braucht "id" und "name"`);
+  }
+  const type = replace ? alternative.type : (alternative.type ?? sectionType);
+  if (!SECTION_LAYOUTS[type]) {
+    throw new Error(
+      `${where} ("${alternative.id}"): "type" "${type}" gibt es nicht, erlaubt sind ${Object.keys(SECTION_LAYOUTS).join(', ')}`,
+    );
+  }
+  if (replace && type === sectionType) {
+    throw new Error(
+      `${where} ("${alternative.id}"): eine Ersatz-Alternative braucht einen anderen "type" als ${sectionType}`,
+    );
+  }
+  if (!replace && type !== sectionType) {
+    throw new Error(`${where} ("${alternative.id}"): "type" muss ${sectionType} sein`);
   }
   const layouts = SECTION_LAYOUTS[type];
   if (!layouts.includes(alternative.layout)) {
@@ -96,6 +121,7 @@ const alternativeOf = (type, alternative, index) => {
     name: alternative.name.trim(),
     why: alternative.why.trim(),
     recommended: alternative.recommended === true,
+    type,
     layout: alternative.layout,
     content: alternative.content,
   };
@@ -106,10 +132,23 @@ export function sectionRoundOf(text, { section, number, page }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
   const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.alternatives) || data.alternatives.length < 2 || data.alternatives.length > 3) {
-    throw new Error('"alternatives" braucht zwei oder drei Alternativen');
+  const replace = data?.replace === true;
+  const [least, most] = replace ? [3, 4] : [2, 3];
+  if (
+    !data ||
+    !Array.isArray(data.alternatives) ||
+    data.alternatives.length < least ||
+    data.alternatives.length > most
+  ) {
+    throw new Error(
+      replace
+        ? '"alternatives" braucht drei oder vier Alternativen'
+        : '"alternatives" braucht zwei oder drei Alternativen',
+    );
   }
-  const alternatives = data.alternatives.map((alternative, index) => alternativeOf(target.type, alternative, index));
+  const alternatives = data.alternatives.map((alternative, index) =>
+    alternativeOf(target.type, replace, alternative, index),
+  );
   if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
     throw new Error('Jede Alternative braucht eine eigene "id"');
   }
@@ -120,6 +159,7 @@ export function sectionRoundOf(text, { section, number, page }) {
   return {
     section,
     type: target.type,
+    replace,
     number,
     note: isText(data.note) ? data.note.trim() : '',
     replies: repliesOf(data.replies),
@@ -143,8 +183,33 @@ export function pageWithAlternativeOf(text, sectionId, alternative) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
-  const { layout, content, why } = alternative;
-  data.sections[at] = { ...data.sections[at], layout, content, why };
+  const { type, layout, content, why } = alternative;
+  data.sections[at] = { ...data.sections[at], ...(type ? { type } : {}), layout, content, why };
+
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** The page file text with section `sectionId` swapped with its neighbour (`delta` -1 or 1); refuses a move out of range. */
+export function pageWithMoveOf(text, sectionId, delta) {
+  const data = JSON.parse(text);
+  const at = data.sections.findIndex((section) => section.id === sectionId);
+  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+  if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
+  const to = at + delta;
+  if (to < 0 || to >= data.sections.length) throw new Error(`Abschnitt "${sectionId}" kann nicht weiter dorthin`);
+  [data.sections[at], data.sections[to]] = [data.sections[to], data.sections[at]];
+
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** The page file text without section `sectionId`; refuses to drop the last remaining section. */
+export function pageWithoutSectionOf(text, sectionId) {
+  const data = JSON.parse(text);
+  if (!data.sections.some((section) => section.id === sectionId)) {
+    throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+  }
+  if (data.sections.length === 1) throw new Error('Der letzte Abschnitt bleibt');
+  data.sections = data.sections.filter((section) => section.id !== sectionId);
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }

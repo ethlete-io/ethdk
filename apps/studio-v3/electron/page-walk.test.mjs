@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { explorerOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
-import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
-import { adoptOption, keepSection, startStateOf } from './studio-ipc.mjs';
+import { pageOf, SECTION_LAYOUTS, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
+import { adoptOption, dropSection, keepSection, moveSection, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -155,4 +155,147 @@ test('a done section shows no walk chips: „Passt“ there would keep the curre
   assert.equal(walk.current, 'hero');
   assert.equal(chips('header'), null);
   assert.deepEqual(chips('hero'), { key: 'k:startseite:hero', texts: ['Passt', ...adopted.replies] });
+});
+
+const writeRound = (folder, name, data) => writeFileSync(join(folder, 'pages', 'start', name), JSON.stringify(data));
+const pageSections = (folder) => JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')).sections;
+const alternativeOfType = (id, type, recommended = false) => ({
+  id,
+  name: `Alt ${id}`,
+  why: 'Passt.',
+  recommended,
+  type,
+  layout: SECTION_LAYOUTS[type][0],
+  content: { title: 'T', text: 'x', headline: 'H', button: 'B', items: [], nav: [], links: [], placeholder: 'p' },
+});
+const replaceRound = (types) => ({
+  replies: ['Mehr davon'],
+  replace: true,
+  alternatives: types.map((type, index) => alternativeOfType(`r${index}`, type, index === 0)),
+});
+const walked = async (name) => {
+  const folder = productWithPage(name);
+  for (const section of page.sections) await keepSection(folder, section.id);
+
+  return folder;
+};
+
+test('a change round after the walk is read while the page is in change mode', async () => {
+  const folder = await walked('change');
+  writeRound(folder, 'hero-round-1.json', { alternatives: [round.alternatives[0], round.alternatives[1]] });
+  writeRound(folder, 'vorteile-round-1.json', { replace: false, alternatives: [] });
+  const state = await startStateOf(folder);
+
+  assert.equal(state.walk.current, null);
+  assert.ok(state.errors.some((error) => /vorteile-round-1/.test(error)));
+});
+
+test('a replace round needs three or four alternatives of another type, each with its own layout', () => {
+  const of = (data) => () => sectionRoundOf(JSON.stringify(data), { section: 'header', number: 2, page });
+  const parsed = sectionRoundOf(JSON.stringify(replaceRound(['hero', 'faq', 'footer'])), {
+    section: 'header',
+    number: 2,
+    page,
+  });
+
+  assert.equal(parsed.replace, true);
+  assert.deepEqual(
+    parsed.alternatives.map((alternative) => alternative.type),
+    ['hero', 'faq', 'footer'],
+  );
+  assert.equal(sectionRoundOf(JSON.stringify(round), { section: 'header', number: 1, page }).replace, false);
+  assert.throws(of(replaceRound(['hero', 'faq'])), /drei oder vier Alternativen/);
+  assert.throws(of(replaceRound(['hero', 'faq', 'footer', 'reviews', 'products'])), /drei oder vier Alternativen/);
+  assert.throws(of(replaceRound(['hero', 'faq', 'header'])), /anderen "type" als header/);
+  assert.throws(
+    of({
+      ...replaceRound(['hero', 'faq', 'footer']),
+      alternatives: replaceRound(['hero', 'faq', 'footer']).alternatives.map((a) => ({ ...a, type: undefined })),
+    }),
+    /"type" "undefined" gibt es nicht/,
+  );
+  assert.throws(
+    of({
+      ...replaceRound(['hero', 'faq', 'footer']),
+      alternatives: replaceRound(['hero', 'faq', 'footer']).alternatives.map((a, i) =>
+        i ? a : { ...a, layout: 'left' },
+      ),
+    }),
+    /"layout" "left" gibt es für hero nicht/,
+  );
+  assert.throws(
+    of({ alternatives: [round.alternatives[0], { ...round.alternatives[1], type: 'hero' }] }),
+    /"type" muss header sein/,
+  );
+});
+
+test('adopting a replace alternative writes type and changes.json and skips the old rounds', async () => {
+  const folder = await walked('replace');
+  writeRound(folder, 'header-round-2.json', replaceRound(['hero', 'faq', 'footer']));
+  assert.equal((await startStateOf(folder)).sectionRounds.length, 2);
+
+  await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });
+  const state = await startStateOf(folder);
+
+  assert.equal(pageSections(folder)[0].type, 'faq');
+  assert.equal(pageSections(folder)[0].layout, SECTION_LAYOUTS.faq[0]);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
+    replacedAt: { header: 2 },
+  });
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.sectionRounds, []);
+
+  writeRound(folder, 'header-round-3.json', {
+    replies: ['Mehr davon'],
+    alternatives: [alternativeOfType('a', 'faq', true), alternativeOfType('b', 'faq')],
+  });
+  assert.deepEqual(
+    (await startStateOf(folder)).sectionRounds.map((parsed) => [parsed.section, parsed.number, parsed.type]),
+    [['header', 3, 'faq']],
+  );
+});
+
+test('a normal adopt in change mode leaves changes.json alone', async () => {
+  const folder = await walked('plain');
+  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
+
+  assert.throws(() => readFileSync(join(folder, 'pages', 'start', 'changes.json')), /ENOENT/);
+});
+
+test('round files of a dropped section are skipped without an error', async () => {
+  const folder = await walked('drop');
+  await dropSection(folder, 'header');
+  const state = await startStateOf(folder);
+
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.sectionRounds, []);
+  assert.equal(
+    pageSections(folder).some((section) => section.id === 'header'),
+    false,
+  );
+});
+
+test('move swaps with the neighbour and is refused at the ends', async () => {
+  const folder = productWithPage('move');
+  const ids = () => pageSections(folder).map((section) => section.id);
+  const before = ids();
+
+  await moveSection(folder, before[1], -1);
+  assert.deepEqual(ids().slice(0, 2), [before[1], before[0]]);
+  await moveSection(folder, before[1], 1);
+  assert.deepEqual(ids(), before);
+  await assert.rejects(moveSection(folder, before[0], -1), /kann nicht weiter/);
+  await assert.rejects(moveSection(folder, before.at(-1), 1), /kann nicht weiter/);
+  await assert.rejects(moveSection(folder, before[0], 2), /delta/);
+  await assert.rejects(moveSection(folder, 'team', 1), /gibt es in/);
+  assert.deepEqual(ids(), before);
+});
+
+test('drop removes a section and is refused for the last one and an unknown id', async () => {
+  const folder = productWithPage('dropall');
+  await assert.rejects(dropSection(folder, 'team'), /gibt es in/);
+  for (const section of pageSections(folder).slice(1)) await dropSection(folder, section.id);
+  assert.equal(pageSections(folder).length, 1);
+  await assert.rejects(dropSection(folder, pageSections(folder)[0].id), /letzte Abschnitt/);
+  assert.equal(pageSections(folder).length, 1);
 });

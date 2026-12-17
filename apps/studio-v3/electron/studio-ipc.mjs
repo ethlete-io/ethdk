@@ -33,11 +33,15 @@ import {
 } from './icons.mjs';
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
+  CHANGES_FILE,
   PAGE_DIR,
   PAGE_FILE,
   pageIconsOf,
   pageOf,
   pageWithAlternativeOf,
+  pageWithMoveOf,
+  pageWithoutSectionOf,
+  replacedAtOf,
   sectionRoundFileOf,
   sectionRoundOf,
   WALK_FILE,
@@ -220,9 +224,11 @@ export async function startStateOf(folder) {
   const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
   const sectionRounds = [];
   if (page) {
+    const replacedAt = replacedAtOf(await readJson(join(folder, CHANGES_FILE)));
     for (const file of await readdir(join(folder, PAGE_DIR)).catch(() => [])) {
       const of = sectionRoundFileOf(file);
-      if (!of) continue;
+      if (!of || !page.sections.some((section) => section.id === of.section)) continue;
+      if (of.number <= (replacedAt[of.section] ?? 0)) continue;
       const round = await parsed(join(folder, PAGE_DIR, file), `${PAGE_DIR}/${file}`, (text) =>
         sectionRoundOf(text, { ...of, page }),
       );
@@ -298,13 +304,29 @@ export async function adoptOption(folder, request) {
 }
 
 async function adoptSectionAlternative(folder, state, { section, round, id }) {
-  const alternative = state.sectionRounds
-    .find((candidate) => candidate.section === section && candidate.number === round)
-    ?.alternatives.find((candidate) => candidate.id === id);
+  const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
+  const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   const path = join(folder, PAGE_FILE);
   await writeFile(path, pageWithAlternativeOf(await readFile(path, 'utf8'), section, alternative));
   await markSection(folder, section, 'adopted');
+  if (shown.replace) {
+    const changes = join(folder, CHANGES_FILE);
+    const replacedAt = replacedAtOf(await readJson(changes));
+    await writeFile(changes, `${JSON.stringify({ replacedAt: { ...replacedAt, [section]: round } }, null, 2)}\n`);
+  }
+}
+
+/** Moves a start page section one place up (`delta` -1) or down (1) in `page.json`. */
+export async function moveSection(folder, section, delta) {
+  const path = join(folder, PAGE_FILE);
+  await writeFile(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta));
+}
+
+/** Removes a section from `page.json`; its leftover round files are ignored from then on. */
+export async function dropSection(folder, section) {
+  const path = join(folder, PAGE_FILE);
+  await writeFile(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section));
 }
 
 async function markSection(folder, section, state) {
@@ -714,6 +736,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await keepSection(productFolderOf(productId), section);
     await emitStart(key, productId);
     await send(key, productId, text, { event: true });
+  });
+  const recordEvent = async (key, productId, text) => {
+    const session = sessions.get(key);
+    if (session) return record(session, (items) => withEventText(items, text));
+    const path = chatLogPathOf(productFolderOf(productId));
+    writeChatLog(path, withEventText(await readChatLog(path), text));
+  };
+  ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text }) => {
+    await moveSection(productFolderOf(productId), section, delta);
+    await recordEvent(key, productId, text);
+    await emitStart(key, productId);
+  });
+  ipcMain.handle('section:drop', async (_event, { key, productId, section, text }) => {
+    await dropSection(productFolderOf(productId), section);
+    await recordEvent(key, productId, text);
+    await emitStart(key, productId);
   });
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, text }) => {
     const folder = productFolderOf(productId);
