@@ -20,7 +20,7 @@ Ein Durchgang für Tom, etwa 20 Minuten. Jeder Schritt sagt, was man klickt und 
 3. Den Abschnitt per Ziehen zurück an seinen Platz bringen.
 4. „Fragen“ → „Weglassen“: Der Abschnitt verschwindet aus Baum und Seite.
 5. „Bühne“ → „Durch etwas anderes ersetzen“ und im Chat einen Wunsch schreiben, z. B. „ein Aufruf zum Shop“. Eine Runde mit 2–4 Vorschlägen erscheint unter „Aktuell“, die Überschrift ist die kurze Notiz des Agents.
-6. Einen Vorschlag übernehmen. Danach ist die Runde weg, der Abschnitt bleibt gewählt, Zoom und Ausschnitt bleiben (B1806), und im Baum steht kein zweites „Bühne“ (B1805, falls schon behoben).
+6. Einen Vorschlag übernehmen. Danach ist die Runde weg, der Abschnitt bleibt gewählt, Zoom und Ausschnitt bleiben (B1806), und im Baum steht der Name des Vorschlags statt eines zweiten „Bühne“ (B1805).
 7. Bei einer weiteren Runde „Nichts davon“ mit einer Notiz: Der Agent antwortet mit einer neuen Runde.
 
 ## C. Pin auf ein Teil, Teil-Runde (C4)
@@ -33,7 +33,7 @@ Ein Durchgang für Tom, etwa 20 Minuten. Jeder Schritt sagt, was man klickt und 
 ## D. Teile-Übersicht (C5)
 
 1. Links „Teile“: Hauptbutton, Zweitbutton, Kopfbutton und Karte erscheinen, jedes nur einmal. Nur Teile, die die Seite benutzt.
-2. Je Button vier Zustände: Standard, Hover (dunkler), Fokus (mit Ring), Deaktiviert.
+2. Je Button vier Zustände: Standard, Hover (sichtbar anders, Schrift bleibt gut lesbar, B1818), Fokus (mit Ring), Deaktiviert.
 3. Hauptbutton zeigt „überschrieben“ und den Grund aus Schritt C2. Die anderen Teile zeigen „geerbt“.
 4. Bei „Karte“ auf „Newsletter 1“ klicken: Die Übersicht schließt, der Newsletter ist gewählt und auf der Seite zu sehen. Dasselbe in der Mobil-Ansicht allein (heranzoomen).
 5. Gegenprobe: ein Produkt mit „Eigenständig“ zeigt in der Übersicht keine „geerbt/überschrieben“-Angaben.
