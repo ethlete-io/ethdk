@@ -684,32 +684,40 @@ const isDirectory = (path) => {
   }
 };
 
-/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder; a folder that appears or moves re-opens the watch, so a replaced subfolder stays watched. Returns a closer. */
-export async function watchRoundFolders(folder, onChange) {
+const WATCH_DEBOUNCE = 150;
+
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
+export async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
   for (const path of [join(folder, 'start'), join(folder, PAGE_DIR), join(folder, 'parts')]) {
     await mkdir(path, { recursive: true });
   }
   let watcher = null;
+  let reopenTimer = null;
   let closed = false;
-  const arm = () => {
+  const open = () =>
+    watch(folder, { recursive: true }, (_type, name) => {
+      if (!name || isDirectory(join(folder, String(name)))) reopenTimer ??= setTimeout(reopen, WATCH_DEBOUNCE);
+      else if (ROUND_FOLDERS.includes(String(name).split(/[\\/]/)[0])) onChange();
+    }).on('error', () => undefined);
+  const reopen = () => {
+    reopenTimer = null;
     watcher?.close();
     watcher = null;
     if (closed) return;
     try {
-      watcher = watch(folder, { recursive: true }, (_type, name) => {
-        const replaced = !name || isDirectory(join(folder, String(name)));
-        if (replaced) arm();
-        if (replaced || ROUND_FOLDERS.includes(String(name).split(/[\\/]/)[0])) onChange();
-      }).on('error', () => undefined);
-    } catch {
-      watcher = null;
+      watcher = open();
+    } catch (error) {
+      onFail(error);
+      return;
     }
+    onChange();
   };
-  arm();
+  watcher = open();
 
   return {
     close: () => {
       closed = true;
+      clearTimeout(reopenTimer);
       watcher?.close();
       watcher = null;
     },
@@ -722,6 +730,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const sessions = new Map();
   const watchers = new Map();
+  const watchedFolders = new Map();
   const chosenBase = new Map();
   let project = fixedProject;
   let generation = 0;
@@ -750,9 +759,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const state = await startStateOf(productFolderOf(productId));
     if (at !== generation) return;
     const shown = JSON.stringify(state);
-    const watcher = watchers.get(key);
-    if (!watcher || watcher.shown === shown) return;
-    watcher.shown = shown;
+    const watcher = watchers.get(productFolderOf(productId));
+    if (!watcher?.shown.has(key) || watcher.shown.get(key) === shown) return;
+    watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
     for (const text of errors) emit({ key, type: 'error', text });
@@ -792,44 +801,66 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitHistory(key, target);
     await emitOpenQuestions(key, target);
     if (stale()) return;
-    const watching = watchers.get(key);
-    if (watching?.productId === productId) {
-      watching.shown = null;
+    const { folder } = target;
+    const watching = watchers.get(folder);
+    if (watchedFolders.get(key) === folder && watching) {
+      watching.shown.set(key, null);
       await emitStart(key, productId);
       return;
     }
-    watchers.get(key)?.close();
-    watchers.delete(key);
-    let timer = null;
-    const fsWatcher = await watchRoundFolders(target.folder, () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void emitStart(key, productId), 150);
-    });
-    if (stale()) {
-      clearTimeout(timer);
-      fsWatcher.close();
-      return;
-    }
-    watchers.set(key, {
-      productId,
-      shown: null,
-      close: () => {
+    unwatch(key);
+    if (!watching) {
+      let timer = null;
+      const fsWatcher = await watchRoundFolders(
+        folder,
+        () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) void emitStart(watcherKey, productId);
+          }, WATCH_DEBOUNCE);
+        },
+        () => {
+          const failed = watchers.get(folder);
+          if (!failed) return;
+          failed.close();
+          watchers.delete(folder);
+          for (const watcherKey of failed.shown.keys()) watchedFolders.delete(watcherKey);
+        },
+      );
+      const close = () => {
         clearTimeout(timer);
         fsWatcher.close();
-      },
-    });
+      };
+      if (stale() || watchers.has(folder)) close();
+      else watchers.set(folder, { shown: new Map(), close });
+    }
+    if (stale() || !watchers.has(folder)) return;
+    watchers.get(folder).shown.set(key, null);
+    watchedFolders.set(key, folder);
     await emitStart(key, productId);
+  };
+  const unwatch = (key) => {
+    const folder = watchedFolders.get(key);
+    watchedFolders.delete(key);
+    const watcher = folder ? watchers.get(folder) : null;
+    if (!watcher) return;
+    watcher.shown.delete(key);
+    if (watcher.shown.size) return;
+    watcher.close();
+    watchers.delete(folder);
   };
 
   const stopAll = () => {
     generation++;
-    for (const session of sessions.values()) {
-      session.agent.stop();
-      record(session, (items) => items);
+    for (const session of sessions.values()) session.agent.stop();
+    try {
+      for (const session of sessions.values()) record(session, (items) => items);
+    } finally {
+      sessions.clear();
+      for (const watcher of watchers.values()) watcher.close();
+      watchers.clear();
+      watchedFolders.clear();
     }
-    sessions.clear();
-    for (const watcher of watchers.values()) watcher.close();
-    watchers.clear();
   };
 
   const record = (session, change, { now = true } = {}) => {
@@ -859,7 +890,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (chosenBase.has(key)) {
         const base = chosenBase.get(key);
         chosenBase.delete(key);
+        const at = generation;
         await storeBaseReporting(designRootOf(project), created.id, base, (text) => emit({ key, type: 'error', text }));
+        if (at !== generation) return;
       }
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
@@ -972,8 +1005,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
             );
         if (written && event.id) session.pendingWrites.set(event.id, written);
         if (event.type === 'tool-result') {
-          if (session.pendingWrites.has(event.id) && !event.error)
-            session.writes.add(session.pendingWrites.get(event.id));
+          const pending = session.pendingWrites.get(event.id);
+          if (pending && !event.error && !reservedByOthersOf([...sessions.values()], session).has(pending)) {
+            session.writes.add(pending);
+          }
           const wrote = reservedWriteOf({
             wrote: session.pendingWrites.get(event.id),
             error: event.error,

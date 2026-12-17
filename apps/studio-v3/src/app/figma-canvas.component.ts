@@ -54,8 +54,8 @@ import {
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
+  layoutChangeNeedsFit,
   resizeNeedsFit,
-  viewNeedsFit,
 } from './figma-layout';
 
 export type ViewTarget = { productId: string; step: GuideStep };
@@ -610,7 +610,7 @@ export class FigmaCanvasComponent {
           width: element.clientWidth,
           height: element.clientHeight,
         };
-        if (element.clientWidth && viewNeedsFit(layoutAt(view.scale), view)) this.fit('width');
+        if (layoutChangeNeedsFit(layoutAt(view.scale), view)) this.fit('width');
       });
     });
 
