@@ -5,6 +5,19 @@ duplicate parts (Hörbar rehearsals 12–15: 2–5 episode parts per run), while
 built one clean part system (scratchpad experiments, 16.12.). v3 is a new app; it copies only v2's technical
 base (rendering, SDK link, `.ethlete/design` folder format) and changes the build method.
 
+## Principles (against v2's sprawl; Tom 17.12.)
+
+Every v3 feature, including what is taken over from v1/v2, is checked against these before it is built.
+
+- One part system: a part exists because a page uses it; reuse before new; never two parts for one job.
+- No autonomous loop and no sketch/ready machinery: the agent works in the open chat, one step at a time, and
+  Tom accepts each step.
+- Rules live in the agent prompt plus one lean check of the finished result, which the agent fixes before Tom
+  sees it. A finding never becomes its own round, sketch or question.
+- SDK first (with the SDK base): SDK components and SDK theming, never a hand-built control or colour.
+- What the human sees is the design and the decision at hand; tool internals and overviews stay agent-internal.
+- A v1/v2 feature comes over only as its rule or model, never as its code or its machinery.
+
 ## Decisions (Tom, 16.12.)
 
 - v2 is not developed further. Its CI job goes now (B1746), the uncommitted B1730 files are discarded,

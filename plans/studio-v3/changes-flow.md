@@ -53,3 +53,16 @@ plan already says for B1797, B1799, B1801 and B1802. The night proposal (C1 firs
 
 Decided (Tom 17.12.): C2 starts now on Tomflix; C5 (part board) comes right after C4, still inside the flows,
 with today's SDK buttons and cards as its parts.
+
+Decided (Tom 17.12., Q1): "Erbt vom SDK" comes with C5 (row B1804). At create the product picks "Erbt vom SDK"
+(default) or "Eigenständig", as in v1/v2. Parts show "geerbt" or "überschrieben"; overriding an inherited part
+needs a reason (a C4 pin on an inherited part asks for it). With the SDK base the SDK rule set applies (surface vs
+tint theming, theming tokens, et-button, surface ΔE); without it, it does not. v2 reference: plans/studio-v2/plan.md
+"Base (Tom 11.12.)".
+
+Decided (Tom 17.12., Q2/Q3): from v2's SDK-only rules v3 takes all but unused-sdk-import (lint covers it) and
+the auto-listed unused SDK parts (a part exists only when used). B1804 with C5: base choice, geerbt/überschrieben
+with reason, theming rules (sdk-theming, SURFACE-LEVELS, SURFACE-NAMES, CONTRAST). With C1 (B1797): markup rules
+(drawn-button, bare-tag-hits-sdk, sdk-host, hand-built-control, sdk-rebuilds, installed `--et-*` vars only). Both as
+agent prompt rules plus one lean check of the finished page; no ready gate, no rounds from findings. v2 source:
+`libs/studio/src/lib/design/system/sdk-base.ts`, `apps/studio-v2/server/ready-checks.mts`.
