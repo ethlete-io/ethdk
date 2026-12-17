@@ -359,6 +359,7 @@ type StudioApi = {
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
   setPartReason: (request: { key: string; productId: string; partId: string; reason: string }) => Promise<void>;
+  forceBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -621,6 +622,10 @@ export class StudioBridge {
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
+  }
+
+  public forceBoardStates() {
+    void this.api?.forceBoardStates();
   }
 
   public setPartReason(chat: Chat, request: { partId: string; reason: string }) {

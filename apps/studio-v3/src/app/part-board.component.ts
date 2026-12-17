@@ -1,5 +1,6 @@
-import { Component, input, output, ViewEncapsulation } from '@angular/core';
+import { afterRenderEffect, Component, input, output, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
+import { injectStudioBridge } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
 
 const STATE_LABELS: Record<BoardState, string> = {
@@ -12,7 +13,7 @@ const STATE_LABELS: Record<BoardState, string> = {
 @Component({
   selector: 'et-part-board',
   template: `
-    <div class="flex flex-col gap-(--space-6) overflow-auto p-(--space-6)" data-part-board>
+    <div class="flex flex-col gap-6 overflow-auto p-6" data-part-board>
       <h2 class="m-0 text-xl font-semibold">Teile</h2>
       @for (entry of entries(); track entry.id) {
         <section [attr.data-board-part]="entry.id" class="flex flex-col gap-3 border-b border-et-surface-border pb-6">
@@ -83,8 +84,17 @@ const STATE_LABELS: Record<BoardState, string> = {
   host: { class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text' },
 })
 export class PartBoardComponent {
+  private bridge = injectStudioBridge();
+
   public entries = input.required<readonly BoardEntry[]>();
   public jump = output<string>();
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.entries();
+      this.bridge.forceBoardStates();
+    });
+  }
 
   protected states(entry: BoardEntry) {
     return statesOf(entry.kind);

@@ -7,6 +7,7 @@ import { storeBase } from './sdk-base.mjs';
 import {
   findingTrackerOf,
   fixMessageOf,
+  fixSendOf,
   SDK_PROMPT,
   SDK_RULES,
   sdkCheckOf,
@@ -79,7 +80,7 @@ test('CONTRAST: weak muted and subtle text hit, readable ones miss', () => {
   const weakText = sdkFindingsOf({ colors: { colors: { ...GOOD, textMuted: '#bbbbbb' } } });
   assert.deepEqual(
     weakText.map((finding) => finding.key),
-    ['CONTRAST:colorMuted'],
+    ['CONTRAST:colorMuted:light', 'CONTRAST:colorMuted:light-elevated'],
   );
   const subtle = (value) => ({
     surfaceThemes: [
@@ -96,13 +97,13 @@ test('CONTRAST: weak muted and subtle text hit, readable ones miss', () => {
   });
   assert.deepEqual(
     sdkFindingsOf({ colors: subtle('200 200 200') }).map((finding) => finding.key),
-    ['CONTRAST:colorSubtle'],
+    ['CONTRAST:colorSubtle:light'],
   );
   assert.deepEqual(sdkFindingsOf({ colors: subtle('110 110 110') }), []);
   assert.deepEqual(rulesOf({ colors: { colors: GOOD } }), []);
 });
 
-test('sdk-theming: a placeholder and a bare channel read hit, rgb(var()) and a neutral fallback miss', () => {
+test('sdk-theming: a placeholder and a channel use hit, a bare var() read and a neutral fallback miss', () => {
   const css = (text) => [{ file: 'foundations/x.css', css: text }];
   const placeholder = sdkFindingsOf({
     colors: { colors: GOOD },
@@ -112,12 +113,18 @@ test('sdk-theming: a placeholder and a bare channel read hit, rgb(var()) and a n
     placeholder.map((finding) => finding.rule),
     ['sdk-theming'],
   );
-  const channel = sdkFindingsOf({ colors: { colors: GOOD }, css: css('a { color: var(--et-surface-text); }') });
-  assert.match(channel[0].text, /colour channels/u);
+  const channel = sdkFindingsOf({
+    colors: { colors: GOOD },
+    css: css('a { color: rgb(var(--et-surface-text)); b: hsl(var(--et-tone-fill-rest) / 50%); }'),
+  });
+  assert.equal(channel.length, 2);
+  assert.match(channel[0].text, /full colour/u);
   assert.deepEqual(
     sdkFindingsOf({
       colors: { colors: GOOD },
-      css: css('a { color: rgb(var(--et-surface-text)); --x: var(--et-tone-fill-rest); }'),
+      css: css(
+        'a { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 8%, transparent); --x: var(--et-tone-fill-rest); }',
+      ),
     }),
     [],
   );
@@ -182,4 +189,95 @@ test('a finding that is fixed starts over and a new one is counted on its own', 
   assert.equal(tracker.step([a, b]).fix.length, 2);
   const last = tracker.step([a, b]);
   assert.deepEqual([last.fix.length, last.show.length], [1, 1]);
+});
+
+test("sdk-theming reads a component's literal styles and style attribute, not only .css", async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
+  try {
+    const folder = join(root, 'shop');
+    await mkdir(join(folder, 'components', 'card'), { recursive: true });
+    await writeFile(
+      join(folder, 'components', 'card', 'card.component.ts'),
+      '@Component({ template: `<p style="color: var(--studio-placeholder-text)"></p>`, styles: `a { color: var(--studio-placeholder-border); }` })',
+    );
+    await storeBase(root, 'shop', 'sdk');
+    const found = await sdkCheckOf({ root, productId: 'shop', folder });
+    assert.deepEqual(found.map((finding) => finding.key).sort(), [
+      'sdk-theming:--studio-placeholder-border',
+      'sdk-theming:--studio-placeholder-text',
+    ]);
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('sdk-theming: a logo declares its own colours from placeholders before a palette exists', () => {
+  const logo = [{ file: 'foundations/logo/logo.css', css: ':host { --logo-text: var(--studio-placeholder-text); }' }];
+  assert.deepEqual(sdkFindingsOf({ colors: null, css: logo }), []);
+  const other = [{ file: 'components/x/x.css', css: ':host { --x: var(--studio-placeholder-text); }' }];
+  assert.equal(sdkFindingsOf({ colors: null, css: other }).length, 1);
+  assert.equal(sdkFindingsOf({ colors: { colors: GOOD }, css: logo }).length, 1);
+});
+
+test('CONTRAST: the on-fill colour of a mid-tone primary hits in a state, tone text and tint are checked', () => {
+  const keys = (colors) => sdkFindingsOf({ colors: { colors } }).map((finding) => finding.key);
+  const hit = keys({ ...GOOD, primary: '#777777' });
+  assert.ok(hit.includes('CONTRAST:on-fill:hover'), hit.join());
+  assert.ok(!hit.includes('CONTRAST:on-fill:rest'));
+  assert.deepEqual(
+    keys({ ...GOOD, primary: '#8a8a8a', text: '#bbbbbb' }).filter((key) => key.includes('tint')),
+    ['CONTRAST:tint:background', 'CONTRAST:tint:surface'],
+  );
+  assert.deepEqual(keys(GOOD), []);
+});
+
+test('HSL colours take part in the contrast and level checks', () => {
+  const themes = {
+    surfaceThemes: [
+      {
+        name: 'light',
+        type: 'light',
+        elevation: 0,
+        background: '0 0% 100%',
+        color: '0 0% 100%',
+        colorMuted: 'hsl(0 0% 100%)',
+      },
+      {
+        name: 'light-elevated',
+        type: 'light',
+        elevation: 1,
+        background: '0 0% 100%',
+        color: '0 0% 0%',
+        colorMuted: '0 0% 0%',
+      },
+    ],
+  };
+  const keys = sdkFindingsOf({ colors: themes }).map((finding) => finding.key);
+  assert.deepEqual(keys, ['SURFACE-LEVELS:light:light-elevated', 'CONTRAST:color:light', 'CONTRAST:colorMuted:light']);
+});
+
+test('a contrast failure moving to another surface, or a finding moving between files, keeps its count', () => {
+  const tracker = findingTrackerOf();
+  const css = (file) => [{ file, css: 'a { color: var(--studio-placeholder-text); }' }];
+  const keyOf = (file) => sdkFindingsOf({ colors: { colors: GOOD }, css: css(file) });
+  assert.equal(tracker.step(keyOf('a.css')).fix.length, 1);
+  assert.equal(tracker.step(keyOf('b.css')).fix.length, 1);
+  assert.equal(tracker.step(keyOf('a.css')).show.length, 1);
+});
+
+test('the tracker stops sending fixes after six fix steps in a row, whatever the findings', () => {
+  const tracker = findingTrackerOf();
+  for (let at = 0; at < 6; at++) {
+    assert.equal(tracker.step([{ rule: 'CONTRAST', key: `k${at}`, text: 't' }]).fix.length, 1);
+  }
+  const over = tracker.step([{ rule: 'CONTRAST', key: 'k6', text: 't' }]);
+  assert.deepEqual([over.fix.length, over.show.length], [0, 1]);
+});
+
+test('a fix goes back quietly to the step that produced the finding', () => {
+  const finding = { rule: 'CONTRAST', key: 'k', text: 't' };
+  const send = fixSendOf({ productId: 'shop', step: 'farben' }, [finding]);
+  assert.deepEqual(send.options, { silent: true, quiet: true, step: 'farben' });
+  assert.equal(send.productId, 'shop');
+  assert.equal(send.text, fixMessageOf([finding]));
 });

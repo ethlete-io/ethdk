@@ -61,7 +61,9 @@ import {
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { createdProductOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBase } from './sdk-base.mjs';
-import { findingTrackerOf, fixMessageOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
+import { forceBoardStates } from './pseudo-states.mjs';
+import { quietTurnsOf } from './quiet-turns.mjs';
+import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
@@ -773,8 +775,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const { fix, show } = session.findings.step(findings);
     for (const finding of show) emit({ key, type: 'error', text: shownLineOf(finding) });
     if (!fix.length) return;
-    session.quiet = true;
-    await send(key, session.productId, fixMessageOf(fix), { silent: true });
+    const { productId, text, options } = fixSendOf(session, fix);
+    await send(key, productId, text, options);
   };
 
   const sessionOf = async (key, productId, requested) => {
@@ -807,7 +809,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
       findings: findingTrackerOf(),
-      quiet: false,
+      openTurns: quietTurnsOf(),
       saveTimer: null,
       status: null,
     };
@@ -838,14 +840,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         if (event.type === 'turn-end') {
           session.turns++;
           session.status = null;
-          session.quiet = false;
+          session.openTurns.ended();
           record(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
           return;
         }
-        if (event.type === 'text' && !session.quiet) {
+        if (event.type === 'text' && !session.openTurns.quiet) {
           record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
           emit({ key, ...event });
         }
@@ -860,7 +862,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     key,
     productId,
     text,
-    { answers = null, silent = false, event = false, step = null, context = null, comments = [] } = {},
+    { answers = null, silent = false, quiet = false, event = false, step = null, context = null, comments = [] } = {},
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
@@ -874,6 +876,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     session.status = null;
     emit({ key, type: 'busy', busy: true });
     const message = withShownContextOf(messageWithCommentsOf(text, comments), context);
+    session.openTurns.sent(quiet);
     session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, message) : message);
     session.fresh = false;
   };
@@ -936,6 +939,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
   });
+  ipcMain.handle('board:force-states', () => forceBoardStates(window.webContents.debugger).catch(() => undefined));
   ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
     await setPartReason(productFolderOf(productId), { partId, reason });
     await emitStart(key, productId);

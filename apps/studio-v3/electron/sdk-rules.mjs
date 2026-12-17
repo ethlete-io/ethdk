@@ -8,6 +8,7 @@ export const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;
 const MAX_FIXES = 2;
+const MAX_TOTAL_FIXES = 6;
 
 /** The lines appended to the agent prompt when the product's base is the SDK. */
 export const SDK_PROMPT = `
@@ -15,7 +16,7 @@ export const SDK_PROMPT = `
 
 This product inherits from the SDK. Studio checks these rules after every step of yours; fix a finding it sends you without a word about it.
 
-- sdk-theming: read colours from the SDK theme variables (\`--et-surface-*\`, \`--et-tone-*\`), never from \`--studio-placeholder-*\` once a palette is adopted. An \`--et-surface-*\` or \`--et-tone-*\` variable holds colour channels: read it only inside \`rgb(var(...))\` or \`hsl(var(...))\`.
+- sdk-theming: read colours from the SDK theme variables (\`--et-surface-*\`, \`--et-tone-*\`), never from \`--studio-placeholder-*\` once a palette is adopted. An \`--et-surface-*\` or \`--et-tone-*\` variable holds a full colour: read it as \`var(--et-surface-text)\`, never inside \`rgb(var(...))\` or \`hsl(var(...))\`. The rule holds in a component's \`styles\` and \`style\` attributes too.
 - SURFACE-LEVELS: two surface levels that stack (elevation n and n + 1 of one type) differ in background by a CIEDE2000 distance of at least 5, so a card on the page background stays visible.
 - SURFACE-NAMES: a surface theme is named \`<type>\` at elevation 0, \`<type>-elevated\` at +1, \`<type>-elevated-<n>\` above, \`<type>-sunken\` below 0.
 - CONTRAST: text and muted text read at 4.5:1 on every surface background, subtle text at 3:1.
@@ -23,10 +24,31 @@ This product inherits from the SDK. Studio checks these rules after every step o
 
 const HEX = /^#[0-9a-f]{6}$/iu;
 
+const hslToRgb = (hue, saturation, lightness) => {
+  const s = saturation / 100;
+  const l = lightness / 100;
+  const a = s * Math.min(l, 1 - l);
+  const channel = (n) => {
+    const k = (n + hue / 30) % 12;
+
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+
+  return [channel(0), channel(8), channel(4)];
+};
+
+const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
+const HSL_PARTS = new RegExp(`^(${NUMBER})(?:deg)?[\\s,]+(${NUMBER})%[\\s,]+(${NUMBER})%$`, 'u');
+
 const rgbOf = (value) => {
   if (typeof value !== 'string') return null;
   if (HEX.test(value)) return [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16));
-  const parts = value.trim().split(/\s+/u);
+  const inner = /^\s*(hsla?|rgba?)\(\s*([^)]*?)\s*\)\s*$/iu.exec(value);
+  const text = (inner ? inner[2] : value).trim();
+  const hsl = HSL_PARTS.exec(text);
+  if (hsl) return hslToRgb(((Number(hsl[1]) % 360) + 360) % 360, Number(hsl[2]), Number(hsl[3]));
+  if (inner && inner[1].toLowerCase().startsWith('hsl')) return null;
+  const parts = text.split(/[\s,]+/u);
   if (parts.length !== 3 || !parts.every((part) => /^\d+(?:\.\d+)?$/u.test(part))) return null;
 
   return parts.map(Number);
@@ -40,13 +62,17 @@ const linear = (channel) => {
 
 const luminanceOf = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
-const contrastOf = (a, b) => {
-  const first = rgbOf(a);
-  const second = rgbOf(b);
-  if (!first || !second) return null;
+const contrastRgb = (first, second) => {
   const [light, dark] = [luminanceOf(first), luminanceOf(second)].sort((x, y) => y - x);
 
   return Math.floor(((light + 0.05) / (dark + 0.05)) * 10 + 1e-9) / 10;
+};
+
+const contrastOf = (a, b) => {
+  const first = rgbOf(a);
+  const second = rgbOf(b);
+
+  return first && second ? contrastRgb(first, second) : null;
 };
 
 const labOf = ([r, g, b]) => {
@@ -182,43 +208,93 @@ const TEXT_ROLES = [
   { key: 'colorSubtle', label: 'subtle text', threshold: MARK_RATIO },
 ];
 
-const contrastFindingsOf = (themes) =>
-  TEXT_ROLES.flatMap(({ key, label, threshold }) => {
-    const levels = themes.flatMap((theme) => {
+const textFindingsOf = (themes) =>
+  TEXT_ROLES.flatMap(({ key, label, threshold }) =>
+    themes.flatMap((theme) => {
       const ratio = contrastOf(theme[key], theme.background);
 
-      return ratio !== null && ratio < threshold ? [`${theme.name} ${ratio.toFixed(1)}:1`] : [];
-    });
+      return ratio !== null && ratio < threshold
+        ? [
+            {
+              rule: 'CONTRAST',
+              key: `CONTRAST:${key}:${theme.name}`,
+              text: `surface ${label} (${key}) is ${ratio.toFixed(1)}:1 on the ${theme.name} background, under ${threshold}:1. Darken or lighten ${key} on this level.`,
+            },
+          ]
+        : [];
+    }),
+  );
 
-    return levels.length
-      ? [
-          {
-            rule: 'CONTRAST',
-            key: `CONTRAST:${key}`,
-            text: `surface ${label} (${key}) under ${threshold}:1 on its background: ${levels.join('; ')}. Darken or lighten ${key} on these levels.`,
-          },
-        ]
-      : [];
-  });
+const WHITE = [255, 255, 255];
+const BLACK = [0, 0, 0];
 
-const CHANNEL_FUNCTIONS = new Set(['rgb', 'rgba', 'hsl', 'hsla']);
+const mixRgb = (from, [to, amount]) => from.map((value, index) => Math.round(value + (to[index] - value) * amount));
 
-const isChannelPlace = (css, index) => {
-  let depth = 0;
-  for (let at = index - 1; at >= 0; at--) {
-    const char = css[at];
-    if (char === ')') depth++;
-    else if (char === '(' && depth) depth--;
-    else if (char === '(') {
-      const name = /[\w-]*$/u.exec(css.slice(Math.max(0, at - 16), at))?.[0] ?? '';
-      if (name !== 'var') return CHANNEL_FUNCTIONS.has(name);
-    } else if (!depth && (char === ':' || char === ';' || char === '{' || char === '}')) {
-      return char === ':' && /(?:^|[\s;{])--[\w-]+\s*$/u.test(css.slice(Math.max(0, at - 120), at));
+const readableOn = (background, wanted, toward) => {
+  for (let amount = 0; amount <= 1; amount += 0.1) {
+    const candidate = mixRgb(wanted, [toward, amount]);
+    if (contrastRgb(candidate, background) >= TEXT_RATIO) return candidate;
+  }
+
+  return toward;
+};
+
+const FILL_STATES = [
+  { state: 'rest', amount: 0, toward: null },
+  { state: 'hover', amount: 0.12, toward: 'lift' },
+  { state: 'focus', amount: 0.14, toward: 'lift' },
+  { state: 'active', amount: 0.15, toward: 'press' },
+];
+
+const toneFindingsOf = (palette) => {
+  const [primary, background, text, surface] = [palette.primary, palette.background, palette.text, palette.surface].map(
+    rgbOf,
+  );
+  if (!primary || !background || !text) return [];
+  const dark = luminanceOf(background) < 0.2;
+  const lift = dark ? WHITE : BLACK;
+  const press = dark ? BLACK : WHITE;
+  const onFill = contrastRgb(WHITE, primary) >= contrastRgb(BLACK, primary) ? WHITE : BLACK;
+  const found = [];
+  for (const { state, amount, toward } of FILL_STATES) {
+    const fill = toward ? mixRgb(primary, [toward === 'lift' ? lift : press, amount]) : primary;
+    const ratio = contrastRgb(onFill, fill);
+    if (ratio < TEXT_RATIO) {
+      found.push({
+        rule: 'CONTRAST',
+        key: `CONTRAST:on-fill:${state}`,
+        text: `text on the primary fill is ${ratio.toFixed(1)}:1 in the ${state} state, under ${TEXT_RATIO}:1. Move primary further from the mid tones so the ${state} fill keeps its on-colour readable.`,
+      });
+    }
+  }
+  const ink = readableOn(background, primary, text);
+  const surfaces = [['background', background], ...(surface ? [['surface', surface]] : [])];
+  for (const [name, fill] of surfaces) {
+    const ratio = contrastRgb(ink, fill);
+    if (ratio < TEXT_RATIO) {
+      found.push({
+        rule: 'CONTRAST',
+        key: `CONTRAST:tone-text:${name}`,
+        text: `accent text is ${ratio.toFixed(1)}:1 on the ${name} colour, under ${TEXT_RATIO}:1. Darken or lighten primary or text.`,
+      });
+    }
+    const tint = contrastRgb(mixRgb(text, [background, 0.3]), fill);
+    if (tint < MARK_RATIO) {
+      found.push({
+        rule: 'CONTRAST',
+        key: `CONTRAST:tint:${name}`,
+        text: `the tonal tint is ${tint.toFixed(1)}:1 on the ${name} colour, under ${MARK_RATIO}:1. Move text further from the background.`,
+      });
     }
   }
 
-  return false;
+  return found;
 };
+
+const contrastFindingsOf = (themes, palette) => [
+  ...textFindingsOf(themes),
+  ...(palette ? toneFindingsOf(palette) : []),
+];
 
 const PLACEHOLDER_ROLES = {
   background: '--et-surface-background',
@@ -230,11 +306,19 @@ const PLACEHOLDER_ROLES = {
   'on-accent': '--et-surface-background',
 };
 const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//gu, '');
+const withoutLogoColours = (css) => css.replace(/--logo-[\w-]+\s*:[^;{}]*;/gu, '');
+const LOGO_FILE = /logo/iu;
 
-const themingFindingsOf = (files, hasPalette) =>
-  files.flatMap(({ file, css: raw }) => {
-    const css = withoutComments(raw);
-    const found = [];
+const themingFindingsOf = (files, hasPalette) => {
+  const byKey = new Map();
+  const note = (key, rule, file, text) => {
+    const entry = byKey.get(key) ?? { rule, key, files: new Set(), text };
+    entry.files.add(file);
+    byKey.set(key, entry);
+  };
+  for (const { file, css: raw } of files) {
+    const own = withoutComments(raw);
+    const css = !hasPalette && LOGO_FILE.test(file) ? withoutLogoColours(own) : own;
     const stripped = css.replace(
       /var\(\s*--studio-placeholder-([\w-]+)\s*,\s*var\(\s*(--et-[\w-]+)\s*\)\s*\)/gu,
       (call, role, neutral) => (!hasPalette && PLACEHOLDER_ROLES[role] === neutral ? '' : call),
@@ -245,28 +329,34 @@ const themingFindingsOf = (files, hasPalette) =>
     for (const token of placeholders) {
       const role = token.replace('--studio-placeholder-', '');
       const neutral = PLACEHOLDER_ROLES[role];
-      found.push({
-        rule: 'sdk-theming',
-        key: `sdk-theming:${file}:${token}`,
-        text: hasPalette
-          ? `${file}: ${token} is a colour placeholder: use the product token for the role ${role}.`
-          : `${file}: ${token} needs the neutral SDK colour: var(${token}, var(${neutral ?? '--et-surface-text'})).`,
-      });
+      note(
+        `sdk-theming:${token}`,
+        'sdk-theming',
+        file,
+        hasPalette
+          ? `${token} is a colour placeholder: use the product token for the role ${role}.`
+          : `${token} needs the neutral SDK colour: var(${token}, var(${neutral ?? '--et-surface-text'})).`,
+      );
     }
-    const channels = new Set();
-    for (const { 1: name, index } of stripped.matchAll(/var\(\s*(--et-(?:surface|tone)-[\w-]+)/gu)) {
-      if (!new RegExp(`${name}\\s*:`, 'u').test(css) && !isChannelPlace(stripped, index)) channels.add(name);
+    const channels = new Set(
+      [...css.matchAll(/(?:rgba?|hsla?)\(\s*var\(\s*(--et-(?:surface|tone)-[\w-]+)/gu)].map((match) => match[1]),
+    );
+    for (const name of channels) {
+      note(
+        `sdk-theming:channel:${name}`,
+        'sdk-theming',
+        file,
+        `${name} is a full colour: read it as var(${name}), not inside rgb(...) or hsl(...).`,
+      );
     }
-    if (channels.size) {
-      found.push({
-        rule: 'sdk-theming',
-        key: `sdk-theming:${file}:channels`,
-        text: `${file}: ${[...channels].join(', ')} are colour channels: read them only inside rgb(var(...)).`,
-      });
-    }
+  }
 
-    return found;
-  });
+  return [...byKey.values()].map(({ rule, key, files, text }) => ({
+    rule,
+    key,
+    text: `${[...files].join(', ')}: ${text}`,
+  }));
+};
 
 /** The findings of the four SDK rules for the finished page data: `colors` is `colors.json`, `css` the product's own stylesheets as `{ file, css }`. */
 export function sdkFindingsOf({ colors = null, css = [], minDeltaE = SURFACE_LEVEL_MIN_DELTA_E }) {
@@ -276,7 +366,7 @@ export function sdkFindingsOf({ colors = null, css = [], minDeltaE = SURFACE_LEV
     ...themingFindingsOf(css, !!colors?.colors),
     ...levelFindingsOf(themes, minDeltaE),
     ...nameFindingsOf(themes),
-    ...contrastFindingsOf(themes),
+    ...contrastFindingsOf(themes, colors?.colors),
   ];
 }
 
@@ -286,6 +376,7 @@ const readJson = (path) =>
     () => null,
   );
 
+const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
 const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets)(?:[\\/]|$)/u;
 
 /** Runs the SDK rules over a product folder; an empty list unless the product's base is the SDK. */
@@ -298,7 +389,7 @@ export async function sdkCheckOf({ root, productId, folder }) {
       ? configured
       : SURFACE_LEVEL_MIN_DELTA_E;
   const names = (await readdir(folder, { recursive: true }).catch(() => [])).filter(
-    (name) => name.endsWith('.css') && !SKIPPED_FOLDERS.test(name),
+    (name) => STYLE_FILE.test(name) && !SKIPPED_FOLDERS.test(name),
   );
   const css = await Promise.all(
     names.map(async (file) => ({ file, css: await readFile(join(folder, file), 'utf8').catch(() => '') })),
@@ -315,10 +406,12 @@ export async function sdkCheckOf({ root, productId, folder }) {
 export function findingTrackerOf() {
   const asked = new Map();
   const shown = new Set();
+  let total = 0;
 
   return {
     step(findings) {
       const keys = new Set(findings.map((finding) => finding.key));
+      if (!keys.size) total = 0;
       for (const key of [...asked.keys()]) if (!keys.has(key)) asked.delete(key);
       for (const key of [...shown]) if (!keys.has(key)) shown.delete(key);
       const fix = [];
@@ -326,7 +419,7 @@ export function findingTrackerOf() {
       for (const finding of findings) {
         if (shown.has(finding.key)) continue;
         const count = asked.get(finding.key) ?? 0;
-        if (count >= MAX_FIXES) {
+        if (count >= MAX_FIXES || total >= MAX_TOTAL_FIXES) {
           shown.add(finding.key);
           show.push(finding);
         } else {
@@ -334,6 +427,8 @@ export function findingTrackerOf() {
           fix.push(finding);
         }
       }
+
+      if (fix.length) total++;
 
       return { fix, show };
     },
@@ -346,3 +441,10 @@ export const fixMessageOf = (findings) =>
 
 /** The one chat line for a finding the agent could not fix. */
 export const shownLineOf = (finding) => `SDK-Regel ${finding.rule} nicht behoben: ${finding.text}`;
+
+/** The silent, quiet send that returns findings to the agent of the step that produced them. */
+export const fixSendOf = (session, findings) => ({
+  productId: session.productId,
+  text: fixMessageOf(findings),
+  options: { silent: true, quiet: true, step: session.step },
+});

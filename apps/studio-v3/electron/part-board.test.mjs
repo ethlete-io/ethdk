@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
@@ -76,4 +77,11 @@ test('a usage jump only reaches a section the walk can select', () => {
   assert.equal(pickable({ current: null, done: {} }, 'faq'), true);
   assert.equal(pickable({ current: null, done: {} }, 'nope'), false);
   assert.equal(pickable(null, 'hero'), false);
+});
+
+test('the board pads with Tailwind spacing, since the --space-* scale only exists inside a site frame', () => {
+  const source = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
+  assert.ok(!source.includes('--space-'));
+  assert.match(source, /data-part-board/u);
+  assert.match(source, /class="[^"]*\bp-6\b[^"]*" data-part-board/u);
 });
