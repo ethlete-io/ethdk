@@ -153,7 +153,17 @@ export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && wal
 
 const PAGE_CONTEXT = 'Startseite';
 
-export const sectionContextOf = (section: PageSection) => `${PAGE_CONTEXT} › ${SECTION_NAMES[section.type]}`;
+/** The section's name; two sections of one type on a page get their id appended so the agent can tell them apart. */
+export const sectionLabelOf = (page: StartPage, section: PageSection) => {
+  const name = SECTION_NAMES[section.type];
+
+  return page.sections.filter((candidate) => candidate.type === section.type).length > 1
+    ? `${name} (${section.id})`
+    : name;
+};
+
+export const sectionContextOf = (page: StartPage, section: PageSection) =>
+  `${PAGE_CONTEXT} › ${sectionLabelOf(page, section)}`;
 
 export const markedSectionOf = ({
   walk,
@@ -191,17 +201,25 @@ export const sectionToolsOf = (page: StartPage, id: string) => {
   return { up: index > 0, down: index < page.sections.length - 1, drop: page.sections.length > 1 };
 };
 
-export const sectionEventOf = (section: PageSection, action: 'up' | 'down' | 'drop') => {
-  const name = SECTION_NAMES[section.type];
+export const sectionEventOf = ({
+  page,
+  section,
+  action,
+}: {
+  page: StartPage;
+  section: PageSection;
+  action: 'up' | 'down' | 'drop';
+}) => {
+  const name = sectionLabelOf(page, section);
 
   return { up: `${name} nach oben verschoben.`, down: `${name} nach unten verschoben.`, drop: `${name} weggelassen.` }[
     action
   ];
 };
 
-export const replaceRequestOf = (section: PageSection) => ({
-  text: `${SECTION_NAMES[section.type]}: Durch etwas anderes ersetzen.`,
-  context: sectionContextOf(section),
+export const replaceRequestOf = (page: StartPage, section: PageSection) => ({
+  text: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen.`,
+  context: sectionContextOf(page, section),
 });
 
 export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSection) =>
@@ -211,7 +229,11 @@ export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSe
       number: round.number,
       note: round.note,
       replies: round.replies,
-      title: round.replace ? `Ersatz für ${SECTION_NAMES[section.type]}` : SECTION_NAMES[section.type],
+      title: round.note
+        ? ''
+        : round.replace
+          ? `Ersatz für ${SECTION_NAMES[section.type]}`
+          : SECTION_NAMES[section.type],
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => ({
         alternative,
@@ -234,10 +256,10 @@ export const changeRepliesOf = ({
 }): ChangeReplies => {
   const own = rounds.filter((round) => round.section === section.id);
   const newest = own.at(-1);
-  if (!newest) return { key: `${key}:startseite:change:${section.id}`, texts: page.replies };
+  if (!newest) return { key: `${key}:startseite:change:${section.id}`, texts: page.replies, notes: [] };
 
-  const name = SECTION_NAMES[section.type];
-  const sectionContext = sectionContextOf(section);
+  const name = sectionLabelOf(page, section);
+  const sectionContext = sectionContextOf(page, section);
   const none: NoteChip = {
     id: 'none',
     chip: 'Nichts davon',

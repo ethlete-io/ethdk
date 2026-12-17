@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { explorerOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
 import { pageOf, SECTION_LAYOUTS, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
-import { adoptOption, dropSection, keepSection, moveSection, startStateOf } from './studio-ipc.mjs';
+import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
+import { adoptOption, dropSection, keepSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -240,7 +241,7 @@ test('adopting a replace alternative writes type and changes.json and skips the 
   assert.equal(pageSections(folder)[0].type, 'faq');
   assert.equal(pageSections(folder)[0].layout, SECTION_LAYOUTS.faq[0]);
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
-    replacedAt: { header: 2 },
+    settledAt: { header: 2 },
   });
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.sectionRounds, []);
@@ -255,11 +256,66 @@ test('adopting a replace alternative writes type and changes.json and skips the 
   );
 });
 
-test('a normal adopt in change mode leaves changes.json alone', async () => {
+test('any adoption settles the rounds of its section, so the chips and rounds are gone after it', async () => {
   const folder = await walked('plain');
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
 
-  assert.throws(() => readFileSync(join(folder, 'pages', 'start', 'changes.json')), /ENOENT/);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
+    settledAt: { header: 1 },
+  });
+  assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
+});
+
+test('adopting a replace round hides a newer normal round written for the old type', async () => {
+  const folder = await walked('late');
+  writeRound(folder, 'header-round-2.json', replaceRound(['hero', 'faq', 'footer']));
+  writeRound(folder, 'header-round-3.json', JSON.parse(readFileSync(fixture('header-round-1.json'), 'utf8')));
+
+  await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });
+  const state = await startStateOf(folder);
+
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(state.sectionRounds, []);
+});
+
+test('adopting in change mode leaves the frozen walk entry of a kept section alone', async () => {
+  const folder = await walked('frozen');
+  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
+
+  assert.equal(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'walk.json'), 'utf8')).header, 'kept');
+});
+
+test('overlapping moves and drops all land and page.json stays whole', async () => {
+  const folder = productWithPage('race');
+  const before = pageSections(folder).map((section) => section.id);
+
+  await Promise.all([
+    moveSection(folder, before[1], -1),
+    moveSection(folder, before[3], -1),
+    dropSection(folder, before[5]),
+  ]);
+  const after = pageSections(folder).map((section) => section.id);
+
+  assert.deepEqual(after, [before[1], before[0], before[3], before[2], before[4], ...before.slice(6)]);
+});
+
+test('queued event writes never overwrite each other', async () => {
+  const folder = productWithPage('events');
+  const path = chatLogPathOf(folder);
+  const queue = queueOf();
+  const record = (text) =>
+    queue.run(async () => {
+      const items = await readChatLog(path);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      writeChatLog(path, withEventText(items, text));
+    });
+
+  await Promise.all([record('eins'), record('zwei'), record('drei')]);
+
+  assert.deepEqual(
+    (await readChatLog(path)).map((item) => item.text),
+    ['eins', 'zwei', 'drei'],
+  );
 });
 
 test('round files of a dropped section are skipped without an error', async () => {

@@ -488,6 +488,12 @@ round), where `<id>` is the section's `id`:
   type, and `layout` and `content` of that type. They fit the brief and the page; avoid repeating a type the page
   already holds. Exactly one is `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a
   replace round built from the note.
+- The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
+  page and not the section name.
+- A section name followed by an id in brackets, „Fragen (fragen-2)“, is the section with that id; write that section's
+  round files.
+- If no catalog type fits a replace wish, do not ask back: say in one sentence that no type fits, and write a replace
+  round with the nearest catalog types.
 - A normal round of a changed section may carry `"type"` in an alternative only if it equals the section's type.
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
   or a drop. Never write `changes.json` or `walk.json`.

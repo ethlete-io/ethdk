@@ -161,7 +161,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
           @for (note of shownNotes(); track note.id) {
             <button
               [disabled]="chat().busy"
-              [pressed]="activeNote()?.id === note.id"
+              [pressed]="isOpen(note)"
               (click)="openNote(note)"
               et-button
               type="button"
@@ -192,14 +192,11 @@ const linesOf = (questions: Question[], answers: Answers) =>
       }
       <div class="flex items-end gap-2">
         <et-form-field class="min-w-0 flex-1" size="sm">
-          @if (activeNote(); as note) {
-            <et-label>{{ note.label }}</et-label>
-          }
+          <et-label [class.sr-only]="!activeNote()">{{ activeNote()?.label ?? 'Nachricht an den Agent' }}</et-label>
           <et-textarea
             [(value)]="draft"
             [rows]="1"
             [maxRows]="8"
-            [attr.aria-label]="activeNote() ? null : 'Nachricht an den Agent'"
             (keydown.enter)="sendOnEnter($event)"
             (keydown.escape)="closeNote()"
             resize="none"
@@ -235,7 +232,7 @@ export class ChatPanelComponent {
   private picks = signal<Record<string, Answers>>({});
   private ownTexts = signal<Record<string, Record<string, string>>>({});
   private dismissedReplies = signal<ReadonlySet<string>>(new Set());
-  private openedNote = signal<{ key: string; id: NoteChip['id'] } | null>(null);
+  private openedNote = signal<{ key: string; note: NoteChip } | null>(null);
 
   protected readonly OWN_ID = OWN_ID;
 
@@ -248,9 +245,7 @@ export class ChatPanelComponent {
   protected activeNote = computed(() => {
     const opened = this.openedNote();
 
-    return opened?.key === this.visibleReplies()?.key
-      ? (this.shownNotes().find((note) => note.id === opened?.id) ?? null)
-      : null;
+    return opened && opened.key === this.visibleReplies()?.key ? opened.note : null;
   });
   protected canSend = computed(() => {
     if (this.chat().busy) return false;
@@ -341,7 +336,13 @@ export class ChatPanelComponent {
 
   protected openNote(note: NoteChip) {
     const key = this.visibleReplies()?.key;
-    if (key) this.openedNote.set({ key, id: note.id });
+    if (key) this.openedNote.set({ key, note });
+  }
+
+  protected isOpen(note: NoteChip) {
+    const open = this.activeNote();
+
+    return open?.id === note.id && open.alternative === note.alternative;
   }
 
   protected closeNote() {

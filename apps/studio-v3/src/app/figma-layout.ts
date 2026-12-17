@@ -191,9 +191,7 @@ export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
     const open = isNewest || expanded.has(round.number);
     startRow({
       id: `round-${round.number}`,
-      label: open
-        ? `Runde ${round.number} · ${round.title}${round.note ? ` · ${round.note}` : ''}`
-        : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
       toggle: isNewest ? null : { round: round.number, open },
     });
 
@@ -295,9 +293,7 @@ export const pageLayoutOf = ({
     y += open ? ROW_GAP : ROW_GAP / 2;
     rows.push({
       id: `round-${round.number}`,
-      label: open
-        ? `Runde ${round.number} · ${round.title}${round.note ? ` · ${round.note}` : ''}`
-        : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
       y,
       toggle: isNewest ? null : { round: round.number, open },
     });
@@ -473,3 +469,13 @@ export const viewShowsFrame = (
   );
 
 export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };
+
+/** Whether a point lies in a rectangle; the top and left edges belong to it, the bottom and right ones to the next. */
+export const rectHolds = (
+  rect: { left: number; right: number; top: number; bottom: number },
+  point: { x: number; y: number },
+) => point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
+
+/** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
+export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>
+  [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');

@@ -64,7 +64,7 @@ test('adopting a real replace alternative changes the section kind and records t
 
   assert.equal(sorten.type, 'benefits');
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
-    replacedAt: { sorten: 1 },
+    settledAt: { sorten: 1 },
   });
   assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
 });

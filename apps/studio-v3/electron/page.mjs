@@ -67,12 +67,12 @@ export const PAGE_DIR = 'pages/start';
 export const WALK_FILE = 'pages/start/walk.json';
 export const CHANGES_FILE = 'pages/start/changes.json';
 
-/** The `replacedAt` map of `changes.json` (section id to the round that replaced its type); anything else is ignored. */
-export const replacedAtOf = (stored) =>
+/** The `settledAt` map of `changes.json` (section id to the newest round already settled by an adoption: that round and every older one is hidden); anything else is ignored. */
+export const settledAtOf = (stored) =>
   Object.fromEntries(
     Object.entries(
-      stored && typeof stored === 'object' && stored.replacedAt && typeof stored.replacedAt === 'object'
-        ? stored.replacedAt
+      stored && typeof stored === 'object' && stored.settledAt && typeof stored.settledAt === 'object'
+        ? stored.settledAt
         : {},
     ).filter(([, number]) => Number.isInteger(number)),
   );

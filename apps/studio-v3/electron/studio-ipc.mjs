@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, watch } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -41,7 +41,7 @@ import {
   pageWithAlternativeOf,
   pageWithMoveOf,
   pageWithoutSectionOf,
-  replacedAtOf,
+  settledAtOf,
   sectionRoundFileOf,
   sectionRoundOf,
   WALK_FILE,
@@ -224,11 +224,11 @@ export async function startStateOf(folder) {
   const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
   const sectionRounds = [];
   if (page) {
-    const replacedAt = replacedAtOf(await readJson(join(folder, CHANGES_FILE)));
+    const settledAt = settledAtOf(await readJson(join(folder, CHANGES_FILE)));
     for (const file of await readdir(join(folder, PAGE_DIR)).catch(() => [])) {
       const of = sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
-      if (of.number <= (replacedAt[of.section] ?? 0)) continue;
+      if (of.number <= (settledAt[of.section] ?? 0)) continue;
       const round = await parsed(join(folder, PAGE_DIR, file), `${PAGE_DIR}/${file}`, (text) =>
         sectionRoundOf(text, { ...of, page }),
       );
@@ -307,31 +307,78 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
   const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
   const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
   if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-  const path = join(folder, PAGE_FILE);
-  await writeFile(path, pageWithAlternativeOf(await readFile(path, 'utf8'), section, alternative));
-  await markSection(folder, section, 'adopted');
-  if (shown.replace) {
+  await serialized(folder, async () => {
+    const path = join(folder, PAGE_FILE);
+    await writeAtomic(path, pageWithAlternativeOf(await readFile(path, 'utf8'), section, alternative));
+    if (!(section in ((await readJson(join(folder, WALK_FILE))) ?? {}))) await markSection(folder, section, 'adopted');
     const changes = join(folder, CHANGES_FILE);
-    const replacedAt = replacedAtOf(await readJson(changes));
-    await writeFile(changes, `${JSON.stringify({ replacedAt: { ...replacedAt, [section]: round } }, null, 2)}\n`);
-  }
+    const newest = Math.max(round, ...(await sectionRoundNumbersOf(folder, section)));
+    const settledAt = settledAtOf(await readJson(changes));
+    await writeAtomic(
+      changes,
+      `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
+    );
+  });
+}
+
+async function sectionRoundNumbersOf(folder, section) {
+  return (await readdir(join(folder, PAGE_DIR)).catch(() => []))
+    .map(sectionRoundFileOf)
+    .filter((of) => of?.section === section)
+    .map((of) => of.number);
+}
+
+/** A queue that runs each task after the one before it, so read-modify-write tasks never overlap. */
+export const queueOf = () => {
+  let tail = Promise.resolve();
+
+  return {
+    run: (task) => {
+      const run = tail.then(task);
+      tail = run.catch(() => undefined);
+
+      return run;
+    },
+    settled: () => tail,
+  };
+};
+
+const writeQueues = new Map();
+const queueFor = (folder) => {
+  if (!writeQueues.has(folder)) writeQueues.set(folder, queueOf());
+
+  return writeQueues.get(folder);
+};
+
+/** Runs `task` after every earlier task of the same product folder: page, walk and changes files never see two writers. */
+export const serialized = (folder, task) => queueFor(folder).run(task);
+
+/** Resolves once every queued page write of `folder` has landed. */
+export const writesSettled = (folder) => queueFor(folder).settled();
+
+async function writeAtomic(path, text) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  await writeFile(temporary, text);
+  await rename(temporary, path);
 }
 
 /** Moves a start page section one place up (`delta` -1) or down (1) in `page.json`. */
-export async function moveSection(folder, section, delta) {
-  const path = join(folder, PAGE_FILE);
-  await writeFile(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta));
-}
+export const moveSection = (folder, section, delta) =>
+  serialized(folder, async () => {
+    const path = join(folder, PAGE_FILE);
+    await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta));
+  });
 
 /** Removes a section from `page.json`; its leftover round files are ignored from then on. */
-export async function dropSection(folder, section) {
-  const path = join(folder, PAGE_FILE);
-  await writeFile(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section));
-}
+export const dropSection = (folder, section) =>
+  serialized(folder, async () => {
+    const path = join(folder, PAGE_FILE);
+    await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section));
+  });
 
 async function markSection(folder, section, state) {
   const path = join(folder, WALK_FILE);
-  await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [section]: state }, null, 2)}\n`);
+  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [section]: state }, null, 2)}\n`);
 }
 
 /** Keeps a start page section as it is ("Passt"): the walk moves on to the next section. */
@@ -340,7 +387,7 @@ export async function keepSection(folder, section) {
   if (!page?.sections.some((candidate) => candidate.id === section)) {
     throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
   }
-  await markSection(folder, section, 'kept');
+  await serialized(folder, () => markSection(folder, section, 'kept'));
 }
 
 async function writeAdopted(folder, state, { step, round, id }) {
@@ -694,6 +741,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     text,
     { answers = null, silent = false, event = false, step = null, context = null, comments = [] } = {},
   ) => {
+    if (productId) await writesSettled(productFolderOf(productId));
+    await eventQueue.settled();
     const session = await sessionOf(key, productId, step);
     const recorded = answers
       ? (items) => withAnswers(items, answers)
@@ -737,12 +786,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitStart(key, productId);
     await send(key, productId, text, { event: true });
   });
-  const recordEvent = async (key, productId, text) => {
-    const session = sessions.get(key);
-    if (session) return record(session, (items) => withEventText(items, text));
-    const path = chatLogPathOf(productFolderOf(productId));
-    writeChatLog(path, withEventText(await readChatLog(path), text));
-  };
+  const eventQueue = queueOf();
+  const recordEvent = (key, productId, text) =>
+    eventQueue.run(async () => {
+      const session = sessions.get(key);
+      if (session) return record(session, (items) => withEventText(items, text));
+      const path = chatLogPathOf(productFolderOf(productId));
+      writeChatLog(path, withEventText(await readChatLog(path), text));
+    });
   ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text }) => {
     await moveSection(productFolderOf(productId), section, delta);
     await recordEvent(key, productId, text);

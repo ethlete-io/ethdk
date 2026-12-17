@@ -8,10 +8,12 @@ import {
   markedSectionOf,
   noteMessageOf,
   replaceRequestOf,
+  sectionContextOf,
   sectionEventOf,
   sectionRoundsOf,
   sectionToolsOf,
 } from '../src/app/explorer-tree.ts';
+import { rectHolds, roundHeadingOf } from '../src/app/figma-layout.ts';
 import { pageOf, sectionRoundOf } from './page.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -70,10 +72,10 @@ test('moving stops at the page ends and the last section cannot be dropped', () 
 });
 
 test('move, drop and replace send the texts of the spec', () => {
-  assert.equal(sectionEventOf(hero, 'up'), 'Bühne nach oben verschoben.');
-  assert.equal(sectionEventOf(hero, 'down'), 'Bühne nach unten verschoben.');
-  assert.equal(sectionEventOf(hero, 'drop'), 'Bühne weggelassen.');
-  assert.deepEqual(replaceRequestOf(hero), {
+  assert.equal(sectionEventOf({ page, section: hero, action: 'up' }), 'Bühne nach oben verschoben.');
+  assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), 'Bühne nach unten verschoben.');
+  assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), 'Bühne weggelassen.');
+  assert.deepEqual(replaceRequestOf(page, hero), {
     text: 'Bühne: Durch etwas anderes ersetzen.',
     context: 'Startseite › Bühne',
   });
@@ -82,7 +84,9 @@ test('move, drop and replace send the texts of the spec', () => {
 test('a replace round renders each alternative with its own type under "Ersatz für"', () => {
   const [shown] = sectionRoundsOf([headerRound, replaceRound], hero);
 
-  assert.equal(shown.title, 'Ersatz für Bühne');
+  assert.equal(shown.title, '');
+  assert.equal(shown.note, 'Anderes statt Bühne');
+  assert.equal(sectionRoundsOf([{ ...replaceRound, note: '' }], hero)[0].title, 'Ersatz für Bühne');
   assert.deepEqual(
     shown.alternatives.map(({ section }) => [section.id, section.type]),
     [
@@ -91,7 +95,7 @@ test('a replace round renders each alternative with its own type under "Ersatz f
       ['hero', 'products'],
     ],
   );
-  assert.equal(sectionRoundsOf([headerRound], header)[0].title, 'Kopf');
+  assert.equal(sectionRoundsOf([{ ...headerRound, note: '' }], header)[0].title, 'Kopf');
 });
 
 test('chips of a change round: Weiter an the recommended or selected alternative, Nichts davon, then replies', () => {
@@ -131,7 +135,7 @@ test('chips of a replace round: Eigene Antwort instead of Weiter an', () => {
 test('without a round of the section the chips are the page replies', () => {
   const replies = changeRepliesOf({ key: 'k', page, section: hero, rounds: [headerRound], selected: null });
 
-  assert.equal(replies.notes, undefined);
+  assert.deepEqual(replies.notes, []);
   assert.deepEqual(replies.texts, ['Kürzer', 'Ruhiger', 'Mehr Produkte']);
 });
 
@@ -150,4 +154,38 @@ test('note fields send the texts of the spec', () => {
   assert.equal(noteMessageOf(none, 'Zu laut'), 'Nichts davon: Zu laut');
   assert.equal(noteMessageOf(none, ''), 'Nichts davon.');
   assert.equal(noteMessageOf(instead, 'Ein Video'), 'Stattdessen: Ein Video');
+});
+
+test('two sections of one type are told apart by their id in context, events and replace request', () => {
+  const twin = { ...page.sections.find((section) => section.type === 'faq'), id: 'fragen-2' };
+  const twinPage = { ...page, sections: [...page.sections, twin] };
+  const first = twinPage.sections.find((section) => section.id === 'fragen');
+
+  assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen (fragen)');
+  assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen (fragen-2)');
+  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen (fragen-2) weggelassen.');
+  assert.equal(replaceRequestOf(twinPage, twin).text, 'Fragen (fragen-2): Durch etwas anderes ersetzen.');
+  assert.equal(sectionContextOf(page, first), 'Startseite › Fragen');
+});
+
+test('a section without a round offers no "Nichts davon" chip', () => {
+  const replies = changeRepliesOf({ key: 'k', page, section: hero, rounds: [], selected: null });
+
+  assert.deepEqual(replies.notes, []);
+  assert.deepEqual(replies.texts, page.replies);
+});
+
+test('a shared section edge belongs to the lower section only', () => {
+  const upper = { left: 0, right: 10, top: 0, bottom: 5 };
+  const lower = { left: 0, right: 10, top: 5, bottom: 9 };
+
+  assert.equal(rectHolds(upper, { x: 3, y: 5 }), false);
+  assert.equal(rectHolds(lower, { x: 3, y: 5 }), true);
+});
+
+test('a round heading is the agent note alone; the section title only fills in without a note', () => {
+  const [noted] = sectionRoundsOf([replaceRound], hero);
+  const [plain] = sectionRoundsOf([{ ...replaceRound, note: '' }], hero);
+  assert.equal(roundHeadingOf(noted), 'Runde 2 · Anderes statt Bühne');
+  assert.equal(roundHeadingOf(plain), 'Runde 2 · Ersatz für Bühne');
 });

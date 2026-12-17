@@ -4,6 +4,7 @@ import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/comp
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { SECTION_NAMES } from './explorer-tree';
+import { rectHolds } from './figma-layout';
 import {
   Direction,
   PageSection,
@@ -420,7 +421,7 @@ export class PageSiteComponent {
       .find((element) => {
         const rect = element.getBoundingClientRect();
 
-        return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+        return rectHolds(rect, point);
       });
 
     return box?.dataset['sectionId'] ?? null;

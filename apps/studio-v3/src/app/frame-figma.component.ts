@@ -22,8 +22,8 @@ import {
   NoteChip,
   noteMessageOf,
   replaceRequestOf,
-  SECTION_NAMES,
   sectionEventOf,
+  sectionLabelOf,
   sectionRoundsOf,
   sectionToolsOf,
   selectedNodeOf,
@@ -46,9 +46,10 @@ const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>
 };
 
 const sectionNameOf = (chat: Chat | null, id: string | null) => {
-  const section = chat?.page?.sections.find((candidate) => candidate.id === id);
+  const page = chat?.page;
+  const section = page?.sections.find((candidate) => candidate.id === id);
 
-  return section ? SECTION_NAMES[section.type] : null;
+  return page && section ? sectionLabelOf(page, section) : null;
 };
 
 const canvasOf = (
@@ -584,7 +585,7 @@ export class FrameFigmaComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}`,
+      `${this.selected()}:${this.step()}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}`,
   );
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;
@@ -597,6 +598,7 @@ export class FrameFigmaComponent {
     return target ? (this.bridge.remembered()?.zooms[zoomKeyOf(target.productId, target.step)] ?? null) : null;
   });
   protected focusRow = computed(() => {
+    if (this.changeMode()) return null;
     const newest = this.shownRounds().at(-1);
     if (newest) return `round-${newest.number}`;
 
@@ -790,26 +792,31 @@ export class FrameFigmaComponent {
 
   protected moveSection(chat: Chat, delta: -1 | 1) {
     const section = this.markedPageSection();
-    if (section) {
+    if (section && chat.page) {
       this.bridge.moveSection(chat, {
         section: section.id,
         delta,
-        text: sectionEventOf(section, delta < 0 ? 'up' : 'down'),
+        text: sectionEventOf({ page: chat.page, section, action: delta < 0 ? 'up' : 'down' }),
       });
     }
   }
 
   protected dropSection(chat: Chat) {
     const section = this.markedPageSection();
-    if (!section) return;
+    if (!section || !chat.page) return;
 
     this.sectionPick.set(null);
-    this.bridge.dropSection(chat, { section: section.id, text: sectionEventOf(section, 'drop') });
+    this.bridge.dropSection(chat, {
+      section: section.id,
+      text: sectionEventOf({ page: chat.page, section, action: 'drop' }),
+    });
   }
 
   protected replaceSection(chat: Chat) {
     const section = this.markedPageSection();
-    if (section) this.bridge.send(chat, { ...replaceRequestOf(section), step: this.step(), comments: this.drafts() });
+    if (section && chat.page) {
+      this.bridge.send(chat, { ...replaceRequestOf(chat.page, section), step: this.step(), comments: this.drafts() });
+    }
   }
 
   protected measured(heights: Record<string, number>) {
