@@ -20,7 +20,7 @@ import {
 } from '@ethlete/components';
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
-import { SECTION_NAMES } from './explorer-tree';
+import { sectionLabelOf } from './explorer-tree';
 import { innermostPartOf, isFilledText, rectHolds, visibleRectOf } from './figma-layout';
 import {
   Direction,
@@ -114,7 +114,15 @@ const textsOf = (value: unknown) => (Array.isArray(value) ? value.filter((entry)
 const recordOf = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionView => {
+const sectionViewOf = ({
+  page,
+  section,
+  icons,
+}: {
+  page: StartPage;
+  section: PageSection;
+  icons: SiteIcons | null;
+}): SectionView => {
   const content = section.content;
   const items = (Array.isArray(content['items']) ? content['items'] : []).map(recordOf).map((item) => ({
     icon: maskOf(icons?.svgs[textOf(item['icon'])]),
@@ -131,7 +139,7 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
     id: section.id,
     type: section.type,
     layout: section.layout,
-    name: section.name ?? SECTION_NAMES[section.type],
+    name: sectionLabelOf(page, section),
     eyebrow: textOf(content['eyebrow']),
     title: textOf(content['title']),
     headline: textOf(content['headline']),
@@ -518,7 +526,9 @@ export class PageSiteComponent {
       spacing: this.spacing(),
     }),
   );
-  protected sections = computed(() => this.page().sections.map((section) => sectionViewOf(section, this.icons())));
+  protected sections = computed(() =>
+    this.page().sections.map((section) => sectionViewOf({ page: this.page(), section, icons: this.icons() })),
+  );
   protected logoUrl = computed(() => {
     const svg = this.logo();
 

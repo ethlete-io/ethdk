@@ -108,7 +108,7 @@ export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readon
 const sectionsOf = ({ page, walk, parts, partRounds }: ExplorerResults): ExplorerSection[] => [
   ...(page?.sections ?? []).map((section) => ({
     id: section.id,
-    name: section.name ?? SECTION_NAMES[section.type],
+    name: sectionLabelOf(page as StartPage, section),
     state: (walk && section.id in walk.done
       ? 'done'
       : walk?.current === section.id
@@ -270,7 +270,13 @@ export const sectionRoundsOf = (rounds: readonly SectionRound[], section: PageSe
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => ({
         alternative,
-        section: { ...section, type: alternative.type, layout: alternative.layout, content: alternative.content },
+        section: {
+          ...section,
+          type: alternative.type,
+          layout: alternative.layout,
+          content: alternative.content,
+          ...(round.replace ? { name: alternative.name } : {}),
+        },
       })),
     }));
 
@@ -474,6 +480,12 @@ export const statesOf = (kind: PartRecord['kind']): readonly BoardState[] =>
 export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): PartTag | null =>
   base === 'sdk' ? (record.inherited ? 'geerbt' : 'überschrieben') : null;
 
+const sectionNameOf = (page: StartPage, sectionId: string) => {
+  const section = page.sections.find((candidate) => candidate.id === sectionId);
+
+  return section ? sectionLabelOf(page, section) : SECTION_NAMES.hero;
+};
+
 const instancesOf = (section: PageSection | undefined, slot: string) => {
   const items = section?.content['items'];
 
@@ -499,7 +511,7 @@ export const boardOf = ({
         .map((part) => {
           const sections = [...new Set(part.usedBy.map((use) => use.sectionId))].map((sectionId) => ({
             sectionId,
-            section: SECTION_NAMES[page.sections.find((section) => section.id === sectionId)?.type ?? 'hero'],
+            section: sectionNameOf(page, sectionId),
             count: part.usedBy
               .filter((use) => use.sectionId === sectionId)
               .reduce(

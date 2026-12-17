@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageOf, SECTION_LAYOUTS, sectionRoundOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
-import { explorerOf, sectionContextOf } from '../src/app/explorer-tree.ts';
+import { boardOf, explorerOf, sectionContextOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
+import { partRecordsOf } from './parts.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -82,4 +83,48 @@ test('adopting a real replace alternative changes the section kind and records t
     settledAt: { sorten: 1 },
   });
   assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
+
+  const labels = boardOf({ parts: partRecordsOf(null, after.page), partRounds: [], page: after.page, base: null })
+    .flatMap((entry) => entry.pages)
+    .flatMap((entryPage) => entryPage.sections)
+    .map((use) => use.section);
+  assert.ok(labels.includes('Einladung zum Shop'));
+});
+
+test('previewing a replacement shows the alternative own name, not the previous one', async () => {
+  const folder = productWith('replace-preview', [['c2-replace-round.json', 'sorten-round-1.json']]);
+  const state = await startStateOf(folder);
+  const sorten = state.page.sections.find((section) => section.id === 'sorten');
+  const [round] = sectionRoundsOf(state.sectionRounds, { ...sorten, name: 'Einladung zum Shop' });
+
+  assert.deepEqual(
+    round.alternatives.map((entry) => entry.section.name),
+    ['Was uns wichtig ist', 'Kurz erklärt', 'Einladung zum Shop'],
+  );
+});
+
+test('a replacement named like another section gets the id suffix in the tree and the context', async () => {
+  const folder = productWith('replace-twin', []);
+  const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
+  round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
+  writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+
+  await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'c' });
+  const state = await startStateOf(folder);
+  const tree = explorerOf('startseite', state)
+    .flatMap((group) => group.nodes)
+    .flatMap((node) => node.sections)
+    .map((node) => node.name);
+
+  assert.deepEqual(
+    tree.filter((name) => name.startsWith('Newsletter')),
+    ['Newsletter (sorten)', 'Newsletter (newsletter)'],
+  );
+  assert.equal(
+    sectionContextOf(
+      state.page,
+      state.page.sections.find((section) => section.id === 'sorten'),
+    ),
+    'Startseite › Newsletter (sorten)',
+  );
 });
