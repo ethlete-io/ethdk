@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { baseOf, storeBase } from './sdk-base.mjs';
+import { baseOf, storeBase, storeBaseReporting } from './sdk-base.mjs';
 
 test('the base choice persists in config.json next to other entries', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studio-v3-base-'));
@@ -34,5 +34,19 @@ test('concurrent base writes keep every choice and leave no temporary file', asy
     assert.deepEqual((await readdir(root)).sort(), ['config.json']);
   } finally {
     await rm(root, { recursive: true });
+  }
+});
+
+test('a failing early base write is reported instead of lost', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-base-fail-'));
+  try {
+    await mkdir(join(root, 'config.json'));
+    const reported = [];
+    await storeBaseReporting(root, 'a', 'sdk', (text) => reported.push(text));
+
+    assert.equal(reported.length, 1);
+    assert.match(reported[0], /Basis konnte nicht gespeichert werden/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

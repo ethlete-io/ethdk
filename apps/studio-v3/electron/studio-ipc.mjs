@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, watch } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -59,8 +59,8 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
-import { createdProductOf, writtenProductOf } from './product-claim.mjs';
-import { baseOf, storeBase } from './sdk-base.mjs';
+import { claimedByOthersOf, createdProductOf, writtenProductOf } from './product-claim.mjs';
+import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates } from './pseudo-states.mjs';
 import { quietTurnsOf } from './quiet-turns.mjs';
 import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
@@ -359,37 +359,56 @@ export async function adoptOption(folder, request) {
 
 async function adoptSectionAlternative(folder, state, { section, round, id }) {
   const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
-  const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
-  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+  if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
+    throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+  }
   await serialized(folder, async () => {
-    const path = join(folder, PAGE_FILE);
-    await writeAtomic(path, pageWithAlternativeOf(await readFile(path, 'utf8'), section, alternative));
-    if (!(section in ((await readJson(join(folder, WALK_FILE))) ?? {}))) await markSection(folder, section, 'adopted');
-    const changes = join(folder, CHANGES_FILE);
-    const newest = Math.max(round, ...(await sectionRoundNumbersOf(folder, section)));
-    const settledAt = settledAtOf(await readJson(changes));
-    await writeAtomic(
-      changes,
-      `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
+    const fresh = await startStateOf(folder);
+    const alternative = fresh.sectionRounds
+      .find((candidate) => candidate.section === section && candidate.number === round)
+      ?.alternatives.find((candidate) => candidate.id === id);
+    if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+    const pagePath = join(folder, PAGE_FILE);
+    const walkPath = join(folder, WALK_FILE);
+    const changesPath = join(folder, CHANGES_FILE);
+    const walk = (await readJson(walkPath)) ?? {};
+    const newest = Math.max(
+      round,
+      ...fresh.sectionRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
     );
+    const settledAt = settledAtOf(await readJson(changesPath));
+    await writeAllAtomic([
+      [pagePath, pageWithAlternativeOf(await readFile(pagePath, 'utf8'), section, alternative)],
+      ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
+      [
+        changesPath,
+        `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
+      ],
+    ]);
   });
 }
 
 async function adoptPartAlternative(folder, state, { partId, round, id }) {
   const shown = state.partRounds.find((candidate) => candidate.partId === partId && candidate.number === round);
-  const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
-  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
+  if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
+    throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
+  }
   await serialized(folder, async () => {
-    const numbers = (await readdir(join(folder, partRoundsFolderOf(partId))).catch(() => []))
-      .map(partRoundNumberOf)
-      .filter((number) => number !== null);
+    const fresh = await startStateOf(folder);
+    const alternative = fresh.partRounds
+      .find((candidate) => candidate.partId === partId && candidate.number === round)
+      ?.alternatives.find((candidate) => candidate.id === id);
+    if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
     await writeAtomic(
       join(folder, PARTS_FILE),
       partsWithAlternativeOf(await readText(join(folder, PARTS_FILE)), {
         partId,
         alternative,
-        newest: Math.max(round, ...numbers),
-        page: state.page,
+        newest: Math.max(
+          round,
+          ...fresh.partRounds.filter((candidate) => candidate.partId === partId).map((candidate) => candidate.number),
+        ),
+        page: fresh.page,
       }),
     );
   });
@@ -404,13 +423,6 @@ export async function setPartReason(folder, { partId, reason }) {
       partsWithReasonOf(await readText(join(folder, PARTS_FILE)), { partId, reason, page }),
     );
   });
-}
-
-async function sectionRoundNumbersOf(folder, section) {
-  return (await readdir(join(folder, PAGE_DIR)).catch(() => []))
-    .map(sectionRoundFileOf)
-    .filter((of) => of?.section === section)
-    .map((of) => of.number);
 }
 
 /** A queue that runs each task after the one before it, so read-modify-write tasks never overlap. */
@@ -441,11 +453,35 @@ export const serialized = (folder, task) => queueFor(folder).run(task);
 /** Resolves once every queued page write of `folder` has landed. */
 export const writesSettled = (folder) => queueFor(folder).settled();
 
-async function writeAtomic(path, text) {
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, text);
-  await rename(temporary, path);
+let temporaryCount = 0;
+
+/** Writes every `[path, text]` to a temp file first and renames them only once all are written; a failing rename puts the already renamed targets back, so the files change together or not at all. */
+async function writeAllAtomic(entries) {
+  const staged = entries.map(([path, text]) => ({
+    path,
+    temporary: `${path}.${process.pid}.${++temporaryCount}.tmp`,
+    text,
+  }));
+  const renamed = [];
+  try {
+    for (const { temporary, text } of staged) await writeFile(temporary, text);
+    for (const entry of staged) {
+      const before = await readText(entry.path);
+      await rename(entry.temporary, entry.path);
+      renamed.push({ path: entry.path, before });
+    }
+  } catch (error) {
+    for (const { path, before } of renamed.reverse()) {
+      if (before === null) await rm(path, { force: true });
+      else await writeFile(path, before);
+    }
+    throw error;
+  } finally {
+    await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })));
+  }
 }
+
+const writeAtomic = (path, text) => writeAllAtomic([[path, text]]);
 
 /** Moves a start page section one place up (`delta` -1) or down (1) in `page.json`. */
 export const moveSection = (folder, section, delta) =>
@@ -715,20 +751,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!active() || info?.path !== project) return;
     emit({ type: 'project', project: info });
     if (!session.productId) {
-      const claimedByOthers = new Set(
-        [...sessions.values()].flatMap((other) => (other === session ? [] : [other.productId, other.written])),
-      );
       const created = createdProductOf({
         products: info?.products ?? [],
         written: session.written,
-        known: session.known,
-        claimedByOthers,
+        claimedByOthers: claimedByOthersOf([...sessions.values()], session),
       });
       if (!created) return;
       session.productId = created.id;
       if (chosenBase.has(key)) {
-        await storeBase(designRootOf(project), created.id, chosenBase.get(key));
+        const base = chosenBase.get(key);
         chosenBase.delete(key);
+        await storeBaseReporting(designRootOf(project), created.id, base, (text) => emit({ key, type: 'error', text }));
       }
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
@@ -827,10 +860,20 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           emit({ key, type: 'busy', busy: false });
           return;
         }
-        const written = session.productId ? null : writtenProductOf(event, designRootOf(project), session.known);
-        if (written && written !== session.written) {
+        const written = session.productId
+          ? null
+          : writtenProductOf(
+              event,
+              designRootOf(project),
+              new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
+            );
+        if (written && !session.written) {
           session.written = written;
-          if (chosenBase.has(key)) void storeBase(designRootOf(project), written, chosenBase.get(key) ?? null);
+          if (chosenBase.has(key)) {
+            void storeBaseReporting(designRootOf(project), written, chosenBase.get(key) ?? null, (text) =>
+              emit({ key, type: 'error', text }),
+            );
+          }
         }
         const status = agentStatusOf(event, cwd);
         if (status && status !== session.status) {

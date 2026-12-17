@@ -144,3 +144,21 @@ test('the agent message lists each comment with its frame and the point in it, a
   assert.match(messageWithCommentsOf('Bitte wärmer', [at('Grün', {})]), /^Bitte wärmer\n\nKommentare/);
   assert.equal(messageWithCommentsOf('Nur Text', []), 'Nur Text');
 });
+
+test('a draft on a start page round without a section or part is not read, sent comments and other drafts are', async () => {
+  const folderB = mkdtempSync(join(tmpdir(), 'studio-v3-comments-targetless-'));
+  try {
+    const page = { ...draft, step: 'startseite', round: 1 };
+    const targetless = await addComment(folderB, page, new Date('2026-12-16T20:00:01Z'));
+    await addComment(folderB, { ...page, sectionId: 'hero' }, new Date('2026-12-16T20:00:02Z'));
+    await addComment(folderB, { ...page, round: null }, new Date('2026-12-16T20:00:03Z'));
+
+    const { comments, errors } = await readComments(folderB);
+
+    assert.deepEqual(errors, []);
+    assert.equal(comments.length, 2);
+    assert.ok(!comments.some((comment) => comment.id === targetless.id));
+  } finally {
+    rmSync(folderB, { recursive: true, force: true });
+  }
+});

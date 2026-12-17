@@ -77,13 +77,15 @@ export const settledAtOf = (stored) =>
     ).filter(([, number]) => Number.isInteger(number)),
   );
 
-const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-(\d+)\.json$/;
+const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-([1-9]\d*)\.json$/;
 
 /** The section id and round number of a section round file name such as `vorteile-round-2.json`, else null. */
 export const sectionRoundFileOf = (file) => {
   const match = SECTION_ROUND_FILE.exec(file);
 
-  return match ? { section: match[1], number: Number(match[2]) } : null;
+  const number = match ? Number(match[2]) : null;
+
+  return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
 const alternativeOf = (sectionType, replace, alternative, index) => {

@@ -12,9 +12,13 @@ export function writtenProductOf(event, designRoot, known) {
   return id;
 }
 
-/** The product a finished turn created: the one this chat wrote into, else the first new folder no other chat claimed. */
-export function createdProductOf({ products, written, known, claimedByOthers }) {
-  if (written) return products.find((product) => product.id === written) ?? null;
+/** The folders other chats hold: each one's product or the folder it wrote into. */
+export const claimedByOthersOf = (sessions, self) =>
+  new Set(sessions.flatMap((other) => (other === self ? [] : [other.productId, other.written])).filter(Boolean));
 
-  return products.find((product) => !known.has(product.id) && !claimedByOthers.has(product.id)) ?? null;
+/** The product a finished turn created: the folder this chat wrote into, if no other chat holds it; a chat without writes creates nothing. */
+export function createdProductOf({ products, written, claimedByOthers }) {
+  if (!written || claimedByOthers.has(written)) return null;
+
+  return products.find((product) => product.id === written) ?? null;
 }

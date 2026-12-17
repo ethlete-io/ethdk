@@ -46,3 +46,7 @@ async function write(root, productId, base) {
   await writeFile(temporary, `${JSON.stringify(changed, null, 2)}\n`);
   await rename(temporary, configOf(root));
 }
+
+/** Stores the base like `storeBase`, but hands a failure to `report` instead of rejecting, for callers that cannot await. */
+export const storeBaseReporting = (root, productId, base, report) =>
+  storeBase(root, productId, base).catch((error) => report(`Basis konnte nicht gespeichert werden: ${error.message}`));
