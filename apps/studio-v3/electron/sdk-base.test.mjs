@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -20,6 +20,18 @@ test('the base choice persists in config.json next to other entries', async () =
     assert.equal(await baseOf(root, 'a'), null);
     assert.equal('base' in JSON.parse(await readFile(join(root, 'config.json'), 'utf8')).products.a, false);
     await assert.rejects(() => storeBase(root, 'a', 'x'));
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('concurrent base writes keep every choice and leave no temporary file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-base-'));
+  try {
+    const ids = Array.from({ length: 12 }, (_, index) => `p${index}`);
+    await Promise.all(ids.map((id, index) => storeBase(root, id, index % 2 ? 'sdk' : null)));
+    for (const [index, id] of ids.entries()) assert.equal(await baseOf(root, id), index % 2 ? 'sdk' : null);
+    assert.deepEqual((await readdir(root)).sort(), ['config.json']);
   } finally {
     await rm(root, { recursive: true });
   }

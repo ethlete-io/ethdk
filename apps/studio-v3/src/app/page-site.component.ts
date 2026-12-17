@@ -566,6 +566,12 @@ export class PageSiteComponent {
     return sectionNameAt(this.siteSections(), point);
   }
 
+  public sectionTopOf(id: string) {
+    const box = this.sectionBoxes().find((ref) => ref.nativeElement.dataset['sectionId'] === id);
+
+    return box ? box.nativeElement.getBoundingClientRect().top : null;
+  }
+
   public sectionIdAt(point: { x: number; y: number }) {
     const box = this.sectionBoxes()
       .map((ref) => ref.nativeElement)

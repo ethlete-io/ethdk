@@ -59,6 +59,7 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
+import { createdProductOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBase } from './sdk-base.mjs';
 import { findingTrackerOf, fixMessageOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
@@ -712,11 +713,21 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!active() || info?.path !== project) return;
     emit({ type: 'project', project: info });
     if (!session.productId) {
-      const created = info?.products.find((product) => !session.known.has(product.id));
+      const claimedByOthers = new Set(
+        [...sessions.values()].flatMap((other) => (other === session ? [] : [other.productId, other.written])),
+      );
+      const created = createdProductOf({
+        products: info?.products ?? [],
+        written: session.written,
+        known: session.known,
+        claimedByOthers,
+      });
       if (!created) return;
       session.productId = created.id;
-      await storeBase(designRootOf(project), created.id, chosenBase.get(key) ?? null);
-      chosenBase.delete(key);
+      if (chosenBase.has(key)) {
+        await storeBase(designRootOf(project), created.id, chosenBase.get(key));
+        chosenBase.delete(key);
+      }
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
       await watchProduct(key, created.id);
@@ -791,6 +802,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       fresh: !storedId,
       turns: 0,
       known,
+      written: null,
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
@@ -812,6 +824,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
           return;
+        }
+        const written = session.productId ? null : writtenProductOf(event, designRootOf(project), session.known);
+        if (written && written !== session.written) {
+          session.written = written;
+          if (chosenBase.has(key)) void storeBase(designRootOf(project), written, chosenBase.get(key) ?? null);
         }
         const status = agentStatusOf(event, cwd);
         if (status && status !== session.status) {

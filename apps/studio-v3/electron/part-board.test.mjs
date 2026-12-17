@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boardOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
+import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
 
 const section = (id, type, content, layout = 'center') => ({ id, type, layout, content, why: '' });
@@ -65,4 +65,15 @@ test('an overridden part shows its stored reason, only with the base', () => {
 test('buttons have four states, cards one', () => {
   assert.deepEqual(statesOf('button'), ['default', 'hover', 'focus', 'disabled']);
   assert.deepEqual(statesOf('card'), ['default']);
+});
+
+test('a usage jump only reaches a section the walk can select', () => {
+  const pickable = (walk, id) => sectionPickableOf({ walk, page, id });
+  const walking = { current: 'hero', done: {} };
+  assert.equal(pickable(walking, 'hero'), true);
+  assert.equal(pickable(walking, 'benefits'), false);
+  assert.equal(pickable({ current: 'benefits', done: { hero: 1 } }, 'hero'), true);
+  assert.equal(pickable({ current: null, done: {} }, 'faq'), true);
+  assert.equal(pickable({ current: null, done: {} }, 'nope'), false);
+  assert.equal(pickable(null, 'hero'), false);
 });

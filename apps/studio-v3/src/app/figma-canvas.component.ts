@@ -454,6 +454,7 @@ export class FigmaCanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
+  public reveal = input<{ section: string; count: number } | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
@@ -572,6 +573,12 @@ export class FigmaCanvasComponent {
           }),
         );
       });
+    });
+
+    effect(() => {
+      const reveal = this.reveal();
+      if (!reveal) return;
+      untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.revealSection(reveal.section))));
     });
 
     effect(() => {
@@ -794,6 +801,17 @@ export class FigmaCanvasComponent {
     } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
       this.choose.emit(null);
     }
+  }
+
+  private revealSection(section: string) {
+    const element = this.viewport().nativeElement;
+    const top = this.siteComponents()
+      .map((site) => (site instanceof PageSiteComponent ? site.sectionTopOf(section) : null))
+      .find((value) => value !== null);
+    if (top === undefined || top === null) return;
+
+    this.viewMoved = true;
+    this.ty.update((ty) => ty + FIT_PADDING - (top - element.getBoundingClientRect().top));
   }
 
   private openComment(event: PointerEvent) {

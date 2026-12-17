@@ -34,6 +34,7 @@ import {
   KEEP_REPLY,
   markedPartOf,
   markedSectionOf,
+  sectionPickableOf,
   PART_NODE_PREFIX,
   partNameOf,
   partRoundsOf,
@@ -452,6 +453,7 @@ const canvasOf = (
             [step]="step()"
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
+            [reveal]="reveal()"
             [viewTarget]="viewTarget()"
             [savedView]="savedView()"
             [selection]="selection()"
@@ -564,6 +566,7 @@ export class FrameFigmaComponent {
     nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
   );
   protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
+  protected reveal = signal<{ section: string; count: number } | null>(null);
   private sectionPick = signal<{ key: string; section: string } | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && isChangeMode(this.chat()?.walk));
   public markedSection = computed(() => {
@@ -860,8 +863,10 @@ export class FrameFigmaComponent {
 
   protected startProduct() {
     this.choosingBase.set(false);
+    const base = this.newBase();
+    this.newBase.set('sdk');
     this.board.set(false);
-    this.selected.set(this.bridge.startProduct(this.newBase()));
+    this.selected.set(this.bridge.startProduct(base));
     this.selection.set(null);
   }
 
@@ -879,8 +884,12 @@ export class FrameFigmaComponent {
   }
 
   protected jumpToSection(section: string) {
+    const chat = this.chat();
+    if (!sectionPickableOf({ walk: chat?.walk, page: chat?.page, id: section })) return;
+
     this.board.set(false);
     this.pickNode(`${SECTION_VALUE_PREFIX}${section}`);
+    this.reveal.update((current) => ({ section, count: (current?.count ?? 0) + 1 }));
   }
 
   protected pickNode(value: unknown) {

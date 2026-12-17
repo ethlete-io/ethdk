@@ -198,6 +198,21 @@ export const markedSectionOf = ({
   return picked !== null && picked in walk.done ? picked : walk.current;
 };
 
+/** Whether a section can be selected right now: any section in change mode, only the current or a finished one during the page walk. */
+export const sectionPickableOf = ({
+  walk,
+  page,
+  id,
+}: {
+  walk: PageWalk | null | undefined;
+  page: StartPage | null | undefined;
+  id: string;
+}) => {
+  if (!walk || !page?.sections.some((section) => section.id === id)) return false;
+
+  return isChangeMode(walk) || walk.current === id || id in walk.done;
+};
+
 export const framePickOf = ({
   changeMode,
   frame,
