@@ -47,6 +47,17 @@ import {
   WALK_FILE,
   walkOf,
 } from './page.mjs';
+import {
+  PARTS_FILE,
+  partRecordsOf,
+  partRoundFileOf,
+  partRoundNumberOf,
+  partRoundOf,
+  partRoundsFolderOf,
+  partsWithAlternativeOf,
+  partsWithReasonOf,
+  storedPartsOf,
+} from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -235,6 +246,22 @@ export async function startStateOf(folder) {
       if (round) sectionRounds.push(round);
     }
   }
+  const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
+  const parts = partRecordsOf(storedParts, page);
+  const partRounds = [];
+  for (const record of parts) {
+    const settled = storedParts?.settledAt[record.id] ?? 0;
+    for (const file of await readdir(join(folder, partRoundsFolderOf(record.id))).catch(() => [])) {
+      const number = partRoundNumberOf(file);
+      if (number === null || number <= settled) continue;
+      const round = await parsed(
+        join(folder, partRoundsFolderOf(record.id), file),
+        partRoundFileOf(record.id, number),
+        (text) => partRoundOf(text, { partId: record.id, number, record }),
+      );
+      if (round) partRounds.push(round);
+    }
+  }
   const byNumber = (a, b) => a.number - b.number;
   const logoSvgs = {};
   const drawn = async (path, label, key) => {
@@ -286,6 +313,8 @@ export async function startStateOf(folder) {
     logoSvgs,
     page,
     sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+    parts,
+    partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     walk: page ? walkOf(page, await readJson(join(folder, WALK_FILE))) : null,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
@@ -296,6 +325,7 @@ export async function startStateOf(folder) {
 /** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. */
 export async function adoptOption(folder, request) {
   const state = await startStateOf(folder);
+  if (request.partId) return adoptPartAlternative(folder, state, request);
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
@@ -317,6 +347,37 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
     await writeAtomic(
       changes,
       `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
+    );
+  });
+}
+
+async function adoptPartAlternative(folder, state, { partId, round, id }) {
+  const shown = state.partRounds.find((candidate) => candidate.partId === partId && candidate.number === round);
+  const alternative = shown?.alternatives.find((candidate) => candidate.id === id);
+  if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${partId} nicht gefunden`);
+  await serialized(folder, async () => {
+    const numbers = (await readdir(join(folder, partRoundsFolderOf(partId))).catch(() => []))
+      .map(partRoundNumberOf)
+      .filter((number) => number !== null);
+    await writeAtomic(
+      join(folder, PARTS_FILE),
+      partsWithAlternativeOf(await readText(join(folder, PARTS_FILE)), {
+        partId,
+        alternative,
+        newest: Math.max(round, ...numbers),
+        page: state.page,
+      }),
+    );
+  });
+}
+
+/** Stores the reason for overriding the inherited part `partId` on its record in `parts.json`. */
+export async function setPartReason(folder, { partId, reason }) {
+  const { page } = await startStateOf(folder);
+  await serialized(folder, async () => {
+    await writeAtomic(
+      join(folder, PARTS_FILE),
+      partsWithReasonOf(await readText(join(folder, PARTS_FILE)), { partId, reason, page }),
     );
   });
 }
@@ -828,7 +889,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!productId || !commentIds.length) return send(key, productId, text, { step, context });
     const folder = productFolderOf(productId);
     const state = await startStateOf(folder);
-    const newestRoundOf = (of) => Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number));
+    const newestRoundOf = (of, target) =>
+      Math.max(
+        0,
+        ...(target.kind === 'part'
+          ? state.partRounds.filter((round) => round.partId === target.id)
+          : target.kind === 'section'
+            ? state.sectionRounds.filter((round) => round.section === target.id)
+            : (state[ROUNDS_KEY_OF_STEP[of]] ?? [])
+        ).map((round) => round.number),
+      );
     const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
     await emitStart(key, productId);
     await send(key, productId, text, { step, context, comments });

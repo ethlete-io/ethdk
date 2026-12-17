@@ -6,6 +6,7 @@ import { GUIDE_STEPS } from './questions.mjs';
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const DEVICES = ['desktop', 'phone'];
+const WIDTHS = [1280, 390];
 
 export const commentsFolderOf = (folder) => join(folder, 'comments');
 
@@ -52,8 +53,19 @@ export function commentOf(value) {
           ? value.createdAt
           : null,
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
+    ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
+    ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
+    ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };
 }
+
+/** What a pin's round belongs to: a part (`partId`), a section of the start page (`sectionId`), else its step. */
+export const targetOf = (comment) =>
+  comment.partId
+    ? { kind: 'part', id: comment.partId }
+    : comment.sectionId
+      ? { kind: 'section', id: comment.sectionId }
+      : { kind: 'step', id: comment.step };
 
 export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>
   `${now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-${suffix}`;
@@ -88,13 +100,17 @@ export async function deleteDraft(folder, id) {
   await rm(join(commentsFolderOf(folder), `${id}.json`));
 }
 
-/** Marks the drafts `ids` as sent, with the newest round of their step from `newestRoundOf(step)`; returns them in pin order. */
+/** Marks the drafts `ids` as sent, with the newest round of their target from `newestRoundOf(step, target)` (`target` from `targetOf`); returns them in pin order. */
 export async function sendDrafts(folder, ids, { newestRoundOf, now = new Date() }) {
   const drafts = await Promise.all(ids.map((id) => draftOf(folder, id)));
   const sent = [];
   for (const draft of drafts.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
     sent.push(
-      await writeComment(folder, { ...draft, sentAt: now.toISOString(), afterRound: newestRoundOf(draft.step) }),
+      await writeComment(folder, {
+        ...draft,
+        sentAt: now.toISOString(),
+        afterRound: newestRoundOf(draft.step, targetOf(draft)),
+      }),
     );
   }
 
@@ -111,7 +127,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

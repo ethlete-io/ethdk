@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
+import { pageOf } from './page.mjs';
+import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
+import { adoptOption, dropSection, setPartReason, startStateOf } from './studio-ipc.mjs';
+
+const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));
+const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
+
+after(() => rmSync(project, { recursive: true, force: true }));
+
+const productWith = (name) => {
+  const folder = join(project, name);
+  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+  copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
+
+  return folder;
+};
+
+const writePartRound = (folder, partId, number, alternatives) => {
+  mkdirSync(join(folder, 'parts', partId), { recursive: true });
+  writeFileSync(
+    join(folder, 'parts', partId, `round-${number}.json`),
+    JSON.stringify({ note: 'n', replies: ['Weiter an A'], alternatives }),
+  );
+};
+
+const alternatives = [
+  { id: 'a', name: 'Weich', why: 'ruhiger', recommended: true, appearance: { variant: 'tonal', size: 'lg' } },
+  { id: 'b', name: 'Klar', why: 'klarer', appearance: { variant: 'outline', size: 'md' } },
+];
+
+const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
+
+test('usedBy comes from the live sections: the shared primary button sits in hero and newsletter', () => {
+  const records = partRecordsOf(storedPartsOf(null), page);
+  const primary = records.find((record) => record.id === 'primary-button');
+
+  assert.deepEqual(primary.usedBy, [
+    { sectionId: 'hero', slot: 'hero.button' },
+    { sectionId: 'newsletter', slot: 'newsletter.button' },
+  ]);
+  assert.deepEqual(primary.appearance, { variant: 'filled', size: 'md' });
+  assert.equal(primary.inherited, true);
+  assert.deepEqual(primary.planned, []);
+  assert.deepEqual(
+    records.find((record) => record.id === 'card').usedBy.map((use) => use.sectionId),
+    ['vorteile', 'sorten', 'newsletter'],
+  );
+});
+
+test('a dropped section leaves usedBy by itself', async () => {
+  const folder = productWith('drop');
+  await dropSection(folder, 'newsletter');
+
+  const primary = (await startStateOf(folder)).parts.find((record) => record.id === 'primary-button');
+  assert.deepEqual(
+    primary.usedBy.map((use) => use.sectionId),
+    ['hero'],
+  );
+});
+
+test('a replaced section (C2 replace adoption) follows its new type in usedBy', async () => {
+  const folder = productWith('replace');
+  const start = join(folder, 'pages', 'start');
+  copyFileSync(fixture('c2-replace-round.json'), join(start, 'sorten-round-1.json'));
+  await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
+
+  const card = (await startStateOf(folder)).parts.find((record) => record.id === 'card');
+  assert.deepEqual(
+    card.usedBy.map((use) => use.sectionId),
+    ['vorteile', 'newsletter'],
+  );
+});
+
+test('a part round is read, adopting it changes the record for every section and settles the round', async () => {
+  const folder = productWith('adopt');
+  writePartRound(folder, 'primary-button', 1, alternatives);
+  const before = await startStateOf(folder);
+  assert.deepEqual(before.errors, []);
+  assert.equal(before.partRounds.length, 1);
+  assert.equal(before.partRounds[0].partId, 'primary-button');
+
+  await adoptOption(folder, { step: 'startseite', partId: 'primary-button', round: 1, id: 'a' });
+
+  const after = await startStateOf(folder);
+  const primary = after.parts.find((record) => record.id === 'primary-button');
+  assert.deepEqual(primary.appearance, { variant: 'tonal', size: 'lg' });
+  assert.equal(primary.inherited, false);
+  assert.equal(primary.usedBy.length, 2);
+  assert.deepEqual(after.partRounds, []);
+  assert.equal(JSON.parse(readFileSync(join(folder, 'parts.json'), 'utf8')).settledAt['primary-button'], 1);
+});
+
+test('a part round with an appearance the SDK does not have is an error, not a round', async () => {
+  const folder = productWith('bad');
+  writePartRound(folder, 'primary-button', 1, [
+    alternatives[0],
+    { ...alternatives[1], appearance: { variant: 'neon', size: 'md' } },
+  ]);
+
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.partRounds, []);
+  assert.match(state.errors[0], /parts\/primary-button\/round-1\.json ist ungültig: .*"variant" "neon"/);
+});
+
+test('a round needs two to four alternatives with exactly one recommended', () => {
+  const record = { id: 'card', kind: 'card' };
+  const one = JSON.stringify({ replies: ['x'], alternatives: [alternatives[0]] });
+  assert.throws(() => partRoundOf(one, { partId: 'card', number: 1, record }), /zwei bis vier/);
+  const none = JSON.stringify({
+    replies: ['x'],
+    alternatives: ['a', 'b'].map((id) => ({
+      id,
+      name: id,
+      why: 'x',
+      appearance: { variant: 'filled' },
+    })),
+  });
+  assert.throws(() => partRoundOf(none, { partId: 'card', number: 1, record }), /recommended/);
+});
+
+test('the reason for overriding an inherited part is stored on its record', async () => {
+  const folder = productWith('reason');
+  await setPartReason(folder, { partId: 'header-button', reason: 'Zu klein auf dem Handy' });
+
+  const header = (await startStateOf(folder)).parts.find((record) => record.id === 'header-button');
+  assert.equal(header.reason, 'Zu klein auf dem Handy');
+  assert.equal(header.inherited, false);
+  assert.deepEqual(header.appearance, { variant: 'filled', size: 'sm' });
+});
+
+test('a pin carries part, section and width through the file and the message; newest round counts per target', async () => {
+  const folder = productWith('pin');
+  const pin = await addComment(
+    folder,
+    {
+      step: 'startseite',
+      round: null,
+      option: 'aktuell',
+      optionName: 'Aktuell',
+      x: 10,
+      y: 20,
+      text: 'Button zu klein',
+      partId: 'primary-button',
+      sectionId: 'hero',
+      width: 390,
+    },
+    new Date('2026-12-17T10:00:00Z'),
+  );
+  assert.equal(pin.partId, 'primary-button');
+
+  const { comments } = await readComments(folder);
+  assert.deepEqual([comments[0].partId, comments[0].sectionId, comments[0].width], ['primary-button', 'hero', 390]);
+  assert.deepEqual(targetOf(comments[0]), { kind: 'part', id: 'primary-button' });
+  assert.deepEqual(targetOf({ step: 'startseite', sectionId: 'hero' }), { kind: 'section', id: 'hero' });
+  assert.deepEqual(targetOf({ step: 'farben' }), { kind: 'step', id: 'farben' });
+  assert.match(
+    messageWithCommentsOf('', comments),
+    /Teil primary-button, Abschnitt hero, Breite 390, Punkt x 10 \/ y 20: Button zu klein/,
+  );
+
+  const seen = [];
+  const [sent] = await sendDrafts(folder, [pin.id], {
+    newestRoundOf: (step, target) => {
+      seen.push([step, target]);
+
+      return 4;
+    },
+  });
+  assert.deepEqual(seen, [['startseite', { kind: 'part', id: 'primary-button' }]]);
+  assert.equal(sent.afterRound, 4);
+  assert.equal(sent.partId, 'primary-button');
+});
+
+test('a width outside desktop and phone is dropped', async () => {
+  const folder = productWith('width');
+  const pin = await addComment(folder, {
+    step: 'startseite',
+    round: null,
+    option: 'aktuell',
+    optionName: 'Aktuell',
+    x: 1,
+    y: 1,
+    text: 'x',
+    width: 700,
+  });
+
+  assert.equal('width' in pin, false);
+});
