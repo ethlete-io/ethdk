@@ -105,7 +105,7 @@ const storedRecordOf = (record) => {
   return kept;
 };
 
-const PART_ROUND_FILE = /^round-(\d+)\.json$/;
+const PART_ROUND_FILE = /^round-([1-9]\d*)\.json$/;
 
 export const partRoundsFolderOf = (partId) => `parts/${partId}`;
 
@@ -113,7 +113,9 @@ export const partRoundsFolderOf = (partId) => `parts/${partId}`;
 export const partRoundNumberOf = (file) => {
   const match = PART_ROUND_FILE.exec(file);
 
-  return match ? Number(match[1]) : null;
+  const number = match ? Number(match[1]) : null;
+
+  return Number.isSafeInteger(number) ? number : null;
 };
 
 export const partRoundFileOf = (partId, number) => `parts/${partId}/round-${number}.json`;

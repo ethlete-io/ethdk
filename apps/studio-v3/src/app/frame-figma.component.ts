@@ -4,6 +4,7 @@ import { AutoSurfaceDirective } from '@ethlete/core';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import {
+  adoptTargetOf,
   CanvasOption,
   CanvasRound,
   FigmaSelection,
@@ -11,6 +12,7 @@ import {
   pageLayoutOf,
   RoundRef,
   roundsLayoutOf,
+  selectionHeldBy,
   shownRoundsOf,
 } from './figma-layout';
 import {
@@ -745,6 +747,11 @@ export class FrameFigmaComponent {
     });
 
     effect(() => {
+      const selection = this.selection();
+      if (selection && !selectionHeldBy(this.layoutAt()(1), selection)) untracked(() => this.selection.set(null));
+    });
+
+    effect(() => {
       const productId = this.chat()?.productId;
       const step = this.step();
       if (productId) untracked(() => this.bridge.remember({ productId, step }));
@@ -806,7 +813,9 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
-    const part = step === 'startseite' ? this.markedPart() : null;
+    const target =
+      step === 'startseite' ? adoptTargetOf(variant, { part: this.markedPart(), section: this.roundSection() }) : null;
+    const part = target?.part ?? null;
     if (part) {
       this.bridge.adopt(chat, {
         step,
@@ -819,7 +828,7 @@ export class FrameFigmaComponent {
 
       return;
     }
-    const section = step === 'startseite' ? this.roundSection() : null;
+    const section = target?.section ?? null;
     if (section) {
       this.bridge.adopt(chat, {
         step,

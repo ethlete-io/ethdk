@@ -49,7 +49,7 @@ const pin = {
 };
 
 test('a pin placed on a frame sits on that frame', () => {
-  assert.equal(hit.frame.id, 'r1-a');
+  assert.equal(hit.frame.id, 'r1:a');
   assert.deepEqual(pinsOnCanvasOf(before, { pins: [pin] }), [
     { id: 'c1', number: 1, x: 300, y: before.frames[0].y + 180, text: pin.text, draft: false },
   ]);
@@ -69,7 +69,7 @@ test('a new round does not take over the pin at the same canvas spot', () => {
 });
 
 test('the pin moves with its frame when the older round is opened again', () => {
-  const frame = afterOpen.frames.find((candidate) => candidate.id === 'r1-a');
+  const frame = afterOpen.frames.find((candidate) => candidate.id === 'r1:a');
   assert.ok(frame.y > before.frames[0].y);
   assert.deepEqual(pinsOnCanvasOf(afterOpen, { pins: [{ ...pin, afterRound: null }] }), [
     { id: 'c1', number: 1, x: frame.x + pin.x, y: frame.y + pin.y, text: pin.text, draft: false },
@@ -146,8 +146,8 @@ test('a pin placed on the Mobil frame of a section alternative stays on Mobil; a
       },
     ],
   });
-  const phone = layout.frames.find((frame) => frame.id === 'r1-a-phone');
-  const desktop = layout.frames.find((frame) => frame.id === 'r1-a-desktop');
+  const phone = layout.frames.find((frame) => frame.id === 'r1:a:phone');
+  const desktop = layout.frames.find((frame) => frame.id === 'r1:a:desktop');
   const spot = frameAt(layout, { x: phone.x + 40, y: phone.y + 30 });
   const placed = {
     id: 'm1',

@@ -167,6 +167,20 @@ const adoptedUpToOf = (data) =>
     ),
   );
 
+/** The newest round number of a pin's target, settled rounds included, so a pin sent after an adopt is not answered by that adopted round. */
+export const newestRoundIn = (state, of, target) =>
+  Math.max(
+    0,
+    ...(target.kind === 'part'
+      ? state.partRounds.filter((round) => round.partId === target.id).map((round) => round.number)
+      : target.kind === 'section'
+        ? state.sectionRounds.filter((round) => round.section === target.id).map((round) => round.number)
+        : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
+    ...state.settled
+      .filter((round) => round.kind === target.kind && round.targetId === target.id)
+      .map((round) => round.number),
+  );
+
 export async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
@@ -897,16 +911,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!productId || !commentIds.length) return send(key, productId, text, { step, context });
     const folder = productFolderOf(productId);
     const state = await startStateOf(folder);
-    const newestRoundOf = (of, target) =>
-      Math.max(
-        0,
-        ...(target.kind === 'part'
-          ? state.partRounds.filter((round) => round.partId === target.id)
-          : target.kind === 'section'
-            ? state.sectionRounds.filter((round) => round.section === target.id)
-            : (state[ROUNDS_KEY_OF_STEP[of]] ?? [])
-        ).map((round) => round.number),
-      );
+    const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
     const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
     await emitStart(key, productId);
     await send(key, productId, text, { step, context, comments });

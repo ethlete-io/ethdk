@@ -738,7 +738,15 @@ export class FigmaCanvasComponent {
       id: frame.selectId,
       label: frame.selectLabel,
       variant:
-        frame.variant && frame.round ? { round: frame.round, id: frame.optionId, label: frame.selectLabel } : undefined,
+        frame.variant && frame.round
+          ? {
+              round: frame.round,
+              id: frame.optionId,
+              label: frame.selectLabel,
+              kind: frame.kind,
+              targetId: frame.targetId,
+            }
+          : undefined,
     });
   }
 

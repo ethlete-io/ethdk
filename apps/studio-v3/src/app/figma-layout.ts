@@ -95,14 +95,18 @@ export const FRAME_MIN_H = 600;
 const VARIANT_GAP = 120;
 const ROW_GAP = 320;
 
-/** The frame id and select id of option `optionId` in round `number`; rounds of a section or part carry its kind and target so two targets' round 1 option "a" never share an id. */
+/** Whether a page content value is a nonblank string; usage derivation and the page template share this. */
+export const isFilledText = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+
+/** The frame id and select id of option `optionId` in round `number`; the fields are URI-encoded and joined by ":", so two targets' round 1 option "a" never share an id and no field values can merge into another's. */
 export const roundIdsOf = (
   round: { kind?: RoundKind; targetId?: string; number: number },
   optionId: string,
 ): { idBase: string; selectId: string } => {
-  const scope = round.kind && round.targetId ? `${round.kind}-${round.targetId}-` : '';
+  const scope = round.kind && round.targetId ? [round.kind, round.targetId] : [];
+  const id = [...scope, `r${round.number}`, optionId].map(encodeURIComponent).join(':');
 
-  return { idBase: `${scope}r${round.number}-${optionId}`, selectId: `${scope}r${round.number}:${optionId}` };
+  return { idBase: id, selectId: id };
 };
 
 export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM);
@@ -276,7 +280,7 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, tar
     { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
   ].map(({ suffix, label, x, w }) => {
-    const id = `${idBase}-${suffix}`;
+    const id = `${idBase}:${suffix}`;
     const minH = round === null ? FRAME_MIN_H : 0;
     const frame = frameOf(option, {
       idBase: id,
@@ -433,7 +437,7 @@ export const zoomToFitHeight = (
 export type FigmaSelection = {
   id: string;
   label: string;
-  variant?: { round: number; id: string; label: string };
+  variant?: { round: number; id: string; label: string; kind: RoundKind | null; targetId: string | null };
 };
 
 export type FigmaPin = { id: string; number: number; x: number; y: number; text: string; draft: boolean };
@@ -488,7 +492,10 @@ const frameHoldsTarget = (
 ) => {
   const target = pinTargetOf(pin);
 
-  return frame.round === null || !frame.kind || !target || (frame.kind === target.kind && frame.targetId === target.id);
+  return (
+    frame.round === null ||
+    ((frame.kind ?? null) === (target?.kind ?? null) && (frame.targetId ?? null) === (target?.id ?? null))
+  );
 };
 
 /** Places each pin on its own frame: a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
@@ -587,3 +594,18 @@ export const pinPlaceOf = ({
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>
   [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');
+
+/** Whether a selected round option still has its frame on `layout`. */
+export const selectionHeldBy = (layout: FigmaLayout, selection: FigmaSelection | null) =>
+  !selection || layout.frames.some((frame) => frame.selectId === selection.id);
+
+/** What an adopt applies to: the target of the selected frame itself; only a selection without one falls back to the marked part or section. */
+export const adoptTargetOf = (
+  variant: { kind: RoundKind | null; targetId: string | null },
+  marked: { part: string | null; section: string | null },
+): { part: string | null; section: string | null } =>
+  variant.kind === 'part'
+    ? { part: variant.targetId, section: null }
+    : variant.kind === 'section'
+      ? { part: null, section: variant.targetId }
+      : marked;

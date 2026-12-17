@@ -48,10 +48,10 @@ test('a part round and a section round with the same number and option never sha
   const part = roundIdsOf({ kind: 'part', targetId: 'primary-button', number: 1 }, 'a');
   const section = roundIdsOf({ kind: 'section', targetId: 'hero', number: 1 }, 'a');
 
-  assert.equal(part.idBase, 'part-primary-button-r1-a');
-  assert.equal(section.idBase, 'section-hero-r1-a');
+  assert.equal(part.idBase, 'part:primary-button:r1:a');
+  assert.equal(section.idBase, 'section:hero:r1:a');
   assert.notEqual(part.selectId, section.selectId);
-  assert.equal(roundIdsOf({ number: 2 }, 'c').idBase, 'r2-c');
+  assert.equal(roundIdsOf({ number: 2 }, 'c').idBase, 'r2:c');
 });
 
 test('a part round renders every alternative on each section that uses the part', () => {
@@ -78,7 +78,7 @@ test('a part round renders every alternative on each section that uses the part'
 
   assert.deepEqual(
     shown.map((frame) => frame.id),
-    ['part-primary-button-r1-a-desktop', 'part-primary-button-r1-b-desktop'],
+    ['part:primary-button:r1:a:desktop', 'part:primary-button:r1:b:desktop'],
   );
   assert.equal(shown[0].page.sections.length, 2);
   assert.equal(shown[1].parts.find((part) => part.id === 'primary-button').appearance.variant, 'outline');
@@ -107,8 +107,8 @@ test('a pin matches the frame of its own target, not a same-numbered round of an
   const base = { id: 'p', step: 'startseite', round: 1, option: 'a', x: 10, y: 10, text: 't', sentAt: null };
   const [onPart] = pinsOnCanvasOf(layout, { pins: [{ ...base, partId: 'primary-button' }] });
   const [onSection] = pinsOnCanvasOf(layout, { pins: [{ ...base, sectionId: 'hero' }] });
-  const partFrame = layout.frames.find((frame) => frame.id === 'part-primary-button-r1-a-desktop');
-  const sectionFrame = layout.frames.find((frame) => frame.id === 'section-hero-r1-a-desktop');
+  const partFrame = layout.frames.find((frame) => frame.id === 'part:primary-button:r1:a:desktop');
+  const sectionFrame = layout.frames.find((frame) => frame.id === 'section:hero:r1:a:desktop');
 
   assert.equal(onPart.y, partFrame.y + 10);
   assert.equal(onSection.y, sectionFrame.y + 10);

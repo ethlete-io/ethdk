@@ -37,11 +37,11 @@ const layout = roundsLayoutOf({
   ],
   current: optionOf(spacingRound.scales[1]),
   expanded: new Set(),
-  heights: { 'r1-c': LUFTIG_MEASURED_IN_APP },
+  heights: { 'r1:c': LUFTIG_MEASURED_IN_APP },
 });
 
 test('the Luftig frame takes the height its content measured in the app', () => {
-  const luftig = layout.frames.find((frame) => frame.id === 'r1-c');
+  const luftig = layout.frames.find((frame) => frame.id === 'r1:c');
 
   assert.equal(luftig?.h, LUFTIG_MEASURED_IN_APP);
 });
@@ -171,7 +171,7 @@ const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta
 test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, each as tall as measured', () => {
   const layout = pageLayoutOf({
     option: { ...directionOf('page'), page },
-    heights: { 'page-desktop': 2400, 'page-phone': 4100 },
+    heights: { 'page:desktop': 2400, 'page:phone': 4100 },
   });
   const [desktop, phone] = layout.frames;
 
@@ -205,7 +205,7 @@ test('a section round lays out below the marked page as one desktop and phone pa
     option: { ...directionOf('page'), page },
     label: 'Aktuell',
     marked: 'header',
-    heights: { 'page-desktop': 300, 'r1-a-desktop': 120, 'r1-a-phone': 180 },
+    heights: { 'page:desktop': 300, 'r1:a:desktop': 120, 'r1:a:phone': 180 },
     rounds: [
       {
         number: 1,
@@ -229,8 +229,8 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.deepEqual(
     layout.frames.map((frame) => [frame.selectId, frame.round, frame.optionId]),
     [
-      ['page-desktop', null, 'desktop'],
-      ['page-phone', null, 'phone'],
+      ['page:desktop', null, 'desktop'],
+      ['page:phone', null, 'phone'],
       ['r1:a', 1, 'a'],
       ['r1:a', 1, 'a'],
       ['r1:b', 1, 'b'],

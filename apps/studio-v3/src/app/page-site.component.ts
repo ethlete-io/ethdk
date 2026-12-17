@@ -21,7 +21,7 @@ import {
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { SECTION_NAMES } from './explorer-tree';
-import { innermostPartOf, rectHolds } from './figma-layout';
+import { innermostPartOf, isFilledText, rectHolds } from './figma-layout';
 import {
   Direction,
   PageSection,
@@ -195,7 +195,7 @@ class PartHostDirective {
                   @for (item of section.nav; track $index) {
                     <span>{{ item }}</span>
                   }
-                  @if (section.button) {
+                  @if (IS_FILLED_TEXT(section.button)) {
                     <button
                       [attr.data-part-id]="button('header.button').id"
                       [variant]="button('header.button').variant"
@@ -233,7 +233,7 @@ class PartHostDirective {
                     {{ section.text }}
                   </p>
                   <div class="mt-(--space-2) flex flex-wrap gap-(--space-2)">
-                    @if (section.button) {
+                    @if (IS_FILLED_TEXT(section.button)) {
                       <button
                         [attr.data-part-id]="button('hero.button').id"
                         [variant]="button('hero.button').variant"
@@ -250,7 +250,7 @@ class PartHostDirective {
                         }
                       </button>
                     }
-                    @if (section.secondary) {
+                    @if (IS_FILLED_TEXT(section.secondary)) {
                       <button
                         [attr.data-part-id]="button('hero.secondary').id"
                         [variant]="button('hero.secondary').variant"
@@ -438,17 +438,19 @@ class PartHostDirective {
         <et-form-field class="@3xl:w-[28rem]">
           <et-input [placeholder]="section.placeholder" [aria-label]="section.placeholder || section.button" />
         </et-form-field>
-        <button
-          [attr.data-part-id]="button('newsletter.button').id"
-          [variant]="button('newsletter.button').variant"
-          [size]="button('newsletter.button').size"
-          etPart
-          et-button
-          type="button"
-          tabindex="-1"
-        >
-          {{ section.button }}
-        </button>
+        @if (IS_FILLED_TEXT(section.button)) {
+          <button
+            [attr.data-part-id]="button('newsletter.button').id"
+            [variant]="button('newsletter.button').variant"
+            [size]="button('newsletter.button').size"
+            etPart
+            et-button
+            type="button"
+            tabindex="-1"
+          >
+            {{ section.button }}
+          </button>
+        }
       </div>
     </ng-template>
 
@@ -526,6 +528,8 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
+
+  protected readonly IS_FILLED_TEXT = isFilledText;
 
   protected button(slot: string) {
     const fallback = BUTTON_DEFAULTS[slot] ?? HERO_BUTTON;
