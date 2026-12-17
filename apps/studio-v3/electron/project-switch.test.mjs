@@ -200,3 +200,52 @@ setInterval(() => undefined, 1000);
     await setup.restore();
   }
 });
+
+test('a chat log that stays locked reports each background save and keeps the reply for the next flush', async () => {
+  const setup = await setUp(
+    'locked-streaming',
+    `#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+const lines = readFileSync(${JSON.stringify(fixture)}, 'utf8').trimEnd().split('\\n');
+process.stdin.once('data', () => {
+  setTimeout(() => process.stdout.write(lines.slice(0, -1).join('\\n') + '\\n'), 300);
+  setTimeout(() => process.stdout.write(lines.at(-1) + '\\n'), 1100);
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  const { dir, a, b } = setup;
+  const inA = await productOf(a, 'frischling', 'Frischling');
+  await productOf(b, 'anders', 'Anders');
+  const studio = openStudio(dir, b);
+  const fs = createRequire(import.meta.url)('node:fs');
+  const original = fs.renameSync;
+  const locked = () =>
+    studio.events.filter((event) => event.key === 'frischling' && event.type === 'error' && /EBUSY/.test(event.text));
+  try {
+    await studio.call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zahnpasta' });
+    fs.renameSync = (from, to) => {
+      if (String(to).endsWith('chat.json')) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+      return original(from, to);
+    };
+    syncBuiltinESMExports();
+    try {
+      await until(() => locked().length > 0);
+      const afterStream = locked().length;
+      await until(() =>
+        studio.events.some((event) => event.key === 'frischling' && event.type === 'busy' && !event.busy),
+      );
+
+      assert.equal(locked().length > afterStream, true);
+    } finally {
+      fs.renameSync = original;
+      syncBuiltinESMExports();
+    }
+    await studio.call('project:open');
+
+    assert.equal((await readFile(join(inA, 'start', 'chat.json'), 'utf8')).includes(REPLY), true);
+  } finally {
+    studio.stop();
+    await setup.restore();
+  }
+});

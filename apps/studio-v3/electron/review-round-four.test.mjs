@@ -358,6 +358,47 @@ test('one product open in two chats has one watch that updates both', async () =
   });
 });
 
+test('two chats opening the same product at once leave no watch behind after a project switch', async () => {
+  const root = join(project, 'concurrent-open');
+  const other = join(project, 'concurrent-open-next');
+  productIn(root, 'p');
+  mkdirSync(other, { recursive: true });
+  mkdirSync(join(root, 'user'), { recursive: true });
+  let live = 0;
+  await withEnv({ STUDIO_V3_PROJECT: root }, async () => {
+    const studio = openStudio(join(root, 'user'), other);
+    try {
+      await patched(
+        'watch',
+        (original) =>
+          (...args) => {
+            const handle = original(...args);
+            if (!args[1]?.recursive) return handle;
+            live++;
+            const close = handle.close.bind(handle);
+            handle.close = () => {
+              live--;
+              close();
+            };
+            return handle;
+          },
+        async () => {
+          await Promise.all([
+            studio.call('product:watch', { key: 'new-1', productId: 'p' }),
+            studio.call('product:watch', { key: 'p', productId: 'p' }),
+          ]);
+          assert.equal(live, 1);
+          await studio.call('project:open');
+        },
+      );
+
+      assert.equal(live, 0);
+    } finally {
+      studio.stop();
+    }
+  });
+});
+
 test('a layout change while the canvas has zero height keeps a manual zoom', () => {
   const layout = {
     rows: [],

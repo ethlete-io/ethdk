@@ -808,8 +808,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return;
     }
     unwatch(key);
-    const watching = watchers.get(folder);
-    if (!watching?.active) {
+    if (!watchers.get(folder)?.active) {
       let timer = null;
       const fsWatcher = await watchRoundFolders(
         folder,
@@ -830,8 +829,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         clearTimeout(timer);
         fsWatcher.close();
       };
-      if (stale() || watching?.active) close();
-      else if (watching) Object.assign(watching, { close, active: true });
+      const current = watchers.get(folder);
+      if (stale() || current?.active) close();
+      else if (current) Object.assign(current, { close, active: true });
       else watchers.set(folder, { shown: new Map(), close, active: true });
     }
     if (stale() || !watchers.has(folder)) return;
@@ -867,13 +867,32 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
 
+  const recordInBackground = (session, change) => {
+    try {
+      record(session, change);
+    } catch (error) {
+      reportSaveFailure(session, error);
+    }
+  };
+
+  const reportSaveFailure = (session, error) =>
+    emit({ key: session.key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+
+  const saveInBackground = (session, save) => {
+    try {
+      save();
+    } catch (error) {
+      reportSaveFailure(session, error);
+    }
+  };
+
   const record = (session, change, { now = true } = {}) => {
     session.items = change(session.items);
     if (!session.productId) return;
     clearTimeout(session.saveTimer);
     const save = () => writeChatLog(chatLogPathOf(join(session.root, session.productId)), session.items);
     if (now) save();
-    else session.saveTimer = setTimeout(save, 400);
+    else session.saveTimer = setTimeout(() => saveInBackground(session, save), 400);
   };
 
   const afterTurn = async (key, session) => {
@@ -967,6 +986,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const sessionId = storedId ?? randomUUID();
     if (productId && !storedId) await storeSessionId(cwd, step, sessionId);
     const session = {
+      key,
       productId,
       root: designRootOf(project),
       cwd,
@@ -994,7 +1014,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       onEvent: (event) => {
         if (event.type === 'exit') {
           if (storedId && !session.turns) void storeSessionId(cwd, step, null);
-          record(session, (items) => items);
+          recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
@@ -1038,7 +1058,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           session.turns++;
           session.status = null;
           session.openTurns.ended();
-          record(session, (items) => items);
+          recordInBackground(session, (items) => items);
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
