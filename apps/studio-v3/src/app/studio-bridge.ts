@@ -218,6 +218,7 @@ export type CommentDraft = {
   step: GuideStep;
   round: number | null;
   adoptedRound: number | null;
+  device: 'desktop' | 'phone' | null;
   option: string;
   optionName: string;
   section: string | null;
@@ -401,7 +402,11 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
 };
 
 const reduce = (state: State, action: Action): State => {
-  if (action.type === 'project') return { ...state, project: action.project, loaded: true };
+  if (action.type === 'project') {
+    const sameProject = action.project?.path === state.project?.path;
+
+    return { project: action.project, loaded: true, chats: sameProject ? state.chats : {} };
+  }
 
   const current = state.chats[action.key];
   if (action.type === 'open') {

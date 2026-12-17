@@ -47,6 +47,7 @@ test('a new comment lands as one draft file in comments/ with its frame and the 
     text: 'Die Überschrift wirkt zu schwer.',
     createdAt: '2026-12-16T20:15:30.000Z',
     adoptedRound: null,
+    device: null,
     sentAt: null,
     afterRound: null,
   });
@@ -127,6 +128,7 @@ test('the agent message lists each comment with its frame and the point in it, a
     at('Grün ist zu kalt', { round: 2, optionName: 'Wald', section: 'Button', x: 40, y: 300 }),
     at('Mehr Kontrast', { round: null, adoptedRound: 1, optionName: 'Salbei', section: null, x: 500, y: 12 }),
     at('Text zu blass', { round: 2, optionName: 'Moos', section: 'Karten', x: 10, y: 520 }),
+    at('Kopf zu hoch', { round: 3, device: 'phone', optionName: 'Kompakt', section: 'Kopf', x: 20, y: 30 }),
   ]);
 
   assert.equal(
@@ -136,6 +138,7 @@ test('the agent message lists each comment with its frame and the point in it, a
       '1. Zu „Wald“ aus Runde 2, Bereich Button, Punkt x 40 / y 300: Grün ist zu kalt',
       '2. Zu aktueller Stand „Salbei“ (aus Runde 1), Punkt x 500 / y 12: Mehr Kontrast',
       '3. Zu „Moos“ aus Runde 2, Bereich Karten, Punkt x 10 / y 520: Text zu blass',
+      '4. Zu „Kompakt“ (Mobil) aus Runde 3, Bereich Kopf, Punkt x 20 / y 30: Kopf zu hoch',
     ].join('\n'),
   );
   assert.match(messageWithCommentsOf('Bitte wärmer', [at('Grün', {})]), /^Bitte wärmer\n\nKommentare/);

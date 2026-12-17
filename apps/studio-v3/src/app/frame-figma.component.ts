@@ -619,10 +619,17 @@ export class FrameFigmaComponent {
   constructor() {
     effect(() => {
       const project = this.project();
-      if (!project || this.restoredProject === project.path) return;
+      if ((project?.path ?? null) === this.restoredProject) return;
 
-      this.restoredProject = project.path;
+      this.restoredProject = project?.path ?? null;
       untracked(() => {
+        this.selected.set(null);
+        this.selection.set(null);
+        this.nodePick.set(null);
+        this.sectionPick.set(null);
+        this.expanded.set(new Set());
+        this.heights.set({});
+        if (!project) return;
         const product = project.products.find((candidate) => candidate.id === project.view.productId);
         if (product) this.select(product.id);
       });
@@ -733,6 +740,7 @@ export class FrameFigmaComponent {
       step: this.step(),
       round: frame.round,
       adoptedRound: frame.round === null ? frame.adoptedRound : null,
+      device: frame.device,
       option: frame.optionId,
       optionName: frame.label,
       section,

@@ -41,12 +41,15 @@ export type FigmaFrame = {
   variant: boolean;
   round: number | null;
   adoptedRound: number | null;
+  device: FrameDevice | null;
   x: number;
   y: number;
   w: number;
   h: number;
   minH: number;
 };
+
+export type FrameDevice = 'desktop' | 'phone';
 
 export type FigmaRow = {
   id: string;
@@ -119,6 +122,7 @@ const frameOf = (option: CanvasOption, { idBase, selectId, round, adoptedRound, 
     variant,
     round,
     adoptedRound,
+    device: null,
     x,
     y,
     w: FRAME_W,
@@ -228,8 +232,8 @@ type PairInput = {
 
 const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInput): FigmaFrame[] =>
   [
-    { suffix: 'desktop', label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
-    { suffix: 'phone', label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
+    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
+    { suffix: 'phone' as const, label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
   ].map(({ suffix, label, x, w }) => {
     const id = `${idBase}-${suffix}`;
     const minH = round === null ? FRAME_MIN_H : 0;
@@ -250,6 +254,7 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked }: PairInp
       label,
       selectLabel: round === null ? label : option.name,
       recommended: frame.recommended && suffix === 'desktop',
+      device: suffix,
       marked,
       w,
     };
@@ -395,6 +400,7 @@ export type FramePin = {
   round: number | null;
   option: string;
   adoptedRound?: number | null;
+  device?: FrameDevice | null;
   x: number;
   y: number;
   text: string;
@@ -415,14 +421,15 @@ export const openPinsOf = <T extends FramePin>(
     );
   });
 
-/** Places each pin on its own frame: a round's option, or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
+/** Places each pin on its own frame: a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly FramePin[] }): FigmaPin[] =>
   pins.flatMap((pin, index) => {
     const frame = layout.frames.find(
       (candidate) =>
         candidate.round === pin.round &&
         candidate.optionId === pin.option &&
-        (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)),
+        (pin.round !== null || candidate.adoptedRound === (pin.adoptedRound ?? null)) &&
+        (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
     );
 
     return frame

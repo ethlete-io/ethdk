@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { frameAt, openPinsOf, pinsOnCanvasOf, roundsLayoutOf } from '../src/app/figma-layout.ts';
+import { frameAt, openPinsOf, pageLayoutOf, pinsOnCanvasOf, roundsLayoutOf } from '../src/app/figma-layout.ts';
 import { readComments } from './comments.mjs';
 import { directionRoundOf } from './directions.mjs';
 import { adoptedLogoOf, logoRoundOf } from './logo.mjs';
@@ -128,4 +128,44 @@ test('Tomflix: the comment on "Aktuell" (Grünes T) shows no pin on "Aktuell" af
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('a pin placed on the Mobil frame of a section alternative stays on Mobil; an older pin without a device sits on desktop', () => {
+  const site = { direction: round1.options[0].direction, palette: null, typography: null, spacing: null, icons: null };
+  const page = { sections: [], replies: [] };
+  const layout = pageLayoutOf({
+    option: { id: 'page', name: 'Startseite', why: '', recommended: false, page, ...site },
+    rounds: [
+      {
+        number: 1,
+        note: '',
+        title: 'Kopf',
+        plural: 'Varianten',
+        replies: [],
+        options: [{ id: 'a', name: 'Kompakt', why: '', recommended: true, page, ...site }],
+      },
+    ],
+  });
+  const phone = layout.frames.find((frame) => frame.id === 'r1-a-phone');
+  const desktop = layout.frames.find((frame) => frame.id === 'r1-a-desktop');
+  const spot = frameAt(layout, { x: phone.x + 40, y: phone.y + 30 });
+  const placed = {
+    id: 'm1',
+    step: 'startseite',
+    round: spot.frame.round,
+    option: spot.frame.optionId,
+    device: spot.frame.device,
+    x: spot.x,
+    y: spot.y,
+    text: 'Kopf zu hoch',
+    sentAt: null,
+  };
+
+  assert.equal(spot.frame, phone);
+  assert.deepEqual(pinsOnCanvasOf(layout, { pins: [placed] }), [
+    { id: 'm1', number: 1, x: phone.x + 40, y: phone.y + 30, text: 'Kopf zu hoch', draft: true },
+  ]);
+  assert.deepEqual(pinsOnCanvasOf(layout, { pins: [{ ...placed, device: undefined }] }), [
+    { id: 'm1', number: 1, x: desktop.x + 40, y: desktop.y + 30, text: 'Kopf zu hoch', draft: true },
+  ]);
 });

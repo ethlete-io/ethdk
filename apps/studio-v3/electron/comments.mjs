@@ -5,12 +5,13 @@ import { GUIDE_STEPS } from './questions.mjs';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const DEVICES = ['desktop', 'phone'];
 
 export const commentsFolderOf = (folder) => join(folder, 'comments');
 
 /**
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
- * `adoptedRound` names the round the shown result came from. `sentAt` null is a draft; `afterRound` is the step's newest
+ * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
  * round when it was sent.
  */
 export function commentOf(value) {
@@ -41,6 +42,7 @@ export function commentOf(value) {
     text: value.text.trim(),
     createdAt: isText(value.createdAt) ? value.createdAt : null,
     adoptedRound: value.round === null && Number.isInteger(value.adoptedRound) ? value.adoptedRound : null,
+    device: DEVICES.includes(value.device) ? value.device : null,
     sentAt:
       'sentAt' in value
         ? isText(value.sentAt)
@@ -102,7 +104,7 @@ export async function sendDrafts(folder, ids, { newestRoundOf, now = new Date() 
 const placeOf = (comment) =>
   comment.round === null
     ? `aktueller Stand „${comment.optionName}“${comment.adoptedRound ? ` (aus Runde ${comment.adoptedRound})` : ''}`
-    : `„${comment.optionName}“ aus Runde ${comment.round}`;
+    : `„${comment.optionName}“${comment.device === 'phone' ? ' (Mobil)' : ''} aus Runde ${comment.round}`;
 
 /** The one message a send gives the agent: the typed text, then each comment with its frame and the point in it. */
 export function messageWithCommentsOf(text, comments) {
