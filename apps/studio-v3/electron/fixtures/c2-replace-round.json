@@ -1,0 +1,52 @@
+{
+  "replace": true,
+  "note": "Ersatz für die Produkte",
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Was uns wichtig ist",
+      "why": "Drei Karten zeigen ruhig, wofür Frischling steht.",
+      "recommended": true,
+      "type": "benefits",
+      "layout": "cards",
+      "content": {
+        "title": "Was uns wichtig ist",
+        "items": [
+          { "icon": "leaf", "title": "Natürlich", "text": "Zahnpasta, die sich nah an der Natur hält." },
+          { "icon": "heart", "title": "Wenig Plastik", "text": "Wir sparen Plastik, wo es geht." },
+          { "icon": "sparkle", "title": "Frisch", "text": "Ein sauberes Gefühl für deinen Tag." }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "name": "Kurz erklärt",
+      "why": "Eine schlichte Liste nennt die Werte ohne viel Fläche.",
+      "recommended": false,
+      "type": "benefits",
+      "layout": "list",
+      "content": {
+        "title": "Frischling in Kürze",
+        "items": [
+          { "icon": "leaf", "title": "Natürlich gedacht", "text": "Wir setzen auf natürliche Pflege." },
+          { "icon": "check", "title": "Weniger Plastik", "text": "Wir halten die Verpackung so schlicht wie möglich." },
+          { "icon": "smile", "title": "Ruhig im Alltag", "text": "Zahnpflege ohne großes Aufheben." }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "name": "Einladung zum Shop",
+      "why": "Eine zweite Bühne führt in der Mitte der Seite direkt zum Kauf.",
+      "recommended": false,
+      "type": "hero",
+      "layout": "full",
+      "content": {
+        "headline": "Bereit für frische Morgen",
+        "text": "Im Shop findest du alles von Frischling.",
+        "button": "Zum Shop"
+      }
+    }
+  ],
+  "replies": ["Wärmer", "Kürzer", "Mehr Bezug"]
+}

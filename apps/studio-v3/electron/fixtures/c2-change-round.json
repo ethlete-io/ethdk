@@ -1,0 +1,45 @@
+{
+  "note": "Persönlichere Überschrift",
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Dein Morgen",
+      "why": "Die Überschrift spricht dich direkt an und bleibt kurz.",
+      "recommended": true,
+      "layout": "split",
+      "content": {
+        "eyebrow": "Schön, dass du da bist",
+        "headline": "Dein Morgen beginnt frisch",
+        "text": "Natürliche Zahnpasta für deinen Tag.",
+        "button": "Jetzt kaufen"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Für dich gemacht",
+      "why": "Die Überschrift stellt die Person in den Mittelpunkt.",
+      "recommended": false,
+      "layout": "split",
+      "content": {
+        "eyebrow": "Schön, dass du da bist",
+        "headline": "Frische, die zu dir passt",
+        "text": "Natürliche Zahnpasta für deinen Tag.",
+        "button": "Jetzt kaufen"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Dein Lächeln",
+      "why": "Die Überschrift klingt nah und freundlich.",
+      "recommended": false,
+      "layout": "split",
+      "content": {
+        "eyebrow": "Schön, dass du da bist",
+        "headline": "Gut für dein Lächeln",
+        "text": "Natürliche Zahnpasta für deinen Tag.",
+        "button": "Jetzt kaufen"
+      }
+    }
+  ],
+  "replies": ["Noch wärmer", "Kürzer", "Ohne Dachzeile"]
+}
