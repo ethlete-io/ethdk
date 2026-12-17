@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { chromium } from 'playwright';
 import { directionStyleOf, headingStyleOfChat, siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
@@ -133,13 +134,87 @@ test('the card sample titles in the heading font and weight of the page', () => 
   assert.deepEqual(headingStyleOfChat({ adopted: null, typography: null }), { fontFamily: null, fontWeight: null });
 });
 
-const luma = (value) => {
-  const [r, g, b] = value.match(/\d+/gu).map((v) => Number(v) / 255);
+const SDK_CSS = [
+  'libs/core/src/lib/theming/color-interactive-styles.component.css',
+  'libs/components/src/lib/button/button.component.css',
+]
+  .map((path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8'))
+  .join('\n');
+
+const channelsOf = (value) => {
+  const scale = value.startsWith('color(') ? 255 : 1;
+
+  return value
+    .match(/-?\d*\.?\d+/gu)
+    .slice(0, 3)
+    .map((n) => Number(n) * scale);
+};
+
+const lumaOf = (value) => {
+  const [r, g, b] = channelsOf(value).map((c) => {
+    const channel = c / 255;
+
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-test('a filled button hovers darker on a light product: the SDK reads the active token first', () => {
-  const style = directionStyleOf(light);
-  const hovered = style['--et-tone-fill-active'] ?? style['--et-tone-fill-hover'];
-  assert.ok(luma(hovered) < luma(style['--et-tone-fill-rest']));
-});
+const contrastOf = (a, b) => {
+  const [hi, lo] = [lumaOf(a), lumaOf(b)].sort((x, y) => y - x);
+
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+const filledContrastsOf = async (primary) => {
+  const style = directionStyleOf({ ...light, colors: { primary, background: '#ffffff', text: '#1d2a22' } });
+  const vars = Object.entries(style)
+    .filter(([name]) => name.startsWith('--'))
+    .map(([name, value]) => `${name}:${value}`)
+    .join(';');
+  const browser = await chromium.launch();
+
+  try {
+    const page = await browser.newPage();
+    await page.setContent(
+      `<style>${SDK_CSS}</style><div style="background:#fff;padding:40px;${vars}">` +
+        '<button class="et-button et-color-interactive" data-variant="filled" data-size="md" ' +
+        'style="--et-button-padding:12px 24px;--et-button-font-size:14px">Los</button></div>',
+    );
+    const button = page.locator('button');
+    const read = () =>
+      button.evaluate((element) => {
+        const computed = getComputedStyle(element);
+
+        return { background: computed.backgroundColor, color: computed.color };
+      });
+    const result = {};
+
+    await button.hover();
+    result.hover = await read();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Tab');
+    result.focus = await read();
+    await page.keyboard.press('Shift+Tab');
+    await button.hover();
+    await page.mouse.down();
+    result.active = await read();
+    await page.mouse.up();
+
+    return Object.fromEntries(
+      Object.entries(result).map(([state, { background, color }]) => [state, contrastOf(background, color)]),
+    );
+  } finally {
+    await browser.close();
+  }
+};
+
+for (const primary of ['#808080', '#767676']) {
+  test(`a filled button keeps 4.5:1 label contrast on hover, focus and pointer down (${primary})`, async () => {
+    const contrasts = await filledContrastsOf(primary);
+
+    for (const state of ['hover', 'focus', 'active']) {
+      assert.ok(contrasts[state] >= 4.5, `${primary} ${state}: ${contrasts[state].toFixed(2)}:1`);
+    }
+  });
+}
