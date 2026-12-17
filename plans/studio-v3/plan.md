@@ -202,3 +202,6 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Assets (Tom 17.12., raised before): designing Tomflix needs images (covers, posters, stream stills). The page
   uses placeholder assets until real ones exist, with the production vs placeholder/dummy split Studio v2 had;
   the person sees which is which and can swap a placeholder for a real asset. After the flows, with B1797 (B1801).
+- Dummy data (Tom 17.12.): content that later comes from a server (match lists, news, titles in the library) is
+  placeholder data in the design, with the dummy-data system Studio v2 had: marked as server data, swappable for
+  real data later, never presented as fixed copy. After the flows, with B1797 and B1801 (B1802).
