@@ -261,6 +261,7 @@ export type CommentDraft = {
   text: string;
   partId?: string;
   sectionId?: string;
+  sectionIndex?: number;
   width?: number;
 };
 

@@ -16,6 +16,8 @@ export type ExplorerNodeState = 'open' | 'running' | 'done';
 
 export type ExplorerSection = { id: string; name: string; state: ExplorerNodeState };
 
+export const PART_NODE_PREFIX = 'part:';
+
 export type ExplorerNode = {
   step: GuideStep;
   name: string;
@@ -41,7 +43,7 @@ export type ExplorerResults = Pick<
   StartState,
   'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
 > &
-  Partial<Pick<StartState, 'walk'>>;
+  Partial<Pick<StartState, 'walk' | 'parts' | 'partRounds'>>;
 
 const ORDER: GuideStep[] = [
   'start',
@@ -98,13 +100,27 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
     }),
   }));
 
-/** The start page sections in page order: adopted or kept ones are done, the walk's current one runs. */
-const sectionsOf = ({ page, walk }: ExplorerResults): ExplorerSection[] =>
-  (page?.sections ?? []).map((section) => ({
+/** The parts a page shows and that have an open round: a part no section uses has nothing to preview. */
+export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readonly PartRound[] = []) =>
+  parts.filter((part) => part.usedBy.length > 0 && rounds.some((round) => round.partId === part.id));
+
+/** The start page sections in page order (adopted or kept ones are done, the walk's current one runs), then the parts with an open round. */
+const sectionsOf = ({ page, walk, parts, partRounds }: ExplorerResults): ExplorerSection[] => [
+  ...(page?.sections ?? []).map((section) => ({
     id: section.id,
     name: SECTION_NAMES[section.type],
-    state: walk && section.id in walk.done ? 'done' : walk?.current === section.id ? 'running' : 'open',
-  }));
+    state: (walk && section.id in walk.done
+      ? 'done'
+      : walk?.current === section.id
+        ? 'running'
+        : 'open') as ExplorerNodeState,
+  })),
+  ...pendingPartsOf(parts, partRounds).map((part) => ({
+    id: `${PART_NODE_PREFIX}${part.id}`,
+    name: partNameOf(part),
+    state: 'running' as const,
+  })),
+];
 
 /** The selected node: `requested` when it is done or running, else the running node, else the last done one. */
 export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | null): GuideStep => {
@@ -280,8 +296,27 @@ export const partRoundsOf = (
     }));
 };
 
-/** The part whose newest round the canvas shows when no section is marked: the part of the last round. */
-export const markedPartOf = (rounds: readonly PartRound[]) => rounds.at(-1)?.partId ?? null;
+/** The part the canvas shows when no section is marked: `picked` while it has an open round, else the part of the last round; a part no section uses is never shown on its own. */
+export const markedPartOf = (
+  rounds: readonly PartRound[],
+  { parts, picked = null }: { parts?: readonly PartRecord[]; picked?: string | null } = {},
+) => {
+  const shown = parts ? pendingPartsOf(parts, rounds) : null;
+  const holds = (id: string) =>
+    shown ? shown.some((part) => part.id === id) : rounds.some((round) => round.partId === id);
+  if (picked && holds(picked)) return picked;
+
+  return [...rounds].reverse().find((round) => holds(round.partId))?.partId ?? null;
+};
+
+type RoundTarget = { kind: 'section' | 'part'; targetId: string; number: number };
+
+/** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
+export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonly RoundTarget[]) => {
+  const had = new Set(previous.map((round) => `${round.kind}:${round.targetId}:${round.number}`));
+
+  return next.filter((round) => !had.has(`${round.kind}:${round.targetId}:${round.number}`)).at(-1) ?? null;
+};
 
 type ChangeTarget = {
   replyKey: string;

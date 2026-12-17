@@ -28,7 +28,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
-import { framePickOf } from './explorer-tree';
+import { framePickOf, partNameOf } from './explorer-tree';
 import { PageSiteComponent } from './page-site.component';
 import { GuideStep, PartRecord, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
@@ -40,6 +40,7 @@ import {
   FRAME_MIN_H,
   frameAt,
   FramePin,
+  pinLabelOf,
   pinPlaceOf,
   labelScaleOf,
   pinsOnCanvasOf,
@@ -58,6 +59,7 @@ export type CommentEvent = {
   section: string | null;
   partId?: string;
   sectionId?: string;
+  sectionIndex?: number;
   width: number;
   text: string;
   reason?: string;
@@ -73,6 +75,7 @@ type CommentBoxState = {
     section: string | null;
     partId?: string;
     sectionId?: string;
+    sectionIndex?: number;
     width: number;
   } | null;
   at: { x: number; y: number };
@@ -517,7 +520,7 @@ export class FigmaCanvasComponent {
       })),
   );
   protected pinsOnScreen = computed(() =>
-    pinsOnCanvasOf(this.layout(), { pins: this.pins() }).map((pin) => ({
+    pinsOnCanvasOf(this.layout(), { pins: this.pins(), parts: this.parts() }).map((pin) => ({
       ...pin,
       left: this.tx() + pin.x * this.scale(),
       top: this.ty() + pin.y * this.scale(),
@@ -808,16 +811,25 @@ export class FigmaCanvasComponent {
     const pageSite = site instanceof PageSiteComponent ? site : null;
     const partId = pageSite?.partIdAt(point) ?? null;
     const sectionId = pageSite?.sectionIdAt(point) ?? null;
+    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId });
     this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,
-      place: { ...hit, section, ...pinPlaceOf({ frame: hit.frame, partId, sectionId }) },
+      place: { ...hit, section, ...place },
       at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
       number: this.pins().length + 1,
-      label: section ? `${hit.frame.label} · ${section}` : hit.frame.label,
+      label: pinLabelOf({
+        frame: hit.frame.label,
+        section,
+        part: place.partId ? partNameOf(this.partRecordOf(place.partId, hit.frame)) : null,
+      }),
     });
     requestAnimationFrame(() => this.commentField()?.focus());
+  }
+
+  private partRecordOf(id: string, frame: FigmaFrame) {
+    return (frame.parts ?? this.parts()).find((part) => part.id === id);
   }
 
   private restoreView() {

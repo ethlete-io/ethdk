@@ -450,6 +450,7 @@ export type FramePin = {
   adoptedRound?: number | null;
   partId?: string;
   sectionId?: string;
+  sectionIndex?: number;
   device?: FrameDevice | null;
   x: number;
   y: number;
@@ -498,8 +499,28 @@ const frameHoldsTarget = (
   );
 };
 
+/** Whether the section and part instance a pin on the current page was placed on still exist: the section is on the page (at the index it had), and the part is still used by that section. Pins without those fields, and pins on a round's frame, always hold. */
+export const pinAnchorHeld = (
+  frame: { round: number | null; page: StartPage | null },
+  { pin, parts }: { pin: Pick<FramePin, 'partId' | 'sectionId' | 'sectionIndex'>; parts: readonly PartRecord[] },
+) => {
+  if (frame.round !== null || !frame.page) return true;
+  const sections = frame.page.sections;
+  if (pin.sectionId) {
+    const index = sections.findIndex((section) => section.id === pin.sectionId);
+    if (index < 0 || (pin.sectionIndex !== undefined && pin.sectionIndex !== index)) return false;
+  }
+  if (!pin.partId) return true;
+  const record = parts.find((part) => part.id === pin.partId);
+
+  return !!record && record.usedBy.some((use) => !pin.sectionId || use.sectionId === pin.sectionId);
+};
+
 /** Places each pin on its own frame: a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
-export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly FramePin[] }): FigmaPin[] =>
+export const pinsOnCanvasOf = (
+  layout: FigmaLayout,
+  { pins, parts = [] }: { pins: readonly FramePin[]; parts?: readonly PartRecord[] },
+): FigmaPin[] =>
   pins.flatMap((pin, index) => {
     const frame = layout.frames.find(
       (candidate) =>
@@ -510,7 +531,7 @@ export const pinsOnCanvasOf = (layout: FigmaLayout, { pins }: { pins: readonly F
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
     );
 
-    return frame
+    return frame && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
       ? [
           {
             id: pin.id,
@@ -558,7 +579,24 @@ export const rectHolds = (
   point: { x: number; y: number },
 ) => point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
 
-type PartHit = { partId: string; rect: { left: number; right: number; top: number; bottom: number } };
+type Rect = { left: number; right: number; top: number; bottom: number };
+
+/** The part of `rect` that shows after every clipping ancestor rectangle in `clips` cut it; empty (zero area) when nothing shows. */
+export const visibleRectOf = (rect: Rect, clips: readonly Rect[]): Rect => {
+  const cut = clips.reduce(
+    (result, clip) => ({
+      left: Math.max(result.left, clip.left),
+      right: Math.min(result.right, clip.right),
+      top: Math.max(result.top, clip.top),
+      bottom: Math.min(result.bottom, clip.bottom),
+    }),
+    rect,
+  );
+
+  return { ...cut, right: Math.max(cut.left, cut.right), bottom: Math.max(cut.top, cut.bottom) };
+};
+
+type PartHit = { partId: string; rect: Rect };
 
 /** The part under a point: of all hit parts the smallest one, so a button inside a card wins over the card. */
 export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y: number }) => {
@@ -576,7 +614,13 @@ export const pinPlaceOf = ({
   partId,
   sectionId,
 }: {
-  frame: { w: number; round?: number | null; kind?: RoundKind | null; targetId?: string | null };
+  frame: {
+    w: number;
+    round?: number | null;
+    kind?: RoundKind | null;
+    targetId?: string | null;
+    page?: StartPage | null;
+  };
   partId: string | null;
   sectionId: string | null;
 }) => {
@@ -584,12 +628,19 @@ export const pinPlaceOf = ({
   const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
   const section = owned?.kind === 'section' ? owned.targetId : sectionId;
 
+  const sectionIndex = !owned && sectionId ? frame.page?.sections.findIndex((entry) => entry.id === sectionId) : -1;
+
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
+    ...(sectionIndex !== undefined && sectionIndex >= 0 ? { sectionIndex } : {}),
     width: frame.w,
   };
 };
+
+/** The pin form's heading and the "Bereich" of the sent message: the frame, its section and the part under the pin, e.g. "Desktop · Bühne · Hauptbutton". */
+export const pinLabelOf = ({ frame, section, part }: { frame: string; section: string | null; part: string | null }) =>
+  [frame, section, part].filter(Boolean).join(' · ');
 
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>

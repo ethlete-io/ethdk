@@ -55,6 +55,7 @@ export function commentOf(value) {
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
+    ...(Number.isInteger(value.sectionIndex) && value.sectionIndex >= 0 ? { sectionIndex: value.sectionIndex } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };
 }

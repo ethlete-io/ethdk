@@ -9,6 +9,7 @@ import {
   CanvasRound,
   FigmaSelection,
   openPinsOf,
+  pinLabelOf,
   pageLayoutOf,
   RoundRef,
   roundsLayoutOf,
@@ -16,6 +17,7 @@ import {
   shownRoundsOf,
 } from './figma-layout';
 import {
+  answeredTargetOf,
   changePartRepliesOf,
   changeRepliesOf,
   explorerOf,
@@ -23,6 +25,7 @@ import {
   KEEP_REPLY,
   markedPartOf,
   markedSectionOf,
+  PART_NODE_PREFIX,
   partNameOf,
   partRoundsOf,
   nodeStepOf,
@@ -524,10 +527,17 @@ export class FrameFigmaComponent {
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
+  private partPick = signal<{ key: string; part: string } | null>(null);
   public markedPart = computed(() => {
     const chat = this.chat();
+    const picked = this.partPick();
 
-    return this.changeMode() && !this.markedSection() ? markedPartOf(chat?.partRounds ?? []) : null;
+    return this.changeMode() && !this.markedSection()
+      ? markedPartOf(chat?.partRounds ?? [], {
+          parts: chat?.parts ?? [],
+          picked: picked && picked.key === chat?.key ? picked.part : null,
+        })
+      : null;
   });
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
@@ -563,7 +573,10 @@ export class FrameFigmaComponent {
             })),
           ]),
         );
-        const marked = node === 'startseite' ? this.markedSection() : null;
+        const marked =
+          node === 'startseite'
+            ? (this.markedSection() ?? (this.markedPart() ? `${PART_NODE_PREFIX}${this.markedPart()}` : null))
+            : null;
         const value = group.nodes.some((item) => item.step === node)
           ? marked
             ? `${SECTION_VALUE_PREFIX}${marked}`
@@ -726,6 +739,8 @@ export class FrameFigmaComponent {
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
 
   private restoredProject: string | null = null;
+  private seenRounds: { key: string; rounds: { kind: 'section' | 'part'; targetId: string; number: number }[] } | null =
+    null;
 
   constructor() {
     effect(() => {
@@ -738,11 +753,43 @@ export class FrameFigmaComponent {
         this.selection.set(null);
         this.nodePick.set(null);
         this.sectionPick.set(null);
+        this.partPick.set(null);
         this.expanded.set(new Set());
         this.heights.set({});
         if (!project) return;
         const product = project.products.find((candidate) => candidate.id === project.view.productId);
         if (product) this.select(product.id);
+      });
+    });
+
+    effect(() => {
+      const chat = this.chat();
+      const rounds = [
+        ...(chat?.sectionRounds ?? []).map((round) => ({
+          kind: 'section' as const,
+          targetId: round.section,
+          number: round.number,
+        })),
+        ...(chat?.partRounds ?? []).map((round) => ({
+          kind: 'part' as const,
+          targetId: round.partId,
+          number: round.number,
+        })),
+      ];
+      untracked(() => {
+        const previous = chat && this.seenRounds?.key === chat.key ? this.seenRounds.rounds : null;
+        this.seenRounds = chat ? { key: chat.key, rounds } : null;
+        const answered = chat && previous && this.changeMode() ? answeredTargetOf(previous, rounds) : null;
+        if (!chat || !answered) return;
+
+        this.selection.set(null);
+        if (answered.kind === 'part') {
+          this.sectionPick.set(null);
+          this.partPick.set({ key: chat.key, part: answered.targetId });
+        } else {
+          this.partPick.set(null);
+          this.sectionPick.set({ key: chat.key, section: answered.targetId });
+        }
       });
     });
 
@@ -781,7 +828,16 @@ export class FrameFigmaComponent {
 
   protected pickNode(value: unknown) {
     const key = this.chat()?.key;
+    if (key && typeof value === 'string' && value.startsWith(`${SECTION_VALUE_PREFIX}${PART_NODE_PREFIX}`)) {
+      this.sectionPick.set(null);
+      this.partPick.set({ key, part: value.slice(`${SECTION_VALUE_PREFIX}${PART_NODE_PREFIX}`.length) });
+      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+      this.selection.set(null);
+
+      return;
+    }
     if (key && typeof value === 'string' && value.startsWith(SECTION_VALUE_PREFIX)) {
+      this.partPick.set(null);
       this.sectionPick.set({ key, section: value.slice(SECTION_VALUE_PREFIX.length) });
       this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
       this.selection.set(null);
@@ -789,7 +845,10 @@ export class FrameFigmaComponent {
       return;
     }
     const step = value;
-    if (key) this.sectionPick.set(null);
+    if (key) {
+      this.sectionPick.set(null);
+      this.partPick.set(null);
+    }
     const node = this.explorer()
       .flatMap((group) => group.nodes)
       .find((candidate) => candidate.step === step);
@@ -876,6 +935,7 @@ export class FrameFigmaComponent {
     const key = this.chat()?.key;
     if (!key) return;
 
+    this.partPick.set(null);
     this.sectionPick.set({ key, section });
     this.selection.set(null);
   }
@@ -913,7 +973,10 @@ export class FrameFigmaComponent {
     this.heights.update((current) => ({ ...current, ...heights }));
   }
 
-  protected addComment(chat: Chat, { frame, x, y, section, partId, sectionId, width, text, reason }: CommentEvent) {
+  protected addComment(
+    chat: Chat,
+    { frame, x, y, section, partId, sectionId, sectionIndex, width, text, reason }: CommentEvent,
+  ) {
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
       step: this.step(),
@@ -922,9 +985,15 @@ export class FrameFigmaComponent {
       device: frame.device,
       option: frame.optionId,
       optionName: frame.selectLabel,
-      section,
+      section:
+        pinLabelOf({
+          frame: '',
+          section,
+          part: partId ? partNameInOf(chat, partId) : null,
+        }) || null,
       ...(partId ? { partId } : {}),
       ...(sectionId ? { sectionId } : {}),
+      ...(sectionIndex !== undefined ? { sectionIndex } : {}),
       width,
       x,
       y,
