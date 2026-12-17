@@ -190,3 +190,12 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   sections a page needs. Test case: a fifa.gg public start page (floating pill header, a pill with a match list
   below it, carousel + short news hero, next-up competition cards with matches, latest news, a competition section
   with a Twitch stream, footer). Fine for now while the general flow is hardened; built after that (B1797).
+- Pin on the phone frame (Tom 17.12., Startseite Runde 1 Produkte): a comment placed on a variant's Mobil frame
+  showed its pin on the desktop frame of the same variant. A pin stays on the frame it was placed on (B1798).
+- Row bleeds to the screen edge (Tom 17.12., Mobil Produkte): the horizontal row is cut by the section's padding;
+  it scrolls to the screen edge, first item aligned with the content (B1799). The agent answered the comment
+  with "Studio legt den Anschnitt fest, keine neue Runde": a wish the catalog cannot express is a Studio gap, one
+  more case for B1797.
+- Pages after the start page (Tom 17.12.): after "Die Startseite ist fertig." Tom asked for the library page; the
+  agent said other pages are not part of the guided start. After the start page the person can ask for any
+  further page in the chat, built section by section like the start page on the adopted foundations (B1800).
