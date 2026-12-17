@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.131
+
+### Patch Changes
+
+- The JSDoc of `et-input`, `et-number-input`, `et-password-input`, `et-phone-input`, `et-tag-input`, `et-textarea` and `et-color-input` says they belong in `et-form-field`, which draws the frame.
+- `<et-carousel>` with an `activeIndex` set at the start now ends on that slide when its track is resized while the first scroll is still running, instead of resting on another slide with the dots naming the requested one.
+
 ## 1.0.0-next.130
 
 ### Minor Changes

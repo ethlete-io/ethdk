@@ -1,5 +1,22 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.68
+
+### Minor Changes
+
+- Add the `rm-guard` Claude Code mod: it refuses a Bash `rm -r` with a relative path after a `;`-chained `cd` and any `rm` of a `.git` directory.
+
+### Patch Changes
+
+- `agent-sessions restart --process` checks that the new process shows the resume prompt and types it when the process ignored its argument.
+- `agent-sessions restart --process` waits until the new process shows the resume prompt or starts a turn before it decides to type the prompt, so a slow start no longer gets the prompt twice.
+- `agent-sessions restart --process` no longer checks for the resume prompt or types it again; the earlier resume check is withdrawn.
+- `agent-sessions restart --process` checks that the new process shows the resume prompt or runs a turn; otherwise it writes the pane to `restart.log`, sends a notice with the prompt and exits 1.
+- The context-warning hook injects one short line per threshold and no longer emits a `systemMessage`. A sub-agent is warned at 120k tokens and told to hand back at 150k.
+- The `usage-line` mod also shows the context fill (`🟠 context 175k/200k (88%)`) in the status line.
+- `codex-limit.mjs` reports a rate-limit sample older than 5 hours as unknown (exit 2) instead of exhausted, because a limit can reset early.
+- The styling rule gives the ladder for styling an SDK component in a product: input, public `--et-*` variable, one product-wide rule on the public class, then headless.
+
 ## 0.1.0-next.67
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @ethlete/core
 
+## 5.0.0-next.93
+
+### Minor Changes
+
+- `surfaceThemeCss` and `themeCss` now write `--et-shadow-color` on every surface (near-black on light, black on dark), so shadows render wherever the generated theme CSS applies. A surface theme can set its own with the new optional `shadowColor`.
+
+### Patch Changes
+
+- `useCursorDragScroll` (`etScrollableDrag`, so the carousel's mouse swipe) clears the text selection and locks `user-select` for the length of a drag, and cancels the browser's native drag of an image or link, without needing the CDK stylesheet.
+- `getElementScrollCoordinates` (and so a carousel's slide change) measures the way to an element in scroll pixels when an ancestor scales the track with a CSS transform; before, a scaled carousel stopped short, then snapped back or jumped to the end.
+
 ## 5.0.0-next.92
 
 ### Patch Changes

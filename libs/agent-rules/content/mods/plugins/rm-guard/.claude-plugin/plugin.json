@@ -1,5 +1,5 @@
 {
   "name": "rm-guard",
-  "version": "0.1.0-next.67",
+  "version": "0.1.0-next.68",
   "description": "Refuses a Bash rm -r with a relative path after a ;-chained cd, and any rm of a .git directory"
 }
