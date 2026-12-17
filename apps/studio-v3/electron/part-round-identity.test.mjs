@@ -51,9 +51,11 @@ test('a selection whose frame left the canvas is not held', () => {
   const layout = roundsLayoutOf({ rounds: [round], current: null, expanded: new Set([1]) });
   const { selectId } = roundIdsOf(round, 'a');
 
-  assert.equal(selectionHeldBy(layout, { id: selectId, label: 'a' }), true);
+  assert.equal(selectionHeldBy(layout, { selection: { id: selectId, label: 'a' } }), true);
   assert.equal(
-    selectionHeldBy(roundsLayoutOf({ rounds: [], current: null, expanded: new Set() }), { id: selectId, label: 'a' }),
+    selectionHeldBy(roundsLayoutOf({ rounds: [], current: null, expanded: new Set() }), {
+      selection: { id: selectId, label: 'a' },
+    }),
     false,
   );
 });

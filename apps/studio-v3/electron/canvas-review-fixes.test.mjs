@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  draftHeldBy,
+  openPinsOf,
+  pinAnchorHeld,
+  pinPlaceOf,
+  pinTargetOf,
+  revealShiftOf,
+  selectionHeldBy,
+  viewNeedsFit,
+} from '../src/app/figma-layout.ts';
+
+const frame = (id, x, y, w = 100, h = 100) => ({ id, selectId: id, x, y, w, h });
+const layoutOf = (...frames) => ({ rows: [], frames, bounds: { width: 500, height: 500 }, zoom: 1 });
+const view = (tx, ty) => ({ scale: 1, tx, ty, width: 200, height: 200 });
+const section = (id, content = {}) => ({ id, type: 'hero', layout: 'split', content });
+const pageOf = (...sections) => ({ sections, replies: [] });
+
+test('a selection made in one step is not held in the next step although a frame has its id', () => {
+  const layout = layoutOf(frame('r1:a', 0, 0));
+  const selection = { id: 'r1:a', label: 'A', step: 'farben' };
+
+  assert.equal(selectionHeldBy(layout, { selection, step: 'farben' }), true);
+  assert.equal(selectionHeldBy(layout, { selection, step: 'schrift' }), false);
+});
+
+test('a panned view that shows no frame of the new layout needs a fit, one that still shows one does not', () => {
+  const layout = layoutOf(frame('f', 0, 0));
+
+  assert.equal(viewNeedsFit(layout, view(-900, -900)), true);
+  assert.equal(viewNeedsFit(layout, view(10, 10)), false);
+  assert.equal(viewNeedsFit(layoutOf(), view(-900, -900)), false);
+});
+
+test('the comment editor is dropped when its frame left the canvas', () => {
+  const layout = layoutOf(frame('card-round', 0, 0));
+
+  assert.equal(draftHeldBy(layout, { frameId: 'button-round', at: { x: 5, y: 5 } }), false);
+  assert.equal(draftHeldBy(layout, { frameId: 'card-round', at: { x: 5, y: 5 } }), true);
+  assert.equal(draftHeldBy(layout, { frameId: null, at: { x: 500, y: 5 } }), false);
+});
+
+test('a pin below a section that grew keeps no stale y: the sections above it changed, so the anchor is gone', () => {
+  const before = pageOf(section('hero', { title: 'kurz' }), section('newsletter'));
+  const taller = pageOf(section('hero', { title: 'lang', items: [1, 2, 3] }), section('newsletter'));
+  const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter' });
+  const held = (page) => pinAnchorHeld({ round: null, page }, { pin: place, parts: [] });
+
+  assert.equal(held(before), true);
+  assert.equal(held(taller), false);
+});
+
+test('a button pin on the walk is answered by the section round, outside the walk by the part', () => {
+  const page = pageOf(section('hero', { button: 'Los' }));
+  const at = (walking) => pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero', walking });
+  const pin = (walking) => ({
+    id: 'p',
+    step: 'startseite',
+    round: null,
+    option: 'x',
+    x: 0,
+    y: 0,
+    text: 't',
+    sentAt: 'x',
+    afterRound: 1,
+    ...at(walking),
+  });
+  const rounds = [{ kind: 'section', targetId: 'hero', number: 2 }];
+
+  assert.deepEqual(pinTargetOf(pin(true)), { kind: 'section', id: 'hero' });
+  assert.deepEqual(pinTargetOf(pin(false)), { kind: 'part', id: 'primary-button' });
+  assert.equal(openPinsOf([pin(true)], { step: 'startseite', rounds }).length, 0);
+  assert.equal(openPinsOf([pin(false)], { step: 'startseite', rounds }).length, 1);
+});
+
+test('a usage jump pans to the box that shows in the view, also horizontally, not to the desktop copy', () => {
+  const viewport = { left: 0, right: 400, top: 0, bottom: 600 };
+  const desktopAbove = { left: -1500, right: -500, top: 100, bottom: 400 };
+  const mobileBelow = { left: 50, right: 250, top: 900, bottom: 1200 };
+
+  assert.deepEqual(revealShiftOf({ viewport, boxes: [desktopAbove, mobileBelow], padding: 72 }), { dx: 0, dy: -828 });
+  assert.deepEqual(
+    revealShiftOf({ viewport, boxes: [{ left: 500, right: 700, top: 10, bottom: 50 }], padding: 72 })?.dx,
+    -372,
+  );
+  assert.equal(revealShiftOf({ viewport, boxes: [], padding: 72 }), null);
+});

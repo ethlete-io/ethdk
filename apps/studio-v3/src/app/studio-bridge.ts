@@ -263,6 +263,8 @@ export type CommentDraft = {
   partId?: string;
   sectionId?: string;
   sectionIndex?: number;
+  sectionAbove?: string;
+  walkSection?: boolean;
   width?: number;
 };
 

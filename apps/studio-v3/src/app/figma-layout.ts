@@ -437,6 +437,7 @@ export const zoomToFitHeight = (
 export type FigmaSelection = {
   id: string;
   label: string;
+  step?: string;
   variant?: { round: number; id: string; label: string; kind: RoundKind | null; targetId: string | null };
 };
 
@@ -451,6 +452,8 @@ export type FramePin = {
   partId?: string;
   sectionId?: string;
   sectionIndex?: number;
+  sectionAbove?: string;
+  walkSection?: boolean;
   device?: FrameDevice | null;
   x: number;
   y: number;
@@ -463,9 +466,21 @@ export type RoundRef = { kind: RoundKind | null; targetId: string | null; number
 
 type PinTarget = { kind: RoundKind; id: string } | null;
 
-/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). */
-export const pinTargetOf = (pin: { partId?: string; sectionId?: string }): PinTarget =>
-  pin.partId ? { kind: 'part', id: pin.partId } : pin.sectionId ? { kind: 'section', id: pin.sectionId } : null;
+/** What a pin's round belongs to: its section when the walk answers it (`walkSection`), else its part, else its section, else nothing (the step itself). */
+export const pinTargetOf = (pin: { partId?: string; sectionId?: string; walkSection?: boolean }): PinTarget =>
+  pin.partId && !(pin.walkSection && pin.sectionId)
+    ? { kind: 'part', id: pin.partId }
+    : pin.sectionId
+      ? { kind: 'section', id: pin.sectionId }
+      : null;
+
+/** A short fingerprint of the sections above index `index`: a pin's y position holds only while it is the same. */
+export const sectionsAboveOf = (page: StartPage, index: number) => {
+  let hash = 5381;
+  for (const char of JSON.stringify(page.sections.slice(0, index))) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
+
+  return hash.toString(16);
+};
 
 /** The comments of `step` that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
@@ -502,13 +517,17 @@ const frameHoldsTarget = (
 /** Whether the section and part instance a pin on the current page was placed on still exist: the section is on the page (at the index it had), and the part is still used by that section. Pins without those fields, and pins on a round's frame, always hold. */
 export const pinAnchorHeld = (
   frame: { round: number | null; page: StartPage | null },
-  { pin, parts }: { pin: Pick<FramePin, 'partId' | 'sectionId' | 'sectionIndex'>; parts: readonly PartRecord[] },
+  {
+    pin,
+    parts,
+  }: { pin: Pick<FramePin, 'partId' | 'sectionId' | 'sectionIndex' | 'sectionAbove'>; parts: readonly PartRecord[] },
 ) => {
   if (frame.round !== null || !frame.page) return true;
   const sections = frame.page.sections;
   if (pin.sectionId) {
     const index = sections.findIndex((section) => section.id === pin.sectionId);
     if (index < 0 || (pin.sectionIndex !== undefined && pin.sectionIndex !== index)) return false;
+    if (pin.sectionAbove !== undefined && pin.sectionAbove !== sectionsAboveOf(frame.page, index)) return false;
   }
   if (!pin.partId) return true;
   const record = parts.find((part) => part.id === pin.partId);
@@ -613,7 +632,9 @@ export const pinPlaceOf = ({
   frame,
   partId,
   sectionId,
+  walking = false,
 }: {
+  walking?: boolean;
   frame: {
     w: number;
     round?: number | null;
@@ -633,7 +654,10 @@ export const pinPlaceOf = ({
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
-    ...(sectionIndex !== undefined && sectionIndex >= 0 ? { sectionIndex } : {}),
+    ...(sectionIndex !== undefined && sectionIndex >= 0 && frame.page
+      ? { sectionIndex, sectionAbove: sectionsAboveOf(frame.page, sectionIndex) }
+      : {}),
+    ...(walking && !owned && section && part ? { walkSection: true } : {}),
     width: frame.w,
   };
 };
@@ -647,8 +671,54 @@ export const roundHeadingOf = (round: { number: number; title: string; note: str
   [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');
 
 /** Whether a selected round option still has its frame on `layout`. */
-export const selectionHeldBy = (layout: FigmaLayout, selection: FigmaSelection | null) =>
-  !selection || layout.frames.some((frame) => frame.selectId === selection.id);
+export const selectionHeldBy = (
+  layout: FigmaLayout,
+  { selection, step }: { selection: FigmaSelection | null; step?: string },
+) =>
+  !selection ||
+  ((step === undefined || selection.step === step) && layout.frames.some((frame) => frame.selectId === selection.id));
+
+/** Whether the comment editor's frame is still on `layout`; an edit of a saved pin has no frame and holds while its point lies in one. */
+export const draftHeldBy = (layout: FigmaLayout, draft: { frameId: string | null; at: { x: number; y: number } }) =>
+  draft.frameId ? layout.frames.some((frame) => frame.id === draft.frameId) : !!frameAt(layout, draft.at);
+
+/** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
+export const viewNeedsFit = (
+  layout: FigmaLayout,
+  view: { scale: number; tx: number; ty: number; width: number; height: number },
+) => layout.frames.length > 0 && !viewShowsFrame(layout, view);
+
+type ViewRect = { left: number; right: number; top: number; bottom: number };
+
+/** How far to pan so the section box that shows most in `viewport` has its top `padding` below the viewport's top and lies inside it horizontally; `boxes` are the section's boxes on every frame (desktop and mobile copies). */
+export const revealShiftOf = ({
+  viewport,
+  boxes,
+  padding,
+}: {
+  viewport: ViewRect;
+  boxes: readonly ViewRect[];
+  padding: number;
+}) => {
+  const overlap = (box: ViewRect) =>
+    Math.max(0, Math.min(box.right, viewport.right) - Math.max(box.left, viewport.left));
+  const gap = (box: ViewRect) => Math.max(box.left - viewport.right, viewport.left - box.right, 0);
+  const best = boxes.reduce<ViewRect | null>(
+    (chosen, box) =>
+      !chosen || overlap(box) > overlap(chosen) || (!overlap(chosen) && gap(box) < gap(chosen)) ? box : chosen,
+    null,
+  );
+  if (!best) return null;
+
+  const dx =
+    best.left < viewport.left
+      ? viewport.left - best.left + padding
+      : best.right > viewport.right
+        ? viewport.right - best.right - padding
+        : 0;
+
+  return { dx, dy: viewport.top + padding - best.top };
+};
 
 /** What an adopt applies to: the target of the selected frame itself; only a selection without one falls back to the marked part or section. */
 export const adoptTargetOf = (

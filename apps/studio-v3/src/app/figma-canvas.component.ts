@@ -48,6 +48,9 @@ import {
   zoomAnchorOf,
   anchorYOf,
   zoomToFitHeight,
+  draftHeldBy,
+  revealShiftOf,
+  viewNeedsFit,
 } from './figma-layout';
 
 export type ViewTarget = { productId: string; step: GuideStep };
@@ -60,6 +63,8 @@ export type CommentEvent = {
   partId?: string;
   sectionId?: string;
   sectionIndex?: number;
+  sectionAbove?: string;
+  walkSection?: boolean;
   width: number;
   text: string;
   reason?: string;
@@ -76,6 +81,8 @@ type CommentBoxState = {
     partId?: string;
     sectionId?: string;
     sectionIndex?: number;
+    sectionAbove?: string;
+    walkSection?: boolean;
     width: number;
   } | null;
   at: { x: number; y: number };
@@ -454,6 +461,7 @@ export class FigmaCanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
+  public walking = input(false);
   public reveal = input<{ section: string; count: number } | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
@@ -573,6 +581,29 @@ export class FigmaCanvasComponent {
           }),
         );
       });
+    });
+
+    effect(() => {
+      const layoutAt = this.layoutAt();
+      untracked(() => {
+        const element = this.viewport().nativeElement;
+        const view = {
+          scale: this.scale(),
+          tx: this.tx(),
+          ty: this.ty(),
+          width: element.clientWidth,
+          height: element.clientHeight,
+        };
+        if (element.clientWidth && viewNeedsFit(layoutAt(view.scale), view)) this.fit('width');
+      });
+    });
+
+    effect(() => {
+      const layout = this.layout();
+      const draft = this.draft();
+      if (draft && !draftHeldBy(layout, { frameId: draft.place?.frame.id ?? null, at: draft.at })) {
+        untracked(() => this.cancelComment());
+      }
     });
 
     effect(() => {
@@ -805,13 +836,15 @@ export class FigmaCanvasComponent {
 
   private revealSection(section: string) {
     const element = this.viewport().nativeElement;
-    const top = this.siteComponents()
-      .map((site) => (site instanceof PageSiteComponent ? site.sectionTopOf(section) : null))
-      .find((value) => value !== null);
-    if (top === undefined || top === null) return;
+    const boxes = this.siteComponents().flatMap((site) =>
+      site instanceof PageSiteComponent ? site.sectionRectOf(section) : [],
+    );
+    const shift = revealShiftOf({ viewport: element.getBoundingClientRect(), boxes, padding: FIT_PADDING });
+    if (!shift) return;
 
     this.viewMoved = true;
-    this.ty.update((ty) => ty + FIT_PADDING - (top - element.getBoundingClientRect().top));
+    this.tx.update((tx) => tx + shift.dx);
+    this.ty.update((ty) => ty + shift.dy);
   }
 
   private openComment(event: PointerEvent) {
@@ -829,7 +862,7 @@ export class FigmaCanvasComponent {
     const pageSite = site instanceof PageSiteComponent ? site : null;
     const partId = pageSite?.partIdAt(point) ?? null;
     const sectionId = pageSite?.sectionIdAt(point) ?? null;
-    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId });
+    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, walking: this.walking() });
     this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,

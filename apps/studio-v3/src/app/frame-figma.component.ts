@@ -454,6 +454,7 @@ const canvasOf = (
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
             [reveal]="reveal()"
+            [walking]="walking()"
             [viewTarget]="viewTarget()"
             [savedView]="savedView()"
             [selection]="selection()"
@@ -569,6 +570,7 @@ export class FrameFigmaComponent {
   protected reveal = signal<{ section: string; count: number } | null>(null);
   private sectionPick = signal<{ key: string; section: string } | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && isChangeMode(this.chat()?.walk));
+  protected walking = computed(() => !!this.chat()?.walk && !this.changeMode());
   public markedSection = computed(() => {
     const chat = this.chat();
     const picked = this.sectionPick();
@@ -847,7 +849,8 @@ export class FrameFigmaComponent {
 
     effect(() => {
       const selection = this.selection();
-      if (selection && !selectionHeldBy(this.layoutAt()(1), selection)) untracked(() => this.selection.set(null));
+      if (selection && !selectionHeldBy(this.layoutAt()(1), { selection, step: this.step() }))
+        untracked(() => this.selection.set(null));
     });
 
     effect(() => {
@@ -932,8 +935,9 @@ export class FrameFigmaComponent {
   }
 
   protected adopt(chat: Chat) {
-    const variant = this.selection()?.variant;
-    if (!variant) return;
+    const selection = this.selection();
+    const variant = selection?.variant;
+    if (!variant || selection.step !== this.step()) return;
 
     const step = this.step();
     const words = STEP_WORDS[step];
@@ -994,7 +998,7 @@ export class FrameFigmaComponent {
   }
 
   protected choose(selection: FigmaSelection | null) {
-    this.selection.set(selection);
+    this.selection.set(selection && { ...selection, step: this.step() });
     if (!selection && this.changeMode()) this.sectionPick.set(null);
   }
 
@@ -1042,7 +1046,20 @@ export class FrameFigmaComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, partId, sectionId, sectionIndex, width, text, reason }: CommentEvent,
+    {
+      frame,
+      x,
+      y,
+      section,
+      partId,
+      sectionId,
+      sectionIndex,
+      sectionAbove,
+      walkSection,
+      width,
+      text,
+      reason,
+    }: CommentEvent,
   ) {
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
@@ -1061,6 +1078,8 @@ export class FrameFigmaComponent {
       ...(partId ? { partId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionIndex !== undefined ? { sectionIndex } : {}),
+      ...(sectionAbove ? { sectionAbove } : {}),
+      ...(walkSection ? { walkSection } : {}),
       width,
       x,
       y,
