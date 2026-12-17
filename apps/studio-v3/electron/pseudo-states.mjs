@@ -51,7 +51,11 @@ export function releaseBoardStates(debuggerOf) {
 
 /** Releases the board's debugger when the window navigates or reloads. */
 export function releaseBoardStatesOnNavigation(webContents) {
-  webContents.on('did-navigate', () => {
+  const release = () => {
     releaseBoardStates(webContents.debugger).catch(() => undefined);
+  };
+  webContents.on('did-navigate', release);
+  webContents.on('did-fail-provisional-load', (_event, _code, _description, _url, isMainFrame) => {
+    if (isMainFrame) release();
   });
 }

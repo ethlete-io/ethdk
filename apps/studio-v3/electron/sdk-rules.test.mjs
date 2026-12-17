@@ -378,6 +378,43 @@ test('sdk-theming reads bind-style and ignores literal example text', () => {
   assert.deepEqual(sdkFindingsOf({ colors: null, css: [literal] }), []);
 });
 
+test('sdk-theming reads a style attribute next to a binding that contains >', () => {
+  const file = 'components/help/help.component.ts';
+  for (const attributes of [
+    '[hidden]="count > 5" style="color: rgb(var(--et-tone-text))"',
+    '[hidden]="count > 5" [style.color]="\'rgb(var(--et-tone-text))\'"',
+  ]) {
+    const css = { file, css: `@Component({ template: \`<p ${attributes}></p>\` })` };
+    assert.deepEqual(
+      sdkFindingsOf({ colors: null, css: [css] }).map((finding) => finding.key),
+      ['sdk-theming:channel:--et-tone-text'],
+      attributes,
+    );
+  }
+});
+
+test('sdk-theming ignores style text inside another attribute value', () => {
+  const css = {
+    file: 'components/help/help.component.ts',
+    css: `@Component({ template: \`<p data-message='bind-style="color: rgb(var(--et-tone-text))"'></p>\` })`,
+  };
+  assert.deepEqual(sdkFindingsOf({ colors: null, css: [css] }), []);
+});
+
+test('sdk-theming reads [style] and [ngStyle] bindings', () => {
+  for (const binding of ['[style]', '[ngStyle]']) {
+    const css = {
+      file: 'components/help/help.component.ts',
+      css: `@Component({ template: \`<p ${binding}="{ color: 'rgb(var(--et-surface-text))' }"></p>\` })`,
+    };
+    assert.deepEqual(
+      sdkFindingsOf({ colors: null, css: [css] }).map((finding) => finding.key),
+      ['sdk-theming:channel:--et-surface-text'],
+      binding,
+    );
+  }
+});
+
 test('CONTRAST tint: a tonal label under 4.5:1 hits even above 3:1', () => {
   const palette = {
     primary: '#5e5e5e',

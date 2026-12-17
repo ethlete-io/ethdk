@@ -127,3 +127,19 @@ test('a cancelled navigation start keeps the forced states', async () => {
   assert.equal(debuggerOf.state.attached, true);
   assert.equal(debuggerOf.state.forced.size, 3);
 });
+
+test('a reload onto an error page detaches the debugger, a failed subframe load does not', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  const webContents = Object.assign(new EventEmitter(), { debugger: debuggerOf });
+  releaseBoardStatesOnNavigation(webContents);
+  await forceBoardStates(debuggerOf);
+  webContents.emit('did-fail-provisional-load', {}, -102, 'CONNECTION_REFUSED', 'http://localhost/', false);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(debuggerOf.state.attached, true);
+  webContents.emit('did-fail-provisional-load', {}, -102, 'CONNECTION_REFUSED', 'http://localhost/', true);
+  for (let waited = 0; debuggerOf.state.attached && waited < 50; waited++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(debuggerOf.state.attached, false);
+  assert.equal(debuggerOf.state.forced.size, 0);
+});

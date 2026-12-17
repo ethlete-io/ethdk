@@ -1,5 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BindingType, parseTemplate } from '@angular/compiler';
+import ts from 'typescript';
 import { baseOf } from './sdk-base.mjs';
 
 export const SDK_RULES = ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'];
@@ -312,7 +314,7 @@ const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//gu, '');
 const withoutLogoColours = (css) => css.replace(/--logo-[\w-]+\s*:[^;{}]*;/gu, '');
 const LOGO_FILE = /logo/iu;
 
-const STYLE_CONTEXTS = [
+const SCRIPT_STYLE_CONTEXTS = [
   /<style\b[^>]*>([\s\S]*?)<\/style>/giu,
   /(?<=<[\w-]+\s[^<>]*)(?<![\w-])(?:bind-)?style\s*=\s*"([^"]*)"/giu,
   /(?<=<[\w-]+\s[^<>]*)(?<![\w-])(?:bind-)?style\s*=\s*'([^']*)'/giu,
@@ -320,11 +322,72 @@ const STYLE_CONTEXTS = [
   /(?<=<[\w-]+\s[^<>]*)\[(?:style|ngStyle)[^\]]*\]\s*=\s*'([^']*)'/giu,
   /\bstyles\s*:\s*(\[[\s\S]*?\](?=\s*[,})])|`[^`]*`|'[^']*'|"[^"]*")/giu,
 ];
+const COMPONENT_STYLES = SCRIPT_STYLE_CONTEXTS.slice(-1);
+const STYLE_ATTRIBUTE_NAMES = new Set(['style', 'ngStyle']);
+const SKIPPED_NODE_KEYS = new Set(['sourceSpan', 'keySpan', 'valueSpan', 'startSourceSpan', 'endSourceSpan', 'i18n']);
 
-const styleTextOf = (file, text) =>
-  /\.css$/iu.test(file)
-    ? text
-    : STYLE_CONTEXTS.flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m[1])).join('\n');
+const regexStyleTextOf = (patterns, text) =>
+  patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m[1])).join('\n');
+
+const templateStyleTextOf = (template) => {
+  const parsed = parseTemplate(template, 'studio-template.html');
+  const found = [...parsed.styles];
+  const seen = new Set();
+  const visit = (node) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const kind = node.constructor?.name;
+    if (kind === 'TextAttribute' && node.name === 'style' && typeof node.value === 'string') {
+      found.push(node.value);
+    } else if (kind === 'BoundAttribute') {
+      const isStyle =
+        node.type === BindingType.Style ||
+        (node.type === BindingType.Property && STYLE_ATTRIBUTE_NAMES.has(node.name)) ||
+        (node.type === BindingType.Attribute && node.name === 'style');
+      if (isStyle && typeof node.value?.source === 'string') found.push(node.value.source);
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (!SKIPPED_NODE_KEYS.has(key) && key !== 'value') visit(child);
+    }
+  };
+  visit(parsed.nodes);
+
+  return found.join('\n');
+};
+
+const componentTemplatesOf = (file, text) => {
+  const templates = [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node) && node.name.getText(source).replace(/^['"]|['"]$/gu, '') === 'template') {
+      const { initializer } = node;
+      if (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer)) {
+        templates.push(initializer.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+
+  return templates;
+};
+
+const styleTextOf = (file, text) => {
+  if (/\.css$/iu.test(file)) return text;
+  if (/\.html$/iu.test(file)) return templateStyleTextOf(text);
+  if (/\.ts$/iu.test(file)) {
+    return [
+      regexStyleTextOf(COMPONENT_STYLES, text),
+      ...componentTemplatesOf(file, text).map(templateStyleTextOf),
+    ].join('\n');
+  }
+
+  return regexStyleTextOf(SCRIPT_STYLE_CONTEXTS, text);
+};
 
 const themingFindingsOf = (files, hasPalette) => {
   const byKey = new Map();
