@@ -1,0 +1,27 @@
+{
+  "note": "Ruhiger, weniger Gewicht",
+  "replies": ["Noch leiser", "Etwas größer", "Kräftiger"],
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Getönt",
+      "why": "Die helle Fläche bleibt sichtbar und wirkt ruhig.",
+      "recommended": true,
+      "appearance": { "variant": "tonal", "size": "md" }
+    },
+    {
+      "id": "b",
+      "name": "Kontur",
+      "why": "Nur eine Linie nimmt dem Button fast alles Gewicht.",
+      "recommended": false,
+      "appearance": { "variant": "outline", "size": "md" }
+    },
+    {
+      "id": "c",
+      "name": "Gefüllt und kleiner",
+      "why": "Die Farbe bleibt erhalten und die kleinere Fläche wirkt leichter.",
+      "recommended": false,
+      "appearance": { "variant": "filled", "size": "sm" }
+    }
+  ]
+}
