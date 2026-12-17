@@ -451,8 +451,7 @@ export type FramePin = {
   adoptedRound?: number | null;
   partId?: string;
   sectionId?: string;
-  sectionIndex?: number;
-  sectionAbove?: string;
+  sectionY?: number;
   walkSection?: boolean;
   device?: FrameDevice | null;
   x: number;
@@ -473,14 +472,6 @@ export const pinTargetOf = (pin: { partId?: string; sectionId?: string; walkSect
     : pin.sectionId
       ? { kind: 'section', id: pin.sectionId }
       : null;
-
-/** A short fingerprint of the sections above index `index`: a pin's y position holds only while it is the same. */
-export const sectionsAboveOf = (page: StartPage, index: number) => {
-  let hash = 5381;
-  for (const char of JSON.stringify(page.sections.slice(0, index))) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
-
-  return hash.toString(16);
-};
 
 /** The comments of `step` that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
@@ -514,20 +505,15 @@ const frameHoldsTarget = (
   );
 };
 
-/** Whether the section and part instance a pin on the current page was placed on still exist: the section is on the page (at the index it had), and the part is still used by that section. Pins without those fields, and pins on a round's frame, always hold. */
+/** Whether the section and part instance a pin on the current page was placed on still exist: the section is on the page, and the part is still used by that section. Pins without those fields, and pins on a round's frame, always hold. */
 export const pinAnchorHeld = (
   frame: { round: number | null; page: StartPage | null },
-  {
-    pin,
-    parts,
-  }: { pin: Pick<FramePin, 'partId' | 'sectionId' | 'sectionIndex' | 'sectionAbove'>; parts: readonly PartRecord[] },
+  { pin, parts }: { pin: Pick<FramePin, 'partId' | 'sectionId'>; parts: readonly PartRecord[] },
 ) => {
   if (frame.round !== null || !frame.page) return true;
   const sections = frame.page.sections;
   if (pin.sectionId) {
-    const index = sections.findIndex((section) => section.id === pin.sectionId);
-    if (index < 0 || (pin.sectionIndex !== undefined && pin.sectionIndex !== index)) return false;
-    if (pin.sectionAbove !== undefined && pin.sectionAbove !== sectionsAboveOf(frame.page, index)) return false;
+    if (!sections.some((section) => section.id === pin.sectionId)) return false;
   }
   if (!pin.partId) return true;
   const record = parts.find((part) => part.id === pin.partId);
@@ -535,10 +521,18 @@ export const pinAnchorHeld = (
   return !!record && record.usedBy.some((use) => !pin.sectionId || use.sectionId === pin.sectionId);
 };
 
-/** Places each pin on its own frame: a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
+/** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: FigmaLayout,
-  { pins, parts = [] }: { pins: readonly FramePin[]; parts?: readonly PartRecord[] },
+  {
+    pins,
+    parts = [],
+    sectionTops = {},
+  }: {
+    pins: readonly FramePin[];
+    parts?: readonly PartRecord[];
+    sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  },
 ): FigmaPin[] =>
   pins.flatMap((pin, index) => {
     const frame = layout.frames.find(
@@ -550,13 +544,16 @@ export const pinsOnCanvasOf = (
         (candidate.device === null || candidate.round === null || candidate.device === (pin.device ?? 'desktop')),
     );
 
+    const top = pin.sectionId && pin.sectionY !== undefined ? sectionTops[frame?.id ?? '']?.[pin.sectionId] : undefined;
+    const y = top === undefined ? pin.y : top + (pin.sectionY ?? 0);
+
     return frame && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
       ? [
           {
             id: pin.id,
             number: index + 1,
             x: frame.x + Math.min(pin.x, frame.w),
-            y: frame.y + Math.min(pin.y, frame.h),
+            y: frame.y + Math.min(y, frame.h),
             text: pin.text,
             draft: pin.sentAt === null,
           },
@@ -632,9 +629,11 @@ export const pinPlaceOf = ({
   frame,
   partId,
   sectionId,
+  sectionY = null,
   walking = false,
 }: {
   walking?: boolean;
+  sectionY?: number | null;
   frame: {
     w: number;
     round?: number | null;
@@ -649,14 +648,10 @@ export const pinPlaceOf = ({
   const part = owned ? (owned.kind === 'part' ? owned.targetId : null) : partId;
   const section = owned?.kind === 'section' ? owned.targetId : sectionId;
 
-  const sectionIndex = !owned && sectionId ? frame.page?.sections.findIndex((entry) => entry.id === sectionId) : -1;
-
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
-    ...(sectionIndex !== undefined && sectionIndex >= 0 && frame.page
-      ? { sectionIndex, sectionAbove: sectionsAboveOf(frame.page, sectionIndex) }
-      : {}),
+    ...(!owned && sectionId && sectionY !== null ? { sectionY: Math.round(sectionY) } : {}),
     ...(walking && !owned && section && part ? { walkSection: true } : {}),
     width: frame.w,
   };

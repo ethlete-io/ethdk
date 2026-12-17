@@ -1046,20 +1046,7 @@ export class FrameFigmaComponent {
 
   protected addComment(
     chat: Chat,
-    {
-      frame,
-      x,
-      y,
-      section,
-      partId,
-      sectionId,
-      sectionIndex,
-      sectionAbove,
-      walkSection,
-      width,
-      text,
-      reason,
-    }: CommentEvent,
+    { frame, x, y, section, partId, sectionId, sectionY, walkSection, width, text, reason }: CommentEvent,
   ) {
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
@@ -1077,8 +1064,7 @@ export class FrameFigmaComponent {
         }) || null,
       ...(partId ? { partId } : {}),
       ...(sectionId ? { sectionId } : {}),
-      ...(sectionIndex !== undefined ? { sectionIndex } : {}),
-      ...(sectionAbove ? { sectionAbove } : {}),
+      ...(sectionY !== undefined ? { sectionY } : {}),
       ...(walkSection ? { walkSection } : {}),
       width,
       x,

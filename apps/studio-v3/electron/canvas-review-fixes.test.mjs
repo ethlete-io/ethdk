@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import {
   draftHeldBy,
   openPinsOf,
-  pinAnchorHeld,
   pinPlaceOf,
+  pinsOnCanvasOf,
   pinTargetOf,
   revealShiftOf,
   selectionHeldBy,
@@ -41,14 +41,49 @@ test('the comment editor is dropped when its frame left the canvas', () => {
   assert.equal(draftHeldBy(layout, { frameId: null, at: { x: 500, y: 5 } }), false);
 });
 
-test('a pin below a section that grew keeps no stale y: the sections above it changed, so the anchor is gone', () => {
+test('a pin follows its section when a taller section above is adopted', () => {
   const before = pageOf(section('hero', { title: 'kurz' }), section('newsletter'));
   const taller = pageOf(section('hero', { title: 'lang', items: [1, 2, 3] }), section('newsletter'));
-  const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter' });
-  const held = (page) => pinAnchorHeld({ round: null, page }, { pin: place, parts: [] });
+  const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter', sectionY: 30 });
+  const pin = {
+    id: 'p',
+    step: 's',
+    round: null,
+    option: 'o',
+    adoptedRound: null,
+    x: 10,
+    y: 530,
+    text: 't',
+    sentAt: 'x',
+    ...place,
+  };
+  const layoutOf = (page) => ({
+    rows: [],
+    bounds: { width: 400, height: 2000 },
+    zoom: 1,
+    frames: [
+      {
+        id: 'f',
+        round: null,
+        optionId: 'o',
+        adoptedRound: null,
+        device: 'desktop',
+        kind: null,
+        targetId: null,
+        x: 0,
+        y: 0,
+        w: 400,
+        h: 2000,
+        page,
+      },
+    ],
+  });
+  const at = (page, top) => pinsOnCanvasOf(layoutOf(page), { pins: [pin], sectionTops: { f: { newsletter: top } } });
 
-  assert.equal(held(before), true);
-  assert.equal(held(taller), false);
+  assert.equal(at(before, 500)[0].y, 530);
+  assert.equal(at(taller, 900)[0].y, 930);
+  assert.equal(pinsOnCanvasOf(layoutOf(taller), { pins: [pin] })[0].y, 530);
+  assert.equal(pinsOnCanvasOf(layoutOf(pageOf(section('hero'))), { pins: [pin] }).length, 0);
 });
 
 test('a button pin on the walk is answered by the section round, outside the walk by the part', () => {

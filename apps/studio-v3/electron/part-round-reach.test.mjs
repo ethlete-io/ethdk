@@ -65,12 +65,12 @@ test('the target an agent reply just answered is the newest round the previous l
 
 const frame = (sections) => ({ round: null, page: page(...sections) });
 
-test('a pin whose section left the page, or moved on it, has lost its anchor', () => {
-  const pin = { sectionId: 'hero', sectionIndex: 1 };
+test('a pin whose section left the page has lost its anchor, a moved section keeps it', () => {
+  const pin = { sectionId: 'hero' };
 
   assert.equal(pinAnchorHeld(frame(['header', 'hero']), { pin: pin, parts: [] }), true);
   assert.equal(pinAnchorHeld(frame(['header']), { pin: pin, parts: [] }), false);
-  assert.equal(pinAnchorHeld(frame(['hero', 'header']), { pin: pin, parts: [] }), false);
+  assert.equal(pinAnchorHeld(frame(['hero', 'header']), { pin: pin, parts: [] }), true);
 });
 
 test('a part pin needs the part instance in its section', () => {
@@ -83,10 +83,7 @@ test('a part pin needs the part instance in its section', () => {
 });
 
 test('a pin on a round frame is not re-anchored', () => {
-  assert.equal(
-    pinAnchorHeld({ round: 1, page: page('card') }, { pin: { sectionId: 'hero', sectionIndex: 3 }, parts: [] }),
-    true,
-  );
+  assert.equal(pinAnchorHeld({ round: 1, page: page('card') }, { pin: { sectionId: 'hero' }, parts: [] }), true);
 });
 
 test('the canvas leaves out a pin whose anchor is gone', () => {
@@ -125,16 +122,18 @@ test('the canvas leaves out a pin whose anchor is gone', () => {
   );
 });
 
-test('a new pin on the current page records its section index', () => {
+test('a new pin on the current page records its offset inside the section', () => {
   const place = pinPlaceOf({
     frame: { w: 1280, round: null, page: page('header', 'hero') },
     partId: null,
     sectionId: 'hero',
+    sectionY: 41.6,
   });
 
-  assert.equal(place.sectionIndex, 1);
-  assert.equal(commentOf(minimalComment({ sectionId: 'hero', sectionIndex: 1 })).sectionIndex, 1);
-  assert.equal('sectionIndex' in commentOf(minimalComment({ sectionIndex: -2 })), false);
+  assert.equal(place.sectionY, 42);
+  assert.equal(commentOf(minimalComment({ sectionId: 'hero', sectionY: 42 })).sectionY, 42);
+  assert.equal('sectionY' in commentOf(minimalComment({ sectionY: 42 })), false);
+  assert.equal('sectionY' in commentOf(minimalComment({ sectionId: 'hero', sectionY: 'x' })), false);
 });
 
 const minimalComment = (extra) => ({

@@ -62,8 +62,7 @@ export type CommentEvent = {
   section: string | null;
   partId?: string;
   sectionId?: string;
-  sectionIndex?: number;
-  sectionAbove?: string;
+  sectionY?: number;
   walkSection?: boolean;
   width: number;
   text: string;
@@ -80,8 +79,7 @@ type CommentBoxState = {
     section: string | null;
     partId?: string;
     sectionId?: string;
-    sectionIndex?: number;
-    sectionAbove?: string;
+    sectionY?: number;
     walkSection?: boolean;
     width: number;
   } | null;
@@ -488,8 +486,12 @@ export class FigmaCanvasComponent {
   private sites = viewChildren('site', { read: ElementRef<HTMLElement> });
   private siteComponents = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
   private commentField = viewChild(TextareaComponent);
-
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
+
+  private sectionTops = signal<Record<string, Record<string, number>>>(
+    {},
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   private viewportSize = signalElementDimensions(this.viewport);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
@@ -529,11 +531,13 @@ export class FigmaCanvasComponent {
       })),
   );
   protected pinsOnScreen = computed(() =>
-    pinsOnCanvasOf(this.layout(), { pins: this.pins(), parts: this.parts() }).map((pin) => ({
-      ...pin,
-      left: this.tx() + pin.x * this.scale(),
-      top: this.ty() + pin.y * this.scale(),
-    })),
+    pinsOnCanvasOf(this.layout(), { pins: this.pins(), parts: this.parts(), sectionTops: this.sectionTops() }).map(
+      (pin) => ({
+        ...pin,
+        left: this.tx() + pin.x * this.scale(),
+        top: this.ty() + pin.y * this.scale(),
+      }),
+    ),
   );
 
   protected draftOnScreen = computed(() => {
@@ -636,13 +640,22 @@ export class FigmaCanvasComponent {
     });
 
     effect((onCleanup) => {
+      this.layout();
+      this.pins();
+      const frame = requestAnimationFrame(() => this.measureSectionTops());
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
+
+    effect((onCleanup) => {
       const elements = this.sites().map((site) => site.nativeElement);
-      // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site; signalElementDimensions watches a single element
-      const observer = new ResizeObserver(() =>
+      const measure = () => {
         this.heights.emit(
           Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
-        ),
-      );
+        );
+        this.measureSectionTops();
+      };
+      // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site; signalElementDimensions watches a single element
+      const observer = new ResizeObserver(measure);
       for (const element of elements) observer.observe(element);
       onCleanup(() => observer.disconnect());
     });
@@ -834,6 +847,28 @@ export class FigmaCanvasComponent {
     }
   }
 
+  private measureSectionTops() {
+    const scale = this.scale() || 1;
+    this.sectionTops.set(
+      Object.fromEntries(
+        this.sites().flatMap((element, index) => {
+          const site = this.siteComponents()[index];
+          if (!(site instanceof PageSiteComponent)) return [];
+          const top = element.nativeElement.getBoundingClientRect().top;
+
+          return [
+            [
+              element.nativeElement.dataset['frameId'] ?? '',
+              Object.fromEntries(
+                Object.entries(site.sectionTopsOf()).map(([id, value]) => [id, (value - top) / scale]),
+              ),
+            ],
+          ];
+        }),
+      ),
+    );
+  }
+
   private revealSection(section: string) {
     const element = this.viewport().nativeElement;
     const boxes = this.siteComponents().flatMap((site) =>
@@ -862,7 +897,9 @@ export class FigmaCanvasComponent {
     const pageSite = site instanceof PageSiteComponent ? site : null;
     const partId = pageSite?.partIdAt(point) ?? null;
     const sectionId = pageSite?.sectionIdAt(point) ?? null;
-    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, walking: this.walking() });
+    const sectionTop = pageSite && sectionId ? pageSite.sectionTopsOf()[sectionId] : undefined;
+    const sectionY = sectionTop === undefined ? null : (point.y - sectionTop) / this.scale();
+    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY, walking: this.walking() });
     this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,

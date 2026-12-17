@@ -55,10 +55,7 @@ export function commentOf(value) {
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
-    ...(Number.isInteger(value.sectionIndex) && value.sectionIndex >= 0 ? { sectionIndex: value.sectionIndex } : {}),
-    ...(typeof value.sectionAbove === 'string' && /^[0-9a-f]{1,16}$/.test(value.sectionAbove)
-      ? { sectionAbove: value.sectionAbove }
-      : {}),
+    ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: Math.round(value.sectionY) } : {}),
     ...(value.walkSection === true && isText(value.partId) && isText(value.sectionId) ? { walkSection: true } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };
