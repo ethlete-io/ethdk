@@ -10,6 +10,10 @@ base (rendering, SDK link, `.ethlete/design` folder format) and changes the buil
 Every v3 feature, including what is taken over from v1/v2, is checked against these before it is built.
 
 - One part system: a part exists because a page uses it; reuse before new; never two parts for one job.
+- Parts plan first, markup second (Tom 17.12., Q5; from the 16.12. Hörbar run, where a code agent that planned
+  all parts in `parts.md` first built one `episode-card` and kept it over two change rounds, while v2 built 2-5).
+  The part records from C4 are that plan: before a new section (C1 on) the agent lists its elements there,
+  matches them to existing parts, then writes markup. Agent-internal; the human sees it only in the part board.
 - No autonomous loop and no sketch/ready machinery: the agent works in the open chat, one step at a time, and
   Tom accepts each step.
 - Rules live in the agent prompt plus one lean check of the finished result, which the agent fixes before Tom

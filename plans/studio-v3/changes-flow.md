@@ -66,3 +66,6 @@ with reason, theming rules (sdk-theming, SURFACE-LEVELS, SURFACE-NAMES, CONTRAST
 (drawn-button, bare-tag-hits-sdk, sdk-host, hand-built-control, sdk-rebuilds, installed `--et-*` vars only). Both as
 agent prompt rules plus one lean check of the finished page; no ready gate, no rounds from findings. v2 source:
 `libs/studio/src/lib/design/system/sdk-base.ts`, `apps/studio-v2/server/ready-checks.mts`.
+
+Decided (Tom 17.12., Q5): one file is both the part records (C4) and the agent's parts plan; from C1 the agent
+adds a new section's elements there and matches them to existing parts before it writes markup.
