@@ -49,6 +49,7 @@ import {
   anchorYOf,
   zoomToFitHeight,
   draftHeldBy,
+  layoutGeometryKey,
   revealShiftOf,
   viewNeedsFit,
 } from './figma-layout';
@@ -72,6 +73,7 @@ export type CommentEvent = {
 type CommentBoxState = {
   key: number;
   editId: string | null;
+  editFrameId?: string | null;
   place: {
     frame: FigmaFrame;
     x: number;
@@ -504,6 +506,7 @@ export class FigmaCanvasComponent {
   private pressed = false;
   private viewMoved = false;
   private fitRun = 0;
+  private fitGeometry = '';
   private restoredKey: string | null = null;
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
@@ -589,7 +592,10 @@ export class FigmaCanvasComponent {
 
     effect(() => {
       const layoutAt = this.layoutAt();
+      const geometry = layoutGeometryKey(layoutAt(1));
       untracked(() => {
+        if (geometry === this.fitGeometry) return;
+        this.fitGeometry = geometry;
         const element = this.viewport().nativeElement;
         const view = {
           scale: this.scale(),
@@ -605,7 +611,10 @@ export class FigmaCanvasComponent {
     effect(() => {
       const layout = this.layout();
       const draft = this.draft();
-      if (draft && !draftHeldBy(layout, { frameId: draft.place?.frame.id ?? null, at: draft.at })) {
+      if (
+        draft &&
+        !draftHeldBy(layout, { frameId: draft.place?.frame.id ?? draft.editFrameId ?? null, at: draft.at })
+      ) {
         untracked(() => this.cancelComment());
       }
     });
@@ -749,6 +758,7 @@ export class FigmaCanvasComponent {
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: pin.id,
+      editFrameId: frameAt(this.layout(), { x: pin.x, y: pin.y })?.frame.id ?? null,
       place: null,
       at: { x: pin.x, y: pin.y },
       number: pin.number,

@@ -10,3 +10,7 @@ export function quietTurnsOf() {
     },
   };
 }
+
+/** Whether the agent's reply to an adopt only repeats the event line: a part adopt, or a section adopt after which the page walk has no next section. */
+export const adoptReplyRepeatsEventOf = ({ partId, section, walk }) =>
+  !!partId || (!!section && !!walk && walk.current === null);

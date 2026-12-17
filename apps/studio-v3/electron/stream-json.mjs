@@ -34,7 +34,7 @@ export function chatParserOf() {
   const toolOf = (block, path) => {
     shownTools.add(block.id);
 
-    return [{ type: 'tool', name: block.name, path }];
+    return [{ type: 'tool', id: block.id, name: block.name, path }];
   };
 
   const blockStartOf = (event) => {
@@ -90,7 +90,7 @@ export function chatParserOf() {
       const content = entry.message?.content ?? [];
       const events = content
         .filter((block) => block.type === 'tool_use' && !shownTools.has(block.id))
-        .map((block) => ({ type: 'tool', name: block.name, path: block.input?.file_path ?? null }));
+        .map((block) => ({ type: 'tool', id: block.id, name: block.name, path: block.input?.file_path ?? null }));
       const blockText = content
         .filter((block) => block.type === 'text')
         .map((block) => block.text)
@@ -103,6 +103,14 @@ export function chatParserOf() {
       }
 
       return events;
+    }
+
+    if (entry.type === 'user') {
+      const content = Array.isArray(entry.message?.content) ? entry.message.content : [];
+
+      return content
+        .filter((block) => block.type === 'tool_result')
+        .map((block) => ({ type: 'tool-result', id: block.tool_use_id, error: block.is_error === true }));
     }
 
     if (entry.type === 'result') {

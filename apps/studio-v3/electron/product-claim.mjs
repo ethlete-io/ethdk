@@ -22,3 +22,7 @@ export function createdProductOf({ products, written, claimedByOthers }) {
 
   return products.find((product) => product.id === written) ?? null;
 }
+
+/** The folders other chats reserved by writing into them; a product a later chat opened does not take a reservation away. */
+export const reservedByOthersOf = (sessions, self) =>
+  new Set(sessions.flatMap((other) => (other === self ? [] : [other.written])).filter(Boolean));

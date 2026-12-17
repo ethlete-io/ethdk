@@ -15,8 +15,11 @@ const readConfig = (root) =>
   );
 
 /** The base of a product from `<design root>/config.json`: `'sdk'` only for the exact SDK base value, else null. */
-export const baseOf = async (root, productId) =>
-  (await readConfig(root)).products?.[productId]?.base === SDK_BASE ? 'sdk' : null;
+export const baseOf = async (root, productId) => {
+  const config = await readConfig(root).catch(() => ({}));
+
+  return config.products?.[productId]?.base === SDK_BASE ? 'sdk' : null;
+};
 
 /** Stores the base of a product in `<design root>/config.json`: the SDK base as its package name, standalone by omitting `base`. */
 export function storeBase(root, productId, base) {

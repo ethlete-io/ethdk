@@ -788,7 +788,11 @@ export class FrameFigmaComponent {
     ];
   });
   protected openComments = computed(() =>
-    openPinsOf(this.chat()?.comments ?? [], { step: this.step(), rounds: this.roundRefs() }),
+    openPinsOf(this.chat()?.comments ?? [], {
+      step: this.step(),
+      rounds: this.roundRefs(),
+      walking: !!this.chat()?.walk,
+    }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
 

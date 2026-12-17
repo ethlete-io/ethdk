@@ -476,16 +476,26 @@ export const pinTargetOf = (pin: { partId?: string; sectionId?: string; walkSect
 /** The comments of `step` that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
   pins: readonly T[],
-  { step, roundNumbers = [], rounds }: { step: string; roundNumbers?: readonly number[]; rounds?: readonly RoundRef[] },
+  {
+    step,
+    roundNumbers = [],
+    rounds,
+    walking = true,
+  }: { step: string; roundNumbers?: readonly number[]; rounds?: readonly RoundRef[]; walking?: boolean },
 ): T[] =>
   pins.filter((pin) => {
     const after = pin.afterRound ?? null;
-    const target = pinTargetOf(pin);
+    const targets =
+      !walking && pin.walkSection && pin.partId && pin.sectionId
+        ? [pinTargetOf({ partId: pin.partId }), pinTargetOf({ sectionId: pin.sectionId })]
+        : [pinTargetOf(pin)];
     const numbers = rounds
       ? rounds
-          .filter(
-            (round) =>
-              (round.kind ?? null) === (target?.kind ?? null) && (round.targetId ?? null) === (target?.id ?? null),
+          .filter((round) =>
+            targets.some(
+              (target) =>
+                (round.kind ?? null) === (target?.kind ?? null) && (round.targetId ?? null) === (target?.id ?? null),
+            ),
           )
           .map((round) => round.number)
       : roundNumbers;
@@ -677,6 +687,10 @@ export const selectionHeldBy = (
 export const draftHeldBy = (layout: FigmaLayout, draft: { frameId: string | null; at: { x: number; y: number } }) =>
   draft.frameId ? layout.frames.some((frame) => frame.id === draft.frameId) : !!frameAt(layout, draft.at);
 
+/** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */
+export const layoutGeometryKey = (layout: FigmaLayout) =>
+  layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`).join('|');
+
 /** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
 export const viewNeedsFit = (
   layout: FigmaLayout,
@@ -695,9 +709,14 @@ export const revealShiftOf = ({
   boxes: readonly ViewRect[];
   padding: number;
 }) => {
-  const overlap = (box: ViewRect) =>
+  const overlapX = (box: ViewRect) =>
     Math.max(0, Math.min(box.right, viewport.right) - Math.max(box.left, viewport.left));
-  const gap = (box: ViewRect) => Math.max(box.left - viewport.right, viewport.left - box.right, 0);
+  const overlapY = (box: ViewRect) =>
+    Math.max(0, Math.min(box.bottom, viewport.bottom) - Math.max(box.top, viewport.top));
+  const overlap = (box: ViewRect) => overlapX(box) * overlapY(box);
+  const gap = (box: ViewRect) =>
+    Math.max(box.left - viewport.right, viewport.left - box.right, 0) +
+    Math.max(box.top - viewport.bottom, viewport.top - box.bottom, 0);
   const best = boxes.reduce<ViewRect | null>(
     (chosen, box) =>
       !chosen || overlap(box) > overlap(chosen) || (!overlap(chosen) && gap(box) < gap(chosen)) ? box : chosen,

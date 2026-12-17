@@ -59,10 +59,10 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf, questionSetOf } from './questions.mjs';
-import { claimedByOthersOf, createdProductOf, writtenProductOf } from './product-claim.mjs';
+import { claimedByOthersOf, createdProductOf, reservedByOthersOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates } from './pseudo-states.mjs';
-import { quietTurnsOf } from './quiet-turns.mjs';
+import { adoptReplyRepeatsEventOf, quietTurnsOf } from './quiet-turns.mjs';
 import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -96,6 +96,11 @@ const readJson = (path) =>
 const designRootOf = (project) => join(project, '.ethlete', 'design');
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
+const readTextIfPresent = (path) =>
+  readFile(path, 'utf8').catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
 
 const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
 const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
@@ -466,7 +471,7 @@ async function writeAllAtomic(entries) {
   try {
     for (const { temporary, text } of staged) await writeFile(temporary, text);
     for (const entry of staged) {
-      const before = await readText(entry.path);
+      const before = await readTextIfPresent(entry.path);
       await rename(entry.temporary, entry.path);
       renamed.push({ path: entry.path, before });
     }
@@ -640,6 +645,22 @@ function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
   };
 }
 
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first; returns a closer. */
+export async function watchRoundFolders(folder, onChange) {
+  const targets = [
+    [join(folder, 'start'), false],
+    [join(folder, PAGE_DIR), false],
+    [join(folder, 'parts'), true],
+  ];
+  const watchers = [];
+  for (const [path, recursive] of targets) {
+    await mkdir(path, { recursive: true });
+    watchers.push(watch(path, { recursive }, onChange));
+  }
+
+  return { close: () => watchers.forEach((watcher) => watcher.close()) };
+}
+
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
 export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
@@ -707,10 +728,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return;
     }
     watchers.get(key)?.close();
-    const start = join(productFolderOf(productId), 'start');
-    await mkdir(start, { recursive: true });
     let timer = null;
-    const fsWatcher = watch(start, () => {
+    const fsWatcher = await watchRoundFolders(productFolderOf(productId), () => {
       clearTimeout(timer);
       timer = setTimeout(() => void emitStart(key, productId), 150);
     });
@@ -754,7 +773,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const created = createdProductOf({
         products: info?.products ?? [],
         written: session.written,
-        claimedByOthers: claimedByOthersOf([...sessions.values()], session),
+        claimedByOthers: reservedByOthersOf([...sessions.values()], session),
       });
       if (!created) return;
       session.productId = created.id;
@@ -838,6 +857,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       turns: 0,
       known,
       written: null,
+      pendingWrites: new Map(),
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
@@ -867,12 +887,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
               designRootOf(project),
               new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
             );
-        if (written && !session.written) {
-          session.written = written;
-          if (chosenBase.has(key)) {
-            void storeBaseReporting(designRootOf(project), written, chosenBase.get(key) ?? null, (text) =>
-              emit({ key, type: 'error', text }),
-            );
+        if (written && event.id) session.pendingWrites.set(event.id, written);
+        if (event.type === 'tool-result') {
+          const wrote = session.pendingWrites.get(event.id);
+          session.pendingWrites.delete(event.id);
+          if (wrote && !event.error && !session.productId && !session.written) {
+            session.written = wrote;
+            if (chosenBase.has(key)) {
+              void storeBaseReporting(designRootOf(project), wrote, chosenBase.get(key) ?? null, (text) =>
+                emit({ key, type: 'error', text }),
+              );
+            }
           }
         }
         const status = agentStatusOf(event, cwd);
@@ -976,7 +1001,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const again = sessionStepOf(await stepOf(folder)) !== step;
     await adoptOption(folder, { step, round, id, section, partId });
     await emitStart(key, productId);
-    await send(key, productId, text, { event: true, step: again ? step : null });
+    const walk = section ? (await startStateOf(folder)).walk : null;
+    await send(key, productId, text, {
+      event: true,
+      quiet: adoptReplyRepeatsEventOf({ partId, section, walk }),
+      step: again ? step : null,
+    });
   });
   ipcMain.handle('comment:add', async (_event, { key, productId, comment }) => {
     await addComment(productFolderOf(productId), comment);
