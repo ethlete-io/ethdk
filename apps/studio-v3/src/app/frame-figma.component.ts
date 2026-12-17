@@ -742,7 +742,7 @@ export class FrameFigmaComponent {
       adoptedRound: frame.round === null ? frame.adoptedRound : null,
       device: frame.device,
       option: frame.optionId,
-      optionName: frame.label,
+      optionName: frame.selectLabel,
       section,
       x,
       y,
