@@ -45,9 +45,11 @@ files vs `sample-data/media/` for API/CMS records), `product-samples.mts` + `sam
 5. **C5 Part board + where used.** One part with variants x states, usage counts per page/section with a jump.
 6. **B1800 Further pages** after the start page, built with C1-C3 in place.
 
-## Open questions for Tom (asked in chat, recorded here until answered)
+## Order (Tom 17.12.)
 
-- Q1 order: C1 (free sections) first, because replace in C2 and the fifa.gg case need it. Recommendation: yes.
-- Q2 test project: Tomflix for C2-C4 (its start page exists), fifa.gg as the C1 test. Recommendation: yes.
-- Q3 part board (C5) needs shared part records the v3 page does not have yet; build it after C4 or later.
-  Recommendation: after C4.
+Flows first: the changes flow is hardened on the current catalog before the catalog goes. C2 (change mode,
+incl. replace by another catalog kind) runs first, then C4. C1, C3 and B1800 follow after the flows, as the
+plan already says for B1797, B1799, B1801 and B1802. The night proposal (C1 first) was wrong.
+
+Decided (Tom 17.12.): C2 starts now on Tomflix; C5 (part board) comes right after C4, still inside the flows,
+with today's SDK buttons and cards as its parts.
