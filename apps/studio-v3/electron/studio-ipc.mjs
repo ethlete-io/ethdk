@@ -876,6 +876,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
   });
+  ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
+    await setPartReason(productFolderOf(productId), { partId, reason });
+    await emitStart(key, productId);
+  });
   ipcMain.handle('comment:update', async (_event, { key, productId, id, text }) => {
     await updateDraft(productFolderOf(productId), { id, text });
     await emitStart(key, productId);

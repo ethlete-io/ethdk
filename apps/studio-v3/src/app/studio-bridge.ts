@@ -171,6 +171,18 @@ export type PageSection = {
 
 export type StartPage = { sections: PageSection[]; replies: string[] };
 
+export type PartKind = 'button' | 'card';
+
+export type PartRecord = {
+  id: string;
+  kind: PartKind;
+  appearance: Record<string, string>;
+  inherited: boolean;
+  reason?: string;
+  planned: string[];
+  usedBy: { sectionId: string; slot: string }[];
+};
+
 export type SectionAlternative = {
   id: string;
   name: string;
@@ -211,6 +223,7 @@ export type StartState = {
   logoSvgs: Record<string, string>;
   page: StartPage | null;
   sectionRounds: SectionRound[];
+  parts: PartRecord[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -227,6 +240,9 @@ export type CommentDraft = {
   x: number;
   y: number;
   text: string;
+  partId?: string;
+  sectionId?: string;
+  width?: number;
 };
 
 export type StudioComment = CommentDraft & {
@@ -266,6 +282,7 @@ export type Chat = {
   logoSvgs: Record<string, string>;
   page: StartPage | null;
   sectionRounds: SectionRound[];
+  parts: PartRecord[];
   walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
@@ -310,6 +327,7 @@ type StudioApi = {
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
+  setPartReason: (request: { key: string; productId: string; partId: string; reason: string }) => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
 };
 
@@ -382,6 +400,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logoSvgs: action.logoSvgs,
         page: action.page ?? null,
         sectionRounds: action.sectionRounds ?? [],
+        parts: action.parts ?? [],
         walk: action.walk ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
@@ -447,6 +466,7 @@ const reduce = (state: State, action: Action): State => {
       logoSvgs: {},
       page: null,
       sectionRounds: [],
+      parts: [],
       walk: null,
       comments: [],
       adoptedUpTo: {},
@@ -564,6 +584,11 @@ export class StudioBridge {
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
+  }
+
+  public setPartReason(chat: Chat, request: { partId: string; reason: string }) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.setPartReason({ key: chat.key, productId, ...request }));
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {

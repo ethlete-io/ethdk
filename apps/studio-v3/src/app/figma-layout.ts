@@ -476,6 +476,33 @@ export const rectHolds = (
   point: { x: number; y: number },
 ) => point.x >= rect.left && point.x < rect.right && point.y >= rect.top && point.y < rect.bottom;
 
+type PartHit = { partId: string; rect: { left: number; right: number; top: number; bottom: number } };
+
+/** The part under a point: of all hit parts the smallest one, so a button inside a card wins over the card. */
+export const innermostPartOf = (hits: readonly PartHit[], point: { x: number; y: number }) => {
+  const area = ({ rect }: PartHit) => (rect.right - rect.left) * (rect.bottom - rect.top);
+  const held = hits.filter(({ rect }) => rectHolds(rect, point));
+
+  return (
+    held.reduce<PartHit | null>((best, hit) => (!best || area(hit) <= area(best) ? hit : best), null)?.partId ?? null
+  );
+};
+
+/** The fields a pin carries about where it sits: the part and section under it and the frame width; absent when unknown. */
+export const pinPlaceOf = ({
+  frame,
+  partId,
+  sectionId,
+}: {
+  frame: { w: number };
+  partId: string | null;
+  sectionId: string | null;
+}) => ({
+  ...(partId ? { partId } : {}),
+  ...(sectionId ? { sectionId } : {}),
+  width: frame.w,
+});
+
 /** The row heading of an open round: its number, its title and the agent's note, whichever exist. */
 export const roundHeadingOf = (round: { number: number; title: string; note: string }) =>
   [`Runde ${round.number}`, round.title, round.note].filter(Boolean).join(' · ');

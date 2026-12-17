@@ -1,16 +1,34 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
-import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+import {
+  Component,
+  computed,
+  Directive,
+  ElementRef,
+  inject,
+  input,
+  viewChildren,
+  ViewEncapsulation,
+} from '@angular/core';
+import {
+  BUTTON_IMPORTS,
+  ButtonSize,
+  ButtonVariant,
+  CARD_IMPORTS,
+  CardVariant,
+  FORM_FIELD_IMPORTS,
+  INPUT_IMPORTS,
+} from '@ethlete/components';
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { SECTION_NAMES } from './explorer-tree';
-import { rectHolds } from './figma-layout';
+import { innermostPartOf, rectHolds } from './figma-layout';
 import {
   Direction,
   PageSection,
   PageSectionType,
   Pairing,
   PaletteColors,
+  PartRecord,
   SiteIcons,
   SpacingScale,
   StartPage,
@@ -54,16 +72,13 @@ const LAYOUT_CSS: Record<string, Record<string, string>> = {
     root: 'bg-(--et-tone-fill-rest) text-(--et-tone-on-fill-rest)',
     copy: 'mx-auto items-center text-center',
   },
-  'benefits:cards': {
-    list: '@3xl:grid-cols-3',
-    item: 'flex-col rounded-(--et-radius-lg) border bg-et-surface-next-background p-(--space-4)',
-  },
+  'benefits:cards': { list: '@3xl:grid-cols-3' },
   'benefits:list': { list: '@3xl:grid-cols-2', item: 'border-b pb-(--space-4)' },
   'products:grid': { list: 'grid @3xl:grid-cols-3' },
   'products:row': { list: 'flex overflow-hidden', item: 'w-[70%] @3xl:w-[30%]' },
   'faq:columns': { list: '@3xl:grid-cols-2' },
   'newsletter:inline': { box: 'rounded-(--et-radius-lg) p-(--space-5) @3xl:flex-row @3xl:items-end' },
-  'newsletter:card': { box: 'mx-auto max-w-3xl items-center rounded-(--et-radius-lg) p-(--space-6) text-center' },
+  'newsletter:card': { box: 'mx-auto max-w-3xl items-center text-center' },
   'footer:simple': { root: '@3xl:flex-row @3xl:items-center', links: '@3xl:ml-auto' },
   'footer:cols': { root: '@3xl:grid @3xl:grid-cols-[2fr_3fr]', links: '@3xl:grid @3xl:grid-cols-2' },
 };
@@ -79,6 +94,17 @@ const cssOf = (section: PageSection, count: number) => {
   const four = count === 4 ? FOUR_COLUMNS[key] : undefined;
 
   return four ? { ...css, list: four } : css;
+};
+
+type ButtonDefaults = { id: string; variant: ButtonVariant; size: ButtonSize };
+
+const HERO_BUTTON: ButtonDefaults = { id: 'primary-button', variant: 'filled', size: 'md' };
+
+const BUTTON_DEFAULTS: Record<string, ButtonDefaults> = {
+  'header.button': { id: 'header-button', variant: 'filled', size: 'sm' },
+  'hero.button': HERO_BUTTON,
+  'hero.secondary': { id: 'secondary-button', variant: 'outline', size: 'md' },
+  'newsletter.button': HERO_BUTTON,
 };
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -120,6 +146,19 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
   };
 };
 
+@Directive({ selector: '[etPart]' })
+class PartHostDirective {
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  public partId() {
+    return this.host.nativeElement.dataset['partId'] ?? '';
+  }
+
+  public rect() {
+    return this.host.nativeElement.getBoundingClientRect();
+  }
+}
+
 @Component({
   selector: 'et-page-site',
   template: `
@@ -157,7 +196,16 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                     <span>{{ item }}</span>
                   }
                   @if (section.button) {
-                    <button class="pointer-events-none" et-button type="button" size="sm" tabindex="-1">
+                    <button
+                      [attr.data-part-id]="button('header.button').id"
+                      [variant]="button('header.button').variant"
+                      [size]="button('header.button').size"
+                      class="pointer-events-none"
+                      etPart
+                      et-button
+                      type="button"
+                      tabindex="-1"
+                    >
                       {{ section.button }}
                     </button>
                   }
@@ -186,7 +234,16 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                   </p>
                   <div class="mt-(--space-2) flex flex-wrap gap-(--space-2)">
                     @if (section.button) {
-                      <button class="pointer-events-none" et-button type="button" tabindex="-1">
+                      <button
+                        [attr.data-part-id]="button('hero.button').id"
+                        [variant]="button('hero.button').variant"
+                        [size]="button('hero.button').size"
+                        class="pointer-events-none"
+                        etPart
+                        et-button
+                        type="button"
+                        tabindex="-1"
+                      >
                         {{ section.button }}
                         @if (arrow(); as icon) {
                           <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
@@ -194,7 +251,16 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                       </button>
                     }
                     @if (section.secondary) {
-                      <button class="pointer-events-none" et-button type="button" variant="outline" tabindex="-1">
+                      <button
+                        [attr.data-part-id]="button('hero.secondary').id"
+                        [variant]="button('hero.secondary').variant"
+                        [size]="button('hero.secondary').size"
+                        class="pointer-events-none"
+                        etPart
+                        et-button
+                        type="button"
+                        tabindex="-1"
+                      >
                         {{ section.secondary }}
                       </button>
                     }
@@ -217,20 +283,20 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                 <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
                 <div [class]="section.css['list']" class="grid gap-(--space-4)">
                   @for (item of section.items; track $index) {
-                    <div [class]="section.css['item']" class="flex gap-(--space-3) border-et-surface-border">
-                      @if (item.icon; as icon) {
-                        <span [style]="icon" class="size-[2.4rem] shrink-0 bg-current text-et-tone-text"></span>
-                      }
-                      <div class="flex flex-col gap-(--space-1)">
-                        <span
-                          [style.font-family]="headingFont()"
-                          [style.font-weight]="headingWeight()"
-                          class="text-lg font-semibold"
-                          >{{ item.title }}</span
-                        >
-                        <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
+                    @if (section.layout === 'cards') {
+                      <et-card
+                        [attr.data-part-id]="card('tile').id"
+                        [variant]="card('tile').variant"
+                        class="flex-col border-et-surface-border"
+                        etPart
+                      >
+                        <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
+                      </et-card>
+                    } @else {
+                      <div [class]="section.css['item']" class="flex gap-(--space-3) border-et-surface-border">
+                        <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
                       </div>
-                    </div>
+                    }
                   }
                 </div>
               </section>
@@ -243,7 +309,13 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                 <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
                 <div [class]="section.css['list']" class="gap-(--space-4)">
                   @for (item of section.items; track $index) {
-                    <div [class]="section.css['item']" class="flex shrink-0 flex-col gap-(--space-2)">
+                    <et-card
+                      [attr.data-part-id]="card('tile').id"
+                      [variant]="card('tile').variant"
+                      [class]="section.css['item']"
+                      class="shrink-0"
+                      etPart
+                    >
                       <div class="aspect-square rounded-(--et-radius-lg) bg-et-surface-next-background"></div>
                       <span
                         [style.font-family]="headingFont()"
@@ -255,7 +327,7 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                       @if (item.price) {
                         <span class="font-semibold text-et-tone-text">{{ item.price }}</span>
                       }
-                    </div>
+                    </et-card>
                   }
                 </div>
               </section>
@@ -278,12 +350,10 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
                 } @else {
                   <div class="grid gap-(--space-4) @3xl:grid-cols-3">
                     @for (item of section.items; track $index) {
-                      <figure
-                        class="m-0 flex flex-col gap-(--space-2) rounded-(--et-radius-lg) border border-et-surface-border p-(--space-4)"
-                      >
+                      <et-card [attr.data-part-id]="card('tile').id" [variant]="card('tile').variant" etPart>
                         <blockquote class="m-0">„{{ item.quote }}“</blockquote>
-                        <figcaption class="text-sm text-et-surface-text-muted">{{ item.name }}</figcaption>
-                      </figure>
+                        <span class="text-sm text-et-surface-text-muted">{{ item.name }}</span>
+                      </et-card>
                     }
                   </div>
                 }
@@ -307,21 +377,20 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
             }
             @case ('newsletter') {
               <section [etSiteSection]="section.name" class="px-(--space-5) py-(--space-7) @3xl:px-(--space-7)">
-                <div [class]="section.css['box']" class="flex flex-col gap-(--space-4) bg-et-surface-next-background">
-                  <div class="flex flex-1 flex-col gap-(--space-1)">
-                    <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
-                    <span class="text-sm text-et-surface-text-muted">{{ section.text }}</span>
+                @if (section.layout === 'card') {
+                  <et-card
+                    [attr.data-part-id]="card('box').id"
+                    [variant]="card('box').variant"
+                    [class]="section.css['box']"
+                    etPart
+                  >
+                    <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
+                  </et-card>
+                } @else {
+                  <div [class]="section.css['box']" class="flex flex-col gap-(--space-4) bg-et-surface-next-background">
+                    <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
                   </div>
-                  <div class="pointer-events-none flex w-full flex-col gap-(--space-2) @3xl:w-auto @3xl:flex-row">
-                    <et-form-field class="@3xl:w-[28rem]">
-                      <et-input
-                        [placeholder]="section.placeholder"
-                        [aria-label]="section.placeholder || section.button"
-                      />
-                    </et-form-field>
-                    <button et-button type="button" tabindex="-1">{{ section.button }}</button>
-                  </div>
-                </div>
+                }
               </section>
             }
             @case ('footer') {
@@ -347,6 +416,41 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
         </div>
       }
     </div>
+
+    <ng-template #benefitTpl let-item>
+      @if (item.icon; as icon) {
+        <span [style]="icon" class="size-[2.4rem] shrink-0 bg-current text-et-tone-text"></span>
+      }
+      <div class="flex flex-col gap-(--space-1)">
+        <span [style.font-family]="headingFont()" [style.font-weight]="headingWeight()" class="text-lg font-semibold">{{
+          item.title
+        }}</span>
+        <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
+      </div>
+    </ng-template>
+
+    <ng-template #newsletterTpl let-section>
+      <div class="flex flex-1 flex-col gap-(--space-1)">
+        <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+        <span class="text-sm text-et-surface-text-muted">{{ section.text }}</span>
+      </div>
+      <div class="pointer-events-none flex w-full flex-col gap-(--space-2) @3xl:w-auto @3xl:flex-row">
+        <et-form-field class="@3xl:w-[28rem]">
+          <et-input [placeholder]="section.placeholder" [aria-label]="section.placeholder || section.button" />
+        </et-form-field>
+        <button
+          [attr.data-part-id]="button('newsletter.button').id"
+          [variant]="button('newsletter.button').variant"
+          [size]="button('newsletter.button').size"
+          etPart
+          et-button
+          type="button"
+          tabindex="-1"
+        >
+          {{ section.button }}
+        </button>
+      </div>
+    </ng-template>
 
     <ng-template #brandTpl let-size>
       @if (logoUrl(); as url) {
@@ -374,7 +478,15 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
     </ng-template>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS, NgTemplateOutlet, SiteSectionDirective],
+  imports: [
+    BUTTON_IMPORTS,
+    CARD_IMPORTS,
+    FORM_FIELD_IMPORTS,
+    INPUT_IMPORTS,
+    NgTemplateOutlet,
+    PartHostDirective,
+    SiteSectionDirective,
+  ],
   host: { class: 'flex flex-col' },
 })
 export class PageSiteComponent {
@@ -386,7 +498,9 @@ export class PageSiteComponent {
   public icons = input<SiteIcons | null>(null);
   public logo = input<string | null>(null);
   public marked = input<string | null>(null);
+  public parts = input<readonly PartRecord[]>([]);
   private siteSections = viewChildren(SiteSectionDirective);
+  private partHosts = viewChildren(PartHostDirective);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
 
   protected themeStyle = computed(() =>
@@ -402,6 +516,9 @@ export class PageSiteComponent {
 
     return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
   });
+  private partBySlot = computed(
+    () => new Map(this.parts().flatMap((part) => part.usedBy.map((use) => [use.slot, part] as const))),
+  );
   protected arrow = computed(() => maskOf(this.icons()?.svgs['arrow-right']));
   protected headingFont = computed(() => {
     const heading = this.typography()?.heading;
@@ -409,6 +526,30 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
+
+  protected button(slot: string) {
+    const fallback = BUTTON_DEFAULTS[slot] ?? HERO_BUTTON;
+    const part = this.partBySlot().get(slot);
+
+    return {
+      id: part?.id ?? fallback.id,
+      variant: (part?.appearance['variant'] ?? fallback.variant) as ButtonVariant,
+      size: (part?.appearance['size'] ?? fallback.size) as ButtonSize,
+    };
+  }
+
+  protected card(slot: string) {
+    const part = this.partBySlot().get(slot);
+
+    return { id: part?.id ?? 'card', variant: (part?.appearance['variant'] ?? 'outlined') as CardVariant };
+  }
+
+  /** The part under a viewport point, the innermost one: a button in a card beats the card. */
+  public partIdAt(point: { x: number; y: number }) {
+    const hits = this.partHosts().map((part) => ({ partId: part.partId(), rect: part.rect() }));
+
+    return innermostPartOf(hits, point);
+  }
 
   /** The page section under a viewport point, e.g. "Bühne". */
   public sectionAt(point: { x: number; y: number }) {

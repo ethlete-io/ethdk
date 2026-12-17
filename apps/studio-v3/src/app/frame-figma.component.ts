@@ -380,6 +380,7 @@ const canvasOf = (
             [savedView]="savedView()"
             [selection]="selection()"
             [pins]="openComments()"
+            [parts]="current.parts"
             [busy]="current.busy"
             [changeMode]="changeMode()"
             [sectionTools]="sectionTools()"
@@ -823,7 +824,8 @@ export class FrameFigmaComponent {
     this.heights.update((current) => ({ ...current, ...heights }));
   }
 
-  protected addComment(chat: Chat, { frame, x, y, section, text }: CommentEvent) {
+  protected addComment(chat: Chat, { frame, x, y, section, partId, sectionId, width, text, reason }: CommentEvent) {
+    if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
       step: this.step(),
       round: frame.round,
@@ -832,6 +834,9 @@ export class FrameFigmaComponent {
       option: frame.optionId,
       optionName: frame.selectLabel,
       section,
+      ...(partId ? { partId } : {}),
+      ...(sectionId ? { sectionId } : {}),
+      width,
       x,
       y,
       text,

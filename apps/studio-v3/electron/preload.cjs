@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('studioV3', {
   addComment: (request) => ipcRenderer.invoke('comment:add', request),
   updateComment: (request) => ipcRenderer.invoke('comment:update', request),
   deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
+  setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
   onEvent: (listener) => {
     const handler = (_event, event) => listener(event);
     ipcRenderer.on('studio:event', handler);

@@ -16,6 +16,7 @@ import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
   ICON_IMPORTS,
+  INPUT_IMPORTS,
   IconDefinition,
   MINUS_ICON,
   PLUS_ICON,
@@ -29,7 +30,7 @@ import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
 import { framePickOf } from './explorer-tree';
 import { PageSiteComponent } from './page-site.component';
-import { GuideStep, ViewZoom, zoomKeyOf } from './studio-bridge';
+import { GuideStep, PartRecord, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
   FigmaFrame,
@@ -39,6 +40,7 @@ import {
   FRAME_MIN_H,
   frameAt,
   FramePin,
+  pinPlaceOf,
   labelScaleOf,
   pinsOnCanvasOf,
   viewShowsFrame,
@@ -49,12 +51,30 @@ import {
 
 export type ViewTarget = { productId: string; step: GuideStep };
 
-export type CommentEvent = { frame: FigmaFrame; x: number; y: number; section: string | null; text: string };
+export type CommentEvent = {
+  frame: FigmaFrame;
+  x: number;
+  y: number;
+  section: string | null;
+  partId?: string;
+  sectionId?: string;
+  width: number;
+  text: string;
+  reason?: string;
+};
 
 type CommentBoxState = {
   key: number;
   editId: string | null;
-  place: { frame: FigmaFrame; x: number; y: number; section: string | null } | null;
+  place: {
+    frame: FigmaFrame;
+    x: number;
+    y: number;
+    section: string | null;
+    partId?: string;
+    sectionId?: string;
+    width: number;
+  } | null;
   at: { x: number; y: number };
   number: number;
   label: string;
@@ -122,6 +142,7 @@ const VIEW_SAVE_DELAY = 400;
                 [icons]="frame.icons"
                 [logo]="frame.logo"
                 [marked]="frame.marked"
+                [parts]="parts()"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
                 class="pointer-events-none"
@@ -256,8 +277,20 @@ const VIEW_SAVE_DELAY = 400;
               aria-label="Kommentar"
             />
           </et-form-field>
+          @if (reasonAsked(pending.partId)) {
+            <et-form-field size="sm">
+              <et-label>Warum weicht dieses Bauteil vom SDK ab?</et-label>
+              <et-input [(value)]="reasonText" (keydown.escape)="cancelComment()" />
+            </et-form-field>
+          }
           <div class="flex gap-2">
-            <button [disabled]="!commentText().trim()" (click)="submitComment()" et-button type="button" size="sm">
+            <button
+              [disabled]="!commentText().trim() || (reasonAsked(pending.partId) && !reasonText().trim())"
+              (click)="submitComment()"
+              et-button
+              type="button"
+              size="sm"
+            >
               {{ pending.editing ? 'Speichern' : 'Hinzufügen' }}
             </button>
             <button (click)="cancelComment()" et-button type="button" size="sm" variant="transparent" color="surface">
@@ -404,6 +437,7 @@ const VIEW_SAVE_DELAY = 400;
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
     ICON_IMPORTS,
+    INPUT_IMPORTS,
     TEXTAREA_IMPORTS,
     AutoSurfaceDirective,
     DirectionSiteComponent,
@@ -423,6 +457,7 @@ export class FigmaCanvasComponent {
   public selection = input<FigmaSelection | null>(null);
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
+  public parts = input<readonly PartRecord[]>([]);
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
@@ -446,6 +481,7 @@ export class FigmaCanvasComponent {
   private viewportSize = signalElementDimensions(this.viewport);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
+  protected reasonText = signal('');
   private draft = signal<CommentBoxState | null>(null);
   public scale = signal(1);
   public tx = signal(0);
@@ -500,6 +536,7 @@ export class FigmaCanvasComponent {
         label: draft.label,
         number: draft.number,
         editing: draft.editId !== null,
+        partId: draft.place?.partId,
       },
     ];
   });
@@ -640,8 +677,14 @@ export class FigmaCanvasComponent {
     const text = this.commentText().trim();
     if (!draft || !text) return;
 
+    const reason = this.reasonText().trim();
     if (draft.editId) this.commentEdit.emit({ id: draft.editId, text });
-    else if (draft.place) this.commentAdd.emit({ ...draft.place, text });
+    else if (draft.place) {
+      const asked = this.reasonAsked(draft.place.partId);
+      if (asked && !reason) return;
+
+      this.commentAdd.emit({ ...draft.place, text, ...(asked ? { reason } : {}) });
+    }
     this.cancelComment();
   }
 
@@ -666,9 +709,16 @@ export class FigmaCanvasComponent {
     this.cancelComment();
   }
 
+  protected reasonAsked(partId: string | undefined) {
+    const part = partId ? this.parts().find((candidate) => candidate.id === partId) : null;
+
+    return !!part && part.inherited && !part.reason;
+  }
+
   protected cancelComment() {
     this.draft.set(null);
     this.commentText.set('');
+    this.reasonText.set('');
   }
 
   protected chooseFrame(frame: FigmaFrame, event?: MouseEvent) {
@@ -745,11 +795,16 @@ export class FigmaCanvasComponent {
 
     this.commentText.set('');
     const site = this.siteComponents()[this.layout().frames.indexOf(hit.frame)];
-    const section = site?.sectionAt({ x: event.clientX, y: event.clientY }) ?? null;
+    const point = { x: event.clientX, y: event.clientY };
+    const section = site?.sectionAt(point) ?? null;
+    const pageSite = site instanceof PageSiteComponent ? site : null;
+    const partId = pageSite?.partIdAt(point) ?? null;
+    const sectionId = pageSite?.sectionIdAt(point) ?? null;
+    this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,
-      place: { ...hit, section },
+      place: { ...hit, section, ...pinPlaceOf({ frame: hit.frame, partId, sectionId }) },
       at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
       number: this.pins().length + 1,
       label: section ? `${hit.frame.label} · ${section}` : hit.frame.label,
