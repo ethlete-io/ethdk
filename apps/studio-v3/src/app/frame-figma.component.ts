@@ -12,7 +12,23 @@ import {
   roundsLayoutOf,
   shownRoundsOf,
 } from './figma-layout';
-import { explorerOf, KEEP_REPLY, nodeStepOf, SECTION_NAMES, selectedNodeOf, walkRepliesOf } from './explorer-tree';
+import {
+  changeRepliesOf,
+  explorerOf,
+  isChangeMode,
+  KEEP_REPLY,
+  markedSectionOf,
+  nodeStepOf,
+  NoteChip,
+  noteMessageOf,
+  replaceRequestOf,
+  SECTION_NAMES,
+  sectionEventOf,
+  sectionRoundsOf,
+  sectionToolsOf,
+  selectedNodeOf,
+  walkRepliesOf,
+} from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
 
 const NEW_PRODUCT_LABEL = 'Neues Produkt';
@@ -37,7 +53,7 @@ const sectionNameOf = (chat: Chat | null, id: string | null) => {
 
 const canvasOf = (
   chat: Chat | null,
-  step: GuideStep,
+  { step, roundSection }: { step: GuideStep; roundSection: string | null },
 ): { rounds: CanvasRound[]; current: CanvasOption | null; adoptedRound: number | null } => {
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
@@ -54,30 +70,21 @@ const canvasOf = (
     const logo = chat.logo;
     if (step === 'startseite' && chat.page) {
       const page = chat.page;
-      const section = page.sections.find((candidate) => candidate.id === chat.walk?.current);
+      const section = page.sections.find((candidate) => candidate.id === roundSection);
 
       return {
         rounds: section
-          ? chat.sectionRounds
-              .filter((round) => round.section === section.id)
-              .map((round) => ({
-                number: round.number,
-                note: round.note,
-                replies: round.replies,
-                title: SECTION_NAMES[section.type],
-                plural: 'Alternativen',
-                options: round.alternatives.map((alternative) => ({
-                  id: alternative.id,
-                  name: alternative.name,
-                  recommended: alternative.recommended,
-                  ...site,
-                  logo: chat.logoSvgs['adopted'] ?? null,
-                  page: {
-                    sections: [{ ...section, layout: alternative.layout, content: alternative.content }],
-                    replies: [],
-                  },
-                })),
-              }))
+          ? sectionRoundsOf(chat.sectionRounds, section).map(({ alternatives, ...round }) => ({
+              ...round,
+              options: alternatives.map(({ alternative, section: shown }) => ({
+                id: alternative.id,
+                name: alternative.name,
+                recommended: alternative.recommended,
+                ...site,
+                logo: chat.logoSvgs['adopted'] ?? null,
+                page: { sections: [shown], replies: [] },
+              })),
+            }))
           : [],
         current: {
           id: 'page',
@@ -373,8 +380,14 @@ const canvasOf = (
             [selection]="selection()"
             [pins]="openComments()"
             [busy]="current.busy"
+            [changeMode]="changeMode()"
+            [sectionTools]="sectionTools()"
             (viewChange)="rememberZoom($event)"
-            (choose)="selection.set($event)"
+            (choose)="choose($event)"
+            (pickSection)="pickSection($event)"
+            (sectionMove)="moveSection(current, $event)"
+            (sectionDrop)="dropSection(current)"
+            (sectionReplace)="replaceSection(current)"
             (commentAdd)="addComment(current, $event)"
             (commentEdit)="bridge.updateComment(current, $event)"
             (commentDelete)="bridge.deleteComment(current, $event)"
@@ -396,6 +409,7 @@ const canvasOf = (
           [context]="chatContext()"
           [drafts]="drafts().length"
           (send)="send(current, $event)"
+          (noteSend)="sendNote(current, $event)"
           (answer)="bridge.answer(current, $event)"
         />
       </aside>
@@ -463,13 +477,28 @@ export class FrameFigmaComponent {
   );
   protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
   private sectionPick = signal<{ key: string; section: string } | null>(null);
+  protected changeMode = computed(() => this.step() === 'startseite' && isChangeMode(this.chat()?.walk));
   public markedSection = computed(() => {
     const chat = this.chat();
-    const walk = chat?.walk;
-    if (!chat || !walk) return null;
     const picked = this.sectionPick();
 
-    return picked?.key === chat.key && picked.section in walk.done ? picked.section : walk.current;
+    return markedSectionOf({
+      walk: chat?.walk,
+      page: chat?.page,
+      picked: picked && picked.key === chat?.key ? picked.section : null,
+    });
+  });
+  private markedPageSection = computed(
+    () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
+  );
+  private roundSection = computed(() =>
+    this.changeMode() ? this.markedSection() : (this.chat()?.walk?.current ?? null),
+  );
+  protected sectionTools = computed(() => {
+    const page = this.chat()?.page;
+    const marked = this.markedSection();
+
+    return this.changeMode() && page && marked ? sectionToolsOf(page, marked) : null;
   });
   protected explorerSources = computed(
     () => {
@@ -514,7 +543,7 @@ export class FrameFigmaComponent {
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
-  private canvasState = computed(() => canvasOf(this.chat(), this.step()));
+  private canvasState = computed(() => canvasOf(this.chat(), { step: this.step(), roundSection: this.roundSection() }));
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
     if (adoptedRound === null) return null;
@@ -530,7 +559,7 @@ export class FrameFigmaComponent {
 
       const walk = this.chat()?.walk;
       const marked = this.markedSection();
-      const rounds = marked && marked === walk?.current ? this.canvasState().rounds : [];
+      const rounds = marked && marked === this.roundSection() ? this.canvasState().rounds : [];
       const options = {
         option: { ...current, page },
         heights,
@@ -577,6 +606,16 @@ export class FrameFigmaComponent {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
     const walk = this.chat()?.walk;
+    const marked = this.markedPageSection();
+    if (key && page && marked && this.changeMode()) {
+      return changeRepliesOf({
+        key,
+        page,
+        section: marked,
+        rounds: this.chat()?.sectionRounds ?? [],
+        selected: this.selection()?.variant ?? null,
+      });
+    }
     if (key && page && walk) {
       const newest = walk.current
         ? (this.chat()
@@ -697,7 +736,7 @@ export class FrameFigmaComponent {
     const words = STEP_WORDS[step];
     if (!words) return;
 
-    const section = step === 'startseite' ? chat.walk?.current : null;
+    const section = step === 'startseite' ? this.roundSection() : null;
     if (section) {
       this.bridge.adopt(chat, {
         step,
@@ -731,6 +770,48 @@ export class FrameFigmaComponent {
     this.bridge.send(chat, { text, step: this.step(), context: this.chatContext(), comments: this.drafts() });
   }
 
+  protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
+    const text = noteMessageOf(chip, note);
+    if (text) this.bridge.send(chat, { text, step: this.step(), context: chip.context, comments: this.drafts() });
+  }
+
+  protected choose(selection: FigmaSelection | null) {
+    this.selection.set(selection);
+    if (!selection && this.changeMode()) this.sectionPick.set(null);
+  }
+
+  protected pickSection(section: string) {
+    const key = this.chat()?.key;
+    if (!key) return;
+
+    this.sectionPick.set({ key, section });
+    this.selection.set(null);
+  }
+
+  protected moveSection(chat: Chat, delta: -1 | 1) {
+    const section = this.markedPageSection();
+    if (section) {
+      this.bridge.moveSection(chat, {
+        section: section.id,
+        delta,
+        text: sectionEventOf(section, delta < 0 ? 'up' : 'down'),
+      });
+    }
+  }
+
+  protected dropSection(chat: Chat) {
+    const section = this.markedPageSection();
+    if (!section) return;
+
+    this.sectionPick.set(null);
+    this.bridge.dropSection(chat, { section: section.id, text: sectionEventOf(section, 'drop') });
+  }
+
+  protected replaceSection(chat: Chat) {
+    const section = this.markedPageSection();
+    if (section) this.bridge.send(chat, { ...replaceRequestOf(section), step: this.step(), comments: this.drafts() });
+  }
+
   protected measured(heights: Record<string, number>) {
     this.heights.update((current) => ({ ...current, ...heights }));
   }
@@ -758,6 +839,7 @@ export class FrameFigmaComponent {
 
     if (event.key === 'Escape') {
       this.selection.set(null);
+      if (this.changeMode()) this.sectionPick.set(null);
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);

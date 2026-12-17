@@ -8,11 +8,12 @@ import {
   TEXTAREA_IMPORTS,
 } from '@ethlete/components';
 import { sendLabelOf } from './comment-drafts';
+import { ChangeReplies, NoteChip } from './explorer-tree';
 import { Answers, Chat, ChatItem, GuideStep, Question, UNSURE_ID } from './studio-bridge';
 
 const REJECT_REPLY = 'Nichts davon';
 
-export type ChatReplies = { key: string; texts: string[] };
+export type ChatReplies = ChangeReplies;
 
 const UNSURE_LABEL = 'Weiß ich nicht, empfiehl mir was';
 
@@ -155,8 +156,22 @@ const linesOf = (questions: Question[], answers: Answers) =>
       </div>
     </div>
     <div class="flex flex-col gap-2 border-t border-et-surface-border p-3">
-      @if (shownReplies().length) {
+      @if (shownNotes().length || shownReplies().length) {
         <div class="flex flex-wrap gap-2">
+          @for (note of shownNotes(); track note.id) {
+            <button
+              [disabled]="chat().busy"
+              [pressed]="activeNote()?.id === note.id"
+              (click)="openNote(note)"
+              et-button
+              type="button"
+              size="xs"
+              variant="outline"
+              color="surface"
+            >
+              {{ note.chip }}
+            </button>
+          }
           @for (reply of shownReplies(); track reply) {
             <button
               [disabled]="chat().busy"
@@ -177,13 +192,17 @@ const linesOf = (questions: Question[], answers: Answers) =>
       }
       <div class="flex items-end gap-2">
         <et-form-field class="min-w-0 flex-1" size="sm">
+          @if (activeNote(); as note) {
+            <et-label>{{ note.label }}</et-label>
+          }
           <et-textarea
             [(value)]="draft"
             [rows]="1"
             [maxRows]="8"
+            [attr.aria-label]="activeNote() ? null : 'Nachricht an den Agent'"
             (keydown.enter)="sendOnEnter($event)"
+            (keydown.escape)="closeNote()"
             resize="none"
-            aria-label="Nachricht an den Agent"
           />
         </et-form-field>
         <button [disabled]="!canSend()" (click)="sendDraft()" et-button type="button" size="sm">
@@ -209,23 +228,43 @@ export class ChatPanelComponent {
   public context = input<string | null>(null);
   public drafts = input(0);
   public send = output<string>();
+  public noteSend = output<{ chip: NoteChip; note: string }>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
   protected draft = signal('');
   private picks = signal<Record<string, Answers>>({});
   private ownTexts = signal<Record<string, Record<string, string>>>({});
   private dismissedReplies = signal<ReadonlySet<string>>(new Set());
+  private openedNote = signal<{ key: string; id: NoteChip['id'] } | null>(null);
 
   protected readonly OWN_ID = OWN_ID;
 
-  protected canSend = computed(() => (!!this.draft().trim() || this.drafts() > 0) && !this.chat().busy);
-  protected sendLabel = computed(() => sendLabelOf(this.drafts()));
-  protected shownReplies = computed(() => {
+  private visibleReplies = computed(() => {
     const replies = this.replies();
 
-    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key)
-      ? [REJECT_REPLY, ...replies.texts]
-      : [];
+    return replies && !this.chat().busy && !this.dismissedReplies().has(replies.key) ? replies : null;
+  });
+  protected shownNotes = computed(() => this.visibleReplies()?.notes ?? []);
+  protected activeNote = computed(() => {
+    const opened = this.openedNote();
+
+    return opened?.key === this.visibleReplies()?.key
+      ? (this.shownNotes().find((note) => note.id === opened?.id) ?? null)
+      : null;
+  });
+  protected canSend = computed(() => {
+    if (this.chat().busy) return false;
+    const note = this.activeNote();
+    if (note) return note.id === 'none' || !!this.draft().trim();
+
+    return !!this.draft().trim() || this.drafts() > 0;
+  });
+  protected sendLabel = computed(() => sendLabelOf(this.drafts()));
+  protected shownReplies = computed(() => {
+    const replies = this.visibleReplies();
+    if (!replies) return [];
+
+    return replies.notes ? replies.texts : [REJECT_REPLY, ...replies.texts];
   });
 
   protected optionsOf(question: Question, step: GuideStep) {
@@ -300,9 +339,27 @@ export class ChatPanelComponent {
     this.sendDraft();
   }
 
+  protected openNote(note: NoteChip) {
+    const key = this.visibleReplies()?.key;
+    if (key) this.openedNote.set({ key, id: note.id });
+  }
+
+  protected closeNote() {
+    this.openedNote.set(null);
+  }
+
   protected sendDraft() {
     if (!this.canSend()) return;
 
+    const note = this.activeNote();
+    if (note) {
+      this.noteSend.emit({ chip: note, note: this.draft().trim() });
+      this.draft.set('');
+      this.openedNote.set(null);
+      this.dismissReplies();
+
+      return;
+    }
     this.send.emit(this.draft().trim());
     this.draft.set('');
     this.dismissReplies();

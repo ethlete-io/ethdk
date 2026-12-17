@@ -27,6 +27,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
+import { framePickOf } from './explorer-tree';
 import { PageSiteComponent } from './page-site.component';
 import { GuideStep, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
@@ -104,7 +105,7 @@ const VIEW_SAVE_DELAY = 400;
             [style.height.px]="frame.h"
             [class.outline-2]="isFrameSelected(frame)"
             [class.outline-et-tone-brand-fill]="isFrameSelected(frame)"
-            (click)="chooseFrame(frame)"
+            (click)="chooseFrame(frame, $event)"
             (keydown.enter)="chooseFrame(frame)"
             class="absolute overflow-hidden rounded-lg border border-et-surface-border bg-et-surface-background"
             role="button"
@@ -311,6 +312,44 @@ const VIEW_SAVE_DELAY = 400;
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
         <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
+      } @else if (sectionTools(); as tools) {
+        <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
+        <button
+          [disabled]="busy() || !tools.up"
+          (click)="sectionMove.emit(-1)"
+          et-button
+          type="button"
+          size="xs"
+          variant="transparent"
+          color="surface"
+        >
+          Nach oben
+        </button>
+        <button
+          [disabled]="busy() || !tools.down"
+          (click)="sectionMove.emit(1)"
+          et-button
+          type="button"
+          size="xs"
+          variant="transparent"
+          color="surface"
+        >
+          Nach unten
+        </button>
+        <button
+          [disabled]="busy() || !tools.drop"
+          (click)="sectionDrop.emit()"
+          et-button
+          type="button"
+          size="xs"
+          variant="transparent"
+          color="surface"
+        >
+          Weglassen
+        </button>
+        <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
+          Durch etwas anderes ersetzen
+        </button>
       }
     </div>
     <div
@@ -379,12 +418,18 @@ export class FigmaCanvasComponent {
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
   public busy = input(false);
+  public changeMode = input(false);
+  public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
   public choose = output<FigmaSelection | null>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
   public adopt = output();
+  public pickSection = output<string>();
+  public sectionMove = output<-1 | 1>();
+  public sectionDrop = output();
+  public sectionReplace = output();
   public heights = output<Record<string, number>>();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private sites = viewChildren('site', { read: ElementRef<HTMLElement> });
@@ -620,8 +665,18 @@ export class FigmaCanvasComponent {
     this.commentText.set('');
   }
 
-  protected chooseFrame(frame: FigmaFrame) {
+  protected chooseFrame(frame: FigmaFrame, event?: MouseEvent) {
     if (this.tool() === 'comment') return;
+
+    const site = this.siteComponents()[this.layout().frames.indexOf(frame)];
+    const pick = framePickOf({
+      changeMode: this.changeMode(),
+      frame,
+      section:
+        event && site instanceof PageSiteComponent ? site.sectionIdAt({ x: event.clientX, y: event.clientY }) : null,
+    });
+    if (pick.kind === 'section') this.pickSection.emit(pick.section);
+    if (pick.kind !== 'frame') return;
 
     this.choose.emit({
       id: frame.selectId,

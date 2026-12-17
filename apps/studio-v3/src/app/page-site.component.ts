@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, viewChildren, ViewEncapsulation } from '@angular/core';
+import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
@@ -128,6 +128,7 @@ const sectionViewOf = (section: PageSection, icons: SiteIcons | null): SectionVi
     >
       @for (section of sections(); track section.id) {
         <div
+          #sectionBox
           [class.outline-4]="section.id === marked()"
           [attr.data-section-id]="section.id"
           class="flex flex-col -outline-offset-4 outline-et-tone-brand-fill"
@@ -385,6 +386,7 @@ export class PageSiteComponent {
   public logo = input<string | null>(null);
   public marked = input<string | null>(null);
   private siteSections = viewChildren(SiteSectionDirective);
+  private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
 
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
@@ -410,5 +412,17 @@ export class PageSiteComponent {
   /** The page section under a viewport point, e.g. "Bühne". */
   public sectionAt(point: { x: number; y: number }) {
     return sectionNameAt(this.siteSections(), point);
+  }
+
+  public sectionIdAt(point: { x: number; y: number }) {
+    const box = this.sectionBoxes()
+      .map((ref) => ref.nativeElement)
+      .find((element) => {
+        const rect = element.getBoundingClientRect();
+
+        return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+      });
+
+    return box?.dataset['sectionId'] ?? null;
   }
 }
