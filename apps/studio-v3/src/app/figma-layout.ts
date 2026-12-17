@@ -593,6 +593,36 @@ export const pinsOnCanvasOf = (
       : [];
   });
 
+/** Where a comment draft sits on the canvas: a draft with `sectionY` stays that far below its section's top in `sectionTops`, like a placed pin, on its frame as the layout has it now. */
+export const draftAtOf = (
+  layout: FigmaLayout,
+  {
+    frame,
+    x,
+    y,
+    sectionId,
+    sectionY,
+    sectionTops = {},
+  }: {
+    frame: { id: string };
+    x: number;
+    y: number;
+    sectionId?: string;
+    sectionY?: number;
+    sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  },
+) => {
+  const current = layout.frames.find((candidate) => candidate.id === frame.id);
+  if (!current) return null;
+
+  const top = sectionId && sectionY !== undefined ? sectionTops[current.id]?.[sectionId] : undefined;
+
+  return {
+    x: current.x + Math.min(x, current.w),
+    y: current.y + Math.min(top === undefined ? y : top + (sectionY ?? 0), current.h),
+  };
+};
+
 /** The frame under a canvas point, with the point relative to the frame's top-left corner. */
 export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) => {
   const frame = layout.frames.find(

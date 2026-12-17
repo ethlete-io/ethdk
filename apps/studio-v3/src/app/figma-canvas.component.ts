@@ -50,6 +50,7 @@ import {
   zoomAnchorOf,
   anchorYOf,
   zoomToFitHeight,
+  draftAtOf,
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
@@ -550,11 +551,13 @@ export class FigmaCanvasComponent {
     const draft = this.draft();
     if (!draft) return [];
 
+    const at = this.draftAtNow(draft);
+
     return [
       {
         key: draft.key,
-        left: this.tx() + draft.at.x * this.scale(),
-        top: this.ty() + draft.at.y * this.scale(),
+        left: this.tx() + at.x * this.scale(),
+        top: this.ty() + at.y * this.scale(),
         label: draft.label,
         number: draft.number,
         editing: draft.editId !== null,
@@ -564,8 +567,8 @@ export class FigmaCanvasComponent {
   });
 
   private start = { x: 0, y: 0 };
-  private last = { x: 0, y: 0 };
 
+  private last = { x: 0, y: 0 };
   constructor() {
     this.viewUpdates$
       .pipe(
@@ -869,6 +872,19 @@ export class FigmaCanvasComponent {
     } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
       this.choose.emit(null);
     }
+  }
+
+  private draftAtNow(draft: CommentBoxState) {
+    if (draft.editId) {
+      const pin = this.pinsOnScreen().find((candidate) => candidate.id === draft.editId);
+
+      return pin ? { x: pin.x, y: pin.y } : draft.at;
+    }
+    if (!draft.place) return draft.at;
+
+    const { frame, x, y, sectionId, sectionY } = draft.place;
+
+    return draftAtOf(this.layout(), { frame, x, y, sectionId, sectionY, sectionTops: this.sectionTops() }) ?? draft.at;
   }
 
   private measureSectionTops() {

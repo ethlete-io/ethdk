@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import {
+  draftAtOf,
   draftHeldBy,
   observeBorderBoxes,
   openPinsOf,
@@ -98,6 +99,17 @@ test('a pin follows its section when a taller section above is adopted', () => {
   assert.equal(at(taller, 900)[0].y, 930);
   assert.equal(pinsOnCanvasOf(layoutOf(taller), { pins: [pin] })[0].y, 530);
   assert.equal(pinsOnCanvasOf(layoutOf(pageOf(section('hero'))), { pins: [pin] }).length, 0);
+});
+
+test('a comment draft follows its section like a placed pin', () => {
+  const layout = layoutOf({ ...frame('f', 40, 100, 400, 2000) });
+  const draft = { frame: { id: 'f' }, x: 10, y: 530, sectionId: 'newsletter', sectionY: 30 };
+  const at = (top) => draftAtOf(layout, { ...draft, sectionTops: top === undefined ? {} : { f: { newsletter: top } } });
+
+  assert.deepEqual(at(500), { x: 50, y: 630 });
+  assert.deepEqual(at(900), { x: 50, y: 1030 });
+  assert.deepEqual(at(undefined), { x: 50, y: 630 });
+  assert.equal(draftAtOf(layoutOf(), draft), null);
 });
 
 test('a button pin on the walk is answered by the section round, outside the walk by the part', () => {
