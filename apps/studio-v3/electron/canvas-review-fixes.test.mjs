@@ -56,6 +56,32 @@ test('the comment editor is dropped when its frame left the canvas', () => {
   assert.equal(draftHeldBy(layout, { frameId: null, at: { x: 500, y: 5 } }), false);
 });
 
+test('the comment editor is dropped when the section it was opened on is gone', () => {
+  const page = pageOf(section('hero'), section('newsletter'));
+  const held = { ...frame('f', 0, 0), round: null, page };
+  const gone = { ...held, page: pageOf(section('hero')) };
+  const draft = { frameId: 'f', at: { x: 5, y: 5 }, sectionId: 'newsletter' };
+
+  assert.equal(draftHeldBy(layoutOf(held), draft), true);
+  assert.equal(draftHeldBy(layoutOf(gone), draft), false);
+});
+
+test('a draft at 400% zoom keeps the clicked point: its section offset stays fractional', () => {
+  const page = pageOf(section('hero'), section('newsletter'));
+  const frameOf = { id: 'f', x: 0, y: 0, w: 400, h: 2000, round: null, page };
+  const place = pinPlaceOf({ frame: frameOf, partId: null, sectionId: 'newsletter', sectionY: 10.4 });
+  const at = draftAtOf(layoutOf(frameOf), {
+    frame: frameOf,
+    x: 10,
+    y: 0,
+    sectionId: 'newsletter',
+    sectionY: place.sectionY,
+    sectionTops: { f: { newsletter: 500 } },
+  });
+
+  assert.equal(at.y, 510.4);
+});
+
 test('a pin follows its section when a taller section above is adopted', () => {
   const before = pageOf(section('hero', { title: 'kurz' }), section('newsletter'));
   const taller = pageOf(section('hero', { title: 'lang', items: [1, 2, 3] }), section('newsletter'));
@@ -152,7 +178,7 @@ test('a pin on a part round follows its section when the section moves', () => {
   const page = pageOf(section('hero'), section('newsletter'));
   const frameOf = { w: 400, round: 1, kind: 'part', targetId: 'primary-button', page };
   const place = pinPlaceOf({ frame: frameOf, partId: 'primary-button', sectionId: 'newsletter', sectionY: 30.4 });
-  assert.equal(place.sectionY, 30);
+  assert.equal(place.sectionY, 30.4);
   const pin = { id: 'p', step: 's', round: 1, option: 'a', x: 10, y: 530, text: 't', sentAt: 'x', ...place };
   const layout = {
     ...layoutOf(),
@@ -179,8 +205,8 @@ test('a pin on a part round follows its section when the section moves', () => {
       sectionTops: { f: { newsletter: top } },
     });
 
-  assert.equal(at(500)[0].y, 530);
-  assert.equal(at(900)[0].y, 930);
+  assert.equal(at(500)[0].y, 530.4);
+  assert.equal(at(900)[0].y, 930.4);
 });
 
 test('a section round keeps recording no offset: its section id is the round target', () => {

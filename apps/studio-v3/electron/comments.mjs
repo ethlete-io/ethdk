@@ -55,7 +55,7 @@ export function commentOf(value) {
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
-    ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: Math.round(value.sectionY) } : {}),
+    ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
     ...(value.walkSection === true && isText(value.partId) && isText(value.sectionId) ? { walkSection: true } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };

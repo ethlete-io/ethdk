@@ -617,10 +617,7 @@ export class FigmaCanvasComponent {
     effect(() => {
       const layout = this.layout();
       const draft = this.draft();
-      if (
-        draft &&
-        !draftHeldBy(layout, { frameId: draft.place?.frame.id ?? draft.editFrameId ?? null, at: draft.at })
-      ) {
+      if (draft && !this.draftHeld(layout, draft)) {
         untracked(() => this.cancelComment());
       }
     });
@@ -756,6 +753,11 @@ export class FigmaCanvasComponent {
     const draft = this.draft();
     const text = this.commentText().trim();
     if (!draft || !text) return;
+    if (!this.draftHeld(this.layout(), draft)) {
+      this.cancelComment();
+
+      return;
+    }
 
     const reason = this.reasonText().trim();
     if (draft.editId) this.commentEdit.emit({ id: draft.editId, text });
@@ -872,6 +874,14 @@ export class FigmaCanvasComponent {
     } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
       this.choose.emit(null);
     }
+  }
+
+  private draftHeld(layout: FigmaLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
+    return draftHeldBy(layout, {
+      frameId: draft.place?.frame.id ?? draft.editFrameId ?? null,
+      at: draft.at,
+      sectionId: draft.place?.sectionId,
+    });
   }
 
   private draftAtNow(draft: CommentBoxState) {

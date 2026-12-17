@@ -130,7 +130,7 @@ test('a new pin on the current page records its offset inside the section', () =
     sectionY: 41.6,
   });
 
-  assert.equal(place.sectionY, 42);
+  assert.equal(place.sectionY, 41.6);
   assert.equal(commentOf(minimalComment({ sectionId: 'hero', sectionY: 42 })).sectionY, 42);
   assert.equal('sectionY' in commentOf(minimalComment({ sectionY: 42 })), false);
   assert.equal('sectionY' in commentOf(minimalComment({ sectionId: 'hero', sectionY: 'x' })), false);

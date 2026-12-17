@@ -713,7 +713,7 @@ export const pinPlaceOf = ({
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
-    ...(owned?.kind !== 'section' && sectionId && sectionY !== null ? { sectionY: Math.round(sectionY) } : {}),
+    ...(owned?.kind !== 'section' && sectionId && sectionY !== null ? { sectionY } : {}),
     ...(walking && !owned && section && part ? { walkSection: true } : {}),
     width: frame.w,
   };
@@ -735,9 +735,17 @@ export const selectionHeldBy = (
   !selection ||
   ((step === undefined || selection.step === step) && layout.frames.some((frame) => frame.selectId === selection.id));
 
-/** Whether the comment editor's frame is still on `layout`; an edit of a saved pin has no frame and holds while its point lies in one. */
-export const draftHeldBy = (layout: FigmaLayout, draft: { frameId: string | null; at: { x: number; y: number } }) =>
-  draft.frameId ? layout.frames.some((frame) => frame.id === draft.frameId) : !!frameAt(layout, draft.at);
+/** Whether the comment editor's frame is still on `layout`, and the section it was opened on still on that frame's page; an edit of a saved pin has no frame and holds while its point lies in one. */
+export const draftHeldBy = (
+  layout: FigmaLayout,
+  draft: { frameId: string | null; at: { x: number; y: number }; sectionId?: string },
+) => {
+  if (!draft.frameId) return !!frameAt(layout, draft.at);
+
+  const frame = layout.frames.find((candidate) => candidate.id === draft.frameId);
+
+  return !!frame && pinAnchorHeld(frame, { pin: { sectionId: draft.sectionId }, parts: [] });
+};
 
 /** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */
 export const layoutGeometryKey = (layout: FigmaLayout) =>
