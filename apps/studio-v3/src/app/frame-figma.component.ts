@@ -584,7 +584,7 @@ export class FrameFigmaComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.markedSection() ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}`,
   );
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;

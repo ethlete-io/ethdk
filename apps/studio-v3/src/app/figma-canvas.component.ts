@@ -312,8 +312,14 @@ const VIEW_SAVE_DELAY = 400;
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
         <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
-      } @else if (sectionTools(); as tools) {
-        <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
+      }
+    </div>
+    @if (!selection()?.variant && sectionTools(); as tools) {
+      <div
+        (pointerdown)="$event.stopPropagation()"
+        class="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
+        etAutoSurface
+      >
         <button
           [disabled]="busy() || !tools.up"
           (click)="sectionMove.emit(-1)"
@@ -350,8 +356,8 @@ const VIEW_SAVE_DELAY = 400;
         <button [disabled]="busy()" (click)="sectionReplace.emit()" et-button type="button" size="xs">
           Durch etwas anderes ersetzen
         </button>
-      }
-    </div>
+      </div>
+    }
     <div
       (pointerdown)="$event.stopPropagation()"
       class="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border border-et-surface-border bg-et-surface-background p-1"
