@@ -1,5 +1,86 @@
 # @ethlete/studio
 
+## 0.1.0-next.21
+
+### Patch Changes
+
+- The agent's `sample --as-list` wires all records into a part input as one array, and `sample` adds missing fields to an already declared shape.
+- The round no longer shows the 320 px check column; the cells are still measured out of sight, so `ready` reports a clip at 320 px to the agent only.
+- Studio re-renders a product's cells when a file in its `sample-data/` changes, so a cell that threw on old sample data recovers without a page reload.
+- A direction that throws while it first renders leaves only its error in the cell, no unstyled leftover of its host.
+- The change sketch of a spacing, radius or typography foundation shows vorher/nachher for every merged part that reads its tokens through `var()`.
+- A user cell of a change sketch draws the user part at its own start values (first switch value and first sample record), so a component with a required input renders instead of showing an error.
+- The Studio v2 contact sheet of `ready` also shows each switch value a direction does not start with, plus one sample record per drawn kind, so directions that differ only in a new switch value no longer look identical.
+- The ready contact sheet frames every cell at the case width, labels each case briefly, gives each direction its own block, and pictures a new switch value on a record where it renders.
+- The Studio agent takes the field values of a sample record from the product's own data files and asks the designer for a value no data holds, instead of filling it in from memory.
+- `sample` accepts a `--field` value only under the same or an equivalent key in the project's data or a designer note, and values an earlier `sample` call wrote no longer count as data.
+- The ready contact sheet leaves out each case picture that equals its direction's start picture and names the case in the start caption; a state whose force never reaches the part is reported.
+- A foundation cell whose board is a size container no longer re-renders in a loop, and `describe`/`ready` picture a foundation that shows only its example instead of timing out.
+- The colours check also measures each tone's text on its own tint, as the SDK badge draws it, and a cell's warnings sit below its drawing.
+- The cell's layout checks (contrast, faded, cut) wait for running transitions and animations to end, so a text that fades in no longer warns mid-fade.
+- A sub-sketch of a page part now renders: the host page's required inputs (sample data such as `titles`) are filled from the cell's switch values instead of throwing NG0950.
+- Ready's badge contrast hint names only the colour themes and surfaces the part renders, groups equal lines over directions as "(Nx)", and keeps the remedy on the measured colour theme.
+- `design sketch new` on a part a Studio v2 product has merged refuses with the `sketch-agent edit` command instead of the "ends in sdk part" refusal or the three-variant demand.
+- Studio v2: the inherited SDK view loads each component class once instead of once per theme cell, and refreshes when a merged user part changes.
+- The Studio v2 assets view lists a generated size equal to the source once, and labels a sample case by the title of its record.
+- `ready` and the other agent commands find the running Studio v2 whatever TMPDIR they run under: the Studio address and layout reports live under `~/.cache/ethlete-studio-v2`.
+- `describe` names the type error of a direction that does not load, such as a missing module, the way `ready` does.
+- Studio v2: Tailwind utilities in a drawing render with the product's foundation values, no longer with Studio's own.
+- Studio v2: a `hover:`, `focus-visible:` or `active:` utility in a drawing applies when Studio forces that state.
+- Studio v2: the ready check hints at a literal colour in a template class, such as `bg-[#123456]`, and points to the theme utilities. It never blocks ready.
+- Studio v2: the agent guide and the create output name the Tailwind utilities per role first; own styles only where no utility reaches.
+- `ready` hints, without blocking, when a decoration layer paints onto text of another section, naming both places.
+- The case view's two axis selects show their role ("Zeilen", "Spalten") as a visible label, and an axis with a single choice shows only its label instead of a select.
+- Studio v2 opens a sketch with many directions without freezing, and its view log records long tasks.
+- Remove `tonalContrastProblemsOf` and the `RenderedTonal` filter of `tonalContrastFindingsOf`; Studio v2 measures badge and chip text in the rendered cell.
+- Studio: hints, help and the design guide use generic examples instead of one test product's films and posters.
+- Studio v2: the sample hints name the product's own image fields instead of a film's poster, backdrop and title art.
+- The sample-text rule takes a part's image fields from the product's sample data instead of guessing them by field name.
+- Studio v2 no longer filters or deletes Studio v1 sketch folders and no longer removes the old design server and skill from a project it opens.
+- The Studio agent's `sample` command writes a field value no project data holds and prints a hint instead of refusing it; the sample field rule stands once, in the help.
+- A surface theme name off the SDK scheme is a hint in `design check`, no longer a finding, and the Studio agent's `surface-names` command is gone.
+- Ready reports copies of open sketches on every run, `ready --blocks` refuses a `pages/<x>` block, and `lookup` gives the import line of an open part.
+- The lookup-many spec expects an open part among the product hits.
+- The sketch-ready spec for open copies typechecks.
+- A picked component that draws the same link or button several times waits for a sub-part sketch such as `components/nav-item` before it merges.
+- Cells with the same theme share one stylesheet, so the rebuild view fills its 130 cells in about a second instead of about 13 s.
+- The part view renders its case rows and rebuild pairs a few per task and reuses a cell's theme rules, so opening a rebuilt part no longer blocks the page with a long task.
+- A colour the part view's Akzent picker offers from the product config, with no theme part defining it yet, now draws every cell in a stand-in accent instead of falling back to the default ink after one frame.
+- A part's case cells draw at the first width its `definePart` declares, so a horizontal scrollable overflows its cell and scrolls sideways.
+- A merged SDK board that has states but no grid (icons, chart, grid, scrollbar) now draws one cell per state in the part view instead of failing every cell with NG0906.
+- A drawn case cell without a declared width shares the widest case width like a component cell, and a case that clips its content or holds a modal overlay at its fitted width gets at least the product's smallest width.
+- A case cell grows from its fitted or declared width until no text in it is cut, up to the product's largest width, so a table header no longer ends in an ellipsis.
+- Cases shown after "Weitere Fälle" take the shared case width and no longer widen it, so a case that shows truncation on purpose keeps its ellipsis.
+- A cell stands on the product's first configured surface, never on the colour scheme's default, and a configured surface no theme part registers can be picked and draws.
+- A cell the Studio view re-creates (a picked surface or accent) draws in its themes from its first frame, with no one-frame flash in fallback colours.
+- Studio v2: the cut check of describe and ready reports only cut text; an image or surface running past the cell edge is bleed and reports nothing.
+- Every merged SDK board appears in the SDK navigation, also one with states but no grid (foundations/colors, elevation and about 30 components).
+- A drawing in a product with no spacing, radius or theme part yet keeps the SDK spacing and radius and stands on its first configured surface.
+- A product without a theme part draws its configured surfaces from the type and elevation an open sketch defines for them, never from their names; a surface no theme defines stands on the neutral surface.
+- The contact sheet of `ready` for a foundation sketch also holds each board its cell shows next to the drawing, such as the logo pieces at every size on every surface, so the designer sees every cell Studio shows.
+- A picture too tall for one contact sheet is cut into strips of equal height, so no strip is a near-empty tail.
+- Studio v2: the SDK catalog `lookup` prints for a part without an SDK match names each component's inputs with their allowed values (`[et-button]: inputs variant: 'filled' | 'outline' | ...`).
+- Studio v2: the accent board draws each chosen accent on a surface as the theme that surface swaps in through `colorThemeVariants`; a swap-target theme gets no row of its own.
+- Notes Studio writes itself reach the designer as Studio's, not the user's, and a merged logo coloured with product tokens no longer reopens with a colour note.
+- The logo board grows a surface panel to the widest mark it holds, so a 128 px mark is no longer cut at the panel edge.
+- A logo board in a sketch direction grows its column to the widest mark, so the 128 px mark is no longer cut next to the other direction.
+- A product's first page now proposes its missing foundations, and picking that page merges them.
+- Ready refuses a first page whose font token names a family neither Studio nor the product loads.
+- `lookup` finds an SDK part under another name, such as `hero-carousel` → `components/carousel`. `create --brief`
+  names the SDK part for each building block of the brief, and `ready` refuses a direction that rebuilds one.
+- Studio no longer shows check hints meant for the designer (dead click targets, clipping, contrast numbers, other ready hints) in the sketch view; `ready` still prints them to the designer.
+- Studio no longer shows the "Zu breit für … px" width hint under a sketch direction.
+- Studio v2: a merge of a sketch still checking against a merged change says what is open (the agent's adaptation, then "Gesehen, wieder bereit"); the adapt task tells the agent the user confirms before a merge.
+- Studio v2: a checking sketch the agent adapted says in its header that "Gesehen, wieder bereit" is the open step and shows that button there, without scrolling to the comparison.
+- The AGENTS.md line asks the designer agent for one tool command per Bash call and to write direction files with the Write and Edit tools.
+- Studio v2 comparison cells settle: a font loadingdone for faces already loaded no longer re-measures the cases, which looped endlessly.
+- Studio v2: right after a merge, a ready or merge of a sketch Studio still compares answers that it compares; the merge waits up to 20 s, so an unchanged render needs no Gesehen.
+- `et design check` on a product with a base checks only the product's own and overridden parts, so a product without own parts finishes in seconds.
+- The sketch agent no longer prints Node's typeless-package warning for the SDK theme module, so ready's refusal is the first line of its output.
+- The change view's before/after verdict waits past a cell that still loads instead of calling it a failed render.
+- The Studio agent's `sample --media` also takes a file already in the product's sample data as `media/<file>` or `sample-data/media/<file>`.
+- Every Studio sketch agent command starts about 55 ms faster: the Angular compiler CLI, Vite and sharp load only in the step that uses them.
+
 ## 0.1.0-next.20
 
 ### Patch Changes
