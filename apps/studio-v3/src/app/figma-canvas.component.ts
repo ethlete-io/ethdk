@@ -44,6 +44,7 @@ import {
   pinPlaceOf,
   labelScaleOf,
   pinsOnCanvasOf,
+  sectionTopInFrameOf,
   viewShowsFrame,
   zoomAnchorOf,
   anchorYOf,
@@ -657,6 +658,9 @@ export class FigmaCanvasComponent {
 
     effect((onCleanup) => {
       const elements = this.sites().map((site) => site.nativeElement);
+      const sections = this.siteComponents().flatMap((site) =>
+        site instanceof PageSiteComponent ? site.sectionElements() : [],
+      );
       const measure = () => {
         this.heights.emit(
           Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
@@ -665,7 +669,7 @@ export class FigmaCanvasComponent {
       };
       // eslint-disable-next-line ethlete/no-native-observers -- one observer measures every frame's site; signalElementDimensions watches a single element
       const observer = new ResizeObserver(measure);
-      for (const element of elements) observer.observe(element);
+      for (const element of [...elements, ...sections]) observer.observe(element);
       onCleanup(() => observer.disconnect());
     });
   }
@@ -865,12 +869,18 @@ export class FigmaCanvasComponent {
           const site = this.siteComponents()[index];
           if (!(site instanceof PageSiteComponent)) return [];
           const top = element.nativeElement.getBoundingClientRect().top;
+          const border =
+            parseFloat(getComputedStyle(element.nativeElement.parentElement ?? element.nativeElement).borderTopWidth) ||
+            0;
 
           return [
             [
               element.nativeElement.dataset['frameId'] ?? '',
               Object.fromEntries(
-                Object.entries(site.sectionTopsOf()).map(([id, value]) => [id, (value - top) / scale]),
+                Object.entries(site.sectionTopsOf()).map(([id, value]) => [
+                  id,
+                  sectionTopInFrameOf({ section: value, site: top, scale, border }),
+                ]),
               ),
             ],
           ];

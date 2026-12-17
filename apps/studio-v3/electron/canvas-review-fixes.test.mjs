@@ -7,6 +7,7 @@ import {
   pinsOnCanvasOf,
   pinTargetOf,
   revealShiftOf,
+  sectionTopInFrameOf,
   selectionHeldBy,
   viewNeedsFit,
 } from '../src/app/figma-layout.ts';
@@ -120,4 +121,60 @@ test('a usage jump pans to the box that shows in the view, also horizontally, no
     -372,
   );
   assert.equal(revealShiftOf({ viewport, boxes: [], padding: 72 }), null);
+});
+
+test('a pin on a part round follows its section when the section moves', () => {
+  const page = pageOf(section('hero'), section('newsletter'));
+  const frameOf = { w: 400, round: 1, kind: 'part', targetId: 'primary-button', page };
+  const place = pinPlaceOf({ frame: frameOf, partId: 'primary-button', sectionId: 'newsletter', sectionY: 30.4 });
+  assert.equal(place.sectionY, 30);
+  const pin = { id: 'p', step: 's', round: 1, option: 'a', x: 10, y: 530, text: 't', sentAt: 'x', ...place };
+  const layout = {
+    ...layoutOf(),
+    frames: [
+      {
+        id: 'f',
+        round: 1,
+        optionId: 'a',
+        device: 'desktop',
+        kind: 'part',
+        targetId: 'primary-button',
+        x: 0,
+        y: 0,
+        w: 400,
+        h: 2000,
+        page,
+      },
+    ],
+  };
+  const at = (top) =>
+    pinsOnCanvasOf(layout, {
+      pins: [pin],
+      parts: [{ id: 'primary-button', kind: 'button', usedBy: [{ sectionId: 'newsletter', slot: 'x' }] }],
+      sectionTops: { f: { newsletter: top } },
+    });
+
+  assert.equal(at(500)[0].y, 530);
+  assert.equal(at(900)[0].y, 930);
+});
+
+test('a section round keeps recording no offset: its section id is the round target', () => {
+  const place = pinPlaceOf({
+    frame: { w: 400, round: 1, kind: 'section', targetId: 'hero', page: pageOf(section('hero')) },
+    partId: null,
+    sectionId: 'hero',
+    sectionY: 30,
+  });
+  assert.equal('sectionY' in place, false);
+});
+
+test('a measured section top counts from the frame border, so a pin lands on the clicked pixel', () => {
+  const site = 101;
+  const sectionStart = 301;
+  const top = sectionTopInFrameOf({ section: sectionStart, site, scale: 1, border: 1 });
+  const clickedInFrame = 231;
+  const sectionY = clickedInFrame - top;
+  assert.equal(top, 201);
+  assert.equal(0 + top + sectionY, clickedInFrame);
+  assert.equal(sectionTopInFrameOf({ section: 301, site: 101, scale: 0.5, border: 1 }), 401);
 });

@@ -1,4 +1,4 @@
-import { afterRenderEffect, Component, input, output, ViewEncapsulation } from '@angular/core';
+import { afterRenderEffect, Component, DestroyRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
 import { injectStudioBridge } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
@@ -94,6 +94,7 @@ export class PartBoardComponent {
       this.entries();
       this.bridge.forceBoardStates();
     });
+    inject(DestroyRef).onDestroy(() => this.bridge.releaseBoardStates());
   }
 
   protected states(entry: BoardEntry) {

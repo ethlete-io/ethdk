@@ -37,7 +37,8 @@ const hslToRgb = (hue, saturation, lightness) => {
   return [channel(0), channel(8), channel(4)];
 };
 
-const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
+const UNSIGNED = String.raw`(?:\d+(?:\.\d+)?|\.\d+)`;
+const NUMBER = String.raw`-?${UNSIGNED}`;
 const HSL_PARTS = new RegExp(`^(${NUMBER})(?:deg)?[\\s,]+(${NUMBER})%[\\s,]+(${NUMBER})%$`, 'u');
 
 const rgbOf = (value) => {
@@ -49,7 +50,7 @@ const rgbOf = (value) => {
   if (hsl) return hslToRgb(((Number(hsl[1]) % 360) + 360) % 360, Number(hsl[2]), Number(hsl[3]));
   if (inner && inner[1].toLowerCase().startsWith('hsl')) return null;
   const parts = text.split(/[\s,]+/u);
-  if (parts.length !== 3 || !parts.every((part) => /^\d+(?:\.\d+)?$/u.test(part))) return null;
+  if (parts.length !== 3 || !parts.every((part) => new RegExp(`^${UNSIGNED}$`, 'u').test(part))) return null;
 
   return parts.map(Number);
 };
@@ -239,6 +240,8 @@ const readableOn = (background, wanted, toward) => {
   return toward;
 };
 
+const TONE_FILL_AMOUNT = 0.16;
+
 const FILL_STATES = [
   { state: 'rest', amount: 0, toward: null },
   { state: 'hover', amount: 0.12, toward: 'lift' },
@@ -278,12 +281,12 @@ const toneFindingsOf = (palette) => {
         text: `accent text is ${ratio.toFixed(1)}:1 on the ${name} colour, under ${TEXT_RATIO}:1. Darken or lighten primary or text.`,
       });
     }
-    const tint = contrastRgb(mixRgb(text, [background, 0.3]), fill);
+    const tint = contrastRgb(ink, mixRgb(fill, [primary, TONE_FILL_AMOUNT]));
     if (tint < MARK_RATIO) {
       found.push({
         rule: 'CONTRAST',
         key: `CONTRAST:tint:${name}`,
-        text: `the tonal tint is ${tint.toFixed(1)}:1 on the ${name} colour, under ${MARK_RATIO}:1. Move text further from the background.`,
+        text: `accent text on its tonal fill is ${tint.toFixed(1)}:1 on the ${name} colour, under ${MARK_RATIO}:1. Move primary further from the ${name} colour.`,
       });
     }
   }
@@ -309,6 +312,19 @@ const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//gu, '');
 const withoutLogoColours = (css) => css.replace(/--logo-[\w-]+\s*:[^;{}]*;/gu, '');
 const LOGO_FILE = /logo/iu;
 
+const STYLE_CONTEXTS = [
+  /<style\b[^>]*>([\s\S]*?)<\/style>/giu,
+  /\bstyle\s*=\s*"([^"]*)"/giu,
+  /\bstyle\s*=\s*'([^']*)'/giu,
+  /\[(?:style|ngStyle)[^\]]*\]\s*=\s*"([^"]*)"/giu,
+  /\bstyles\s*:\s*(\[[\s\S]*?\](?=\s*[,})])|`[^`]*`|'[^']*'|"[^"]*")/giu,
+];
+
+const styleTextOf = (file, text) =>
+  /\.css$/iu.test(file)
+    ? text
+    : STYLE_CONTEXTS.flatMap((pattern) => [...text.matchAll(pattern)].map((m) => m[1])).join('\n');
+
 const themingFindingsOf = (files, hasPalette) => {
   const byKey = new Map();
   const note = (key, rule, file, text) => {
@@ -317,7 +333,7 @@ const themingFindingsOf = (files, hasPalette) => {
     byKey.set(key, entry);
   };
   for (const { file, css: raw } of files) {
-    const own = withoutComments(raw);
+    const own = withoutComments(styleTextOf(file, raw));
     const css = !hasPalette && LOGO_FILE.test(file) ? withoutLogoColours(own) : own;
     const stripped = css.replace(
       /var\(\s*--studio-placeholder-([\w-]+)\s*,\s*var\(\s*(--et-[\w-]+)\s*\)\s*\)/gu,
@@ -402,14 +418,19 @@ export async function sdkCheckOf({ root, productId, folder }) {
   });
 }
 
-/** Tracks findings across agent steps: a finding goes to the agent for `MAX_FIXES` steps, then shows once; one that disappears starts over. */
+/** Tracks findings across agent steps: a finding goes to the agent for `MAX_FIXES` steps, then shows once; one that disappears starts over. The total of silent fixes is per user turn (`step`'s second argument). */
 export function findingTrackerOf() {
   const asked = new Map();
   const shown = new Set();
   let total = 0;
+  let turn = 0;
 
   return {
-    step(findings) {
+    step(findings, userTurn = 0) {
+      if (userTurn !== turn) {
+        turn = userTurn;
+        total = 0;
+      }
       const keys = new Set(findings.map((finding) => finding.key));
       if (!keys.size) total = 0;
       for (const key of [...asked.keys()]) if (!keys.has(key)) asked.delete(key);
@@ -446,5 +467,5 @@ export const shownLineOf = (finding) => `SDK-Regel ${finding.rule} nicht behoben
 export const fixSendOf = (session, findings) => ({
   productId: session.productId,
   text: fixMessageOf(findings),
-  options: { silent: true, quiet: true, step: session.step },
+  options: { silent: true, quiet: true, step: session.step, only: session },
 });

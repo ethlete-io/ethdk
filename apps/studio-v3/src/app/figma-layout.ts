@@ -531,6 +531,19 @@ export const pinAnchorHeld = (
   return !!record && record.usedBy.some((use) => !pin.sectionId || use.sectionId === pin.sectionId);
 };
 
+/** A section's top in canvas units from its frame's outer top-left corner: the viewport distance from the site's top (which sits inside the frame's border) divided by the zoom, plus the border. */
+export const sectionTopInFrameOf = ({
+  section,
+  site,
+  scale,
+  border,
+}: {
+  section: number;
+  site: number;
+  scale: number;
+  border: number;
+}) => (section - site) / scale + border;
+
 /** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: FigmaLayout,
@@ -661,7 +674,7 @@ export const pinPlaceOf = ({
   return {
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
-    ...(!owned && sectionId && sectionY !== null ? { sectionY: Math.round(sectionY) } : {}),
+    ...(owned?.kind !== 'section' && sectionId && sectionY !== null ? { sectionY: Math.round(sectionY) } : {}),
     ...(walking && !owned && section && part ? { walkSection: true } : {}),
     width: frame.w,
   };

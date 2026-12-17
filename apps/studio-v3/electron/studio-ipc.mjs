@@ -61,8 +61,8 @@ import {
 import { laterStepOf, questionSetOf } from './questions.mjs';
 import { claimedByOthersOf, createdProductOf, reservedByOthersOf, writtenProductOf } from './product-claim.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
-import { forceBoardStates } from './pseudo-states.mjs';
-import { adoptReplyRepeatsEventOf, quietTurnsOf } from './quiet-turns.mjs';
+import { forceBoardStates, releaseBoardStates } from './pseudo-states.mjs';
+import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
 import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -824,19 +824,21 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       folder: productFolderOf(session.productId),
     }).catch(() => []);
     if (sessions.get(key) !== session) return;
-    const { fix, show } = session.findings.step(findings);
+    const { fix, show } = session.findings.step(findings, session.userTurns);
     for (const finding of show) emit({ key, type: 'error', text: shownLineOf(finding) });
     if (!fix.length) return;
     const { productId, text, options } = fixSendOf(session, fix);
     await send(key, productId, text, options);
   };
 
-  const sessionOf = async (key, productId, requested) => {
+  const sessionOf = async (key, productId, requested, only = null) => {
     if (!project) throw new Error('Kein Projekt geöffnet');
     const cwd = productId ? productFolderOf(productId) : designRootOf(project);
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
     const running = sessions.get(key);
-    if (running?.step === step) return running;
+    const reuse = sessionReuseOf({ running, step, only });
+    if (reuse === 'skip') return null;
+    if (reuse === 'reuse') return running;
     if (running) {
       running.agent.stop();
       record(running, (items) => items);
@@ -862,6 +864,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
       reported: new Set(),
       findings: findingTrackerOf(),
+      userTurns: 0,
       openTurns: quietTurnsOf(),
       saveTimer: null,
       status: null,
@@ -930,11 +933,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     key,
     productId,
     text,
-    { answers = null, silent = false, quiet = false, event = false, step = null, context = null, comments = [] } = {},
+    {
+      answers = null,
+      silent = false,
+      quiet = false,
+      event = false,
+      step = null,
+      context = null,
+      comments = [],
+      only = null,
+    } = {},
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
-    const session = await sessionOf(key, productId, step);
+    const session = await sessionOf(key, productId, step, only);
+    if (!session) return;
+    if (!silent) session.userTurns++;
     const recorded = answers
       ? (items) => withAnswers(items, answers)
       : event
@@ -1013,6 +1027,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitStart(key, productId);
   });
   ipcMain.handle('board:force-states', () => forceBoardStates(window.webContents.debugger).catch(() => undefined));
+  ipcMain.handle('board:release-states', () => releaseBoardStates(window.webContents.debugger).catch(() => undefined));
   ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
     await setPartReason(productFolderOf(productId), { partId, reason });
     await emitStart(key, productId);

@@ -572,6 +572,10 @@ export class PageSiteComponent {
       .map((ref) => ref.nativeElement.getBoundingClientRect());
   }
 
+  public sectionElements() {
+    return this.sectionBoxes().map((ref) => ref.nativeElement);
+  }
+
   public sectionTopsOf() {
     return Object.fromEntries(
       this.sectionBoxes().map((ref): [string, number] => [

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forceBoardStates } from './pseudo-states.mjs';
+import { forceBoardStates, releaseBoardStates } from './pseudo-states.mjs';
 
 test('hover cells get :hover and focus cells :focus, the other cells nothing', async () => {
   const forced = [];
@@ -22,4 +22,80 @@ test('hover cells get :hover and focus cells :focus, the other cells nothing', a
     [12, ['hover']],
     [21, ['focus', 'focus-visible']],
   ]);
+});
+
+const chromiumLikeDebugger = () => {
+  const state = { attached: false, document: 0, forced: new Map(), disabled: 0 };
+  const cells = { '[data-cell$=":hover"] [et-button]': 2, '[data-cell$=":focus"] [et-button]': 1 };
+  const debuggerOf = {
+    state,
+    isAttached: () => state.attached,
+    attach: () => void (state.attached = true),
+    detach: () => void (state.attached = false),
+    sendCommand: async (method, params) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (method === 'DOM.getDocument') {
+        state.document++;
+
+        return { root: { nodeId: `${state.document}:root` } };
+      }
+      if (method === 'DOM.querySelectorAll') {
+        if (!params.nodeId.startsWith(`${state.document}:`)) throw new Error('stale node');
+
+        return {
+          nodeIds: Array.from(
+            { length: cells[params.selector] },
+            (_, at) => `${state.document}:${params.selector}:${at}`,
+          ),
+        };
+      }
+      if (method === 'CSS.forcePseudoState') {
+        if (!params.nodeId.startsWith(`${state.document}:`)) throw new Error('stale node');
+        state.forced.set(params.nodeId, params.forcedPseudoClasses);
+      }
+      if (method === 'CSS.disable') {
+        state.disabled++;
+        state.forced.clear();
+      }
+
+      return {};
+    },
+  };
+
+  return debuggerOf;
+};
+
+test('two rapid renders leave every cell forced under the newest document and no stale entry', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  const first = forceBoardStates(debuggerOf);
+  const second = forceBoardStates(debuggerOf);
+  await Promise.all([first, second]);
+  const { state } = debuggerOf;
+  assert.equal(state.forced.size, 3);
+  for (const nodeId of state.forced.keys()) assert.ok(nodeId.startsWith(`${state.document}:`), nodeId);
+});
+
+test('a later render does not pile up the forced states of the one before', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  await forceBoardStates(debuggerOf);
+  await forceBoardStates(debuggerOf);
+  assert.equal(debuggerOf.state.forced.size, 3);
+});
+
+test('closing the board drops the forced states and detaches the debugger', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  await forceBoardStates(debuggerOf);
+  await releaseBoardStates(debuggerOf);
+  assert.equal(debuggerOf.state.attached, false);
+  assert.equal(debuggerOf.state.forced.size, 0);
+});
+
+test('a board that reopens right after closing keeps its forced states', async () => {
+  const debuggerOf = chromiumLikeDebugger();
+  await forceBoardStates(debuggerOf);
+  const closing = releaseBoardStates(debuggerOf);
+  const reopened = forceBoardStates(debuggerOf);
+  await Promise.all([closing, reopened]);
+  assert.equal(debuggerOf.state.attached, true);
+  assert.equal(debuggerOf.state.forced.size, 3);
 });

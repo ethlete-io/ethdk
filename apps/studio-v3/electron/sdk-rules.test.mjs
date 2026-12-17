@@ -276,8 +276,70 @@ test('the tracker stops sending fixes after six fix steps in a row, whatever the
 
 test('a fix goes back quietly to the step that produced the finding', () => {
   const finding = { rule: 'CONTRAST', key: 'k', text: 't' };
-  const send = fixSendOf({ productId: 'shop', step: 'farben' }, [finding]);
-  assert.deepEqual(send.options, { silent: true, quiet: true, step: 'farben' });
+  const session = { productId: 'shop', step: 'farben' };
+  const send = fixSendOf(session, [finding]);
+  assert.deepEqual(send.options, { silent: true, quiet: true, step: 'farben', only: session });
   assert.equal(send.productId, 'shop');
   assert.equal(send.text, fixMessageOf([finding]));
+});
+
+test('the total of silent fixes is counted per user turn', () => {
+  const tracker = findingTrackerOf();
+  for (let at = 0; at < 6; at++) {
+    assert.equal(tracker.step([{ rule: 'CONTRAST', key: `k${at}`, text: 't' }], 1).fix.length, 1);
+  }
+  const same = tracker.step([{ rule: 'CONTRAST', key: 'k6', text: 't' }], 1);
+  assert.deepEqual([same.fix.length, same.show.length], [0, 1]);
+  const later = tracker.step([{ rule: 'CONTRAST', key: 'k7', text: 't' }], 2);
+  assert.deepEqual([later.fix.length, later.show.length], [1, 0]);
+});
+
+test('CONTRAST tint: tone text is measured on its tonal fill, so a readable palette passes', () => {
+  const palette = {
+    primary: '#111111',
+    background: '#ffffff',
+    surface: '#bbbbbb',
+    text: '#444444',
+    textMuted: '#444444',
+  };
+  const keys = sdkFindingsOf({ colors: { colors: palette } }).map((finding) => finding.key);
+  assert.ok(!keys.some((key) => key.includes('tint')), keys.join());
+});
+
+test('HSL with a leading-dot hue is parsed', () => {
+  const themes = {
+    surfaceThemes: [
+      {
+        name: 'light',
+        type: 'light',
+        elevation: 0,
+        background: '.5 0% 100%',
+        color: '.5 0% 100%',
+        colorMuted: '0 0% 0%',
+      },
+    ],
+  };
+  assert.deepEqual(
+    sdkFindingsOf({ colors: themes }).map((finding) => finding.key),
+    ['CONTRAST:color:light'],
+  );
+});
+
+test('sdk-theming ignores prose and string literals and reads style contexts only', () => {
+  const file = 'components/help/help.component.ts';
+  const prose = {
+    file,
+    css: '@Component({ template: `<p>Use <code>rgb(var(--et-tone-text))</code></p>`, }) const example = "hsl(var(--et-surface-text))";',
+  };
+  assert.deepEqual(sdkFindingsOf({ colors: null, css: [prose] }), []);
+  const styled = {
+    file,
+    css: '@Component({ template: `<p style="color: rgb(var(--et-tone-text))"></p>`, styles: [`a { b: hsl(var(--et-surface-border)); } [x] {}`] })',
+  };
+  assert.deepEqual(
+    sdkFindingsOf({ colors: null, css: [styled] })
+      .map((finding) => finding.key)
+      .sort(),
+    ['sdk-theming:channel:--et-surface-border', 'sdk-theming:channel:--et-tone-text'],
+  );
 });
