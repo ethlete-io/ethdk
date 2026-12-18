@@ -3,12 +3,17 @@ import {
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
   input,
   output,
+  signal,
+  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
+import { injectRenderer } from '@ethlete/core';
+import { cellColumnsOf, naturalCellWidthOf } from './board-cells';
 import {
   aspectRatioOf,
   FreeNode,
@@ -69,55 +74,58 @@ const STATE_LABELS: Record<BoardState, string> = {
               }
             }
           </div>
-          <div [style.grid-template-columns]="columns(entry)" class="grid gap-4">
-            <span></span>
-            @for (state of states(entry); track state) {
-              <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
-            }
+          <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
             @for (appearance of entry.appearances; track appearance.id) {
-              <span class="text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
-              @for (state of states(entry); track state) {
-                <div
-                  [attr.data-cell]="appearance.id + ':' + state"
-                  [style]="themeStyle()"
-                  class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
-                >
-                  @if (previews().get(entry.id + ':' + appearance.id); as preview) {
-                    <et-free-section
-                      [nodes]="preview.nodes"
-                      [css]="preview.css"
-                      [sectionScope]="preview.scope"
-                      [parts]="preview.parts"
-                      [icons]="icons()"
-                      [brand]="brand()"
-                      [headingFont]="headingFont()"
-                      [headingWeight]="headingWeight()"
-                      [disabled]="state === 'disabled'"
-                      class="w-full"
-                    />
-                  } @else if (entry.kind === 'button') {
-                    <button
-                      [variant]="value(appearance, 'variant')"
-                      [size]="value(appearance, 'size')"
-                      [disabled]="state === 'disabled'"
-                      et-button
-                      type="button"
+              <span class="pt-6 text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
+              <div [style.grid-template-columns]="cellColumns(entry)" class="grid gap-4">
+                @for (state of states(entry); track state) {
+                  <div class="flex min-w-0 flex-col gap-2">
+                    <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
+                    <div
+                      #cell
+                      [attr.data-cell-part]="entry.id"
+                      [attr.data-cell]="appearance.id + ':' + state"
+                      [style]="themeStyle()"
+                      class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
                     >
-                      Beispiel
-                    </button>
-                  } @else {
-                    <et-card [variant]="value(appearance, 'variant')" class="w-full">
-                      <span
-                        [style.font-family]="headingFont()"
-                        [style.font-weight]="headingWeight()"
-                        class="text-lg font-semibold"
-                        >Titel</span
-                      >
-                      <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
-                    </et-card>
-                  }
-                </div>
-              }
+                      @if (previews().get(entry.id + ':' + appearance.id); as preview) {
+                        <et-free-section
+                          [nodes]="preview.nodes"
+                          [css]="preview.css"
+                          [sectionScope]="preview.scope"
+                          [parts]="preview.parts"
+                          [icons]="icons()"
+                          [brand]="brand()"
+                          [headingFont]="headingFont()"
+                          [headingWeight]="headingWeight()"
+                          [disabled]="state === 'disabled'"
+                          class="w-full"
+                        />
+                      } @else if (entry.kind === 'button') {
+                        <button
+                          [variant]="value(appearance, 'variant')"
+                          [size]="value(appearance, 'size')"
+                          [disabled]="state === 'disabled'"
+                          et-button
+                          type="button"
+                        >
+                          Beispiel
+                        </button>
+                      } @else {
+                        <et-card [variant]="value(appearance, 'variant')" class="w-full">
+                          <span
+                            [style.font-family]="headingFont()"
+                            [style.font-weight]="headingWeight()"
+                            class="text-lg font-semibold"
+                            >Titel</span
+                          >
+                          <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
+                        </et-card>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
             }
           </div>
         </section>
@@ -261,8 +269,10 @@ const STATE_LABELS: Record<BoardState, string> = {
 })
 export class PartBoardComponent {
   private bridge = injectStudioBridge();
+  private renderer = injectRenderer();
 
   public entries = input.required<readonly BoardEntry[]>();
+
   public themeStyle = input<Record<string, string>>({});
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
@@ -275,6 +285,7 @@ export class PartBoardComponent {
   public jump = output<string>();
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
+  private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
@@ -306,12 +317,20 @@ export class PartBoardComponent {
     return previews;
   });
 
+  private cellWidths = signal<Readonly<Record<string, number>>>({});
+
   private draft: { rowIndex: number; key: string; value: string } | null = null;
 
   constructor() {
     afterRenderEffect(() => {
       this.entries();
       this.bridge.forceBoardStates();
+    });
+    afterRenderEffect(() => {
+      this.previews();
+      this.themeStyle();
+      this.icons();
+      this.cellWidths.set(this.measuredCellWidths(this.cells()));
     });
     inject(DestroyRef).onDestroy(() => this.bridge.releaseBoardStates());
   }
@@ -359,11 +378,22 @@ export class PartBoardComponent {
     return STATE_LABELS[state];
   }
 
-  protected columns(entry: BoardEntry) {
-    return `8rem repeat(${this.states(entry).length}, minmax(0, 1fr))`;
+  protected cellColumns(entry: BoardEntry) {
+    return cellColumnsOf(this.cellWidths()[entry.id] ?? 0);
   }
 
   protected value(appearance: BoardAppearance, key: string) {
     return appearance.appearance[key] as never;
+  }
+
+  private measuredCellWidths(cells: readonly ElementRef<HTMLElement>[]) {
+    const widths: Record<string, number> = {};
+    for (const { nativeElement: cell } of cells) {
+      const part = cell.dataset['cellPart'] ?? '';
+      const width = naturalCellWidthOf(cell, (element, style) => this.renderer.setStyle(element, style));
+      widths[part] = Math.max(widths[part] ?? 0, width);
+    }
+
+    return widths;
   }
 }

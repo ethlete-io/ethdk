@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { cellColumnsOf, naturalCellWidthOf } from '../src/app/board-cells.ts';
 import { directionStyleOf, headingStyleOfChat, siteStyleOf, siteStyleOfChat } from '../src/app/direction-theme.ts';
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
@@ -277,4 +278,89 @@ test('a focused filled button on a dark product keeps its focus ring visible aga
   } finally {
     await browser.close();
   }
+});
+
+test("a board preview stays a size container, so a part's own container queries still match on the board", () => {
+  const free = readFileSync(new URL('../src/app/free-section.component.ts', import.meta.url), 'utf8');
+  assert.match(free, /class: 'block @container'/u);
+  const board = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(board, /contained/u);
+});
+
+const HAUPTBUTTON =
+  '<button class="et-button et-color-interactive et-focus-ring" data-variant="filled" ' +
+  'style="--et-button-padding:12px 18px;--et-button-font-size:14px;white-space:nowrap;display:inline-flex;gap:8px">' +
+  'Team anmelden<svg width="16" height="16"></svg></button>';
+
+const boardLayoutOf = async (boardWidth, states) => {
+  const browser = await chromium.launch();
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const cell = (state) =>
+      `<div class="cell" data-state="${state}" style="display:flex;align-items:flex-start;padding:12px">` +
+      `<div class="preview" style="container-type:inline-size;width:100%">${HAUPTBUTTON}</div></div>`;
+    await page.setContent(
+      `<style>${SDK_CSS}</style><div class="board" style="width:${boardWidth}px;overflow:auto;padding:24px">` +
+        '<div style="display:grid;grid-template-columns:8rem minmax(0,1fr);gap:16px"><span>Aktuell</span>' +
+        '<div class="cells" style="display:grid;gap:16px">' +
+        states
+          .map((state) => `<div style="display:flex;flex-direction:column;min-width:0">${cell(state)}</div>`)
+          .join('') +
+        '</div></div></div>',
+    );
+    const width = await page.$$eval(
+      '.cell',
+      (cells, source) => {
+        const measure = new Function(`return ${source}`)();
+        const setStyle = (element, style) => {
+          for (const [key, value] of Object.entries(style)) element.style[key] = value ?? '';
+        };
+
+        return Math.max(...cells.map((cell) => measure(cell, setStyle)));
+      },
+      naturalCellWidthOf.toString(),
+    );
+    await page.$eval('.cells', (cells, columns) => (cells.style.gridTemplateColumns = columns), cellColumnsOf(width));
+    await page.locator('[data-state="focus"] button').focus();
+
+    return await page.evaluate(() => {
+      const board = document.querySelector('.board');
+      const cells = [...document.querySelectorAll('.cell')].map((cell) => {
+        const box = cell.getBoundingClientRect();
+        const button = cell.querySelector('button');
+        const ring = getComputedStyle(button);
+        const reach = parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset);
+        const part = button.getBoundingClientRect();
+
+        return {
+          state: cell.dataset.state,
+          overflow: Math.max(0, Math.round(part.right + reach - box.right), Math.round(box.left - part.left + reach)),
+          top: Math.round(box.top),
+        };
+      });
+
+      return { scroll: board.scrollWidth - board.clientWidth, cells };
+    });
+  } finally {
+    await browser.close();
+  }
+};
+
+test('a state cell holds the Hauptbutton with its focus ring, and the board never scrolls sideways', async () => {
+  for (const boardWidth of [785, 560, 360]) {
+    const { scroll, cells } = await boardLayoutOf(boardWidth, ['default', 'hover', 'focus', 'disabled']);
+
+    for (const cell of cells)
+      assert.equal(cell.overflow, 0, `board ${boardWidth}px, ${cell.state}: ${cell.overflow}px`);
+    assert.equal(scroll, 0, `board ${boardWidth}px scrolls sideways by ${scroll}px`);
+  }
+});
+
+test('state cells wrap to fewer columns when the part is too wide for one row', async () => {
+  const wide = await boardLayoutOf(1200, ['default', 'hover', 'focus', 'disabled']);
+  const narrow = await boardLayoutOf(360, ['default', 'hover', 'focus', 'disabled']);
+
+  assert.equal(new Set(wide.cells.map((cell) => cell.top)).size, 1);
+  assert.equal(new Set(narrow.cells.map((cell) => cell.top)).size, 4);
 });
