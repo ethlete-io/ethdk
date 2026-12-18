@@ -5,12 +5,7 @@
       "type": "header",
       "layout": "left",
       "content": {
-        "nav": [
-          "Sortiment",
-          "Beratung",
-          "Teewissen",
-          "Laden"
-        ],
+        "nav": ["Sortiment", "Beratung", "Teewissen", "Laden"],
         "button": "Zum Shop"
       },
       "why": "Der Knopf führt Kaufende direkt in den Shop."
@@ -91,18 +86,10 @@
       "layout": "simple",
       "content": {
         "text": "TeeTime – Teeladen vor Ort und online.",
-        "links": [
-          "Kontakt",
-          "Impressum",
-          "Datenschutz"
-        ]
+        "links": ["Kontakt", "Impressum", "Datenschutz"]
       },
       "why": "Ein einzeiliger Fußbereich hält das Ende der Seite ruhig."
     }
   ],
-  "replies": [
-    "Mehr Teewissen",
-    "Mit Fragen",
-    "Kürzer"
-  ]
+  "replies": ["Mehr Teewissen", "Mit Fragen", "Kürzer"]
 }
