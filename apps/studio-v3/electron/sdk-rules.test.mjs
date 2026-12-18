@@ -12,6 +12,7 @@ import {
   SDK_RULES,
   sdkCheckOf,
   sdkFindingsOf,
+  shownColorRoundsOf,
   shownLineOf,
 } from './sdk-rules.mjs';
 
@@ -174,7 +175,10 @@ test('a finding goes back silently twice, then shows once as one line', () => {
   assert.deepEqual([second.fix.length, second.show.length], [1, 0]);
   const third = tracker.step([finding]);
   assert.deepEqual([third.fix.length, third.show.length], [0, 1]);
-  assert.equal(shownLineOf(third.show[0]), 'SDK-Regel CONTRAST nicht behoben: text too light');
+  assert.match(
+    shownLineOf(third.show[0]),
+    /^Ein Text ist auf seinem Hintergrund zu schwer lesbar und der Agent hat es nicht behoben\./u,
+  );
   assert.deepEqual(tracker.step([finding]), { fix: [], show: [] });
 });
 
@@ -460,4 +464,81 @@ test('sdk-theming matches the style attribute of a plain html file case-insensit
   assert.deepEqual(channelKeysOf('a.html', '<p STYLE="color: rgb(var(--et-tone-text))"></p>'), [
     'sdk-theming:channel:--et-tone-text',
   ]);
+});
+
+const TEETIME = {
+  primary: '#4e6b45',
+  accent: '#b5733a',
+  background: '#f6f4ee',
+  surface: '#e8e3d5',
+  border: '#d3ccbb',
+  text: '#23281f',
+  textMuted: '#555c4e',
+  success: '#3f7a3a',
+  warning: '#a35f00',
+  danger: '#b3261e',
+};
+
+test('the press state is not held to the text ratio, rest, hover and focus are', () => {
+  const keys = sdkFindingsOf({ colors: { colors: TEETIME }, css: [] }).map((finding) => finding.key);
+  assert.ok(!keys.includes('CONTRAST:on-fill:active'));
+  assert.deepEqual(keys, ['CONTRAST:tint:background', 'CONTRAST:tint:surface']);
+  const pale = sdkFindingsOf({ colors: { colors: { ...GOOD, primary: '#808080' } }, css: [] }).map(
+    (finding) => finding.key,
+  );
+  assert.ok(pale.includes('CONTRAST:on-fill:hover') && pale.includes('CONTRAST:on-fill:focus'));
+});
+
+test('a shown line is German, names no rule code and says what the user can do', () => {
+  const line = shownLineOf({
+    rule: 'CONTRAST',
+    key: 'CONTRAST:tint:surface',
+    text: 'accent text on its tonal fill is 3.8:1',
+  });
+  assert.match(line, /Akzenttext ist auf den Karten/u);
+  assert.match(line, /Schreib im Chat/u);
+  assert.doesNotMatch(line, /CONTRAST|SDK-Regel|:1/u);
+});
+
+test('the colour round shown to the user leaves out a palette that breaks a rule', () => {
+  const round = {
+    number: 1,
+    note: '',
+    replies: [],
+    palettes: [
+      { id: 'a', name: 'Salbei und Ocker', colors: TEETIME },
+      { id: 'b', name: 'Klar', colors: GOOD },
+      { id: 'c', name: 'Auch klar', colors: { ...GOOD, primary: '#0b3a8f' } },
+    ],
+  };
+  assert.deepEqual(
+    shownColorRoundsOf([round])[0].palettes.map((palette) => palette.id),
+    ['b', 'c'],
+  );
+  assert.deepEqual(shownColorRoundsOf([{ ...round, palettes: [round.palettes[0]] }]), []);
+  assert.equal(shownColorRoundsOf([round], 1)[0].palettes.length, 3);
+});
+
+test('a failing palette of the open round goes back to the agent and then shows once', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
+  try {
+    const folder = join(root, 'shop');
+    await mkdir(join(folder, 'start'), { recursive: true });
+    const palette = (id, colors) => ({ id, name: id, why: 'x', colors });
+    await writeFile(
+      join(folder, 'start', 'colors-round-1.json'),
+      JSON.stringify({ replies: ['Wärmer'], palettes: [palette('a', TEETIME), palette('b', GOOD)] }),
+    );
+    await storeBase(root, 'shop', 'sdk');
+    const findings = await sdkCheckOf({ root, productId: 'shop', folder });
+    assert.ok(findings.length > 0);
+    assert.ok(findings.every((finding) => finding.paletteId === 'a'));
+    const tracker = findingTrackerOf();
+    assert.equal(tracker.step(findings).fix.length, findings.length);
+    assert.match(fixMessageOf(findings), /Palette "a" in start\/colors-round-1\.json/u);
+    tracker.step(findings);
+    assert.equal(tracker.step(findings).show.length, findings.length);
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });

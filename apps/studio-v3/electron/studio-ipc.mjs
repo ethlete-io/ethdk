@@ -69,7 +69,7 @@ import {
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
-import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
+import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
@@ -759,6 +759,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const at = generation;
     const state = await startStateOf(productFolderOf(productId));
     if (at !== generation) return;
+    if (state.base === 'sdk') state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0);
     const shown = JSON.stringify(state);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key) || watcher.shown.get(key) === shown) return;

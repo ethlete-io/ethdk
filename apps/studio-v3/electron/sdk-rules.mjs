@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BindingType, parseTemplate } from '@angular/compiler';
 import ts from 'typescript';
+import { paletteRoundOf } from './colors.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 export const SDK_RULES = ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CONTRAST'];
@@ -248,7 +249,6 @@ const FILL_STATES = [
   { state: 'rest', amount: 0, toward: null },
   { state: 'hover', amount: 0.12, toward: 'lift' },
   { state: 'focus', amount: 0.14, toward: 'lift' },
-  { state: 'active', amount: 0.15, toward: 'press' },
 ];
 
 const toneFindingsOf = (palette) => {
@@ -258,11 +258,10 @@ const toneFindingsOf = (palette) => {
   if (!primary || !background || !text) return [];
   const dark = luminanceOf(background) < 0.2;
   const lift = dark ? WHITE : BLACK;
-  const press = dark ? BLACK : WHITE;
   const onFill = contrastRgb(WHITE, primary) >= contrastRgb(BLACK, primary) ? WHITE : BLACK;
   const found = [];
   for (const { state, amount, toward } of FILL_STATES) {
-    const fill = toward ? mixRgb(primary, [toward === 'lift' ? lift : press, amount]) : primary;
+    const fill = toward ? mixRgb(primary, [lift, amount]) : primary;
     const ratio = contrastRgb(onFill, fill);
     if (ratio < TEXT_RATIO) {
       found.push({
@@ -480,6 +479,46 @@ const readJson = (path) =>
     () => null,
   );
 
+const COLOR_ROUND_FILE = /^colors-round-\d+\.json$/u;
+
+const paletteFindingsOf = (round) =>
+  round.palettes.flatMap((palette) =>
+    sdkFindingsOf({ colors: { colors: palette.colors } }).map((finding) => ({
+      rule: finding.rule,
+      key: `palette:${round.number}:${palette.id}:${finding.key}`,
+      palette: palette.name,
+      paletteId: palette.id,
+      text: `Palette "${palette.name}" in start/colors-round-${round.number}.json: ${finding.text}`,
+    })),
+  );
+
+const pendingColorRoundsOf = async (folder) => {
+  const adopted = (await readJson(join(folder, 'foundations', 'colors', 'colors.json')))?.round ?? 0;
+  const files = (await readdir(join(folder, 'start')).catch(() => [])).filter((name) => COLOR_ROUND_FILE.test(name));
+  const rounds = await Promise.all(
+    files.map(async (name) => {
+      const text = await readFile(join(folder, 'start', name), 'utf8').catch(() => null);
+      try {
+        return text === null ? null : paletteRoundOf(text, Number(/\d+/u.exec(name)[0]));
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  return rounds.filter((round) => round && round.number > adopted);
+};
+
+/** The colour rounds the user may see: a palette that breaks an SDK rule is left out, a round without palette left is dropped. `adopted` is the round number already picked. */
+export const shownColorRoundsOf = (rounds, adopted = 0) =>
+  rounds.flatMap((round) => {
+    if (round.number <= adopted) return [round];
+    const failing = new Set(paletteFindingsOf(round).map((finding) => finding.paletteId));
+    const palettes = round.palettes.filter((palette) => !failing.has(palette.id));
+
+    return palettes.length ? [{ ...round, palettes }] : [];
+  });
+
 const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
 const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets)(?:[\\/]|$)/u;
 
@@ -499,11 +538,13 @@ export async function sdkCheckOf({ root, productId, folder }) {
     names.map(async (file) => ({ file, css: await readFile(join(folder, file), 'utf8').catch(() => '') })),
   );
 
-  return sdkFindingsOf({
+  const found = sdkFindingsOf({
     colors: await readJson(join(folder, 'foundations', 'colors', 'colors.json')),
     css,
     minDeltaE,
   });
+
+  return [...found, ...(await pendingColorRoundsOf(folder)).flatMap(paletteFindingsOf)];
 }
 
 /** Tracks findings across agent steps: a finding goes to the agent for `MAX_FIXES` steps, then shows once; one that disappears starts over. The total of silent fixes is per user turn (`step`'s second argument). */
@@ -548,8 +589,23 @@ export function findingTrackerOf() {
 export const fixMessageOf = (findings) =>
   `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${findings.map((finding) => `- ${finding.rule}: ${finding.text}`).join('\n')}\nKorrigiere die Dateien und antworte nicht darauf.`;
 
-/** The one chat line for a finding the agent could not fix. */
-export const shownLineOf = (finding) => `SDK-Regel ${finding.rule} nicht behoben: ${finding.text}`;
+const PLAIN_PLACES = [
+  [/on-fill/u, 'Der Text auf der Hauptfarbe ist zu schwer lesbar'],
+  [/(?:tint|tone-text):surface/u, 'Der Akzenttext ist auf den Karten zu schwer lesbar'],
+  [/(?:tint|tone-text):background/u, 'Der Akzenttext ist auf dem Seitenhintergrund zu schwer lesbar'],
+  [/CONTRAST/u, 'Ein Text ist auf seinem Hintergrund zu schwer lesbar'],
+  [/SURFACE-LEVELS/u, 'Zwei Flächen, die übereinander liegen, sind kaum zu unterscheiden'],
+  [/SURFACE-NAMES/u, 'Eine Fläche hat einen Namen, den das SDK nicht kennt'],
+  [/sdk-theming/u, 'Eine Datei nutzt eine Farbe, die nicht aus dem Farbsystem kommt'],
+];
+
+/** The one chat line for a finding the agent could not fix: German, no rule code, what the user can do. */
+export const shownLineOf = (finding) => {
+  const place = PLAIN_PLACES.find(([pattern]) => pattern.test(finding.key))?.[1] ?? 'Eine Farbe passt nicht zum SDK';
+  const where = finding.palette ? ` (Palette „${finding.palette}“)` : '';
+
+  return `${place}${where} und der Agent hat es nicht behoben. Schreib im Chat, was er ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`;
+};
 
 /** The silent, quiet send that returns findings to the agent of the step that produced them. */
 export const fixSendOf = (session, findings) => ({
