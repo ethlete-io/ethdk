@@ -278,3 +278,35 @@ test('a focused filled button on a dark product keeps its focus ring visible aga
     await browser.close();
   }
 });
+
+test('a board preview is not a size container, so its cell can size to the part', () => {
+  const board = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
+  assert.match(board, /contained="false"/u);
+  const free = readFileSync(new URL('../src/app/free-section.component.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(free, /class: 'block @container'/u);
+});
+
+test('a state cell grows to hold a part wider than its share of the board', async () => {
+  const source = readFileSync(new URL('../src/app/part-board.component.ts', import.meta.url), 'utf8');
+  const template = source.match(/protected columns\(entry: BoardEntry\) \{\s*return `([^`]+)`/u)[1];
+  const columns = template.replace('${this.states(entry).length}', '4');
+  const browser = await chromium.launch();
+
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 400 } });
+    await page.setContent(
+      `<div style="width:600px"><div style="display:grid;gap:16px;grid-template-columns:${columns}">` +
+        '<span></span>' +
+        Array.from(
+          { length: 4 },
+          () =>
+            '<div class="cell" style="display:flex;padding:12px"><button style="white-space:nowrap">Team anmelden mit langem Text</button></div>',
+        ).join('') +
+        '</div></div>',
+    );
+    const overflow = await page.$$eval('.cell', (cells) => cells.map((cell) => cell.scrollWidth - cell.clientWidth));
+    assert.deepEqual(overflow, [0, 0, 0, 0]);
+  } finally {
+    await browser.close();
+  }
+});

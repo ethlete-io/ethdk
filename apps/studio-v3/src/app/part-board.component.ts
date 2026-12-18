@@ -94,6 +94,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                       [headingWeight]="headingWeight()"
                       [disabled]="state === 'disabled'"
                       class="w-full"
+                      contained="false"
                     />
                   } @else if (entry.kind === 'button') {
                     <button
@@ -360,7 +361,7 @@ export class PartBoardComponent {
   }
 
   protected columns(entry: BoardEntry) {
-    return `8rem repeat(${this.states(entry).length}, minmax(0, 1fr))`;
+    return `8rem repeat(${this.states(entry).length}, minmax(min-content, 1fr))`;
   }
 
   protected value(appearance: BoardAppearance, key: string) {
