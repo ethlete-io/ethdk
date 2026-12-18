@@ -580,11 +580,13 @@ export const pinsOnCanvasOf = (
     parts = [],
     sectionTops = {},
     scrolls = {},
+    keepId,
   }: {
     pins: readonly FramePin[];
     parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
+    keepId?: string;
   },
 ): FigmaPin[] =>
   pins.flatMap((pin, index) => {
@@ -600,9 +602,12 @@ export const pinsOnCanvasOf = (
     const top = pin.sectionId && pin.sectionY !== undefined ? sectionTops[frame?.id ?? '']?.[pin.sectionId] : undefined;
     const scrolled = frame ? scrollMaxOf(frame) > 0 : false;
     const scroll = frame && scrolled ? Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame)) : 0;
-    const y = (top === undefined ? pin.y : top + (pin.sectionY ?? 0)) - scroll;
+    const contentY = Math.min(top === undefined ? pin.y : top + (pin.sectionY ?? 0), frame?.contentH ?? Infinity);
+    const outside = scrolled && (contentY - scroll < 0 || contentY - scroll > (frame?.h ?? 0));
+    const kept = pin.id === keepId;
+    const y = kept ? Math.max(0, Math.min(contentY - scroll, frame?.h ?? 0)) : contentY - scroll;
 
-    return frame && !(scrolled && (y < 0 || y > frame.h)) && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
+    return frame && (kept || !outside) && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
       ? [
           {
             id: pin.id,
@@ -646,7 +651,12 @@ export const draftAtOf = (
 
   return {
     x: current.x + Math.min(x, current.w),
-    y: current.y + Math.min(Math.max(0, (top === undefined ? y : top + (sectionY ?? 0)) - scroll), current.h),
+    y:
+      current.y +
+      Math.min(
+        Math.max(0, Math.min(top === undefined ? y : top + (sectionY ?? 0), current.contentH ?? Infinity) - scroll),
+        current.h,
+      ),
   };
 };
 
@@ -661,6 +671,80 @@ export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) =>
   );
 
   return frame ? { frame, x: point.x - frame.x, y: point.y - frame.y } : null;
+};
+
+export type ScrollStore = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
+/** The phone scroll offsets of one view (a product's page), by frame id. */
+export const scrollsOfScope = (store: ScrollStore, scope: string): Readonly<Record<string, number>> =>
+  store[scope] ?? {};
+
+/** `store` with `offsets` set for the frames of `scope`. */
+export const scrollStoreWith = (
+  store: ScrollStore,
+  update: { scope: string; offsets: Readonly<Record<string, number>> },
+): ScrollStore => ({
+  ...store,
+  [update.scope]: { ...store[update.scope], ...update.offsets },
+});
+
+export type WheelOutcome = { scroll: { frameId: string; offset: number } | null; pan: number; zoom: number };
+
+/** What one wheel event does on the canvas: scrolls the phone frame under `point` (canvas units) when it can, otherwise zooms by `deltaY`; `deltaX` pans. */
+export const wheelOutcomeOf = (
+  layout: FigmaLayout,
+  {
+    point,
+    ctrl,
+    deltaX,
+    deltaY,
+    scale,
+    scrolls,
+  }: {
+    point: { x: number; y: number };
+    ctrl: boolean;
+    deltaX: number;
+    deltaY: number;
+    scale: number;
+    scrolls: Readonly<Record<string, number>>;
+  },
+): WheelOutcome => {
+  const hit = ctrl ? null : frameAt(layout, point);
+  if (hit && scrollMaxOf(hit.frame) > 0) {
+    if (deltaY === 0) return { scroll: null, pan: -deltaX, zoom: 0 };
+
+    const next = Math.min(scrollMaxOf(hit.frame), (scrolls[hit.frame.id] ?? 0) + deltaY / scale);
+
+    return { scroll: { frameId: hit.frame.id, offset: Math.max(0, next) }, pan: -deltaX, zoom: 0 };
+  }
+
+  return { scroll: null, pan: -deltaX, zoom: deltaY };
+};
+
+/** Where an open comment editor sits on the canvas: on its pin as `pinsOnCanvasOf` places it. */
+export const editDraftAtOf = (
+  layout: FigmaLayout,
+  {
+    editId,
+    at,
+    pins,
+    parts = [],
+    sectionTops = {},
+    scrolls = {},
+  }: {
+    editId: string;
+    at: { x: number; y: number };
+    pins: readonly FramePin[];
+    parts?: readonly PartRecord[];
+    sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    scrolls?: Readonly<Record<string, number>>;
+  },
+) => {
+  const pin = pinsOnCanvasOf(layout, { pins, parts, sectionTops, scrolls, keepId: editId }).find(
+    (candidate) => candidate.id === editId,
+  );
+
+  return pin ? { x: pin.x, y: pin.y } : at;
 };
 
 /** Whether a view at `zoom` (scale and offset) shows part of at least one frame of `layout`; a remembered view of an older layout may not. */

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { draftAtOf, pageLayoutOf, pinsOnCanvasOf, scrollMaxOf, scrollToSectionOf } from '../src/app/figma-layout.ts';
+import {
+  draftAtOf,
+  editDraftAtOf,
+  pageLayoutOf,
+  pinsOnCanvasOf,
+  scrollMaxOf,
+  scrollStoreWith,
+  scrollsOfScope,
+  scrollToSectionOf,
+  wheelOutcomeOf,
+} from '../src/app/figma-layout.ts';
 
 const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 const optionOf = (id) => ({
@@ -112,4 +122,71 @@ test('a comment draft on the scrolled phone frame sits where its content is show
   const at = draftAtOf(layout, { frame: phone, x: 5, y: 1300, scrolls: { [phone.id]: 1000 } });
 
   assert.deepEqual(at, { x: phone.x + 5, y: phone.y + 300 });
+});
+
+const layoutOfPage = () => pageLayoutOf({ option: optionOf('page'), heights: TEETIME_MEASURED });
+
+test('a horizontal swipe over a scrollable phone frame pans the canvas and scrolls nothing', () => {
+  const layout = layoutOfPage();
+  const phone = layout.frames[1];
+  const outcome = wheelOutcomeOf(layout, {
+    point: { x: phone.x + 50, y: phone.y + 50 },
+    ctrl: false,
+    deltaX: 40,
+    deltaY: 0,
+    scale: 1,
+    scrolls: {},
+  });
+
+  assert.equal(outcome.pan, -40);
+  assert.equal(outcome.scroll, null);
+});
+
+test('a plain wheel over a phone frame that cannot scroll zooms the canvas', () => {
+  const layout = pageLayoutOf({ option: optionOf('page'), heights: { 'page:desktop': 2000, 'page:phone': 900 } });
+  const phone = layout.frames[1];
+  const outcome = wheelOutcomeOf(layout, {
+    point: { x: phone.x + 50, y: phone.y + 50 },
+    ctrl: false,
+    deltaX: 0,
+    deltaY: 100,
+    scale: 1,
+    scrolls: {},
+  });
+
+  assert.equal(outcome.scroll, null);
+  assert.equal(outcome.zoom, 100);
+});
+
+test('phone scroll offsets are kept per product and page', () => {
+  const store = scrollStoreWith({}, { scope: 'product-a:startseite', offsets: { 'page:phone': 700 } });
+
+  assert.deepEqual(scrollsOfScope(store, 'product-a:startseite'), { 'page:phone': 700 });
+  assert.deepEqual(scrollsOfScope(store, 'product-b:startseite'), {});
+  assert.deepEqual(scrollsOfScope(store, 'product-a:other'), {});
+});
+
+test('an open comment editor stays at its pin edge when the pin scrolls out of the phone frame', () => {
+  const layout = layoutOfPage();
+  const phone = layout.frames[1];
+  const pins = [
+    { id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 1500, text: 'x', sentAt: null },
+  ];
+  const at = editDraftAtOf(layout, { editId: 'k1', at: { x: 0, y: 0 }, pins, scrolls: {} });
+
+  assert.deepEqual(at, { x: phone.x + 10, y: phone.y + phone.h });
+});
+
+test('a legacy pin with only an absolute y below a shortened page is clamped to the content bottom', () => {
+  const layout = layoutOfPage();
+  const phone = layout.frames[1];
+  const pins = [
+    { id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 5000, text: 'x', sentAt: null },
+  ];
+  const shown = pinsOnCanvasOf(layout, { pins, scrolls: { [phone.id]: 1111 } });
+
+  assert.deepEqual(
+    shown.map((pin) => pin.y),
+    [phone.y + phone.h],
+  );
 });

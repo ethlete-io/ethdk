@@ -46,6 +46,11 @@ import {
   pinsOnCanvasOf,
   observeBorderBoxes,
   scrollMaxOf,
+  scrollsOfScope,
+  ScrollStore,
+  scrollStoreWith,
+  wheelOutcomeOf,
+  editDraftAtOf,
   scrollToSectionOf,
   sectionTopInFrameOf,
   viewShowsFrame,
@@ -502,7 +507,13 @@ export class FigmaCanvasComponent {
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
-  private scrolls = signal<Record<string, number>>({});
+  private scrollStore = signal<ScrollStore>({});
+  private scrollScope = computed(() => {
+    const target = this.viewTarget();
+
+    return target ? zoomKeyOf(target.productId, target.step) : this.step();
+  });
+  private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
@@ -866,22 +877,32 @@ export class FigmaCanvasComponent {
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
     const rect = this.viewport().nativeElement.getBoundingClientRect();
-    const hit = event.ctrlKey
-      ? null
-      : frameAt(this.layout(), {
-          x: (event.clientX - rect.left - this.tx()) / this.scale(),
-          y: (event.clientY - rect.top - this.ty()) / this.scale(),
-        });
-    if (hit && scrollMaxOf(hit.frame) > 0) {
-      const next = this.scrollOf(hit.frame) + event.deltaY / this.scale();
-      this.scrolls.update((current) => ({
-        ...current,
-        [hit.frame.id]: Math.min(scrollMaxOf(hit.frame), Math.max(0, next)),
-      }));
+    const outcome = wheelOutcomeOf(this.layout(), {
+      point: {
+        x: (event.clientX - rect.left - this.tx()) / this.scale(),
+        y: (event.clientY - rect.top - this.ty()) / this.scale(),
+      },
+      ctrl: event.ctrlKey,
+      deltaX: event.deltaX,
+      deltaY: event.deltaY,
+      scale: this.scale(),
+      scrolls: this.scrolls(),
+    });
+    if (outcome.pan) {
+      this.tx.update((value) => value + outcome.pan);
+      this.viewMoved = true;
+    }
+    const scroll = outcome.scroll;
+    if (scroll) {
+      this.scrollStore.update((store) =>
+        scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [scroll.frameId]: scroll.offset } }),
+      );
 
       return;
     }
-    this.zoomBy(Math.exp(-event.deltaY * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    if (outcome.zoom) {
+      this.zoomBy(Math.exp(-outcome.zoom * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }
   }
 
   protected startPan(event: PointerEvent) {
@@ -923,16 +944,18 @@ export class FigmaCanvasComponent {
 
   private scrollPhonesTo(section: string) {
     const tops = this.sectionTops();
-    this.scrolls.update((current) => ({
-      ...current,
-      ...Object.fromEntries(
-        this.layout().frames.flatMap((frame) => {
-          const top = tops[frame.id]?.[section];
+    this.scrollStore.update((store) =>
+      scrollStoreWith(store, {
+        scope: this.scrollScope(),
+        offsets: Object.fromEntries(
+          this.layout().frames.flatMap((frame) => {
+            const top = tops[frame.id]?.[section];
 
-          return scrollMaxOf(frame) > 0 && top !== undefined ? [[frame.id, scrollToSectionOf(frame, top)]] : [];
-        }),
-      ),
-    }));
+            return scrollMaxOf(frame) > 0 && top !== undefined ? [[frame.id, scrollToSectionOf(frame, top)]] : [];
+          }),
+        ),
+      }),
+    );
   }
 
   private draftHeld(layout: FigmaLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
@@ -945,9 +968,14 @@ export class FigmaCanvasComponent {
 
   private draftAtNow(draft: CommentBoxState) {
     if (draft.editId) {
-      const pin = this.pinsOnScreen().find((candidate) => candidate.id === draft.editId);
-
-      return pin ? { x: pin.x, y: pin.y } : draft.at;
+      return editDraftAtOf(this.layout(), {
+        editId: draft.editId,
+        at: draft.at,
+        pins: this.pins(),
+        parts: this.parts(),
+        sectionTops: this.sectionTops(),
+        scrolls: this.scrolls(),
+      });
     }
     if (!draft.place) return draft.at;
 
