@@ -68,6 +68,10 @@ export function withQuestions(items, set) {
   return [...items, { kind: 'questions', id: randomUUID(), set, answered: null }];
 }
 
+export const withoutOpenQuestions = (items) => items.filter((item) => !(item.kind === 'questions' && !item.answered));
+
+export const settledQuestionsPathOf = (productFolder) => join(productFolder, 'start', 'questions.settled');
+
 export function withAnswers(items, answers) {
   const index = items.findLastIndex((item) => item.kind === 'questions' && !item.answered);
 

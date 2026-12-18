@@ -12,6 +12,7 @@ import { AutoSurfaceDirective } from '@ethlete/core';
 import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
 import { PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
+import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
 import {
   chooseNewProductBase,
@@ -560,6 +561,7 @@ const canvasOf = (
           [context]="chatContext()"
           [drafts]="drafts().length"
           (send)="send(current, $event)"
+          (reply)="reply(current, $event)"
           (noteSend)="sendNote(current, $event)"
           (answer)="bridge.answer(current, $event)"
         />
@@ -843,27 +845,8 @@ export class FrameFigmaComponent {
 
     return { key: `${key}:${this.step()}:${newest.number}`, texts: newest.replies };
   });
-  protected chatContext = computed(() => {
-    const step = this.step();
-    const words = STEP_WORDS[step];
-    const variant = this.selection()?.variant;
-    if (!words) return null;
-    const part = step === 'startseite' ? this.markedPart() : null;
-    const replacing = this.replacingSection();
-    const page = this.chat()?.page;
-    if (replacing && page && !part) return replaceContextOf(page, replacing);
-    const partName = partNameInOf(this.chat(), part);
-    if (variant && part) return `${partName} „${variant.label}“ aus Runde ${variant.round}`;
-    if (part) return `${words.adopted} › ${partName}`;
-    const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
-    if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
-    if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
-    if (section) return `${words.adopted} › ${section}`;
-    const result = this.resultOf(step);
-    if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
-
-    return result ? `${words.adopted} „${result}“ (übernommen)` : null;
-  });
+  protected chatContext = computed(() => this.contextOf(true));
+  private plainContext = computed(() => this.contextOf(false));
   public chatContextSection = computed(() => {
     const step = this.step();
     if (step !== 'startseite' || this.markedPart()) return null;
@@ -894,11 +877,10 @@ export class FrameFigmaComponent {
     }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
-
   private restoredProject: string | null = null;
+
   private seenRounds: { key: string; rounds: { kind: 'section' | 'part'; targetId: string; number: number }[] } | null =
     null;
-
   constructor() {
     effect(() => {
       const project = this.project();
@@ -948,6 +930,16 @@ export class FrameFigmaComponent {
           this.sectionPick.set({ key: chat.key, section: answered.targetId });
         }
       });
+    });
+
+    effect(() => {
+      const replacing = this.replacing();
+      const kept = replacingKeptOf(replacing, {
+        key: this.chat()?.key,
+        step: this.step(),
+        section: this.markedSection(),
+      });
+      if (replacing && !kept) untracked(() => this.replacing.set(null));
     });
 
     effect(() => {
@@ -1114,31 +1106,11 @@ export class FrameFigmaComponent {
   }
 
   protected send(chat: Chat, text: string) {
-    const section = this.step() === 'startseite' ? chat.walk?.current : null;
-    if (section && text === KEEP_REPLY) {
-      this.sectionPick.set(null);
-      this.bridge.keepSection(chat, { section, text: `${sectionNameOf(chat, section)} passt.` });
+    this.deliver(chat, { text, typed: true });
+  }
 
-      return;
-    }
-    const replacing = this.replacingSection();
-    if (replacing && chat.page) {
-      this.replacing.set(null);
-      this.bridge.send(chat, {
-        ...replaceWishOf({ page: chat.page, section: replacing, wish: text }),
-        step: this.step(),
-        comments: this.drafts(),
-      });
-
-      return;
-    }
-    this.bridge.send(chat, {
-      text,
-      step: this.step(),
-      context: this.chatContext(),
-      contextSection: this.chatContextSection(),
-      comments: this.drafts(),
-    });
+  protected reply(chat: Chat, text: string) {
+    this.deliver(chat, { text, typed: false });
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
@@ -1244,5 +1216,57 @@ export class FrameFigmaComponent {
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
     else if (event.key === 'v' || event.key === 'V') this.tool.set('move');
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
+  }
+
+  private deliver(chat: Chat, { text, typed }: { text: string; typed: boolean }) {
+    const section = this.step() === 'startseite' ? chat.walk?.current : null;
+    if (section && text === KEEP_REPLY) {
+      this.sectionPick.set(null);
+      this.bridge.keepSection(chat, { section, text: `${sectionNameOf(chat, section)} passt.` });
+
+      return;
+    }
+    const replacing = this.replacingSection();
+    const flow = replaceSendOf({ replacing: !!replacing, text, typed });
+    if (replacing && chat.page && flow.wish) {
+      this.replacing.set(null);
+      this.bridge.send(chat, {
+        ...replaceWishOf({ page: chat.page, section: replacing, wish: flow.wish }),
+        step: this.step(),
+        comments: this.drafts(),
+      });
+
+      return;
+    }
+    if (!flow.keeps) this.replacing.set(null);
+    this.bridge.send(chat, {
+      text,
+      step: this.step(),
+      context: this.plainContext(),
+      contextSection: this.chatContextSection(),
+      comments: this.drafts(),
+    });
+  }
+
+  private contextOf(replaceAware: boolean) {
+    const step = this.step();
+    const words = STEP_WORDS[step];
+    const variant = this.selection()?.variant;
+    if (!words) return null;
+    const part = step === 'startseite' ? this.markedPart() : null;
+    const replacing = replaceAware ? this.replacingSection() : null;
+    const page = this.chat()?.page;
+    if (replacing && page && !part) return replaceContextOf(page, replacing);
+    const partName = partNameInOf(this.chat(), part);
+    if (variant && part) return `${partName} „${variant.label}“ aus Runde ${variant.round}`;
+    if (part) return `${words.adopted} › ${partName}`;
+    const section = step === 'startseite' ? sectionNameOf(this.chat(), this.markedSection()) : null;
+    if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
+    if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
+    if (section) return `${words.adopted} › ${section}`;
+    const result = this.resultOf(step);
+    if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
+
+    return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   }
 }

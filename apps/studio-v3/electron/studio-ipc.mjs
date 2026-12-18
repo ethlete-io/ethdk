@@ -14,9 +14,11 @@ import {
 import {
   chatLogPathOf,
   readChatLog,
+  settledQuestionsPathOf,
   withAgentText,
   withAnswers,
   withEventText,
+  withoutOpenQuestions,
   withQuestions,
   withUserText,
   writeChatLog,
@@ -864,7 +866,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const text = await readText(join(start, 'questions.json'));
     if (text === null) return;
     const answers = (await readJson(join(start, 'answers.json'))) ?? {};
-    if (target.generation !== generation) return;
+    if (target.generation !== generation || text === (await readText(settledQuestionsPathOf(target.folder)))) return;
     try {
       const set = questionSetOf(text);
       if (set.questions.some((question) => question.id in answers)) return;
@@ -1023,13 +1025,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const questionErrors = [];
     if (text !== null && text !== session.questions) {
       session.questions = text;
-      try {
-        const set = questionSetOf(text);
-        record(session, (items) => withQuestions(items, set));
-        emit({ key, type: 'questions', set });
-      } catch (error) {
-        questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
-        emit({ key, type: 'error', text: questionErrors[0] });
+      if (text !== session.settledQuestions) {
+        try {
+          const set = questionSetOf(text);
+          record(session, (items) => withQuestions(items, set));
+          emit({ key, type: 'questions', set });
+        } catch (error) {
+          questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
+          emit({ key, type: 'error', text: questionErrors[0] });
+        }
       }
     }
     const { errors } = await startStateOf(productFolderOf(session.productId));
@@ -1114,6 +1118,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       writes: new Set(),
       pendingWrites: new Map(),
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
+      settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
       items,
       reported: new Set(),
       findings: findingTrackerOf(),
@@ -1218,6 +1223,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       silent = false,
       quiet = false,
       event = false,
+      settles = false,
       step = null,
       context = null,
       contextSection = null,
@@ -1234,7 +1240,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const recorded = answers
       ? (items) => withAnswers(items, answers)
       : event
-        ? (items) => withEventText(items, text)
+        ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
         : (items) => withUserText(items, text, comments);
     if (!silent) record(session, recorded);
     session.status = null;
@@ -1331,13 +1337,26 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await recordEvent(key, productId, text);
     await emitStart(key, productId);
   });
+  const settleQuestions = async (key, productId) => {
+    const folder = productFolderOf(productId);
+    const text = await readText(join(folder, 'start', 'questions.json'));
+    const session = sessions.get(key);
+    if (session && text !== null) {
+      session.settledQuestions = text;
+      record(session, withoutOpenQuestions);
+    }
+    if (text !== null) await writeFile(settledQuestionsPathOf(folder), text);
+    emit({ key, type: 'settled' });
+  };
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, partId, text }) => {
     const folder = productFolderOf(productId);
     const again = sessionStepOf(await stepOf(folder)) !== step;
     const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId });
+    await settleQuestions(key, productId);
     await emitStart(key, productId);
     await send(key, productId, text, {
       event: true,
+      settles: true,
       quiet: replyRepeatsEvent,
       step: again ? step : null,
     });

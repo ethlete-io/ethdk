@@ -225,6 +225,7 @@ export class ChatPanelComponent {
   public context = input<string | null>(null);
   public drafts = input(0);
   public send = output<string>();
+  public reply = output<string>();
   public noteSend = output<{ chip: NoteChip; note: string }>();
   public answer = output<{ itemId: string; answers: Answers; text: string }>();
 
@@ -370,7 +371,7 @@ export class ChatPanelComponent {
     const text = value.trim();
     if (!text || this.chat().busy) return false;
 
-    this.send.emit(text);
+    this.reply.emit(text);
     this.dismissReplies();
 
     return true;
