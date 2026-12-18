@@ -136,9 +136,10 @@ test('a write into a folder another chat reserved does not let the losing chat b
     const studio = openStudio(join(root, 'user'));
     try {
       await studio.call('chat:start', { key: 'a' });
+      await until(() => existsSync(join(root, 'role-a')), 400);
       await studio.call('chat:start', { key: 'b' });
       await until(() => studio.events.some((event) => event.type === 'product' && event.key === 'a'));
-      await wait(1700);
+      await until(() => studio.events.some((event) => event.type === 'busy' && event.key === 'b' && !event.busy), 400);
 
       assert.deepEqual(
         studio.events.filter((event) => event.type === 'product').map((event) => event.key),
