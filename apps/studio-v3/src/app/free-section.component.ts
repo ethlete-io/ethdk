@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  booleanAttribute,
   Component,
   computed,
   CSP_NONCE,
@@ -317,11 +316,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CARD_IMPORTS, NgTemplateOutlet, PartHostDirective],
-  host: {
-    class: 'block',
-    '[style.container-type]': "contained() ? 'inline-size' : 'normal'",
-    '[attr.data-studio-section]': 'sectionScope()',
-  },
+  host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
 })
 export class FreeSectionComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -338,7 +333,6 @@ export class FreeSectionComponent {
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
   public disabled = input(false);
-  public contained = input(true, { transform: booleanAttribute });
 
   public partHosts = viewChildren(PartHostDirective);
 
