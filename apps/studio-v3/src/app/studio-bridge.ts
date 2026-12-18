@@ -165,7 +165,7 @@ export type FreeSectionBody = { name: string; purpose: string; html: string; css
 
 export type PageSection = FreeSectionBody & { id: string; why: string };
 
-export type StartPage = { sections: PageSection[]; replies: string[] };
+export type StartPage = { name?: string; sections: PageSection[]; replies: string[] };
 
 export type PartKind = 'button' | 'card';
 
@@ -178,6 +178,7 @@ export type PartRecord = {
   reason?: string;
   planned: string[];
   usedBy: { sectionId: string }[];
+  usedOn?: { pageId: string; sectionId: string }[];
 };
 
 export type PartAlternative = {
@@ -216,6 +217,8 @@ export type SectionRound = {
 
 export type PageWalk = { done: Record<string, 'adopted' | 'kept'>; current: string | null };
 
+export type PageEntry = { id: string; name: string; page: StartPage; walk: PageWalk | null };
+
 export type StartState = {
   step: GuideStep | null;
   rounds: DirectionRound[];
@@ -233,6 +236,8 @@ export type StartState = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   page: StartPage | null;
+  pageId: string | null;
+  pages: PageEntry[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -275,6 +280,7 @@ export type AdoptRequest = {
   section?: string;
   partId?: string;
   text: string;
+  pageId?: string;
 };
 
 export type ChatItem =
@@ -304,6 +310,8 @@ export type Chat = {
   logo: AdoptedLogo | null;
   logoSvgs: Record<string, string>;
   page: StartPage | null;
+  pageId: string | null;
+  pages: PageEntry[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -329,6 +337,8 @@ type StudioEvent =
 
 export type AgentSettings = { cli: 'claude' | 'codex'; model?: string; codexModel?: string; claudeConfigDir?: string };
 
+type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
+
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
@@ -348,15 +358,10 @@ type StudioApi = {
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
-  keepSection: (request: { key: string; productId: string; section: string; text: string }) => Promise<void>;
-  moveSection: (request: {
-    key: string;
-    productId: string;
-    section: string;
-    delta: -1 | 1;
-    text: string;
-  }) => Promise<void>;
-  dropSection: (request: { key: string; productId: string; section: string; text: string }) => Promise<void>;
+  showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
+  keepSection: (request: SectionRequest & { text: string }) => Promise<void>;
+  moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
+  dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
@@ -438,6 +443,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         logo: action.logo,
         logoSvgs: action.logoSvgs,
         page: action.page ?? null,
+        pageId: action.pageId ?? null,
+        pages: action.pages ?? [],
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
         base: action.base ?? null,
@@ -507,6 +514,8 @@ const reduce = (state: State, action: Action): State => {
       logo: null,
       logoSvgs: {},
       page: null,
+      pageId: null,
+      pages: [],
       sectionRounds: [],
       parts: [],
       base: null,
@@ -610,7 +619,9 @@ export class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text, settles: true });
-    this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
+    this.call(chat.key, (api) =>
+      api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
+    );
   }
 
   public keepSection(chat: Chat, request: { section: string; text: string }) {
@@ -618,7 +629,7 @@ export class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
-    this.call(chat.key, (api) => api.keepSection({ key: chat.key, productId, ...request }));
+    this.call(chat.key, (api) => api.keepSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
   public moveSection(chat: Chat, request: { section: string; delta: -1 | 1; text: string }) {
@@ -626,7 +637,7 @@ export class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'noted', text: request.text });
-    this.call(chat.key, (api) => api.moveSection({ key: chat.key, productId, ...request }));
+    this.call(chat.key, (api) => api.moveSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
   public dropSection(chat: Chat, request: { section: string; text: string }) {
@@ -634,7 +645,12 @@ export class StudioBridge {
     if (!productId) return;
 
     this.local$.next({ key: chat.key, type: 'noted', text: request.text });
-    this.call(chat.key, (api) => api.dropSection({ key: chat.key, productId, ...request }));
+    this.call(chat.key, (api) => api.dropSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
+  }
+
+  public showPage(chat: Chat, pageId: string) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.showPage({ key: chat.key, productId, pageId }));
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {

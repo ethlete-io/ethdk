@@ -278,14 +278,15 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
     .filter(({ key }) => !seen.has(key) && seen.add(key));
 };
 
-/** The markup findings to show now for one product: none unless its base is the SDK and its page walk is done; each key once per `reported` set, and a key that disappears may show again. */
+/** The markup findings to show now for the shown page of one product: none unless its base is the SDK and the page's walk is done; each key once per page in the product's `reported` set, and a key that disappears from its page may show again. */
 export const markupToShowOf = ({ state, knownEtVars, reported }) => {
   if (state?.base !== 'sdk' || !state.page || !state.walk || state.walk.current !== null) return [];
+  const pagePrefix = `${state.pageId ?? 'start'}|`;
   const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
     (finding) => knownEtVars || finding.rule !== 'unknown-et-var',
   );
-  const keys = new Set(findings.map((finding) => finding.key));
-  for (const key of [...reported]) if (!keys.has(key)) reported.delete(key);
+  const keys = new Set(findings.map((finding) => pagePrefix + finding.key));
+  for (const key of [...reported]) if (key.startsWith(pagePrefix) && !keys.has(key)) reported.delete(key);
 
-  return findings.filter(({ key }) => !reported.has(key) && reported.add(key));
+  return findings.filter(({ key }) => !reported.has(pagePrefix + key) && reported.add(pagePrefix + key));
 };

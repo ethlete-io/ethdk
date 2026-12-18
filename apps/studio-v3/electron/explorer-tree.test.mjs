@@ -126,6 +126,7 @@ test('the written start page draft fills the Startseite node', async () => {
     { ...groups[2].nodes[0], sections: groups[2].nodes[0].sections.map((section) => section.state) },
     {
       step: 'startseite',
+      pageId: 'start',
       name: 'Startseite',
       state: 'done',
       result: 'Entwurf',

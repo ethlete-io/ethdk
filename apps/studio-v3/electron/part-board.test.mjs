@@ -37,7 +37,7 @@ test('only parts a page uses get an entry, with usage per section', () => {
     {
       name: 'Startseite',
       total: 3,
-      sections: [{ sectionId: 'benefits', section: 'Vorteile', count: 3, countLabel: ' 3×' }],
+      sections: [{ pageId: 'start', sectionId: 'benefits', section: 'Vorteile', count: 3, countLabel: ' 3×' }],
     },
   ]);
 });

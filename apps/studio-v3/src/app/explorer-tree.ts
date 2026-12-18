@@ -1,6 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type {
   GuideStep,
+  PageEntry,
   PageSection,
   PageWalk,
   PartRecord,
@@ -19,6 +20,7 @@ export const PART_NODE_PREFIX = 'part:';
 
 export type ExplorerNode = {
   step: GuideStep;
+  pageId?: string;
   name: string;
   state: ExplorerNodeState;
   result: string | null;
@@ -31,7 +33,51 @@ export type ExplorerResults = Pick<
   StartState,
   'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
 > &
-  Partial<Pick<StartState, 'walk' | 'parts' | 'partRounds'>>;
+  Partial<Pick<StartState, 'walk' | 'parts' | 'partRounds' | 'pageId' | 'pages'>>;
+
+export const START_PAGE_ID = 'start';
+
+const START_PAGE_NAME = 'Startseite';
+
+const PAGE_VALUE_PREFIX = 'seite:';
+
+export const SECTION_VALUE_PREFIX = 'startseite/';
+
+/** The tree value of a page node: `startseite` for the start page, `seite:<id>` for every further page. */
+export const pageNodeValueOf = (pageId: string | null | undefined) =>
+  !pageId || pageId === START_PAGE_ID ? 'startseite' : `${PAGE_VALUE_PREFIX}${pageId}`;
+
+/** The tree value of a section (or `part:<id>`) under page `pageId`. */
+export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
+  !pageId || pageId === START_PAGE_ID ? `${SECTION_VALUE_PREFIX}${id}` : `${PAGE_VALUE_PREFIX}${pageId}/${id}`;
+
+export type NodeTarget = { step: GuideStep | null; pageId: string | null; section: string | null; part: string | null };
+
+/** What a tree value or board jump value points at: a page (start or further), a section or part on it, or another step. */
+export const nodeTargetOf = (value: string): NodeTarget => {
+  const page = value.startsWith(PAGE_VALUE_PREFIX) ? value.slice(PAGE_VALUE_PREFIX.length).split('/') : null;
+  const [pageId, rest] = page
+    ? [page[0] ?? '', page.slice(1).join('/') || null]
+    : value === 'startseite'
+      ? [START_PAGE_ID, null]
+      : value.startsWith(SECTION_VALUE_PREFIX)
+        ? [START_PAGE_ID, value.slice(SECTION_VALUE_PREFIX.length)]
+        : [null, null];
+  if (pageId === null) return { step: value as GuideStep, pageId: null, section: null, part: null };
+  const part = rest?.startsWith(PART_NODE_PREFIX) ? rest.slice(PART_NODE_PREFIX.length) : null;
+
+  return { step: 'startseite', pageId, section: part ? null : rest, part };
+};
+
+/** The name of the page a state shows: its page's name, else „Startseite“. */
+export const pageNameOf = (page: Pick<StartPage, 'name'> | null | undefined) => page?.name ?? START_PAGE_NAME;
+
+/** An event line about a section of `page`: on a further page it starts with the page name. */
+export const pageEventOf = (page: Pick<StartPage, 'name'> | null | undefined, text: string) =>
+  pageNameOf(page) === START_PAGE_NAME ? text : `${pageNameOf(page)}: ${text}`;
+
+const replyScopeOf = (page: Pick<StartPage, 'name'> | null | undefined) =>
+  pageNameOf(page) === START_PAGE_NAME ? 'startseite' : `seite:${pageNameOf(page)}`;
 
 const ORDER: GuideStep[] = [
   'start',
@@ -65,6 +111,9 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
 export const nodeStepOf = (step: GuideStep): GuideStep =>
   ORDER.indexOf(step) < ORDER.indexOf('richtung') ? 'richtung' : step;
 
+const pageResultOf = (page: StartPage | null | undefined, walk: PageWalk | null | undefined) =>
+  page ? (walk && !walk.current ? 'Fertig' : 'Entwurf') : null;
+
 const resultOf = (step: GuideStep, results: ExplorerResults) =>
   ({
     richtung: results.adopted?.name,
@@ -73,27 +122,49 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     abstaende: results.spacing?.name,
     icons: results.icons?.name,
     logo: results.logo?.name,
-    startseite: results.page ? (results.walk && !results.walk.current ? 'Fertig' : 'Entwurf') : null,
+    startseite: pageResultOf(results.page, results.walk),
   })[step as string] ?? null;
 
-/** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs. */
+const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: readonly PageEntry[] }): ExplorerNode[] =>
+  results.pages.map((entry) => {
+    const shown = entry.id === (results.pageId ?? START_PAGE_ID);
+    const result = pageResultOf(entry.page, entry.walk);
+    const state: ExplorerNodeState = result ? 'done' : nodeStepOf(current) === 'startseite' ? 'running' : 'open';
+
+    return {
+      step: 'startseite',
+      pageId: entry.id,
+      name: entry.name,
+      state,
+      result,
+      sections: shown ? sectionsOf(results) : sectionsOf({ page: entry.page, walk: entry.walk }),
+    };
+  });
+
+/** The explorer tree of a product at guide step `current`: a node with an adopted result is done, the node of `current` runs; „Seiten“ holds one node per page, the start page first. */
 export const explorerOf = (current: GuideStep, results: ExplorerResults): ExplorerGroup[] =>
   GROUPS.map((group) => ({
     ...group,
-    nodes: group.nodes.map(({ step, name }) => {
+    nodes: group.nodes.flatMap(({ step, name }): ExplorerNode[] => {
+      if (step === 'startseite' && results.pages?.length)
+        return pageNodesOf(current, { ...results, pages: results.pages });
       const result = resultOf(step, results);
       const state: ExplorerNodeState = result ? 'done' : step === nodeStepOf(current) ? 'running' : 'open';
 
-      return { step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [] };
+      return [{ step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [] }];
     }),
   }));
+
+/** The tree value of an explorer node. */
+export const nodeValueOf = (node: Pick<ExplorerNode, 'step' | 'pageId'>) =>
+  node.pageId ? pageNodeValueOf(node.pageId) : node.step;
 
 /** The parts a page shows and that have an open round: a part no section uses has nothing to preview. */
 export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readonly PartRound[] = []) =>
   parts.filter((part) => part.usedBy.length > 0 && rounds.some((round) => round.partId === part.id));
 
 /** The start page sections in page order (adopted or kept ones are done, the walk's current one runs), then the parts with an open round. */
-const sectionsOf = ({ page, walk, parts, partRounds }: ExplorerResults): ExplorerSection[] => [
+const sectionsOf = ({ page, walk, parts, partRounds }: Partial<ExplorerResults>): ExplorerSection[] => [
   ...(page?.sections ?? []).map((section) => ({
     id: section.id,
     name: sectionLabelOf(page as StartPage, section),
@@ -139,12 +210,13 @@ export const walkRepliesOf = ({
   marked: string | null;
   newest: SectionRound | null;
 }): ChangeReplies | null => {
-  if (!walk.current) return { key: `${key}:startseite:done`, texts: page.replies, notes: [] };
+  const scope = replyScopeOf(page);
+  if (!walk.current) return { key: `${key}:${scope}:done`, texts: page.replies, notes: [] };
   if (marked !== walk.current) return null;
   if (newest)
-    return { key: `${key}:startseite:${walk.current}:${newest.number}`, texts: [KEEP_REPLY, ...newest.replies] };
+    return { key: `${key}:${scope}:${walk.current}:${newest.number}`, texts: [KEEP_REPLY, ...newest.replies] };
 
-  return { key: `${key}:startseite:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
+  return { key: `${key}:${scope}:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
 };
 
 export type NoteKind = 'further' | 'none' | 'instead';
@@ -163,8 +235,6 @@ export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[] }
 export type PickedVariant = { round: number; id: string; label: string };
 
 export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && walk.current === null;
-
-const PAGE_CONTEXT = 'Startseite';
 
 const shownOf = (section: PageSection, alternative: SectionAlternative): PageSection => ({
   id: section.id,
@@ -193,7 +263,7 @@ export const sectionLabelOf = (page: StartPage, section: PageSection) => {
 };
 
 export const sectionContextOf = (page: StartPage, section: PageSection) =>
-  `${PAGE_CONTEXT} › ${sectionLabelOf(page, section)}`;
+  `${pageNameOf(page)} › ${sectionLabelOf(page, section)}`;
 
 export const markedSectionOf = ({
   walk,
@@ -434,7 +504,7 @@ export const changeRepliesOf = ({
 }): ChangeReplies =>
   repliesOfTarget(
     {
-      replyKey: `${key}:startseite:change:${section.id}`,
+      replyKey: `${key}:${replyScopeOf(page)}:change:${section.id}`,
       name: sectionLabelOf(page, section),
       context: sectionContextOf(page, section),
       contextSection: section.id,
@@ -462,9 +532,9 @@ export const changePartRepliesOf = ({
 }): ChangeReplies =>
   repliesOfTarget(
     {
-      replyKey: `${key}:startseite:change:part:${partId}`,
+      replyKey: `${key}:${replyScopeOf(page)}:change:part:${partId}`,
       name: partNameOf(parts.find((part) => part.id === partId)),
-      context: `${PAGE_CONTEXT} › ${partNameOf(parts.find((part) => part.id === partId))}`,
+      context: `${pageNameOf(page)} › ${partNameOf(parts.find((part) => part.id === partId))}`,
       contextSection: null,
       texts: page.replies,
       rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
@@ -486,7 +556,7 @@ export type PartTag = 'geerbt' | 'überschrieben';
 
 export type BoardAppearance = { id: string; label: string; appearance: Record<string, string>; proposed: boolean };
 
-export type BoardUse = { sectionId: string; section: string; count: number; countLabel: string };
+export type BoardUse = { pageId: string; sectionId: string; section: string; count: number; countLabel: string };
 
 export type BoardPreview = { sectionId: string; html: string; css: string };
 
@@ -515,62 +585,89 @@ export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): Pa
 
 const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
 
-const previewOf = (page: StartPage, use: readonly { sectionId: string }[]): BoardPreview | null => {
-  for (const { sectionId } of use) {
-    const section = page.sections.find((candidate) => candidate.id === sectionId);
+const previewOf = (
+  pages: readonly { id: string; page: StartPage }[],
+  uses: readonly { pageId: string; sectionId: string }[],
+): BoardPreview | null => {
+  for (const { pageId, sectionId } of uses) {
+    const section = pages.find((entry) => entry.id === pageId)?.page.sections.find((item) => item.id === sectionId);
     if (section) return { sectionId, html: section.html, css: section.css };
   }
 
   return null;
 };
 
-/** The parts a page really uses, each with its appearances (current, then proposals of an open round), usage per section and tag; a part no section uses has no entry. */
+const usesOf = (part: PartRecord, shownPageId: string) =>
+  part.usedOn ?? part.usedBy.map((use) => ({ pageId: shownPageId, sectionId: use.sectionId }));
+
+const boardPagesOf = (
+  pages: readonly { id: string; name: string; page: StartPage }[],
+  uses: readonly { pageId: string; sectionId: string }[],
+) =>
+  pages.flatMap(({ id, name, page }) => {
+    const sections = page.sections
+      .filter((section) => uses.some((use) => use.pageId === id && use.sectionId === section.id))
+      .map((section): BoardUse => {
+        const count = uses.filter((use) => use.pageId === id && use.sectionId === section.id).length;
+
+        return {
+          pageId: id,
+          sectionId: id === START_PAGE_ID ? section.id : sectionNodeValueOf(id, section.id),
+          section: sectionLabelOf(page, section),
+          count,
+          countLabel: countLabelOf(count),
+        };
+      });
+
+    return sections.length ? [{ name, total: sections.reduce((sum, use) => sum + use.count, 0), sections }] : [];
+  });
+
+/** The parts the product's pages really use, each with its appearances (current, then proposals of an open round), usage per page and section, and tag; a part no section of any page uses has no entry. A further page's use jumps by its tree value. */
 export const boardOf = ({
   parts,
   partRounds,
   page,
   base,
+  pageId = START_PAGE_ID,
+  pages,
 }: {
   parts: readonly PartRecord[];
   partRounds: readonly PartRound[];
   page: StartPage | null;
   base: PartBase;
-}): BoardEntry[] =>
-  !page
-    ? []
-    : parts
-        .filter((part) => part.usedBy.length > 0)
-        .map((part) => {
-          const sections = page.sections
-            .filter((section) => part.usedBy.some((use) => use.sectionId === section.id))
-            .map((section) => {
-              const count = part.usedBy.filter((use) => use.sectionId === section.id).length;
+  pageId?: string | null;
+  pages?: readonly PageEntry[];
+}): BoardEntry[] => {
+  if (!page) return [];
+  const shownId = pageId ?? START_PAGE_ID;
+  const listed = pages?.length ? pages : [{ id: shownId, name: pageNameOf(page), page, walk: null }];
 
-              return {
-                sectionId: section.id,
-                section: sectionLabelOf(page, section),
-                count,
-                countLabel: countLabelOf(count),
-              };
-            });
-          const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
+  return parts
+    .filter((part) => usesOf(part, shownId).length > 0)
+    .map((part) => {
+      const uses = usesOf(part, shownId);
+      const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
 
-          return {
-            id: part.id,
-            name: partNameOf(part),
-            kind: part.kind,
-            appearances: [
-              { id: 'current', label: 'Aktuell', appearance: part.appearance, proposed: false },
-              ...(newest?.alternatives ?? []).map((alternative) => ({
-                id: alternative.id,
-                label: alternative.name,
-                appearance: alternative.appearance,
-                proposed: true,
-              })),
-            ],
-            pages: [{ name: 'Startseite', total: sections.reduce((sum, use) => sum + use.count, 0), sections }],
-            tag: tagOf(part, base),
-            reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
-            preview: previewOf(page, part.usedBy),
-          };
-        });
+      return {
+        id: part.id,
+        name: partNameOf(part),
+        kind: part.kind,
+        appearances: [
+          { id: 'current', label: 'Aktuell', appearance: part.appearance, proposed: false },
+          ...(newest?.alternatives ?? []).map((alternative) => ({
+            id: alternative.id,
+            label: alternative.name,
+            appearance: alternative.appearance,
+            proposed: true,
+          })),
+        ],
+        pages: boardPagesOf(listed, uses),
+        tag: tagOf(part, base),
+        reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
+        preview: previewOf(listed, [
+          ...uses.filter((use) => use.pageId === shownId),
+          ...uses.filter((use) => use.pageId !== shownId),
+        ]),
+      };
+    });
+};
