@@ -18,6 +18,32 @@ const optionalText = (value, name) => {
   return text || undefined;
 };
 
+const modelOf = (value, name) => {
+  const model = optionalText(value, name);
+  if (model?.startsWith('-')) throw new Error('Das Modell darf nicht mit - beginnen');
+
+  return model;
+};
+const configDirOf = (value, home) => {
+  let dir = optionalText(value, 'Konfigurationsordner');
+  if (dir === '~') dir = home;
+  else if (dir?.startsWith('~/')) dir = join(home, dir.slice(2));
+  if (dir && !isAbsolute(dir)) throw new Error('Der Konfigurationsordner muss ein absoluter Pfad sein');
+
+  return dir;
+};
+
+/** A field of the selected CLI throws when invalid; a field of the other CLI is kept when valid and dropped when not. */
+const fieldOf = (selected, read) => {
+  try {
+    return read();
+  } catch (error) {
+    if (selected) throw error;
+
+    return undefined;
+  }
+};
+
 /** Validates a settings object from the renderer or disk; returns the normalized settings or throws. */
 export function agentSettingsOf(input, { home = process.env.HOME ?? '' } = {}) {
   if (!isRecord(input)) throw new Error('Die Agent-Einstellungen müssen ein Objekt sein');
@@ -25,15 +51,10 @@ export function agentSettingsOf(input, { home = process.env.HOME ?? '' } = {}) {
   if (unknown) throw new Error(`Unbekannte Einstellung ${unknown}`);
   const cli = input.cli ?? 'claude';
   if (!CLIS.includes(cli)) throw new Error(`Unbekanntes CLI ${String(cli)}`);
-  const model = optionalText(input.model, 'Modell');
-  if (model?.startsWith('-')) throw new Error('Das Modell darf nicht mit - beginnen');
-  const codexModel = optionalText(input.codexModel, 'Codex-Modell');
-  if (codexModel?.startsWith('-')) throw new Error('Das Modell darf nicht mit - beginnen');
-  let claudeConfigDir = optionalText(input.claudeConfigDir, 'Konfigurationsordner');
-  if (claudeConfigDir === '~') claudeConfigDir = home;
-  else if (claudeConfigDir?.startsWith('~/')) claudeConfigDir = join(home, claudeConfigDir.slice(2));
-  if (claudeConfigDir && !isAbsolute(claudeConfigDir))
-    throw new Error('Der Konfigurationsordner muss ein absoluter Pfad sein');
+  const claude = cli === 'claude';
+  const model = fieldOf(claude, () => modelOf(input.model, 'Modell'));
+  const codexModel = fieldOf(!claude, () => modelOf(input.codexModel, 'Codex-Modell'));
+  const claudeConfigDir = fieldOf(claude, () => configDirOf(input.claudeConfigDir, home));
 
   return {
     cli,
@@ -64,7 +85,7 @@ const writeOnce = async (path, settings) => {
 /** Saves the settings; concurrent saves to one file run in call order, so the last call wins. */
 export async function writeAgentSettings(path, input) {
   const settings = agentSettingsOf(input);
-  if (settings.claudeConfigDir) {
+  if (settings.cli === 'claude' && settings.claudeConfigDir) {
     const info = await stat(settings.claudeConfigDir).catch(() => null);
     if (info && !info.isDirectory()) throw new Error('Der Konfigurationsordner ist kein Ordner');
   }

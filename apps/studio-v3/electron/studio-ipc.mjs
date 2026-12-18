@@ -1075,8 +1075,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const settingsKey = JSON.stringify(settings);
     const reuse = sessionReuseOf({ running, step, only });
     if (reuse === 'skip') return null;
-    if (reuse === 'reuse' && (only || running.settingsKey === settingsKey)) return running;
-    if (reuse === 'reuse' && running.openTurns.open) {
+    const settingsChanged = !!running && running.settingsKey !== settingsKey;
+    if (reuse === 'reuse' && (only || !settingsChanged)) return running;
+    if (running?.openTurns.open && settingsChanged) {
       await new Promise((resolve) => running.idleWaiters.push(resolve));
       return sessionOf(key, productId, requested, only);
     }
@@ -1144,7 +1145,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
         if (event.type === 'exit') {
-          if (resumedId && !session.turns) void rememberSessionId(session, null);
+          if (resumedId && !session.turns && event.resumeFailed) void rememberSessionId(session, null);
           if (event.resumeFailed && !session.turns && !session.retried && sessions.get(key) === session) {
             sessions.delete(key);
             void resumeFresh(key, session);
@@ -1197,7 +1198,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           session.status = null;
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
-          emit({ key, type: 'busy', busy: false });
+          if (!session.openTurns.open) emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
           idle();
@@ -1212,6 +1213,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     sessions.set(key, session);
 
     return session;
+  };
+
+  const sendQueues = new Map();
+  const inSendQueue = (key, work) => {
+    const run = (sendQueues.get(key) ?? Promise.resolve()).then(work);
+    const tail = run.catch(() => undefined);
+    sendQueues.set(key, tail);
+    void tail.then(() => {
+      if (sendQueues.get(key) === tail) sendQueues.delete(key);
+    });
+
+    return run;
   };
 
   const send = async (
@@ -1233,22 +1246,24 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
-    const session = await sessionOf(key, productId, step, only);
-    if (!session) return;
-    const before = session.items.length;
-    if (!silent) session.userTurns++;
-    const recorded = answers
-      ? (items) => withAnswers(items, answers)
-      : event
-        ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
-        : (items) => withUserText(items, text, comments);
-    if (!silent) record(session, recorded);
-    session.status = null;
-    emit({ key, type: 'busy', busy: true });
-    const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
-    session.openTurns.sent(quiet);
-    session.unanswered.push({ message, quiet, before });
-    session.agent.send(firstTurnOf(session, message));
+    await inSendQueue(key, async () => {
+      const session = await sessionOf(key, productId, step, only);
+      if (!session) return;
+      const before = session.items.length;
+      if (!silent) session.userTurns++;
+      const recorded = answers
+        ? (items) => withAnswers(items, answers)
+        : event
+          ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
+          : (items) => withUserText(items, text, comments);
+      if (!silent) record(session, recorded);
+      session.status = null;
+      emit({ key, type: 'busy', busy: true });
+      const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      session.openTurns.sent(quiet);
+      session.unanswered.push({ message, quiet, before });
+      session.agent.send(firstTurnOf(session, message));
+    });
   };
 
   const firstTurnOf = (session, message) => {

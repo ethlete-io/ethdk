@@ -82,6 +82,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+if (process.env.FAKE_CLAUDE_FAIL && flag('--resume')) {
+  process.stderr.write('connection reset\\n');
+  process.exit(1);
+}
 if (process.env.FAKE_CLAUDE_UNKNOWN && flag('--resume')) {
   process.stderr.write('No conversation found with session ID: ' + flag('--resume') + '\\n');
   process.exit(1);
@@ -102,8 +106,10 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
       continue;
     }
     const id = 'msg_' + process.pid + '_' + ++n;
-    process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: 'Claude antwortet.' }] } }) + '\\n');
-    process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n');
+    setTimeout(() => {
+      process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: 'Claude antwortet.' }] } }) + '\\n');
+      process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n');
+    }, Number(process.env.FAKE_DELAY ?? 0));
   }
 });
 setInterval(() => undefined, 1000);
@@ -117,6 +123,10 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => (stdin += chunk)).on('en
   const argv = process.argv.slice(2);
   const resume = argv.includes('resume') ? argv.at(-2) : null;
   fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ cli: 'codex', resume, text: stdin }) + '\\n');
+  if (resume && process.env.FAKE_CODEX_FAIL) {
+    process.stderr.write('connection reset\\n');
+    process.exit(1);
+  }
   if (resume && process.env.FAKE_CODEX_UNKNOWN) {
     process.stderr.write(fs.readFileSync(path.join(${JSON.stringify(fixtures)}, 'codex-unknown-thread.stderr.txt'), 'utf8'));
     process.exit(1);
@@ -336,6 +346,123 @@ test('a Claude session Claude no longer knows is dropped and the send runs once 
     assert.deepEqual(await studio.stored(), { [claudeKey()]: fresh.sessionId });
   } finally {
     delete process.env.FAKE_CLAUDE_UNKNOWN;
+    await studio.close();
+  }
+});
+
+const busyOf = (studio) => studio.events.filter((event) => event.type === 'busy').map((event) => event.busy);
+
+test('saving agent settings mid-round lets the running round finish before another step starts', async () => {
+  const studio = await studioWith();
+  try {
+    process.env.FAKE_DELAY = '400';
+    await mkdir(join(studio.folder, 'start'), { recursive: true });
+    await writeFile(join(studio.folder, 'start', 'questions.json'), JSON.stringify({ step: 'farben' }));
+    await studio.useSettings({ cli: 'claude' });
+    await studio.call('chat:send', { ...product, text: 'Eins' });
+    await until(async () => (await studio.turns()).length === 1);
+    await studio.useSettings({ cli: 'claude', model: 'haiku' });
+    await studio.call('chat:send', { ...product, text: 'Zwei', step: 'richtung' });
+
+    await until(() => studio.events.filter((event) => event.type === 'text').length >= 2);
+    const [first, second] = await studio.turns();
+
+    assert.match(first.text, /Eins$/);
+    assert.match(second.text, /Zwei$/);
+  } finally {
+    delete process.env.FAKE_DELAY;
+    await studio.close();
+  }
+});
+
+test('two quick sends on a fresh chat run in one Codex thread', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'codex' });
+    const before = studio.events.filter((event) => event.type === 'busy' && !event.busy).length;
+    await Promise.all([
+      studio.call('chat:send', { ...product, text: 'Eins' }),
+      studio.call('chat:send', { ...product, text: 'Zwei' }),
+    ]);
+    await until(() => studio.events.filter((event) => event.type === 'busy' && !event.busy).length > before);
+    await until(async () => (await studio.turns()).length === 2);
+    const [, second] = await studio.turns();
+
+    assert.equal(second.resume, THREAD);
+    assert.equal((await studio.stored())[codexKey], THREAD);
+  } finally {
+    await studio.close();
+  }
+});
+
+test('two quick sends on a fresh chat run in one Claude session', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await Promise.all([
+      studio.call('chat:send', { ...product, text: 'Eins' }),
+      studio.call('chat:send', { ...product, text: 'Zwei' }),
+    ]);
+    await until(async () => (await studio.turns()).length === 2);
+    const [first, second] = await studio.turns();
+
+    assert.equal(second.sessionId, first.sessionId);
+    assert.deepEqual(await studio.stored(), { [claudeKey()]: first.sessionId });
+  } finally {
+    await studio.close();
+  }
+});
+
+test('a start failure keeps the stored Codex thread', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'codex' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    await studio.useSettings({ cli: 'codex', codexModel: 'other' });
+    process.env.FAKE_CODEX_FAIL = '1';
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    assert.equal((await studio.stored())[codexKey], THREAD);
+    assert.ok(studio.events.some((event) => event.type === 'error'));
+  } finally {
+    delete process.env.FAKE_CODEX_FAIL;
+    await studio.close();
+  }
+});
+
+test('a start failure keeps the stored Claude session', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    const [first] = await studio.turns();
+    await studio.useSettings({ cli: 'claude', model: 'haiku' });
+    process.env.FAKE_CLAUDE_FAIL = '1';
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    assert.deepEqual(await studio.stored(), { [claudeKey()]: first.sessionId });
+  } finally {
+    delete process.env.FAKE_CLAUDE_FAIL;
+    await studio.close();
+  }
+});
+
+test('Senden stays busy until every queued round has ended', async () => {
+  const studio = await studioWith();
+  try {
+    process.env.FAKE_DELAY = '300';
+    await studio.useSettings({ cli: 'claude' });
+    await studio.call('chat:send', { ...product, text: 'Eins' });
+    await until(async () => (await studio.turns()).length === 1);
+    await studio.call('chat:send', { ...product, text: 'Zwei' });
+    await until(() => busyOf(studio).includes(false));
+    await until(() => studio.events.filter((event) => event.type === 'text').length >= 2, 100);
+
+    assert.deepEqual(busyOf(studio), [true, true, false]);
+  } finally {
+    delete process.env.FAKE_DELAY;
     await studio.close();
   }
 });

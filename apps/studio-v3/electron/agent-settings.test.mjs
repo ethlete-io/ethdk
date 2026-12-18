@@ -95,11 +95,41 @@ test('settings validation refuses bad types and normalizes empty fields', () => 
     model: 'sonnet',
     claudeConfigDir: '/home/x/cfg',
   });
-  for (const bad of [null, [], 'claude', { cli: 'gemini' }, { model: 3 }, { codexModel: '-m' }, { model: '--x' }]) {
+  for (const bad of [
+    null,
+    [],
+    'claude',
+    { cli: 'gemini' },
+    { model: 3 },
+    { cli: 'codex', codexModel: '-m' },
+    { model: '--x' },
+  ]) {
     assert.throws(() => agentSettingsOf(bad), undefined, JSON.stringify(bad));
   }
   assert.throws(() => agentSettingsOf({ claudeConfigDir: 'relative/dir' }));
   assert.throws(() => agentSettingsOf({ other: true }));
+});
+
+test('only the selected agent fields are validated; the other agent keeps its valid fields', () => {
+  assert.deepEqual(agentSettingsOf({ cli: 'codex', claudeConfigDir: 'relative/dir', model: '--x' }), { cli: 'codex' });
+  assert.deepEqual(agentSettingsOf({ cli: 'codex', model: 'opus', claudeConfigDir: '/srv/cfg' }), {
+    cli: 'codex',
+    model: 'opus',
+    claudeConfigDir: '/srv/cfg',
+  });
+  assert.deepEqual(agentSettingsOf({ cli: 'claude', codexModel: '-m' }), { cli: 'claude' });
+  assert.throws(() => agentSettingsOf({ cli: 'codex', codexModel: '-m' }));
+  assert.throws(() => agentSettingsOf({ cli: 'claude', claudeConfigDir: 'relative/dir' }));
+});
+
+test('saving with Codex selected ignores a Claude config path that is a file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-'));
+  const file = join(dir, 'not-a-folder');
+  await writeFile(file, 'x');
+  const target = join(dir, 'studio-v3-agent.json');
+
+  await writeAgentSettings(target, { cli: 'codex', claudeConfigDir: file });
+  assert.equal(JSON.parse(await readFile(target, 'utf8')).cli, 'codex');
 });
 
 test('the settings file round-trips over IPC and a bad write is refused', async () => {
