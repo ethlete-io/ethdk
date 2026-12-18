@@ -244,3 +244,15 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
     .flatMap((section) => sectionFindingsOf(section, kinds, knownEtVars ?? new Set()))
     .filter(({ key }) => !seen.has(key) && seen.add(key));
 };
+
+/** The markup findings to show now for one product: none unless its base is the SDK and its page walk is done; each key once per `reported` set, and a key that disappears may show again. */
+export const markupToShowOf = ({ state, knownEtVars, reported }) => {
+  if (state?.base !== 'sdk' || !state.page || !state.walk || state.walk.current !== null) return [];
+  const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
+    (finding) => knownEtVars || finding.rule !== 'unknown-et-var',
+  );
+  const keys = new Set(findings.map((finding) => finding.key));
+  for (const key of [...reported]) if (!keys.has(key)) reported.delete(key);
+
+  return findings.filter(({ key }) => !reported.has(key) && reported.add(key));
+};

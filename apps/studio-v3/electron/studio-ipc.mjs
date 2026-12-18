@@ -77,6 +77,7 @@ import {
   reservedWriteOf,
   writtenProductOf,
 } from './product-claim.mjs';
+import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
@@ -114,6 +115,7 @@ import {
 } from './typography.mjs';
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
 const readJson = (path) =>
@@ -859,6 +861,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const announcedVanished = new Set();
   const announcedRefusals = new Set();
+  const reportedMarkup = new Map();
+  const knownEtVars = () => {
+    try {
+      return knownEtVarsOf(REPO_ROOT);
+    } catch {
+      return null;
+    }
+  };
   const emitStart = async (key, productId) => {
     const at = generation;
     const state = await startStateOf(productFolderOf(productId));
@@ -893,6 +903,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       announcedVanished.add(announced);
       emit({ key, type: 'error', text });
     }
+    if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
+    const markup = markupToShowOf({ state, knownEtVars: knownEtVars(), reported: reportedMarkup.get(productId) });
+    for (const finding of markup) emit({ key, type: 'error', text: finding.text });
   };
 
   const emitHistory = async (key, target) => {
@@ -991,6 +1004,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       sessions.clear();
       draftSessionIds.clear();
       announcedVanished.clear();
+      reportedMarkup.clear();
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
       watchedFolders.clear();
