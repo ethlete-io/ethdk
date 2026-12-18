@@ -39,7 +39,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                   size="xs"
                   variant="outline"
                 >
-                  {{ use.section }} {{ use.count }}
+                  {{ use.section }}{{ use.countLabel }}
                 </button>
               }
             }

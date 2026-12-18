@@ -103,7 +103,7 @@ test('previewing a replacement shows the alternative own name, not the previous 
   );
 });
 
-test('a replacement named like another section gets the id suffix in the tree and the context', async () => {
+test('a replacement named like another section gets a number in the tree and the context', async () => {
   const folder = productWith('replace-twin', []);
   const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
   round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
@@ -118,18 +118,18 @@ test('a replacement named like another section gets the id suffix in the tree an
 
   assert.deepEqual(
     tree.filter((name) => name.startsWith('Newsletter')),
-    ['Newsletter (sorten)', 'Newsletter (newsletter)'],
+    ['Newsletter', 'Newsletter 2'],
   );
   assert.equal(
     sectionContextOf(
       state.page,
       state.page.sections.find((section) => section.id === 'sorten'),
     ),
-    'Startseite › Newsletter (sorten)',
+    'Startseite › Newsletter',
   );
 });
 
-test('a replacement preview named like another section keeps the id suffix in its pin label', async () => {
+test('a replacement preview named like another section is numbered in its pin label', async () => {
   const folder = productWith('replace-twin-preview', []);
   const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
   round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
@@ -139,7 +139,16 @@ test('a replacement preview named like another section keeps the id suffix in it
   const [shownRound] = sectionRoundsOf(state.sectionRounds, { section: sorten, page: state.page });
   const twin = shownRound.alternatives.find((entry) => entry.alternative.id === 'c').section;
 
-  assert.equal(sectionLabelOf({ ...state.page, sections: [twin] }, twin), 'Newsletter (sorten)');
+  const sections = state.page.sections.map((entry) => (entry.id === 'sorten' ? twin : entry));
+
+  assert.equal(sectionLabelOf({ ...state.page, sections }, twin), 'Newsletter');
+  assert.equal(
+    sectionLabelOf(
+      { ...state.page, sections },
+      sections.find((entry) => entry.id === 'newsletter'),
+    ),
+    'Newsletter 2',
+  );
 });
 
 test('a second replacement round with no note is headed by the target own name', async () => {
@@ -153,4 +162,23 @@ test('a second replacement round with no note is headed by the target own name',
   const rounds = state.sectionRounds.map((entry) => ({ ...entry, note: '' }));
 
   assert.equal(sectionRoundsOf(rounds, { section: sorten, page })[0].title, 'Ersatz für Einladung zum Shop');
+});
+
+test('two unnamed sections of one type never show an id; the chip count reads 4x only above one', () => {
+  const teetime = pageOf(readFileSync(fixture('teetime-page.json'), 'utf8'));
+  const labels = teetime.sections.map((section) => sectionLabelOf(teetime, section));
+
+  assert.deepEqual(
+    labels.filter((label) => label.startsWith('Vorteile')),
+    ['Vorteile', 'Vorteile 2'],
+  );
+  for (const [index, section] of teetime.sections.entries()) {
+    assert.ok(!labels[index].includes(`(${section.id})`));
+  }
+  const uses = boardOf({ parts: partRecordsOf(null, teetime), partRounds: [], page: teetime, base: null })
+    .flatMap((entry) => entry.pages)
+    .flatMap((entryPage) => entryPage.sections);
+
+  assert.ok(uses.some((use) => use.count > 1 && use.countLabel === ` ${use.count}×`));
+  assert.ok(uses.some((use) => use.count === 1 && use.countLabel === ''));
 });

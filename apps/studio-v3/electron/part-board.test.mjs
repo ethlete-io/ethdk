@@ -23,7 +23,11 @@ test('only parts a page uses get an entry, with usage per section', () => {
   assert.deepEqual(entries.map((entry) => entry.id).sort(), ['card', 'primary-button', 'secondary-button']);
   const card = entries.find((entry) => entry.id === 'card');
   assert.deepEqual(card.pages, [
-    { name: 'Startseite', total: 3, sections: [{ sectionId: 'benefits', section: 'Vorteile', count: 3 }] },
+    {
+      name: 'Startseite',
+      total: 3,
+      sections: [{ sectionId: 'benefits', section: 'Vorteile', count: 3, countLabel: ' 3×' }],
+    },
   ]);
 });
 

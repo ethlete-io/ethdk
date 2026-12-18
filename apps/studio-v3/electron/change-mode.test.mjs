@@ -156,15 +156,15 @@ test('note fields send the texts of the spec', () => {
   assert.equal(noteMessageOf(instead, 'Ein Video'), 'Stattdessen: Ein Video');
 });
 
-test('two sections of one type are told apart by their id in context, events and replace request', () => {
+test('two sections of one type are told apart by a number, never an id, in context, events and replace request', () => {
   const twin = { ...page.sections.find((section) => section.type === 'faq'), id: 'fragen-2' };
   const twinPage = { ...page, sections: [...page.sections, twin] };
   const first = twinPage.sections.find((section) => section.id === 'fragen');
 
-  assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen (fragen)');
-  assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen (fragen-2)');
-  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen (fragen-2) weggelassen.');
-  assert.equal(replaceRequestOf(twinPage, twin).text, 'Fragen (fragen-2): Durch etwas anderes ersetzen.');
+  assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen');
+  assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen 2');
+  assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen 2 weggelassen.');
+  assert.equal(replaceRequestOf(twinPage, twin).text, 'Fragen 2: Durch etwas anderes ersetzen.');
   assert.equal(sectionContextOf(page, first), 'Startseite › Fragen');
 });
 

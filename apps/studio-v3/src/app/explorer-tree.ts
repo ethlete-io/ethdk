@@ -171,13 +171,14 @@ export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && wal
 
 const PAGE_CONTEXT = 'Startseite';
 
-/** The section's name; two sections of one type on a page get their id appended so the agent can tell them apart. */
+/** The section's name; a later section of the same name on a page gets a number (never its id) so the agent can tell them apart. */
 export const sectionLabelOf = (page: StartPage, section: PageSection) => {
-  const name = section.name ?? SECTION_NAMES[section.type];
+  const nameOf = (candidate: PageSection) => candidate.name ?? SECTION_NAMES[candidate.type];
+  const name = nameOf(section);
+  const at = page.sections.findIndex((candidate) => candidate.id === section.id);
+  const before = page.sections.slice(0, at === -1 ? page.sections.length : at).filter((c) => nameOf(c) === name).length;
 
-  return page.sections.filter((candidate) => (candidate.name ?? SECTION_NAMES[candidate.type]) === name).length > 1
-    ? `${name} (${section.id})`
-    : name;
+  return before > 0 ? `${name} ${before + 1}` : name;
 };
 
 export const sectionContextOf = (page: StartPage, section: PageSection) =>
@@ -472,7 +473,7 @@ export type PartTag = 'geerbt' | 'überschrieben';
 
 export type BoardAppearance = { id: string; label: string; appearance: Record<string, string>; proposed: boolean };
 
-export type BoardUse = { sectionId: string; section: string; count: number };
+export type BoardUse = { sectionId: string; section: string; count: number; countLabel: string };
 
 export type BoardEntry = {
   id: string;
@@ -495,6 +496,8 @@ export const statesOf = (kind: PartRecord['kind']): readonly BoardState[] =>
 /** "geerbt" or "überschrieben" for a part of a product on the SDK base; without the base no tag. */
 export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): PartTag | null =>
   base === 'sdk' ? (record.inherited ? 'geerbt' : 'überschrieben') : null;
+
+const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
 
 const sectionNameOf = (page: StartPage, sectionId: string) => {
   const section = page.sections.find((candidate) => candidate.id === sectionId);
@@ -525,10 +528,8 @@ export const boardOf = ({
     : parts
         .filter((part) => part.usedBy.length > 0)
         .map((part) => {
-          const sections = [...new Set(part.usedBy.map((use) => use.sectionId))].map((sectionId) => ({
-            sectionId,
-            section: sectionNameOf(page, sectionId),
-            count: part.usedBy
+          const sections = [...new Set(part.usedBy.map((use) => use.sectionId))].map((sectionId) => {
+            const count = part.usedBy
               .filter((use) => use.sectionId === sectionId)
               .reduce(
                 (sum, use) =>
@@ -538,8 +539,10 @@ export const boardOf = ({
                     use.slot,
                   ),
                 0,
-              ),
-          }));
+              );
+
+            return { sectionId, section: sectionNameOf(page, sectionId), count, countLabel: countLabelOf(count) };
+          });
           const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
 
           return {

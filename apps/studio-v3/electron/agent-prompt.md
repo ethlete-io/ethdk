@@ -404,6 +404,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
     {
       "id": "<kurze id>",
       "type": "<Typ aus der Liste>",
+      "name": "<kurzer, lesbarer Name, den die Person versteht, z. B. Vorteile Schwerpunkte>",
       "layout": "<Layout dieses Typs>",
       "content": { <Inhalt nach Typ> },
       "why": "Ein Satz, warum dieser Abschnitt hier steht."
@@ -413,7 +414,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 }
 ```
 
-- `sections` is the page from top to bottom; each `id` is unique (a-z, 0-9, -).
+- `sections` is the page from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable `name`; two sections never share one.
 - `type` and `layout` come only from this catalog; Studio refuses any other value:
   - `header` (`left`, `center`): content `{ "nav": ["<Punkt>", …], "button": "<optional>" }`; the logo is Studio's.
   - `hero` (`split`, `center`, `full`): `{ "eyebrow": "<optional>", "headline", "text", "button", "secondary": "<optional>" }`.

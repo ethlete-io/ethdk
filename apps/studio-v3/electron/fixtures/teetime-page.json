@@ -1,0 +1,108 @@
+{
+  "sections": [
+    {
+      "id": "header",
+      "type": "header",
+      "layout": "left",
+      "content": {
+        "nav": [
+          "Sortiment",
+          "Beratung",
+          "Teewissen",
+          "Laden"
+        ],
+        "button": "Zum Shop"
+      },
+      "why": "Der Knopf führt Kaufende direkt in den Shop."
+    },
+    {
+      "id": "hero",
+      "type": "hero",
+      "layout": "split",
+      "content": {
+        "eyebrow": "Beratung im Laden und online",
+        "headline": "Wir finden den passenden Tee mit dir",
+        "text": "Ob für dich oder zum Verschenken: Wir helfen dir bei der Wahl.",
+        "button": "Beratung anfragen",
+        "secondary": "Sortiment ansehen"
+      },
+      "why": "Einsteiger und Schenkende finden über die Beratung schneller ihren Tee."
+    },
+    {
+      "id": "schwerpunkte",
+      "type": "benefits",
+      "layout": "cards",
+      "content": {
+        "title": "Was dich bei TeeTime erwartet",
+        "items": [
+          {
+            "icon": "leaf",
+            "title": "Sortiment",
+            "text": "Finde deinen Tee in unserer Auswahl."
+          },
+          {
+            "icon": "user",
+            "title": "Beratung",
+            "text": "Wir helfen dir bei der Wahl."
+          },
+          {
+            "icon": "info",
+            "title": "Teewissen",
+            "text": "Alles rund um Sorten und Zubereitung."
+          },
+          {
+            "icon": "heart",
+            "title": "Zum Verschenken",
+            "text": "Finde einen Tee für Menschen, die dir wichtig sind."
+          }
+        ]
+      },
+      "why": "Eine vierte Karte holt das Verschenken zu den Schwerpunkten."
+    },
+    {
+      "id": "einkaufen",
+      "type": "benefits",
+      "layout": "list",
+      "content": {
+        "title": "So kommst du zu deinem Tee",
+        "items": [
+          {
+            "icon": "map-pin",
+            "title": "Im Laden",
+            "text": "Komm vorbei und lass dich vor Ort beraten."
+          },
+          {
+            "icon": "bag",
+            "title": "Online",
+            "text": "Bestelle deinen Tee bequem von zu Hause."
+          },
+          {
+            "icon": "mail",
+            "title": "Fragen per Mail",
+            "text": "Schreib uns und wir beraten dich auch aus der Ferne."
+          }
+        ]
+      },
+      "why": "Ohne Verschenken wiederholt sich nichts aus den Schwerpunkten darüber."
+    },
+    {
+      "id": "footer",
+      "type": "footer",
+      "layout": "simple",
+      "content": {
+        "text": "TeeTime – Teeladen vor Ort und online.",
+        "links": [
+          "Kontakt",
+          "Impressum",
+          "Datenschutz"
+        ]
+      },
+      "why": "Ein einzeiliger Fußbereich hält das Ende der Seite ruhig."
+    }
+  ],
+  "replies": [
+    "Mehr Teewissen",
+    "Mit Fragen",
+    "Kürzer"
+  ]
+}
