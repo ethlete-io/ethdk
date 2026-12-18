@@ -1,5 +1,4 @@
-const NOT_LOGGED_IN =
-  'Claude ist nicht angemeldet. Starte im Terminal `CLAUDE_CONFIG_DIR=~/.claude-second claude` und melde dich mit /login an.';
+const NOT_LOGGED_IN = 'Claude Code ist nicht angemeldet. Starte im Terminal `claude` und melde dich mit /login an.';
 
 export function lineSplitterOf() {
   let rest = '';

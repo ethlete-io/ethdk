@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agentLaunchOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
 import {
   chatLogPathOf,
   readChatLog,
@@ -91,7 +92,8 @@ import {
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const CLAUDE_MISSING = 'Der Befehl `claude` wurde nicht gefunden. Installiere Claude Code und starte Studio neu.';
+const CLAUDE_MISSING =
+  'Der Befehl `claude` wurde nicht gefunden. Installiere Claude Code (`claude`) und starte Studio neu.';
 
 const readJson = (path) =>
   readFile(path, 'utf8').then(
@@ -615,7 +617,8 @@ async function writeAdopted(folder, state, { step, round, id }) {
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
-function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
+function agentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase = false }) {
+  const launch = agentLaunchOf(settings);
   const args = [
     '-p',
     '--input-format',
@@ -633,10 +636,11 @@ function agentOf({ cwd, onEvent, sessionId, resume, sdkBase = false }) {
     readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : ''),
     resume ? '--resume' : '--session-id',
     sessionId,
+    ...launch.args,
   ];
   const child = spawn('claude', args, {
     cwd,
-    env: { ...process.env, CLAUDE_CONFIG_DIR: join(process.env.HOME ?? '', '.claude-second') },
+    env: launch.env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const split = lineSplitterOf();
@@ -740,6 +744,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
   };
   const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
+  const agentSettingsPath = join(app.getPath('userData'), 'studio-v3-agent.json');
   let viewWrites = Promise.resolve();
   const projectInfo = async () => {
     const current = project;
@@ -1010,6 +1015,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     };
     session.agent = agentOf({
       cwd,
+      settings: readAgentSettingsSync(agentSettingsPath),
       sessionId,
       resume: !!storedId,
       sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
@@ -1136,6 +1142,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     return projectInfo();
   });
+  ipcMain.handle('agent-settings:get', () => readAgentSettingsSync(agentSettingsPath));
+  ipcMain.handle('agent-settings:set', (_event, settings) => writeAgentSettings(agentSettingsPath, settings));
   ipcMain.handle('view:remember', (_event, change) => {
     const current = project;
     if (!current) return;

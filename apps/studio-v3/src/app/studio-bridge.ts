@@ -333,6 +333,8 @@ type StudioEvent =
   | { key: string; type: 'questions'; set: QuestionSet }
   | ({ key: string; type: 'start' } & StartState);
 
+export type AgentSettings = { cli: 'claude'; model?: string; claudeConfigDir?: string };
+
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;
   openProject: () => Promise<ProjectInfo | null>;
@@ -346,6 +348,8 @@ type StudioApi = {
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
+  agentSettings: () => Promise<AgentSettings>;
+  setAgentSettings: (settings: AgentSettings) => Promise<AgentSettings>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
@@ -572,6 +576,14 @@ export class StudioBridge {
     const step = laterStepOf(product.step ?? 'start', this.view?.steps[product.id] ?? null);
     this.local$.next({ key: product.id, type: 'open', productId: product.id, step });
     this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
+  }
+
+  public agentSettings() {
+    return this.api?.agentSettings() ?? Promise.resolve<AgentSettings>({ cli: 'claude' });
+  }
+
+  public saveAgentSettings(settings: AgentSettings) {
+    return this.api?.setAgentSettings(settings) ?? Promise.resolve(settings);
   }
 
   public remembered() {

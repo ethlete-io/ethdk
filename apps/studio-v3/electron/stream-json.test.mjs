@@ -54,6 +54,7 @@ test('an authentication failure ends the turn with the login hint', () => {
 
   assert.equal(events.length, 1);
   assert.match(events[0].error, /nicht angemeldet/);
+  assert.doesNotMatch(events[0].error, /CLAUDE_CONFIG_DIR|claude-second/);
 });
 
 test('broken and unknown lines are ignored', () => {

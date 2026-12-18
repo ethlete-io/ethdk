@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('studioV3', {
   startChat: (request) => ipcRenderer.invoke('chat:start', request),
   send: (request) => ipcRenderer.invoke('chat:send', request),
   answer: (request) => ipcRenderer.invoke('chat:answer', request),
+  agentSettings: () => ipcRenderer.invoke('agent-settings:get'),
+  setAgentSettings: (settings) => ipcRenderer.invoke('agent-settings:set', settings),
   rememberView: (change) => ipcRenderer.invoke('view:remember', change),
   watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
   adopt: (request) => ipcRenderer.invoke('option:adopt', request),

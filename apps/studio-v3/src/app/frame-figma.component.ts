@@ -2,6 +2,7 @@ import { Component, computed, effect, signal, untracked, viewChild, ViewEncapsul
 import {
   BUTTON_IMPORTS,
   FORM_FIELD_IMPORTS,
+  INPUT_IMPORTS,
   RADIO_GROUP_IMPORTS,
   SELECT_IMPORTS,
   TREE_IMPORTS,
@@ -409,6 +410,33 @@ const canvasOf = (
             <span class="text-xs text-et-surface-text-muted">Projekte öffnen geht nur in der Studio-App.</span>
           }
         }
+        @if (bridge.loaded()) {
+          <button
+            [attr.aria-expanded]="agentOpen()"
+            (click)="toggleAgentSettings()"
+            et-button
+            type="button"
+            size="xs"
+            variant="transparent"
+            color="surface"
+          >
+            Agent-Einstellungen
+          </button>
+          @if (agentOpen()) {
+            <et-form-field size="sm">
+              <et-label>Modell</et-label>
+              <et-input [(value)]="agentModel" />
+            </et-form-field>
+            <et-form-field size="sm">
+              <et-label>Konfigurationsordner</et-label>
+              <et-input [(value)]="agentConfigDir" />
+            </et-form-field>
+            @if (agentError(); as failure) {
+              <span class="text-xs text-et-surface-text-muted" role="alert">{{ failure }}</span>
+            }
+            <button (click)="saveAgentSettings()" et-button type="button" size="sm">Speichern</button>
+          }
+        }
       </div>
       @if (guided()) {
         <nav class="flex flex-col gap-3 p-2" aria-label="Explorer">
@@ -516,6 +544,7 @@ const canvasOf = (
   imports: [
     BUTTON_IMPORTS,
     FORM_FIELD_IMPORTS,
+    INPUT_IMPORTS,
     RADIO_GROUP_IMPORTS,
     PartBoardComponent,
     SELECT_IMPORTS,
@@ -535,6 +564,10 @@ export class FrameFigmaComponent {
   protected tool = signal<'move' | 'comment'>('move');
   protected board = signal(false);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
+  protected agentOpen = signal(false);
+  protected agentModel = signal('');
+  protected agentConfigDir = signal('');
+  protected agentError = signal<string | null>(null);
   protected chooseBase = chooseNewProductBase;
   protected openForm = openNewProductForm;
   protected selection = signal<FigmaSelection | null>(null);
@@ -898,6 +931,27 @@ export class FrameFigmaComponent {
 
   protected rememberZoom({ target, zoom }: { target: ViewTarget; zoom: ViewZoom }) {
     this.bridge.remember({ ...target, zoom });
+  }
+
+  protected toggleAgentSettings() {
+    if (this.agentOpen()) {
+      this.agentOpen.set(false);
+
+      return;
+    }
+    this.agentError.set(null);
+    void this.bridge.agentSettings().then((settings) => {
+      this.agentModel.set(settings.model ?? '');
+      this.agentConfigDir.set(settings.claudeConfigDir ?? '');
+      this.agentOpen.set(true);
+    });
+  }
+
+  protected saveAgentSettings() {
+    this.bridge
+      .saveAgentSettings({ cli: 'claude', model: this.agentModel(), claudeConfigDir: this.agentConfigDir() })
+      .then(() => this.agentOpen.set(false))
+      .catch((error: unknown) => this.agentError.set(error instanceof Error ? error.message : String(error)));
   }
 
   protected startProduct() {
