@@ -21,8 +21,8 @@
       "name": "Nächstes Turnier",
       "purpose": "Ein Turnier zum Anmelden, mit Bild, Datum und Anmeldung",
       "why": "Das Turnier ist der Grund, sich anzumelden.",
-      "html": "<section class=\"cup\">\n  <studio-part ref=\"card\" class=\"cup-card\">\n    <studio-media kind=\"image\" label=\"Flutlicht über dem Platz\" class=\"cup-media\"></studio-media>\n    <div class=\"cup-copy\"><small>Sa, 10. Januar</small><h3>Winterpokal</h3><p>32 Teams, ein Abend. Anmeldung bis Freitag.</p>\n    <studio-part ref=\"primary-button\">Team anmelden <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div>\n  </studio-part>\n</section>",
-      "css": ".cup { padding: var(--space-6) var(--space-5); }\n.cup-card { display: grid; gap: var(--space-4); }\n.cup-media { aspect-ratio: 16 / 9; }\n.cup-copy h3 { margin: 0; font-size: 2.4rem; }\n@container (min-width: 720px) { .cup-card { grid-template-columns: 1fr 1fr; align-items: center; } }"
+      "html": "<section class=\"cup\">\n  <studio-part ref=\"card\" class=\"cup-card\">\n    <studio-media kind=\"image\" label=\"Flutlicht über dem Platz\" class=\"cup-media\"></studio-media>\n    <div class=\"cup-copy\"><small><time datetime=\"2026-01-10\">Sa, 10. Januar</time></small><h3>Winterpokal</h3><p>32 Teams, ein Abend. Anmeldung bis Freitag.</p>\n    <studio-part ref=\"primary-button\">Team anmelden <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div>\n  </studio-part>\n</section>",
+      "css": ".cup { padding: 0 var(--space-5) var(--space-6); }\n.cup-card { display: grid; gap: var(--space-4); }\n.cup-media { aspect-ratio: 16 / 9; }\n.cup-copy h3 { margin: 0; font-size: 2.4rem; }\n@container (min-width: 720px) { .cup-card { grid-template-columns: 1fr 1fr; align-items: center; } }"
     }
   ],
   "replies": ["Mehr Spiele"]

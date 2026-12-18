@@ -10,7 +10,7 @@
         "name": "Kopf mit Suche",
         "purpose": "Marke, Suche nach Teams und der Einstieg, als Pille",
         "html": "<header class=\"pill\"><studio-logo class=\"logo\"></studio-logo><span class=\"search\">Team oder Spiel suchen</span><studio-part ref=\"header-button\">Mitspielen</studio-part></header>",
-        "css": ".pill { margin: var(--space-3) var(--space-4) 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: 999px; background: var(--et-surface-next-background); }\n.logo { height: 2.4rem; margin-left: var(--space-2); }\n.search { flex: 1; padding: var(--space-2) var(--space-3); border-radius: 999px; border: 1px solid var(--et-surface-border); color: var(--et-surface-text-muted); }"
+        "css": ".pill { margin: var(--space-3) var(--space-4) 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: 999px; background: var(--et-surface-next-background); }\n.logo { height: 2.4rem; margin-left: var(--space-2); }\n.search { flex: 1; padding: var(--space-2) var(--space-3); border-radius: 999px; border: 1px solid var(--et-surface-border); color: var(--et-surface-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n@container (max-width: 479px) { .pill { flex-wrap: wrap; } .search { order: 3; flex-basis: 100%; } }"
       }
     },
     {
