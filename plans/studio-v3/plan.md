@@ -222,6 +222,11 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Dummy data (Tom 17.12.): content that later comes from a server (match lists, news, titles in the library) is
   placeholder data in the design, with the dummy-data system Studio v2 had: marked as server data, swappable for
   real data later, never presented as fixed copy. After the flows, with B1797 and B1801 (B1802).
+- Logo after Richtung (Tom 19.12., during the B1797-5 test; B1867): the logo came last (view-state.mjs STEPS). New
+  order: Richtung → Logo → Farben → Schrift → Abstände → Icons, so colours and type can derive from the logo, and
+  case 1 and the later "has a logo" case share one order (there the logo step becomes an upload). The Logo step
+  gets its own screen, because it renders today only after colours, type and icons are adopted
+  (frame-figma.component.ts:111). Built after Tom's test.
 
 ## Agent choice (B1836, Tom 18.12.)
 
