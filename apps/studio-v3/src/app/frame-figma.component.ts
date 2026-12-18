@@ -527,6 +527,7 @@ const canvasOf = (
             [step]="step()"
             [fitKey]="fitKey()"
             [focusRow]="focusRow()"
+            [newRound]="newRound()"
             [reveal]="reveal()"
             [walking]="walking()"
             [viewTarget]="viewTarget()"
@@ -814,6 +815,16 @@ export class FrameFigmaComponent {
     if (newest) return `round-${newest.number}`;
 
     return this.adoptedUpTo() === null ? null : 'current';
+  });
+  protected newRound = computed(() => {
+    const chat = this.chat();
+    if (!chat || !this.changeMode()) return null;
+    const newest = this.shownRounds().at(-1);
+
+    return {
+      count: chat.sectionRounds.length + chat.partRounds.length,
+      row: newest ? `round-${newest.number}` : null,
+    };
   });
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;

@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import {
   FRAME_MIN_H,
   labelBoxesOf,
+  newRoundPanOf,
   pageLayoutOf,
   pinsOnCanvasOf,
   roundsLayoutOf,
+  rowPanOf,
   viewShowsFrame,
 } from '../src/app/figma-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
@@ -244,4 +246,23 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.ok(b.y > a.y + a.h);
   assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 180]);
   assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
+});
+
+test('a new round pans to its row only once the round count has grown', () => {
+  assert.equal(newRoundPanOf({ previous: null, count: 1, rowId: 'round-1' }), null);
+  assert.equal(newRoundPanOf({ previous: 1, count: 1, rowId: 'round-1' }), null);
+  assert.equal(newRoundPanOf({ previous: 2, count: 1, rowId: 'round-1' }), null);
+  assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: 'round-1' }), 'round-1');
+  assert.equal(newRoundPanOf({ previous: 0, count: 1, rowId: null }), null);
+});
+
+test('panning to a row puts its heading at the padding below the top and keeps the zoom', () => {
+  const rows = [
+    { id: 'page', y: 0 },
+    { id: 'round-1', y: 3000 },
+  ];
+  const shown = { rows, frames: [], bounds: { width: 100, height: 4000 }, zoom: 0.4 };
+
+  assert.equal(rowPanOf(shown, { rowId: 'round-1', scale: 0.4, padding: 72 }), 72 - 1200);
+  assert.equal(rowPanOf(shown, { rowId: 'round-2', scale: 0.4, padding: 72 }), null);
 });

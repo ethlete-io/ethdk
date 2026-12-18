@@ -63,6 +63,8 @@ import {
   draftHeldBy,
   layoutGeometryKey,
   revealShiftOf,
+  rowPanOf,
+  newRoundPanOf,
   layoutChangeNeedsFit,
   resizeNeedsFit,
 } from './figma-layout';
@@ -478,6 +480,7 @@ export class FigmaCanvasComponent {
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
+  public newRound = input<{ count: number; row: string | null } | null>(null);
   public walking = input(false);
   public reveal = input<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
@@ -602,6 +605,8 @@ export class FigmaCanvasComponent {
     ];
   });
 
+  private seenRounds: number | null = null;
+
   private start = { x: 0, y: 0 };
 
   private last = { x: 0, y: 0 };
@@ -656,6 +661,16 @@ export class FigmaCanvasComponent {
       if (draft && !this.draftHeld(layout, draft)) {
         untracked(() => this.cancelComment());
       }
+    });
+
+    effect(() => {
+      const next = this.newRound();
+      if (!next) return;
+      untracked(() => {
+        const row = newRoundPanOf({ previous: this.seenRounds, count: next.count, rowId: next.row });
+        this.seenRounds = next.count;
+        if (row) requestAnimationFrame(() => requestAnimationFrame(() => this.panToRow(row)));
+      });
     });
 
     effect(() => {
@@ -733,7 +748,7 @@ export class FigmaCanvasComponent {
     });
   }
 
-  public fit(mode: 'all' | 'width' = 'all') {
+  public fit(mode: 'all' | 'width' = 'all', focusId: string | null = this.focusRow()) {
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
     const width = layoutAt(1).bounds.width;
@@ -751,7 +766,7 @@ export class FigmaCanvasComponent {
       mode === 'width' ? widthScale : zoomToFitHeight(layoutAt, { height: room, max: widthScale, min: MIN_SCALE });
     const layout = layoutAt(scale);
     const height = layout.bounds.height * scale;
-    const focus = mode === 'width' ? layout.rows.find((row) => row.id === this.focusRow()) : undefined;
+    const focus = mode === 'width' ? layout.rows.find((row) => row.id === focusId) : undefined;
     this.scale.set(scale);
     this.tx.set((element.clientWidth - width * scale) / 2);
     if (focus) this.ty.set(FIT_PADDING - focus.y * scale);
@@ -1038,6 +1053,22 @@ export class FigmaCanvasComponent {
         }),
       ),
     );
+  }
+
+  private panToRow(rowId: string) {
+    const element = this.viewport().nativeElement;
+    const layoutAt = this.layoutAt();
+    if (layoutAt(1).bounds.width * this.scale() > element.clientWidth) {
+      this.fit('width', rowId);
+
+      return;
+    }
+
+    const ty = rowPanOf(layoutAt(this.scale()), { rowId, scale: this.scale(), padding: FIT_PADDING });
+    if (ty === null) return;
+
+    this.viewMoved = true;
+    this.ty.set(ty);
   }
 
   private revealSection(section: string, onlyIfHidden = false) {

@@ -875,6 +875,27 @@ export const draftHeldBy = (
 export const layoutGeometryKey = (layout: FigmaLayout) =>
   layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`).join('|');
 
+/** The vertical translation that puts the heading row `rowId` of `layout` at `padding` from the top of the viewport at `scale`, or null when the layout has no such row. */
+export const rowPanOf = (
+  layout: FigmaLayout,
+  { rowId, scale, padding }: { rowId: string; scale: number; padding: number },
+) => {
+  const row = layout.rows.find((entry) => entry.id === rowId);
+
+  return row ? padding - row.y * scale : null;
+};
+
+/** The row to pan to when `count` open rounds follow `previous`: the newest round's row once the count has grown, else null. */
+export const newRoundPanOf = ({
+  previous,
+  count,
+  rowId,
+}: {
+  previous: number | null;
+  count: number;
+  rowId: string | null;
+}) => (previous !== null && count > previous ? rowId : null);
+
 /** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
 export const viewNeedsFit = (
   layout: FigmaLayout,
