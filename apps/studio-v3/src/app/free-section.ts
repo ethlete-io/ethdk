@@ -235,6 +235,19 @@ export const freeRefsOf = (nodes: readonly FreeNode[]) => {
   return { parts: Object.fromEntries(parts), icons };
 };
 
+/** The first `studio-part` node with `ref` in document order, nested parts included; null when there is none. */
+export const firstPartOf = (nodes: readonly FreeNode[], ref: string): Extract<FreeNode, { kind: 'part' }> | null => {
+  for (const node of nodes) {
+    if (node.kind === 'part' && node.ref === ref) return node;
+    if (node.kind === 'part' || node.kind === 'element') {
+      const found = firstPartOf(node.children, ref);
+      if (found) return found;
+    }
+  }
+
+  return null;
+};
+
 const ALLOWED_AT_RULES = ['media', 'container', 'supports'];
 
 export type FreeHeading = { font: string | null; weight: number | null };

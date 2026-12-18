@@ -513,6 +513,9 @@ const canvasOf = (
           @if (board()) {
             <et-part-board
               [entries]="boardEntries()"
+              [parts]="chat()?.parts ?? []"
+              [icons]="boardIcons()"
+              [brand]="chat()?.adopted?.sample?.brand ?? ''"
               [themeStyle]="boardStyle()"
               [headingFont]="boardHeading().fontFamily"
               [headingWeight]="boardHeading().fontWeight"
@@ -620,6 +623,11 @@ export class FrameFigmaComponent {
     const chat = this.chat();
 
     return chat ? boardOf({ parts: chat.parts, partRounds: chat.partRounds, page: chat.page, base: chat.base }) : [];
+  });
+  protected boardIcons = computed(() => {
+    const chat = this.chat();
+
+    return chat?.icons ? { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons } : null;
   });
   protected boardStyle = computed(() => {
     const chat = this.chat();

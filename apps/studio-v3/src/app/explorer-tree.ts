@@ -521,6 +521,8 @@ export type BoardAppearance = { id: string; label: string; appearance: Record<st
 
 export type BoardUse = { sectionId: string; section: string; count: number; countLabel: string };
 
+export type BoardPreview = { sectionId: string; html: string; css: string };
+
 export type BoardEntry = {
   id: string;
   name: string;
@@ -529,6 +531,7 @@ export type BoardEntry = {
   pages: { name: string; total: number; sections: BoardUse[] }[];
   tag: PartTag | null;
   reason: string | null;
+  preview: BoardPreview | null;
 };
 
 export const BOARD_STATES = ['default', 'hover', 'focus', 'disabled'] as const;
@@ -555,6 +558,15 @@ const instancesOf = (section: PageSection | undefined, slot: string) => {
   const items = section && 'content' in section ? section.content['items'] : undefined;
 
   return slot === 'tile' && Array.isArray(items) ? items.length : 1;
+};
+
+const previewOf = (page: StartPage, use: readonly { sectionId: string }[]): BoardPreview | null => {
+  for (const { sectionId } of use) {
+    const section = page.sections.find((candidate) => candidate.id === sectionId);
+    if (section && !('type' in section)) return { sectionId, html: section.html, css: section.css };
+  }
+
+  return null;
 };
 
 /** The parts a page really uses, each with its appearances (current, then proposals of an open round), usage per section and tag; a part no section uses has no entry. */
@@ -607,5 +619,6 @@ export const boardOf = ({
             pages: [{ name: 'Startseite', total: sections.reduce((sum, use) => sum + use.count, 0), sections }],
             tag: tagOf(part, base),
             reason: base === 'sdk' && !part.inherited ? (part.reason ?? null) : null,
+            preview: previewOf(page, part.usedBy),
           };
         });

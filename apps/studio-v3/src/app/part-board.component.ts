@@ -1,7 +1,20 @@
-import { afterRenderEffect, Component, DestroyRef, inject, input, output, ViewEncapsulation } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  output,
+  ViewEncapsulation,
+} from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
-import { injectStudioBridge } from './studio-bridge';
+import { FreeNode, firstPartOf, freeTreeOf, scopedCssOf } from './free-section';
+import { FreeSectionComponent } from './free-section.component';
+import { injectStudioBridge, PartRecord, SiteIcons } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
+
+type CellPreview = { nodes: FreeNode[]; css: string; scope: string; parts: PartRecord[] };
 
 const STATE_LABELS: Record<BoardState, string> = {
   default: 'Standard',
@@ -57,7 +70,20 @@ const STATE_LABELS: Record<BoardState, string> = {
                   [style]="themeStyle()"
                   class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
                 >
-                  @if (entry.kind === 'button') {
+                  @if (previews().get(entry.id + ':' + appearance.id); as preview) {
+                    <et-free-section
+                      [nodes]="preview.nodes"
+                      [css]="preview.css"
+                      [sectionScope]="preview.scope"
+                      [parts]="preview.parts"
+                      [icons]="icons()"
+                      [brand]="brand()"
+                      [headingFont]="headingFont()"
+                      [headingWeight]="headingWeight()"
+                      [disabled]="state === 'disabled'"
+                      class="w-full"
+                    />
+                  } @else if (entry.kind === 'button') {
                     <button
                       [variant]="value(appearance, 'variant')"
                       [size]="value(appearance, 'size')"
@@ -89,7 +115,7 @@ const STATE_LABELS: Record<BoardState, string> = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CardComponent],
+  imports: [BUTTON_IMPORTS, CardComponent, FreeSectionComponent],
   host: {
     class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
   },
@@ -101,7 +127,37 @@ export class PartBoardComponent {
   public themeStyle = input<Record<string, string>>({});
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
+  public parts = input<readonly PartRecord[]>([]);
+  public icons = input<SiteIcons | null>(null);
+  public brand = input('');
   public jump = output<string>();
+
+  protected previews = computed(() => {
+    const previews = new Map<string, CellPreview>();
+    for (const entry of this.entries()) {
+      const preview = entry.preview;
+      if (!preview) continue;
+      try {
+        const node = firstPartOf(freeTreeOf(preview.html), entry.id);
+        if (!node) continue;
+        const scope = `board-${entry.id}`;
+        const css = scopedCssOf(preview.css, {
+          scope: `[data-studio-section=${JSON.stringify(scope)}]`,
+          heading: { font: this.headingFont(), weight: this.headingWeight() },
+        });
+        for (const appearance of entry.appearances) {
+          const parts = this.parts().map((part) =>
+            part.id === entry.id ? { ...part, appearance: appearance.appearance } : part,
+          );
+          previews.set(`${entry.id}:${appearance.id}`, { nodes: [node], css, scope, parts });
+        }
+      } catch {
+        continue;
+      }
+    }
+
+    return previews;
+  });
 
   constructor() {
     afterRenderEffect(() => {

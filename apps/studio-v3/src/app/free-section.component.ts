@@ -60,6 +60,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   [attr.data-part-id]="part.id"
                   [variant]="part.variant"
                   [size]="part.size"
+                  [disabled]="disabled()"
                   [class]="node.className"
                   class="pointer-events-none"
                   etPart
@@ -268,6 +269,7 @@ export class FreeSectionComponent {
   public brand = input('');
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
+  public disabled = input(false);
 
   public partHosts = viewChildren(PartHostDirective);
   private partsById = computed(() => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { firstPartOf, freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
 import { pageIconsOf, pageOf } from './page.mjs';
 import { partRecordsOf } from './parts.mjs';
 
@@ -214,4 +214,13 @@ test('no selector in section CSS matches outside the section', () => {
     () => scopedCssOf('@media (min-width: 1px) { & + .x { color: red; } }', { scope: '[x]' }),
     /darf nicht/,
   );
+});
+
+test('the first part node of a ref is found in document order, also inside another part', () => {
+  const tree = freeTreeOf(
+    '<div><studio-part ref="card" class="a"><studio-part ref="match-card" class="first">X</studio-part></studio-part><studio-part ref="match-card" class="second">Y</studio-part></div>',
+  );
+  assert.equal(firstPartOf(tree, 'match-card')?.className, 'first');
+  assert.equal(firstPartOf(tree, 'card')?.className, 'a');
+  assert.equal(firstPartOf(tree, 'nope'), null);
 });

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { boardOf, partNameOf } from '../src/app/explorer-tree.ts';
 import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/figma-layout.ts';
-import { partsWithAlternativeOf } from './parts.mjs';
+import { partRecordsOf, partsWithAlternativeOf } from './parts.mjs';
 import { startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-parts-'));
@@ -90,4 +90,22 @@ test('a pin on a match card inside a competition card opens a part comment, besi
   const onSection = pinPlaceOf({ frame: { w: 1280, round: null }, partId: inSection, sectionId: 'pokale' });
   assert.deepEqual(pinTargetOf(onPart), { kind: 'part', id: 'match-card' });
   assert.deepEqual(pinTargetOf(onSection), { kind: 'section', id: 'pokale' });
+});
+
+test('a board entry carries the first free section that uses the part as its preview, none for a catalog-only part', async () => {
+  const state = await startStateOf(freeProduct('preview'));
+  const entries = boardOf({ parts: state.parts, partRounds: [], page: state.page, base: 'sdk' });
+  const first = state.page.sections.find((section) => section.id === 'spiele');
+
+  const matchCard = entries.find((entry) => entry.id === 'match-card');
+  assert.deepEqual(matchCard.preview, { sectionId: 'spiele', html: first.html, css: first.css });
+  assert.equal(entries.find((entry) => entry.id === 'card').preview.sectionId, 'turnier');
+  assert.equal(entries.find((entry) => entry.id === 'header-button').preview.sectionId, 'kopf');
+
+  const catalog = {
+    replies: [],
+    sections: [{ id: 'hero', type: 'hero', layout: 'center', content: { title: 'A', button: 'Los' }, why: '' }],
+  };
+  const [button] = boardOf({ parts: partRecordsOf(null, catalog), partRounds: [], page: catalog, base: null });
+  assert.equal(button.preview, null);
 });
