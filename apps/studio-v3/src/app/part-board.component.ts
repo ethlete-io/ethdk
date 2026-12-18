@@ -9,10 +9,12 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
-import { FreeNode, firstPartOf, freeTreeOf, scopedCssOf } from './free-section';
+import { aspectRatioOf, FreeNode, firstPartOf, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
-import { injectStudioBridge, PartRecord, SiteIcons } from './studio-bridge';
+import { injectStudioBridge, PartRecord, ProductImage, SiteIcons } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
+
+export type ImageSwap = { id: string; file: File };
 
 type CellPreview = { nodes: FreeNode[]; css: string; scope: string; parts: PartRecord[] };
 
@@ -112,6 +114,53 @@ const STATE_LABELS: Record<BoardState, string> = {
       } @empty {
         <span class="text-sm text-et-surface-text-muted">Keine Seite verwendet bisher ein Teil.</span>
       }
+      <section class="flex flex-col gap-3" data-image-list>
+        <h2 class="m-0 text-xl font-semibold">Bilder</h2>
+        @for (image of images(); track image.id) {
+          <div
+            [attr.data-image-entry]="image.id"
+            [attr.data-image-state]="image.file ? 'real' : 'placeholder'"
+            class="flex items-center gap-4 border-b border-et-surface-border pb-3"
+          >
+            <div
+              [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect)"
+              class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-et-surface-border bg-et-surface-next-background"
+            >
+              @if (imageUrls()[image.id]; as url) {
+                <img [src]="url" [alt]="image.label" class="size-full object-cover" />
+              }
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <div class="flex flex-wrap items-baseline gap-2">
+                <span class="font-semibold">{{ image.label || image.id }}</span>
+                <span class="text-sm text-et-surface-text-muted">{{ image.purpose }} {{ image.aspect }}</span>
+                <span [class.font-semibold]="!image.file" class="text-sm" data-image-badge>{{
+                  image.file ? 'Echtes Bild' : 'Platzhalter'
+                }}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
+                <span>Verwendet auf:</span>
+                @for (use of image.uses; track use.pageId + use.sectionId) {
+                  <span>{{ use.pageName }} · {{ use.section }}{{ use.count > 1 ? ' (' + use.count + ')' : '' }}</span>
+                }
+              </div>
+            </div>
+            <input
+              #fileInput
+              [attr.data-image-file]="image.id"
+              (change)="picked(image.id, fileInput)"
+              class="hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+            />
+            <button (click)="fileInput.click()" et-button type="button" size="sm" variant="outline">
+              {{ image.file ? 'Bild ersetzen' : 'Echtes Bild wählen' }}
+            </button>
+          </div>
+        } @empty {
+          <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher ein Bild.</span>
+        }
+      </section>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -130,8 +179,12 @@ export class PartBoardComponent {
   public parts = input<readonly PartRecord[]>([]);
   public icons = input<SiteIcons | null>(null);
   public brand = input('');
+  public images = input<readonly ProductImage[]>([]);
+  public imageUrls = input<Readonly<Record<string, string>>>({});
   public jump = output<string>();
+  public swap = output<ImageSwap>();
 
+  protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected previews = computed(() => {
     const previews = new Map<string, CellPreview>();
     for (const entry of this.entries()) {
@@ -165,6 +218,12 @@ export class PartBoardComponent {
       this.bridge.forceBoardStates();
     });
     inject(DestroyRef).onDestroy(() => this.bridge.releaseBoardStates());
+  }
+
+  protected picked(id: string, input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.swap.emit({ id, file });
   }
 
   protected states(entry: BoardEntry) {

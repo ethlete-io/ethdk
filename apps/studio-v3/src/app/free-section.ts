@@ -14,7 +14,15 @@ export type FreeNode =
   | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
-  | { kind: 'media'; media: 'image' | 'video'; label: string; className: string };
+  | {
+      kind: 'media';
+      media: 'image' | 'video';
+      label: string;
+      className: string;
+      asset?: string;
+      purpose?: string;
+      aspect?: string;
+    };
 
 export const FREE_TAGS = [
   'div',
@@ -116,7 +124,7 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
-  'studio-media': ['kind', 'label', 'class'],
+  'studio-media': ['kind', 'label', 'class', 'asset', 'purpose', 'aspect'],
 };
 
 const required = (open: Open, name: string) => {
@@ -124,6 +132,27 @@ const required = (open: Open, name: string) => {
   if (!value) throw new Error(`<${open.name}> braucht "${name}"`);
 
   return value;
+};
+
+const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+const ASPECT = /^([1-9]\d?):([1-9]\d?)$/u;
+
+const imageAssetOf = (open: Open) => {
+  const asset = required(open, 'asset');
+  if (!ASSET_ID.test(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
+  const purpose = required(open, 'purpose');
+  const aspect = required(open, 'aspect');
+  if (!ASPECT.test(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
+
+  return { asset, purpose, aspect };
+};
+
+/** The CSS `aspect-ratio` of an `aspect` such as `2:3`, null for none. */
+export const aspectRatioOf = (aspect: string | undefined) => {
+  const match = ASPECT.exec(aspect ?? '');
+
+  return match ? `${match[1]} / ${match[2]}` : null;
 };
 
 const nodeOf = (open: Open): FreeNode => {
@@ -141,7 +170,11 @@ const nodeOf = (open: Open): FreeNode => {
     const media = required(open, 'kind');
     if (media !== 'image' && media !== 'video') throw new Error('<studio-media>: "kind" ist image oder video');
 
-    return { kind: 'media', media, label: open.attributes.get('label')?.trim() ?? '', className };
+    const label = open.attributes.get('label')?.trim() ?? '';
+    if (!open.attributes.has('asset')) return { kind: 'media', media, label, className };
+    if (media !== 'image') throw new Error('<studio-media>: "asset" gibt es nur bei kind="image"');
+
+    return { kind: 'media', media, label, className, ...imageAssetOf(open) };
   }
 
   const href = open.attributes.get('href');
@@ -234,6 +267,18 @@ export const freeRefsOf = (nodes: readonly FreeNode[]) => {
 
   return { parts: Object.fromEntries(parts), icons };
 };
+
+export type FreeImage = { asset: string; purpose: string; aspect: string; label: string };
+
+/** The images with an `asset` id a tree uses, in document order, one entry per use. */
+export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
+  nodes.flatMap((node): FreeImage[] => {
+    if (node.kind === 'media' && node.asset && node.purpose && node.aspect) {
+      return [{ asset: node.asset, purpose: node.purpose, aspect: node.aspect, label: node.label }];
+    }
+
+    return node.kind === 'part' || node.kind === 'element' ? freeImagesOf(node.children) : [];
+  });
 
 /** The first `studio-part` node with `ref` in document order, nested parts included; null when there is none. */
 export const firstPartOf = (nodes: readonly FreeNode[], ref: string): Extract<FreeNode, { kind: 'part' }> | null => {

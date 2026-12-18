@@ -1,0 +1,110 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { freeImagesOf, freeTreeOf } from '../src/app/free-section.ts';
+
+export const IMAGES_FILE = 'assets/images.json';
+
+const IMAGES_DIR = 'images';
+
+const MAX_BYTES = 8 * 1024 * 1024;
+
+const TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+
+const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+const IMAGE_FILE = /^images\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|jpe?g|webp|gif)$/u;
+
+/** Parses `assets/images.json`: per image id the real file under `assets/` that replaced its placeholder. */
+export function imageRecordOf(text) {
+  const data = JSON.parse(text);
+  const images = data?.images;
+  if (!images || typeof images !== 'object' || Array.isArray(images)) throw new Error('"images" braucht ein Objekt');
+  const record = {};
+  for (const [id, entry] of Object.entries(images)) {
+    if (!ASSET_ID.test(id)) throw new Error(`"${id}" ist keine Bild-id`);
+    if (typeof entry?.file !== 'string' || !IMAGE_FILE.test(entry.file)) {
+      throw new Error(`Bild "${id}" braucht "file" unter images/ (png, jpg, webp, gif)`);
+    }
+    record[id] = { file: entry.file };
+  }
+
+  return record;
+}
+
+/** Every image with an asset id the pages use (each `{ id, name, page }`), one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
+export function imagesOf(pages, record = {}) {
+  const images = new Map();
+  for (const { id: pageId, name: pageName, page } of pages) {
+    for (const section of page?.sections ?? []) {
+      let found;
+      try {
+        found = freeImagesOf(freeTreeOf(section.html));
+      } catch {
+        continue;
+      }
+      for (const use of found) {
+        const image = images.get(use.asset) ?? {
+          id: use.asset,
+          purpose: use.purpose,
+          aspect: use.aspect,
+          label: use.label,
+          file: record[use.asset]?.file ?? null,
+          uses: [],
+        };
+        const at = image.uses.find((entry) => entry.pageId === pageId && entry.sectionId === section.id);
+        if (at) at.count++;
+        else image.uses.push({ pageId, pageName, sectionId: section.id, section: section.name, count: 1 });
+        images.set(use.asset, image);
+      }
+    }
+  }
+
+  return [...images.values()];
+}
+
+/** The `data:` URL of each real image in `images`, read from the product's `assets/` folder; a missing file is reported in `errors` and the image stays a placeholder. */
+export async function imageUrlsOf(folder, images, errors = []) {
+  const urls = {};
+  for (const image of images) {
+    if (!image.file) continue;
+    const bytes = await readFile(join(folder, 'assets', image.file)).catch(() => null);
+    if (!bytes) {
+      errors.push(`assets/${image.file} fehlt`);
+      continue;
+    }
+    urls[image.id] = `data:${TYPES[extname(image.file)]};base64,${bytes.toString('base64')}`;
+  }
+
+  return urls;
+}
+
+/** Replaces the placeholder `id` (an image some page uses) with the real file `name` (`bytes`): writes `assets/images/<id>.<ext>`, drops an older file of that id and records it in `assets/images.json`. */
+export async function swapImage(folder, { id, name, bytes, pages }) {
+  if (!imagesOf(pages).some((image) => image.id === id)) throw new Error(`Keine Seite verwendet das Bild "${id}"`);
+  const ext = extname(String(name)).toLowerCase();
+  if (!TYPES[ext]) throw new Error(`"${name}" ist kein Bild (png, jpg, webp, gif)`);
+  const data = Buffer.from(bytes);
+  if (data.length === 0) throw new Error(`"${name}" ist leer`);
+  if (data.length > MAX_BYTES) throw new Error(`"${name}" ist größer als 8 MB`);
+  const recordPath = join(folder, IMAGES_FILE);
+  const text = await readFile(recordPath, 'utf8').catch((error) => {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  });
+  const record = text === null ? {} : imageRecordOf(text);
+  const file = `${IMAGES_DIR}/${id}${ext === '.jpeg' ? '.jpg' : ext}`;
+  await mkdir(join(folder, 'assets', IMAGES_DIR), { recursive: true });
+  await writeFile(join(folder, 'assets', file), data);
+  const before = record[id]?.file;
+  if (before && before !== file) await rm(join(folder, 'assets', before), { force: true });
+  record[id] = { file };
+  await writeFile(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
+
+  return file;
+}

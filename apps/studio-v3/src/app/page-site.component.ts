@@ -66,6 +66,7 @@ let siteInstances = 0;
             [parts]="parts()"
             [icons]="icons()"
             [logoUrl]="logoUrl()"
+            [images]="images()"
             [brand]="direction().sample.brand"
             [headingFont]="headingFont()"
             [headingWeight]="headingWeight()"
@@ -88,6 +89,7 @@ export class PageSiteComponent {
   public logo = input<string | null>(null);
   public marked = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
+  public images = input<Readonly<Record<string, string>>>({});
   private siteSections = viewChildren(SiteSectionDirective);
   private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });

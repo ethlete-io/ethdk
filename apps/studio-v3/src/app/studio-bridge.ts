@@ -217,6 +217,17 @@ export type SectionRound = {
 
 export type PageWalk = { done: Record<string, 'adopted' | 'kept'>; current: string | null };
 
+export type ImageUse = { pageId: string; pageName: string; sectionId: string; section: string; count: number };
+
+export type ProductImage = {
+  id: string;
+  purpose: string;
+  aspect: string;
+  label: string;
+  file: string | null;
+  uses: ImageUse[];
+};
+
 export type PageEntry = { id: string; name: string; page: StartPage; walk: PageWalk | null };
 
 export type StartState = {
@@ -242,6 +253,8 @@ export type StartState = {
   parts: PartRecord[];
   base: 'sdk' | null;
   partRounds: PartRound[];
+  images: ProductImage[];
+  imageUrls: Record<string, string>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
@@ -317,6 +330,8 @@ export type Chat = {
   parts: PartRecord[];
   base: 'sdk' | null;
   partRounds: PartRound[];
+  images: ProductImage[];
+  imageUrls: Record<string, string>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
@@ -367,6 +382,13 @@ type StudioApi = {
   updateComment: (request: { key: string; productId: string; id: string; text: string }) => Promise<void>;
   deleteComment: (request: { key: string; productId: string; id: string }) => Promise<void>;
   setPartReason: (request: { key: string; productId: string; partId: string; reason: string }) => Promise<void>;
+  swapImage: (request: {
+    key: string;
+    productId: string;
+    id: string;
+    name: string;
+    bytes: Uint8Array;
+  }) => Promise<void>;
   forceBoardStates: () => Promise<void>;
   releaseBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
@@ -450,6 +472,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         parts: action.parts ?? [],
         base: action.base ?? null,
         partRounds: action.partRounds ?? [],
+        images: action.images ?? [],
+        imageUrls: action.imageUrls ?? {},
         settled: action.settled ?? [],
         walk: action.walk ?? null,
         comments: action.comments,
@@ -521,6 +545,8 @@ const reduce = (state: State, action: Action): State => {
       parts: [],
       base: null,
       partRounds: [],
+      images: [],
+      imageUrls: {},
       settled: [],
       walk: null,
       comments: [],
@@ -670,6 +696,20 @@ export class StudioBridge {
   public setPartReason(chat: Chat, request: { partId: string; reason: string }) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.setPartReason({ key: chat.key, productId, ...request }));
+  }
+
+  /** Replaces the placeholder image `id` with the real `file`; every use of the image shows it. */
+  public swapImage(chat: Chat, { id, file }: { id: string; file: File }) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.call(chat.key, (api) =>
+      file
+        .arrayBuffer()
+        .then((buffer) =>
+          api.swapImage({ key: chat.key, productId, id, name: file.name, bytes: new Uint8Array(buffer) }),
+        ),
+    );
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {

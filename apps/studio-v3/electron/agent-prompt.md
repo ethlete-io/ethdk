@@ -422,8 +422,13 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
   attributes only `class` and `aria-label`. Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
-  `foundations/icons/icons.json`, `<studio-media kind="image|video" label="<was es zeigt>">` for pictures and video.
+  `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video and
+  `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
+  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`.
   No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
+- Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
+  marked placeholder of its aspect. Never invent an image URL or file. One picture shown in several places keeps the
+  same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
   `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
   `@supports` only. No `url()`, no `@import`, no selector that starts with + or ~ or holds &.

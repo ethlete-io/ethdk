@@ -10,7 +10,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
-import { PartBoardComponent } from './part-board.component';
+import { ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
@@ -524,7 +524,10 @@ const canvasOf = (
               [themeStyle]="boardStyle()"
               [headingFont]="boardHeading().fontFamily"
               [headingWeight]="boardHeading().fontWeight"
+              [images]="chat()?.images ?? []"
+              [imageUrls]="chat()?.imageUrls ?? {}"
               (jump)="jumpToSection($event)"
+              (swap)="swapImage($event)"
               class="absolute inset-0 z-10"
             />
           }
@@ -543,6 +546,7 @@ const canvasOf = (
             [selection]="selection()"
             [pins]="openComments()"
             [parts]="current.parts"
+            [images]="current.imageUrls"
             [busy]="current.busy"
             [changeMode]="changeMode()"
             [sectionTools]="sectionTools()"
@@ -1294,6 +1298,11 @@ export class FrameFigmaComponent {
       y,
       text,
     });
+  }
+
+  protected swapImage(swap: ImageSwap) {
+    const chat = this.chat();
+    if (chat) this.bridge.swapImage(chat, swap);
   }
 
   public handleKey(event: KeyboardEvent) {

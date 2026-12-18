@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('studioV3', {
   updateComment: (request) => ipcRenderer.invoke('comment:update', request),
   deleteComment: (request) => ipcRenderer.invoke('comment:delete', request),
   setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
+  swapImage: (request) => ipcRenderer.invoke('image:swap', request),
   forceBoardStates: () => ipcRenderer.invoke('board:force-states'),
   releaseBoardStates: () => ipcRenderer.invoke('board:release-states'),
   onEvent: (listener) => {

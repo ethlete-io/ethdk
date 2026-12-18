@@ -14,7 +14,7 @@ import {
 import { BUTTON_IMPORTS, ButtonSize, ButtonVariant, CARD_IMPORTS, CardVariant } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
-import { FreeNode, partStyleOf, withPartIconsOf } from './free-section';
+import { aspectRatioOf, FreeNode, partStyleOf, withPartIconsOf } from './free-section';
 import { PartHostDirective } from './part-host.directive';
 import { PartRecord, SiteIcons } from './studio-bridge';
 
@@ -107,15 +107,39 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             ></span>
           }
           @case ('media') {
-            <div
-              [attr.aria-label]="node.label || null"
-              [attr.data-media]="node.media"
-              [class]="node.className"
-              class="flex items-center justify-center rounded-(--et-radius-lg) bg-et-surface-next-background p-(--space-4) text-center text-sm text-et-surface-text-muted"
-              role="img"
-            >
-              {{ node.label }}
-            </div>
+            @if (node.asset && images()[node.asset]; as url) {
+              <img
+                [src]="url"
+                [alt]="node.label"
+                [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
+                [attr.data-image]="node.asset"
+                [class]="node.className"
+                class="block w-full rounded-(--et-radius-lg) object-cover"
+                data-image-state="real"
+              />
+            } @else {
+              <div
+                [attr.aria-label]="node.label || null"
+                [attr.data-media]="node.media"
+                [attr.data-image]="node.asset ?? null"
+                [attr.data-image-state]="node.asset ? 'placeholder' : null"
+                [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
+                [class]="node.className"
+                class="relative flex flex-col items-center justify-center gap-1 rounded-(--et-radius-lg) border border-dashed border-et-surface-border bg-et-surface-next-background p-(--space-4) text-center text-sm text-et-surface-text-muted"
+                role="img"
+              >
+                @if (node.asset) {
+                  <span
+                    class="absolute top-2 left-2 rounded-sm bg-et-surface-background px-1.5 py-0.5 text-xs text-et-surface-text-muted"
+                    >Platzhalter</span
+                  >
+                  <span class="text-et-surface-text">{{ node.label }}</span>
+                  <span class="text-xs">{{ node.purpose }} {{ node.aspect }}</span>
+                } @else {
+                  {{ node.label }}
+                }
+              </div>
+            }
           }
           @case ('element') {
             @switch (node.tag) {
@@ -279,6 +303,7 @@ export class FreeSectionComponent {
   public parts = input<readonly PartRecord[]>([]);
   public icons = input<SiteIcons | null>(null);
   public logoUrl = input<string | null>(null);
+  public images = input<Readonly<Record<string, string>>>({});
   public brand = input('');
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
@@ -286,6 +311,7 @@ export class FreeSectionComponent {
 
   public partHosts = viewChildren(PartHostDirective);
 
+  protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected shownNodes = computed(() => {
     const parts = this.parts();
 

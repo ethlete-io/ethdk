@@ -28,6 +28,7 @@ import { codexAgentOf } from './codex-json.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
+import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import {
@@ -449,6 +450,10 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
   }
 
+  const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
+  const images = imagesOf(pages, imageRecord ?? {});
+  const imageUrls = await imageUrlsOf(folder, images, errors);
+
   return {
     step: logo
       ? 'startseite'
@@ -488,6 +493,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
+    images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
+    imageUrls,
     settled,
     walk: shownPage?.walk ?? null,
     comments: (await readComments(folder)).comments,
@@ -1604,6 +1611,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('board:release-states', () => releaseBoardStates(window.webContents.debugger).catch(() => undefined));
   ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
     await setPartReason(productFolderOf(productId), { partId, reason });
+    await emitStart(key, productId);
+  });
+  ipcMain.handle('image:swap', async (_event, { key, productId, id, name, bytes }) => {
+    const folder = productFolderOf(productId);
+    const { pages } = await startStateOf(folder);
+    await swapImage(folder, { id, name, bytes, pages });
     await emitStart(key, productId);
   });
   ipcMain.handle('comment:update', async (_event, { key, productId, id, text }) => {

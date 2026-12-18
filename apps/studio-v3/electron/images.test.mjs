@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { freeTreeOf } from '../src/app/free-section.ts';
+import { startStateOf } from './studio-ipc.mjs';
+
+const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const poster = (asset, label) =>
+  `<studio-media kind="image" asset="${asset}" purpose="Poster" aspect="2:3" label="${label}" class="poster"></studio-media>`;
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+const productWithPosters = (name) => {
+  const folder = join(root, name);
+  mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+  writeFileSync(
+    join(folder, 'pages', 'start', 'page.json'),
+    json({
+      sections: [
+        {
+          id: 'neu',
+          name: 'Neu',
+          purpose: 'Neue Filme',
+          why: 'Wer kommt, sucht Neues.',
+          html: `<section><ul><li>${poster('poster-nordlicht', 'Nordlicht')}</li><li>${poster('poster-hafen', 'Hafen')}</li></ul></section>`,
+          css: '',
+        },
+        {
+          id: 'tipp',
+          name: 'Tipp',
+          purpose: 'Ein Film im Fokus',
+          why: 'Ein Tipp macht neugierig.',
+          html: `<article>${poster('poster-nordlicht', 'Nordlicht')}<h2>Nordlicht</h2></article>`,
+          css: '',
+        },
+      ],
+      replies: ['Mehr Filme'],
+    }),
+  );
+
+  return folder;
+};
+
+test('a placeholder image is parsed with its asset id, purpose and aspect', () => {
+  assert.deepEqual(freeTreeOf(poster('poster-nordlicht', 'Nordlicht')), [
+    {
+      kind: 'media',
+      media: 'image',
+      label: 'Nordlicht',
+      className: 'poster',
+      asset: 'poster-nordlicht',
+      purpose: 'Poster',
+      aspect: '2:3',
+    },
+  ]);
+});
+
+test('a placeholder image without purpose or with an invented aspect or id is refused', () => {
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="image" asset="poster-a" aspect="2:3"></studio-media>'),
+    /braucht "purpose"/,
+  );
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="image" asset="poster-a" purpose="Poster" aspect="hoch"></studio-media>'),
+    /aspect "hoch" ist kein Seitenverhältnis/,
+  );
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="image" asset="https://x.y/a.png" purpose="Poster" aspect="2:3">'),
+    /ist keine id/,
+  );
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="video" asset="clip" purpose="Clip" aspect="16:9">'),
+    /nur bei kind="image"/,
+  );
+});
+
+test('Studio lists every image of the product once, as a placeholder with its uses per section', async () => {
+  const state = await startStateOf(productWithPosters('list'));
+
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(
+    state.images.map((image) => [
+      image.id,
+      image.purpose,
+      image.aspect,
+      image.file,
+      image.uses.map((use) => use.sectionId),
+    ]),
+    [
+      ['poster-nordlicht', 'Poster', '2:3', null, ['neu', 'tipp']],
+      ['poster-hafen', 'Poster', '2:3', null, ['neu']],
+    ],
+  );
+  assert.deepEqual(state.imageUrls, {});
+});
+
+test('swapping a placeholder for a real file records it in assets and every use shows the real image', async () => {
+  const { swapImage } = await import('./images.mjs');
+  const folder = productWithPosters('swap');
+  const { pages } = await startStateOf(folder);
+
+  await swapImage(folder, { id: 'poster-nordlicht', name: 'Nordlicht Plakat.PNG', bytes: PNG, pages });
+
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'assets', 'images.json'), 'utf8')), {
+    images: { 'poster-nordlicht': { file: 'images/poster-nordlicht.png' } },
+  });
+  assert.deepEqual(readFileSync(join(folder, 'assets', 'images', 'poster-nordlicht.png')), PNG);
+  const state = await startStateOf(folder);
+  const nordlicht = state.images.find((image) => image.id === 'poster-nordlicht');
+  assert.equal(nordlicht.file, 'images/poster-nordlicht.png');
+  assert.deepEqual(
+    nordlicht.uses.map((use) => use.sectionId),
+    ['neu', 'tipp'],
+  );
+  assert.equal(state.imageUrls['poster-nordlicht'], `data:image/png;base64,${PNG.toString('base64')}`);
+  assert.equal(state.images.find((image) => image.id === 'poster-hafen').file, null);
+
+  await swapImage(folder, { id: 'poster-nordlicht', name: 'neu.jpg', bytes: PNG, pages });
+  assert.equal(existsSync(join(folder, 'assets', 'images', 'poster-nordlicht.png')), false);
+  assert.equal((await startStateOf(folder)).images[0].file, 'images/poster-nordlicht.jpg');
+
+  await assert.rejects(swapImage(folder, { id: 'poster-fremd', name: 'a.png', bytes: PNG, pages }), /Keine Seite/);
+  await assert.rejects(swapImage(folder, { id: 'poster-hafen', name: 'a.svg', bytes: PNG, pages }), /kein Bild/);
+});
+
+test('a real image whose file is gone shows as a placeholder and names the missing file', async () => {
+  const folder = productWithPosters('gone');
+  mkdirSync(join(folder, 'assets'), { recursive: true });
+  writeFileSync(
+    join(folder, 'assets', 'images.json'),
+    json({ images: { 'poster-hafen': { file: 'images/poster-hafen.png' } } }),
+  );
+
+  const state = await startStateOf(folder);
+
+  assert.deepEqual(state.errors, ['assets/images/poster-hafen.png fehlt']);
+  assert.equal(state.images.find((image) => image.id === 'poster-hafen').file, null);
+});
+
+test('the agent prompt asks for placeholder images with purpose and aspect, never for invented URLs', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+
+  assert.match(prompt, /<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>"/);
+  assert.match(prompt, /never invent an image URL/i);
+  assert.match(prompt, /same `asset` id/);
+});

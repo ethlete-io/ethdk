@@ -169,6 +169,7 @@ const COMMENT_BOX_W = 320;
                 [logo]="frame.logo"
                 [marked]="frame.marked"
                 [parts]="frame.parts ?? parts()"
+                [images]="images()"
                 [style.min-height.px]="frame.minH"
                 [style.transform]="scrollTransformOf(frame)"
                 [attr.data-frame-id]="frame.id"
@@ -490,6 +491,7 @@ export class FigmaCanvasComponent {
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
   public parts = input<readonly PartRecord[]>([]);
+  public images = input<Readonly<Record<string, string>>>({});
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
