@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 
 const CLIS = ['claude', 'codex'];
@@ -51,11 +52,25 @@ export function readAgentSettingsSync(path) {
   }
 }
 
+const saves = new Map();
+
+const writeOnce = async (path, settings) => {
+  await mkdir(dirname(path), { recursive: true });
+  const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  await writeFile(temp, `${JSON.stringify(settings, null, 2)}\n`);
+  await rename(temp, path);
+};
+
+/** Saves the settings; concurrent saves to one file run in call order, so the last call wins. */
 export async function writeAgentSettings(path, input) {
   const settings = agentSettingsOf(input);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(`${path}.tmp`, `${JSON.stringify(settings, null, 2)}\n`);
-  await rename(`${path}.tmp`, path);
+  if (settings.claudeConfigDir) {
+    const info = await stat(settings.claudeConfigDir).catch(() => null);
+    if (info && !info.isDirectory()) throw new Error('Der Konfigurationsordner ist kein Ordner');
+  }
+  const run = (saves.get(path) ?? Promise.resolve()).catch(() => undefined).then(() => writeOnce(path, settings));
+  saves.set(path, run);
+  await run;
 
   return settings;
 }

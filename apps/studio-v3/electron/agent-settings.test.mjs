@@ -218,3 +218,26 @@ setInterval(() => undefined, 1000);
     process.env = previous;
   }
 });
+
+test('saving refuses a configuration path that is a file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-'));
+  const file = join(dir, 'not-a-folder');
+  await writeFile(file, 'x');
+  const target = join(dir, 'studio-v3-agent.json');
+
+  await assert.rejects(writeAgentSettings(target, { cli: 'claude', claudeConfigDir: file }), /Ordner/);
+  await assert.rejects(readFile(target, 'utf8'), { code: 'ENOENT' });
+});
+
+test('two quick saves each write their own temp file and the last one wins', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-'));
+  const target = join(dir, 'studio-v3-agent.json');
+
+  await Promise.all([
+    writeAgentSettings(target, { cli: 'claude', model: 'one' }),
+    writeAgentSettings(target, { cli: 'claude', model: 'two' }),
+    writeAgentSettings(target, { cli: 'claude', model: 'three' }),
+  ]);
+
+  assert.equal(JSON.parse(await readFile(target, 'utf8')).model, 'three');
+});
