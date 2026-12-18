@@ -281,7 +281,7 @@ test('a news row of the fixture page runs to the frame edge with its first item 
     assert.equal(row.right, frame.right);
     assert.ok(row.scrolls);
     assert.equal(first.left, title.left + 24);
-    await view.screenshot({ path: process.env.B1799_SHOT ?? '/dev/null', type: 'png' }).catch(() => {});
+    await view.screenshot({ path: process.env.B1799_SHOT ?? '/dev/null', type: 'png' }).catch(() => undefined);
   } finally {
     await browser.close();
   }
