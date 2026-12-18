@@ -45,18 +45,68 @@ export const partRefsOf = (page, rounds = []) => [
   ),
 ];
 
-/** Parses `pages/start/page.json`, the start page as an ordered list of free sections. */
-export function pageOf(text) {
+export const START_PAGE_ID = 'start';
+
+const START_PAGE_NAME = 'Startseite';
+
+const PAGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/** Whether `id` can name a page folder under `pages/`. */
+export const isPageId = (id) => typeof id === 'string' && PAGE_ID.test(id);
+
+/** The files of page `id` relative to the product folder: its folder, `page.json`, `walk.json` and `changes.json`. */
+export const pageFilesOf = (id) => {
+  if (!isPageId(id)) throw new Error(`"${id}" ist keine Seiten-id`);
+  const dir = `pages/${id}`;
+
+  return { dir, page: `${dir}/page.json`, walk: `${dir}/walk.json`, changes: `${dir}/changes.json` };
+};
+
+const TRANSLITERATED = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+
+/** The page id for a page name such as „Bibliotheksseite“: lowercase letters, digits and dashes. */
+export const pageIdOf = (name) =>
+  String(name)
+    .toLowerCase()
+    .replace(/[äöüß]/gu, (letter) => TRANSLITERATED[letter])
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+
+/** The page ids among the folder names under `pages/`: the start page first, every other one by id. */
+export const pageIdsOf = (names) => {
+  const ids = [...new Set(names.filter(isPageId))];
+
+  return [
+    ...ids.filter((id) => id === START_PAGE_ID),
+    ...ids.filter((id) => id !== START_PAGE_ID).sort((a, b) => a.localeCompare(b, 'de')),
+  ];
+};
+
+/** The page to show among `pages` (each `{ id, walk }`): `requested` when it exists, else the first page whose walk still runs, else the first page. */
+export const shownPageIdOf = (pages, requested = null) =>
+  pages.find((page) => page.id === requested)?.id ??
+  pages.find((page) => page.walk && page.walk.current !== null)?.id ??
+  pages[0]?.id ??
+  null;
+
+/** Parses a page's `page.json` as an ordered list of free sections; a page other than the start page names itself in `"name"`. */
+export function pageOf(text, { id = START_PAGE_ID } = {}) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
     throw new Error('"sections" braucht mindestens einen Abschnitt');
   }
+  if (id !== START_PAGE_ID && !isText(data.name)) throw new Error('Die Seite braucht "name"');
   const sections = data.sections.map(sectionOf);
   if (new Set(sections.map((section) => section.id)).size !== sections.length) {
     throw new Error('Jeder Abschnitt braucht eine eigene "id"');
   }
 
-  return { sections, replies: repliesOf(data.replies) };
+  return {
+    name: id === START_PAGE_ID ? START_PAGE_NAME : data.name.trim(),
+    sections,
+    replies: repliesOf(data.replies),
+  };
 }
 
 export const PAGE_DIR = 'pages/start';

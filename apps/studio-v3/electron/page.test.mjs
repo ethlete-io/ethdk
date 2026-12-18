@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pageOf, sectionRoundOf } from './page.mjs';
+import { pageFilesOf, pageIdOf, pageIdsOf, pageOf, sectionRoundOf, shownPageIdOf } from './page.mjs';
 import { refusedLineOf, startStateOf } from './studio-ipc.mjs';
 
 const section = (id, html, css = '') => ({
@@ -164,4 +164,46 @@ test('every refusal line is plain German: no tag, id, attribute or file path', (
   }
   assert.match(refusedLineOf(errors[0], { '#2': 'Fuß' }), /^Der Abschnitt „Fuß“/u);
   assert.match(refusedLineOf(errors[0], {}), /^Der 2\. Abschnitt/u);
+});
+
+test('a further page names itself and the start page is the Startseite', () => {
+  const library = JSON.stringify({ name: ' Bibliotheksseite ', ...JSON.parse(pageWith(null)) });
+
+  assert.equal(pageOf(pageWith(null)).name, 'Startseite');
+  assert.equal(pageOf(library, { id: 'bibliotheksseite' }).name, 'Bibliotheksseite');
+  assert.throws(() => pageOf(pageWith(null), { id: 'bibliotheksseite' }), /"name"/);
+});
+
+test('a page id comes from the page name and pages list the start page first', () => {
+  assert.equal(pageIdOf('Bibliotheksseite'), 'bibliotheksseite');
+  assert.equal(pageIdOf('Über uns & Kontakt'), 'ueber-uns-kontakt');
+  assert.deepEqual(pageIdsOf(['kontakt', 'start', 'Bad Name', 'bibliothek']), ['start', 'bibliothek', 'kontakt']);
+  assert.deepEqual(pageFilesOf('bibliothek'), {
+    dir: 'pages/bibliothek',
+    page: 'pages/bibliothek/page.json',
+    walk: 'pages/bibliothek/walk.json',
+    changes: 'pages/bibliothek/changes.json',
+  });
+  assert.throws(() => pageFilesOf('../start'));
+});
+
+test('the shown page is the requested one, else the page whose walk still runs, else the start page', () => {
+  const pages = [
+    { id: 'start', walk: { done: { a: 'adopted' }, current: null } },
+    { id: 'bibliothek', walk: { done: {}, current: 'kopf' } },
+  ];
+
+  assert.equal(shownPageIdOf(pages), 'bibliothek');
+  assert.equal(shownPageIdOf(pages, 'start'), 'start');
+  assert.equal(shownPageIdOf(pages, 'weg'), 'bibliothek');
+  assert.equal(shownPageIdOf([pages[0]]), 'start');
+});
+
+test('the prompt lets the person ask for a further page after the start page', () => {
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(prompt, /files in `pages\/start\/` and, for part/);
+  assert.match(prompt, /## Further pages/);
+  assert.match(prompt, /pages\/<page id>\/page\.json/);
+  assert.match(prompt, /never write a\s+foundation/i);
 });
