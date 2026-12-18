@@ -231,16 +231,45 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
-/** The German chat line for an agent file Studio refused. */
-export const refusedLineOf = (error) => {
+const REFUSED_FILE_NAMES = [
+  [/^pages\/start\/page\.json$/u, 'die Startseite'],
+  [/colors\.json$/u, 'die Farben'],
+  [/typography\.json$/u, 'die Schriften'],
+  [/spacing\.json$/u, 'die Abstände'],
+  [/icons\.json$/u, 'die Icons'],
+  [/logo/u, 'das Logo'],
+  [/parts\.json$|parts\//u, 'die Teile'],
+  [/^comments\//u, 'ein Kommentar'],
+  [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
+];
+
+/** The German chat line for an agent file Studio refused: plain words, no tag, class or section id; the reason goes to the agent only. `sectionNames` maps a section id to its name. */
+export const refusedLineOf = (error, sectionNames = {}) => {
   const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
-  const name = match?.[1] === PAGE_FILE ? 'Startseite' : (match?.[1] ?? error);
+  const file = match?.[1] ?? error;
+  const section = /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? '');
+  if (file === PAGE_FILE && section) {
+    const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
 
-  const reason = (match?.[2] ?? error).replace(/\.$/, '');
+    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der Startseite enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.`;
+  }
+  const subject = REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
 
-  return match
-    ? `Studio hat „${name}“ nicht übernommen: ${reason}. Der Agent korrigiert es.`
-    : `Studio hat eine Datei nicht übernommen: ${reason}. Der Agent korrigiert es.`;
+  return subject
+    ? `Studio hat ${subject} nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.`
+    : 'Studio hat eine Datei des Agenten nicht übernommen. Der Agent korrigiert es.';
+};
+
+const sectionNamesOf = async (folder) => {
+  const raw = await readJson(join(folder, PAGE_FILE));
+  const names = {};
+  for (const [index, section] of (Array.isArray(raw?.sections) ? raw.sections : []).entries()) {
+    if (typeof section?.name !== 'string' || !section.name.trim()) continue;
+    names[`#${index + 1}`] = section.name.trim();
+    if (typeof section.id === 'string') names[section.id] = section.name.trim();
+  }
+
+  return names;
 };
 
 export async function startStateOf(folder) {
@@ -862,6 +891,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const announcedVanished = new Set();
   const announcedRefusals = new Set();
   const reportedMarkup = new Map();
+  const markupForAgent = new Map();
   const knownEtVars = () => {
     try {
       return knownEtVarsOf(REPO_ROOT);
@@ -892,10 +922,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         announcedRefusals.delete(announced);
       }
     }
+    const sectionNames = errors.length ? await sectionNamesOf(productFolderOf(productId)) : {};
     for (const text of errors) {
       if (announcedRefusals.has(prefix + text)) continue;
       announcedRefusals.add(prefix + text);
-      emit({ key, type: 'error', text: refusedLineOf(text) });
+      emit({ key, type: 'error', text: refusedLineOf(text, sectionNames) });
     }
     for (const text of vanished) {
       const announced = `${key}|${productId}|${text}`;
@@ -905,7 +936,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
     if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
     const markup = markupToShowOf({ state, knownEtVars: knownEtVars(), reported: reportedMarkup.get(productId) });
-    for (const finding of markup) emit({ key, type: 'error', text: finding.text });
+    for (const finding of markup) {
+      emit({ key, type: 'notice', text: finding.text });
+      if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
+      markupForAgent.get(productId).push(finding.agentText);
+    }
   };
 
   const emitHistory = async (key, target) => {
@@ -1094,11 +1129,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const fileErrors = errors.filter((error) => !session.reported.has(error));
     for (const error of fileErrors) session.reported.add(error);
     const unreported = [...questionErrors, ...fileErrors];
-    if (!unreported.length) return sdkStep(key, session);
+    const markup = markupForAgent.get(session.productId) ?? [];
+    markupForAgent.delete(session.productId);
+    if (!unreported.length && !markup.length) return sdkStep(key, session);
     await send(
       key,
       session.productId,
-      `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.`,
+      [
+        unreported.length ? `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.` : '',
+        markup.length ? `Die Startseite zeichnet SDK-Teile von Hand:\n${markup.join('\n')}\nKorrigiere sie.` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       {
         silent: true,
       },

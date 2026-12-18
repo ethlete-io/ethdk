@@ -322,6 +322,7 @@ type StudioEvent =
   | { key: string; type: 'settled' }
   | { key: string; type: 'status'; text: string }
   | { key: string; type: 'error'; text: string }
+  | { key: string; type: 'notice'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
   | ({ key: string; type: 'start' } & StartState);
@@ -402,6 +403,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return chat.busy ? { ...chat, status: action.text } : chat;
     case 'error':
       return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
+    case 'notice':
+      return { ...chat, items: [...chat.items, { kind: 'event', id: nextId(), text: action.text }] };
     case 'product':
       return { ...chat, productId: action.productId };
     case 'questions':

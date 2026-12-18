@@ -85,6 +85,28 @@ const rulesOf = (css) => {
   }));
 };
 
+const NOUNS = {
+  chip: 'ein Chip',
+  tag: 'ein Chip',
+  badge: 'ein Abzeichen',
+  tab: 'eine Tab-Leiste',
+  tabs: 'eine Tab-Leiste',
+  toggle: 'ein Schalter',
+  switch: 'ein Schalter',
+  avatar: 'ein Avatar',
+  rating: 'eine Bewertung',
+  pagination: 'eine Seitenwahl',
+  accordion: 'eine Ziehharmonika',
+  progress: 'ein Fortschrittsbalken',
+};
+
+const visibleTextOf = (node) => {
+  const own = node.kind === 'text' ? node.text : (node.label ?? '');
+  const text = [own, ...(node.children ?? []).map(visibleTextOf)].join(' ').replace(/\s+/gu, ' ').trim();
+
+  return text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text;
+};
+
 const classesOf = (className) => className.split(/\s+/u).filter(Boolean);
 
 const nodesOf = (tree, kinds) => {
@@ -161,15 +183,21 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   const entries = nodesOf(tree, kinds);
   const rules = rulesOf(section.css ?? '');
   const found = [];
-  const add = (rule, detail, text) =>
+  const add = (rule, detail, text, agentText) =>
     found.push({
       rule,
       key: `${rule}:${section.id}:${detail}`,
       sectionId: section.id,
       sectionName: section.name,
       text,
+      agentText,
     });
   const name = `„${section.name}“`;
+  const quoted = (node) => {
+    const text = visibleTextOf(node);
+
+    return text ? ` „${text}“` : '';
+  };
 
   for (const entry of entries) {
     const { node } = entry;
@@ -180,6 +208,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
         add(
           'drawn-button',
           `${token}/${tag}`,
+          `In ${name} ist der Knopf${quoted(node)} selbst gezeichnet statt ein Button aus dem SDK.`,
           `Der Abschnitt ${name} zeichnet „${token}“ als ${tag} von Hand wie einen Button - nimm dafür ein Button-Teil <studio-part ref="…">.`,
         );
       }
@@ -194,6 +223,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
           add(
             'sdk-host',
             token,
+            `In ${name} ist die Karte${quoted(node)} selbst gezeichnet statt eine Karte aus dem SDK.`,
             `Der Abschnitt ${name} zeichnet die Karte „${token}“ mit Rand, Fläche oder Schatten selbst, außerhalb des SDK-Hosts et-card - nimm dafür ein Karten-Teil <studio-part ref="…">.`,
           );
         }
@@ -204,6 +234,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
         add(
           'sdk-rebuild',
           token,
+          `In ${name} ist ${NOUNS[rebuild[1]]}${quoted(node)} selbst nachgebaut, obwohl das SDK dafür ein fertiges Bauteil hat.`,
           `Der Abschnitt ${name} baut „${token}“ von Hand nach, das SDK hat dafür ${sdk} - nimm ${sdk} als Basis.`,
         );
       }
@@ -214,6 +245,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     add(
       'bare-tag-hits-sdk',
       selector,
+      `In ${name} färbt eine Regel auch den Button aus dem SDK mit, den sie gar nicht meint.`,
       `Der Abschnitt ${name} setzt Farbe, Fläche oder Rand mit „${selector}“ auch auf den SDK-Button - schreib stattdessen a:not([et-button]) oder eine Klasse.`,
     );
   }
@@ -228,6 +260,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     add(
       'unknown-et-var',
       variable,
+      `In ${name} steht eine Farb- oder Maßangabe, die es im SDK nicht gibt.`,
       `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${close ? ` - meinst du ${close}?` : ' - nimm eine bekannte --et-* Variable.'}`,
     );
   }
@@ -235,7 +268,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   return found;
 };
 
-/** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, text}` per hit. */
+/** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, text, agentText}` per hit; `text` is plain German for the user, `agentText` the technical instruction for the agent. */
 export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
   const kinds = partKindsOf(parts);
   const seen = new Set();

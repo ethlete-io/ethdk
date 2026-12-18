@@ -26,7 +26,7 @@ const rulesOf = (...args) => check(...args).map((finding) => finding.rule);
 test('drawn-button: a div styled as a button hits, a button part misses', () => {
   const hit = check('<div class="cta">Los</div>', '');
   assert.deepEqual(rulesOf('<div class="cta">Los</div>', ''), ['drawn-button']);
-  assert.match(hit[0].text, /Kopf.*Button-Teil/u);
+  assert.match(hit[0].agentText, /Kopf.*Button-Teil/u);
   assert.equal(hit[0].key, 'drawn-button:s:cta/div');
   assert.deepEqual(rulesOf('<studio-part ref="primary-button">Los</studio-part>', ''), []);
 });
@@ -63,7 +63,7 @@ test('sdk-rebuild: a hand-built chip hits and names et-chip, a plain class misse
     hit.map((finding) => finding.rule),
     ['sdk-rebuild'],
   );
-  assert.match(hit[0].text, /et-chip/u);
+  assert.match(hit[0].agentText, /et-chip/u);
   assert.deepEqual(rulesOf('<span class="chipper">Live</span>', ''), []);
 });
 
@@ -73,7 +73,7 @@ test('unknown-et-var: an unknown name hits with its closest match, known and own
     hit.map((finding) => finding.rule),
     ['unknown-et-var'],
   );
-  assert.match(hit[0].text, /--et-text-surface-muted/u);
+  assert.match(hit[0].agentText, /--et-text-surface-muted/u);
   assert.deepEqual(rulesOf('<div class="a">x</div>', '.a { color: var(--et-surface-background); }'), []);
   assert.deepEqual(rulesOf('<div class="a">x</div>', '.a { --et-mine: red; color: var(--et-mine); }'), []);
 });
@@ -144,7 +144,7 @@ test('a finished page shows its markup findings once in the chat on an SDK produ
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
   const markupLines = (key) =>
-    events.filter((event) => event.key === key && event.type === 'error' && /Button-Teil/u.test(event.text));
+    events.filter((event) => event.key === key && event.type === 'notice' && /Knopf/u.test(event.text));
   const walkDone = (id, extra = {}) =>
     writeFileSync(
       join(design, id, 'pages', 'start', 'walk.json'),
@@ -160,7 +160,8 @@ test('a finished page shows its markup findings once in the chat on an SDK produ
     walkDone('plain');
     await settle();
     assert.equal(markupLines('a').length, 1, 'page done: the drawn button shows');
-    assert.match(markupLines('a')[0].text, /„Kopf“.*„cta“/u);
+    assert.match(markupLines('a')[0].text, /„Kopf“.*„Los“/u);
+    assert.equal(events.filter((event) => event.type === 'error').length, 0, 'a finding is no error');
     assert.equal(markupLines('b').length, 0, 'plain product: none');
 
     walkDone('sdk', { extra: 'x' });
@@ -171,4 +172,37 @@ test('a finished page shows its markup findings once in the chat on an SDK produ
     if (previous === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous;
   }
+});
+
+test('every markup rule tells the user in plain German without tags, class names, variables or section ids, the agent text keeps them', () => {
+  const page = (html, css) => ({
+    sections: [{ id: 'kopf-id-7', name: 'Fuß', purpose: 'p', why: 'w', html, css }],
+  });
+  const cases = [
+    [
+      '<a class="btn-more">Alle Sorten</a>',
+      '',
+      'In „Fuß“ ist der Knopf „Alle Sorten“ selbst gezeichnet statt ein Button aus dem SDK.',
+    ],
+    ['<div class="info-card"><p>Titel</p></div>', '.info-card { border: 1px solid red; }', null],
+    ['<span class="chip-live">Live</span>', '', null],
+    ['<p>x</p><studio-part ref="primary-button">Los</studio-part>', 'a { color: red; }', null],
+    ['<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }', null],
+  ];
+  const seen = new Set();
+  for (const [html, css, expected] of cases) {
+    const [finding] = markupFindingsOf({ page: page(html, css), parts: PARTS, knownEtVars: KNOWN });
+    seen.add(finding.rule);
+    assert.ok(finding.text.includes('„Fuß“'), finding.rule);
+    assert.doesNotMatch(
+      finding.text,
+      /[<>]|kopf-id-7|btn-more|info-card|chip-live|--et-|et-chip|studio-part|\ba:not|cta/u,
+      finding.text,
+    );
+    assert.match(finding.agentText, /Fuß/u);
+    if (expected) assert.equal(finding.text, expected);
+  }
+  assert.equal(seen.size, 5);
+  const [button] = markupFindingsOf({ page: page(cases[0][0], ''), parts: PARTS, knownEtVars: KNOWN });
+  assert.match(button.agentText, /btn-more.*<studio-part ref="…">/u);
 });

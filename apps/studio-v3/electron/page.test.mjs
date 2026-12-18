@@ -124,10 +124,12 @@ test('an invalid page.json keeps the last valid page of that folder while the er
     assert.deepEqual(state.page, valid);
     assert.equal(state.errors.length, 1);
     assert.match(state.errors[0], /^pages\/start\/page\.json ist ungültig: .*<script> ist nicht erlaubt/);
-    assert.match(
-      refusedLineOf(state.errors[0]),
-      /^Studio hat „Startseite“ nicht übernommen: .*Der Agent korrigiert es\.$/,
+    const line = refusedLineOf(state.errors[0], { x: 'Kopf' });
+    assert.equal(
+      line,
+      'Der Abschnitt „Kopf“ der Startseite enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.',
     );
+    assert.doesNotMatch(line, /[<>]|script|"x"/u);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -143,4 +145,23 @@ test('an invalid page.json in a folder with no valid page before shows no page',
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('every refusal line is plain German: no tag, id, attribute or file path', () => {
+  const errors = [
+    'pages/start/page.json ist ungültig: Abschnitt 2 ("kopf-id"): <div>: Ereignis-Attribut "onclick" ist nicht erlaubt',
+    'pages/start/page.json ist ungültig: Abschnitt 1 ("kopf-id"): CSS: @import ist nicht erlaubt',
+    'pages/start/page.json ist ungültig: "sections" braucht mindestens einen Abschnitt',
+    'foundations/colors/colors.json ist ungültig: "--et-x" fehlt',
+    'comments/c1.json ist ungültig: <b> kaputt',
+    'weird.bin ist ungültig: <script> raus',
+    'parts.json braucht einen Eintrag für das Teil "main-cta"',
+  ];
+  for (const error of errors) {
+    const line = refusedLineOf(error, { '#2': 'Fuß', '#1': 'Kopf' });
+    assert.doesNotMatch(line, /[<>]|kopf-id|onclick|--et-|\.json|main-cta|script/u, line);
+    assert.match(line, /Agent/u);
+  }
+  assert.match(refusedLineOf(errors[0], { '#2': 'Fuß' }), /^Der Abschnitt „Fuß“/u);
+  assert.match(refusedLineOf(errors[0], {}), /^Der 2\. Abschnitt/u);
 });
