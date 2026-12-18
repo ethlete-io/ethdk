@@ -43,10 +43,13 @@ import {
 } from './icons.mjs';
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
-  CHANGES_FILE,
+  isPageId,
+  nextShownPageIdOf,
   PAGE_DIR,
-  PAGE_FILE,
+  pageFilesOf,
   pageIconsOf,
+  pageIdOfFile,
+  pageIdsOf,
   pageOf,
   partRefsOf,
   pageWithAlternativeOf,
@@ -55,7 +58,7 @@ import {
   settledAtOf,
   sectionRoundFileOf,
   sectionRoundOf,
-  WALK_FILE,
+  START_PAGE_ID,
   walkOf,
 } from './page.mjs';
 import {
@@ -139,12 +142,11 @@ const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
 const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
 const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
 
-async function iconSvgsOf(iconRounds, icons, page) {
+async function iconSvgsOf(iconRounds, icons, pages) {
+  const pageIcons = pages.flatMap((page) => pageIconsOf(page)).filter((name) => ICON_NAMES.includes(name));
   const uses = [
     ...iconRounds.flatMap((round) => round.sets.map((choice) => [choice.set, round.cardIcons])),
-    ...(icons
-      ? [[icons.set, [...icons.cardIcons, ...pageIconsOf(page).filter((name) => ICON_NAMES.includes(name))]]]
-      : []),
+    ...(icons ? [[icons.set, [...icons.cardIcons, ...pageIcons]]] : []),
   ];
   const svgs = {};
   for (const [set, cardIcons] of uses) {
@@ -224,7 +226,7 @@ export const newestRoundIn = (state, of, target) =>
 
 const lastValidPages = new Map();
 
-/** The page to show for a product folder: the parsed page, else the last valid one Studio saw there (null when none). */
+/** The page to show for a page folder (the product folder for the start page): the parsed page, else the last valid one Studio saw there (null when none). */
 export const shownPageOf = (folder, page) => {
   if (page) lastValidPages.set(folder, page);
 
@@ -232,7 +234,6 @@ export const shownPageOf = (folder, page) => {
 };
 
 const REFUSED_FILE_NAMES = [
-  [/^pages\/start\/page\.json$/u, 'die Startseite'],
   [/colors\.json$/u, 'die Farben'],
   [/typography\.json$/u, 'die Schriften'],
   [/spacing\.json$/u, 'die Abstände'],
@@ -243,17 +244,32 @@ const REFUSED_FILE_NAMES = [
   [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
 ];
 
-/** The German chat line for an agent file Studio refused: plain words, no tag, class or section id; the reason goes to the agent only. `sectionNames` maps a section id to its name. */
-export const refusedLineOf = (error, sectionNames = {}) => {
+const pageWordOf = (pageId, pageName) =>
+  pageId === START_PAGE_ID ? 'Startseite' : pageName?.trim() || `Seite „${pageId}“`;
+
+const refusedFileOf = (error) => {
   const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
   const file = match?.[1] ?? error;
-  const section = /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? '');
-  if (file === PAGE_FILE && section) {
+
+  return {
+    file,
+    pageId: pageIdOfFile(file),
+    section: /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? ''),
+  };
+};
+
+const refusedSubjectOf = (file, pageId, pageName) =>
+  pageId ? `die ${pageWordOf(pageId, pageName)}` : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
+
+/** The German chat line for an agent file Studio refused: plain words, no tag, class or section id; the reason goes to the agent only. `sectionNames` maps a section id to its name, `pageName` names a page other than the start page. */
+export const refusedLineOf = (error, sectionNames = {}, pageName = null) => {
+  const { file, pageId, section } = refusedFileOf(error);
+  if (pageId && section) {
     const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
 
-    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der Startseite enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.`;
+    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.`;
   }
-  const subject = REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
+  const subject = refusedSubjectOf(file, pageId, pageName);
 
   return subject
     ? `Studio hat ${subject} nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.`
@@ -261,33 +277,39 @@ export const refusedLineOf = (error, sectionNames = {}) => {
 };
 
 /** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
-export const gaveUpLineOf = (error, sectionNames = {}) => {
-  const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
-  const file = match?.[1] ?? error;
-  const section = /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? '');
-  if (file === PAGE_FILE && section) {
+export const gaveUpLineOf = (error, sectionNames = {}, pageName = null) => {
+  const { file, pageId, section } = refusedFileOf(error);
+  if (pageId && section) {
     const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
 
-    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der Startseite hat auch nach mehreren Versuchen nicht geklappt. Die Seite bleibt, wie sie war. Schreib im Chat, was der Agent ändern soll.`;
+    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} hat auch nach mehreren Versuchen nicht geklappt. Die Seite bleibt, wie sie war. Schreib im Chat, was der Agent ändern soll.`;
   }
-  const subject = REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1] ?? 'eine Datei des Agenten';
+  const subject = refusedSubjectOf(file, pageId, pageName) ?? 'eine Datei des Agenten';
 
   return `Studio hat ${subject} auch nach mehreren Versuchen nicht übernommen. Es bleibt, wie es war. Schreib im Chat, was der Agent ändern soll.`;
 };
 
-const sectionNamesOf = async (folder) => {
-  const raw = await readJson(join(folder, PAGE_FILE));
-  const names = {};
+const refusalNamesOf = async (folder, error) => {
+  const { file, pageId } = refusedFileOf(error);
+  if (!pageId) return { sectionNames: {}, pageName: null };
+  const raw = await readJson(join(folder, file));
+  const sectionNames = {};
   for (const [index, section] of (Array.isArray(raw?.sections) ? raw.sections : []).entries()) {
     if (typeof section?.name !== 'string' || !section.name.trim()) continue;
-    names[`#${index + 1}`] = section.name.trim();
-    if (typeof section.id === 'string') names[section.id] = section.name.trim();
+    sectionNames[`#${index + 1}`] = section.name.trim();
+    if (typeof section.id === 'string') sectionNames[section.id] = section.name.trim();
   }
 
-  return names;
+  return { sectionNames, pageName: typeof raw?.name === 'string' ? raw.name : null };
 };
 
-export async function startStateOf(folder) {
+const pageFolderNamesOf = async (folder) =>
+  (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. */
+export async function startStateOf(folder, { pageId: requestedPageId = null, knownPageIds = null } = {}) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
   const rounds = [];
@@ -352,25 +374,43 @@ export async function startStateOf(folder) {
   );
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
-  const page = shownPageOf(folder, await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf));
-  const sectionRounds = [];
-  const settled = [];
-  if (page) {
-    const settledAt = settledAtOf(await readJson(join(folder, CHANGES_FILE)));
-    for (const [targetId, number] of Object.entries(settledAt)) settled.push({ kind: 'section', targetId, number });
-    for (const file of await readdir(join(folder, PAGE_DIR)).catch(() => [])) {
+  const pages = [];
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+    const files = pageFilesOf(id);
+    const page = shownPageOf(
+      id === START_PAGE_ID ? folder : join(folder, files.dir),
+      await parsed(join(folder, files.page), files.page, (text) => pageOf(text, { id })),
+    );
+    if (!page) continue;
+    const settledAt = settledAtOf(await readJson(join(folder, files.changes)));
+    const sectionRounds = [];
+    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
       const of = sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
       if (of.number <= (settledAt[of.section] ?? 0)) continue;
-      const round = await parsed(join(folder, PAGE_DIR, file), `${PAGE_DIR}/${file}`, (text) =>
-        sectionRoundOf(text, { ...of, page }),
+      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
+        sectionRoundOf(text, { ...of, page, file: files.page }),
       );
       if (round) sectionRounds.push(round);
     }
+    pages.push({
+      id,
+      name: page.name,
+      page,
+      walk: walkOf(page, await readJson(join(folder, files.walk))),
+      sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+      settled: Object.entries(settledAt).map(([targetId, number]) => ({ kind: 'section', targetId, number })),
+    });
   }
+  const pageId = nextShownPageIdOf(pages, requestedPageId, knownPageIds);
+  const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
+  const page = shownPage?.page ?? null;
+  const sectionRounds = shownPage?.sectionRounds ?? [];
+  const settled = [...(shownPage?.settled ?? [])];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
-  const parts = partRecordsOf(storedParts, page);
-  for (const ref of partRefsOf(page, sectionRounds)) {
+  const parts = partRecordsOf(storedParts, page, pages);
+  const refs = new Set(pages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
+  for (const ref of refs) {
     if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
   }
   const partRounds = [];
@@ -434,25 +474,31 @@ export async function startStateOf(folder) {
     typography,
     spacing,
     icons,
-    iconSvgs: await iconSvgsOf(iconRounds, icons, page),
+    iconSvgs: await iconSvgsOf(
+      iconRounds,
+      icons,
+      pages.map((candidate) => candidate.page),
+    ),
     logo,
     logoSvgs,
     page,
-    sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+    pageId,
+    pages: pages.map(({ id, name, page: pageOfId, walk }) => ({ id, name, page: pageOfId, walk })),
+    sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     settled,
-    walk: page ? walkOf(page, await readJson(join(folder, WALK_FILE))) : null,
+    walk: shownPage?.walk ?? null,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,
   };
 }
 
-/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. Resolves whether the agent's reply would only repeat the event line. */
+/** Adopts one option of a step and records the step's newest round in `start/adopted.json`: the canvas then shows only later rounds. A section alternative is adopted on page `request.pageId` (the start page by default). Resolves whether the agent's reply would only repeat the event line. */
 export async function adoptOption(folder, request) {
-  const state = await startStateOf(folder);
+  const state = await startStateOf(folder, { pageId: request.pageId ?? START_PAGE_ID });
   if (request.partId) {
     await adoptPartAlternative(folder, state, request);
 
@@ -467,42 +513,52 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
-const parsedOr = (text, fallback) => {
+const parsedOr = (text, id, fallback) => {
   try {
-    return pageOf(text);
+    return pageOf(text, { id });
   } catch {
     return fallback;
   }
 };
 
-async function adoptSectionAlternative(folder, state, { section, round, id, shown: seen }) {
-  const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
+const sectionRoundsOn = (state, pageId) => (state.pageId === pageId ? state.sectionRounds : []);
+
+const checkedPageIdOf = (pageId) => {
+  if (!isPageId(pageId)) throw new Error(`"${pageId}" ist keine Seiten-id`);
+
+  return pageId;
+};
+
+async function adoptSectionAlternative(folder, state, { section, round, id, shown: seen, pageId = START_PAGE_ID }) {
+  const files = pageFilesOf(checkedPageIdOf(pageId));
+  const shown = sectionRoundsOn(state, pageId).find(
+    (candidate) => candidate.section === section && candidate.number === round,
+  );
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
 
   return serialized(folder, async () => {
-    const fresh = await startStateOf(folder);
-    const shownRound = fresh.sectionRounds.find(
-      (candidate) => candidate.section === section && candidate.number === round,
-    );
+    const fresh = await startStateOf(folder, { pageId });
+    const freshRounds = sectionRoundsOn(fresh, pageId);
+    const shownRound = freshRounds.find((candidate) => candidate.section === section && candidate.number === round);
     const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
     if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
     if (seen && JSON.stringify(seen) !== JSON.stringify(alternative)) {
       throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
     }
-    const pagePath = join(folder, PAGE_FILE);
-    const walkPath = join(folder, WALK_FILE);
-    const changesPath = join(folder, CHANGES_FILE);
+    const pagePath = join(folder, files.page);
+    const walkPath = join(folder, files.walk);
+    const changesPath = join(folder, files.changes);
     const walk = (await readJson(walkPath)) ?? {};
     const newest = Math.max(
       round,
-      ...fresh.sectionRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
+      ...freshRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
     );
     const settledAt = settledAtOf(await readJson(changesPath));
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
-      [pagePath, pageWithAlternativeOf(pageText, section, alternative)],
+      [pagePath, pageWithAlternativeOf(pageText, section, alternative, files.page)],
       ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
       [
         changesPath,
@@ -513,7 +569,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
     return {
       replyRepeatsEvent: adoptReplyRepeatsEventOf({
         section,
-        walkBefore: walkOf(parsedOr(pageText, fresh.page), walk),
+        walkBefore: walkOf(parsedOr(pageText, pageId, fresh.page), walk),
       }),
     };
   });
@@ -614,32 +670,36 @@ async function writeAllAtomic(entries) {
 
 const writeAtomic = (path, text) => writeAllAtomic([[path, text]]);
 
-/** Moves a start page section one place up (`delta` -1) or down (1) in `page.json`. */
-export const moveSection = (folder, section, delta) =>
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`. */
+export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    const path = join(folder, PAGE_FILE);
-    await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta));
+    const file = pageFilesOf(checkedPageIdOf(pageId)).page;
+    const path = join(folder, file);
+    await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));
   });
 
-/** Removes a section from `page.json`; its leftover round files are ignored from then on. */
-export const dropSection = (folder, section) =>
+/** Removes a section from the `page.json` of page `pageId` (the start page by default); its leftover round files are ignored from then on. */
+export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    const path = join(folder, PAGE_FILE);
-    await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section));
+    const file = pageFilesOf(checkedPageIdOf(pageId)).page;
+    const path = join(folder, file);
+    await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section, file));
   });
 
-async function markSection(folder, section, state) {
-  const path = join(folder, WALK_FILE);
+async function markSection(folder, section, state, pageId) {
+  const path = join(folder, pageFilesOf(pageId).walk);
   await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [section]: state }, null, 2)}\n`);
 }
 
-/** Keeps a start page section as it is ("Passt"): the walk moves on to the next section. */
-export async function keepSection(folder, section) {
-  const { page } = await startStateOf(folder);
+/** Keeps a section of page `pageId` (the start page by default) as it is ("Passt"): the walk moves on to the next section. */
+export async function keepSection(folder, section, pageId = START_PAGE_ID) {
+  const files = pageFilesOf(checkedPageIdOf(pageId));
+  const state = await startStateOf(folder, { pageId });
+  const page = state.pageId === pageId ? state.page : null;
   if (!page?.sections.some((candidate) => candidate.id === section)) {
-    throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
+    throw new Error(`Abschnitt "${section}" gibt es in ${files.page} nicht`);
   }
-  await serialized(folder, () => markSection(folder, section, 'kept'));
+  await serialized(folder, () => markSection(folder, section, 'kept', pageId));
 }
 
 async function writeAdopted(folder, state, { step, round, id }) {
@@ -914,9 +974,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return null;
     }
   };
+  const shownPages = new Map();
+  const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
+  const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const emitStart = async (key, productId) => {
     const at = generation;
-    const state = await startStateOf(productFolderOf(productId));
+    const shownBefore = shownPages.get(shownPageKeyOf(key, productId));
+    const state = await startStateOf(productFolderOf(productId), {
+      pageId: shownBefore?.id ?? null,
+      knownPageIds: shownBefore?.known ?? null,
+    });
     if (at !== generation) return;
     const vanished = [];
     if (state.base === 'sdk') {
@@ -927,7 +994,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
     const shown = JSON.stringify(state);
     const watcher = watchers.get(productFolderOf(productId));
-    if (!watcher?.shown.has(key) || watcher.shown.get(key) === shown) return;
+    if (!watcher?.shown.has(key)) return;
+    shownPages.set(shownPageKeyOf(key, productId), {
+      id: state.pageId,
+      name: state.page?.name ?? null,
+      known: state.pages.map((candidate) => candidate.id),
+    });
+    if (watcher.shown.get(key) === shown) return;
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
@@ -937,11 +1010,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         announcedRefusals.delete(announced);
       }
     }
-    const sectionNames = errors.length ? await sectionNamesOf(productFolderOf(productId)) : {};
     for (const text of errors) {
       if (announcedRefusals.has(prefix + text)) continue;
       announcedRefusals.add(prefix + text);
-      emit({ key, type: 'error', text: refusedLineOf(text, sectionNames) });
+      const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(productId), text);
+      emit({ key, type: 'error', text: refusedLineOf(text, sectionNames, pageName) });
     }
     for (const text of vanished) {
       const announced = `${key}|${productId}|${text}`;
@@ -1052,6 +1125,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!flushed) flushChats();
     } finally {
       sessions.clear();
+      shownPages.clear();
       draftSessionIds.clear();
       announcedVanished.clear();
       reportedMarkup.clear();
@@ -1140,11 +1214,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         }
       }
     }
-    const { errors } = await startStateOf(productFolderOf(session.productId));
+    const { errors, page } = await startStateOf(productFolderOf(session.productId), {
+      pageId: shownPageIdFor(key, session.productId),
+    });
     const { ask, giveUp } = session.refusals.step(errors);
-    if (giveUp.length) {
-      const sectionNames = await sectionNamesOf(productFolderOf(session.productId));
-      for (const error of giveUp) emit({ key, type: 'error', text: gaveUpLineOf(error, sectionNames) });
+    for (const error of giveUp) {
+      const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(session.productId), error);
+      emit({ key, type: 'error', text: gaveUpLineOf(error, sectionNames, pageName) });
     }
     const unreported = [...questionErrors, ...ask];
     const markup = markupForAgent.get(session.productId) ?? [];
@@ -1155,7 +1231,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       session.productId,
       [
         unreported.length ? `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.` : '',
-        markup.length ? `Die Startseite zeichnet SDK-Teile von Hand:\n${markup.join('\n')}\nKorrigiere sie.` : '',
+        markup.length
+          ? `Die ${page?.name ?? 'Startseite'} zeichnet SDK-Teile von Hand:\n${markup.join('\n')}\nKorrigiere sie.`
+          : '',
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -1388,7 +1466,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!session.fresh) return message;
     session.fresh = false;
 
-    return withSummaryOf(freshStepTurnOf(session.cwd, session.step, message), session.summary);
+    const shownPage = session.productId ? shownPages.get(shownPageKeyOf(session.key, session.productId)) : null;
+
+    return withSummaryOf(
+      freshStepTurnOf(session.cwd, session.step, message, shownPage?.id ? shownPage : undefined),
+      session.summary,
+    );
   };
 
   const resumeFresh = async (key, failed) => {
@@ -1447,8 +1530,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     return viewWrites;
   });
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
-  ipcMain.handle('section:keep', async (_event, { key, productId, section, text }) => {
-    await keepSection(productFolderOf(productId), section);
+  ipcMain.handle('page:show', async (_event, { key, productId, pageId }) => {
+    const id = checkedPageIdOf(pageId);
+    const entry = shownPages.get(shownPageKeyOf(key, productId));
+    shownPages.set(shownPageKeyOf(key, productId), { ...entry, id });
+    await emitStart(key, productId);
+  });
+  const actedPageIdOf = (key, productId, pageId) =>
+    checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
+  ipcMain.handle('section:keep', async (_event, { key, productId, section, text, pageId = null }) => {
+    await keepSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
     await emitStart(key, productId);
     await send(key, productId, text, { event: true });
   });
@@ -1460,13 +1551,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const path = chatLogPathOf(productFolderOf(productId));
       writeChatLog(path, withEventText(await readChatLog(path), text));
     });
-  ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text }) => {
-    await moveSection(productFolderOf(productId), section, delta);
+  ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text, pageId = null }) => {
+    await moveSection(productFolderOf(productId), section, delta, actedPageIdOf(key, productId, pageId));
     await recordEvent(key, productId, text);
     await emitStart(key, productId);
   });
-  ipcMain.handle('section:drop', async (_event, { key, productId, section, text }) => {
-    await dropSection(productFolderOf(productId), section);
+  ipcMain.handle('section:drop', async (_event, { key, productId, section, text, pageId = null }) => {
+    await dropSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
     await recordEvent(key, productId, text);
     await emitStart(key, productId);
   });
@@ -1481,24 +1572,29 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (text !== null) await writeFile(settledQuestionsPathOf(folder), text);
     emit({ key, type: 'settled' });
   };
-  ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, partId, text }) => {
-    const folder = productFolderOf(productId);
-    const again = sessionStepOf(await stepOf(folder)) !== step;
-    const emitted = watchers.get(folder)?.shown.get(key);
-    const seenRounds = emitted ? JSON.parse(emitted).sectionRounds : [];
-    const shown = seenRounds
-      ?.find((candidate) => candidate.section === section && candidate.number === round)
-      ?.alternatives.find((candidate) => candidate.id === id);
-    const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId, shown });
-    await settleQuestions(key, productId);
-    await emitStart(key, productId);
-    await send(key, productId, text, {
-      event: true,
-      settles: true,
-      quiet: replyRepeatsEvent,
-      step: again ? step : null,
-    });
-  });
+  ipcMain.handle(
+    'option:adopt',
+    async (_event, { key, productId, step, round, id, section, partId, text, pageId: requestedPageId = null }) => {
+      const folder = productFolderOf(productId);
+      const pageId = actedPageIdOf(key, productId, requestedPageId);
+      const again = sessionStepOf(await stepOf(folder)) !== step;
+      const emitted = watchers.get(folder)?.shown.get(key);
+      const seen = emitted ? JSON.parse(emitted) : null;
+      const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
+      const shown = seenRounds
+        ?.find((candidate) => candidate.section === section && candidate.number === round)
+        ?.alternatives.find((candidate) => candidate.id === id);
+      const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId, shown, pageId });
+      await settleQuestions(key, productId);
+      await emitStart(key, productId);
+      await send(key, productId, text, {
+        event: true,
+        settles: true,
+        quiet: replyRepeatsEvent,
+        step: again ? step : null,
+      });
+    },
+  );
   ipcMain.handle('comment:add', async (_event, { key, productId, comment }) => {
     await addComment(productFolderOf(productId), comment);
     await emitStart(key, productId);
@@ -1528,7 +1624,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
       if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
       const folder = productFolderOf(productId);
-      const state = await startStateOf(folder);
+      const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
       await emitStart(key, productId);

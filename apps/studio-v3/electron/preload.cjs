@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('studioV3', {
   setAgentSettings: (settings) => ipcRenderer.invoke('agent-settings:set', settings),
   rememberView: (change) => ipcRenderer.invoke('view:remember', change),
   watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
+  showPage: (request) => ipcRenderer.invoke('page:show', request),
   adopt: (request) => ipcRenderer.invoke('option:adopt', request),
   keepSection: (request) => ipcRenderer.invoke('section:keep', request),
   moveSection: (request) => ipcRenderer.invoke('section:move', request),

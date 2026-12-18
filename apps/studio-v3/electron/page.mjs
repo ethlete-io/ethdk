@@ -90,6 +90,15 @@ export const shownPageIdOf = (pages, requested = null) =>
   pages[0]?.id ??
   null;
 
+/** The page to show after the pages changed: the first page missing from `known` (the ids listed before, null when there was no list), else as `shownPageIdOf`. */
+export const nextShownPageIdOf = (pages, requested = null, known = null) =>
+  (known ? pages.find((page) => !known.includes(page.id))?.id : null) ?? shownPageIdOf(pages, requested);
+
+const PAGE_FILE_PATH = /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/page\.json$/u;
+
+/** The page id of a `pages/<id>/page.json` path relative to the product folder, else null. */
+export const pageIdOfFile = (file) => PAGE_FILE_PATH.exec(String(file))?.[1] ?? null;
+
 /** Parses a page's `page.json` as an ordered list of free sections; a page other than the start page names itself in `"name"`. */
 export function pageOf(text, { id = START_PAGE_ID } = {}) {
   const data = JSON.parse(text);
@@ -150,10 +159,10 @@ const alternativeOf = (alternative, index) => {
   };
 };
 
-/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to. */
-export function sectionRoundOf(text, { section, number, page }) {
+/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to, `file` its `page.json` path. */
+export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
-  if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${PAGE_FILE} nicht`);
+  if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
   const data = JSON.parse(text);
   const replace = data?.replace === true;
   const [least, most] = replace ? [3, 4] : [2, 3];
@@ -199,20 +208,20 @@ export function walkOf(page, stored) {
 }
 
 /** The page file text with section `sectionId` replaced by the whole body and why of `alternative`; the id stays. */
-export function pageWithAlternativeOf(text, sectionId, alternative) {
+export function pageWithAlternativeOf(text, sectionId, alternative, file = PAGE_FILE) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
-  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
   data.sections[at] = { id: data.sections[at].id, ...alternative.section, why: alternative.why };
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
 /** The page file text with section `sectionId` swapped with its neighbour (`delta` -1 or 1); refuses a move out of range. */
-export function pageWithMoveOf(text, sectionId, delta) {
+export function pageWithMoveOf(text, sectionId, delta, file = PAGE_FILE) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
-  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+  if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
   if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
   const to = at + delta;
   if (to < 0 || to >= data.sections.length) throw new Error(`Abschnitt "${sectionId}" kann nicht weiter dorthin`);
@@ -222,10 +231,10 @@ export function pageWithMoveOf(text, sectionId, delta) {
 }
 
 /** The page file text without section `sectionId`; refuses to drop the last remaining section. */
-export function pageWithoutSectionOf(text, sectionId) {
+export function pageWithoutSectionOf(text, sectionId, file = PAGE_FILE) {
   const data = JSON.parse(text);
   if (!data.sections.some((section) => section.id === sectionId)) {
-    throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
+    throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
   }
   if (data.sections.length === 1) throw new Error('Der letzte Abschnitt bleibt');
   data.sections = data.sections.filter((section) => section.id !== sectionId);

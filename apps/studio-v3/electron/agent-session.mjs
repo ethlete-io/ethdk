@@ -111,8 +111,13 @@ export function chatSummaryOf(items) {
   ].join('\n');
 }
 
-/** The first message of a fresh step session: the step, the files to read, then the person's message. */
-export function freshStepTurnOf(folder, step, text) {
+const pageReadHintOf = ({ id, name }) =>
+  id === 'start'
+    ? 'Lies dann parts.json, pages/start/page.json, pages/start/walk.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
+    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann parts.json, pages/${id}/page.json, pages/${id}/walk.json, die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt.`;
+
+/** The first message of a fresh step session: the step, the files to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */
+export function freshStepTurnOf(folder, step, text, page = { id: 'start', name: 'Startseite' }) {
   const name = STEP_NAMES[step];
   if (!name) return text;
   const files = ADOPTED_FILES.filter((file) => existsSync(join(folder, file)));
@@ -121,7 +126,7 @@ export function freshStepTurnOf(folder, step, text) {
     `Schritt ${name}. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte.`,
     `Lies zuerst das Briefing und die übernommenen Foundations: ${files.join(', ')}.`,
     step === 'startseite'
-      ? 'Lies dann parts.json, pages/start/page.json, pages/start/walk.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
+      ? pageReadHintOf(page)
       : 'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',
     '',
     text,

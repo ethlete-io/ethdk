@@ -32,6 +32,10 @@ export const usedByOf = (page, partId) =>
       .map(() => ({ sectionId: section.id })),
   );
 
+/** Where each part is used across `pages` (each `{ id, page }`), one `{ pageId, sectionId }` per occurrence: a part reused on two pages counts on both. */
+export const usedOnOf = (pages, partId) =>
+  pages.flatMap(({ id, page }) => usedByOf(page, partId).map((use) => ({ pageId: id, ...use })));
+
 export function appearanceOf(kind, value, where = 'appearance') {
   const allowed = APPEARANCES[kind];
   if (!allowed)
@@ -91,17 +95,19 @@ export function storedPartsOf(text) {
   return { parts: stored, settledAt };
 }
 
-/** The records of a product from `parts.json`, each with `usedBy` derived from `page`. */
-export function partRecordsOf(stored, page) {
+/** The records of a product from `parts.json`, each with `usedBy` derived from `page` and, when `pages` (each `{ id, page }`) is given, `usedOn` across every page. */
+export function partRecordsOf(stored, page, pages = null) {
   return Object.entries(stored?.parts ?? {}).map(([id, value]) => ({
     ...recordOf({ ...value, id }),
     usedBy: usedByOf(page, id),
+    ...(pages ? { usedOn: usedOnOf(pages, id) } : {}),
   }));
 }
 
 const storedRecordOf = (record) => {
   const kept = { ...record };
   delete kept.usedBy;
+  delete kept.usedOn;
 
   return kept;
 };
