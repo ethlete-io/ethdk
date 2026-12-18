@@ -19,7 +19,7 @@ import {
 const frame = (id, x, y, w = 100, h = 100) => ({ id, selectId: id, x, y, w, h });
 const layoutOf = (...frames) => ({ rows: [], frames, bounds: { width: 500, height: 500 }, zoom: 1 });
 const view = (tx, ty) => ({ scale: 1, tx, ty, width: 200, height: 200 });
-const section = (id, content = {}) => ({ id, type: 'hero', layout: 'split', content });
+const section = (id, html = '<section></section>') => ({ id, name: id, purpose: id, html, css: '', why: '' });
 const pageOf = (...sections) => ({ sections, replies: [] });
 
 test('a selection made in one step is not held in the next step although a frame has its id', () => {
@@ -83,8 +83,8 @@ test('a draft at 400% zoom keeps the clicked point: its section offset stays fra
 });
 
 test('a pin follows its section when a taller section above is adopted', () => {
-  const before = pageOf(section('hero', { title: 'kurz' }), section('newsletter'));
-  const taller = pageOf(section('hero', { title: 'lang', items: [1, 2, 3] }), section('newsletter'));
+  const before = pageOf(section('hero', '<h1>kurz</h1>'), section('newsletter'));
+  const taller = pageOf(section('hero', '<h1>lang</h1><ul><li>1</li><li>2</li><li>3</li></ul>'), section('newsletter'));
   const place = pinPlaceOf({ frame: { w: 400, page: before }, partId: null, sectionId: 'newsletter', sectionY: 30 });
   const pin = {
     id: 'p',
@@ -139,7 +139,7 @@ test('a comment draft follows its section like a placed pin', () => {
 });
 
 test('a button pin on the walk is answered by the section round, outside the walk by the part', () => {
-  const page = pageOf(section('hero', { button: 'Los' }));
+  const page = pageOf(section('hero', '<studio-part ref="primary-button">Los</studio-part>'));
   const at = (walking) => pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero', walking });
   const pin = (walking) => ({
     id: 'p',
@@ -212,7 +212,7 @@ test('a pin on a part round follows its section when the section moves', () => {
   const at = (top) =>
     pinsOnCanvasOf(layout, {
       pins: [pin],
-      parts: [{ id: 'primary-button', kind: 'button', usedBy: [{ sectionId: 'newsletter', slot: 'x' }] }],
+      parts: [{ id: 'primary-button', kind: 'button', usedBy: [{ sectionId: 'newsletter' }] }],
       sectionTops: { f: { newsletter: top } },
     });
 

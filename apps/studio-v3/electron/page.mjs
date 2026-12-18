@@ -3,17 +3,6 @@ import { repliesOf } from './replies.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
 
-export const SECTION_LAYOUTS = {
-  header: ['left', 'center'],
-  hero: ['split', 'center', 'full'],
-  benefits: ['cards', 'list'],
-  products: ['grid', 'row'],
-  reviews: ['cards', 'quote'],
-  faq: ['list', 'columns'],
-  newsletter: ['inline', 'card'],
-  footer: ['simple', 'cols'],
-};
-
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 /** A free section body `{ name, purpose, html, css }`, checked by the same parser and scoper Studio renders with. */
@@ -25,7 +14,7 @@ const freeBodyOf = (body, where) => {
   const css = typeof body.css === 'string' ? body.css : '';
   try {
     freeTreeOf(body.html);
-    scopedCssOf(css, '[data-studio-section]');
+    scopedCssOf(css, { scope: '[data-studio-section]' });
   } catch (error) {
     throw new Error(`${where}: ${error.message}`, { cause: error });
   }
@@ -33,51 +22,30 @@ const freeBodyOf = (body, where) => {
   return { name: body.name.trim(), purpose: body.purpose.trim(), html: body.html, css };
 };
 
-export const isFreeSection = (section) => typeof section?.html === 'string';
-
 const sectionOf = (section, index) => {
   const where = `Abschnitt ${index + 1}`;
   if (!section || !isText(section.id)) throw new Error(`${where} braucht "id"`);
-  if (isFreeSection(section)) {
-    if (!isText(section.why)) throw new Error(`${where} ("${section.id}") braucht "why"`);
-
-    return { id: section.id.trim(), ...freeBodyOf(section, `${where} ("${section.id}")`), why: section.why.trim() };
-  }
-  const layouts = SECTION_LAYOUTS[section.type];
-  if (!layouts) {
-    throw new Error(
-      `${where} ("${section.id}"): "type" "${section.type}" gibt es nicht, erlaubt sind ${Object.keys(SECTION_LAYOUTS).join(', ')}`,
-    );
-  }
-  if (!layouts.includes(section.layout)) {
-    throw new Error(
-      `${where} ("${section.id}"): "layout" "${section.layout}" gibt es für ${section.type} nicht, erlaubt sind ${layouts.join(', ')}`,
-    );
-  }
-  if (!section.content || typeof section.content !== 'object' || Array.isArray(section.content)) {
-    throw new Error(`${where} ("${section.id}") braucht "content" als Objekt`);
-  }
   if (!isText(section.why)) throw new Error(`${where} ("${section.id}") braucht "why"`);
 
-  return {
-    id: section.id.trim(),
-    type: section.type,
-    layout: section.layout,
-    content: section.content,
-    why: section.why.trim(),
-    ...(isText(section.name) ? { name: section.name.trim() } : {}),
-  };
+  return { id: section.id.trim(), ...freeBodyOf(section, `${where} ("${section.id}")`), why: section.why.trim() };
 };
 
-/** The icon names the sections of a parsed page use. */
-export const pageIconsOf = (page) =>
-  (page?.sections ?? []).flatMap((section) =>
-    isFreeSection(section)
-      ? freeRefsOf(freeTreeOf(section.html)).icons
-      : (Array.isArray(section.content.items) ? section.content.items : []).map((item) => item?.icon).filter(isText),
-  );
+const refsOfBodies = (bodies) => bodies.map((body) => freeRefsOf(freeTreeOf(body.html)));
 
-/** Parses `pages/start/page.json`, the start page as an ordered list of sections from the fixed catalog. */
+/** The icon names the sections of a parsed page use. */
+export const pageIconsOf = (page) => refsOfBodies(page?.sections ?? []).flatMap((refs) => refs.icons);
+
+/** The part refs a parsed page and its shown section rounds use, each once. */
+export const partRefsOf = (page, rounds = []) => [
+  ...new Set(
+    refsOfBodies([
+      ...(page?.sections ?? []),
+      ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
+    ]).flatMap((refs) => Object.keys(refs.parts)),
+  ),
+];
+
+/** Parses `pages/start/page.json`, the start page as an ordered list of free sections. */
 export function pageOf(text) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
@@ -116,44 +84,10 @@ export const sectionRoundFileOf = (file) => {
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
-const alternativeOf = (sectionType, replace, alternative, index) => {
+const alternativeOf = (alternative, index) => {
   const where = `Alternative ${index + 1}`;
   if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
     throw new Error(`${where} braucht "id" und "name"`);
-  }
-  if (!sectionType) {
-    if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
-
-    return {
-      id: alternative.id.trim(),
-      name: alternative.name.trim(),
-      why: alternative.why.trim(),
-      recommended: alternative.recommended === true,
-      section: freeBodyOf(alternative.section, `${where} ("${alternative.id}")`),
-    };
-  }
-  const type = replace ? alternative.type : (alternative.type ?? sectionType);
-  if (!SECTION_LAYOUTS[type]) {
-    throw new Error(
-      `${where} ("${alternative.id}"): "type" "${type}" gibt es nicht, erlaubt sind ${Object.keys(SECTION_LAYOUTS).join(', ')}`,
-    );
-  }
-  if (replace && type === sectionType) {
-    throw new Error(
-      `${where} ("${alternative.id}"): eine Ersatz-Alternative braucht einen anderen "type" als ${sectionType}`,
-    );
-  }
-  if (!replace && type !== sectionType) {
-    throw new Error(`${where} ("${alternative.id}"): "type" muss ${sectionType} sein`);
-  }
-  const layouts = SECTION_LAYOUTS[type];
-  if (!layouts.includes(alternative.layout)) {
-    throw new Error(
-      `${where} ("${alternative.id}"): "layout" "${alternative.layout}" gibt es für ${type} nicht, erlaubt sind ${layouts.join(', ')}`,
-    );
-  }
-  if (!alternative.content || typeof alternative.content !== 'object' || Array.isArray(alternative.content)) {
-    throw new Error(`${where} ("${alternative.id}") braucht "content" als Objekt`);
   }
   if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
 
@@ -162,9 +96,7 @@ const alternativeOf = (sectionType, replace, alternative, index) => {
     name: alternative.name.trim(),
     why: alternative.why.trim(),
     recommended: alternative.recommended === true,
-    type,
-    layout: alternative.layout,
-    content: alternative.content,
+    section: freeBodyOf(alternative.section, `${where} ("${alternative.id}")`),
   };
 };
 
@@ -187,9 +119,7 @@ export function sectionRoundOf(text, { section, number, page }) {
         : '"alternatives" braucht zwei oder drei Alternativen',
     );
   }
-  const alternatives = data.alternatives.map((alternative, index) =>
-    alternativeOf(target.type, replace, alternative, index),
-  );
+  const alternatives = data.alternatives.map(alternativeOf);
   if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
     throw new Error('Jede Alternative braucht eine eigene "id"');
   }
@@ -199,7 +129,6 @@ export function sectionRoundOf(text, { section, number, page }) {
 
   return {
     section,
-    ...(isFreeSection(target) ? {} : { type: target.type }),
     replace,
     number,
     note: isText(data.note) ? data.note.trim() : '',
@@ -219,25 +148,12 @@ export function walkOf(page, stored) {
   return { done, current: page?.sections.find((section) => !(section.id in done))?.id ?? null };
 }
 
-/** The page file text with section `sectionId` replaced by the layout, content and why of `alternative` (and its name when `named`); every other key stays. */
-export function pageWithAlternativeOf(text, sectionId, alternative, named = false) {
+/** The page file text with section `sectionId` replaced by the whole body and why of `alternative`; the id stays. */
+export function pageWithAlternativeOf(text, sectionId, alternative) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${PAGE_FILE} nicht`);
-  if (alternative.section) {
-    data.sections[at] = { id: data.sections[at].id, ...alternative.section, why: alternative.why };
-
-    return `${JSON.stringify(data, null, 2)}\n`;
-  }
-  const { type, layout, content, why, name } = alternative;
-  data.sections[at] = {
-    ...data.sections[at],
-    ...(type ? { type } : {}),
-    ...(named && isText(name) ? { name: name.trim() } : {}),
-    layout,
-    content,
-    why,
-  };
+  data.sections[at] = { id: data.sections[at].id, ...alternative.section, why: alternative.why };
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }

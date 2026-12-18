@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import {
   adoptTargetOf,
-  isFilledText,
   openPinsOf,
   pageLayoutOf,
   pinsOnCanvasOf,
@@ -109,12 +108,12 @@ test('only canonical round numbers load as part rounds', async () => {
   assert.deepEqual(state.partRounds, []);
 });
 
-test('usage and the page template agree on which buttons are filled', () => {
-  const page = (button) => ({
-    sections: [{ id: 'n', type: 'newsletter', layout: 'inline', content: { button }, why: '' }],
-  });
+test('usage counts one entry per part ref in the section html', () => {
+  const page = (html) => ({ sections: [{ id: 'n', name: 'N', purpose: 'N', html, css: '', why: '' }] });
+  const ref = (id) => `<studio-part ref="${id}">Abo</studio-part>`;
 
-  for (const button of ['Abo', '', '   ', undefined, 5]) {
-    assert.equal(usedByOf(page(button), 'primary-button').length === 1, isFilledText(button));
-  }
+  assert.equal(usedByOf(page(ref('primary-button')), 'primary-button').length, 1);
+  assert.equal(usedByOf(page(`${ref('primary-button')}${ref('primary-button')}`), 'primary-button').length, 2);
+  assert.equal(usedByOf(page(`${ref('card')}<p>x</p>`), 'primary-button').length, 0);
+  assert.equal(usedByOf(page('<p>Abo</p>'), 'primary-button').length, 0);
 });

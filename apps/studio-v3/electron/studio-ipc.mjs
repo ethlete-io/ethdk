@@ -48,6 +48,7 @@ import {
   PAGE_FILE,
   pageIconsOf,
   pageOf,
+  partRefsOf,
   pageWithAlternativeOf,
   pageWithMoveOf,
   pageWithoutSectionOf,
@@ -219,6 +220,27 @@ export const newestRoundIn = (state, of, target) =>
       .map((round) => round.number),
   );
 
+const lastValidPages = new Map();
+
+/** The page to show for a product folder: the parsed page, else the last valid one Studio saw there (null when none). */
+export const shownPageOf = (folder, page) => {
+  if (page) lastValidPages.set(folder, page);
+
+  return page ?? lastValidPages.get(folder) ?? null;
+};
+
+/** The German chat line for an agent file Studio refused. */
+export const refusedLineOf = (error) => {
+  const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
+  const name = match?.[1] === PAGE_FILE ? 'Startseite' : (match?.[1] ?? error);
+
+  const reason = (match?.[2] ?? error).replace(/\.$/, '');
+
+  return match
+    ? `Studio hat „${name}“ nicht übernommen: ${reason}. Der Agent korrigiert es.`
+    : `Studio hat eine Datei nicht übernommen: ${reason}. Der Agent korrigiert es.`;
+};
+
 export async function startStateOf(folder) {
   const start = join(folder, 'start');
   const files = await readdir(start).catch(() => []);
@@ -284,7 +306,7 @@ export async function startStateOf(folder) {
   );
   const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
   const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
-  const page = await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf);
+  const page = shownPageOf(folder, await parsed(join(folder, PAGE_FILE), PAGE_FILE, pageOf));
   const sectionRounds = [];
   const settled = [];
   if (page) {
@@ -302,6 +324,9 @@ export async function startStateOf(folder) {
   }
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
   const parts = partRecordsOf(storedParts, page);
+  for (const ref of partRefsOf(page, sectionRounds)) {
+    if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
+  }
   const partRounds = [];
   for (const record of parts) {
     const settledNumber = storedParts?.settledAt[record.id] ?? 0;
@@ -431,7 +456,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
     const settledAt = settledAtOf(await readJson(changesPath));
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
-      [pagePath, pageWithAlternativeOf(pageText, section, alternative, shownRound.replace)],
+      [pagePath, pageWithAlternativeOf(pageText, section, alternative)],
       ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
       [
         changesPath,
@@ -833,6 +858,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
   const announcedVanished = new Set();
+  const announcedRefusals = new Set();
   const emitStart = async (key, productId) => {
     const at = generation;
     const state = await startStateOf(productFolderOf(productId));
@@ -850,7 +876,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
-    for (const text of errors) emit({ key, type: 'error', text });
+    const prefix = `${key}|${productId}|`;
+    for (const announced of announcedRefusals) {
+      if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
+        announcedRefusals.delete(announced);
+      }
+    }
+    for (const text of errors) {
+      if (announcedRefusals.has(prefix + text)) continue;
+      announcedRefusals.add(prefix + text);
+      emit({ key, type: 'error', text: refusedLineOf(text) });
+    }
     for (const text of vanished) {
       const announced = `${key}|${productId}|${text}`;
       if (announcedVanished.has(announced)) continue;

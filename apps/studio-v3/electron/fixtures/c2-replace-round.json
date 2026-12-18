@@ -7,15 +7,11 @@
       "name": "Was uns wichtig ist",
       "why": "Drei Karten zeigen ruhig, wofür Frischling steht.",
       "recommended": true,
-      "type": "benefits",
-      "layout": "cards",
-      "content": {
-        "title": "Was uns wichtig ist",
-        "items": [
-          { "icon": "leaf", "title": "Natürlich", "text": "Zahnpasta, die sich nah an der Natur hält." },
-          { "icon": "heart", "title": "Wenig Plastik", "text": "Wir sparen Plastik, wo es geht." },
-          { "icon": "sparkle", "title": "Frisch", "text": "Ein sauberes Gefühl für deinen Tag." }
-        ]
+      "section": {
+        "name": "Was uns wichtig ist",
+        "purpose": "Vorteile als cards",
+        "html": "<section class=\"cards\"><h2>Was uns wichtig ist</h2><ul><li><studio-part ref=\"card\"><studio-icon name=\"leaf\"></studio-icon><strong>Natürlich</strong><span>Zahnpasta, die sich nah an der Natur hält.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"heart\"></studio-icon><strong>Wenig Plastik</strong><span>Wir sparen Plastik, wo es geht.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"sparkle\"></studio-icon><strong>Frisch</strong><span>Ein sauberes Gefühl für deinen Tag.</span></studio-part></li></ul></section>",
+        "css": ".cards { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     },
     {
@@ -23,15 +19,11 @@
       "name": "Kurz erklärt",
       "why": "Eine schlichte Liste nennt die Werte ohne viel Fläche.",
       "recommended": false,
-      "type": "benefits",
-      "layout": "list",
-      "content": {
-        "title": "Frischling in Kürze",
-        "items": [
-          { "icon": "leaf", "title": "Natürlich gedacht", "text": "Wir setzen auf natürliche Pflege." },
-          { "icon": "check", "title": "Weniger Plastik", "text": "Wir halten die Verpackung so schlicht wie möglich." },
-          { "icon": "smile", "title": "Ruhig im Alltag", "text": "Zahnpflege ohne großes Aufheben." }
-        ]
+      "section": {
+        "name": "Kurz erklärt",
+        "purpose": "Vorteile als list",
+        "html": "<section class=\"list\"><h2>Frischling in Kürze</h2><ul><li><studio-icon name=\"leaf\"></studio-icon><strong>Natürlich gedacht</strong><span>Wir setzen auf natürliche Pflege.</span></li><li><studio-icon name=\"check\"></studio-icon><strong>Weniger Plastik</strong><span>Wir halten die Verpackung so schlicht wie möglich.</span></li><li><studio-icon name=\"smile\"></studio-icon><strong>Ruhig im Alltag</strong><span>Zahnpflege ohne großes Aufheben.</span></li></ul></section>",
+        "css": ".list { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     },
     {
@@ -39,12 +31,11 @@
       "name": "Einladung zum Shop",
       "why": "Eine zweite Bühne führt in der Mitte der Seite direkt zum Kauf.",
       "recommended": false,
-      "type": "hero",
-      "layout": "full",
-      "content": {
-        "headline": "Bereit für frische Morgen",
-        "text": "Im Shop findest du alles von Frischling.",
-        "button": "Zum Shop"
+      "section": {
+        "name": "Einladung zum Shop",
+        "purpose": "Bühne als full",
+        "html": "<section class=\"full\"><h1>Bereit für frische Morgen</h1><p>Im Shop findest du alles von Frischling.</p><studio-part ref=\"primary-button\">Zum Shop</studio-part></section>",
+        "css": ".full { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     }
   ],

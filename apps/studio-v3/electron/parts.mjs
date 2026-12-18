@@ -8,45 +8,19 @@ export const APPEARANCES = {
   card: { variant: ['elevated', 'outlined', 'filled'] },
 };
 
-const DEFAULT_PARTS = [
-  { id: 'primary-button', kind: 'button', appearance: { variant: 'filled', size: 'md' } },
-  { id: 'secondary-button', kind: 'button', appearance: { variant: 'outline', size: 'md' } },
-  { id: 'header-button', kind: 'button', appearance: { variant: 'filled', size: 'sm' } },
-  { id: 'card', kind: 'card', appearance: { variant: 'outlined' } },
-];
-
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-const slotsOf = (section) => {
-  if (typeof section.html === 'string') {
-    return Object.entries(freeRefsOf(freeTreeOf(section.html)).parts).flatMap(([ref, count]) =>
-      Array.from({ length: count }, () => ['part', ref]),
-    );
-  }
-  const { type, layout, content } = section;
-  const slots = [];
-  if (type === 'header' && isText(content.button)) slots.push(['header.button', 'header-button']);
-  if (type === 'hero') {
-    if (isText(content.button)) slots.push(['hero.button', 'primary-button']);
-    if (isText(content.secondary)) slots.push(['hero.secondary', 'secondary-button']);
-  }
-  const hasItems = Array.isArray(content.items) && content.items.length > 0;
-  if (hasItems && ((type === 'benefits' && layout === 'cards') || type === 'products')) slots.push(['tile', 'card']);
-  if (hasItems && type === 'reviews' && layout === 'cards') slots.push(['tile', 'card']);
-  if (type === 'newsletter') {
-    if (layout === 'card') slots.push(['box', 'card']);
-    if (isText(content.button)) slots.push(['newsletter.button', 'primary-button']);
-  }
+const refsOf = (section) =>
+  Object.entries(freeRefsOf(freeTreeOf(section.html)).parts).flatMap(([ref, count]) =>
+    Array.from({ length: count }, () => ref),
+  );
 
-  return slots;
-};
-
-/** Where each part is used on the live page, as `{ sectionId, slot }`; a dropped or replaced section drops out by itself. */
+/** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
 export const usedByOf = (page, partId) =>
   (page?.sections ?? []).flatMap((section) =>
-    slotsOf(section)
-      .filter(([, id]) => id === partId)
-      .map(([slot]) => ({ sectionId: section.id, slot })),
+    refsOf(section)
+      .filter((ref) => ref === partId)
+      .map(() => ({ sectionId: section.id })),
   );
 
 export function appearanceOf(kind, value, where = 'appearance') {
@@ -67,24 +41,17 @@ export function appearanceOf(kind, value, where = 'appearance') {
   return appearance;
 }
 
-const recordOf = (value, fallback) => {
-  const kind = value.kind ?? fallback?.kind;
-  const planned = Array.isArray(value.planned) ? value.planned : (fallback?.planned ?? []);
+const recordOf = (value) => ({
+  id: value.id,
+  ...(isText(value.name) ? { name: value.name.trim() } : {}),
+  kind: value.kind,
+  appearance: appearanceOf(value.kind, value.appearance, `Teil "${value.id}"`),
+  inherited: typeof value.inherited === 'boolean' ? value.inherited : true,
+  ...(isText(value.reason) ? { reason: value.reason.trim() } : {}),
+  planned: Array.isArray(value.planned) ? value.planned : [],
+});
 
-  const name = isText(value.name) ? value.name.trim() : fallback?.name;
-
-  return {
-    id: value.id,
-    ...(name ? { name } : {}),
-    kind,
-    appearance: appearanceOf(kind, value.appearance ?? fallback?.appearance, `Teil "${value.id}"`),
-    inherited: typeof value.inherited === 'boolean' ? value.inherited : (fallback?.inherited ?? true),
-    ...(isText(value.reason) ? { reason: value.reason.trim() } : {}),
-    planned,
-  };
-};
-
-/** Parses `parts.json` (`{ parts: { <id>: record }, settledAt: { <id>: round } }`); anything stored overrides the default record of that id. */
+/** Parses `parts.json` (`{ parts: { <id>: record }, settledAt: { <id>: round } }`). */
 export function storedPartsOf(text) {
   const data = text === null || text === undefined ? {} : JSON.parse(text);
   const stored = data && typeof data.parts === 'object' && data.parts ? data.parts : {};
@@ -97,14 +64,12 @@ export function storedPartsOf(text) {
   return { parts: stored, settledAt };
 }
 
-/** The records of a product: defaults first, stored records (ids from `parts.json`) laid over or added; each with `usedBy` derived from `page`. */
+/** The records of a product from `parts.json`, each with `usedBy` derived from `page`. */
 export function partRecordsOf(stored, page) {
-  const byId = new Map(DEFAULT_PARTS.map((part) => [part.id, { ...part, inherited: true, planned: [] }]));
-  for (const [id, value] of Object.entries(stored?.parts ?? {})) {
-    byId.set(id, recordOf({ ...value, id }, byId.get(id)));
-  }
-
-  return [...byId.values()].map((record) => ({ ...record, usedBy: usedByOf(page, record.id) }));
+  return Object.entries(stored?.parts ?? {}).map(([id, value]) => ({
+    ...recordOf({ ...value, id }),
+    usedBy: usedByOf(page, id),
+  }));
 }
 
 const storedRecordOf = (record) => {

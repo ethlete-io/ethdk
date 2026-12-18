@@ -27,15 +27,32 @@ const done = Object.fromEntries(page.sections.map((section) => [section.id, 'kep
 const changeWalk = { done, current: null };
 const replaceRound = {
   section: 'hero',
-  type: 'hero',
   replace: true,
   number: 2,
   note: 'Anderes statt Bühne',
   replies: ['Ruhiger'],
   alternatives: [
-    { ...headerRound.alternatives[0], id: 'a', name: 'Vorteile oben', recommended: true, type: 'benefits' },
-    { ...headerRound.alternatives[1], id: 'b', name: 'Stimmen', recommended: false, type: 'reviews' },
-    { ...headerRound.alternatives[2], id: 'c', name: 'Produkte', recommended: false, type: 'products' },
+    {
+      ...headerRound.alternatives[0],
+      id: 'a',
+      name: 'Vorteile oben',
+      recommended: true,
+      section: { ...headerRound.alternatives[0].section, name: 'Vorteile oben' },
+    },
+    {
+      ...headerRound.alternatives[1],
+      id: 'b',
+      name: 'Stimmen',
+      recommended: false,
+      section: { ...headerRound.alternatives[1].section, name: 'Stimmen' },
+    },
+    {
+      ...headerRound.alternatives[2],
+      id: 'c',
+      name: 'Produkte',
+      recommended: false,
+      section: { ...headerRound.alternatives[2].section, name: 'Produkte' },
+    },
   ],
 };
 
@@ -84,17 +101,17 @@ test('move, drop and replace send the texts of the spec', () => {
   assert.equal(replaceContextOf(page, hero), 'Startseite › Bühne › ersetzen');
 });
 
-test('a replace round renders each alternative with its own type under the section name', () => {
+test('a replace round renders each alternative with its own name under the section name', () => {
   const [shown] = sectionRoundsOf([headerRound, replaceRound], hero);
 
   assert.equal(shown.title, 'Bühne');
   assert.equal(shown.note, '');
   assert.deepEqual(
-    shown.alternatives.map(({ section }) => [section.id, section.type]),
+    shown.alternatives.map(({ section }) => [section.id, section.name]),
     [
-      ['hero', 'benefits'],
-      ['hero', 'reviews'],
-      ['hero', 'products'],
+      ['hero', 'Vorteile oben'],
+      ['hero', 'Stimmen'],
+      ['hero', 'Produkte'],
     ],
   );
   assert.equal(sectionRoundsOf([{ ...headerRound, note: '' }], header)[0].title, 'Kopf');
@@ -158,8 +175,8 @@ test('note fields send the texts of the spec', () => {
   assert.equal(noteMessageOf(instead, 'Ein Video'), 'Stattdessen: Ein Video');
 });
 
-test('two sections of one type are told apart by a number, never an id, in context, events and replace request', () => {
-  const twin = { ...page.sections.find((section) => section.type === 'faq'), id: 'fragen-2' };
+test('two sections of one name are told apart by a number, never an id, in context, events and replace request', () => {
+  const twin = { ...page.sections.find((section) => section.id === 'fragen'), id: 'fragen-2' };
   const twinPage = { ...page, sections: [...page.sections, twin] };
   const first = twinPage.sections.find((section) => section.id === 'fragen');
 

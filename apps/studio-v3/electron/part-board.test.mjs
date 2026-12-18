@@ -6,17 +6,28 @@ import { directionStyleOf, headingStyleOfChat, siteStyleOf, siteStyleOfChat } fr
 import { boardOf, sectionPickableOf, statesOf, tagOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, partsWithReasonOf } from './parts.mjs';
 
-const section = (id, type, content, layout = 'center') => ({ id, type, layout, content, why: '' });
+const section = (id, name, html) => ({ id, name, purpose: name, html, css: '', why: '' });
+const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;
+const heroHtml = (secondary = true) =>
+  `<section>${part('primary-button', 'Los')}${secondary ? part('secondary-button', 'Mehr') : ''}</section>`;
 const page = {
   replies: [],
   sections: [
-    section('hero', 'hero', { title: 'A', button: 'Los', secondary: 'Mehr' }),
-    section('benefits', 'benefits', { items: [{ title: 'x' }, { title: 'y' }, { title: 'z' }] }, 'cards'),
-    section('faq', 'faq', { items: [] }, 'list'),
+    section('hero', 'Bühne', heroHtml()),
+    section('benefits', 'Vorteile', `<section>${part('card')}${part('card')}${part('card')}</section>`),
+    section('faq', 'Fragen', '<section><h2>Fragen</h2></section>'),
   ],
 };
+const stored = {
+  parts: {
+    'primary-button': { kind: 'button', appearance: { variant: 'filled', size: 'md' } },
+    'secondary-button': { kind: 'button', appearance: { variant: 'outline', size: 'md' } },
+    card: { kind: 'card', appearance: { variant: 'outlined' } },
+  },
+  settledAt: {},
+};
 
-const board = (p, parts = partRecordsOf(null, p), base = null) => boardOf({ parts, partRounds: [], page: p, base });
+const board = (p, parts = partRecordsOf(stored, p), base = null) => boardOf({ parts, partRounds: [], page: p, base });
 
 test('only parts a page uses get an entry, with usage per section', () => {
   const entries = board(page);
@@ -39,7 +50,7 @@ test('usage counts follow a dropped or replaced section', () => {
   );
   const replaced = {
     ...page,
-    sections: page.sections.map((s) => (s.id === 'hero' ? { ...s, content: { title: 'A', button: 'Los' } } : s)),
+    sections: page.sections.map((s) => (s.id === 'hero' ? { ...s, html: heroHtml(false) } : s)),
   };
   assert.equal(
     board(replaced).find((entry) => entry.id === 'secondary-button'),
@@ -59,7 +70,11 @@ test('tags come from the records only on the SDK base', () => {
 });
 
 test('an overridden part shows its stored reason, only with the base', () => {
-  const text = partsWithReasonOf(null, { partId: 'primary-button', reason: 'Marke braucht Outline', page });
+  const text = partsWithReasonOf(JSON.stringify(stored), {
+    partId: 'primary-button',
+    reason: 'Marke braucht Outline',
+    page,
+  });
   const parts = partRecordsOf(JSON.parse(text) && { parts: JSON.parse(text).parts, settledAt: {} }, page);
   const sdk = board(page, parts, 'sdk').find((entry) => entry.id === 'primary-button');
   assert.equal(sdk.tag, 'überschrieben');

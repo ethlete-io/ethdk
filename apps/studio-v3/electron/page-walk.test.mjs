@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { explorerOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
-import { pageOf, SECTION_LAYOUTS, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
+import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
 import { adoptOption, dropSection, keepSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
 
@@ -21,6 +21,7 @@ const productWithPage = (name) => {
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(folder, 'pages', 'start', 'header-round-1.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
 
   return folder;
 };
@@ -34,21 +35,22 @@ test('a section round file name names its section and number', () => {
   assert.equal(sectionRoundFileOf('walk.json'), null);
 });
 
-test('a section round keeps its alternatives with the section type', () => {
+test('a section round keeps its alternatives with their own section bodies', () => {
   const parsed = sectionRoundOf(JSON.stringify(round), { section: 'header', number: 1, page });
 
-  assert.equal(parsed.type, 'header');
+  assert.equal(parsed.section, 'header');
   assert.deepEqual(
-    parsed.alternatives.map((alternative) => [alternative.id, alternative.layout, alternative.recommended]),
-    [
-      ['a', 'center', true],
-      ['b', 'left', false],
-      ['c', 'left', false],
-    ],
+    parsed.alternatives.map((alternative) => [alternative.id, alternative.section.name, alternative.recommended]),
+    round.alternatives.map((alternative) => [
+      alternative.id,
+      alternative.section.name,
+      alternative.recommended === true,
+    ]),
   );
+  assert.ok(parsed.alternatives.every((alternative) => alternative.section.html.includes('<header')));
 });
 
-test('a section round is refused for an unknown section, a foreign layout, one alternative or no recommendation', () => {
+test('a section round is refused for an unknown section, refused markup, one alternative or no recommendation', () => {
   const of =
     (text, section = 'header') =>
     () =>
@@ -57,8 +59,8 @@ test('a section round is refused for an unknown section, a foreign layout, one a
 
   assert.throws(of(JSON.stringify(round), 'team'), /Abschnitt "team" gibt es in pages\/start\/page.json nicht/);
   assert.throws(
-    of(roundWith({ alternatives: [a, { ...b, layout: 'split' }] })),
-    /"layout" "split" gibt es für header nicht, erlaubt sind left, center/,
+    of(roundWith({ alternatives: [a, { ...b, section: { ...b.section, html: '<script>x</script>' } }] })),
+    /Alternative 2 \("b"\)/,
   );
   assert.throws(of(roundWith({ alternatives: [a] })), /zwei oder drei Alternativen/);
   assert.throws(
@@ -87,9 +89,7 @@ test('Übernehmen writes the alternative into page.json and moves on to the next
 
   assert.deepEqual(written.sections[0], {
     id: 'header',
-    type: 'header',
-    layout: 'left',
-    content: { nav: ['Sorten', 'Zutaten', 'Fragen'], button: 'Jetzt kaufen' },
+    ...round.alternatives[1].section,
     why: 'Weniger Punkte führen direkter zu den Sorten.',
   });
   assert.deepEqual(written.sections.slice(1), JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections.slice(1));
@@ -160,19 +160,22 @@ test('a done section shows no walk chips: „Passt“ there would keep the curre
 
 const writeRound = (folder, name, data) => writeFileSync(join(folder, 'pages', 'start', name), JSON.stringify(data));
 const pageSections = (folder) => JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')).sections;
-const alternativeOfType = (id, type, recommended = false) => ({
+const alternativeNamed = (id, name, recommended = false) => ({
   id,
   name: `Alt ${id}`,
   why: 'Passt.',
   recommended,
-  type,
-  layout: SECTION_LAYOUTS[type][0],
-  content: { title: 'T', text: 'x', headline: 'H', button: 'B', items: [], nav: [], links: [], placeholder: 'p' },
+  section: {
+    name,
+    purpose: `${name} zeigt etwas anderes`,
+    html: `<section class="${id}"><h2>${name}</h2></section>`,
+    css: `.${id} { padding: var(--space-4); }`,
+  },
 });
-const replaceRound = (types) => ({
+const replaceRound = (names) => ({
   replies: ['Mehr davon'],
   replace: true,
-  alternatives: types.map((type, index) => alternativeOfType(`r${index}`, type, index === 0)),
+  alternatives: names.map((name, index) => alternativeNamed(`r${index}`, name, index === 0)),
 });
 const walked = async (name) => {
   const folder = productWithPage(name);
@@ -191,55 +194,39 @@ test('a change round after the walk is read while the page is in change mode', a
   assert.ok(state.errors.some((error) => /vorteile-round-1/.test(error)));
 });
 
-test('a replace round needs three or four alternatives of another type, each with its own layout', () => {
+test('a replace round needs three or four alternatives, each with its own name, purpose and html', () => {
   const of = (data) => () => sectionRoundOf(JSON.stringify(data), { section: 'header', number: 2, page });
-  const parsed = sectionRoundOf(JSON.stringify(replaceRound(['hero', 'faq', 'footer'])), {
-    section: 'header',
-    number: 2,
-    page,
-  });
+  const names = ['Stimmen', 'Fragen', 'Fuß'];
+  const parsed = sectionRoundOf(JSON.stringify(replaceRound(names)), { section: 'header', number: 2, page });
 
   assert.equal(parsed.replace, true);
   assert.deepEqual(
-    parsed.alternatives.map((alternative) => alternative.type),
-    ['hero', 'faq', 'footer'],
+    parsed.alternatives.map((alternative) => alternative.section.name),
+    names,
   );
   assert.equal(sectionRoundOf(JSON.stringify(round), { section: 'header', number: 1, page }).replace, false);
-  assert.throws(of(replaceRound(['hero', 'faq'])), /drei oder vier Alternativen/);
-  assert.throws(of(replaceRound(['hero', 'faq', 'footer', 'reviews', 'products'])), /drei oder vier Alternativen/);
-  assert.throws(of(replaceRound(['hero', 'faq', 'header'])), /anderen "type" als header/);
-  assert.throws(
-    of({
-      ...replaceRound(['hero', 'faq', 'footer']),
-      alternatives: replaceRound(['hero', 'faq', 'footer']).alternatives.map((a) => ({ ...a, type: undefined })),
-    }),
-    /"type" "undefined" gibt es nicht/,
-  );
-  assert.throws(
-    of({
-      ...replaceRound(['hero', 'faq', 'footer']),
-      alternatives: replaceRound(['hero', 'faq', 'footer']).alternatives.map((a, i) =>
-        i ? a : { ...a, layout: 'left' },
-      ),
-    }),
-    /"layout" "left" gibt es für hero nicht/,
-  );
-  assert.throws(
-    of({ alternatives: [round.alternatives[0], { ...round.alternatives[1], type: 'hero' }] }),
-    /"type" muss header sein/,
-  );
+  assert.throws(of(replaceRound(['Stimmen', 'Fragen'])), /drei oder vier Alternativen/);
+  assert.throws(of(replaceRound(['A', 'B', 'C', 'D', 'E'])), /drei oder vier Alternativen/);
+  for (const key of ['name', 'purpose', 'html']) {
+    const broken = replaceRound(names);
+    delete broken.alternatives[1].section[key];
+    assert.throws(of(broken), new RegExp(`Alternative 2 \\("r1"\\) braucht "${key}"`));
+  }
+  const bare = replaceRound(names);
+  delete bare.alternatives[2].section;
+  assert.throws(of(bare), /Alternative 3 \("r2"\) braucht einen Abschnitt/);
 });
 
-test('adopting a replace alternative writes type and changes.json and skips the old rounds', async () => {
+test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {
   const folder = await walked('replace');
-  writeRound(folder, 'header-round-2.json', replaceRound(['hero', 'faq', 'footer']));
+  writeRound(folder, 'header-round-2.json', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
   assert.equal((await startStateOf(folder)).sectionRounds.length, 2);
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });
   const state = await startStateOf(folder);
 
-  assert.equal(pageSections(folder)[0].type, 'faq');
-  assert.equal(pageSections(folder)[0].layout, SECTION_LAYOUTS.faq[0]);
+  assert.equal(pageSections(folder)[0].name, 'Fragen');
+  assert.equal(pageSections(folder)[0].html, '<section class="r1"><h2>Fragen</h2></section>');
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
     settledAt: { header: 2 },
   });
@@ -248,11 +235,11 @@ test('adopting a replace alternative writes type and changes.json and skips the 
 
   writeRound(folder, 'header-round-3.json', {
     replies: ['Mehr davon'],
-    alternatives: [alternativeOfType('a', 'faq', true), alternativeOfType('b', 'faq')],
+    alternatives: [alternativeNamed('a', 'Fragen', true), alternativeNamed('b', 'Fragen')],
   });
   assert.deepEqual(
-    (await startStateOf(folder)).sectionRounds.map((parsed) => [parsed.section, parsed.number, parsed.type]),
-    [['header', 3, 'faq']],
+    (await startStateOf(folder)).sectionRounds.map((parsed) => [parsed.section, parsed.number]),
+    [['header', 3]],
   );
 });
 
@@ -266,9 +253,9 @@ test('any adoption settles the rounds of its section, so the chips and rounds ar
   assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
 });
 
-test('adopting a replace round hides a newer normal round written for the old type', async () => {
+test('adopting a replace round hides a newer normal round written for the old section', async () => {
   const folder = await walked('late');
-  writeRound(folder, 'header-round-2.json', replaceRound(['hero', 'faq', 'footer']));
+  writeRound(folder, 'header-round-2.json', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
   writeRound(folder, 'header-round-3.json', JSON.parse(readFileSync(fixture('header-round-1.json'), 'utf8')));
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'r1' });

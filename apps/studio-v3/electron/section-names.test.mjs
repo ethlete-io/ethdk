@@ -55,7 +55,7 @@ test('a round without a note is headed by the section name, not the catalog labe
 });
 
 test('a part round preview numbers by the live page, not by the filtered sections', () => {
-  const record = { id: 'card', kind: 'card', usedBy: [{ sectionId: second.id, slot: 'tile' }] };
+  const record = { id: 'card', kind: 'card', usedBy: [{ sectionId: second.id }] };
   const alternative = { id: 'a', name: 'x', why: '', recommended: true, appearance: { variant: 'outlined' } };
   const round = { partId: 'card', number: 1, note: '', replies: [], alternatives: [alternative] };
   const [shown] = partRoundsOf([round], { record, parts: [record], page: teetime });

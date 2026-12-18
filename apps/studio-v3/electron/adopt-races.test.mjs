@@ -16,6 +16,7 @@ const productWithPage = (name) => {
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(folder, 'pages', 'start', 'header-round-1.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
 
   return folder;
 };

@@ -13,13 +13,21 @@ import {
 
 const button = {
   id: 'primary-button',
+  name: 'Hauptbutton',
   kind: 'button',
   appearance: {},
-  usedBy: [{ sectionId: 'hero', slot: 'hero.button' }],
+  usedBy: [{ sectionId: 'hero' }],
 };
 const unused = { id: 'old-card', kind: 'card', appearance: {}, usedBy: [] };
 const roundOf = (partId, number = 1) => ({ partId, number, note: '', replies: [], alternatives: [] });
-const section = (id) => ({ id, type: 'hero', layout: 'split', content: {} });
+const section = (id) => ({
+  id,
+  name: id === 'hero' ? 'Bühne' : id,
+  purpose: id,
+  html: `<section>${id}</section>`,
+  css: '',
+  why: '',
+});
 const page = (...ids) => ({ sections: ids.map(section), replies: [] });
 const results = { page: page('hero'), walk: { current: null, done: { hero: 'kept' } } };
 
@@ -48,7 +56,7 @@ test('a part without uses is not listed and never auto-previewed', () => {
 });
 
 test('a picked part with an open round is the marked one', () => {
-  const card = { id: 'tile', kind: 'card', appearance: {}, usedBy: [{ sectionId: 'hero', slot: 'tile' }] };
+  const card = { id: 'tile', kind: 'card', appearance: {}, usedBy: [{ sectionId: 'hero' }] };
   const rounds = [roundOf('primary-button'), roundOf('tile')];
 
   assert.equal(markedPartOf(rounds, { parts: [button, card], picked: 'primary-button' }), 'primary-button');
@@ -75,7 +83,7 @@ test('a pin whose section left the page has lost its anchor, a moved section kee
 
 test('a part pin needs the part instance in its section', () => {
   const pin = { sectionId: 'hero', partId: 'primary-button' };
-  const dropped = { ...button, usedBy: [{ sectionId: 'newsletter', slot: 'newsletter.button' }] };
+  const dropped = { ...button, usedBy: [{ sectionId: 'newsletter' }] };
 
   assert.equal(pinAnchorHeld(frame(['hero']), { pin: pin, parts: [button] }), true);
   assert.equal(pinAnchorHeld(frame(['hero']), { pin: pin, parts: [dropped] }), false);

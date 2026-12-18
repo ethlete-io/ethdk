@@ -1,0 +1,12 @@
+{
+  "parts": {
+    "header-button": { "name": "Kopfbutton", "kind": "button", "appearance": { "variant": "filled", "size": "sm" } },
+    "primary-button": { "name": "Hauptbutton", "kind": "button", "appearance": { "variant": "filled", "size": "md" } },
+    "secondary-button": {
+      "name": "Zweitbutton",
+      "kind": "button",
+      "appearance": { "variant": "outline", "size": "md" }
+    },
+    "card": { "name": "Karte", "kind": "card", "appearance": { "variant": "outlined" } }
+  }
+}

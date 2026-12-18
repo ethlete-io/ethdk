@@ -15,7 +15,8 @@ sentences instead.
   `<folder>/product.json` as `{ "name": "<name>" }`; from then on every path below is inside `<folder>/`.
 - If your working folder has a `product.json`, it is the product folder. Read `start/` to see where you are and
   continue from there.
-- Write only the files named here. Never write code, never touch anything outside the product folder.
+- Write only the files named here. Never write code (the start page's `html` and `css` are the one exception),
+  never touch anything outside the product folder.
 
 ## Questions
 
@@ -392,10 +393,10 @@ there) and sends you "Logo „<name>“ übernommen.". That starts the step Star
 
 ## Start page
 
-Read `start/brief.json`, `start/direction.json` and every adopted file in `foundations/`, then write the first full
-draft of the start page as `pages/start/page.json` in one turn. In the same turn write the first round of the first
-section (see „Section by section“ below): without it the walk has nothing to show. Reply in at most three sentences:
-what the page holds, which sections you left out, and what the first round of the first section offers.
+Read `start/brief.json`, `start/direction.json`, every adopted file in `foundations/` and `parts.json`, then write the
+first full draft of the start page as `pages/start/page.json` in one turn. In the same turn write the first round of
+the first section (see „Section by section“ below): without it the walk has nothing to show. Reply in at most three
+sentences: what the page holds, which sections you left out, and what the first round of the first section offers.
 Studio renders the page with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame.
 
 ```
@@ -403,36 +404,43 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   "sections": [
     {
       "id": "<kurze id>",
-      "type": "<Typ aus der Liste>",
-      "name": "<kurzer, lesbarer Name, den die Person versteht, z. B. Vorteile Schwerpunkte>",
-      "layout": "<Layout dieses Typs>",
-      "content": { <Inhalt nach Typ> },
-      "why": "Ein Satz, warum dieser Abschnitt hier steht."
+      "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
+      "purpose": "<ein Satz: was der Abschnitt leistet>",
+      "why": "Ein Satz, warum dieser Abschnitt hier steht.",
+      "html": "<Markup des Abschnitts>",
+      "css": "<CSS des Abschnitts>"
     }
   ],
   "replies": ["<Antwort>", "<Antwort>"]
 }
 ```
 
-- `sections` is the page from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable `name`; two sections never share one.
-- `type` and `layout` come only from this catalog; Studio refuses any other value:
-  - `header` (`left`, `center`): content `{ "nav": ["<Punkt>", …], "button": "<optional>" }`; the logo is Studio's.
-  - `hero` (`split`, `center`, `full`): `{ "eyebrow": "<optional>", "headline", "text", "button", "secondary": "<optional>" }`.
-  - `benefits` (`cards`, `list`): `{ "title", "items": [{ "icon": "<Icon-Name>", "title", "text" }] }`, three or four items.
-  - `products` (`grid`, `row`): `{ "title", "items": [{ "title", "text", "price": "<optional>" }] }`, three or four items.
-  - `reviews` (`cards`, `quote`): `{ "title", "items": [{ "quote", "name" }] }`.
-  - `faq` (`list`, `columns`): `{ "title", "items": [{ "question", "answer" }] }`, three to five items.
-  - `newsletter` (`inline`, `card`): `{ "title", "text", "placeholder", "button" }`.
-  - `footer` (`simple`, `cols`): `{ "text", "links": ["<Link>", …] }`.
-- Icon names come from `foundations/icons/icons.json` (`icons`).
-- `content` is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
-  the examples in this prompt.
-- Copy states only facts the brief or the answers name. Never invent a product fact (an ingredient, a variant, a
-  price, a certificate, a delivery time); without one write neutral copy that claims nothing.
-- Leave out every section without real content yet (e.g. `reviews` without real voices) and name it in the reply.
+- `sections` is the page from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
+  `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
+- `html` uses only these elements: div, section, header, footer, nav, main, article, aside, ul, ol, li, h1-h4, p,
+  span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
+  attributes only `class` and `aria-label`. Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
+  for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
+  `foundations/icons/icons.json`, `<studio-media kind="image|video" label="<was es zeigt>">` for pictures and video.
+  No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
+- `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
+  `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
+  `@supports` only. No `url()`, no `@import`, no selector that starts with + or ~ or holds &.
+- Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
+  reason: correct exactly that file.
+- Parts: before a section references a part, plan it in `parts.json` as
+  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "button" | "card", "appearance": { … } } } }`. A
+  `button` has `variant` filled, outline, tonal or transparent and `size` xs, sm, md, lg or xl; a `card` has
+  `variant` elevated, outlined or filled. Reuse one record wherever the same part appears (every match card is one
+  record). Only add records or rename them; never change the `appearance` of an existing record, never write
+  `settledAt`, `inherited` or `reason`: Studio keeps those. Every `ref` needs a record.
+- The copy is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
+  the examples in this prompt. Copy states only facts the brief or the answers name; never invent a product fact
+  (an ingredient, a variant, a price, a certificate, a delivery time).
+- Leave out every section without real content yet and name it in the reply.
 - `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
   (its order, its tone, which sections it holds), never about one section's copy.
-- Write only files in `pages/start/` and, for part rounds after the walk, in `parts/` in this step; never write HTML, CSS or code.
+- Write only `parts.json`, files in `pages/start/` and, for part rounds after the walk, in `parts/` in this step.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
   joined with a comma, „und“ or „aber“.
 
@@ -452,22 +460,21 @@ round), where `<id>` is the section's `id`:
   "alternatives": [
     {
       "id": "a",
-      "name": "<kurzer Name>",
+      "name": "<kurzer Name der Alternative>",
       "why": "Ein Satz, warum diese Alternative passt.",
       "recommended": true,
-      "layout": "<Layout dieses Typs>",
-      "content": { <Inhalt nach Typ> }
+      "section": { "name": "<Abschnittsname>", "purpose": "<ein Satz>", "html": "<Markup>", "css": "<CSS>" }
     }
   ],
   "replies": ["<Antwort>", "<Antwort>"]
 }
 ```
 
-- Two or three alternatives of the same `type` as the section, exactly one with `"recommended": true`. They differ
-  in layout, content or both; each is a real choice, never the current section copied.
-- `layout` and `content` follow the catalog above; the copy rules above apply.
-- `replies` are change wishes about this section only, never one an alternative of the round already shows (no
-  „Als Liste“ next to a list alternative). Studio adds the chips „Passt“ and „Nichts davon“ itself.
+- Two or three alternatives, exactly one with `"recommended": true`. Each `section` is a whole section body under
+  the rules above; they answer the section's `purpose` and differ in composition, copy or both; each is a real
+  choice, never the current section copied.
+- `replies` are change wishes about this section only, never one an alternative of the round already shows.
+  Studio adds the chips „Passt“ and „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`. „<Abschnitt> passt.“
@@ -484,34 +491,29 @@ round), where `<id>` is the section's `id`:
   „Gezeigt in Studio: Startseite › <Name>“ or a variant of it. A change wish answers with the next round file of
   that section (`note` says the change). „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new
   round that avoids every shown alternative.
-- „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ (the wish after the click) answers with a replace round
-  built from the wish; „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round: the round file has `"replace": true` and
-  three or four alternatives, each with its own `"type"` from the catalog that differs from the section's current
-  type, and `layout` and `content` of that type. They fit the brief and the page; avoid repeating a type the page
-  already holds. Exactly one is `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a
-  replace round built from the note.
+- „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
+  „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
+  replace round has `"replace": true` and three or four alternatives, each a whole `section` body with a different
+  purpose or composition than the current section; avoid repeating what the page already holds. Exactly one is
+  `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
 - The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
   adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
   write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
-- If no catalog type fits a replace wish, do not ask back: say in one sentence that no type fits, and write a replace
-  round with the nearest catalog types.
-- A normal round of a changed section may carry `"type"` in an alternative only if it equals the section's type.
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
   or a drop. Never write `changes.json` or `walk.json`.
 - After „<Abschnitt> „<Name>“ übernommen.“ in change mode: reply in one sentence and write no next round.
-- A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the part the user means
-  (`primary-button`, `secondary-button`, `header-button`, `card`); `Breite` is the frame width (1280 desktop, 390
-  phone). A pin with a `Teil` is about that part everywhere it is used; a pin with only an `Abschnitt` is about that
-  section. One round per target: answer a part with one part round, a section with one section round, never both in
-  one round and never one round for several targets.
+- A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
+  `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
+  everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
+  with one part round, a section with one section round, never both in one round and never one round for several
+  targets.
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
-"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` takes only the finite values of
-  the part's kind: a `button` has `variant` filled, outline, tonal or transparent and `size` xs, sm, md, lg or xl; a
-  `card` has `variant` elevated, outlined or filled. Both keys are required; no other key or value is allowed. The
+"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` takes only the values of the
+  part's kind listed under Parts above; both keys of a button are required, no other key or value is allowed. The
   alternatives differ in `appearance`, not in copy.
-- Never write `parts.json`: Studio keeps the part records, adopts the picked alternative itself and asks the user
-  for a reason when a part inherited from the SDK is overridden. Do not ask that reason yourself.
+- Studio adopts the picked part alternative into `parts.json` itself and asks the user for a reason when a part
+  inherited from the SDK is overridden. Do not ask that reason yourself.
 - After „<Teil> „<Name>“ übernommen.“: reply in one sentence and write no next round.

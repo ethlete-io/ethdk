@@ -45,7 +45,7 @@ test('a part shared by two free sections is one board entry with its name and on
   ]);
   assert.deepEqual(
     entries.map((entry) => entry.name),
-    ['Hauptbutton', 'Zweitbutton', 'Kopfbutton', 'Wettbewerbskarte', 'Spielkarte'],
+    ['Hauptbutton', 'Kopfbutton', 'Spielkarte', 'Wettbewerbskarte', 'Zweitbutton'],
   );
 });
 
@@ -92,7 +92,7 @@ test('a pin on a match card inside a competition card opens a part comment, besi
   assert.deepEqual(pinTargetOf(onSection), { kind: 'section', id: 'pokale' });
 });
 
-test('a board entry carries the first free section that uses the part as its preview, none for a catalog-only part', async () => {
+test('a board entry carries the first free section that uses the part as its preview, no entry for a stored part no section uses', async () => {
   const state = await startStateOf(freeProduct('preview'));
   const entries = boardOf({ parts: state.parts, partRounds: [], page: state.page, base: 'sdk' });
   const first = state.page.sections.find((section) => section.id === 'spiele');
@@ -102,10 +102,11 @@ test('a board entry carries the first free section that uses the part as its pre
   assert.equal(entries.find((entry) => entry.id === 'card').preview.sectionId, 'turnier');
   assert.equal(entries.find((entry) => entry.id === 'header-button').preview.sectionId, 'kopf');
 
-  const catalog = {
-    replies: [],
-    sections: [{ id: 'hero', type: 'hero', layout: 'center', content: { title: 'A', button: 'Los' }, why: '' }],
+  const unused = {
+    parts: { spare: { name: 'Reserve', kind: 'button', appearance: { variant: 'filled', size: 'md' } } },
   };
-  const [button] = boardOf({ parts: partRecordsOf(null, catalog), partRounds: [], page: catalog, base: null });
-  assert.equal(button.preview, null);
+  assert.deepEqual(
+    boardOf({ parts: partRecordsOf(unused, state.page), partRounds: [], page: state.page, base: null }),
+    [],
+  );
 });

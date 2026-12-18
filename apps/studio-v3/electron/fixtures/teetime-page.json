@@ -2,92 +2,42 @@
   "sections": [
     {
       "id": "header",
-      "type": "header",
-      "layout": "left",
-      "content": {
-        "nav": ["Sortiment", "Beratung", "Teewissen", "Laden"],
-        "button": "Zum Shop"
-      },
+      "name": "Kopf",
+      "purpose": "Kopf als left",
+      "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Sortiment</a><a href=\"#\">Beratung</a><a href=\"#\">Teewissen</a><a href=\"#\">Laden</a></nav><studio-part ref=\"header-button\">Zum Shop</studio-part></header>",
+      "css": ".left { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Der Knopf führt Kaufende direkt in den Shop."
     },
     {
       "id": "hero",
-      "type": "hero",
-      "layout": "split",
-      "content": {
-        "eyebrow": "Beratung im Laden und online",
-        "headline": "Wir finden den passenden Tee mit dir",
-        "text": "Ob für dich oder zum Verschenken: Wir helfen dir bei der Wahl.",
-        "button": "Beratung anfragen",
-        "secondary": "Sortiment ansehen"
-      },
+      "name": "Bühne",
+      "purpose": "Bühne als split",
+      "html": "<section class=\"split\"><small>Beratung im Laden und online</small><h1>Wir finden den passenden Tee mit dir</h1><p>Ob für dich oder zum Verschenken: Wir helfen dir bei der Wahl.</p><studio-part ref=\"primary-button\">Beratung anfragen</studio-part><studio-part ref=\"secondary-button\">Sortiment ansehen</studio-part></section>",
+      "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Einsteiger und Schenkende finden über die Beratung schneller ihren Tee."
     },
     {
       "id": "schwerpunkte",
-      "type": "benefits",
-      "layout": "cards",
-      "content": {
-        "title": "Was dich bei TeeTime erwartet",
-        "items": [
-          {
-            "icon": "leaf",
-            "title": "Sortiment",
-            "text": "Finde deinen Tee in unserer Auswahl."
-          },
-          {
-            "icon": "user",
-            "title": "Beratung",
-            "text": "Wir helfen dir bei der Wahl."
-          },
-          {
-            "icon": "info",
-            "title": "Teewissen",
-            "text": "Alles rund um Sorten und Zubereitung."
-          },
-          {
-            "icon": "heart",
-            "title": "Zum Verschenken",
-            "text": "Finde einen Tee für Menschen, die dir wichtig sind."
-          }
-        ]
-      },
+      "name": "Vorteile",
+      "purpose": "Vorteile als cards",
+      "html": "<section class=\"cards\"><h2>Was dich bei TeeTime erwartet</h2><ul><li><studio-part ref=\"card\"><studio-icon name=\"leaf\"></studio-icon><strong>Sortiment</strong><span>Finde deinen Tee in unserer Auswahl.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"user\"></studio-icon><strong>Beratung</strong><span>Wir helfen dir bei der Wahl.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"info\"></studio-icon><strong>Teewissen</strong><span>Alles rund um Sorten und Zubereitung.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"heart\"></studio-icon><strong>Zum Verschenken</strong><span>Finde einen Tee für Menschen, die dir wichtig sind.</span></studio-part></li></ul></section>",
+      "css": ".cards { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Eine vierte Karte holt das Verschenken zu den Schwerpunkten."
     },
     {
       "id": "einkaufen",
-      "type": "benefits",
-      "layout": "list",
-      "content": {
-        "title": "So kommst du zu deinem Tee",
-        "items": [
-          {
-            "icon": "map-pin",
-            "title": "Im Laden",
-            "text": "Komm vorbei und lass dich vor Ort beraten."
-          },
-          {
-            "icon": "bag",
-            "title": "Online",
-            "text": "Bestelle deinen Tee bequem von zu Hause."
-          },
-          {
-            "icon": "mail",
-            "title": "Fragen per Mail",
-            "text": "Schreib uns und wir beraten dich auch aus der Ferne."
-          }
-        ]
-      },
+      "name": "Vorteile",
+      "purpose": "Vorteile als list",
+      "html": "<section class=\"list\"><h2>So kommst du zu deinem Tee</h2><ul><li><studio-icon name=\"map-pin\"></studio-icon><strong>Im Laden</strong><span>Komm vorbei und lass dich vor Ort beraten.</span></li><li><studio-icon name=\"bag\"></studio-icon><strong>Online</strong><span>Bestelle deinen Tee bequem von zu Hause.</span></li><li><studio-icon name=\"mail\"></studio-icon><strong>Fragen per Mail</strong><span>Schreib uns und wir beraten dich auch aus der Ferne.</span></li></ul></section>",
+      "css": ".list { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Ohne Verschenken wiederholt sich nichts aus den Schwerpunkten darüber."
     },
     {
       "id": "footer",
-      "type": "footer",
-      "layout": "simple",
-      "content": {
-        "text": "TeeTime – Teeladen vor Ort und online.",
-        "links": ["Kontakt", "Impressum", "Datenschutz"]
-      },
+      "name": "Fuß",
+      "purpose": "Fuß als simple",
+      "html": "<footer class=\"simple\"><p>TeeTime – Teeladen vor Ort und online.</p><nav><a href=\"#\">Kontakt</a><a href=\"#\">Impressum</a><a href=\"#\">Datenschutz</a></nav></footer>",
+      "css": ".simple { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Ein einzeiliger Fußbereich hält das Ende der Seite ruhig."
     }
   ],

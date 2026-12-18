@@ -161,22 +161,9 @@ export type LogoRound = { number: number; note: string; replies: string[]; logos
 
 export type AdoptedLogo = LogoChoice & { round: number; file: string };
 
-export type PageSectionType = 'header' | 'hero' | 'benefits' | 'products' | 'reviews' | 'faq' | 'newsletter' | 'footer';
-
-export type CatalogSection = {
-  id: string;
-  type: PageSectionType;
-  name?: string;
-  layout: string;
-  content: Record<string, unknown>;
-  why: string;
-};
-
 export type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
 
-export type FreeSection = FreeSectionBody & { id: string; why: string };
-
-export type PageSection = CatalogSection | FreeSection;
+export type PageSection = FreeSectionBody & { id: string; why: string };
 
 export type StartPage = { sections: PageSection[]; replies: string[] };
 
@@ -190,7 +177,7 @@ export type PartRecord = {
   inherited: boolean;
   reason?: string;
   planned: string[];
-  usedBy: { sectionId: string; slot: string }[];
+  usedBy: { sectionId: string }[];
 };
 
 export type PartAlternative = {
@@ -210,23 +197,16 @@ export type PartRound = {
   alternatives: PartAlternative[];
 };
 
-export type CatalogAlternative = {
+export type SectionAlternative = {
   id: string;
   name: string;
   why: string;
   recommended: boolean;
-  type: PageSectionType;
-  layout: string;
-  content: Record<string, unknown>;
+  section: FreeSectionBody;
 };
-
-export type FreeAlternative = { id: string; name: string; why: string; recommended: boolean; section: FreeSectionBody };
-
-export type SectionAlternative = CatalogAlternative | FreeAlternative;
 
 export type SectionRound = {
   section: string;
-  type?: PageSectionType;
   replace: boolean;
   number: number;
   note: string;

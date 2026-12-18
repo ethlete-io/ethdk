@@ -115,12 +115,13 @@ test('the written start page draft fills the Startseite node', async () => {
   const folder = join(project, 'fertig');
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
 
   const state = await startStateOf(folder);
   const groups = explorerOf(await stepOf(folder), state);
 
   assert.deepEqual(state.errors, []);
-  assert.equal(state.page.sections[0].type, 'header');
+  assert.equal(state.page.sections[0].id, 'header');
   assert.deepEqual(
     { ...groups[2].nodes[0], sections: groups[2].nodes[0].sections.map((section) => section.state) },
     {

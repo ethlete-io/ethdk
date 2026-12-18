@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageOf } from './page.mjs';
-import { partRecordsOf, partRoundOf } from './parts.mjs';
+import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c4-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
-const primary = partRecordsOf(null, page).find((record) => record.id === 'primary-button');
+const primary = partRecordsOf(storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8')), page).find(
+  (record) => record.id === 'primary-button',
+);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -35,6 +37,7 @@ test('adopting an alternative of the real round changes hero and newsletter, and
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   mkdirSync(join(folder, 'parts', 'primary-button'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   copyFileSync(fixture('c4-part-round.json'), join(folder, 'parts', 'primary-button', 'round-1.json'));
   const before = await startStateOf(folder);
   assert.deepEqual(before.errors, []);

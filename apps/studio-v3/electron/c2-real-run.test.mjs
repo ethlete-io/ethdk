@@ -3,14 +3,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { pageOf, SECTION_LAYOUTS, sectionRoundOf } from './page.mjs';
+import { pageOf, sectionRoundOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
 import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
-import { partRecordsOf } from './parts.mjs';
+import { partRecordsOf, storedPartsOf } from './parts.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
+const stored = storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8'));
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -19,12 +20,13 @@ const productWith = (name, files) => {
   const start = join(folder, 'pages', 'start');
   mkdirSync(start, { recursive: true });
   copyFileSync(fixture('page.json'), join(start, 'page.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   for (const [from, to] of files) copyFileSync(fixture(from), join(start, to));
 
   return folder;
 };
 
-test('the replace round the agent wrote parses with other types and their own layouts', () => {
+test('the replace round the agent wrote parses with alternatives carrying their own name and html', () => {
   const parsed = sectionRoundOf(readFileSync(fixture('c2-replace-round.json'), 'utf8'), {
     section: 'sorten',
     number: 1,
@@ -32,16 +34,16 @@ test('the replace round the agent wrote parses with other types and their own la
   });
 
   assert.equal(parsed.replace, true);
-  assert.equal(parsed.type, 'products');
   assert.equal(parsed.alternatives.length, 3);
   assert.equal(parsed.alternatives.filter((alternative) => alternative.recommended).length, 1);
+  assert.equal(new Set(parsed.alternatives.map((alternative) => alternative.section.name)).size, 3);
   for (const alternative of parsed.alternatives) {
-    assert.notEqual(alternative.type, 'products');
-    assert.ok(SECTION_LAYOUTS[alternative.type].includes(alternative.layout));
+    assert.notEqual(alternative.section.name, 'Produkte');
+    assert.ok(alternative.section.html.length > 0);
   }
 });
 
-test('the change round the agent wrote keeps the section type', () => {
+test('the change round the agent wrote keeps the section name', () => {
   const parsed = sectionRoundOf(readFileSync(fixture('c2-change-round.json'), 'utf8'), {
     section: 'hero',
     number: 3,
@@ -50,10 +52,10 @@ test('the change round the agent wrote keeps the section type', () => {
 
   assert.equal(parsed.replace, false);
   assert.ok(parsed.alternatives.length >= 2 && parsed.alternatives.length <= 3);
-  for (const alternative of parsed.alternatives) assert.equal(alternative.type, 'hero');
+  for (const alternative of parsed.alternatives) assert.equal(alternative.section.name, 'Bühne');
 });
 
-test('adopting a real replace alternative changes the section kind and records the round', async () => {
+test('adopting a real replace alternative replaces the section and records the round', async () => {
   const folder = productWith('replace', [['c2-replace-round.json', 'sorten-round-1.json']]);
   const before = await startStateOf(folder);
   assert.deepEqual(before.errors, []);
@@ -64,7 +66,7 @@ test('adopting a real replace alternative changes the section kind and records t
     (section) => section.id === 'sorten',
   );
 
-  assert.equal(sorten.type, 'hero');
+  assert.ok(sorten.html.length > 0);
   assert.equal(sorten.name, 'Einladung zum Shop');
   const after = await startStateOf(folder);
   const tree = explorerOf('startseite', after)
@@ -84,7 +86,7 @@ test('adopting a real replace alternative changes the section kind and records t
   });
   assert.deepEqual((await startStateOf(folder)).sectionRounds, []);
 
-  const labels = boardOf({ parts: partRecordsOf(null, after.page), partRounds: [], page: after.page, base: null })
+  const labels = boardOf({ parts: partRecordsOf(stored, after.page), partRounds: [], page: after.page, base: null })
     .flatMap((entry) => entry.pages)
     .flatMap((entryPage) => entryPage.sections)
     .map((use) => use.section);
@@ -106,7 +108,9 @@ test('previewing a replacement shows the alternative own name, not the previous 
 test('a replacement named like another section gets a number in the tree and the context', async () => {
   const folder = productWith('replace-twin', []);
   const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
-  round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
+  const twinAlternative = round.alternatives.find((alternative) => alternative.id === 'c');
+  twinAlternative.name = 'Newsletter';
+  twinAlternative.section.name = 'Newsletter';
   writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
 
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'c' });
@@ -132,7 +136,9 @@ test('a replacement named like another section gets a number in the tree and the
 test('a replacement preview named like another section is numbered in its pin label', async () => {
   const folder = productWith('replace-twin-preview', []);
   const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
-  round.alternatives.find((alternative) => alternative.id === 'c').name = 'Newsletter';
+  const twinAlternative = round.alternatives.find((alternative) => alternative.id === 'c');
+  twinAlternative.name = 'Newsletter';
+  twinAlternative.section.name = 'Newsletter';
   writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
   const state = await startStateOf(folder);
   const sorten = state.page.sections.find((section) => section.id === 'sorten');
@@ -163,7 +169,7 @@ test('a replacement round is headed by the target own name, with or without a no
   assert.equal(sectionRoundsOf(state.sectionRounds, { section: sorten, page })[0].title, 'Einladung zum Shop');
 });
 
-test('two unnamed sections of one type never show an id; the chip count reads 4x only above one', () => {
+test('two sections of one name never show an id; the chip count reads 4x only above one', () => {
   const teetime = pageOf(readFileSync(fixture('teetime-page.json'), 'utf8'));
   const labels = teetime.sections.map((section) => sectionLabelOf(teetime, section));
 
@@ -174,7 +180,7 @@ test('two unnamed sections of one type never show an id; the chip count reads 4x
   for (const [index, section] of teetime.sections.entries()) {
     assert.ok(!labels[index].includes(`(${section.id})`));
   }
-  const uses = boardOf({ parts: partRecordsOf(null, teetime), partRounds: [], page: teetime, base: null })
+  const uses = boardOf({ parts: partRecordsOf(stored, teetime), partRounds: [], page: teetime, base: null })
     .flatMap((entry) => entry.pages)
     .flatMap((entryPage) => entryPage.sections);
 

@@ -11,16 +11,26 @@ import {
 import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf, roundIdsOf } from '../src/app/figma-layout.ts';
 import { partRecordsOf, partRoundOf } from './parts.mjs';
 
+const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;
+const body = (id, name, html) => ({ id, name, purpose: name, html, css: '', why: '' });
 const page = {
   replies: ['Ruhiger'],
   sections: [
-    { id: 'hero', type: 'hero', layout: 'center', content: { title: 'A', button: 'Los', secondary: 'Mehr' }, why: '' },
-    { id: 'faq', type: 'questions', layout: 'list', content: { items: [] }, why: '' },
-    { id: 'newsletter', type: 'newsletter', layout: 'plain', content: { title: 'N', button: 'Abo' }, why: '' },
+    body('hero', 'Bühne', `<section>${part('primary-button', 'Los')}${part('secondary-button', 'Mehr')}</section>`),
+    body('faq', 'Fragen', '<section><h2>Fragen</h2></section>'),
+    body('newsletter', 'Newsletter', `<section>${part('primary-button', 'Abo')}</section>`),
   ],
 };
+const stored = {
+  parts: {
+    'primary-button': { name: 'Hauptbutton', kind: 'button', appearance: { variant: 'filled', size: 'md' } },
+    'secondary-button': { name: 'Zweitbutton', kind: 'button', appearance: { variant: 'outline', size: 'md' } },
+    card: { kind: 'card', appearance: { variant: 'outlined' } },
+  },
+  settledAt: {},
+};
 
-const parts = partRecordsOf(null, page);
+const parts = partRecordsOf(stored, page);
 const primary = parts.find((part) => part.id === 'primary-button');
 
 const roundText = JSON.stringify({
@@ -179,8 +189,8 @@ test('the marked part is the part of the last round, none without rounds', () =>
   assert.equal(markedPartOf([]), null);
 });
 
-test('a part is named in German from its kind and slots, never by its id', () => {
-  const header = { kind: 'button', usedBy: [{ sectionId: 'header', slot: 'header.button' }] };
+test('a part is named from its record, else from its kind, never by its id', () => {
+  const header = { kind: 'button', usedBy: [{ sectionId: 'header' }] };
   const named = {
     ...Object.fromEntries(parts.map((part) => [part.id, partNameOf(part)])),
     'header-button': partNameOf(header),
@@ -189,7 +199,7 @@ test('a part is named in German from its kind and slots, never by its id', () =>
   assert.deepEqual(named, {
     'primary-button': 'Hauptbutton',
     'secondary-button': 'Zweitbutton',
-    'header-button': 'Kopfbutton',
+    'header-button': 'Button',
     card: 'Karte',
   });
   assert.equal(partNameOf(undefined), 'Bauteil');

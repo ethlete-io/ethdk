@@ -2,7 +2,6 @@
 import type {
   GuideStep,
   PageSection,
-  PageSectionType,
   PageWalk,
   PartRecord,
   PartRound,
@@ -24,17 +23,6 @@ export type ExplorerNode = {
   state: ExplorerNodeState;
   result: string | null;
   sections: ExplorerSection[];
-};
-
-export const SECTION_NAMES: Record<PageSectionType, string> = {
-  header: 'Kopf',
-  hero: 'Bühne',
-  benefits: 'Vorteile',
-  products: 'Produkte',
-  reviews: 'Stimmen',
-  faq: 'Fragen',
-  newsletter: 'Newsletter',
-  footer: 'Fuß',
 };
 
 export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
@@ -178,37 +166,20 @@ export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && wal
 
 const PAGE_CONTEXT = 'Startseite';
 
-const nameOf = (section: PageSection) => section.name ?? ('type' in section ? SECTION_NAMES[section.type] : section.id);
-
-const shownOf = ({
-  section,
-  alternative,
-  replace,
-}: {
-  section: PageSection;
-  alternative: SectionAlternative;
-  replace: boolean;
-}): PageSection =>
-  'section' in alternative
-    ? { id: section.id, ...alternative.section, why: alternative.why }
-    : {
-        id: section.id,
-        type: alternative.type,
-        layout: alternative.layout,
-        content: alternative.content,
-        why: section.why,
-        ...(section.name === undefined ? {} : { name: section.name }),
-        ...(replace ? { name: alternative.name } : {}),
-      };
+const shownOf = (section: PageSection, alternative: SectionAlternative): PageSection => ({
+  id: section.id,
+  ...alternative.section,
+  why: alternative.why,
+});
 
 /** The section's name; a later section of the same name on a page gets the next free number (never its id) so the agent can tell them apart. */
 export const sectionLabelOf = (page: StartPage, section: PageSection) => {
   const known = page.sections.some((candidate) => candidate.id === section.id);
   const sections = known ? page.sections : [...page.sections, section];
-  const names = new Set(sections.map(nameOf));
+  const names = new Set(sections.map((candidate) => candidate.name));
   const labels: string[] = [];
   for (const candidate of sections) {
-    const name = nameOf(candidate);
+    const { name } = candidate;
     let label = name;
     for (let number = 2; labels.includes(label); number++) {
       label = `${name} ${number}`;
@@ -218,7 +189,7 @@ export const sectionLabelOf = (page: StartPage, section: PageSection) => {
     if (candidate.id === section.id) return label;
   }
 
-  return nameOf(section);
+  return section.name;
 };
 
 export const sectionContextOf = (page: StartPage, section: PageSection) =>
@@ -312,10 +283,10 @@ export const sectionRoundsOf = (
       number: round.number,
       note: '',
       replies: round.replies,
-      title: page ? sectionLabelOf(page, section) : nameOf(section),
+      title: page ? sectionLabelOf(page, section) : section.name,
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => {
-        const shown = shownOf({ section, alternative, replace: round.replace });
+        const shown = shownOf(section, alternative);
         const labelled = page
           ? {
               ...shown,
@@ -331,16 +302,12 @@ export const sectionRoundsOf = (
     }));
 };
 
-/** The German name of a part: the name its record carries, else one from its kind and the slots that use it; never its id. */
-export const partNameOf = (record: Pick<PartRecord, 'kind' | 'usedBy' | 'name'> | null | undefined) => {
+/** The German name of a part: the name its record carries, else one from its kind; never its id. */
+export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | undefined) => {
   if (record?.name) return record.name;
   if (record?.kind === 'card') return 'Karte';
-  if (record?.kind !== 'button') return 'Bauteil';
-  const slots = record.usedBy.map((use) => use.slot);
-  if (slots.length > 0 && slots.every((slot) => slot.endsWith('.secondary'))) return 'Zweitbutton';
-  if (slots.length > 0 && slots.every((slot) => slot.startsWith('header.'))) return 'Kopfbutton';
 
-  return 'Hauptbutton';
+  return record?.kind === 'button' ? 'Button' : 'Bauteil';
 };
 
 /** A part's rounds with each alternative laid on the page: only the sections that use the part, with the part's appearance replaced by the alternative's. */
@@ -548,22 +515,10 @@ export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): Pa
 
 const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
 
-const sectionNameOf = (page: StartPage, sectionId: string) => {
-  const section = page.sections.find((candidate) => candidate.id === sectionId);
-
-  return section ? sectionLabelOf(page, section) : SECTION_NAMES.hero;
-};
-
-const instancesOf = (section: PageSection | undefined, slot: string) => {
-  const items = section && 'content' in section ? section.content['items'] : undefined;
-
-  return slot === 'tile' && Array.isArray(items) ? items.length : 1;
-};
-
 const previewOf = (page: StartPage, use: readonly { sectionId: string }[]): BoardPreview | null => {
   for (const { sectionId } of use) {
     const section = page.sections.find((candidate) => candidate.id === sectionId);
-    if (section && !('type' in section)) return { sectionId, html: section.html, css: section.css };
+    if (section) return { sectionId, html: section.html, css: section.css };
   }
 
   return null;
@@ -586,21 +541,18 @@ export const boardOf = ({
     : parts
         .filter((part) => part.usedBy.length > 0)
         .map((part) => {
-          const sections = [...new Set(part.usedBy.map((use) => use.sectionId))].map((sectionId) => {
-            const count = part.usedBy
-              .filter((use) => use.sectionId === sectionId)
-              .reduce(
-                (sum, use) =>
-                  sum +
-                  instancesOf(
-                    page.sections.find((section) => section.id === sectionId),
-                    use.slot,
-                  ),
-                0,
-              );
+          const sections = page.sections
+            .filter((section) => part.usedBy.some((use) => use.sectionId === section.id))
+            .map((section) => {
+              const count = part.usedBy.filter((use) => use.sectionId === section.id).length;
 
-            return { sectionId, section: sectionNameOf(page, sectionId), count, countLabel: countLabelOf(count) };
-          });
+              return {
+                sectionId: section.id,
+                section: sectionLabelOf(page, section),
+                count,
+                countLabel: countLabelOf(count),
+              };
+            });
           const newest = partRounds.filter((round) => round.partId === part.id).at(-1);
 
           return {

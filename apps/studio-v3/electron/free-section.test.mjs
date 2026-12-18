@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { firstPartOf, freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
 import { pageIconsOf, pageOf } from './page.mjs';
-import { partRecordsOf } from './parts.mjs';
+import { partRecordsOf, storedPartsOf } from './parts.mjs';
 
 const page = pageOf(readFileSync(new URL('./fixtures/free-page.json', import.meta.url), 'utf8'));
 
@@ -95,8 +95,13 @@ test('a page of free sections parses with readable names, its icons and its part
     ],
   );
   assert.deepEqual(pageIconsOf(page), ['arrow-right']);
-  const used = Object.fromEntries(partRecordsOf(null, page).map((record) => [record.id, record.usedBy.length]));
-  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3 });
+  const used = Object.fromEntries(
+    partRecordsOf(
+      storedPartsOf(readFileSync(new URL('./fixtures/free-parts.json', import.meta.url), 'utf8')),
+      page,
+    ).map((record) => [record.id, record.usedBy.length]),
+  );
+  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 7 });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {

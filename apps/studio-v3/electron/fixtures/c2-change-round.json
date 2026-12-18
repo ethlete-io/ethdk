@@ -6,12 +6,11 @@
       "name": "Dein Morgen",
       "why": "Die Überschrift spricht dich direkt an und bleibt kurz.",
       "recommended": true,
-      "layout": "split",
-      "content": {
-        "eyebrow": "Schön, dass du da bist",
-        "headline": "Dein Morgen beginnt frisch",
-        "text": "Natürliche Zahnpasta für deinen Tag.",
-        "button": "Jetzt kaufen"
+      "section": {
+        "name": "Bühne",
+        "purpose": "Bühne als split",
+        "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Dein Morgen beginnt frisch</h1><p>Natürliche Zahnpasta für deinen Tag.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part></section>",
+        "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     },
     {
@@ -19,12 +18,11 @@
       "name": "Für dich gemacht",
       "why": "Die Überschrift stellt die Person in den Mittelpunkt.",
       "recommended": false,
-      "layout": "split",
-      "content": {
-        "eyebrow": "Schön, dass du da bist",
-        "headline": "Frische, die zu dir passt",
-        "text": "Natürliche Zahnpasta für deinen Tag.",
-        "button": "Jetzt kaufen"
+      "section": {
+        "name": "Bühne",
+        "purpose": "Bühne als split",
+        "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Frische, die zu dir passt</h1><p>Natürliche Zahnpasta für deinen Tag.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part></section>",
+        "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     },
     {
@@ -32,12 +30,11 @@
       "name": "Dein Lächeln",
       "why": "Die Überschrift klingt nah und freundlich.",
       "recommended": false,
-      "layout": "split",
-      "content": {
-        "eyebrow": "Schön, dass du da bist",
-        "headline": "Gut für dein Lächeln",
-        "text": "Natürliche Zahnpasta für deinen Tag.",
-        "button": "Jetzt kaufen"
+      "section": {
+        "name": "Bühne",
+        "purpose": "Bühne als split",
+        "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Gut für dein Lächeln</h1><p>Natürliche Zahnpasta für deinen Tag.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part></section>",
+        "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
       }
     }
   ],

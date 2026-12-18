@@ -2,99 +2,58 @@
   "sections": [
     {
       "id": "header",
-      "type": "header",
-      "layout": "left",
-      "content": {
-        "nav": ["Zahnpasta", "Zutaten", "Über uns", "Fragen"],
-        "button": "Zum Shop"
-      },
+      "name": "Kopf",
+      "purpose": "Kopf als left",
+      "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Zahnpasta</a><a href=\"#\">Zutaten</a><a href=\"#\">Über uns</a><a href=\"#\">Fragen</a></nav><studio-part ref=\"header-button\">Zum Shop</studio-part></header>",
+      "css": ".left { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Die Navigation führt schnell zu den Produkten und zu den Zutaten."
     },
     {
       "id": "hero",
-      "type": "hero",
-      "layout": "split",
-      "content": {
-        "eyebrow": "Natürliche Zahnpasta",
-        "headline": "Frische, die der Natur nichts nimmt",
-        "text": "Zahnpasta aus natürlichen Zutaten, ehrlich gemacht und plastikfrei verpackt.",
-        "button": "Jetzt kaufen",
-        "secondary": "Unsere Zutaten"
-      },
+      "name": "Bühne",
+      "purpose": "Bühne als split",
+      "html": "<section class=\"split\"><small>Natürliche Zahnpasta</small><h1>Frische, die der Natur nichts nimmt</h1><p>Zahnpasta aus natürlichen Zutaten, ehrlich gemacht und plastikfrei verpackt.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part><studio-part ref=\"secondary-button\">Unsere Zutaten</studio-part></section>",
+      "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Der erste Blick zeigt, was Frischling ist und wo man kauft."
     },
     {
       "id": "vorteile",
-      "type": "benefits",
-      "layout": "cards",
-      "content": {
-        "title": "Warum Frischling",
-        "items": [
-          {
-            "icon": "leaf",
-            "title": "Natürliche Zutaten",
-            "text": "Minze, Kräuter und nichts, was du nicht aussprechen kannst."
-          },
-          { "icon": "heart", "title": "Ohne Plastik", "text": "Unsere Verpackung kommt aus Glas und Papier." },
-          { "icon": "shield", "title": "Fair hergestellt", "text": "Wir wissen, woher jede Zutat stammt." }
-        ]
-      },
+      "name": "Vorteile",
+      "purpose": "Vorteile als cards",
+      "html": "<section class=\"cards\"><h2>Warum Frischling</h2><ul><li><studio-part ref=\"card\"><studio-icon name=\"leaf\"></studio-icon><strong>Natürliche Zutaten</strong><span>Minze, Kräuter und nichts, was du nicht aussprechen kannst.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"heart\"></studio-icon><strong>Ohne Plastik</strong><span>Unsere Verpackung kommt aus Glas und Papier.</span></studio-part></li><li><studio-part ref=\"card\"><studio-icon name=\"shield\"></studio-icon><strong>Fair hergestellt</strong><span>Wir wissen, woher jede Zutat stammt.</span></studio-part></li></ul></section>",
+      "css": ".cards { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Die drei Gründe aus der Richtung tragen die Marke."
     },
     {
       "id": "sorten",
-      "type": "products",
-      "layout": "grid",
-      "content": {
-        "title": "Unsere Sorten",
-        "items": [
-          { "title": "Klare Minze", "text": "Kühl und frisch für jeden Morgen." },
-          { "title": "Salbei und Kräuter", "text": "Mild und würzig für empfindliche Zähne." },
-          { "title": "Sanfte Fenchel", "text": "Leicht süßlich und ganz ohne Schärfe." }
-        ]
-      },
+      "name": "Produkte",
+      "purpose": "Produkte als grid",
+      "html": "<section class=\"grid\"><h2>Unsere Sorten</h2><ul><li><studio-part ref=\"card\"><strong>Klare Minze</strong><span>Kühl und frisch für jeden Morgen.</span></studio-part></li><li><studio-part ref=\"card\"><strong>Salbei und Kräuter</strong><span>Mild und würzig für empfindliche Zähne.</span></studio-part></li><li><studio-part ref=\"card\"><strong>Sanfte Fenchel</strong><span>Leicht süßlich und ganz ohne Schärfe.</span></studio-part></li></ul></section>",
+      "css": ".grid { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Hier wählt man die Sorte und kauft."
     },
     {
       "id": "fragen",
-      "type": "faq",
-      "layout": "list",
-      "content": {
-        "title": "Häufige Fragen",
-        "items": [
-          { "question": "Enthält Frischling Fluorid?", "answer": "Jede Sorte gibt es mit und ohne Fluorid." },
-          {
-            "question": "Wie lange reicht ein Glas?",
-            "answer": "Ein Glas reicht bei zweimal täglichem Putzen etwa zwei Monate."
-          },
-          {
-            "question": "Was mache ich mit dem leeren Glas?",
-            "answer": "Du kannst es wiederverwenden oder ins Altglas geben."
-          }
-        ]
-      },
+      "name": "Fragen",
+      "purpose": "Fragen als list",
+      "html": "<section class=\"list\"><h2>Häufige Fragen</h2><ul><li><strong>Enthält Frischling Fluorid?</strong><p>Jede Sorte gibt es mit und ohne Fluorid.</p></li><li><strong>Wie lange reicht ein Glas?</strong><p>Ein Glas reicht bei zweimal täglichem Putzen etwa zwei Monate.</p></li><li><strong>Was mache ich mit dem leeren Glas?</strong><p>Du kannst es wiederverwenden oder ins Altglas geben.</p></li></ul></section>",
+      "css": ".list { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Die Fragen nehmen Zweifel vor dem Kauf."
     },
     {
       "id": "newsletter",
-      "type": "newsletter",
-      "layout": "card",
-      "content": {
-        "title": "Neue Sorten zuerst",
-        "text": "Wir schreiben dir, wenn eine neue Sorte kommt.",
-        "placeholder": "Deine E-Mail-Adresse",
-        "button": "Anmelden"
-      },
+      "name": "Newsletter",
+      "purpose": "Newsletter als card",
+      "html": "<section class=\"card\"><studio-part ref=\"card\"><h2>Neue Sorten zuerst</h2><p>Wir schreiben dir, wenn eine neue Sorte kommt.</p><studio-part ref=\"primary-button\">Anmelden</studio-part></studio-part></section>",
+      "css": ".card { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Der Newsletter hält Kontakt zu Interessierten."
     },
     {
       "id": "footer",
-      "type": "footer",
-      "layout": "simple",
-      "content": {
-        "text": "Frischling – natürliche Zahnpasta ohne Plastik.",
-        "links": ["Impressum", "Datenschutz", "Versand", "Kontakt"]
-      },
+      "name": "Fuß",
+      "purpose": "Fuß als simple",
+      "html": "<footer class=\"simple\"><p>Frischling – natürliche Zahnpasta ohne Plastik.</p><nav><a href=\"#\">Impressum</a><a href=\"#\">Datenschutz</a><a href=\"#\">Versand</a><a href=\"#\">Kontakt</a></nav></footer>",
+      "css": ".simple { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }",
       "why": "Der Fuß enthält die Pflichtangaben."
     }
   ],

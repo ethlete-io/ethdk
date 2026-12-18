@@ -121,7 +121,7 @@ export function freshStepTurnOf(folder, step, text) {
     `Schritt ${name}. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte.`,
     `Lies zuerst das Briefing und die übernommenen Foundations: ${files.join(', ')}.`,
     step === 'startseite'
-      ? 'Lies dann pages/start/page.json, pages/start/walk.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
+      ? 'Lies dann parts.json, pages/start/page.json, pages/start/walk.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
       : 'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',
     '',
     text,

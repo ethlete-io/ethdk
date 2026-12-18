@@ -18,6 +18,7 @@ const productWith = (name) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
+  copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
 
   return folder;
 };
@@ -36,22 +37,18 @@ const alternatives = [
 ];
 
 const page = pageOf(readFileSync(fixture('page.json'), 'utf8'));
+const stored = storedPartsOf(readFileSync(fixture('page-parts.json'), 'utf8'));
+const sectionsOf = (record) => [...new Set(record.usedBy.map((use) => use.sectionId))];
 
 test('usedBy comes from the live sections: the shared primary button sits in hero and newsletter', () => {
-  const records = partRecordsOf(storedPartsOf(null), page);
+  const records = partRecordsOf(stored, page);
   const primary = records.find((record) => record.id === 'primary-button');
 
-  assert.deepEqual(primary.usedBy, [
-    { sectionId: 'hero', slot: 'hero.button' },
-    { sectionId: 'newsletter', slot: 'newsletter.button' },
-  ]);
+  assert.deepEqual(primary.usedBy, [{ sectionId: 'hero' }, { sectionId: 'newsletter' }]);
   assert.deepEqual(primary.appearance, { variant: 'filled', size: 'md' });
   assert.equal(primary.inherited, true);
   assert.deepEqual(primary.planned, []);
-  assert.deepEqual(
-    records.find((record) => record.id === 'card').usedBy.map((use) => use.sectionId),
-    ['vorteile', 'sorten', 'newsletter'],
-  );
+  assert.deepEqual(sectionsOf(records.find((record) => record.id === 'card')), ['vorteile', 'sorten', 'newsletter']);
 });
 
 test('a dropped section leaves usedBy by itself', async () => {
@@ -65,17 +62,14 @@ test('a dropped section leaves usedBy by itself', async () => {
   );
 });
 
-test('a replaced section (C2 replace adoption) follows its new type in usedBy', async () => {
+test('a replaced section (C2 replace adoption) follows its new body in usedBy', async () => {
   const folder = productWith('replace');
   const start = join(folder, 'pages', 'start');
   copyFileSync(fixture('c2-replace-round.json'), join(start, 'sorten-round-1.json'));
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
 
   const card = (await startStateOf(folder)).parts.find((record) => record.id === 'card');
-  assert.deepEqual(
-    card.usedBy.map((use) => use.sectionId),
-    ['vorteile', 'newsletter'],
-  );
+  assert.deepEqual(sectionsOf(card), ['vorteile', 'newsletter']);
 });
 
 test('a part round is read, adopting it changes the record for every section and settles the round', async () => {
