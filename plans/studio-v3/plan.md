@@ -259,3 +259,5 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   shared parts across sections; (3) change a finished page (replace, Nichts davon, move, drop); (4) agent authoring
   plus SDK markup checks on both product bases; (5) acceptance: the fifa.gg start page brief in an original design,
   and Tomflix from its own brief. Groundwork: agent-results/codex-b1797-groundwork.md.
+- The old catalog stays until slice 4 switches agent authoring to the new format, then it is deleted; nothing new
+  builds on it (doc 18.12.).
