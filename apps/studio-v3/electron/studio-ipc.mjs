@@ -404,7 +404,7 @@ const parsedOr = (text, fallback) => {
   }
 };
 
-async function adoptSectionAlternative(folder, state, { section, round, id }) {
+async function adoptSectionAlternative(folder, state, { section, round, id, shown: seen }) {
   const shown = state.sectionRounds.find((candidate) => candidate.section === section && candidate.number === round);
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
@@ -417,6 +417,9 @@ async function adoptSectionAlternative(folder, state, { section, round, id }) {
     );
     const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
     if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
+    if (seen && JSON.stringify(seen) !== JSON.stringify(alternative)) {
+      throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
+    }
     const pagePath = join(folder, PAGE_FILE);
     const walkPath = join(folder, WALK_FILE);
     const changesPath = join(folder, CHANGES_FILE);
@@ -1373,7 +1376,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('option:adopt', async (_event, { key, productId, step, round, id, section, partId, text }) => {
     const folder = productFolderOf(productId);
     const again = sessionStepOf(await stepOf(folder)) !== step;
-    const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId });
+    const emitted = watchers.get(folder)?.shown.get(key);
+    const seenRounds = emitted ? JSON.parse(emitted).sectionRounds : [];
+    const shown = seenRounds
+      ?.find((candidate) => candidate.section === section && candidate.number === round)
+      ?.alternatives.find((candidate) => candidate.id === id);
+    const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId, shown });
     await settleQuestions(key, productId);
     await emitStart(key, productId);
     await send(key, productId, text, {

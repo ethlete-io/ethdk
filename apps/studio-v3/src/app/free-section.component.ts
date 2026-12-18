@@ -230,7 +230,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 </time>
               }
               @case ('a') {
-                <a [class]="node.className" [attr.aria-label]="node.label || null" [attr.href]="node.href ?? null">
+                <a
+                  [class]="node.className"
+                  [attr.aria-label]="node.label || null"
+                  [attr.href]="node.href ?? null"
+                  (click)="$event.preventDefault()"
+                  tabindex="-1"
+                >
                   <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
                 </a>
               }

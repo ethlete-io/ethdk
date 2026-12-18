@@ -93,8 +93,24 @@ const attributesOf = (source: string, tag: string) => {
   }
 };
 
-const DATETIME =
-  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$|^\d{2}:\d{2}(?::\d{2})?$/;
+const YEAR = '\\d{4,}';
+const MONTH = '(?:0[1-9]|1[0-2])';
+const DAY = '(?:0[1-9]|[12]\\d|3[01])';
+const DATE = `${YEAR}-${MONTH}-${DAY}`;
+const TIME = '(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?';
+const ZONE = '(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)';
+const DATETIME_FORMS = [
+  YEAR,
+  `${YEAR}-${MONTH}`,
+  `${MONTH}-${DAY}`,
+  `${YEAR}-W(?:0[1-9]|[1-4]\\d|5[0-3])`,
+  TIME,
+  `${DATE}[T ]${TIME}${ZONE}?`,
+  `${DATE}${ZONE}?`,
+  'P(?=\\d|T\\d)(?:\\d+[WD])*(?:T(?=\\d)(?:\\d+H)?(?:\\d+M)?(?:\\d+(?:\\.\\d+)?S)?)?',
+  '(?:\\d+(?:\\.\\d+)?[wdhms] ?)+',
+];
+const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
 const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class'],
@@ -234,25 +250,34 @@ const headingRuleOf = ({ font, weight }: FreeHeading) => {
   return declarations.length ? `:where(h1, h2, h3, h4) { ${declarations.join(' ')} }\n` : '';
 };
 
-const RELATIVE_SELECTOR = /^[+~>]/;
+const OUTWARD_SELECTOR =
+  'CSS: ein Selektor darf nicht mit + oder ~ beginnen und kein & enthalten, er würde den Abschnitt verlassen';
 
 const checkedPrelude = (prelude: string) => {
   const selectors: string[] = [];
   let parens = 0;
+  let brackets = 0;
+  let quote: string | null = null;
   let from = 0;
+  let nesting = false;
   for (let at = 0; at < prelude.length; at++) {
     const char = prelude[at];
-    if (char === '(') parens++;
+    if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '[') brackets++;
+    else if (char === ']') brackets--;
+    else if (brackets > 0) continue;
+    else if (char === '(') parens++;
     else if (char === ')') parens--;
+    else if (char === '&') nesting = true;
     else if (char === ',' && parens === 0) {
       selectors.push(prelude.slice(from, at));
       from = at + 1;
     }
   }
   selectors.push(prelude.slice(from));
-  if (selectors.some((selector) => RELATIVE_SELECTOR.test(selector.trim()))) {
-    throw new Error('CSS: ein Selektor darf nicht mit +, ~ oder > beginnen, er würde den Abschnitt verlassen');
-  }
+  if (nesting || selectors.some((selector) => /^[+~]/.test(selector.trim()))) throw new Error(OUTWARD_SELECTOR);
 };
 
 /** The section CSS nested under `scope`, so it styles only that section instance; throws on a refused at-rule, address, outward selector or unbalanced brace. `heading` sets the product heading font on h1 to h4 below the section's own rules. */

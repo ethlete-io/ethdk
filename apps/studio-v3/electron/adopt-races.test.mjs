@@ -81,3 +81,19 @@ test('a section round file name with a leading zero is no round', () => {
   assert.equal(sectionRoundFileOf('hero-round-0.json'), null);
   assert.deepEqual(sectionRoundFileOf('hero-round-1.json'), { section: 'hero', number: 1 });
 });
+
+test('adopt stores the alternative the human saw, and refuses when its file changed meanwhile', async () => {
+  const folder = productWithPage('changed-under-adopt');
+  const seen = (await startStateOf(folder)).sectionRounds[0].alternatives.find((alternative) => alternative.id === 'b');
+  const roundPath = join(pageDir(folder), 'header-round-1.json');
+  const round = json(roundPath);
+  round.alternatives.find((alternative) => alternative.id === 'b').why = 'Ganz anders als gezeigt';
+  writeFileSync(roundPath, JSON.stringify(round));
+  const before = readFileSync(join(pageDir(folder), 'page.json'), 'utf8');
+
+  await assert.rejects(
+    adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b', shown: seen }),
+    /geändert/,
+  );
+  assert.equal(readFileSync(join(pageDir(folder), 'page.json'), 'utf8'), before);
+});

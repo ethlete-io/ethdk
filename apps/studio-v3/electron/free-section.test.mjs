@@ -121,10 +121,9 @@ test('href="#" on a link and a plain ISO datetime on time stay on the node, any 
   assert.throws(() => freeTreeOf('<div datetime="2026-01-10">Sa</div>'), /datetime/);
 });
 
-test('CSS starting a selector with a combinator is refused, nested and relative selectors are kept', () => {
-  assert.throws(() => scopedCssOf('+ .x { color: red; }', { scope: 'S' }), /nicht mit \+, ~ oder >/);
+test('CSS starting a selector with a sibling combinator is refused, nested and relative selectors are kept', () => {
+  assert.throws(() => scopedCssOf('+ .x { color: red; }', { scope: 'S' }), /nicht mit \+ oder ~/);
   assert.throws(() => scopedCssOf('.a { color: red; } ~ .x { color: red; }', { scope: 'S' }), /nicht mit/);
-  assert.throws(() => scopedCssOf('> .x { color: red; }', { scope: 'S' }), /nicht mit/);
   assert.throws(() => scopedCssOf('.a, + .x { color: red; }', { scope: 'S' }), /nicht mit/);
   assert.throws(() => scopedCssOf('@media (min-width: 1px) { + .x { color: red; } }', { scope: 'S' }), /nicht mit/);
   assert.ok(scopedCssOf('.a { > .b { color: red; } + .c { color: red; } }', { scope: 'S' }));
@@ -161,4 +160,57 @@ test('the product heading font is set on h1 to h4 below the section rules, an un
     false,
   );
   assert.equal(scopedCssOf('.a { color: red; }', { scope: 'S' }), 'S {\n.a { color: red; }\n}');
+});
+
+test('a child combinator at the start of a rule stays inside the section', () => {
+  assert.match(scopedCssOf('> header { padding: 1rem; }', { scope: '[x]' }), /> header/);
+  assert.match(scopedCssOf('.a, > b { color: red; }', { scope: '[x]' }), /> b/);
+});
+
+test('commas in strings and attribute values do not split selectors', () => {
+  assert.doesNotThrow(() => scopedCssOf('[aria-label="a, + b"] { color: red; }', { scope: '[x]' }));
+  assert.doesNotThrow(() => scopedCssOf("[title='x, ~ y'] { color: red; }", { scope: '[x]' }));
+  assert.throws(() => scopedCssOf('[title="x"], + b { color: red; }', { scope: '[x]' }), /darf nicht/);
+});
+
+test('every valid HTML datetime value is accepted', () => {
+  for (const value of [
+    '09:30:00.500',
+    '09:30:00.5',
+    '09:30:00.123456',
+    '2026-01-10',
+    '2026-01',
+    '2026',
+    '2026-W05',
+    '01-10',
+    '2026-01-10T18:30',
+    '2026-01-10 18:30:15.25',
+    '2026-01-10T18:30:15.250Z',
+    '2026-01-10T18:30+02:00',
+    'PT1H30M',
+    'P2DT3H',
+    '1h 30m',
+  ]) {
+    assert.doesNotThrow(() => freeTreeOf(`<time datetime="${value}">x</time>`), value);
+  }
+  assert.throws(() => freeTreeOf('<time datetime="soon">x</time>'), /datetime/);
+  assert.throws(() => freeTreeOf('<time datetime="25:99">x</time>'), /datetime/);
+});
+
+test('no selector in section CSS matches outside the section', () => {
+  for (const css of [
+    '& + .x { color: red; }',
+    '.a & { color: red; }',
+    ':is(&) { color: red; }',
+    '+ .x { }',
+    '~ .x { }',
+  ]) {
+    assert.throws(() => scopedCssOf(css, { scope: '[x]' }), /darf nicht/, css);
+  }
+  assert.doesNotThrow(() => scopedCssOf('.a { & + .b { color: red; } }', { scope: '[x]' }));
+  assert.doesNotThrow(() => scopedCssOf('@media (min-width: 1px) { .a { color: red; } }', { scope: '[x]' }));
+  assert.throws(
+    () => scopedCssOf('@media (min-width: 1px) { & + .x { color: red; } }', { scope: '[x]' }),
+    /darf nicht/,
+  );
 });
