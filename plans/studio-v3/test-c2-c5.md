@@ -4,7 +4,7 @@ Ein Durchgang für Tom, etwa 20 Minuten. Jeder Schritt sagt, was man klickt und 
 
 ## Vorbereitung
 
-1. Zwei Terminals: `npx nx run studio-v3:serve`, dann `npx nx run studio-v3:app`.
+1. Ein Terminal: `npx nx run studio-v3:app` (startet Vite selbst).
 2. Oben links bei „proj“ auf „Wechseln“ und den vorbereiteten Ordner `/home/tom/dev/v3-test-frischling` wählen. Darin liegt Frischling mit fertiger Startseite und „Erbt vom SDK“. Die Produktauswahl ist danach leer: oben Frischling wählen.
 
 ## A. Neues Produkt mit Basis (C5, B1804)
