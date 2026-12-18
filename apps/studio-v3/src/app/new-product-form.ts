@@ -25,5 +25,12 @@ export const productEntriesOf = (
     key: chats.find((chat) => chat.productId === product.id)?.key ?? product.id,
     name: product.name,
   })),
-  ...chats.filter((chat) => !chat.productId).map((chat) => ({ key: chat.key, name: NEW_PRODUCT_LABEL })),
+  ...chats
+    .filter((chat) => !chat.productId)
+    .map((chat, index) => ({ key: chat.key, name: index ? `${NEW_PRODUCT_LABEL} ${index + 1}` : NEW_PRODUCT_LABEL })),
 ];
+
+export const rememberedStepOf = <T>(
+  steps: Readonly<Record<string, T>> | undefined,
+  chat: { key: string; productId: string | null },
+): T | undefined => steps?.[chat.productId ?? chat.key];

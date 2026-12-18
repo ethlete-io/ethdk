@@ -21,6 +21,7 @@ import {
   newProductFormAfterSwitch,
   openNewProductForm,
   productEntriesOf,
+  rememberedStepOf,
 } from './new-product-form';
 import {
   adoptTargetOf,
@@ -1005,8 +1006,9 @@ export class FrameFigmaComponent {
     if (product) this.bridge.openProduct(product);
     this.selected.set(key);
     this.selection.set(null);
-    const current = this.bridge.chats()[key]?.step;
-    const remembered = this.bridge.remembered()?.steps[key];
+    const chat = this.bridge.chats()[key];
+    const current = chat?.step;
+    const remembered = rememberedStepOf(this.bridge.remembered()?.steps, chat ?? { key, productId: null });
     this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
   }
 

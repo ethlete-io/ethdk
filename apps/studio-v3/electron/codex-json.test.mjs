@@ -7,6 +7,7 @@ import { writeAgentSettings } from './agent-settings.mjs';
 import { resumeKeyOf } from './agent-session.mjs';
 import { codexExitErrorOf, codexParserOf } from './codex-json.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
+import { storeBase } from './sdk-base.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixtureOf = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -259,6 +260,60 @@ test('a missing codex executable says so and names codex', async () => {
     await until(() => studio.events.some((event) => event.type === 'error'));
 
     assert.match(studio.events.find((event) => event.type === 'error').text, /Der Befehl `codex` wurde nicht gefunden/);
+  } finally {
+    studio.close();
+  }
+});
+
+test('a new chat is bound to its product before the project list shows that product', async () => {
+  const studio = await studioWith({ cli: 'codex' }, { product: false });
+  try {
+    await studio.call('chat:start', { key: 'new-1', base: 'sdk' });
+    await until(() => studio.events.some((event) => event.type === 'product'));
+
+    const bound = studio.events.findIndex((event) => event.type === 'product');
+    const listed = studio.events.findIndex(
+      (event) => event.type === 'project' && event.project.products.some((product) => product.id === 'frischling'),
+    );
+    assert.ok(listed === -1 || bound < listed);
+  } finally {
+    studio.close();
+  }
+});
+
+test('reopening a product whose colour round has no palette left says so in German', async () => {
+  const studio = await studioWith({ cli: 'claude' });
+  try {
+    const failing = {
+      primary: '#4e6b45',
+      accent: '#b5733a',
+      background: '#f6f4ee',
+      surface: '#e8e3d5',
+      border: '#d3ccbb',
+      text: '#23281f',
+      textMuted: '#555c4e',
+      success: '#3f7a3a',
+      warning: '#a35f00',
+      danger: '#b3261e',
+    };
+    const folder = join(studio.design, 'frischling');
+    await mkdir(join(folder, 'start'), { recursive: true });
+    await storeBase(studio.design, 'frischling', 'sdk');
+    await writeFile(
+      join(folder, 'start', 'colors-round-1.json'),
+      JSON.stringify({
+        replies: ['x'],
+        palettes: ['a', 'b'].map((id) => ({ id, name: id, why: 'x', colors: failing })),
+      }),
+    );
+    await studio.call('product:watch', { key: 'frischling', productId: 'frischling' });
+    await until(() => studio.events.some((event) => event.type === 'start'));
+
+    const lines = studio.events.filter((event) => event.type === 'error').map((event) => event.text);
+    assert.ok(
+      lines.some((text) => /Farbrunde 1/u.test(text)),
+      lines.join('|'),
+    );
   } finally {
     studio.close();
   }

@@ -77,7 +77,16 @@ import {
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
-import { findingTrackerOf, fixSendOf, SDK_PROMPT, sdkCheckOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
+import {
+  findingTrackerOf,
+  fixSendOf,
+  minDeltaEOf,
+  SDK_PROMPT,
+  sdkCheckOf,
+  shownColorRoundsOf,
+  shownLineOf,
+  vanishedColorRoundLinesOf,
+} from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
@@ -151,7 +160,7 @@ export async function productsOf(project) {
     const folder = join(root, entry.name);
     const product = await readJson(join(folder, 'product.json'));
     if (typeof product?.name !== 'string') continue;
-    products.push({ id: entry.name, name: product.name, step: await stepOf(folder) });
+    products.push({ id: entry.name, name: product.name.trim() || 'Neues Produkt', step: await stepOf(folder) });
   }
 
   return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -818,11 +827,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
+  const announcedVanished = new Set();
   const emitStart = async (key, productId) => {
     const at = generation;
     const state = await startStateOf(productFolderOf(productId));
     if (at !== generation) return;
-    if (state.base === 'sdk') state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0);
+    const vanished = [];
+    if (state.base === 'sdk') {
+      const adoptedRound = Math.max(state.colors?.round ?? 0, state.adoptedUpTo.farben ?? 0);
+      const minDeltaE = await minDeltaEOf(designRootOf(project), productId);
+      vanished.push(...vanishedColorRoundLinesOf(state.colorRounds, adoptedRound, minDeltaE));
+      state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
+    }
     const shown = JSON.stringify(state);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key) || watcher.shown.get(key) === shown) return;
@@ -830,6 +846,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
     for (const text of errors) emit({ key, type: 'error', text });
+    for (const text of vanished) {
+      const announced = `${key}|${productId}|${text}`;
+      if (announcedVanished.has(announced)) continue;
+      announcedVanished.add(announced);
+      emit({ key, type: 'error', text });
+    }
   };
 
   const emitHistory = async (key, target) => {
@@ -927,6 +949,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     } finally {
       sessions.clear();
       draftSessionIds.clear();
+      announcedVanished.clear();
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
       watchedFolders.clear();
@@ -966,14 +989,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!active()) return;
     const info = await projectInfo();
     if (!active() || info?.path !== project) return;
-    emit({ type: 'project', project: info });
-    if (!session.productId) {
+    if (session.productId) emit({ type: 'project', project: info });
+    else {
       const created = boundProductOf({
         products: info?.products ?? [],
         writes: [...session.writes],
         claimedByOthers: reservedByOthersOf([...sessions.values()], session),
       });
-      if (!created) return;
+      if (!created) {
+        emit({ type: 'project', project: info });
+        return;
+      }
       session.productId = created.id;
       session.written = created.id;
       const draftIds = draftSessionIds.get(key);
@@ -988,6 +1014,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       }
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
+      emit({ type: 'project', project: info });
       await watchProduct(key, created.id);
     }
 

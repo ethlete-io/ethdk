@@ -542,3 +542,58 @@ test('a failing palette of the open round goes back to the agent and then shows 
     await rm(root, { recursive: true });
   }
 });
+
+const GOOD2 = { ...GOOD, primary: '#0b3a8f' };
+
+const colorRoundsFolder = async (rounds, { adopted = null, upTo = null, config = null } = {}) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
+  const folder = join(root, 'shop');
+  await mkdir(join(folder, 'start'), { recursive: true });
+  const palette = (id, colors) => ({ id, name: id, why: 'x', colors });
+  for (const [number, palettes] of Object.entries(rounds)) {
+    await writeFile(
+      join(folder, 'start', `colors-round-${number}.json`),
+      JSON.stringify({
+        replies: ['x'],
+        palettes: [...palettes, ['filler', GOOD2]].map(([id, colors]) => palette(id, colors)),
+      }),
+    );
+  }
+  if (adopted) {
+    await mkdir(join(folder, 'foundations', 'colors'), { recursive: true });
+    await writeFile(
+      join(folder, 'foundations', 'colors', 'colors.json'),
+      JSON.stringify({ round: adopted, ...palette('b', GOOD) }),
+    );
+  }
+  if (upTo) await writeFile(join(folder, 'start', 'adopted.json'), JSON.stringify({ farben: upTo }));
+  if (config) await writeFile(join(root, 'config.json'), JSON.stringify({ products: { shop: config } }));
+  await storeBase(root, 'shop', 'sdk');
+
+  return { root, folder };
+};
+
+test('a colour round the user settled by adopting from an earlier round is not checked again', async () => {
+  const { root, folder } = await colorRoundsFolder({ 1: [['b', GOOD]], 2: [['a', TEETIME]] }, { adopted: 1, upTo: 2 });
+  try {
+    const findings = await sdkCheckOf({ root, productId: 'shop', folder });
+
+    assert.deepEqual(
+      findings.filter((finding) => finding.paletteId),
+      [],
+    );
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+test('an open colour round is checked with the product surfaceLevelMinDeltaE', async () => {
+  const { root, folder } = await colorRoundsFolder({ 1: [['b', GOOD]] }, { config: { surfaceLevelMinDeltaE: 100 } });
+  try {
+    const findings = await sdkCheckOf({ root, productId: 'shop', folder });
+
+    assert.ok(findings.some((finding) => finding.rule === 'SURFACE-LEVELS' && finding.paletteId === 'b'));
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});

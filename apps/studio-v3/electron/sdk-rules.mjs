@@ -481,9 +481,9 @@ const readJson = (path) =>
 
 const COLOR_ROUND_FILE = /^colors-round-\d+\.json$/u;
 
-const paletteFindingsOf = (round) =>
+const paletteFindingsOf = (round, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
   round.palettes.flatMap((palette) =>
-    sdkFindingsOf({ colors: { colors: palette.colors } }).map((finding) => ({
+    sdkFindingsOf({ colors: { colors: palette.colors }, minDeltaE }).map((finding) => ({
       rule: finding.rule,
       key: `palette:${round.number}:${palette.id}:${finding.key}`,
       palette: palette.name,
@@ -493,7 +493,9 @@ const paletteFindingsOf = (round) =>
   );
 
 const pendingColorRoundsOf = async (folder) => {
-  const adopted = (await readJson(join(folder, 'foundations', 'colors', 'colors.json')))?.round ?? 0;
+  const adoptedRound = (await readJson(join(folder, 'foundations', 'colors', 'colors.json')))?.round ?? 0;
+  const settledUpTo = (await readJson(join(folder, 'start', 'adopted.json')))?.farben;
+  const adopted = Math.max(adoptedRound, Number.isInteger(settledUpTo) ? settledUpTo : 0);
   const files = (await readdir(join(folder, 'start')).catch(() => [])).filter((name) => COLOR_ROUND_FILE.test(name));
   const rounds = await Promise.all(
     files.map(async (name) => {
@@ -510,10 +512,10 @@ const pendingColorRoundsOf = async (folder) => {
 };
 
 /** The colour rounds the user may see: a palette that breaks an SDK rule is left out, a round without palette left is dropped. `adopted` is the round number already picked. */
-export const shownColorRoundsOf = (rounds, adopted = 0) =>
+export const shownColorRoundsOf = (rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) =>
   rounds.flatMap((round) => {
     if (round.number <= adopted) return [round];
-    const failing = new Set(paletteFindingsOf(round).map((finding) => finding.paletteId));
+    const failing = new Set(paletteFindingsOf(round, minDeltaE).map((finding) => finding.paletteId));
     const palettes = round.palettes.filter((palette) => !failing.has(palette.id));
 
     return palettes.length ? [{ ...round, palettes }] : [];
@@ -522,15 +524,32 @@ export const shownColorRoundsOf = (rounds, adopted = 0) =>
 const STYLE_FILE = /\.(?:css|ts|html|tsx|jsx)$/u;
 const SKIPPED_FOLDERS = /(?:^|[\\/])(?:node_modules|assets)(?:[\\/]|$)/u;
 
+/** The product's `surfaceLevelMinDeltaE` from `config.json`, or the SDK default. */
+export async function minDeltaEOf(root, productId) {
+  const config = await readJson(join(root, 'config.json'));
+  const configured = config?.products?.[productId]?.surfaceLevelMinDeltaE;
+
+  return typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+    ? configured
+    : SURFACE_LEVEL_MIN_DELTA_E;
+}
+
+/** The German chat line for each open colour round of which no palette is left to show. */
+export const vanishedColorRoundLinesOf = (rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) => {
+  const shown = new Set(shownColorRoundsOf(rounds, adopted, minDeltaE).map((round) => round.number));
+
+  return rounds
+    .filter((round) => round.number > adopted && !shown.has(round.number))
+    .map(
+      (round) =>
+        `Farbrunde ${round.number} ist nicht zu sehen: keine ihrer Paletten hält die SDK-Farbregeln ein. Schreib im Chat, was der Agent ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`,
+    );
+};
+
 /** Runs the SDK rules over a product folder; an empty list unless the product's base is the SDK. */
 export async function sdkCheckOf({ root, productId, folder }) {
   if ((await baseOf(root, productId)) !== 'sdk') return [];
-  const config = await readJson(join(root, 'config.json'));
-  const configured = config?.products?.[productId]?.surfaceLevelMinDeltaE;
-  const minDeltaE =
-    typeof configured === 'number' && Number.isFinite(configured) && configured > 0
-      ? configured
-      : SURFACE_LEVEL_MIN_DELTA_E;
+  const minDeltaE = await minDeltaEOf(root, productId);
   const names = (await readdir(folder, { recursive: true }).catch(() => [])).filter(
     (name) => STYLE_FILE.test(name) && !SKIPPED_FOLDERS.test(name),
   );
@@ -544,7 +563,7 @@ export async function sdkCheckOf({ root, productId, folder }) {
     minDeltaE,
   });
 
-  return [...found, ...(await pendingColorRoundsOf(folder)).flatMap(paletteFindingsOf)];
+  return [...found, ...(await pendingColorRoundsOf(folder)).flatMap((round) => paletteFindingsOf(round, minDeltaE))];
 }
 
 /** Tracks findings across agent steps: a finding goes to the agent for `MAX_FIXES` steps, then shows once; one that disappears starts over. The total of silent fixes is per user turn (`step`'s second argument). */
