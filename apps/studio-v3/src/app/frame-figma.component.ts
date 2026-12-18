@@ -51,7 +51,8 @@ import {
   nodeStepOf,
   NoteChip,
   noteMessageOf,
-  replaceRequestOf,
+  replaceContextOf,
+  replaceWishOf,
   sectionEventOf,
   sectionLabelOf,
   sectionRoundsOf,
@@ -601,6 +602,7 @@ export class FrameFigmaComponent {
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
+  private replacing = signal<{ key: string; section: string } | null>(null);
   private partPick = signal<{ key: string; part: string } | null>(null);
   public markedPart = computed(() => {
     const chat = this.chat();
@@ -616,6 +618,13 @@ export class FrameFigmaComponent {
   private markedPageSection = computed(
     () => this.chat()?.page?.sections.find((section) => section.id === this.markedSection()) ?? null,
   );
+  private replacingSection = computed(() => {
+    const chat = this.chat();
+    const replacing = this.replacing();
+    const section = this.markedPageSection();
+
+    return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
+  });
   private roundSection = computed(() =>
     this.changeMode() ? this.markedSection() : (this.chat()?.walk?.current ?? null),
   );
@@ -779,6 +788,9 @@ export class FrameFigmaComponent {
     const variant = this.selection()?.variant;
     if (!words) return null;
     const part = step === 'startseite' ? this.markedPart() : null;
+    const replacing = this.replacingSection();
+    const page = this.chat()?.page;
+    if (replacing && page && !part) return replaceContextOf(page, replacing);
     const partName = partNameInOf(this.chat(), part);
     if (variant && part) return `${partName} „${variant.label}“ aus Runde ${variant.round}`;
     if (part) return `${words.adopted} › ${partName}`;
@@ -1013,6 +1025,17 @@ export class FrameFigmaComponent {
 
       return;
     }
+    const replacing = this.replacingSection();
+    if (replacing && chat.page) {
+      this.replacing.set(null);
+      this.bridge.send(chat, {
+        ...replaceWishOf({ page: chat.page, section: replacing, wish: text }),
+        step: this.step(),
+        comments: this.drafts(),
+      });
+
+      return;
+    }
     this.bridge.send(chat, { text, step: this.step(), context: this.chatContext(), comments: this.drafts() });
   }
 
@@ -1031,6 +1054,7 @@ export class FrameFigmaComponent {
     if (!key) return;
 
     this.partPick.set(null);
+    this.replacing.set(null);
     this.sectionPick.set({ key, section });
     this.selection.set(null);
   }
@@ -1059,9 +1083,7 @@ export class FrameFigmaComponent {
 
   protected replaceSection(chat: Chat) {
     const section = this.markedPageSection();
-    if (section && chat.page) {
-      this.bridge.send(chat, { ...replaceRequestOf(chat.page, section), step: this.step(), comments: this.drafts() });
-    }
+    if (section && chat.page) this.replacing.set({ key: chat.key, section: section.id });
   }
 
   protected measured(heights: Record<string, number>) {
@@ -1105,6 +1127,7 @@ export class FrameFigmaComponent {
 
     if (event.key === 'Escape') {
       this.selection.set(null);
+      this.replacing.set(null);
       if (this.changeMode()) this.sectionPick.set(null);
     } else if (event.code === 'Digit1' && event.shiftKey) this.canvas()?.fit();
     else if (event.key === '+' || event.key === '=') this.canvas()?.zoomBy(1.25);

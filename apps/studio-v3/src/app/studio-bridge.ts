@@ -2,6 +2,7 @@ import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
+import { withoutOpenQuestions } from './chat-items';
 
 export type GuideStep =
   'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo' | 'startseite';
@@ -369,7 +370,7 @@ type StudioApi = {
 type Action =
   | StudioEvent
   | { key: string; type: 'open'; productId: string | null; step: GuideStep }
-  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[] }
+  | { key: string; type: 'sent'; kind: 'user' | 'event'; text: string; comments?: StudioComment[]; settles?: boolean }
   | { key: string; type: 'noted'; text: string }
   | { key: string; type: 'answered'; itemId: string; answers: Answers; text: string };
 
@@ -449,7 +450,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         busy: true,
         status: null,
         items: [
-          ...chat.items,
+          ...(action.settles ? withoutOpenQuestions(chat.items) : chat.items),
           action.kind === 'user' && action.comments?.length
             ? { kind: 'user', id: nextId(), text: action.text, comments: action.comments }
             : { kind: action.kind, id: nextId(), text: action.text },
@@ -594,7 +595,7 @@ export class StudioBridge {
     const productId = chat.productId;
     if (!productId) return;
 
-    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
+    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text, settles: true });
     this.call(chat.key, (api) => api.adopt({ key: chat.key, productId, ...request }));
   }
 

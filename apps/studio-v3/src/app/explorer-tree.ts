@@ -251,9 +251,12 @@ export const sectionEventOf = ({
   ];
 };
 
-export const replaceRequestOf = (page: StartPage, section: PageSection) => ({
-  text: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen.`,
-  context: sectionContextOf(page, section),
+export const replaceContextOf = (page: StartPage, section: PageSection) =>
+  `${sectionContextOf(page, section)} › ersetzen`;
+
+export const replaceWishOf = ({ page, section, wish }: { page: StartPage; section: PageSection; wish: string }) => ({
+  text: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen. Stattdessen: ${wish}`,
+  context: replaceContextOf(page, section),
 });
 
 export const sectionRoundsOf = (

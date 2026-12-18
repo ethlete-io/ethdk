@@ -484,7 +484,8 @@ round), where `<id>` is the section's `id`:
   „Gezeigt in Studio: Startseite › <Name>“ or a variant of it. A change wish answers with the next round file of
   that section (`note` says the change). „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new
   round that avoids every shown alternative.
-- „<Name>: Durch etwas anderes ersetzen.“ answers with a replace round: the round file has `"replace": true` and
+- „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ (the wish after the click) answers with a replace round
+  built from the wish; „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round: the round file has `"replace": true` and
   three or four alternatives, each with its own `"type"` from the catalog that differs from the section's current
   type, and `layout` and `content` of that type. They fit the brief and the page; avoid repeating a type the page
   already holds. Exactly one is `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a

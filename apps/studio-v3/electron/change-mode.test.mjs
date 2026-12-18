@@ -7,7 +7,8 @@ import {
   isChangeMode,
   markedSectionOf,
   noteMessageOf,
-  replaceRequestOf,
+  replaceContextOf,
+  replaceWishOf,
   sectionContextOf,
   sectionEventOf,
   sectionRoundsOf,
@@ -75,10 +76,11 @@ test('move, drop and replace send the texts of the spec', () => {
   assert.equal(sectionEventOf({ page, section: hero, action: 'up' }), 'Bühne nach oben verschoben.');
   assert.equal(sectionEventOf({ page, section: hero, action: 'down' }), 'Bühne nach unten verschoben.');
   assert.equal(sectionEventOf({ page, section: hero, action: 'drop' }), 'Bühne weggelassen.');
-  assert.deepEqual(replaceRequestOf(page, hero), {
-    text: 'Bühne: Durch etwas anderes ersetzen.',
-    context: 'Startseite › Bühne',
+  assert.deepEqual(replaceWishOf({ page, section: hero, wish: 'ein Aufruf zum Shop' }), {
+    text: 'Bühne: Durch etwas anderes ersetzen. Stattdessen: ein Aufruf zum Shop',
+    context: 'Startseite › Bühne › ersetzen',
   });
+  assert.equal(replaceContextOf(page, hero), 'Startseite › Bühne › ersetzen');
 });
 
 test('a replace round renders each alternative with its own type under "Ersatz für"', () => {
@@ -164,7 +166,10 @@ test('two sections of one type are told apart by a number, never an id, in conte
   assert.equal(sectionContextOf(twinPage, first), 'Startseite › Fragen');
   assert.equal(sectionContextOf(twinPage, twin), 'Startseite › Fragen 2');
   assert.equal(sectionEventOf({ page: twinPage, section: twin, action: 'drop' }), 'Fragen 2 weggelassen.');
-  assert.equal(replaceRequestOf(twinPage, twin).text, 'Fragen 2: Durch etwas anderes ersetzen.');
+  assert.equal(
+    replaceWishOf({ page: twinPage, section: twin, wish: 'x' }).text,
+    'Fragen 2: Durch etwas anderes ersetzen. Stattdessen: x',
+  );
   assert.equal(sectionContextOf(page, first), 'Startseite › Fragen');
 });
 
