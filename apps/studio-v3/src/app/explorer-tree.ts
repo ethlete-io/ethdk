@@ -337,8 +337,9 @@ export const sectionRoundsOf = (
     }));
 };
 
-/** The German name of a part, from its kind and the slots that use it; never its id. */
-export const partNameOf = (record: Pick<PartRecord, 'kind' | 'usedBy'> | null | undefined) => {
+/** The German name of a part: the name its record carries, else one from its kind and the slots that use it; never its id. */
+export const partNameOf = (record: Pick<PartRecord, 'kind' | 'usedBy' | 'name'> | null | undefined) => {
+  if (record?.name) return record.name;
   if (record?.kind === 'card') return 'Karte';
   if (record?.kind !== 'button') return 'Bauteil';
   const slots = record.usedBy.map((use) => use.slot);

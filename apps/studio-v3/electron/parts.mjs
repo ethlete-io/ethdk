@@ -71,8 +71,11 @@ const recordOf = (value, fallback) => {
   const kind = value.kind ?? fallback?.kind;
   const planned = Array.isArray(value.planned) ? value.planned : (fallback?.planned ?? []);
 
+  const name = isText(value.name) ? value.name.trim() : fallback?.name;
+
   return {
     id: value.id,
+    ...(name ? { name } : {}),
     kind,
     appearance: appearanceOf(kind, value.appearance ?? fallback?.appearance, `Teil "${value.id}"`),
     inherited: typeof value.inherited === 'boolean' ? value.inherited : (fallback?.inherited ?? true),

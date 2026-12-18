@@ -91,11 +91,12 @@ test('a page of free sections parses with readable names, its icons and its part
       ['kopf', 'Schwebender Kopf'],
       ['spiele', 'Spiele heute'],
       ['turnier', 'Nächstes Turnier'],
+      ['pokale', 'Wettbewerbe'],
     ],
   );
   assert.deepEqual(pageIconsOf(page), ['arrow-right']);
   const used = Object.fromEntries(partRecordsOf(null, page).map((record) => [record.id, record.usedBy.length]));
-  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 0, 'header-button': 1, card: 1 });
+  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3 });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {

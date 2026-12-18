@@ -1,0 +1,42 @@
+{
+  "parts": {
+    "primary-button": {
+      "name": "Hauptbutton",
+      "kind": "button",
+      "appearance": {
+        "variant": "filled",
+        "size": "md"
+      }
+    },
+    "header-button": {
+      "name": "Kopfbutton",
+      "kind": "button",
+      "appearance": {
+        "variant": "filled",
+        "size": "sm"
+      }
+    },
+    "match-card": {
+      "name": "Spielkarte",
+      "kind": "card",
+      "appearance": {
+        "variant": "filled"
+      }
+    },
+    "card": {
+      "name": "Wettbewerbskarte",
+      "kind": "card",
+      "appearance": {
+        "variant": "outlined"
+      }
+    },
+    "secondary-button": {
+      "name": "Zweitbutton",
+      "kind": "button",
+      "appearance": {
+        "variant": "outline",
+        "size": "sm"
+      }
+    }
+  }
+}

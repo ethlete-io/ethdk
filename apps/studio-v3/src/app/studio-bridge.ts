@@ -184,6 +184,7 @@ export type PartKind = 'button' | 'card';
 
 export type PartRecord = {
   id: string;
+  name?: string;
   kind: PartKind;
   appearance: Record<string, string>;
   inherited: boolean;
