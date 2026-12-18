@@ -19,7 +19,14 @@ test('section markup becomes a tree of allowed elements and Studio references', 
         className: 'links',
         label: 'Haupt',
         children: [
-          { kind: 'element', tag: 'a', className: '', label: '', children: [{ kind: 'text', text: 'Spiele & Tore' }] },
+          {
+            kind: 'element',
+            tag: 'a',
+            className: '',
+            label: '',
+            href: '#',
+            children: [{ kind: 'text', text: 'Spiele & Tore' }],
+          },
         ],
       },
       {
@@ -55,17 +62,17 @@ test('scripts, event attributes, inline styles, addresses and unknown tags are r
 
 test('section CSS is nested under its instance scope and refuses addresses, imports and breaking out', () => {
   assert.equal(
-    scopedCssOf('.a { color: red; }', '[data-studio-section="s1"]'),
+    scopedCssOf('.a { color: red; }', { scope: '[data-studio-section="s1"]' }),
     '[data-studio-section="s1"] {\n.a { color: red; }\n}',
   );
-  assert.match(scopedCssOf('@container (min-width: 720px) { .a { display: flex; } }', 'S'), /^S \{/);
-  assert.throws(() => scopedCssOf('.a { background: url(https://x.test/a.png); }', 'S'), /Adressen/);
-  assert.throws(() => scopedCssOf('.a { background: u\\72l(x); }', 'S'), /"\\" ist nicht erlaubt/);
-  assert.throws(() => scopedCssOf('@import "x.css";', 'S'), /@import ist nicht erlaubt/);
-  assert.throws(() => scopedCssOf('@font-face { font-family: x; }', 'S'), /@font-face ist nicht erlaubt/);
-  assert.throws(() => scopedCssOf('} body { display: none; } .a {', 'S'), /ohne öffnende Klammer/);
-  assert.throws(() => scopedCssOf('.a { color: red;', 'S'), /nicht geschlossen/);
-  assert.equal(scopedCssOf('.a::before { content: "}"; }', 'S').includes('content: "}"'), true);
+  assert.match(scopedCssOf('@container (min-width: 720px) { .a { display: flex; } }', { scope: 'S' }), /^S \{/);
+  assert.throws(() => scopedCssOf('.a { background: url(https://x.test/a.png); }', { scope: 'S' }), /Adressen/);
+  assert.throws(() => scopedCssOf('.a { background: u\\72l(x); }', { scope: 'S' }), /"\\" ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('@import "x.css";', { scope: 'S' }), /@import ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('@font-face { font-family: x; }', { scope: 'S' }), /@font-face ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('} body { display: none; } .a {', { scope: 'S' }), /ohne öffnende Klammer/);
+  assert.throws(() => scopedCssOf('.a { color: red;', { scope: 'S' }), /nicht geschlossen/);
+  assert.equal(scopedCssOf('.a::before { content: "}"; }', { scope: 'S' }).includes('content: "}"'), true);
 });
 
 test('part refs count once per rendered occurrence, a nested button on its own', () => {
@@ -101,4 +108,57 @@ test('a free section with refused markup or CSS is refused with its section name
   );
   assert.throws(() => pageOf(of({ css: '@import "x";' })), /Abschnitt 1 \("kopf"\): CSS: @import/);
   assert.throws(() => pageOf(of({ name: '' })), /braucht "name"/);
+});
+
+test('href="#" on a link and a plain ISO datetime on time stay on the node, any other datetime is refused', () => {
+  const [link, time] = freeTreeOf('<a href="#">x</a><time datetime="2026-01-10T18:30">Sa</time>');
+
+  assert.equal(link.href, '#');
+  assert.equal(time.datetime, '2026-01-10T18:30');
+  assert.equal(freeTreeOf('<time datetime="2026-01-10">Sa</time>')[0].datetime, '2026-01-10');
+  assert.equal(freeTreeOf('<a>x</a>')[0].href, undefined);
+  assert.throws(() => freeTreeOf('<time datetime="javascript:x">Sa</time>'), /datetime/);
+  assert.throws(() => freeTreeOf('<div datetime="2026-01-10">Sa</div>'), /datetime/);
+});
+
+test('CSS starting a selector with a combinator is refused, nested and relative selectors are kept', () => {
+  assert.throws(() => scopedCssOf('+ .x { color: red; }', { scope: 'S' }), /nicht mit \+, ~ oder >/);
+  assert.throws(() => scopedCssOf('.a { color: red; } ~ .x { color: red; }', { scope: 'S' }), /nicht mit/);
+  assert.throws(() => scopedCssOf('> .x { color: red; }', { scope: 'S' }), /nicht mit/);
+  assert.throws(() => scopedCssOf('.a, + .x { color: red; }', { scope: 'S' }), /nicht mit/);
+  assert.throws(() => scopedCssOf('@media (min-width: 1px) { + .x { color: red; } }', { scope: 'S' }), /nicht mit/);
+  assert.ok(scopedCssOf('.a { > .b { color: red; } + .c { color: red; } }', { scope: 'S' }));
+  assert.ok(scopedCssOf('.a + .b, .c > .d { color: red; } .e:is(.f, .g) { color: red; }', { scope: 'S' }));
+});
+
+test('an unescaped newline ends a CSS string like the browser does, so a brace in it counts', () => {
+  assert.throws(
+    () => scopedCssOf('.a { content: "x\n} } body { color: red; } .b { content: "; }', { scope: 'S' }),
+    /ohne öffnende Klammer/,
+  );
+  assert.ok(scopedCssOf('.a { content: "x }"; } .b { content: \'{\'; }', { scope: 'S' }));
+});
+
+test('a part ref named like an object property counts as a part', () => {
+  const refs = freeRefsOf(
+    freeTreeOf('<studio-part ref="constructor">a</studio-part><studio-part ref="__proto__">b</studio-part>'),
+  );
+
+  assert.equal(Object.getOwnPropertyDescriptor(refs.parts, 'constructor')?.value, 1);
+  assert.equal(Object.getOwnPropertyDescriptor(refs.parts, '__proto__')?.value, 1);
+});
+
+test('the product heading font is set on h1 to h4 below the section rules, an unsafe font stack is left out', () => {
+  const css = scopedCssOf('.title { margin: 0; }', { scope: 'S', heading: { font: '"Fraunces", serif', weight: 600 } });
+
+  assert.ok(css.startsWith('S {\n:where(h1, h2, h3, h4) { font-family: "Fraunces", serif; font-weight: 600; }\n'));
+  assert.ok(css.indexOf(':where(') < css.indexOf('.title'));
+  assert.equal(
+    scopedCssOf('.a { color: red; }', {
+      scope: 'S',
+      heading: { font: 'x; } body { color: red', weight: null },
+    }).includes('body'),
+    false,
+  );
+  assert.equal(scopedCssOf('.a { color: red; }', { scope: 'S' }), 'S {\n.a { color: red; }\n}');
 });

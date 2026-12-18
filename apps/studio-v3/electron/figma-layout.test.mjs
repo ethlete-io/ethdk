@@ -242,6 +242,6 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.ok(a.y > desktop.y + desktop.h);
   assert.equal(aPhone.y, a.y);
   assert.ok(b.y > a.y + a.h);
-  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 120]);
+  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 180]);
   assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
 });

@@ -221,12 +221,16 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 </blockquote>
               }
               @case ('time') {
-                <time [class]="node.className" [attr.aria-label]="node.label || null">
+                <time
+                  [class]="node.className"
+                  [attr.aria-label]="node.label || null"
+                  [attr.datetime]="node.datetime ?? null"
+                >
                   <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
                 </time>
               }
               @case ('a') {
-                <a [class]="node.className" [attr.aria-label]="node.label || null">
+                <a [class]="node.className" [attr.aria-label]="node.label || null" [attr.href]="node.href ?? null">
                   <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
                 </a>
               }

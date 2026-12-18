@@ -2,7 +2,15 @@ export type FreeTag = (typeof FREE_TAGS)[number];
 
 export type FreeNode =
   | { kind: 'text'; text: string }
-  | { kind: 'element'; tag: FreeTag; className: string; label: string; children: FreeNode[] }
+  | {
+      kind: 'element';
+      tag: FreeTag;
+      className: string;
+      label: string;
+      href?: string;
+      datetime?: string;
+      children: FreeNode[];
+    }
   | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
@@ -85,6 +93,9 @@ const attributesOf = (source: string, tag: string) => {
   }
 };
 
+const DATETIME =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$|^\d{2}:\d{2}(?::\d{2})?$/;
+
 const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class'],
   'studio-logo': ['class'],
@@ -117,11 +128,22 @@ const nodeOf = (open: Open): FreeNode => {
     return { kind: 'media', media, label: open.attributes.get('label')?.trim() ?? '', className };
   }
 
+  const href = open.attributes.get('href');
+  const datetime = open.attributes.get('datetime');
+  if (datetime !== undefined && open.name !== 'time') throw new Error(`<${open.name}>: "datetime" gehört an <time>`);
+  if (datetime !== undefined && !DATETIME.test(datetime.trim())) {
+    throw new Error(
+      `<time>: datetime "${datetime}" ist kein Datum oder keine Uhrzeit (2026-01-10 oder 2026-01-10T18:30)`,
+    );
+  }
+
   return {
     kind: 'element',
     tag: open.name as FreeTag,
     className,
     label: open.attributes.get('aria-label') ?? '',
+    ...(href === undefined ? {} : { href }),
+    ...(datetime === undefined ? {} : { datetime: datetime.trim() }),
     children: open.children,
   };
 };
@@ -185,22 +207,56 @@ export const freeTreeOf = (html: string): FreeNode[] => {
 
 /** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. */
 export const freeRefsOf = (nodes: readonly FreeNode[]) => {
-  const parts: Record<string, number> = {};
+  const parts = new Map<string, number>();
   const icons: string[] = [];
   const visit = (node: FreeNode) => {
-    if (node.kind === 'part') parts[node.ref] = (parts[node.ref] ?? 0) + 1;
+    if (node.kind === 'part') parts.set(node.ref, (parts.get(node.ref) ?? 0) + 1);
     if (node.kind === 'icon' && !icons.includes(node.name)) icons.push(node.name);
     if (node.kind === 'part' || node.kind === 'element') node.children.forEach(visit);
   };
   nodes.forEach(visit);
 
-  return { parts, icons };
+  return { parts: Object.fromEntries(parts), icons };
 };
 
 const ALLOWED_AT_RULES = ['media', 'container', 'supports'];
 
-/** The section CSS nested under `scope`, so it styles only that section instance; throws on a refused at-rule, address or unbalanced brace. */
-export const scopedCssOf = (css: string, scope: string) => {
+export type FreeHeading = { font: string | null; weight: number | null };
+
+const SAFE_FONT_STACK = /^[\w\s"',.-]+$/;
+
+const headingRuleOf = ({ font, weight }: FreeHeading) => {
+  const declarations = [
+    font && SAFE_FONT_STACK.test(font) ? `font-family: ${font};` : '',
+    weight !== null && Number.isFinite(weight) ? `font-weight: ${weight};` : '',
+  ].filter(Boolean);
+
+  return declarations.length ? `:where(h1, h2, h3, h4) { ${declarations.join(' ')} }\n` : '';
+};
+
+const RELATIVE_SELECTOR = /^[+~>]/;
+
+const checkedPrelude = (prelude: string) => {
+  const selectors: string[] = [];
+  let parens = 0;
+  let from = 0;
+  for (let at = 0; at < prelude.length; at++) {
+    const char = prelude[at];
+    if (char === '(') parens++;
+    else if (char === ')') parens--;
+    else if (char === ',' && parens === 0) {
+      selectors.push(prelude.slice(from, at));
+      from = at + 1;
+    }
+  }
+  selectors.push(prelude.slice(from));
+  if (selectors.some((selector) => RELATIVE_SELECTOR.test(selector.trim()))) {
+    throw new Error('CSS: ein Selektor darf nicht mit +, ~ oder > beginnen, er würde den Abschnitt verlassen');
+  }
+};
+
+/** The section CSS nested under `scope`, so it styles only that section instance; throws on a refused at-rule, address, outward selector or unbalanced brace. `heading` sets the product heading font on h1 to h4 below the section's own rules. */
+export const scopedCssOf = (css: string, { scope, heading }: { scope: string; heading?: FreeHeading }) => {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, '');
   if (source.includes('\\')) throw new Error('CSS: "\\" ist nicht erlaubt');
   if (/url\s*\(|image-set\s*\(|expression\s*\(|javascript:|-moz-binding|behavior\s*:/i.test(source)) {
@@ -213,16 +269,28 @@ export const scopedCssOf = (css: string, scope: string) => {
       );
     }
   }
-  let depth = 0;
+  const scopes: boolean[] = [true];
   let quote: string | null = null;
-  for (const char of source) {
+  let preludeFrom = 0;
+  for (let at = 0; at < source.length; at++) {
+    const char = source[at] as string;
     if (quote) {
-      if (char === quote) quote = null;
+      if (char === quote || char === '\n' || char === '\r' || char === '\f') quote = null;
     } else if (char === '"' || char === "'") quote = char;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth < 0) throw new Error('CSS: "}" ohne öffnende Klammer');
+    else if (char === '{') {
+      const prelude = source.slice(preludeFrom, at).trim();
+      const isAtRule = prelude.startsWith('@');
+      const inScope = scopes[scopes.length - 1] === true;
+      if (inScope && !isAtRule) checkedPrelude(prelude);
+      scopes.push(inScope && isAtRule);
+      preludeFrom = at + 1;
+    } else if (char === '}') {
+      scopes.pop();
+      if (scopes.length === 0) throw new Error('CSS: "}" ohne öffnende Klammer');
+      preludeFrom = at + 1;
+    } else if (char === ';') preludeFrom = at + 1;
   }
-  if (quote || depth !== 0) throw new Error('CSS: Klammern oder Anführungszeichen sind nicht geschlossen');
+  if (quote || scopes.length !== 1) throw new Error('CSS: Klammern oder Anführungszeichen sind nicht geschlossen');
 
-  return `${scope} {\n${source}\n}`;
+  return `${scope} {\n${headingRuleOf(heading ?? { font: null, weight: null })}${source}\n}`;
 };

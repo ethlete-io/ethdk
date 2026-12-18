@@ -13,7 +13,7 @@ import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.co
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
 import { innermostPartOf, isFilledText, rectHolds } from './figma-layout';
-import { FreeNode, freeTreeOf, scopedCssOf } from './free-section';
+import { FreeHeading, FreeNode, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { PartHostDirective } from './part-host.directive';
 import {
@@ -118,10 +118,12 @@ const freeViewOf = ({
   name,
   section,
   scope,
+  heading,
 }: {
   name: string;
   section: Exclude<PageSection, CatalogSection>;
   scope: string;
+  heading: FreeHeading;
 }): FreeView => {
   try {
     return {
@@ -129,7 +131,7 @@ const freeViewOf = ({
       id: section.id,
       name,
       nodes: freeTreeOf(section.html),
-      css: scopedCssOf(section.css, '[data-studio-section=' + JSON.stringify(scope) + ']'),
+      css: scopedCssOf(section.css, { scope: '[data-studio-section=' + JSON.stringify(scope) + ']', heading }),
       scope,
     };
   } catch {
@@ -142,14 +144,21 @@ const sectionViewOf = ({
   section,
   icons,
   instance,
+  heading,
 }: {
   page: StartPage;
   section: PageSection;
   icons: SiteIcons | null;
   instance: string;
+  heading: FreeHeading;
 }): SectionView => {
   if (!('type' in section)) {
-    return freeViewOf({ name: sectionLabelOf(page, section), section, scope: [instance, section.id].join('-') });
+    return freeViewOf({
+      name: sectionLabelOf(page, section),
+      section,
+      scope: [instance, section.id].join('-'),
+      heading,
+    });
   }
   const content = section.content;
   const items = (Array.isArray(content['items']) ? content['items'] : []).map(recordOf).map((item) => ({
@@ -561,11 +570,6 @@ export class PageSiteComponent {
       spacing: this.spacing(),
     }),
   );
-  protected sections = computed(() =>
-    this.page().sections.map((section) =>
-      sectionViewOf({ page: this.page(), section, icons: this.icons(), instance: this.SITE_INSTANCE }),
-    ),
-  );
   protected logoUrl = computed(() => {
     const svg = this.logo();
 
@@ -581,6 +585,17 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
+  protected sections = computed(() =>
+    this.page().sections.map((section) =>
+      sectionViewOf({
+        page: this.page(),
+        section,
+        icons: this.icons(),
+        instance: this.SITE_INSTANCE,
+        heading: { font: this.headingFont(), weight: this.headingWeight() },
+      }),
+    ),
+  );
 
   protected readonly IS_FILLED_TEXT = isFilledText;
 

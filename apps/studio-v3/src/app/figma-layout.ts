@@ -298,7 +298,7 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, tar
       targetId,
       x,
       y,
-      h: suffix === 'phone' ? Math.min(contentH, desktopH) : contentH,
+      h: suffix === 'phone' && round === null ? Math.min(contentH, desktopH) : contentH,
     });
 
     return {
