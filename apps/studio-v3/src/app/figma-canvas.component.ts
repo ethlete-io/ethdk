@@ -33,6 +33,7 @@ import { PageSiteComponent } from './page-site.component';
 import { GuideStep, PartRecord, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
+  commentBoxPlacementOf,
   PIN_H,
   FigmaFrame,
   FigmaLayout,
@@ -122,6 +123,7 @@ const MAX_SCALE = 4;
 const FIT_PADDING = 72;
 const CLICK_SLOP = 3;
 const VIEW_SAVE_DELAY = 400;
+const COMMENT_BOX_W = 320;
 
 @Component({
   selector: 'et-figma-canvas',
@@ -282,8 +284,9 @@ const VIEW_SAVE_DELAY = 400;
           </span>
         }
         <div
-          [style.left.px]="pending.left + 12"
-          [style.top.px]="pending.top"
+          #commentBox
+          [style.left.px]="pending.box.left"
+          [style.top.px]="pending.box.top"
           (pointerdown)="$event.stopPropagation()"
           (wheel)="$event.stopPropagation()"
           class="absolute flex w-80 flex-col gap-2 rounded-lg border border-et-surface-border bg-et-surface-background p-3"
@@ -504,6 +507,7 @@ export class FigmaCanvasComponent {
   private commentField = viewChild(TextareaComponent);
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
 
+  private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -516,6 +520,7 @@ export class FigmaCanvasComponent {
   });
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
+  private commentBoxSize = signalElementDimensions(this.commentBox);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
   protected reasonText = signal('');
@@ -574,12 +579,21 @@ export class FigmaCanvasComponent {
     if (!draft) return [];
 
     const at = this.draftAtNow(draft);
+    const left = this.tx() + at.x * this.scale();
+    const top = this.ty() + at.y * this.scale();
+    const viewport = this.viewportSize().client ?? { width: Infinity, height: Infinity };
+    const measured = this.commentBoxSize().client;
 
     return [
       {
         key: draft.key,
-        left: this.tx() + at.x * this.scale(),
-        top: this.ty() + at.y * this.scale(),
+        left,
+        top,
+        box: commentBoxPlacementOf({
+          anchor: { left, top },
+          box: { width: measured?.width || COMMENT_BOX_W, height: measured?.height ?? 0 },
+          viewport: { width: viewport.width, height: viewport.height },
+        }),
         label: draft.label,
         number: draft.number,
         editing: draft.editId !== null,

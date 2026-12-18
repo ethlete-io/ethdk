@@ -88,6 +88,8 @@ export const ROW_LABEL_H = 32;
 export const CHIP_H = 28;
 /** The height of a comment pin on screen in pixels: `size-7`. */
 export const PIN_H = 28;
+const COMMENT_BOX_OFFSET = 12;
+const COMMENT_BOX_GAP = 4;
 const ROW_LABEL_GAP = 8;
 const FRAME_LABEL_GAP = 16;
 const ROUND_LABEL_GAP = 40;
@@ -890,6 +892,29 @@ export const layoutChangeNeedsFit = (
   layout: FigmaLayout,
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) => resizeNeedsFit(layout, { moved: true, ...view });
+
+/** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
+export const commentBoxPlacementOf = ({
+  anchor,
+  box,
+  viewport,
+  margin = 8,
+}: {
+  anchor: { left: number; top: number };
+  box: { width: number; height: number };
+  viewport: { width: number; height: number };
+  margin?: number;
+}) => {
+  const fitsRight = anchor.left + COMMENT_BOX_OFFSET + box.width + margin <= viewport.width;
+  const fitsBelow = anchor.top + box.height + margin <= viewport.height;
+  const left = fitsRight ? anchor.left + COMMENT_BOX_OFFSET : anchor.left - COMMENT_BOX_GAP - box.width;
+  const top = fitsBelow ? anchor.top : anchor.top - PIN_H - box.height;
+
+  return {
+    left: Math.max(margin, Math.min(left, viewport.width - box.width - margin)),
+    top: Math.max(margin, Math.min(top, viewport.height - box.height - margin)),
+  };
+};
 
 type ViewRect = { left: number; right: number; top: number; bottom: number };
 
