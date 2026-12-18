@@ -68,7 +68,6 @@ setInterval(() => undefined, 1000);
   process.env.PATH = `${bin}:${previous.path}`;
   process.env.STUDIO_V3_PROJECT = project;
 
-  let studio;
   let adopted = null;
   let armed = false;
   let adoptedAt = 0;
@@ -85,7 +84,7 @@ setInterval(() => undefined, 1000);
       text: 'Kopf übernommen.',
     });
   };
-  studio = openStudio(dir, (event) => {
+  const studio = openStudio(dir, (event) => {
     if (armed && event.type === 'busy' && !event.busy && !adopted) adopted = adoptNow();
   });
   try {
