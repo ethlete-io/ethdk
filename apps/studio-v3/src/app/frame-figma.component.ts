@@ -61,7 +61,16 @@ import {
   selectedNodeOf,
   walkRepliesOf,
 } from './explorer-tree';
-import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
+import {
+  AgentSettings,
+  Chat,
+  GUIDE_STEPS,
+  GuideStep,
+  injectStudioBridge,
+  Product,
+  ViewZoom,
+  zoomKeyOf,
+} from './studio-bridge';
 
 const SECTION_VALUE_PREFIX = 'startseite/';
 
@@ -423,14 +432,30 @@ const canvasOf = (
             Agent-Einstellungen
           </button>
           @if (agentOpen()) {
-            <et-form-field size="sm">
-              <et-label>Modell</et-label>
-              <et-input [(value)]="agentModel" />
-            </et-form-field>
-            <et-form-field size="sm">
-              <et-label>Konfigurationsordner</et-label>
-              <et-input [(value)]="agentConfigDir" />
-            </et-form-field>
+            <et-radio-group
+              [value]="agentCli()"
+              (valueChange)="agentCli.set($event === 'codex' ? 'codex' : 'claude')"
+              aria-label="Agent"
+              size="sm"
+            >
+              <et-radio value="claude">Claude Code</et-radio>
+              <et-radio value="codex">Codex</et-radio>
+            </et-radio-group>
+            @if (agentCli() === 'codex') {
+              <et-form-field size="sm">
+                <et-label>Codex-Modell</et-label>
+                <et-input [(value)]="agentCodexModel" />
+              </et-form-field>
+            } @else {
+              <et-form-field size="sm">
+                <et-label>Modell</et-label>
+                <et-input [(value)]="agentModel" />
+              </et-form-field>
+              <et-form-field size="sm">
+                <et-label>Konfigurationsordner</et-label>
+                <et-input [(value)]="agentConfigDir" />
+              </et-form-field>
+            }
             @if (agentError(); as failure) {
               <span class="text-xs text-et-surface-text-muted" role="alert">{{ failure }}</span>
             }
@@ -565,7 +590,9 @@ export class FrameFigmaComponent {
   protected board = signal(false);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
   protected agentOpen = signal(false);
+  protected agentCli = signal<AgentSettings['cli']>('claude');
   protected agentModel = signal('');
+  protected agentCodexModel = signal('');
   protected agentConfigDir = signal('');
   protected agentError = signal<string | null>(null);
   protected chooseBase = chooseNewProductBase;
@@ -941,7 +968,9 @@ export class FrameFigmaComponent {
     }
     this.agentError.set(null);
     void this.bridge.agentSettings().then((settings) => {
+      this.agentCli.set(settings.cli);
       this.agentModel.set(settings.model ?? '');
+      this.agentCodexModel.set(settings.codexModel ?? '');
       this.agentConfigDir.set(settings.claudeConfigDir ?? '');
       this.agentOpen.set(true);
     });
@@ -949,7 +978,12 @@ export class FrameFigmaComponent {
 
   protected saveAgentSettings() {
     this.bridge
-      .saveAgentSettings({ cli: 'claude', model: this.agentModel(), claudeConfigDir: this.agentConfigDir() })
+      .saveAgentSettings({
+        cli: this.agentCli(),
+        model: this.agentModel(),
+        codexModel: this.agentCodexModel(),
+        claudeConfigDir: this.agentConfigDir(),
+      })
       .then(() => this.agentOpen.set(false))
       .catch((error: unknown) => this.agentError.set(error instanceof Error ? error.message : String(error)));
   }

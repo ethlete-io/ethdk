@@ -1,0 +1,195 @@
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFile } from 'node:fs/promises';
+import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
+import { lineSplitterOf } from './stream-json.mjs';
+
+const NOT_LOGGED_IN = /not logged in|unauthorized|\b401\b|log in again|sign in again/i;
+const SILENT_ITEMS = ['agent_message', 'reasoning', 'error'];
+
+const parsed = (line) => {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+};
+
+const fileToolOf = (change, id) => ({
+  type: 'tool',
+  id,
+  name: change.kind === 'add' ? 'Write' : change.kind === 'update' ? 'Edit' : 'Delete',
+  path: typeof change.path === 'string' ? change.path : null,
+});
+
+const toolsOf = (item, id) => {
+  if (item.type === 'file_change') {
+    return (item.changes ?? []).map((change, index) => fileToolOf(change, `${id}:${index}`));
+  }
+  if (SILENT_ITEMS.includes(item.type)) return [];
+
+  return [{ type: 'tool', id, name: item.type === 'command_execution' ? 'Bash' : String(item.type), path: null }];
+};
+
+const resultsOf = (item, id) => {
+  if (item.type === 'file_change') {
+    return (item.changes ?? []).map((_change, index) => ({
+      type: 'tool-result',
+      id: `${id}:${index}`,
+      error: item.status !== 'completed',
+    }));
+  }
+  if (SILENT_ITEMS.includes(item.type)) return [];
+  const failed = item.status === 'failed' || (typeof item.exit_code === 'number' && item.exit_code !== 0);
+
+  return [{ type: 'tool-result', id, error: failed }];
+};
+
+/** Turns `codex exec --json` lines into the chat events of the Claude parser, plus `thread` with the thread id. Item ids repeat per process, so `prefix` keeps the ids of one process apart from every other. */
+export function codexParserOf({ notLoggedIn = notLoggedInOf({ cli: 'codex' }), prefix = randomUUID() } = {}) {
+  const started = new Set();
+  let turn = 0;
+  let failure = null;
+
+  const idOf = (item) => `${prefix}:${turn}:${item.id}`;
+  const errorOf = (message) => (NOT_LOGGED_IN.test(message) ? notLoggedIn : message);
+
+  return (line) => {
+    const entry = parsed(line);
+    if (!entry || typeof entry !== 'object') return [];
+
+    if (entry.type === 'thread.started' && typeof entry.thread_id === 'string') {
+      return [{ type: 'thread', id: entry.thread_id }];
+    }
+    if (entry.type === 'turn.started') {
+      turn++;
+      failure = null;
+      started.clear();
+      return [];
+    }
+    if (entry.type === 'error') {
+      failure = String(entry.message ?? '');
+      return [];
+    }
+    if (entry.type === 'turn.completed') return [{ type: 'turn-end', error: null }];
+    if (entry.type === 'turn.failed') {
+      return [{ type: 'turn-end', error: errorOf(String(entry.error?.message ?? failure ?? 'Codex-Fehler')) }];
+    }
+
+    const item = entry.item;
+    if (!item || typeof item !== 'object') return [];
+    const id = idOf(item);
+
+    if (entry.type === 'item.started') {
+      if (started.has(id)) return [];
+      started.add(id);
+      return item.type === 'reasoning' ? [{ type: 'thinking' }] : toolsOf(item, id);
+    }
+    if (entry.type !== 'item.completed') return [];
+    if (item.type === 'agent_message') {
+      return typeof item.text === 'string' && item.text ? [{ type: 'text', id, text: item.text }] : [];
+    }
+    if (item.type === 'reasoning') return started.has(id) ? [] : [{ type: 'thinking' }];
+
+    return [...(started.has(id) ? [] : toolsOf(item, id)), ...resultsOf(item, id)];
+  };
+}
+
+/** The chat error for a Codex process that ended without a terminal event. */
+export function codexExitErrorOf({ stderr, code, signal, settings }) {
+  const lines = stderr.trim().split('\n').filter(Boolean);
+  if (lines.some((line) => NOT_LOGGED_IN.test(line))) return notLoggedInOf(settings);
+
+  return `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${lines.at(-1) ?? ''}`.trim();
+}
+
+const SHARED_ARGS = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"'];
+
+/** The `codex` arguments of one turn: a fresh thread rooted at `cwd`, or a resume of `thread`, which keeps its root but not its sandbox. */
+export function codexArgsOf({ cwd, thread, launchArgs }) {
+  if (thread)
+    return ['exec', 'resume', ...SHARED_ARGS, '-c', 'sandbox_mode="workspace-write"', ...launchArgs, thread, '-'];
+
+  return ['exec', ...SHARED_ARGS, '-C', cwd, '--sandbox', 'workspace-write', ...launchArgs, '-'];
+}
+
+/** Runs a Studio chat on Codex: one `codex exec` per send, one at a time, resuming the thread after the first turn; a fresh thread gets `instructions` before the first message. */
+export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, settings, onThread = () => undefined }) {
+  const launch = agentLaunchOf(settings);
+  const notLoggedIn = notLoggedInOf(settings);
+  const log = process.env.STUDIO_V3_AGENT_LOG;
+  const queue = [];
+  let thread = threadId;
+  let child = null;
+  let stopped = false;
+
+  const fail = (error) => {
+    stopped = true;
+    queue.length = 0;
+    onEvent({ type: 'exit', error });
+  };
+
+  const run = () => {
+    if (stopped || child || !queue.length) return;
+    const text = queue.shift();
+    const prompt = thread ? text : `${instructions}\n\n---\n\n${text}`;
+    const current = spawn('codex', codexArgsOf({ cwd, thread, launchArgs: launch.args }), {
+      cwd,
+      env: launch.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    child = current;
+    const split = lineSplitterOf();
+    const parse = codexParserOf({ notLoggedIn });
+    let ended = false;
+    let finished = false;
+    let stderr = '';
+    const handle = (line) => {
+      for (const event of parse(line)) {
+        if (event.type === 'thread') {
+          if (event.id !== thread) onThread(event.id);
+          thread = event.id;
+          continue;
+        }
+        if (event.type === 'turn-end') ended = true;
+        onEvent(event);
+      }
+    };
+    const finish = (error) => {
+      if (finished) return;
+      finished = true;
+      if (child === current) child = null;
+      if (stopped) return;
+      if (error) fail(error);
+      else run();
+    };
+
+    current.stdout.setEncoding('utf8').on('data', (chunk) => {
+      if (stopped) return;
+      if (log) void appendFile(log, chunk);
+      for (const line of split(chunk)) handle(line);
+    });
+    current.stderr.setEncoding('utf8').on('data', (chunk) => {
+      stderr = (stderr + chunk).slice(-2000);
+    });
+    current.stdin.on('error', () => undefined);
+    current.stdin.end(prompt);
+    current.once('error', (error) => finish(error.code === 'ENOENT' ? cliMissingOf(settings) : error.message));
+    current.once('close', (code, signal) => {
+      if (!stopped) for (const line of split('\n')) handle(line);
+      finish(ended ? null : codexExitErrorOf({ stderr, code, signal, settings }));
+    });
+  };
+
+  return {
+    send: (text) => {
+      queue.push(text);
+      run();
+    },
+    stop: () => {
+      stopped = true;
+      queue.length = 0;
+      child?.kill('SIGTERM');
+    },
+  };
+}

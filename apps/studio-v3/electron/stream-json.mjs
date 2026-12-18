@@ -1,4 +1,4 @@
-const NOT_LOGGED_IN = 'Claude Code ist nicht angemeldet. Starte im Terminal `claude` und melde dich mit /login an.';
+import { notLoggedInOf } from './agent-settings.mjs';
 
 export function lineSplitterOf() {
   let rest = '';
@@ -22,8 +22,8 @@ const parsed = (line) => {
   }
 };
 
-/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. */
-export function chatParserOf() {
+/** Turns `claude --output-format stream-json` lines into chat events; one parser per process. `notLoggedIn` is the error an authentication failure ends the turn with. */
+export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } = {}) {
   const texts = new Map();
   const toolBlocks = new Map();
   const shownTools = new Set();
@@ -113,7 +113,7 @@ export function chatParserOf() {
     }
 
     if (entry.type === 'result') {
-      const error = entry.is_error ? (authFailed ? NOT_LOGGED_IN : String(entry.result ?? entry.subtype)) : null;
+      const error = entry.is_error ? (authFailed ? notLoggedIn : String(entry.result ?? entry.subtype)) : null;
 
       return [{ type: 'turn-end', error }];
     }

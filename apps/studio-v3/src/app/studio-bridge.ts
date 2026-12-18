@@ -333,7 +333,7 @@ type StudioEvent =
   | { key: string; type: 'questions'; set: QuestionSet }
   | ({ key: string; type: 'start' } & StartState);
 
-export type AgentSettings = { cli: 'claude'; model?: string; claudeConfigDir?: string };
+export type AgentSettings = { cli: 'claude' | 'codex'; model?: string; codexModel?: string; claudeConfigDir?: string };
 
 type StudioApi = {
   project: () => Promise<ProjectInfo | null>;

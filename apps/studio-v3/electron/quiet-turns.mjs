@@ -5,6 +5,9 @@ export function quietTurnsOf() {
   return {
     sent: (quiet) => open.push(quiet),
     ended: () => void open.shift(),
+    get open() {
+      return open.length;
+    },
     get quiet() {
       return open[0] === true;
     },

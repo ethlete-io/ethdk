@@ -3,7 +3,15 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agentLaunchOf, agentSettingsOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
+import {
+  agentLaunchOf,
+  agentSettingsOf,
+  cliMissingOf,
+  notLoggedInOf,
+  readAgentSettingsSync,
+  writeAgentSettings,
+} from './agent-settings.mjs';
+import { chatParserOf } from './stream-json.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const until = async (check) => {
@@ -87,7 +95,7 @@ test('settings validation refuses bad types and normalizes empty fields', () => 
     model: 'sonnet',
     claudeConfigDir: '/home/x/cfg',
   });
-  for (const bad of [null, [], 'claude', { cli: 'codex' }, { model: 3 }, { claudeConfigDir: 5 }, { model: '--x' }]) {
+  for (const bad of [null, [], 'claude', { cli: 'gemini' }, { model: 3 }, { codexModel: '-m' }, { model: '--x' }]) {
     assert.throws(() => agentSettingsOf(bad), undefined, JSON.stringify(bad));
   }
   assert.throws(() => agentSettingsOf({ claudeConfigDir: 'relative/dir' }));
@@ -106,5 +114,107 @@ test('the settings file round-trips over IPC and a bad write is refused', async 
     assert.deepEqual(await studio.call('agent-settings:get'), { cli: 'claude', model: 'haiku' });
   } finally {
     studio.stop();
+  }
+});
+
+test('codex settings keep their own model and pass it as -m, without the Claude folder', () => {
+  const settings = agentSettingsOf({ cli: 'codex', model: 'opus', codexModel: ' gpt-x ', claudeConfigDir: '/cfg' });
+  const env = { PATH: '/bin' };
+
+  assert.deepEqual(settings, { cli: 'codex', model: 'opus', codexModel: 'gpt-x', claudeConfigDir: '/cfg' });
+  assert.deepEqual(agentLaunchOf(settings, env), { args: ['-m', 'gpt-x'], env });
+  assert.deepEqual(agentLaunchOf({ cli: 'codex' }, env).args, []);
+});
+
+test('the login hint names the CLI and the config folder Studio uses', () => {
+  assert.match(notLoggedInOf({ cli: 'claude' }), /Claude Code ist nicht angemeldet.*`claude`.*\/login/);
+  assert.match(
+    notLoggedInOf({ cli: 'claude', claudeConfigDir: '/srv/claude-cfg' }),
+    /`CLAUDE_CONFIG_DIR=\/srv\/claude-cfg claude`.*\/login/,
+  );
+  assert.match(
+    notLoggedInOf({ cli: 'claude', claudeConfigDir: "/a b/it's" }),
+    /`CLAUDE_CONFIG_DIR='\/a b\/it'\\''s' claude`/,
+  );
+  assert.match(notLoggedInOf({ cli: 'codex' }), /Codex ist nicht angemeldet.*`codex login`/);
+  assert.match(cliMissingOf({ cli: 'codex' }), /`codex` wurde nicht gefunden/);
+  assert.match(cliMissingOf({ cli: 'claude' }), /`claude` wurde nicht gefunden/);
+});
+
+test('a Claude login failure under a config folder names that folder', () => {
+  const parse = chatParserOf({ notLoggedIn: notLoggedInOf({ cli: 'claude', claudeConfigDir: '/srv/claude-cfg' }) });
+  parse(JSON.stringify({ type: 'assistant', error: 'authentication_failed', message: { id: 'm1', content: [] } }));
+  const [end] = parse(JSON.stringify({ type: 'result', is_error: true, result: 'Invalid API key' }));
+
+  assert.match(end.error, /CLAUDE_CONFIG_DIR=\/srv\/claude-cfg claude/);
+});
+
+test('a saved setting applies to the next send in the same step, after the running turn', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-next-'));
+  const bin = join(dir, 'bin');
+  const project = join(dir, 'project');
+  const seen = join(dir, 'seen.jsonl');
+  await mkdir(bin);
+  await mkdir(join(project, '.ethlete', 'design', 'frischling'), { recursive: true });
+  await writeFile(join(project, '.ethlete', 'design', 'frischling', 'product.json'), '{ "name": "Frischling" }');
+  await writeFile(
+    join(bin, 'claude'),
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(seen)}, JSON.stringify({ argv: process.argv.slice(2), pid: process.pid }) + '\\n');
+let rest = '';
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  rest += chunk;
+  const lines = rest.split('\\n');
+  rest = lines.pop();
+  for (const line of lines.filter(Boolean)) {
+    setTimeout(() => process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n'), 200);
+  }
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  await chmod(join(bin, 'claude'), 0o755);
+  const previous = { ...process.env };
+  delete process.env.CLAUDE_CONFIG_DIR;
+  process.env.PATH = `${bin}:${previous.PATH}`;
+  process.env.STUDIO_V3_PROJECT = project;
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+  });
+  const call = (name, request) => handlers.get(name)({}, request);
+  const runs = () =>
+    readFile(seen, 'utf8').then(
+      (text) =>
+        text
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line)),
+      () => [],
+    );
+  const ended = () => events.filter((event) => event.type === 'busy' && !event.busy).length;
+  try {
+    await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Eins' });
+    await call('agent-settings:set', { cli: 'claude', model: 'haiku' });
+    await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Zwei' });
+    await until(() => ended() === 2);
+    await until(async () => (await runs()).length === 2);
+    const [first, second] = await runs();
+
+    assert.equal(first.argv.includes('--model'), false);
+    assert.equal(second.argv[second.argv.indexOf('--model') + 1], 'haiku');
+    assert.equal(second.argv[second.argv.indexOf('--resume') + 1], first.argv[first.argv.indexOf('--session-id') + 1]);
+    assert.equal(ended(), 2);
+  } finally {
+    stop();
+    process.env = previous;
   }
 });

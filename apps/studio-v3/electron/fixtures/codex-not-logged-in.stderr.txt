@@ -1,0 +1,1 @@
+Error: Not logged in. Run `codex login` or set CODEX_API_KEY.

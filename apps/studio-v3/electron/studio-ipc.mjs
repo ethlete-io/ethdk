@@ -4,7 +4,13 @@ import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentLaunchOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
+import {
+  agentLaunchOf,
+  cliMissingOf,
+  notLoggedInOf,
+  readAgentSettingsSync,
+  writeAgentSettings,
+} from './agent-settings.mjs';
 import {
   chatLogPathOf,
   readChatLog,
@@ -16,6 +22,7 @@ import {
   writeChatLog,
 } from './chat-log.mjs';
 import { addComment, deleteDraft, messageWithCommentsOf, readComments, sendDrafts, updateDraft } from './comments.mjs';
+import { codexAgentOf } from './codex-json.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { FONTS_DIR } from './fonts.mjs';
@@ -92,8 +99,6 @@ import {
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
-const CLAUDE_MISSING =
-  'Der Befehl `claude` wurde nicht gefunden. Installiere Claude Code (`claude`) und starte Studio neu.';
 
 const readJson = (path) =>
   readFile(path, 'utf8').then(
@@ -617,7 +622,24 @@ async function writeAdopted(folder, state, { step, round, id }) {
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
-function agentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase = false }) {
+const instructionsOf = (sdkBase) => readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : '');
+
+/** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
+function agentOf({ settings, sessionId, resume, sdkBase = false, onSession = () => undefined, ...rest }) {
+  if (settings.cli === 'codex') {
+    return codexAgentOf({
+      ...rest,
+      settings,
+      threadId: resume ? sessionId : null,
+      instructions: instructionsOf(sdkBase),
+      onThread: onSession,
+    });
+  }
+
+  return claudeAgentOf({ ...rest, settings, sessionId, resume, sdkBase });
+}
+
+function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
   const launch = agentLaunchOf(settings);
   const args = [
     '-p',
@@ -633,7 +655,7 @@ function agentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase = false })
     'Read,Glob,Grep,Write,Edit',
     '--strict-mcp-config',
     '--append-system-prompt',
-    readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : ''),
+    instructionsOf(sdkBase),
     resume ? '--resume' : '--session-id',
     sessionId,
     ...launch.args,
@@ -644,7 +666,7 @@ function agentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase = false })
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const split = lineSplitterOf();
-  const parse = chatParserOf();
+  const parse = chatParserOf({ notLoggedIn: notLoggedInOf(settings) });
   const log = process.env.STUDIO_V3_AGENT_LOG;
   let stderr = '';
   let stopped = false;
@@ -660,7 +682,7 @@ function agentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase = false })
   child.stdin.on('error', () => undefined);
   child.once('error', (error) => {
     stopped = true;
-    onEvent({ type: 'exit', error: error.code === 'ENOENT' ? CLAUDE_MISSING : error.message });
+    onEvent({ type: 'exit', error: error.code === 'ENOENT' ? cliMissingOf(settings) : error.message });
   });
   child.once('exit', (code, signal) => {
     if (stopped) return;
@@ -978,9 +1000,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const cwd = productId ? productFolderOf(productId) : designRootOf(project);
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
     const running = sessions.get(key);
+    const settings = readAgentSettingsSync(agentSettingsPath);
+    const settingsKey = JSON.stringify(settings);
     const reuse = sessionReuseOf({ running, step, only });
     if (reuse === 'skip') return null;
-    if (reuse === 'reuse') return running;
+    if (reuse === 'reuse' && (only || running.settingsKey === settingsKey)) return running;
+    if (reuse === 'reuse' && running.openTurns.open) {
+      await new Promise((resolve) => running.idleWaiters.push(resolve));
+      return sessionOf(key, productId, requested, only);
+    }
     if (running) {
       running.agent.stop();
       record(running, (items) => items);
@@ -989,17 +1017,25 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     await mkdir(cwd, { recursive: true });
     const known = new Set((await productsOf(project)).map((product) => product.id));
-    const storedId = productId ? await storedSessionIdOf(cwd, step) : null;
-    const sessionId = storedId ?? randomUUID();
-    if (productId && !storedId) await storeSessionId(cwd, step, sessionId);
+    const codex = settings.cli === 'codex';
+    const storedStep = codex ? `codex:${step}` : step;
+    const carried = running?.step === step && running.cli === settings.cli && running.turns ? running.sessionId : null;
+    const storedId = productId ? await storedSessionIdOf(cwd, storedStep) : null;
+    const resumedId = storedId ?? carried;
+    const sessionId = resumedId ?? (codex ? null : randomUUID());
+    if (productId && !storedId && sessionId) await storeSessionId(cwd, storedStep, sessionId);
     const session = {
       key,
       productId,
       root: designRootOf(project),
       cwd,
       step,
-      fresh: !storedId,
+      fresh: !resumedId,
       turns: 0,
+      cli: settings.cli,
+      settingsKey,
+      sessionId,
+      idleWaiters: [],
       known,
       written: null,
       writes: new Set(),
@@ -1013,17 +1049,26 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       saveTimer: null,
       status: null,
     };
+    const idle = () => {
+      if (session.openTurns.open) return;
+      for (const resolve of session.idleWaiters.splice(0)) resolve();
+    };
     session.agent = agentOf({
       cwd,
-      settings: readAgentSettingsSync(agentSettingsPath),
+      settings,
       sessionId,
-      resume: !!storedId,
+      resume: !!resumedId,
+      onSession: (id) => {
+        session.sessionId = id;
+        if (productId) void storeSessionId(cwd, storedStep, id);
+      },
       sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
         if (event.type === 'exit') {
-          if (storedId && !session.turns) void storeSessionId(cwd, step, null);
+          if (storedId && !session.turns) void storeSessionId(cwd, storedStep, null);
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
+          for (const resolve of session.idleWaiters.splice(0)) resolve();
           emit({ key, type: 'error', text: event.error });
           emit({ key, type: 'busy', busy: false });
           return;
@@ -1070,6 +1115,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
           void afterTurn(key, session);
+          idle();
           return;
         }
         if (event.type === 'text' && !session.openTurns.quiet) {

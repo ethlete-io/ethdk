@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 
-const CLIS = ['claude'];
-const KEYS = ['cli', 'model', 'claudeConfigDir'];
+const CLIS = ['claude', 'codex'];
+const KEYS = ['cli', 'model', 'codexModel', 'claudeConfigDir'];
 
 export const DEFAULT_AGENT_SETTINGS = { cli: 'claude' };
 
@@ -26,13 +26,20 @@ export function agentSettingsOf(input, { home = process.env.HOME ?? '' } = {}) {
   if (!CLIS.includes(cli)) throw new Error(`Unbekanntes CLI ${String(cli)}`);
   const model = optionalText(input.model, 'Modell');
   if (model?.startsWith('-')) throw new Error('Das Modell darf nicht mit - beginnen');
+  const codexModel = optionalText(input.codexModel, 'Codex-Modell');
+  if (codexModel?.startsWith('-')) throw new Error('Das Modell darf nicht mit - beginnen');
   let claudeConfigDir = optionalText(input.claudeConfigDir, 'Konfigurationsordner');
   if (claudeConfigDir === '~') claudeConfigDir = home;
   else if (claudeConfigDir?.startsWith('~/')) claudeConfigDir = join(home, claudeConfigDir.slice(2));
   if (claudeConfigDir && !isAbsolute(claudeConfigDir))
     throw new Error('Der Konfigurationsordner muss ein absoluter Pfad sein');
 
-  return { cli, ...(model ? { model } : {}), ...(claudeConfigDir ? { claudeConfigDir } : {}) };
+  return {
+    cli,
+    ...(model ? { model } : {}),
+    ...(codexModel ? { codexModel } : {}),
+    ...(claudeConfigDir ? { claudeConfigDir } : {}),
+  };
 }
 
 /** Reads the settings file; a missing or invalid file gives the defaults. */
@@ -53,13 +60,32 @@ export async function writeAgentSettings(path, input) {
   return settings;
 }
 
-const modelArgs = (settings) => (settings.model ? ['--model', settings.model] : []);
-
 /** The extra CLI arguments and the environment one agent process starts with. */
 export function agentLaunchOf(settings, env = process.env) {
-  if (!settings.claudeConfigDir) return { args: modelArgs(settings), env };
+  if (settings.cli === 'codex') return { args: settings.codexModel ? ['-m', settings.codexModel] : [], env };
+  const args = settings.model ? ['--model', settings.model] : [];
+  if (!settings.claudeConfigDir) return { args, env };
   const rest = { ...env };
   delete rest.CLAUDE_CONFIG_DIR;
 
-  return { args: modelArgs(settings), env: { ...rest, CLAUDE_CONFIG_DIR: settings.claudeConfigDir } };
+  return { args, env: { ...rest, CLAUDE_CONFIG_DIR: settings.claudeConfigDir } };
 }
+
+const shellWordOf = (text) => (/^[\w@%+=:,./~-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+
+/** The chat error for a CLI that is not signed in, naming the command that signs in the profile Studio uses. */
+export function notLoggedInOf(settings) {
+  if (settings.cli === 'codex')
+    return 'Codex ist nicht angemeldet. Starte im Terminal `codex login` und melde dich an.';
+  const command = settings.claudeConfigDir
+    ? `CLAUDE_CONFIG_DIR=${shellWordOf(settings.claudeConfigDir)} claude`
+    : 'claude';
+
+  return `Claude Code ist nicht angemeldet. Starte im Terminal \`${command}\` und melde dich mit /login an.`;
+}
+
+/** The chat error for a CLI whose executable is not on the PATH. */
+export const cliMissingOf = (settings) =>
+  settings.cli === 'codex'
+    ? 'Der Befehl `codex` wurde nicht gefunden. Installiere Codex (`codex`) und starte Studio neu.'
+    : 'Der Befehl `claude` wurde nicht gefunden. Installiere Claude Code (`claude`) und starte Studio neu.';
