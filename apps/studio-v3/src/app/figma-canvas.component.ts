@@ -30,7 +30,7 @@ import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { DirectionSiteComponent } from './direction-site.component';
 import { framePickOf, partNameOf } from './explorer-tree';
 import { PageSiteComponent } from './page-site.component';
-import { GuideStep, PartRecord, ViewZoom, zoomKeyOf } from './studio-bridge';
+import { GuideStep, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
   commentBoxPlacementOf,
@@ -170,6 +170,7 @@ const COMMENT_BOX_W = 320;
                 [marked]="frame.marked"
                 [parts]="frame.parts ?? parts()"
                 [images]="images()"
+                [dataSets]="dataSets()"
                 [style.min-height.px]="frame.minH"
                 [style.transform]="scrollTransformOf(frame)"
                 [attr.data-frame-id]="frame.id"
@@ -492,6 +493,7 @@ export class FigmaCanvasComponent {
   public expanded = model<ReadonlySet<number>>(new Set());
   public parts = input<readonly PartRecord[]>([]);
   public images = input<Readonly<Record<string, string>>>({});
+  public dataSets = input<readonly ProductDataSet[]>([]);
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);

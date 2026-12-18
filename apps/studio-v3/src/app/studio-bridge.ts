@@ -228,6 +228,19 @@ export type ProductImage = {
   uses: ImageUse[];
 };
 
+export type DataUse = { pageId: string; pageName: string; sectionId: string; section: string };
+
+export type DataRow = Record<string, string>;
+
+export type ProductDataSet = {
+  id: string;
+  name: string;
+  source: string;
+  fields: Record<string, string>;
+  rows: DataRow[];
+  uses: DataUse[];
+};
+
 export type PageEntry = { id: string; name: string; page: StartPage; walk: PageWalk | null };
 
 export type StartState = {
@@ -255,6 +268,8 @@ export type StartState = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
+  dataSets: ProductDataSet[];
+  dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
@@ -332,6 +347,8 @@ export type Chat = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
+  dataSets: ProductDataSet[];
+  dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
   walk: PageWalk | null;
   comments: StudioComment[];
@@ -389,6 +406,7 @@ type StudioApi = {
     name: string;
     bytes: Uint8Array;
   }) => Promise<void>;
+  setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
   forceBoardStates: () => Promise<void>;
   releaseBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
@@ -474,6 +492,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         partRounds: action.partRounds ?? [],
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
+        dataSets: action.dataSets ?? [],
+        dataRows: action.dataRows ?? {},
         settled: action.settled ?? [],
         walk: action.walk ?? null,
         comments: action.comments,
@@ -547,6 +567,8 @@ const reduce = (state: State, action: Action): State => {
       partRounds: [],
       images: [],
       imageUrls: {},
+      dataSets: [],
+      dataRows: {},
       settled: [],
       walk: null,
       comments: [],
@@ -710,6 +732,12 @@ export class StudioBridge {
           api.swapImage({ key: chat.key, productId, id, name: file.name, bytes: new Uint8Array(buffer) }),
         ),
     );
+  }
+
+  /** Replaces the rows of data set `id`; every section that repeats over it shows them. */
+  public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
+    const productId = chat.productId;
+    if (productId) this.call(chat.key, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {

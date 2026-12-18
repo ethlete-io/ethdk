@@ -424,11 +424,19 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
   `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video and
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
-  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`.
+  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
+  `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
   No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
   marked placeholder of its aspect. Never invent an image URL or file. One picture shown in several places keeps the
   same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
+- Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
+  as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
+{ "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows for THIS
+  product. A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
+  once, and `<studio-field name="<feld>">` stands for the row's text. The repeat is the list container (give it the
+  layout class); it cannot hold another repeat. Studio renders every row. The person edits the rows in Teile under
+  „Daten“, so every use updates. Reuse one data set wherever the same list appears.
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
   `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
   `@supports` only. No `url()`, no `@import`, no selector that starts with + or ~ or holds &.
@@ -446,8 +454,8 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - Leave out every section without real content yet and name it in the reply.
 - `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
   (its order, its tone, which sections it holds), never about one section's copy.
-- Write only `parts.json`, files in `pages/start/` (or the folder of a further page, see Further pages) and, for part
-  rounds after the walk, in `parts/` in this step.
+- Write only `parts.json`, files in `pages/start/` (or the folder of a further page, see Further pages), data sets
+  in `data/` and, for part rounds after the walk, in `parts/` in this step.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
   joined with a comma, „und“ or „aber“.
 

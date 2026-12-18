@@ -27,6 +27,7 @@ import { addComment, deleteDraft, messageWithCommentsOf, readComments, sendDraft
 import { codexAgentOf } from './codex-json.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { dataRowsOf, dataSetsOf, readDataSets, writeDataRows } from './data-sets.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
@@ -453,6 +454,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(pages, imageRecord ?? {});
   const imageUrls = await imageUrlsOf(folder, images, errors);
+  const dataSets = await readDataSets(folder, errors);
 
   return {
     step: logo
@@ -495,6 +497,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,
+    dataSets: dataSetsOf(pages, dataSets, errors),
+    dataRows: dataRowsOf(dataSets),
     settled,
     walk: shownPage?.walk ?? null,
     comments: (await readComments(folder)).comments,
@@ -1617,6 +1621,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const folder = productFolderOf(productId);
     const { pages } = await startStateOf(folder);
     await swapImage(folder, { id, name, bytes, pages });
+    await emitStart(key, productId);
+  });
+  ipcMain.handle('data:rows', async (_event, { key, productId, id, rows }) => {
+    await writeDataRows(productFolderOf(productId), { id, rows });
     await emitStart(key, productId);
   });
   ipcMain.handle('comment:update', async (_event, { key, productId, id, text }) => {

@@ -10,7 +10,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
-import { ImageSwap, PartBoardComponent } from './part-board.component';
+import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
@@ -526,8 +526,10 @@ const canvasOf = (
               [headingWeight]="boardHeading().fontWeight"
               [images]="chat()?.images ?? []"
               [imageUrls]="chat()?.imageUrls ?? {}"
+              [dataSets]="chat()?.dataSets ?? []"
               (jump)="jumpToSection($event)"
               (swap)="swapImage($event)"
+              (rows)="setDataRows($event)"
               class="absolute inset-0 z-10"
             />
           }
@@ -547,6 +549,7 @@ const canvasOf = (
             [pins]="openComments()"
             [parts]="current.parts"
             [images]="current.imageUrls"
+            [dataSets]="current.dataSets"
             [busy]="current.busy"
             [changeMode]="changeMode()"
             [sectionTools]="sectionTools()"
@@ -1303,6 +1306,11 @@ export class FrameFigmaComponent {
   protected swapImage(swap: ImageSwap) {
     const chat = this.chat();
     if (chat) this.bridge.swapImage(chat, swap);
+  }
+
+  protected setDataRows(request: DataRowsEdit) {
+    const chat = this.chat();
+    if (chat) this.bridge.setDataRows(chat, request);
   }
 
   public handleKey(event: KeyboardEvent) {

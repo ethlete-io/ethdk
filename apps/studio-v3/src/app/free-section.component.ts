@@ -14,9 +14,9 @@ import {
 import { BUTTON_IMPORTS, ButtonSize, ButtonVariant, CARD_IMPORTS, CardVariant } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
-import { aspectRatioOf, FreeNode, partStyleOf, withPartIconsOf } from './free-section';
+import { aspectRatioOf, FreeNode, partStyleOf, withDataRowsOf, withPartIconsOf } from './free-section';
 import { PartHostDirective } from './part-host.directive';
-import { PartRecord, SiteIcons } from './studio-bridge';
+import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
 
 export type FreePart =
   | { id: string; kind: 'card'; variant: CardVariant; style: Record<string, string> }
@@ -105,6 +105,25 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               [class]="node.className"
               class="inline-block size-[1.2em] shrink-0 bg-current"
             ></span>
+          }
+          @case ('repeat') {
+            <div
+              [class]="node.className"
+              [class.relative]="dataMarked()"
+              [class.outline-2]="dataMarked()"
+              [attr.data-set]="node.set"
+              [attr.data-set-rows]="node.rows ?? 0"
+              class="outline-offset-4 outline-et-tone-brand-fill outline-dashed"
+            >
+              @if (dataMarked()) {
+                <span
+                  class="absolute top-1 right-1 z-10 rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs text-et-tone-brand-on-fill"
+                  data-set-badge
+                  >Serverdaten · {{ dataNameOf(node.set) }}</span
+                >
+              }
+              <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+            </div>
           }
           @case ('media') {
             @if (node.asset && images()[node.asset]; as url) {
@@ -304,6 +323,8 @@ export class FreeSectionComponent {
   public icons = input<SiteIcons | null>(null);
   public logoUrl = input<string | null>(null);
   public images = input<Readonly<Record<string, string>>>({});
+  public dataSets = input<readonly ProductDataSet[]>([]);
+  public dataMarked = input(false);
   public brand = input('');
   public headingFont = input<string | null>(null);
   public headingWeight = input<number | null>(null);
@@ -315,7 +336,12 @@ export class FreeSectionComponent {
   protected shownNodes = computed(() => {
     const parts = this.parts();
 
-    return withPartIconsOf(this.nodes(), (ref) => parts.find((part) => part.id === ref)?.appearance['icon']);
+    const rows = Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows]));
+
+    return withDataRowsOf(
+      withPartIconsOf(this.nodes(), (ref) => parts.find((part) => part.id === ref)?.appearance['icon']),
+      rows,
+    );
   });
   private partsById = computed(() => {
     const parts = this.parts();
@@ -335,6 +361,10 @@ export class FreeSectionComponent {
 
   protected part(ref: string) {
     return this.partsById()(ref);
+  }
+
+  protected dataNameOf(id: string) {
+    return this.dataSets().find((set) => set.id === id)?.name ?? id;
   }
 
   protected icon(name: string) {

@@ -9,12 +9,14 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
-import { aspectRatioOf, FreeNode, firstPartOf, freeTreeOf, scopedCssOf } from './free-section';
+import { aspectRatioOf, FreeNode, firstPartOf, freeTreeOf, scopedCssOf, withDataRowsOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
-import { injectStudioBridge, PartRecord, ProductImage, SiteIcons } from './studio-bridge';
+import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
+
+export type DataRowsEdit = { id: string; rows: DataRow[] };
 
 type CellPreview = { nodes: FreeNode[]; css: string; scope: string; parts: PartRecord[] };
 
@@ -161,6 +163,87 @@ const STATE_LABELS: Record<BoardState, string> = {
           <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher ein Bild.</span>
         }
       </section>
+      <section class="flex flex-col gap-3" data-data-list>
+        <h2 class="m-0 text-xl font-semibold">Daten</h2>
+        <span class="text-sm text-et-surface-text-muted"
+          >Dummy-Daten für Inhalte, die später vom Server kommen. Eine Änderung gilt überall, wo sie verwendet
+          werden.</span
+        >
+        @for (set of dataSets(); track set.id) {
+          <div [attr.data-data-entry]="set.id" class="flex flex-col gap-2 border-b border-et-surface-border pb-3">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <span class="font-semibold">{{ set.name }}</span>
+              <span class="text-sm font-semibold" data-data-badge>Dummy-Serverdaten</span>
+              <span class="text-sm text-et-surface-text-muted">{{ set.rows.length }} Zeilen</span>
+              @if (set.source) {
+                <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
+              }
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
+              <span>Verwendet auf:</span>
+              @for (use of set.uses; track use.pageId + use.sectionId) {
+                <button
+                  [attr.data-data-usage]="use.sectionId"
+                  (click)="jump.emit(use.sectionId)"
+                  et-button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                >
+                  {{ use.pageName }} · {{ use.section }}
+                </button>
+              } @empty {
+                <span>noch nirgends</span>
+              }
+            </div>
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr>
+                  @for (field of fieldsOf(set); track field.key) {
+                    <th class="px-1 py-1 text-left font-normal text-et-surface-text-muted">{{ field.label }}</th>
+                  }
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of set.rows; track $index; let rowIndex = $index) {
+                  <tr [attr.data-data-row]="rowIndex">
+                    @for (field of fieldsOf(set); track field.key) {
+                      <td class="px-1 py-0.5">
+                        <input
+                          #cell
+                          [value]="row[field.key] ?? ''"
+                          [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                          [attr.data-data-cell]="rowIndex + ':' + field.key"
+                          (change)="cellChanged(set, { rowIndex, key: field.key, value: cell.value })"
+                          class="w-full rounded-sm border border-et-surface-border bg-et-surface-background px-2 py-1 text-et-surface-text"
+                          type="text"
+                        />
+                      </td>
+                    }
+                    <td class="w-0 px-1 py-0.5">
+                      <button
+                        (click)="removeRow(set, rowIndex)"
+                        et-button
+                        type="button"
+                        size="xs"
+                        variant="transparent"
+                      >
+                        Entfernen
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            <button (click)="addRow(set)" class="self-start" et-button type="button" size="sm" variant="outline">
+              Zeile hinzufügen
+            </button>
+          </div>
+        } @empty {
+          <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher Serverdaten.</span>
+        }
+      </section>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -181,17 +264,20 @@ export class PartBoardComponent {
   public brand = input('');
   public images = input<readonly ProductImage[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
+  public dataSets = input<readonly ProductDataSet[]>([]);
   public jump = output<string>();
   public swap = output<ImageSwap>();
+  public rows = output<DataRowsEdit>();
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
+  private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {
     const previews = new Map<string, CellPreview>();
     for (const entry of this.entries()) {
       const preview = entry.preview;
       if (!preview) continue;
       try {
-        const node = firstPartOf(freeTreeOf(preview.html), entry.id);
+        const node = firstPartOf(withDataRowsOf(freeTreeOf(preview.html), this.dataRows()), entry.id);
         if (!node) continue;
         const scope = `board-${entry.id}`;
         const css = scopedCssOf(preview.css, {
@@ -224,6 +310,31 @@ export class PartBoardComponent {
     const file = input.files?.[0];
     input.value = '';
     if (file) this.swap.emit({ id, file });
+  }
+
+  protected fieldsOf(set: ProductDataSet) {
+    return Object.entries(set.fields).map(([key, label]) => ({ key, label }));
+  }
+
+  protected cellChanged(
+    set: ProductDataSet,
+    { rowIndex, key, value }: { rowIndex: number; key: string; value: string },
+  ) {
+    this.rows.emit({
+      id: set.id,
+      rows: set.rows.map((row, index) => (index === rowIndex ? { ...row, [key]: value } : row)),
+    });
+  }
+
+  protected addRow(set: ProductDataSet) {
+    this.rows.emit({
+      id: set.id,
+      rows: [...set.rows, Object.fromEntries(Object.keys(set.fields).map((key) => [key, '']))],
+    });
+  }
+
+  protected removeRow(set: ProductDataSet, rowIndex: number) {
+    this.rows.emit({ id: set.id, rows: set.rows.filter((_, index) => index !== rowIndex) });
   }
 
   protected states(entry: BoardEntry) {

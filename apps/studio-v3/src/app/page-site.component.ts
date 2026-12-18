@@ -11,6 +11,7 @@ import {
   Pairing,
   PaletteColors,
   PartRecord,
+  ProductDataSet,
   SiteIcons,
   SpacingScale,
   StartPage,
@@ -67,6 +68,8 @@ let siteInstances = 0;
             [icons]="icons()"
             [logoUrl]="logoUrl()"
             [images]="images()"
+            [dataSets]="dataSets()"
+            [dataMarked]="section.id === marked()"
             [brand]="direction().sample.brand"
             [headingFont]="headingFont()"
             [headingWeight]="headingWeight()"
@@ -90,6 +93,7 @@ export class PageSiteComponent {
   public marked = input<string | null>(null);
   public parts = input<readonly PartRecord[]>([]);
   public images = input<Readonly<Record<string, string>>>({});
+  public dataSets = input<readonly ProductDataSet[]>([]);
   private siteSections = viewChildren(SiteSectionDirective);
   private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
