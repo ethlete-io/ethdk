@@ -260,6 +260,7 @@ export type CommentDraft = {
   y: number;
   text: string;
   partId?: string;
+  pageId?: string;
   sectionId?: string;
   sectionY?: number;
   walkSection?: boolean;

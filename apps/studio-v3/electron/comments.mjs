@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isPageId, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -13,7 +14,7 @@ export const commentsFolderOf = (folder) => join(folder, 'comments');
 /**
  * A validated comment pinned on one frame: the frame is its step, round (null for "Aktuell") and option; on "Aktuell"
  * `adoptedRound` names the round the shown result came from; `device` (desktop, phone or null) is the page frame it sits on. `sentAt` null is a draft; `afterRound` is the step's newest
- * round when it was sent.
+ * round when it was sent. `pageId` names a further page the pin sits on; a start page pin has none.
  */
 export function commentOf(value) {
   if (!value || typeof value !== 'object') throw new Error('Kommentar ist kein Objekt');
@@ -30,6 +31,9 @@ export function commentOf(value) {
     throw new Error(`Kommentar "${value.id}" braucht "x" und "y" im Frame`);
   }
   if (!isText(value.text)) throw new Error(`Kommentar "${value.id}" hat keinen Text`);
+  if (value.pageId !== undefined && !isPageId(value.pageId)) {
+    throw new Error(`Kommentar "${value.id}" braucht "pageId" als Seiten-id`);
+  }
 
   return {
     id: value.id,
@@ -54,6 +58,7 @@ export function commentOf(value) {
           : null,
     afterRound: Number.isInteger(value.afterRound) ? value.afterRound : null,
     ...(isText(value.partId) ? { partId: value.partId.trim() } : {}),
+    ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
     ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
     ...(value.walkSection === true && isText(value.partId) && isText(value.sectionId) ? { walkSection: true } : {}),
@@ -129,7 +134,7 @@ export function messageWithCommentsOf(text, comments) {
   if (!comments.length) return text;
   const lines = comments.map(
     (comment, index) =>
-      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
+      `${index + 1}. Zu ${placeOf(comment)}${comment.partId ? `, Teil ${comment.partId}` : ''}${comment.pageId ? `, Seite ${comment.pageId}` : ''}${comment.sectionId ? `, Abschnitt ${comment.sectionId}` : ''}${comment.width ? `, Breite ${comment.width}` : ''}${comment.section ? `, Bereich ${comment.section}` : ''}, Punkt x ${comment.x} / y ${comment.y}: ${comment.text}`,
   );
   const head = 'Kommentare (Punkt in Pixeln ab der linken oberen Ecke des Frames):';
 

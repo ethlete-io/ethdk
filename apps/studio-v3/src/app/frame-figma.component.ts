@@ -924,6 +924,7 @@ export class FrameFigmaComponent {
       step: this.step(),
       rounds: this.roundRefs(),
       walking: !!this.chat()?.walk,
+      pageId: this.chat()?.pageId ?? START_PAGE_ID,
     }),
   );
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
@@ -1284,6 +1285,7 @@ export class FrameFigmaComponent {
           part: partId ? partNameInOf(chat, partId) : null,
         }) || null,
       ...(partId ? { partId } : {}),
+      ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionY !== undefined ? { sectionY } : {}),
       ...(walkSection ? { walkSection } : {}),

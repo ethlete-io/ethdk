@@ -473,6 +473,7 @@ export type FramePin = {
   option: string;
   adoptedRound?: number | null;
   partId?: string;
+  pageId?: string;
   sectionId?: string;
   sectionY?: number;
   walkSection?: boolean;
@@ -496,7 +497,7 @@ export const pinTargetOf = (pin: { partId?: string; sectionId?: string; walkSect
       ? { kind: 'section', id: pin.sectionId }
       : null;
 
-/** The comments of `step` that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
+/** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
   pins: readonly T[],
   {
@@ -504,9 +505,17 @@ export const openPinsOf = <T extends FramePin>(
     roundNumbers = [],
     rounds,
     walking = true,
-  }: { step: string; roundNumbers?: readonly number[]; rounds?: readonly RoundRef[]; walking?: boolean },
+    pageId = 'start',
+  }: {
+    step: string;
+    roundNumbers?: readonly number[];
+    rounds?: readonly RoundRef[];
+    walking?: boolean;
+    pageId?: string;
+  },
 ): T[] =>
   pins.filter((pin) => {
+    if ((pin.pageId ?? 'start') !== pageId) return false;
     const after = pin.afterRound ?? null;
     const targets =
       !walking && pin.walkSection && pin.partId && pin.sectionId
