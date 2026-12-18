@@ -44,7 +44,7 @@ Every v3 feature, including what is taken over from v1/v2, is checked against th
 - Responsive: preview shows desktop and phone side by side by default, free width as second mode. Nothing may
   vanish on a width without a replacement unless the agent marks the omission with a reason; a tool check flags
   unmarked omissions; the only route to a page or action may never vanish.
-- Variants: all listed directly (suggestion marked), grouped by round with the round's note as heading, older
+- Variants: all listed directly (suggestion marked), grouped by round, headed "Runde N · <section name>" (the note stays in the chat; doc 18.12., B1858), older
   rounds collapsed; "continue from X" and "don't like any" (free text) start the next round.
 - First version: case 1 (nothing exists) end to end: prototype parts 1 → 2 → 3, incl. part board, sample data
   and comments. Later: live editing on the board, find-usages, start cases "has a logo", "Figma migration" and "existing website" (Tom 17.12.).
