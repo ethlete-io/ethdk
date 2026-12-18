@@ -1,14 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  Component,
-  computed,
-  Directive,
-  ElementRef,
-  inject,
-  input,
-  viewChildren,
-  ViewEncapsulation,
-} from '@angular/core';
+import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
 import {
   BUTTON_IMPORTS,
   ButtonSize,
@@ -21,8 +12,12 @@ import {
 import { maskOf, sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
-import { innermostPartOf, isFilledText, rectHolds, visibleRectOf } from './figma-layout';
+import { innermostPartOf, isFilledText, rectHolds } from './figma-layout';
+import { FreeNode, freeTreeOf, scopedCssOf } from './free-section';
+import { FreeSectionComponent } from './free-section.component';
+import { PartHostDirective } from './part-host.directive';
 import {
+  CatalogSection,
   Direction,
   PageSection,
   PageSectionType,
@@ -45,7 +40,8 @@ type Item = {
   answer: string;
 };
 
-type SectionView = {
+type CatalogView = {
+  kind: 'catalog';
   id: string;
   type: PageSectionType;
   layout: string;
@@ -62,6 +58,10 @@ type SectionView = {
   items: Item[];
   css: Record<string, string>;
 };
+
+type FreeView = { kind: 'free'; id: string; name: string; nodes: readonly FreeNode[]; css: string; scope: string };
+
+type SectionView = CatalogView | FreeView;
 
 const LAYOUT_CSS: Record<string, Record<string, string>> = {
   'header:left': { root: '@3xl:flex-row @3xl:items-center', nav: '@3xl:ml-auto' },
@@ -88,7 +88,7 @@ const FOUR_COLUMNS: Record<string, string> = {
   'products:grid': 'grid @3xl:grid-cols-4',
 };
 
-const cssOf = (section: PageSection, count: number) => {
+const cssOf = (section: CatalogSection, count: number) => {
   const key = [section.type, section.layout].join(':');
   const css = LAYOUT_CSS[key] ?? {};
   const four = count === 4 ? FOUR_COLUMNS[key] : undefined;
@@ -114,15 +114,43 @@ const textsOf = (value: unknown) => (Array.isArray(value) ? value.filter((entry)
 const recordOf = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
+const freeViewOf = ({
+  name,
+  section,
+  scope,
+}: {
+  name: string;
+  section: Exclude<PageSection, CatalogSection>;
+  scope: string;
+}): FreeView => {
+  try {
+    return {
+      kind: 'free',
+      id: section.id,
+      name,
+      nodes: freeTreeOf(section.html),
+      css: scopedCssOf(section.css, '[data-studio-section=' + JSON.stringify(scope) + ']'),
+      scope,
+    };
+  } catch {
+    return { kind: 'free', id: section.id, name, nodes: [], css: '', scope };
+  }
+};
+
 const sectionViewOf = ({
   page,
   section,
   icons,
+  instance,
 }: {
   page: StartPage;
   section: PageSection;
   icons: SiteIcons | null;
+  instance: string;
 }): SectionView => {
+  if (!('type' in section)) {
+    return freeViewOf({ name: sectionLabelOf(page, section), section, scope: [instance, section.id].join('-') });
+  }
   const content = section.content;
   const items = (Array.isArray(content['items']) ? content['items'] : []).map(recordOf).map((item) => ({
     icon: maskOf(icons?.svgs[textOf(item['icon'])]),
@@ -136,6 +164,7 @@ const sectionViewOf = ({
   }));
 
   return {
+    kind: 'catalog',
     id: section.id,
     type: section.type,
     layout: section.layout,
@@ -154,24 +183,7 @@ const sectionViewOf = ({
   };
 };
 
-@Directive({ selector: '[etPart]' })
-class PartHostDirective {
-  private host = inject<ElementRef<HTMLElement>>(ElementRef);
-
-  public partId() {
-    return this.host.nativeElement.dataset['partId'] ?? '';
-  }
-
-  public rect() {
-    const clips: DOMRect[] = [];
-    for (let ancestor = this.host.nativeElement.parentElement; ancestor; ancestor = ancestor.parentElement) {
-      const { overflowX, overflowY } = getComputedStyle(ancestor);
-      if (overflowX !== 'visible' || overflowY !== 'visible') clips.push(ancestor.getBoundingClientRect());
-    }
-
-    return visibleRectOf(this.host.nativeElement.getBoundingClientRect(), clips);
-  }
-}
+let siteInstances = 0;
 
 @Component({
   selector: 'et-page-site',
@@ -187,71 +199,47 @@ class PartHostDirective {
           [attr.data-section-id]="section.id"
           class="flex flex-col -outline-offset-4 outline-et-tone-brand-fill"
         >
-          @switch (section.type) {
-            @case ('header') {
-              <header
-                [class]="section.css['root']"
-                [etSiteSection]="section.name"
-                class="flex flex-col gap-(--space-3) border-b border-et-surface-border px-(--space-5) py-(--space-4) @3xl:px-(--space-7)"
-              >
-                <ng-container
-                  *ngTemplateOutlet="
-                    brandTpl;
-                    context: {
-                      $implicit: section.layout === 'center' ? 'h-[3.2rem] self-center' : 'h-[3.2rem] self-start',
-                    }
-                  "
-                />
-                <nav
-                  [class]="section.css['nav']"
-                  class="flex flex-wrap items-center gap-x-(--space-5) gap-y-(--space-1) text-sm text-et-surface-text-muted"
+          @if (section.kind === 'free') {
+            <et-free-section
+              [etSiteSection]="section.name"
+              [nodes]="section.nodes"
+              [sectionScope]="section.scope"
+              [css]="section.css"
+              [parts]="parts()"
+              [icons]="icons()"
+              [logoUrl]="logoUrl()"
+              [brand]="direction().sample.brand"
+              [headingFont]="headingFont()"
+              [headingWeight]="headingWeight()"
+            />
+          } @else {
+            @switch (section.type) {
+              @case ('header') {
+                <header
+                  [class]="section.css['root']"
+                  [etSiteSection]="section.name"
+                  class="flex flex-col gap-(--space-3) border-b border-et-surface-border px-(--space-5) py-(--space-4) @3xl:px-(--space-7)"
                 >
-                  @for (item of section.nav; track $index) {
-                    <span>{{ item }}</span>
-                  }
-                  @if (IS_FILLED_TEXT(section.button)) {
-                    <button
-                      [attr.data-part-id]="button('header.button').id"
-                      [variant]="button('header.button').variant"
-                      [size]="button('header.button').size"
-                      class="pointer-events-none"
-                      etPart
-                      et-button
-                      type="button"
-                      tabindex="-1"
-                    >
-                      {{ section.button }}
-                    </button>
-                  }
-                </nav>
-              </header>
-            }
-            @case ('hero') {
-              <section
-                [class]="section.css['root']"
-                [etSiteSection]="section.name"
-                class="grid items-center gap-(--space-6) px-(--space-5) py-(--space-7) @3xl:px-(--space-7) @3xl:py-(--space-8)"
-              >
-                <div [class]="section.css['copy']" class="flex max-w-3xl flex-col gap-(--space-3)">
-                  @if (section.eyebrow) {
-                    <span class="text-sm font-semibold tracking-wide uppercase opacity-80">{{ section.eyebrow }}</span>
-                  }
-                  <h1
-                    [style.font-family]="headingFont()"
-                    [style.font-weight]="headingWeight()"
-                    class="m-0 text-[3.2rem] leading-[1.1] font-bold @3xl:text-[4.8rem]"
+                  <ng-container
+                    *ngTemplateOutlet="
+                      brandTpl;
+                      context: {
+                        $implicit: section.layout === 'center' ? 'h-[3.2rem] self-center' : 'h-[3.2rem] self-start',
+                      }
+                    "
+                  />
+                  <nav
+                    [class]="section.css['nav']"
+                    class="flex flex-wrap items-center gap-x-(--space-5) gap-y-(--space-1) text-sm text-et-surface-text-muted"
                   >
-                    {{ section.headline }}
-                  </h1>
-                  <p [class]="section.css['text']" class="m-0 text-base @3xl:text-lg">
-                    {{ section.text }}
-                  </p>
-                  <div class="mt-(--space-2) flex flex-wrap gap-(--space-2)">
+                    @for (item of section.nav; track $index) {
+                      <span>{{ item }}</span>
+                    }
                     @if (IS_FILLED_TEXT(section.button)) {
                       <button
-                        [attr.data-part-id]="button('hero.button').id"
-                        [variant]="button('hero.button').variant"
-                        [size]="button('hero.button').size"
+                        [attr.data-part-id]="button('header.button').id"
+                        [variant]="button('header.button').variant"
+                        [size]="button('header.button').size"
                         class="pointer-events-none"
                         etPart
                         et-button
@@ -259,172 +247,216 @@ class PartHostDirective {
                         tabindex="-1"
                       >
                         {{ section.button }}
-                        @if (arrow(); as icon) {
-                          <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
-                        }
                       </button>
                     }
-                    @if (IS_FILLED_TEXT(section.secondary)) {
-                      <button
-                        [attr.data-part-id]="button('hero.secondary').id"
-                        [variant]="button('hero.secondary').variant"
-                        [size]="button('hero.secondary').size"
-                        class="pointer-events-none"
-                        etPart
-                        et-button
-                        type="button"
-                        tabindex="-1"
-                      >
-                        {{ section.secondary }}
-                      </button>
+                  </nav>
+                </header>
+              }
+              @case ('hero') {
+                <section
+                  [class]="section.css['root']"
+                  [etSiteSection]="section.name"
+                  class="grid items-center gap-(--space-6) px-(--space-5) py-(--space-7) @3xl:px-(--space-7) @3xl:py-(--space-8)"
+                >
+                  <div [class]="section.css['copy']" class="flex max-w-3xl flex-col gap-(--space-3)">
+                    @if (section.eyebrow) {
+                      <span class="text-sm font-semibold tracking-wide uppercase opacity-80">{{
+                        section.eyebrow
+                      }}</span>
+                    }
+                    <h1
+                      [style.font-family]="headingFont()"
+                      [style.font-weight]="headingWeight()"
+                      class="m-0 text-[3.2rem] leading-[1.1] font-bold @3xl:text-[4.8rem]"
+                    >
+                      {{ section.headline }}
+                    </h1>
+                    <p [class]="section.css['text']" class="m-0 text-base @3xl:text-lg">
+                      {{ section.text }}
+                    </p>
+                    <div class="mt-(--space-2) flex flex-wrap gap-(--space-2)">
+                      @if (IS_FILLED_TEXT(section.button)) {
+                        <button
+                          [attr.data-part-id]="button('hero.button').id"
+                          [variant]="button('hero.button').variant"
+                          [size]="button('hero.button').size"
+                          class="pointer-events-none"
+                          etPart
+                          et-button
+                          type="button"
+                          tabindex="-1"
+                        >
+                          {{ section.button }}
+                          @if (arrow(); as icon) {
+                            <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
+                          }
+                        </button>
+                      }
+                      @if (IS_FILLED_TEXT(section.secondary)) {
+                        <button
+                          [attr.data-part-id]="button('hero.secondary').id"
+                          [variant]="button('hero.secondary').variant"
+                          [size]="button('hero.secondary').size"
+                          class="pointer-events-none"
+                          etPart
+                          et-button
+                          type="button"
+                          tabindex="-1"
+                        >
+                          {{ section.secondary }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                  @if (section.layout === 'split') {
+                    <div
+                      class="flex aspect-4/3 items-center justify-center rounded-(--et-radius-lg) bg-et-surface-next-background p-(--space-6)"
+                    >
+                      <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[8rem] max-w-full' }" />
+                    </div>
+                  }
+                </section>
+              }
+              @case ('benefits') {
+                <section
+                  [etSiteSection]="section.name"
+                  class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+                >
+                  <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+                  <div [class]="section.css['list']" class="grid gap-(--space-4)">
+                    @for (item of section.items; track $index) {
+                      @if (section.layout === 'cards') {
+                        <et-card
+                          [attr.data-part-id]="card('tile').id"
+                          [variant]="card('tile').variant"
+                          class="flex-col border-et-surface-border"
+                          etPart
+                        >
+                          <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
+                        </et-card>
+                      } @else {
+                        <div [class]="section.css['item']" class="flex gap-(--space-3) border-et-surface-border">
+                          <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
+                        </div>
+                      }
                     }
                   </div>
-                </div>
-                @if (section.layout === 'split') {
-                  <div
-                    class="flex aspect-4/3 items-center justify-center rounded-(--et-radius-lg) bg-et-surface-next-background p-(--space-6)"
-                  >
-                    <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[8rem] max-w-full' }" />
-                  </div>
-                }
-              </section>
-            }
-            @case ('benefits') {
-              <section
-                [etSiteSection]="section.name"
-                class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
-              >
-                <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
-                <div [class]="section.css['list']" class="grid gap-(--space-4)">
-                  @for (item of section.items; track $index) {
-                    @if (section.layout === 'cards') {
+                </section>
+              }
+              @case ('products') {
+                <section
+                  [etSiteSection]="section.name"
+                  class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+                >
+                  <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+                  <div [class]="section.css['list']" class="gap-(--space-4)">
+                    @for (item of section.items; track $index) {
                       <et-card
                         [attr.data-part-id]="card('tile').id"
                         [variant]="card('tile').variant"
-                        class="flex-col border-et-surface-border"
+                        [class]="section.css['item']"
+                        class="shrink-0"
                         etPart
                       >
-                        <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
-                      </et-card>
-                    } @else {
-                      <div [class]="section.css['item']" class="flex gap-(--space-3) border-et-surface-border">
-                        <ng-container *ngTemplateOutlet="benefitTpl; context: { $implicit: item }" />
-                      </div>
-                    }
-                  }
-                </div>
-              </section>
-            }
-            @case ('products') {
-              <section
-                [etSiteSection]="section.name"
-                class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
-              >
-                <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
-                <div [class]="section.css['list']" class="gap-(--space-4)">
-                  @for (item of section.items; track $index) {
-                    <et-card
-                      [attr.data-part-id]="card('tile').id"
-                      [variant]="card('tile').variant"
-                      [class]="section.css['item']"
-                      class="shrink-0"
-                      etPart
-                    >
-                      <div class="aspect-square rounded-(--et-radius-lg) bg-et-surface-next-background"></div>
-                      <span
-                        [style.font-family]="headingFont()"
-                        [style.font-weight]="headingWeight()"
-                        class="text-lg font-semibold"
-                        >{{ item.title }}</span
-                      >
-                      <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
-                      @if (item.price) {
-                        <span class="font-semibold text-et-tone-text">{{ item.price }}</span>
-                      }
-                    </et-card>
-                  }
-                </div>
-              </section>
-            }
-            @case ('reviews') {
-              <section
-                [etSiteSection]="section.name"
-                class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
-              >
-                <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
-                @if (section.layout === 'quote') {
-                  @if (section.items[0]; as item) {
-                    <figure class="m-0 mx-auto flex max-w-3xl flex-col items-center gap-(--space-3) text-center">
-                      <blockquote [style.font-family]="headingFont()" class="m-0 text-xl @3xl:text-2xl">
-                        „{{ item.quote }}“
-                      </blockquote>
-                      <figcaption class="text-sm text-et-surface-text-muted">{{ item.name }}</figcaption>
-                    </figure>
-                  }
-                } @else {
-                  <div class="grid gap-(--space-4) @3xl:grid-cols-3">
-                    @for (item of section.items; track $index) {
-                      <et-card [attr.data-part-id]="card('tile').id" [variant]="card('tile').variant" etPart>
-                        <blockquote class="m-0">„{{ item.quote }}“</blockquote>
-                        <span class="text-sm text-et-surface-text-muted">{{ item.name }}</span>
+                        <div class="aspect-square rounded-(--et-radius-lg) bg-et-surface-next-background"></div>
+                        <span
+                          [style.font-family]="headingFont()"
+                          [style.font-weight]="headingWeight()"
+                          class="text-lg font-semibold"
+                          >{{ item.title }}</span
+                        >
+                        <span class="text-sm text-et-surface-text-muted">{{ item.text }}</span>
+                        @if (item.price) {
+                          <span class="font-semibold text-et-tone-text">{{ item.price }}</span>
+                        }
                       </et-card>
                     }
                   </div>
-                }
-              </section>
-            }
-            @case ('faq') {
-              <section
-                [etSiteSection]="section.name"
-                class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
-              >
-                <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
-                <div [class]="section.css['list']" class="grid gap-x-(--space-6) gap-y-(--space-4)">
-                  @for (item of section.items; track $index) {
-                    <div class="flex flex-col gap-(--space-1) border-b border-et-surface-border pb-(--space-3)">
-                      <span class="font-semibold">{{ item.question }}</span>
-                      <span class="text-sm text-et-surface-text-muted">{{ item.answer }}</span>
+                </section>
+              }
+              @case ('reviews') {
+                <section
+                  [etSiteSection]="section.name"
+                  class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+                >
+                  <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+                  @if (section.layout === 'quote') {
+                    @if (section.items[0]; as item) {
+                      <figure class="m-0 mx-auto flex max-w-3xl flex-col items-center gap-(--space-3) text-center">
+                        <blockquote [style.font-family]="headingFont()" class="m-0 text-xl @3xl:text-2xl">
+                          „{{ item.quote }}“
+                        </blockquote>
+                        <figcaption class="text-sm text-et-surface-text-muted">{{ item.name }}</figcaption>
+                      </figure>
+                    }
+                  } @else {
+                    <div class="grid gap-(--space-4) @3xl:grid-cols-3">
+                      @for (item of section.items; track $index) {
+                        <et-card [attr.data-part-id]="card('tile').id" [variant]="card('tile').variant" etPart>
+                          <blockquote class="m-0">„{{ item.quote }}“</blockquote>
+                          <span class="text-sm text-et-surface-text-muted">{{ item.name }}</span>
+                        </et-card>
+                      }
                     </div>
                   }
-                </div>
-              </section>
-            }
-            @case ('newsletter') {
-              <section [etSiteSection]="section.name" class="px-(--space-5) py-(--space-7) @3xl:px-(--space-7)">
-                @if (section.layout === 'card') {
-                  <et-card
-                    [attr.data-part-id]="card('box').id"
-                    [variant]="card('box').variant"
-                    [class]="section.css['box']"
-                    etPart
-                  >
-                    <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
-                  </et-card>
-                } @else {
-                  <div [class]="section.css['box']" class="flex flex-col gap-(--space-4) bg-et-surface-next-background">
-                    <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
+                </section>
+              }
+              @case ('faq') {
+                <section
+                  [etSiteSection]="section.name"
+                  class="flex flex-col gap-(--space-5) px-(--space-5) py-(--space-7) @3xl:px-(--space-7)"
+                >
+                  <ng-container *ngTemplateOutlet="titleTpl; context: { $implicit: section.title }" />
+                  <div [class]="section.css['list']" class="grid gap-x-(--space-6) gap-y-(--space-4)">
+                    @for (item of section.items; track $index) {
+                      <div class="flex flex-col gap-(--space-1) border-b border-et-surface-border pb-(--space-3)">
+                        <span class="font-semibold">{{ item.question }}</span>
+                        <span class="text-sm text-et-surface-text-muted">{{ item.answer }}</span>
+                      </div>
+                    }
                   </div>
-                }
-              </section>
-            }
-            @case ('footer') {
-              <footer
-                [class]="section.css['root']"
-                [etSiteSection]="section.name"
-                class="mt-auto flex flex-col gap-(--space-4) border-t border-et-surface-border px-(--space-5) py-(--space-6) text-sm text-et-surface-text-muted @3xl:px-(--space-7)"
-              >
-                <div class="flex flex-col gap-(--space-2)">
-                  @if (section.layout === 'cols') {
-                    <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[2.4rem] self-start' }" />
+                </section>
+              }
+              @case ('newsletter') {
+                <section [etSiteSection]="section.name" class="px-(--space-5) py-(--space-7) @3xl:px-(--space-7)">
+                  @if (section.layout === 'card') {
+                    <et-card
+                      [attr.data-part-id]="card('box').id"
+                      [variant]="card('box').variant"
+                      [class]="section.css['box']"
+                      etPart
+                    >
+                      <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
+                    </et-card>
+                  } @else {
+                    <div
+                      [class]="section.css['box']"
+                      class="flex flex-col gap-(--space-4) bg-et-surface-next-background"
+                    >
+                      <ng-container *ngTemplateOutlet="newsletterTpl; context: { $implicit: section }" />
+                    </div>
                   }
-                  <span>{{ section.text }}</span>
-                </div>
-                <div [class]="section.css['links']" class="flex flex-wrap gap-x-(--space-5) gap-y-(--space-2)">
-                  @for (link of section.links; track $index) {
-                    <span>{{ link }}</span>
-                  }
-                </div>
-              </footer>
+                </section>
+              }
+              @case ('footer') {
+                <footer
+                  [class]="section.css['root']"
+                  [etSiteSection]="section.name"
+                  class="mt-auto flex flex-col gap-(--space-4) border-t border-et-surface-border px-(--space-5) py-(--space-6) text-sm text-et-surface-text-muted @3xl:px-(--space-7)"
+                >
+                  <div class="flex flex-col gap-(--space-2)">
+                    @if (section.layout === 'cols') {
+                      <ng-container *ngTemplateOutlet="brandTpl; context: { $implicit: 'h-[2.4rem] self-start' }" />
+                    }
+                    <span>{{ section.text }}</span>
+                  </div>
+                  <div [class]="section.css['links']" class="flex flex-wrap gap-x-(--space-5) gap-y-(--space-2)">
+                    @for (link of section.links; track $index) {
+                      <span>{{ link }}</span>
+                    }
+                  </div>
+                </footer>
+              }
             }
           }
         </div>
@@ -498,6 +530,7 @@ class PartHostDirective {
     BUTTON_IMPORTS,
     CARD_IMPORTS,
     FORM_FIELD_IMPORTS,
+    FreeSectionComponent,
     INPUT_IMPORTS,
     NgTemplateOutlet,
     PartHostDirective,
@@ -517,7 +550,9 @@ export class PageSiteComponent {
   public parts = input<readonly PartRecord[]>([]);
   private siteSections = viewChildren(SiteSectionDirective);
   private partHosts = viewChildren(PartHostDirective);
+  private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
+  private readonly SITE_INSTANCE = 'site-' + ++siteInstances;
 
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
@@ -527,7 +562,9 @@ export class PageSiteComponent {
     }),
   );
   protected sections = computed(() =>
-    this.page().sections.map((section) => sectionViewOf({ page: this.page(), section, icons: this.icons() })),
+    this.page().sections.map((section) =>
+      sectionViewOf({ page: this.page(), section, icons: this.icons(), instance: this.SITE_INSTANCE }),
+    ),
   );
   protected logoUrl = computed(() => {
     const svg = this.logo();
@@ -566,7 +603,9 @@ export class PageSiteComponent {
 
   /** The part under a viewport point, the innermost one: a button in a card beats the card. */
   public partIdAt(point: { x: number; y: number }) {
-    const hits = this.partHosts().map((part) => ({ partId: part.partId(), rect: part.rect() }));
+    const hits = [...this.partHosts(), ...this.freeSections().flatMap((section) => section.partHosts())].map(
+      (part) => ({ partId: part.partId(), rect: part.rect() }),
+    );
 
     return innermostPartOf(hits, point);
   }

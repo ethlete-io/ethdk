@@ -171,9 +171,31 @@ export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && wal
 
 const PAGE_CONTEXT = 'Startseite';
 
+const nameOf = (section: PageSection) => section.name ?? ('type' in section ? SECTION_NAMES[section.type] : section.id);
+
+const shownOf = ({
+  section,
+  alternative,
+  replace,
+}: {
+  section: PageSection;
+  alternative: SectionAlternative;
+  replace: boolean;
+}): PageSection =>
+  'section' in alternative
+    ? { id: section.id, ...alternative.section, why: alternative.why }
+    : {
+        id: section.id,
+        type: alternative.type,
+        layout: alternative.layout,
+        content: alternative.content,
+        why: section.why,
+        ...(section.name === undefined ? {} : { name: section.name }),
+        ...(replace ? { name: alternative.name } : {}),
+      };
+
 /** The section's name; a later section of the same name on a page gets a number (never its id) so the agent can tell them apart. */
 export const sectionLabelOf = (page: StartPage, section: PageSection) => {
-  const nameOf = (candidate: PageSection) => candidate.name ?? SECTION_NAMES[candidate.type];
   const name = nameOf(section);
   const at = page.sections.findIndex((candidate) => candidate.id === section.id);
   const before = page.sections.slice(0, at === -1 ? page.sections.length : at).filter((c) => nameOf(c) === name).length;
@@ -274,17 +296,13 @@ export const sectionRoundsOf = (
       title: round.note
         ? ''
         : round.replace
-          ? `Ersatz für ${page ? sectionLabelOf(page, section) : SECTION_NAMES[section.type]}`
-          : SECTION_NAMES[section.type],
+          ? `Ersatz für ${page ? sectionLabelOf(page, section) : nameOf(section)}`
+          : 'type' in section
+            ? SECTION_NAMES[section.type]
+            : section.name,
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => {
-        const shown: PageSection = {
-          ...section,
-          type: alternative.type,
-          layout: alternative.layout,
-          content: alternative.content,
-          ...(round.replace ? { name: alternative.name } : {}),
-        };
+        const shown = shownOf({ section, alternative, replace: round.replace });
         const labelled = page
           ? {
               ...shown,
@@ -509,7 +527,7 @@ const sectionNameOf = (page: StartPage, sectionId: string) => {
 };
 
 const instancesOf = (section: PageSection | undefined, slot: string) => {
-  const items = section?.content['items'];
+  const items = section && 'content' in section ? section.content['items'] : undefined;
 
   return slot === 'tile' && Array.isArray(items) ? items.length : 1;
 };

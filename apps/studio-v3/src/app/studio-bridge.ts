@@ -162,7 +162,7 @@ export type AdoptedLogo = LogoChoice & { round: number; file: string };
 
 export type PageSectionType = 'header' | 'hero' | 'benefits' | 'products' | 'reviews' | 'faq' | 'newsletter' | 'footer';
 
-export type PageSection = {
+export type CatalogSection = {
   id: string;
   type: PageSectionType;
   name?: string;
@@ -170,6 +170,12 @@ export type PageSection = {
   content: Record<string, unknown>;
   why: string;
 };
+
+export type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
+
+export type FreeSection = FreeSectionBody & { id: string; why: string };
+
+export type PageSection = CatalogSection | FreeSection;
 
 export type StartPage = { sections: PageSection[]; replies: string[] };
 
@@ -202,7 +208,7 @@ export type PartRound = {
   alternatives: PartAlternative[];
 };
 
-export type SectionAlternative = {
+export type CatalogAlternative = {
   id: string;
   name: string;
   why: string;
@@ -212,9 +218,13 @@ export type SectionAlternative = {
   content: Record<string, unknown>;
 };
 
+export type FreeAlternative = { id: string; name: string; why: string; recommended: boolean; section: FreeSectionBody };
+
+export type SectionAlternative = CatalogAlternative | FreeAlternative;
+
 export type SectionRound = {
   section: string;
-  type: PageSectionType;
+  type?: PageSectionType;
   replace: boolean;
   number: number;
   note: string;
