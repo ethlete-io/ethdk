@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { pageIconsOf, pageOf } from './page.mjs';
+import { partRecordsOf } from './parts.mjs';
+
+const page = pageOf(readFileSync(new URL('./fixtures/free-page.json', import.meta.url), 'utf8'));
+
+test('section markup becomes a tree of allowed elements and Studio references', () => {
+  assert.deepEqual(
+    freeTreeOf(
+      '<nav class="links" aria-label="Haupt">\n  <a href="#">Spiele &amp; Tore</a>\n</nav><studio-part ref="cta">Los <studio-icon name="arrow-right"/></studio-part><studio-logo class="logo"></studio-logo><studio-media kind="video" label="Stream">',
+    ),
+    [
+      {
+        kind: 'element',
+        tag: 'nav',
+        className: 'links',
+        label: 'Haupt',
+        children: [
+          { kind: 'element', tag: 'a', className: '', label: '', children: [{ kind: 'text', text: 'Spiele & Tore' }] },
+        ],
+      },
+      {
+        kind: 'part',
+        ref: 'cta',
+        className: '',
+        children: [
+          { kind: 'text', text: 'Los ' },
+          { kind: 'icon', name: 'arrow-right', className: '' },
+        ],
+      },
+      { kind: 'logo', className: 'logo' },
+      { kind: 'media', media: 'video', label: 'Stream', className: '' },
+    ],
+  );
+});
+
+test('scripts, event attributes, inline styles, addresses and unknown tags are refused', () => {
+  assert.throws(() => freeTreeOf('<script>alert(1)</script>'), /<script> ist nicht erlaubt/);
+  assert.throws(() => freeTreeOf('<div onclick="x()">a</div>'), /Ereignis-Attribut "onclick"/);
+  assert.throws(() => freeTreeOf('<div ONMOUSEOVER=x>a</div>'), /Ereignis-Attribut "onmouseover"/);
+  assert.throws(() => freeTreeOf('<div style="color:red">a</div>'), /"style" ist nicht erlaubt/);
+  assert.throws(() => freeTreeOf('<a href="https://example.com">a</a>'), /Adresse "href"/);
+  assert.throws(() => freeTreeOf('<a href="javascript:alert(1)">a</a>'), /Adresse "href"/);
+  assert.throws(() => freeTreeOf('<img src="x.png">'), /<img> ist nicht erlaubt: ein Bild ist <studio-media/);
+  assert.throws(() => freeTreeOf('<iframe></iframe>'), /<iframe> ist nicht erlaubt/);
+  assert.throws(() => freeTreeOf('<button>Los</button>'), /studio-part/);
+  assert.throws(() => freeTreeOf('<div data-part-id="x">a</div>'), /Attribut "data-part-id"/);
+  assert.throws(() => freeTreeOf('<div><span>a</div>'), /<\/div> schließt nichts/);
+  assert.throws(() => freeTreeOf('<div>a'), /<div> ist nicht geschlossen/);
+  assert.throws(() => freeTreeOf('<studio-part>a</studio-part>'), /braucht "ref"/);
+});
+
+test('section CSS is nested under its instance scope and refuses addresses, imports and breaking out', () => {
+  assert.equal(
+    scopedCssOf('.a { color: red; }', '[data-studio-section="s1"]'),
+    '[data-studio-section="s1"] {\n.a { color: red; }\n}',
+  );
+  assert.match(scopedCssOf('@container (min-width: 720px) { .a { display: flex; } }', 'S'), /^S \{/);
+  assert.throws(() => scopedCssOf('.a { background: url(https://x.test/a.png); }', 'S'), /Adressen/);
+  assert.throws(() => scopedCssOf('.a { background: u\\72l(x); }', 'S'), /"\\" ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('@import "x.css";', 'S'), /@import ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('@font-face { font-family: x; }', 'S'), /@font-face ist nicht erlaubt/);
+  assert.throws(() => scopedCssOf('} body { display: none; } .a {', 'S'), /ohne öffnende Klammer/);
+  assert.throws(() => scopedCssOf('.a { color: red;', 'S'), /nicht geschlossen/);
+  assert.equal(scopedCssOf('.a::before { content: "}"; }', 'S').includes('content: "}"'), true);
+});
+
+test('part refs count once per rendered occurrence, a nested button on its own', () => {
+  const card = '<studio-part ref="card"><h3>Pokal</h3><studio-part ref="main-cta">Anmelden</studio-part></studio-part>';
+
+  assert.deepEqual(freeRefsOf(freeTreeOf(`${card}${card}<studio-part ref="main-cta">Los</studio-part>`)).parts, {
+    card: 2,
+    'main-cta': 3,
+  });
+});
+
+test('a page of free sections parses with readable names, its icons and its part uses', () => {
+  assert.deepEqual(
+    page.sections.map((section) => [section.id, section.name]),
+    [
+      ['kopf', 'Schwebender Kopf'],
+      ['spiele', 'Spiele heute'],
+      ['turnier', 'Nächstes Turnier'],
+    ],
+  );
+  assert.deepEqual(pageIconsOf(page), ['arrow-right']);
+  const used = Object.fromEntries(partRecordsOf(null, page).map((record) => [record.id, record.usedBy.length]));
+  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 0, 'header-button': 1, card: 1 });
+});
+
+test('a free section with refused markup or CSS is refused with its section named', () => {
+  const of = (change) =>
+    JSON.stringify({ sections: [{ ...JSON.parse(JSON.stringify(page.sections[0])), ...change }], replies: [] });
+
+  assert.throws(
+    () => pageOf(of({ html: '<div onclick="x">a</div>' })),
+    /Abschnitt 1 \("kopf"\): <div>: Ereignis-Attribut/,
+  );
+  assert.throws(() => pageOf(of({ css: '@import "x";' })), /Abschnitt 1 \("kopf"\): CSS: @import/);
+  assert.throws(() => pageOf(of({ name: '' })), /braucht "name"/);
+});

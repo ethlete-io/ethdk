@@ -1,0 +1,29 @@
+{
+  "replies": ["Ruhiger"],
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Pille mit Suche",
+      "why": "Wer ein Team sucht, findet es von jeder Stelle aus.",
+      "recommended": true,
+      "section": {
+        "name": "Kopf mit Suche",
+        "purpose": "Marke, Suche nach Teams und der Einstieg, als Pille",
+        "html": "<header class=\"pill\"><studio-logo class=\"logo\"></studio-logo><span class=\"search\">Team oder Spiel suchen</span><studio-part ref=\"header-button\">Mitspielen</studio-part></header>",
+        "css": ".pill { margin: var(--space-3) var(--space-4) 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: 999px; background: var(--et-surface-next-background); }\n.logo { height: 2.4rem; margin-left: var(--space-2); }\n.search { flex: 1; padding: var(--space-2) var(--space-3); border-radius: 999px; border: 1px solid var(--et-surface-border); color: var(--et-surface-text-muted); }"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Zwei Pillen",
+      "why": "Marke und Aktion trennen sich, die Mitte bleibt frei für die Spiele.",
+      "recommended": false,
+      "section": {
+        "name": "Geteilter Kopf",
+        "purpose": "Marke links, Einstieg rechts, je als eigene Pille",
+        "html": "<header class=\"split\"><div class=\"brand\"><studio-logo class=\"logo\"></studio-logo></div><studio-part ref=\"header-button\">Mitspielen</studio-part></header>",
+        "css": ".split { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-4) 0; }\n.brand { padding: var(--space-2) var(--space-4); border-radius: 999px; background: var(--et-surface-next-background); }\n.logo { height: 2.4rem; }"
+      }
+    }
+  ]
+}

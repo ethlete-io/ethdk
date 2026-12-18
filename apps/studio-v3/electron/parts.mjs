@@ -1,3 +1,4 @@
+import { freeRefsOf, freeTreeOf } from '../src/app/free-section.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PARTS_FILE = 'parts.json';
@@ -17,6 +18,11 @@ const DEFAULT_PARTS = [
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const slotsOf = (section) => {
+  if (typeof section.html === 'string') {
+    return Object.entries(freeRefsOf(freeTreeOf(section.html)).parts).flatMap(([ref, count]) =>
+      Array.from({ length: count }, () => ['part', ref]),
+    );
+  }
   const { type, layout, content } = section;
   const slots = [];
   if (type === 'header' && isText(content.button)) slots.push(['header.button', 'header-button']);

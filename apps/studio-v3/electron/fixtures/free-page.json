@@ -1,0 +1,29 @@
+{
+  "sections": [
+    {
+      "id": "kopf",
+      "name": "Schwebender Kopf",
+      "purpose": "Marke, drei Wege und der Einstieg ins Turnier, als Pille über der Seite",
+      "why": "Die Pille lässt die Spiele darunter sichtbar und bleibt beim Scrollen greifbar.",
+      "html": "<header class=\"pill\">\n  <studio-logo class=\"logo\"></studio-logo>\n  <nav class=\"links\"><a href=\"#\">Spiele</a><a href=\"#\">Turniere</a><a href=\"#\">News</a></nav>\n  <studio-part ref=\"header-button\">Mitspielen</studio-part>\n</header>",
+      "css": ".pill { position: sticky; top: var(--space-3); margin: var(--space-3) var(--space-4) 0; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: 999px; background: var(--et-surface-next-background); border: 1px solid var(--et-surface-border); }\n.logo { height: 2.4rem; }\n.links { display: none; gap: var(--space-4); margin-left: auto; color: var(--et-surface-text-muted); }\n.links a { color: inherit; text-decoration: none; }\n@container (min-width: 720px) { .links { display: flex; } }\n@container (max-width: 719px) { .pill > :last-child { margin-left: auto; } }"
+    },
+    {
+      "id": "spiele",
+      "name": "Spiele heute",
+      "purpose": "Die laufenden und nächsten Spiele als Pillen-Reihe, die bis an den Rand läuft",
+      "why": "Wer kommt, will zuerst wissen, was gerade läuft.",
+      "html": "<section class=\"matches\">\n  <h2 class=\"title\">Heute</h2>\n  <ul class=\"row\">\n    <li class=\"match live\"><span class=\"state\">Live 63'</span><strong>Nordlicht</strong><span class=\"score\">2 : 1</span><strong>Hafenkicker</strong></li>\n    <li class=\"match\"><span class=\"state\">18:30</span><strong>Sturmvögel</strong><span class=\"score\">–</span><strong>FC Grünwald</strong></li>\n    <li class=\"match\"><span class=\"state\">20:00</span><strong>Elf Rabe</strong><span class=\"score\">–</span><strong>Union Ost</strong></li>\n    <li class=\"match\"><span class=\"state\">21:15</span><strong>Kreisel 05</strong><span class=\"score\">–</span><strong>Bergfalken</strong></li>\n  </ul>\n</section>",
+      "css": ".matches { padding-block: var(--space-6); }\n.title { margin: 0 0 var(--space-3); padding-inline: var(--space-5); font-size: 2rem; }\n.row { list-style: none; margin: 0; display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 var(--space-5); scroll-padding-inline: var(--space-5); scrollbar-width: none; }\n.match { scroll-snap-align: start; flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: 999px; border: 1px solid var(--et-surface-border); white-space: nowrap; }\n.state { font-size: 1.2rem; color: var(--et-surface-text-muted); }\n.live .state { color: var(--et-tone-fill-rest); font-weight: 700; }\n.score { font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "id": "turnier",
+      "name": "Nächstes Turnier",
+      "purpose": "Ein Turnier zum Anmelden, mit Bild, Datum und Anmeldung",
+      "why": "Das Turnier ist der Grund, sich anzumelden.",
+      "html": "<section class=\"cup\">\n  <studio-part ref=\"card\" class=\"cup-card\">\n    <studio-media kind=\"image\" label=\"Flutlicht über dem Platz\" class=\"cup-media\"></studio-media>\n    <div class=\"cup-copy\"><small>Sa, 10. Januar</small><h3>Winterpokal</h3><p>32 Teams, ein Abend. Anmeldung bis Freitag.</p>\n    <studio-part ref=\"primary-button\">Team anmelden <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div>\n  </studio-part>\n</section>",
+      "css": ".cup { padding: var(--space-6) var(--space-5); }\n.cup-card { display: grid; gap: var(--space-4); }\n.cup-media { aspect-ratio: 16 / 9; }\n.cup-copy h3 { margin: 0; font-size: 2.4rem; }\n@container (min-width: 720px) { .cup-card { grid-template-columns: 1fr 1fr; align-items: center; } }"
+    }
+  ],
+  "replies": ["Mehr Spiele"]
+}
