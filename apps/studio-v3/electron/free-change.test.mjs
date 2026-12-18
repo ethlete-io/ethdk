@@ -20,7 +20,7 @@ const finishedFreePage = (name) => {
   copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
   writeFileSync(
     join(folder, 'pages', 'start', 'walk.json'),
-    JSON.stringify({ kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept' }),
+    JSON.stringify({ kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept', news: 'kept' }),
   );
 
   return folder;
@@ -80,7 +80,7 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   const written = writtenPage(folder).sections;
   assert.deepEqual(
     written.map((entry) => entry.id),
-    ['kopf', 'spiele', 'turnier', 'pokale'],
+    ['kopf', 'spiele', 'turnier', 'pokale', 'news'],
   );
   assert.deepEqual(written[2], { id: 'turnier', ...section, why });
 
@@ -89,7 +89,7 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   assert.deepEqual(after.sectionRounds, []);
   assert.equal(after.page.sections[2].name, 'Spielplan der Woche');
   assert.deepEqual(after.walk, {
-    done: { kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept' },
+    done: { kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept', news: 'kept' },
     current: null,
   });
   assert.deepEqual(usesOf(after, 'match-card'), [
@@ -105,16 +105,16 @@ test('moving a free section reorders the page, the first and last cannot go furt
   const folder = finishedFreePage('move');
   const before = await startStateOf(folder);
   assert.deepEqual(sectionToolsOf(before.page, 'kopf'), { up: false, down: true, drop: true });
-  assert.deepEqual(sectionToolsOf(before.page, 'pokale'), { up: true, down: false, drop: true });
+  assert.deepEqual(sectionToolsOf(before.page, 'news'), { up: true, down: false, drop: true });
 
-  await moveSection(folder, 'pokale', -1);
+  await moveSection(folder, 'news', -1);
   const moved = await startStateOf(folder);
   assert.deepEqual(
     moved.page.sections.map((section) => section.name),
-    ['Schwebender Kopf', 'Spiele heute', 'Wettbewerbe', 'Nächstes Turnier'],
+    ['Schwebender Kopf', 'Spiele heute', 'Nächstes Turnier', 'News', 'Wettbewerbe'],
   );
-  assert.deepEqual(sectionToolsOf(moved.page, 'turnier'), { up: true, down: false, drop: true });
-  await assert.rejects(moveSection(folder, 'turnier', 1), /kann nicht weiter/);
+  assert.deepEqual(sectionToolsOf(moved.page, 'pokale'), { up: true, down: false, drop: true });
+  await assert.rejects(moveSection(folder, 'pokale', 1), /kann nicht weiter/);
 });
 
 test('dropping a free section takes its part uses with it', async () => {
@@ -124,7 +124,7 @@ test('dropping a free section takes its part uses with it', async () => {
 
   assert.deepEqual(
     dropped.page.sections.map((section) => section.id),
-    ['kopf', 'spiele', 'turnier'],
+    ['kopf', 'spiele', 'turnier', 'news'],
   );
   assert.deepEqual(usesOf(dropped, 'match-card'), [['Spiele heute', 4]]);
   assert.deepEqual(usesOf(dropped, 'card'), [['Nächstes Turnier', 1]]);

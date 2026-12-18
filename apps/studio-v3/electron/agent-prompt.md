@@ -441,6 +441,9 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
   `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
   `@supports` only. No `url()`, no `@import`, no selector that starts with + or ~ or holds &.
+  A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step, and a row
+  that scrolls gets `overflow-x: auto` with `padding-inline` and `scroll-padding-inline` of that step, so it runs to
+  the frame edge and its first item lines up with the heading.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as

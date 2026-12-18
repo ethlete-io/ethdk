@@ -56,6 +56,7 @@ test('adopt then "Passt" on a free page: the tree and the current section move t
     ['Spiele heute', 'open'],
     ['Nächstes Turnier', 'open'],
     ['Wettbewerbe', 'open'],
+    ['News', 'open'],
   ]);
 
   await adoptOption(folder, { step: 'startseite', section: 'kopf', round: 1, id: 'b' });
@@ -69,6 +70,7 @@ test('adopt then "Passt" on a free page: the tree and the current section move t
     ['Spiele heute', 'running'],
     ['Nächstes Turnier', 'open'],
     ['Wettbewerbe', 'open'],
+    ['News', 'open'],
   ]);
 
   await keepSection(folder, 'spiele');
