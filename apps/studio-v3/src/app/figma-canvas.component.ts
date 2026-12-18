@@ -45,6 +45,8 @@ import {
   labelScaleOf,
   pinsOnCanvasOf,
   observeBorderBoxes,
+  scrollMaxOf,
+  scrollToSectionOf,
   sectionTopInFrameOf,
   viewShowsFrame,
   zoomAnchorOf,
@@ -158,7 +160,9 @@ const VIEW_SAVE_DELAY = 400;
                 [marked]="frame.marked"
                 [parts]="frame.parts ?? parts()"
                 [style.min-height.px]="frame.minH"
+                [style.transform]="scrollTransformOf(frame)"
                 [attr.data-frame-id]="frame.id"
+                [attr.data-scroll]="scrollOf(frame)"
                 class="pointer-events-none"
               />
             } @else {
@@ -498,6 +502,7 @@ export class FigmaCanvasComponent {
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
+  private scrolls = signal<Record<string, number>>({});
   private viewportSize = signalElementDimensions(this.viewport);
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
@@ -516,6 +521,7 @@ export class FigmaCanvasComponent {
   private viewUpdates$ = new Subject<void>();
 
   protected layout = computed(() => this.layoutAt()(this.scale()));
+  private markedSection = computed(() => this.layout().frames.find((frame) => frame.marked)?.marked ?? null);
   private labelScale = computed(() => labelScaleOf(this.scale()));
   protected labelTransform = computed(() => `scale(${this.labelScale()})`);
   protected transform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
@@ -538,13 +544,16 @@ export class FigmaCanvasComponent {
       })),
   );
   protected pinsOnScreen = computed(() =>
-    pinsOnCanvasOf(this.layout(), { pins: this.pins(), parts: this.parts(), sectionTops: this.sectionTops() }).map(
-      (pin) => ({
-        ...pin,
-        left: this.tx() + pin.x * this.scale(),
-        top: this.ty() + pin.y * this.scale(),
-      }),
-    ),
+    pinsOnCanvasOf(this.layout(), {
+      pins: this.pins(),
+      parts: this.parts(),
+      sectionTops: this.sectionTops(),
+      scrolls: this.scrolls(),
+    }).map((pin) => ({
+      ...pin,
+      left: this.tx() + pin.x * this.scale(),
+      top: this.ty() + pin.y * this.scale(),
+    })),
   );
 
   protected draftOnScreen = computed(() => {
@@ -625,7 +634,20 @@ export class FigmaCanvasComponent {
     effect(() => {
       const reveal = this.reveal();
       if (!reveal) return;
-      untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.revealSection(reveal.section))));
+      untracked(() =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            this.scrollPhonesTo(reveal.section);
+            requestAnimationFrame(() => this.revealSection(reveal.section));
+          }),
+        ),
+      );
+    });
+
+    effect(() => {
+      const marked = this.markedSection();
+      if (!marked) return;
+      untracked(() => requestAnimationFrame(() => requestAnimationFrame(() => this.scrollPhonesTo(marked))));
     });
 
     effect(() => {
@@ -833,9 +855,32 @@ export class FigmaCanvasComponent {
     });
   }
 
+  protected scrollOf(frame: FigmaFrame) {
+    return Math.min(this.scrolls()[frame.id] ?? 0, scrollMaxOf(frame));
+  }
+
+  protected scrollTransformOf(frame: FigmaFrame) {
+    return `translateY(${-this.scrollOf(frame)}px)`;
+  }
+
   protected zoomWheel(event: WheelEvent) {
     event.preventDefault();
     const rect = this.viewport().nativeElement.getBoundingClientRect();
+    const hit = event.ctrlKey
+      ? null
+      : frameAt(this.layout(), {
+          x: (event.clientX - rect.left - this.tx()) / this.scale(),
+          y: (event.clientY - rect.top - this.ty()) / this.scale(),
+        });
+    if (hit && scrollMaxOf(hit.frame) > 0) {
+      const next = this.scrollOf(hit.frame) + event.deltaY / this.scale();
+      this.scrolls.update((current) => ({
+        ...current,
+        [hit.frame.id]: Math.min(scrollMaxOf(hit.frame), Math.max(0, next)),
+      }));
+
+      return;
+    }
     this.zoomBy(Math.exp(-event.deltaY * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
   }
 
@@ -876,6 +921,20 @@ export class FigmaCanvasComponent {
     }
   }
 
+  private scrollPhonesTo(section: string) {
+    const tops = this.sectionTops();
+    this.scrolls.update((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        this.layout().frames.flatMap((frame) => {
+          const top = tops[frame.id]?.[section];
+
+          return scrollMaxOf(frame) > 0 && top !== undefined ? [[frame.id, scrollToSectionOf(frame, top)]] : [];
+        }),
+      ),
+    }));
+  }
+
   private draftHeld(layout: FigmaLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
     return draftHeldBy(layout, {
       frameId: draft.place?.frame.id ?? draft.editFrameId ?? null,
@@ -894,7 +953,17 @@ export class FigmaCanvasComponent {
 
     const { frame, x, y, sectionId, sectionY } = draft.place;
 
-    return draftAtOf(this.layout(), { frame, x, y, sectionId, sectionY, sectionTops: this.sectionTops() }) ?? draft.at;
+    return (
+      draftAtOf(this.layout(), {
+        frame,
+        x,
+        y,
+        sectionId,
+        sectionY,
+        sectionTops: this.sectionTops(),
+        scrolls: this.scrolls(),
+      }) ?? draft.at
+    );
   }
 
   private measureSectionTops() {
@@ -960,7 +1029,7 @@ export class FigmaCanvasComponent {
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
       editId: null,
-      place: { ...hit, section, ...place },
+      place: { ...hit, y: hit.y + this.scrollOf(hit.frame), section, ...place },
       at: { x: hit.frame.x + hit.x, y: hit.frame.y + hit.y },
       number: this.pins().length + 1,
       label: pinLabelOf({

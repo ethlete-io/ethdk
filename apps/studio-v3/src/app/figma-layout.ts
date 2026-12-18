@@ -63,6 +63,7 @@ export type FigmaFrame = {
   w: number;
   h: number;
   minH: number;
+  contentH: number;
 };
 
 export type FrameDevice = 'desktop' | 'phone';
@@ -168,6 +169,7 @@ const frameOf = (
     w: FRAME_W,
     h,
     minH: FRAME_MIN_H,
+    contentH: h,
   };
 };
 
@@ -275,13 +277,18 @@ type PairInput = {
   marked: string | null;
 };
 
-const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): FigmaFrame[] =>
-  [
+const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): FigmaFrame[] => {
+  const minH = round === null ? FRAME_MIN_H : 0;
+  const contentOf = (suffix: 'desktop' | 'phone') =>
+    Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
+  const desktopH = contentOf('desktop');
+
+  return [
     { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
     { suffix: 'phone' as const, label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
   ].map(({ suffix, label, x, w }) => {
     const id = `${idBase}:${suffix}`;
-    const minH = round === null ? FRAME_MIN_H : 0;
+    const contentH = contentOf(suffix);
     const frame = frameOf(option, {
       idBase: id,
       selectId: round === null ? id : selectId,
@@ -291,12 +298,13 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, tar
       targetId,
       x,
       y,
-      h: Math.max(minH, Math.ceil(heights[id] ?? FRAME_MIN_H)),
+      h: suffix === 'phone' ? Math.min(contentH, desktopH) : contentH,
     });
 
     return {
       ...frame,
       minH,
+      contentH,
       optionId: round === null ? suffix : option.id,
       label,
       selectLabel: round === null ? label : option.name,
@@ -306,6 +314,17 @@ const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, tar
       w,
     };
   });
+};
+
+const SCROLL_PADDING = 16;
+
+/** How far a frame's content can scroll: the part of its measured content below the frame's bottom edge. */
+export const scrollMaxOf = (frame: { h: number; contentH?: number }) =>
+  Math.max(0, (frame.contentH ?? frame.h) - frame.h);
+
+/** The scroll offset that puts a section's top (`sectionTop`, in content units from the frame's top) 16 units below the frame's top, kept inside what the frame can scroll. */
+export const scrollToSectionOf = (frame: { h: number; contentH?: number }, sectionTop: number) =>
+  Math.min(scrollMaxOf(frame), Math.max(0, Math.round(sectionTop - SCROLL_PADDING)));
 
 /** Lays out the start page as a desktop and a phone frame side by side, each as tall as its content measured; `rounds` (one section's alternatives, a pair each, as tall as the section alone) follow below, newest first, older ones collapsed unless `expanded`. */
 export const pageLayoutOf = ({
@@ -553,17 +572,19 @@ export const observeBorderBoxes = (elements: readonly Element[], measure: () => 
   return () => observer.disconnect();
 };
 
-/** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
+/** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section; a frame that scrolls moves its pins by `scrolls` and hides those scrolled out of it): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: FigmaLayout,
   {
     pins,
     parts = [],
     sectionTops = {},
+    scrolls = {},
   }: {
     pins: readonly FramePin[];
     parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    scrolls?: Readonly<Record<string, number>>;
   },
 ): FigmaPin[] =>
   pins.flatMap((pin, index) => {
@@ -577,9 +598,11 @@ export const pinsOnCanvasOf = (
     );
 
     const top = pin.sectionId && pin.sectionY !== undefined ? sectionTops[frame?.id ?? '']?.[pin.sectionId] : undefined;
-    const y = top === undefined ? pin.y : top + (pin.sectionY ?? 0);
+    const scrolled = frame ? scrollMaxOf(frame) > 0 : false;
+    const scroll = frame && scrolled ? Math.min(scrolls[frame.id] ?? 0, scrollMaxOf(frame)) : 0;
+    const y = (top === undefined ? pin.y : top + (pin.sectionY ?? 0)) - scroll;
 
-    return frame && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
+    return frame && !(scrolled && (y < 0 || y > frame.h)) && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
       ? [
           {
             id: pin.id,
@@ -603,6 +626,7 @@ export const draftAtOf = (
     sectionId,
     sectionY,
     sectionTops = {},
+    scrolls = {},
   }: {
     frame: { id: string };
     x: number;
@@ -610,6 +634,7 @@ export const draftAtOf = (
     sectionId?: string;
     sectionY?: number;
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+    scrolls?: Readonly<Record<string, number>>;
   },
 ) => {
   const current = layout.frames.find((candidate) => candidate.id === frame.id);
@@ -617,9 +642,11 @@ export const draftAtOf = (
 
   const top = sectionId && sectionY !== undefined ? sectionTops[current.id]?.[sectionId] : undefined;
 
+  const scroll = Math.min(scrolls[current.id] ?? 0, scrollMaxOf(current));
+
   return {
     x: current.x + Math.min(x, current.w),
-    y: current.y + Math.min(top === undefined ? y : top + (sectionY ?? 0), current.h),
+    y: current.y + Math.min(Math.max(0, (top === undefined ? y : top + (sectionY ?? 0)) - scroll), current.h),
   };
 };
 

@@ -168,7 +168,7 @@ test('a remembered view scrolled past the only frame of a shorter layout shows n
 
 const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 
-test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, each as tall as measured', () => {
+test('the start page lays out as a wide desktop frame and a narrow phone frame side by side, the phone no taller than the desktop', () => {
   const layout = pageLayoutOf({
     option: { ...directionOf('page'), page },
     heights: { 'page:desktop': 2400, 'page:phone': 4100 },
@@ -179,7 +179,7 @@ test('the start page lays out as a wide desktop frame and a narrow phone frame s
     layout.frames.map((frame) => [frame.optionId, frame.w, frame.h]),
     [
       ['desktop', 1280, 2400],
-      ['phone', 390, 4100],
+      ['phone', 390, 2400],
     ],
   );
   assert.equal(phone.y, desktop.y);
@@ -242,6 +242,6 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.ok(a.y > desktop.y + desktop.h);
   assert.equal(aPhone.y, a.y);
   assert.ok(b.y > a.y + a.h);
-  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 180]);
+  assert.deepEqual([desktop.h, a.h, aPhone.h], [FRAME_MIN_H, 120, 120]);
   assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
 });
