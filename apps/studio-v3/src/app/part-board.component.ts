@@ -9,7 +9,15 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
-import { aspectRatioOf, FreeNode, firstPartOf, freeTreeOf, scopedCssOf, withDataRowsOf } from './free-section';
+import {
+  aspectRatioOf,
+  FreeNode,
+  firstPartOf,
+  freeTreeOf,
+  rowCountLabelOf,
+  scopedCssOf,
+  withDataRowsOf,
+} from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
 import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
@@ -173,7 +181,7 @@ const STATE_LABELS: Record<BoardState, string> = {
           <div [attr.data-data-entry]="set.id" class="flex flex-col gap-2 border-b border-et-surface-border pb-3">
             <div class="flex flex-wrap items-baseline gap-2">
               <span class="font-semibold">{{ set.name }}</span>
-              <span class="text-sm text-et-surface-text-muted">{{ set.rows.length }} Zeilen</span>
+              <span class="text-sm text-et-surface-text-muted">{{ ROW_COUNT_LABEL_OF(set.rows.length) }}</span>
               @if (set.source) {
                 <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
               }
@@ -269,6 +277,7 @@ export class PartBoardComponent {
   public rows = output<DataRowsEdit>();
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
+  protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {
     const previews = new Map<string, CellPreview>();

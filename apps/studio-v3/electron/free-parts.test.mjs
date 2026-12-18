@@ -33,10 +33,10 @@ test('a part shared by two free sections is one board entry with its name and on
   assert.equal(entries.filter((entry) => entry.id === 'match-card').length, 1);
   const matchCard = entries.find((entry) => entry.id === 'match-card');
   assert.equal(matchCard.name, 'Spielkarte');
-  assert.equal(matchCard.pages[0].total, 3);
+  assert.equal(matchCard.pages[0].total, 7);
   assert.deepEqual(usesOf(matchCard), [
-    ['Spiele heute', 1, ''],
-    ['Wettbewerbe', 2, ' 2×'],
+    ['Spiele heute', 4, ' 4×'],
+    ['Wettbewerbe', 3, ' 3×'],
   ]);
   const card = entries.find((entry) => entry.id === 'card');
   assert.equal(card.name, 'Wettbewerbskarte');

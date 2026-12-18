@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { firstPartOf, freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { dataRowsOf, dataSetOf } from './data-sets.mjs';
 import { pageIconsOf, pageOf } from './page.mjs';
 import { partRecordsOf, storedPartsOf } from './parts.mjs';
 
+const dataDir = new URL('./fixtures/free-data/', import.meta.url);
+const freeData = Object.fromEntries(
+  readdirSync(dataDir).map((file) => {
+    const id = file.replace(/\.json$/u, '');
+
+    return [id, dataSetOf(readFileSync(new URL(file, dataDir), 'utf8'), id)];
+  }),
+);
 const page = pageOf(readFileSync(new URL('./fixtures/free-page.json', import.meta.url), 'utf8'));
 
 test('section markup becomes a tree of allowed elements and Studio references', () => {
@@ -99,9 +108,11 @@ test('a page of free sections parses with readable names, its icons and its part
     partRecordsOf(
       storedPartsOf(readFileSync(new URL('./fixtures/free-parts.json', import.meta.url), 'utf8')),
       page,
+      null,
+      dataRowsOf(freeData),
     ).map((record) => [record.id, record.usedBy.length]),
   );
-  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 3 });
+  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 7 });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {

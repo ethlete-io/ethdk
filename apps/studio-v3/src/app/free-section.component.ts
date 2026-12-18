@@ -124,6 +124,11 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
             </div>
           }
+          @case ('row') {
+            <span [attr.data-row]="node.value" class="contents">
+              <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+            </span>
+          }
           @case ('media') {
             @if (node.asset && images()[node.asset]; as url) {
               <img

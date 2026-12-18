@@ -410,7 +410,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const sectionRounds = shownPage?.sectionRounds ?? [];
   const settled = [...(shownPage?.settled ?? [])];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
-  const parts = partRecordsOf(storedParts, page, pages);
+  const dataSets = await readDataSets(folder, errors);
+  const parts = partRecordsOf(storedParts, page, pages, dataRowsOf(dataSets));
   const refs = new Set(pages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
   for (const ref of refs) {
     if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
@@ -454,7 +455,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(pages, imageRecord ?? {});
   const imageUrls = await imageUrlsOf(folder, images, errors);
-  const dataSets = await readDataSets(folder, errors);
 
   return {
     step: logo

@@ -5,32 +5,37 @@
     "state": "Zeit",
     "home": "Heim",
     "score": "Ergebnis",
-    "away": "Gast"
+    "away": "Gast",
+    "status": "Status"
   },
   "rows": [
     {
       "state": "Live 63'",
       "home": "Nordlicht",
       "score": "2 : 1",
-      "away": "Hafenkicker"
+      "away": "Hafenkicker",
+      "status": "live"
     },
     {
       "state": "18:30",
       "home": "Sturmvögel",
       "score": "–",
-      "away": "FC Grünwald"
+      "away": "FC Grünwald",
+      "status": ""
     },
     {
       "state": "20:00",
       "home": "Elf Rabe",
       "score": "–",
-      "away": "Union Ost"
+      "away": "Union Ost",
+      "status": ""
     },
     {
       "state": "21:15",
       "home": "Kreisel 05",
       "score": "–",
-      "away": "Bergfalken"
+      "away": "Bergfalken",
+      "status": ""
     }
   ]
 }

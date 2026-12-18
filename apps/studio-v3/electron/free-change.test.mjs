@@ -93,9 +93,9 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
     current: null,
   });
   assert.deepEqual(usesOf(after, 'match-card'), [
-    ['Spiele heute', 1],
+    ['Spiele heute', 4],
     ['Spielplan der Woche', 3],
-    ['Wettbewerbe', 2],
+    ['Wettbewerbe', 3],
   ]);
   assert.deepEqual(usesOf(after, 'card'), [['Wettbewerbe', 2]]);
   assert.deepEqual(usesOf(after, 'primary-button'), [['Spielplan der Woche', 1]]);
@@ -126,7 +126,7 @@ test('dropping a free section takes its part uses with it', async () => {
     dropped.page.sections.map((section) => section.id),
     ['kopf', 'spiele', 'turnier'],
   );
-  assert.deepEqual(usesOf(dropped, 'match-card'), [['Spiele heute', 1]]);
+  assert.deepEqual(usesOf(dropped, 'match-card'), [['Spiele heute', 4]]);
   assert.deepEqual(usesOf(dropped, 'card'), [['Nächstes Turnier', 1]]);
   assert.deepEqual(usesOf(dropped, 'secondary-button'), []);
   assert.equal(

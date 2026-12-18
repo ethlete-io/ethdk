@@ -14,7 +14,8 @@ export type FreeNode =
   | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
-  | { kind: 'repeat'; set: string; className: string; children: FreeNode[]; rows?: number }
+  | { kind: 'repeat'; set: string; by?: string; className: string; children: FreeNode[]; rows?: number }
+  | { kind: 'row'; value: string; children: FreeNode[] }
   | { kind: 'field'; name: string }
   | {
       kind: 'media';
@@ -128,7 +129,7 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
   'studio-media': ['kind', 'label', 'class', 'asset', 'purpose', 'aspect'],
-  'studio-repeat': ['set', 'class'],
+  'studio-repeat': ['set', 'by', 'class'],
   'studio-field': ['name'],
 };
 
@@ -163,7 +164,7 @@ export const aspectRatioOf = (aspect: string | undefined) => {
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
 const childrenOf = (node: FreeNode): FreeNode[] =>
-  node.kind === 'part' || node.kind === 'element' || node.kind === 'repeat' ? node.children : [];
+  node.kind === 'part' || node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row' ? node.children : [];
 
 const fieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'field' ? [node.name] : fieldsIn(childrenOf(node))));
@@ -185,7 +186,11 @@ const nodeOf = (open: Open): FreeNode => {
     if (!fieldsIn(open.children).length)
       throw new Error(`<studio-repeat set="${set}"> braucht mindestens ein <studio-field>`);
 
-    return { kind: 'repeat', set, className, children: open.children };
+    const by = open.attributes.get('by')?.trim();
+    if (by !== undefined && !FIELD_NAME.test(by))
+      throw new Error(`<studio-repeat>: by "${by}" ist kein Feldname (a-z, A-Z, 0-9)`);
+
+    return { kind: 'repeat', set, ...(by ? { by } : {}), className, children: open.children };
   }
   if (open.name === 'studio-field') {
     const name = required(open, 'name');
@@ -301,19 +306,22 @@ const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
   }
 };
 
+/** The row count of a data set as text: `1 Zeile`, `4 Zeilen`. */
+export const rowCountLabelOf = (count: number) => `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`;
+
 export type FreeDataUse = { set: string; fields: string[] };
 
 /** The data sets a tree repeats over, in document order, one entry per `studio-repeat` with the field names it reads. */
 export const freeDataUsesOf = (nodes: readonly FreeNode[]): FreeDataUse[] =>
   nodes.flatMap((node): FreeDataUse[] =>
     node.kind === 'repeat'
-      ? [{ set: node.set, fields: [...new Set(fieldsIn(node.children))] }]
+      ? [{ set: node.set, fields: [...new Set([...fieldsIn(node.children), ...(node.by ? [node.by] : [])])] }]
       : freeDataUsesOf(childrenOf(node)),
   );
 
 export type FreeDataRows = Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
 
-/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text; a set without rows repeats nothing. */
+/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. */
 export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): FreeNode[] => {
   const filled = (children: readonly FreeNode[], row: Readonly<Record<string, string>>): FreeNode[] =>
     children.map((node): FreeNode => {
@@ -322,11 +330,16 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
 
       return node;
     });
+  const rowOf = (node: Extract<FreeNode, { kind: 'repeat' }>, row: Readonly<Record<string, string>>): FreeNode[] => {
+    const children = filled(node.children, row);
+
+    return node.by ? [{ kind: 'row', value: row[node.by] ?? '', children }] : children;
+  };
   const walk = (node: FreeNode): FreeNode => {
     if (node.kind === 'repeat') {
       const rows = data[node.set] ?? [];
 
-      return { ...node, rows: rows.length, children: rows.flatMap((row) => filled(node.children, row)) };
+      return { ...node, rows: rows.length, children: rows.flatMap((row) => rowOf(node, row)) };
     }
     if (node.kind === 'part' || node.kind === 'element') return { ...node, children: node.children.map(walk) };
 
@@ -336,16 +349,17 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
   return nodes.map(walk);
 };
 
-/** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. */
-export const freeRefsOf = (nodes: readonly FreeNode[]) => {
+/** The part refs (one count per rendered occurrence, nested parts counted on their own) and icon names a tree uses. With `data`, a `studio-repeat` counts once per row of its set; without it, or for a set it lacks, once. */
+export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
   const parts = new Map<string, number>();
   const icons: string[] = [];
-  const visit = (node: FreeNode) => {
-    if (node.kind === 'part') parts.set(node.ref, (parts.get(node.ref) ?? 0) + 1);
+  const visit = (node: FreeNode, times: number) => {
+    if (node.kind === 'part') parts.set(node.ref, (parts.get(node.ref) ?? 0) + times);
     if (node.kind === 'icon' && !icons.includes(node.name)) icons.push(node.name);
-    childrenOf(node).forEach(visit);
+    const inner = node.kind === 'repeat' ? times * (data?.[node.set]?.length ?? 1) : times;
+    childrenOf(node).forEach((child) => visit(child, inner));
   };
-  nodes.forEach(visit);
+  nodes.forEach((node) => visit(node, 1));
 
   return { parts: Object.fromEntries(parts), icons };
 };
@@ -472,12 +486,14 @@ export const withPartIconsOf = (
   const swap = (children: readonly FreeNode[], icon: string): FreeNode[] =>
     children.flatMap((node): FreeNode[] => {
       if (node.kind === 'icon') return icon === 'none' ? [] : [{ ...node, name: icon }];
-      if (node.kind === 'element' || node.kind === 'repeat') return [{ ...node, children: swap(node.children, icon) }];
+      if (node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row')
+        return [{ ...node, children: swap(node.children, icon) }];
 
       return [walk(node)];
     });
   const walk = (node: FreeNode): FreeNode => {
-    if (node.kind === 'element' || node.kind === 'repeat') return { ...node, children: node.children.map(walk) };
+    if (node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row')
+      return { ...node, children: node.children.map(walk) };
     if (node.kind !== 'part') return node;
     const icon = iconOf(node.ref);
 

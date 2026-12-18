@@ -435,7 +435,8 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 { "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows for THIS
   product. A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
   once, and `<studio-field name="<feld>">` stands for the row's text. The repeat is the list container (give it the
-  layout class); it cannot hold another repeat. Studio renders every row. The person edits the rows in Teile under
+  layout class); it cannot hold another repeat. A row that looks different (live, sold out) comes from a field:
+  `by="<feld>"` puts that field's text on each row as `data-row`, styled in `css` with `[data-row="live"] .state`. Studio renders every row. The person edits the rows in Teile under
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
   `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and

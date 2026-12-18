@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
+import { freeRefsOf, freeTreeOf, rowCountLabelOf, withDataRowsOf } from '../src/app/free-section.ts';
 import { dataSetOf, writeDataRows } from './data-sets.mjs';
 import { startStateOf } from './studio-ipc.mjs';
 
@@ -173,4 +173,38 @@ test('the data table uses SDK inputs, and a data entry names its dummy status on
   assert.match(data, /<et-input/);
   assert.match(board, /FORM_FIELD_IMPORTS/);
   assert.doesNotMatch(data, /data-data-badge/);
+});
+
+test('a repeat with "by" wraps each row in a row node carrying that field, so one row can look different', () => {
+  const html =
+    '<ul><studio-repeat set="spiele-heute" by="status" class="rows"><li><studio-field name="home"></li></studio-repeat></ul>';
+  const rows = MATCHES.rows.map((row, index) => ({ ...row, status: index === 0 ? 'live' : '' }));
+  const [list] = withDataRowsOf(freeTreeOf(html), { 'spiele-heute': rows });
+  const [repeat] = list.children;
+  assert.deepEqual(
+    repeat.children.map((row) => [row.kind, row.value]),
+    [
+      ['row', 'live'],
+      ['row', ''],
+      ['row', ''],
+      ['row', ''],
+    ],
+  );
+  assert.equal(textOf([repeat.children[0]]), 'FC Nord');
+  assert.throws(
+    () => freeTreeOf('<studio-repeat set="a" by="x y"><studio-field name="x"></studio-repeat>'),
+    /Feldname/,
+  );
+});
+
+test('a part inside a repeat counts once per row of its data set', () => {
+  const tree = freeTreeOf(
+    '<studio-repeat set="spiele-heute"><studio-part ref="match-card"><studio-field name="home"></studio-part></studio-repeat><studio-part ref="match-card">x</studio-part>',
+  );
+  assert.deepEqual(freeRefsOf(tree, { 'spiele-heute': MATCHES.rows }).parts, { 'match-card': 5 });
+  assert.deepEqual(freeRefsOf(tree).parts, { 'match-card': 2 });
+});
+
+test('a data set row count reads 1 Zeile, not 1 Zeilen', () => {
+  assert.deepEqual([0, 1, 2, 4].map(rowCountLabelOf), ['0 Zeilen', '1 Zeile', '2 Zeilen', '4 Zeilen']);
 });

@@ -19,22 +19,22 @@ export const APPEARANCE_VARS = {
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-const refsOf = (section) =>
-  Object.entries(freeRefsOf(freeTreeOf(section.html)).parts).flatMap(([ref, count]) =>
+const refsOf = (section, data) =>
+  Object.entries(freeRefsOf(freeTreeOf(section.html), data).parts).flatMap(([ref, count]) =>
     Array.from({ length: count }, () => ref),
   );
 
 /** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
-export const usedByOf = (page, partId) =>
+export const usedByOf = (page, partId, data) =>
   (page?.sections ?? []).flatMap((section) =>
-    refsOf(section)
+    refsOf(section, data)
       .filter((ref) => ref === partId)
       .map(() => ({ sectionId: section.id })),
   );
 
 /** Where each part is used across `pages` (each `{ id, page }`), one `{ pageId, sectionId }` per occurrence: a part reused on two pages counts on both. */
-export const usedOnOf = (pages, partId) =>
-  pages.flatMap(({ id, page }) => usedByOf(page, partId).map((use) => ({ pageId: id, ...use })));
+export const usedOnOf = (pages, partId, data) =>
+  pages.flatMap(({ id, page }) => usedByOf(page, partId, data).map((use) => ({ pageId: id, ...use })));
 
 export function appearanceOf(kind, value, where = 'appearance') {
   const allowed = APPEARANCES[kind];
@@ -95,12 +95,12 @@ export function storedPartsOf(text) {
   return { parts: stored, settledAt };
 }
 
-/** The records of a product from `parts.json`, each with `usedBy` derived from `page` and, when `pages` (each `{ id, page }`) is given, `usedOn` across every page. */
-export function partRecordsOf(stored, page, pages = null) {
+/** The records of a product from `parts.json`, each with `usedBy` derived from `page` and, when `pages` (each `{ id, page }`) is given, `usedOn` across every page. `data` (rows by data set id) makes a `studio-repeat` count once per row. */
+export function partRecordsOf(stored, page, pages = null, data = undefined) {
   return Object.entries(stored?.parts ?? {}).map(([id, value]) => ({
     ...recordOf({ ...value, id }),
-    usedBy: usedByOf(page, id),
-    ...(pages ? { usedOn: usedOnOf(pages, id) } : {}),
+    usedBy: usedByOf(page, id, data),
+    ...(pages ? { usedOn: usedOnOf(pages, id, data) } : {}),
   }));
 }
 
