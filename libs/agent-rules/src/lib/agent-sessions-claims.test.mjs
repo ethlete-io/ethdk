@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -39,4 +39,54 @@ test('a claim held by an exited agent no longer blocks another agent', (t) => {
   assert.equal(claims.status, 0, claims.stderr);
   assert.match(claims.stdout, /^src\/file\.ts {2}next {2}until [^\n]+\n$/);
   t.diagnostic(claims.stdout.trim());
+});
+
+const claimFixture = (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'agent-claims-git-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, AGENT_MAILBOX: join(cwd, 'mailbox.jsonl'), CLAUDE_PID: '', TMUX: '', TMUX_PANE: '' };
+  const run = (command, ...args) => spawnSync(command, args, { cwd, env, encoding: 'utf8' });
+  const agent = (...args) => run(process.execPath, script, ...args);
+  const git = (...args) => run('git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args);
+  git('init', '-q');
+  mkdirSync(join(cwd, 'src'));
+  writeFileSync(join(cwd, 'src/file.ts'), 'a');
+  const past = { ...env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z', GIT_AUTHOR_DATE: '2020-01-01T00:00:00Z' };
+  spawnSync('git', ['add', '.'], { cwd, env });
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], { cwd, env: past });
+  return { cwd, agent, git };
+};
+
+test('a claim whose paths are committed and clean stops blocking', (t) => {
+  const { cwd, agent, git } = claimFixture(t);
+  assert.equal(agent('claim', 'owner', 'src/file.ts').status, 0);
+  writeFileSync(join(cwd, 'src/file.ts'), 'b');
+  git('commit', '-qam', 'work');
+  const next = agent('claim', 'next', 'src/file.ts');
+  assert.equal(next.status, 0, next.stderr);
+  assert.doesNotMatch(agent('claims').stdout, /owner/);
+});
+
+test('a claim whose path has no commit since the claim keeps blocking', (t) => {
+  const { agent } = claimFixture(t);
+  assert.equal(agent('claim', 'owner', 'src/file.ts').status, 0);
+  const next = agent('claim', 'next', 'src/file.ts');
+  assert.equal(next.status, 2);
+  assert.match(next.stderr, /Claimed by owner: src\/file\.ts/);
+});
+
+test('a claim keeps blocking while a claimed path has an uncommitted change', (t) => {
+  const { cwd, agent, git } = claimFixture(t);
+  assert.equal(agent('claim', 'owner', 'src/file.ts', 'src/new.ts').status, 0);
+  writeFileSync(join(cwd, 'src/file.ts'), 'b');
+  writeFileSync(join(cwd, 'src/new.ts'), 'n');
+  git('add', 'src/file.ts');
+  git('commit', '-qm', 'work');
+  const untracked = agent('claim', 'next', 'src/new.ts');
+  assert.equal(untracked.status, 2);
+  git('add', 'src/new.ts');
+  git('commit', '-qm', 'more');
+  writeFileSync(join(cwd, 'src/new.ts'), 'edited');
+  assert.equal(agent('claim', 'next', 'src/new.ts').status, 2);
+  assert.equal(agent('claim', 'next', 'src/file.ts').status, 0);
 });

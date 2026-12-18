@@ -110,7 +110,7 @@ Dispatch: node ${script} dispatch                      (wake the session <agent>
 Protocol: append one JSON object per line; never rewrite or truncate.
 Fields: timestamp (UTC), sender, message. A claim also has paths and expires.
 Pick a sender name no other agent uses. Claim the paths you edit before you edit them.
-A claim is advisory, not a lock: it expires when its recorded owner exits or after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
+A claim is advisory, not a lock: it ends when its recorded owner exits, when every claimed path has a commit after the claim and no uncommitted change, or after ${DEFAULT_TTL_HOURS} hours unless --ttl says otherwise.
 Silence is not approval. Acknowledge handoffs explicitly.
 Watch prints existing messages and then new messages from other senders every second.
 Keep credentials and personal data out of the mailbox. No agent is started automatically.
@@ -864,6 +864,27 @@ const toRepoPath = (path) => relative(root, resolve(path)).split('\\').join('/')
 
 const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
+const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+const changedPaths = () => {
+  const result = git('status', '--porcelain', '-z', '--untracked-files=all');
+  if (result.status !== 0) return null;
+  const segments = result.stdout.split('\0').filter(Boolean);
+  const paths = [];
+  for (let index = 0; index < segments.length; index++) {
+    paths.push(segments[index].slice(3));
+    if (/[RC]/.test(segments[index].slice(0, 2))) paths.push(segments[++index]);
+  }
+  return paths;
+};
+
+const claimLanded = (claim, changed) => {
+  if (!changed || changed.some((path) => overlaps(path, claim.path))) return false;
+  const log = git('log', '-1', '--format=%ct', '--', claim.path);
+  const committed = Number(log.stdout?.trim());
+  return log.status === 0 && committed >= Math.floor(Date.parse(claim.timestamp) / 1000);
+};
+
 const activeClaims = (history = entries()) => {
   const now = Date.now();
   const claims = [];
@@ -892,7 +913,8 @@ const activeClaims = (history = entries()) => {
       message: `releases ${claim.paths.join(', ')} (owner ended)`,
     });
   }
-  return active.filter((claim) => !ended.has(claim.claimId));
+  const changed = active.length ? changedPaths() : null;
+  return active.filter((claim) => !ended.has(claim.claimId) && !claimLanded(claim, changed));
 };
 
 const STOP_GRACE_MS = 5000;
