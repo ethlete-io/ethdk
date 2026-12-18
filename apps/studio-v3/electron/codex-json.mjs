@@ -5,6 +5,7 @@ import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs
 import { lineSplitterOf } from './stream-json.mjs';
 
 const NOT_LOGGED_IN = /not logged in|unauthorized|\b401\b|log in again|sign in again/i;
+const UNKNOWN_THREAD = /no rollout found for thread id|thread\/resume failed/i;
 const SILENT_ITEMS = ['agent_message', 'reasoning', 'error'];
 
 const parsed = (line) => {
@@ -113,7 +114,7 @@ export function codexArgsOf({ cwd, thread, launchArgs }) {
   return ['exec', ...SHARED_ARGS, '-C', cwd, '--sandbox', 'workspace-write', ...launchArgs, '-'];
 }
 
-/** Runs a Studio chat on Codex: one `codex exec` per send, one at a time, resuming the thread after the first turn; a fresh thread gets `instructions` before the first message. */
+/** Runs a Studio chat on Codex: one `codex exec` per send, one at a time, resuming the thread after the first turn; a fresh thread gets `instructions` before the first message. A resume of a thread Codex no longer knows exits with `resumeFailed`. */
 export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, settings, onThread = () => undefined }) {
   const launch = agentLaunchOf(settings);
   const notLoggedIn = notLoggedInOf(settings);
@@ -123,15 +124,16 @@ export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, sett
   let child = null;
   let stopped = false;
 
-  const fail = (error) => {
+  const fail = (error, resumeFailed = false) => {
     stopped = true;
     queue.length = 0;
-    onEvent({ type: 'exit', error });
+    onEvent(resumeFailed ? { type: 'exit', error, resumeFailed } : { type: 'exit', error });
   };
 
   const run = () => {
     if (stopped || child || !queue.length) return;
     const text = queue.shift();
+    const resuming = thread;
     const prompt = thread ? text : `${instructions}\n\n---\n\n${text}`;
     const current = spawn('codex', codexArgsOf({ cwd, thread, launchArgs: launch.args }), {
       cwd,
@@ -160,7 +162,7 @@ export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, sett
       finished = true;
       if (child === current) child = null;
       if (stopped) return;
-      if (error) fail(error);
+      if (error) fail(error, !!resuming && !ended && UNKNOWN_THREAD.test(stderr));
       else run();
     };
 

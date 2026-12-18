@@ -1,0 +1,341 @@
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { agentAccountOf, chatSummaryOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
+import { writeAgentSettings } from './agent-settings.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+const CAPTURED_ROOT = '/tmp/codex-capture/project';
+const CAPTURED_CLAUDE_ROOT = '/project/.ethlete/design';
+const THREAD = '01a286dc-5bff-7af3-a45c-3d37f4ad786f';
+
+test('the resume key holds the step, the CLI and the effective account, never the model', () => {
+  const env = { CLAUDE_CONFIG_DIR: '/inherited', CODEX_HOME: '/codex-home' };
+
+  assert.equal(agentAccountOf({ cli: 'claude' }, {}), '');
+  assert.equal(agentAccountOf({ cli: 'claude' }, env), '/inherited');
+  assert.equal(agentAccountOf({ cli: 'claude', claudeConfigDir: '/set' }, env), '/set');
+  assert.equal(agentAccountOf({ cli: 'codex', claudeConfigDir: '/set' }, env), '/codex-home');
+  assert.equal(agentAccountOf({ cli: 'codex' }, {}), '');
+  assert.equal(
+    resumeKeyOf({ step: 'farben', settings: { cli: 'claude', model: 'opus' }, env: {} }),
+    resumeKeyOf({ step: 'farben', settings: { cli: 'claude', model: 'haiku' }, env: {} }),
+  );
+  const keys = [
+    resumeKeyOf({ step: 'farben', settings: { cli: 'claude' }, env: {} }),
+    resumeKeyOf({ step: 'logo', settings: { cli: 'claude' }, env: {} }),
+    resumeKeyOf({ step: 'farben', settings: { cli: 'codex' }, env: {} }),
+    resumeKeyOf({ step: 'farben', settings: { cli: 'claude', claudeConfigDir: '/a' }, env: {} }),
+    resumeKeyOf({ step: 'farben', settings: { cli: 'codex' }, env: { CODEX_HOME: '/a' } }),
+    resumeKeyOf({ step: 'a:b', settings: { cli: 'claude', claudeConfigDir: '/x' }, env: {} }),
+    resumeKeyOf({ step: 'b', settings: { cli: 'claude', claudeConfigDir: '/x:a' }, env: {} }),
+  ];
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test('stored resume ids drop the old key shapes, and a null id forgets its key', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-resume-ids-'));
+  try {
+    const claude = resumeKeyOf({ step: 'fragen', settings: { cli: 'claude' }, env: {} });
+    const codex = resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' }, env: {} });
+    await mkdir(join(folder, 'start'));
+    await writeFile(
+      join(folder, 'start', 'agent-sessions.json'),
+      JSON.stringify({ fragen: 'old-claude', 'codex:fragen': 'old-codex', [claude]: 'c1' }),
+    );
+
+    assert.deepEqual(await storedSessionIdsOf(folder), { [claude]: 'c1' });
+    await storeSessionIds(folder, { [codex]: 't1', [claude]: null });
+    assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
+      [codex]: 't1',
+    });
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+});
+
+test('the chat summary keeps the last visible turns, capped', () => {
+  assert.equal(chatSummaryOf([]), null);
+  assert.equal(chatSummaryOf([{ kind: 'questions', id: 'q', set: { questions: [] } }]), null);
+  const items = Array.from({ length: 30 }, (_, at) => ({
+    kind: at % 2 ? 'agent' : 'user',
+    id: String(at),
+    text: `Nachricht ${at} ${'x'.repeat(at === 29 ? 2000 : 10)}`,
+  }));
+  const summary = chatSummaryOf([...items, { kind: 'event', id: 'e', text: 'Richtung übernommen.' }]);
+  const lines = summary.split('\n');
+
+  assert.match(lines[0], /neuen Sitzung/);
+  assert.equal(lines.at(-1), 'Studio: Richtung übernommen.');
+  assert.ok(lines.length <= 13);
+  assert.ok(summary.length < 4400);
+  assert.ok(!summary.includes('Nachricht 0 '));
+  assert.ok(lines.some((line) => line.startsWith('Agent: Nachricht 29') && line.endsWith('…') && line.length < 700));
+});
+
+const FAKE_CLAUDE = (log, agentReply) => `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const argv = process.argv.slice(2);
+const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+if (process.env.FAKE_CLAUDE_UNKNOWN && flag('--resume')) {
+  process.stderr.write('No conversation found with session ID: ' + flag('--resume') + '\\n');
+  process.exit(1);
+}
+let n = 0;
+let rest = '';
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  rest += chunk;
+  const lines = rest.split('\\n');
+  rest = lines.pop();
+  for (const line of lines.filter(Boolean)) {
+    const text = JSON.parse(line).message.content;
+    fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ cli: 'claude', sessionId: flag('--session-id'), resume: flag('--resume'), config: process.env.CLAUDE_CONFIG_DIR ?? null, text }) + '\\n');
+    if (!fs.existsSync('product.json')) {
+      fs.mkdirSync('frischling', { recursive: true });
+      fs.writeFileSync(path.join('frischling', 'product.json'), '{ "name": "Frischling" }');
+      process.stdout.write(fs.readFileSync(${JSON.stringify(agentReply)}, 'utf8').replaceAll(${JSON.stringify(CAPTURED_CLAUDE_ROOT)}, process.cwd()));
+      continue;
+    }
+    const id = 'msg_' + process.pid + '_' + ++n;
+    process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: 'Claude antwortet.' }] } }) + '\\n');
+    process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n');
+  }
+});
+setInterval(() => undefined, 1000);
+`;
+
+const FAKE_CODEX = (log, fixtures) => `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+let stdin = '';
+process.stdin.setEncoding('utf8').on('data', (chunk) => (stdin += chunk)).on('end', () => {
+  const argv = process.argv.slice(2);
+  const resume = argv.includes('resume') ? argv.at(-2) : null;
+  fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ cli: 'codex', resume, text: stdin }) + '\\n');
+  if (resume && process.env.FAKE_CODEX_UNKNOWN) {
+    process.stderr.write(fs.readFileSync(path.join(${JSON.stringify(fixtures)}, 'codex-unknown-thread.stderr.txt'), 'utf8'));
+    process.exit(1);
+  }
+  const root = argv.includes('-C') ? argv[argv.indexOf('-C') + 1] : process.cwd();
+  if (!fs.existsSync(path.join(root, 'product.json'))) {
+    fs.mkdirSync(path.join(root, 'frischling'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'frischling', 'product.json'), '{ "name": "Frischling" }');
+  }
+  const name = resume ? 'codex-resumed-turn.jsonl' : 'codex-first-turn.jsonl';
+  process.stdout.write(fs.readFileSync(path.join(${JSON.stringify(fixtures)}, name), 'utf8').replaceAll(${JSON.stringify(CAPTURED_ROOT)}, root));
+});
+`;
+
+const until = async (check) => {
+  for (let tries = 0; tries < 200; tries++) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail('timed out');
+};
+
+const studioWith = async ({ product = true } = {}) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-resume-'));
+  const bin = join(dir, 'bin');
+  const design = join(dir, 'project', '.ethlete', 'design');
+  const log = join(dir, 'turns.jsonl');
+  await mkdir(bin);
+  await mkdir(design, { recursive: true });
+  if (product) {
+    await mkdir(join(design, 'frischling'));
+    await writeFile(join(design, 'frischling', 'product.json'), '{ "name": "Frischling" }');
+  }
+  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(log, fixture('agent-reply.jsonl')));
+  await writeFile(join(bin, 'codex'), FAKE_CODEX(log, fileURLToPath(new URL('./fixtures', import.meta.url))));
+  await chmod(join(bin, 'claude'), 0o755);
+  await chmod(join(bin, 'codex'), 0o755);
+  const previous = { ...process.env };
+  delete process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CODEX_HOME;
+  process.env.PATH = `${bin}:${previous.PATH}`;
+  process.env.STUDIO_V3_PROJECT = join(dir, 'project');
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+  });
+  const call = (name, request) => handlers.get(name)({}, request);
+  const turns = () =>
+    readFile(log, 'utf8').then(
+      (text) =>
+        text
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+      () => [],
+    );
+  const ended = () => events.filter((event) => event.type === 'busy' && !event.busy).length;
+  const sendAndWait = async (request) => {
+    const before = ended();
+    await call('chat:send', request);
+    await until(() => ended() > before);
+  };
+
+  return {
+    dir,
+    folder: join(design, 'frischling'),
+    events,
+    turns,
+    call,
+    sendAndWait,
+    useSettings: (settings) => writeAgentSettings(join(dir, 'studio-v3-agent.json'), settings),
+    stored: () => storedSessionIdsOf(join(design, 'frischling')),
+    close: async () => {
+      stop();
+      process.env = previous;
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+};
+
+const product = { key: 'frischling', productId: 'frischling' };
+const claudeKey = (settings = {}) => resumeKeyOf({ step: 'fragen', settings: { cli: 'claude', ...settings }, env: {} });
+const codexKey = resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' }, env: {} });
+
+test('a Codex draft keeps its thread when it binds to its product', async () => {
+  const studio = await studioWith({ product: false });
+  try {
+    await studio.useSettings({ cli: 'codex' });
+    await studio.sendAndWait({ key: 'draft-1', productId: null, text: 'Neues Produkt' });
+    await until(() => studio.events.some((event) => event.type === 'product'));
+
+    await until(async () => (await studio.stored())[codexKey] === THREAD);
+  } finally {
+    await studio.close();
+  }
+});
+
+test('a Claude draft keeps its session when it binds to its product', async () => {
+  const studio = await studioWith({ product: false });
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ key: 'draft-1', productId: null, text: 'Neues Produkt' });
+    await until(() => studio.events.some((event) => event.type === 'product'));
+    const [first] = await studio.turns();
+
+    await until(async () => (await studio.stored())[claudeKey()] === first.sessionId);
+  } finally {
+    await studio.close();
+  }
+});
+
+test('Claude, then Codex, then Claude resumes the first Claude session and keeps the chat', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    await studio.useSettings({ cli: 'codex' });
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    await studio.useSettings({ cli: 'claude', model: 'haiku' });
+    await studio.sendAndWait({ ...product, text: 'Drei' });
+    const [one, two, three] = await studio.turns();
+
+    assert.equal(one.cli, 'claude');
+    assert.equal(one.text, 'Eins');
+    assert.equal(two.cli, 'codex');
+    assert.equal(two.resume, null);
+    assert.match(two.text, /^# Your job in Ethlete Studio/);
+    assert.match(two.text, /neuen Sitzung.*\nPerson: Eins\nAgent: Claude antwortet\.\n\n---\n\nZwei$/s);
+    assert.equal(three.cli, 'claude');
+    assert.equal(three.resume, one.sessionId);
+    assert.equal(three.text, 'Drei');
+    assert.deepEqual(await studio.stored(), { [claudeKey()]: one.sessionId, [codexKey]: THREAD });
+    const chat = JSON.parse(await readFile(join(studio.folder, 'start', 'chat.json'), 'utf8'));
+    assert.deepEqual(
+      chat.filter((item) => item.kind === 'user').map((item) => item.text),
+      ['Eins', 'Zwei', 'Drei'],
+    );
+  } finally {
+    await studio.close();
+  }
+});
+
+test('another Claude config folder starts a fresh session with the chat summary', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    await studio.useSettings({ cli: 'claude', claudeConfigDir: '/srv/other-account' });
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    const [one, two] = await studio.turns();
+
+    assert.equal(two.config, '/srv/other-account');
+    assert.equal(two.resume, null);
+    assert.ok(two.sessionId && two.sessionId !== one.sessionId);
+    assert.match(two.text, /\nPerson: Eins\n.*\n\n---\n\nZwei$/s);
+    assert.deepEqual(await studio.stored(), {
+      [claudeKey()]: one.sessionId,
+      [claudeKey({ claudeConfigDir: '/srv/other-account' })]: two.sessionId,
+    });
+  } finally {
+    await studio.close();
+  }
+});
+
+test('a Codex thread Codex no longer knows is dropped and the send runs once on a fresh thread', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    await storeSessionIds(studio.folder, { [codexKey]: '00000000-0000-4000-8000-000000000000' });
+    await studio.useSettings({ cli: 'codex' });
+    process.env.FAKE_CODEX_UNKNOWN = '1';
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    const [, failed, fresh, ...more] = await studio.turns();
+
+    assert.equal(failed.resume, '00000000-0000-4000-8000-000000000000');
+    assert.equal(fresh.resume, null);
+    assert.match(fresh.text, /^# Your job in Ethlete Studio/);
+    assert.match(fresh.text, /\nPerson: Eins\nAgent: Claude antwortet\.\n\n---\n\nZwei$/s);
+    assert.doesNotMatch(fresh.text, /Person: Zwei/);
+    assert.deepEqual(more, []);
+    assert.equal(
+      studio.events.some((event) => event.type === 'error'),
+      false,
+    );
+    assert.equal((await studio.stored())[codexKey], THREAD);
+  } finally {
+    delete process.env.FAKE_CODEX_UNKNOWN;
+    await studio.close();
+  }
+});
+
+test('a Claude session Claude no longer knows is dropped and the send runs once fresh', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'claude' });
+    await storeSessionIds(studio.folder, { [claudeKey()]: '00000000-0000-4000-8000-000000000000' });
+    process.env.FAKE_CLAUDE_UNKNOWN = '1';
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    const [fresh, ...more] = await studio.turns();
+
+    assert.equal(fresh.resume, null);
+    assert.equal(fresh.text, 'Eins');
+    assert.deepEqual(more, []);
+    assert.equal(
+      studio.events.some((event) => event.type === 'error'),
+      false,
+    );
+    assert.deepEqual(await studio.stored(), { [claudeKey()]: fresh.sessionId });
+  } finally {
+    delete process.env.FAKE_CLAUDE_UNKNOWN;
+    await studio.close();
+  }
+});

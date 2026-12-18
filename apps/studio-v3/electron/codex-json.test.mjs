@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAgentSettings } from './agent-settings.mjs';
+import { resumeKeyOf } from './agent-session.mjs';
 import { codexExitErrorOf, codexParserOf } from './codex-json.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -203,7 +204,7 @@ test('cli codex runs codex exec with the Studio instructions, then resumes its t
     assert.doesNotMatch(second.stdin, /Your job in Ethlete Studio/);
     assert.match(second.stdin, /Weiter$/);
     const stored = JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8'));
-    assert.deepEqual(stored, { 'codex:fragen': THREAD });
+    assert.deepEqual(stored, { [resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' } })]: THREAD });
     const texts = studio.events.filter((event) => event.type === 'text');
     assert.equal(texts.length, 4);
     assert.equal(new Set(texts.map((event) => event.id)).size, 4);

@@ -82,12 +82,16 @@ import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf } from './agent-status.mjs';
 import {
+  chatSummaryOf,
   freshStepTurnOf,
+  hadSessionInStepOf,
+  resumeKeyOf,
   sessionStepFor,
   sessionStepOf,
-  storedSessionIdOf,
-  storeSessionId,
+  storedSessionIdsOf,
+  storeSessionIds,
   withShownContextOf,
+  withSummaryOf,
 } from './agent-session.mjs';
 import {
   adoptedPairingOf,
@@ -622,6 +626,8 @@ async function writeAdopted(folder, state, { step, round, id }) {
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);
 }
 
+const UNKNOWN_SESSION = /no conversation found/i;
+
 const instructionsOf = (sdkBase) => readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : '');
 
 /** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
@@ -670,9 +676,11 @@ function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
   const log = process.env.STUDIO_V3_AGENT_LOG;
   let stderr = '';
   let stopped = false;
+  let output = false;
 
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     if (stopped) return;
+    output = true;
     if (log) void appendFile(log, chunk);
     for (const line of split(chunk)) for (const event of parse(line)) onEvent(event);
   });
@@ -688,7 +696,12 @@ function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
     if (stopped) return;
     stopped = true;
     const detail = stderr.trim().split('\n').at(-1) ?? '';
-    onEvent({ type: 'exit', error: `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${detail}`.trim() });
+    const error = `Der Agent wurde beendet (${signal ?? `Code ${code}`}). ${detail}`.trim();
+    onEvent(
+      resume && !output && UNKNOWN_SESSION.test(stderr)
+        ? { type: 'exit', error, resumeFailed: true }
+        : { type: 'exit', error },
+    );
   });
 
   return {
@@ -759,8 +772,31 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const watchers = new Map();
   const watchedFolders = new Map();
   const chosenBase = new Map();
+  const draftSessionIds = new Map();
+  let sessionIdWrites = Promise.resolve();
   let project = fixedProject;
   let generation = 0;
+
+  const writeSessionIds = (folder, changes) => {
+    sessionIdWrites = sessionIdWrites.then(() => storeSessionIds(folder, changes)).catch(() => undefined);
+
+    return sessionIdWrites;
+  };
+  const rememberSessionId = (session, id) => {
+    if (session.productId) return writeSessionIds(join(session.root, session.productId), { [session.resumeKey]: id });
+    const ids = { ...draftSessionIds.get(session.key) };
+    if (id) ids[session.resumeKey] = id;
+    else delete ids[session.resumeKey];
+    draftSessionIds.set(session.key, ids);
+
+    return sessionIdWrites;
+  };
+  const sessionIdsOf = async (key, productId, cwd) => {
+    if (!productId) return { ...draftSessionIds.get(key) };
+    await sessionIdWrites;
+
+    return storedSessionIdsOf(cwd);
+  };
 
   const emit = (event) => {
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
@@ -890,6 +926,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!flushed) flushChats();
     } finally {
       sessions.clear();
+      draftSessionIds.clear();
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
       watchedFolders.clear();
@@ -939,6 +976,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!created) return;
       session.productId = created.id;
       session.written = created.id;
+      const draftIds = draftSessionIds.get(key);
+      draftSessionIds.delete(key);
+      if (draftIds) await writeSessionIds(join(session.root, created.id), draftIds);
       if (chosenBase.has(key)) {
         const base = chosenBase.get(key);
         chosenBase.delete(key);
@@ -995,7 +1035,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await send(key, productId, text, options);
   };
 
-  const sessionOf = async (key, productId, requested, only = null) => {
+  const sessionOf = async (key, productId, requested, only = null, { retry = null } = {}) => {
     if (!project) throw new Error('Kein Projekt geöffnet');
     const cwd = productId ? productFolderOf(productId) : designRootOf(project);
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
@@ -1018,12 +1058,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await mkdir(cwd, { recursive: true });
     const known = new Set((await productsOf(project)).map((product) => product.id));
     const codex = settings.cli === 'codex';
-    const storedStep = codex ? `codex:${step}` : step;
-    const carried = running?.step === step && running.cli === settings.cli && running.turns ? running.sessionId : null;
-    const storedId = productId ? await storedSessionIdOf(cwd, storedStep) : null;
-    const resumedId = storedId ?? carried;
+    const resumeKey = resumeKeyOf({ step, settings });
+    const ids = await sessionIdsOf(key, productId, cwd);
+    const carried = running?.resumeKey === resumeKey && running.turns ? running.sessionId : null;
+    const storedId = retry ? null : (ids[resumeKey] ?? null);
+    const resumedId = retry ? null : (storedId ?? carried);
     const sessionId = resumedId ?? (codex ? null : randomUUID());
-    if (productId && !storedId && sessionId) await storeSessionId(cwd, storedStep, sessionId);
+    const items = retry?.items ?? running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []);
+    const replaces = !!retry || running?.step === step || hadSessionInStepOf(ids, step);
+    const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
     const session = {
       key,
       productId,
@@ -1031,8 +1074,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       cwd,
       step,
       fresh: !resumedId,
+      summary,
+      retried: !!retry,
+      unanswered: [],
       turns: 0,
-      cli: settings.cli,
+      resumeKey,
       settingsKey,
       sessionId,
       idleWaiters: [],
@@ -1041,7 +1087,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       writes: new Set(),
       pendingWrites: new Map(),
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
-      items: running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []),
+      items,
       reported: new Set(),
       findings: findingTrackerOf(),
       userTurns: 0,
@@ -1049,6 +1095,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       saveTimer: null,
       status: null,
     };
+    if (!storedId && sessionId) await rememberSessionId(session, sessionId);
     const idle = () => {
       if (session.openTurns.open) return;
       for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -1060,12 +1107,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       resume: !!resumedId,
       onSession: (id) => {
         session.sessionId = id;
-        if (productId) void storeSessionId(cwd, storedStep, id);
+        void rememberSessionId(session, id);
       },
       sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
         if (event.type === 'exit') {
-          if (storedId && !session.turns) void storeSessionId(cwd, storedStep, null);
+          if (resumedId && !session.turns) void rememberSessionId(session, null);
+          if (event.resumeFailed && !session.turns && !session.retried && sessions.get(key) === session) {
+            sessions.delete(key);
+            void resumeFresh(key, session);
+            return;
+          }
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -1109,6 +1161,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         }
         if (event.type === 'turn-end') {
           session.turns++;
+          session.unanswered.shift();
           session.status = null;
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
@@ -1148,6 +1201,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await eventQueue.settled();
     const session = await sessionOf(key, productId, step, only);
     if (!session) return;
+    const before = session.items.length;
     if (!silent) session.userTurns++;
     const recorded = answers
       ? (items) => withAnswers(items, answers)
@@ -1159,8 +1213,35 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     emit({ key, type: 'busy', busy: true });
     const message = withShownContextOf(messageWithCommentsOf(text, comments), context);
     session.openTurns.sent(quiet);
-    session.agent.send(session.fresh ? freshStepTurnOf(session.cwd, session.step, message) : message);
+    session.unanswered.push({ message, quiet, before });
+    session.agent.send(firstTurnOf(session, message));
+  };
+
+  const firstTurnOf = (session, message) => {
+    if (!session.fresh) return message;
     session.fresh = false;
+
+    return withSummaryOf(freshStepTurnOf(session.cwd, session.step, message), session.summary);
+  };
+
+  const resumeFresh = async (key, failed) => {
+    try {
+      const session = await sessionOf(key, failed.productId, failed.step, null, {
+        retry: { items: failed.items, before: failed.unanswered[0]?.before },
+      });
+      if (!session) return;
+      session.userTurns = failed.userTurns;
+      for (const { message, quiet, before } of failed.unanswered) {
+        session.openTurns.sent(quiet);
+        session.unanswered.push({ message, quiet, before });
+        session.agent.send(firstTurnOf(session, message));
+      }
+    } catch (error) {
+      emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+      emit({ key, type: 'busy', busy: false });
+    } finally {
+      for (const resolve of failed.idleWaiters.splice(0)) resolve();
+    }
   };
 
   ipcMain.handle('project:get', () => projectInfo());

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { resumeKeyOf } from './agent-session.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -142,8 +143,8 @@ setInterval(() => undefined, 1000);
     assert.match(farben.text, /Foundations: start\/brief\.json, start\/direction\.json\./);
     assert.match(farben.text, /Richtung „Klar“ übernommen\.$/);
     assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
-      richtung: richtung.sessionId,
-      farben: farben.sessionId,
+      [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
+      [resumeKeyOf({ step: 'farben', settings: { cli: 'claude' } })]: farben.sessionId,
     });
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
