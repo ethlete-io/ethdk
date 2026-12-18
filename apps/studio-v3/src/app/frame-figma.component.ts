@@ -1116,6 +1116,7 @@ export class FrameFigmaComponent {
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
     const text = noteMessageOf(chip, note);
     if (text) {
+      if (!replaceSendOf({ replacing: !!this.replacingSection(), text, typed: false }).keeps) this.replacing.set(null);
       this.bridge.send(chat, {
         text,
         step: this.step(),

@@ -40,3 +40,9 @@ test('only typed input is the wish; a chip or a comment-only send is not', () =>
   assert.deepEqual(replaceSendOf({ replacing: true, text: '', typed: true }), { wish: null, keeps: true });
   assert.deepEqual(replaceSendOf({ replacing: false, text: 'Hallo', typed: true }), { wish: null, keeps: false });
 });
+
+test('a note chip answers the round like a reply chip: replacing ends, whatever the note says', () => {
+  const note = { replacing: true, text: 'Nichts davon: Alles zu laut', typed: false };
+
+  assert.deepEqual(replaceSendOf(note), { wish: null, keeps: false });
+});
