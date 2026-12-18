@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
 import { withoutOpenQuestions } from './chat-items';
+import { unwrapIpcErrors } from './ipc-error';
 
 export type GuideStep =
   'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo' | 'startseite';
@@ -541,7 +542,10 @@ const reduce = (state: State, action: Action): State => {
 
 export class StudioBridge {
   private document = inject(DOCUMENT);
-  private api = (this.document.defaultView as (Window & { studioV3?: StudioApi }) | null)?.studioV3 ?? null;
+  private api = (() => {
+    const exposed = (this.document.defaultView as (Window & { studioV3?: StudioApi }) | null)?.studioV3;
+    return exposed ? unwrapIpcErrors(exposed) : null;
+  })();
   private requests$ = new Subject<Observable<Action>>();
   private local$ = new Subject<Action>();
   private view: ViewState | null = null;
