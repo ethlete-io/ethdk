@@ -86,6 +86,8 @@ export type FigmaLayout = {
 
 export const ROW_LABEL_H = 32;
 export const CHIP_H = 28;
+/** The height of a comment pin on screen in pixels: `size-7`. */
+export const PIN_H = 28;
 const ROW_LABEL_GAP = 8;
 const FRAME_LABEL_GAP = 16;
 const ROUND_LABEL_GAP = 40;
@@ -572,7 +574,7 @@ export const observeBorderBoxes = (elements: readonly Element[], measure: () => 
   return () => observer.disconnect();
 };
 
-/** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section; a frame that scrolls moves its pins by `scrolls` and hides those scrolled out of it): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
+/** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section; a frame that scrolls moves its pins by `scrolls` and hides those scrolled out of it, except the one being edited, which stays at the frame edge with its whole body of `pinHeight` inside): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
   layout: FigmaLayout,
   {
@@ -581,12 +583,14 @@ export const pinsOnCanvasOf = (
     sectionTops = {},
     scrolls = {},
     keepId,
+    pinHeight = 0,
   }: {
     pins: readonly FramePin[];
     parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
     keepId?: string;
+    pinHeight?: number;
   },
 ): FigmaPin[] =>
   pins.flatMap((pin, index) => {
@@ -605,7 +609,7 @@ export const pinsOnCanvasOf = (
     const contentY = Math.min(top === undefined ? pin.y : top + (pin.sectionY ?? 0), frame?.contentH ?? Infinity);
     const outside = scrolled && (contentY - scroll < 0 || contentY - scroll > (frame?.h ?? 0));
     const kept = pin.id === keepId;
-    const y = kept ? Math.max(0, Math.min(contentY - scroll, frame?.h ?? 0)) : contentY - scroll;
+    const y = kept ? Math.max(pinHeight, Math.min(contentY - scroll, frame?.h ?? 0)) : contentY - scroll;
 
     return frame && (kept || !outside) && pinAnchorHeld(frame, { pin, parts: frame.parts ?? parts })
       ? [
@@ -632,6 +636,7 @@ export const draftAtOf = (
     sectionY,
     sectionTops = {},
     scrolls = {},
+    pinHeight = 0,
   }: {
     frame: { id: string };
     x: number;
@@ -640,6 +645,7 @@ export const draftAtOf = (
     sectionY?: number;
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
+    pinHeight?: number;
   },
 ) => {
   const current = layout.frames.find((candidate) => candidate.id === frame.id);
@@ -654,7 +660,10 @@ export const draftAtOf = (
     y:
       current.y +
       Math.min(
-        Math.max(0, Math.min(top === undefined ? y : top + (sectionY ?? 0), current.contentH ?? Infinity) - scroll),
+        Math.max(
+          pinHeight,
+          Math.min(top === undefined ? y : top + (sectionY ?? 0), current.contentH ?? Infinity) - scroll,
+        ),
         current.h,
       ),
   };
@@ -731,6 +740,7 @@ export const editDraftAtOf = (
     parts = [],
     sectionTops = {},
     scrolls = {},
+    pinHeight = 0,
   }: {
     editId: string;
     at: { x: number; y: number };
@@ -738,9 +748,10 @@ export const editDraftAtOf = (
     parts?: readonly PartRecord[];
     sectionTops?: Readonly<Record<string, Readonly<Record<string, number>>>>;
     scrolls?: Readonly<Record<string, number>>;
+    pinHeight?: number;
   },
 ) => {
-  const pin = pinsOnCanvasOf(layout, { pins, parts, sectionTops, scrolls, keepId: editId }).find(
+  const pin = pinsOnCanvasOf(layout, { pins, parts, sectionTops, scrolls, keepId: editId, pinHeight }).find(
     (candidate) => candidate.id === editId,
   );
 

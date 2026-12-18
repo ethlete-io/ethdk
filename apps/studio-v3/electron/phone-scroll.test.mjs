@@ -190,3 +190,26 @@ test('a legacy pin with only an absolute y below a shortened page is clamped to 
     [phone.y + phone.h],
   );
 });
+
+test('an open comment editor whose pin scrolled out of the top keeps the whole pin inside the frame', () => {
+  const layout = layoutOfPage();
+  const phone = layout.frames[1];
+  const pins = [{ id: 'k1', step: 'startseite', round: null, option: 'phone', x: 10, y: 100, text: 'x', sentAt: null }];
+  const at = editDraftAtOf(layout, {
+    editId: 'k1',
+    at: { x: 0, y: 0 },
+    pins,
+    scrolls: { [phone.id]: 500 },
+    pinHeight: 28,
+  });
+
+  assert.deepEqual(at, { x: phone.x + 10, y: phone.y + 28 });
+});
+
+test('a new comment draft whose point scrolled out of the top keeps the whole pin inside the frame', () => {
+  const layout = layoutOfPage();
+  const phone = layout.frames[1];
+  const at = draftAtOf(layout, { frame: phone, x: 5, y: 100, scrolls: { [phone.id]: 500 }, pinHeight: 28 });
+
+  assert.deepEqual(at, { x: phone.x + 5, y: phone.y + 28 });
+});

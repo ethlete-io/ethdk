@@ -33,6 +33,7 @@ import { PageSiteComponent } from './page-site.component';
 import { GuideStep, PartRecord, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
+  PIN_H,
   FigmaFrame,
   FigmaLayout,
   FigmaPin,
@@ -560,6 +561,7 @@ export class FigmaCanvasComponent {
       parts: this.parts(),
       sectionTops: this.sectionTops(),
       scrolls: this.scrolls(),
+      pinHeight: PIN_H / this.scale(),
     }).map((pin) => ({
       ...pin,
       left: this.tx() + pin.x * this.scale(),
@@ -975,6 +977,7 @@ export class FigmaCanvasComponent {
         parts: this.parts(),
         sectionTops: this.sectionTops(),
         scrolls: this.scrolls(),
+        pinHeight: PIN_H / this.scale(),
       });
     }
     if (!draft.place) return draft.at;
@@ -990,6 +993,7 @@ export class FigmaCanvasComponent {
         sectionY,
         sectionTops: this.sectionTops(),
         scrolls: this.scrolls(),
+        pinHeight: PIN_H / this.scale(),
       }) ?? draft.at
     );
   }
