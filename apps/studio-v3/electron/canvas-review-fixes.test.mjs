@@ -174,6 +174,17 @@ test('a usage jump pans to the box that shows in the view, also horizontally, no
   assert.equal(revealShiftOf({ viewport, boxes: [], padding: 72 }), null);
 });
 
+test('after an adopt the view pans only when the adopted section is out of view above or below', () => {
+  const viewport = { left: 0, right: 800, top: 0, bottom: 796 };
+  const hidden = { left: 72, right: 530, top: -292, bottom: -207 };
+  const shown = { left: 72, right: 530, top: 200, bottom: 300 };
+  const options = { viewport, padding: 72, onlyIfHidden: true };
+
+  assert.deepEqual(revealShiftOf({ ...options, boxes: [hidden] }), { dx: 0, dy: 364 });
+  assert.equal(revealShiftOf({ ...options, boxes: [shown] }), null);
+  assert.equal(revealShiftOf({ ...options, boxes: [{ ...shown, top: 790, bottom: 900 }] })?.dy, -718);
+});
+
 test('a pin on a part round follows its section when the section moves', () => {
   const page = pageOf(section('hero'), section('newsletter'));
   const frameOf = { w: 400, round: 1, kind: 'part', targetId: 'primary-button', page };

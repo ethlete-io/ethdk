@@ -479,7 +479,7 @@ export class FigmaCanvasComponent {
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
   public walking = input(false);
-  public reveal = input<{ section: string; count: number } | null>(null);
+  public reveal = input<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
@@ -665,7 +665,7 @@ export class FigmaCanvasComponent {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             this.scrollPhonesTo(reveal.section);
-            requestAnimationFrame(() => this.revealSection(reveal.section));
+            requestAnimationFrame(() => this.revealSection(reveal.section, reveal.onlyIfHidden));
           }),
         ),
       );
@@ -1040,12 +1040,17 @@ export class FigmaCanvasComponent {
     );
   }
 
-  private revealSection(section: string) {
+  private revealSection(section: string, onlyIfHidden = false) {
     const element = this.viewport().nativeElement;
     const boxes = this.siteComponents().flatMap((site) =>
       site instanceof PageSiteComponent ? site.sectionRectOf(section) : [],
     );
-    const shift = revealShiftOf({ viewport: element.getBoundingClientRect(), boxes, padding: FIT_PADDING });
+    const shift = revealShiftOf({
+      viewport: element.getBoundingClientRect(),
+      boxes,
+      padding: FIT_PADDING,
+      onlyIfHidden,
+    });
     if (!shift) return;
 
     this.viewMoved = true;

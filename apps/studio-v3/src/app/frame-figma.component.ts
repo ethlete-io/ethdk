@@ -654,7 +654,14 @@ export class FrameFigmaComponent {
     nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
   );
   protected stepName = computed(() => GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? '');
-  protected reveal = signal<{ section: string; count: number } | null>(null);
+  protected reveal = signal<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
+  private adoptReveal: {
+    key: string;
+    kind: 'section' | 'part';
+    targetId: string;
+    number: number;
+    section: string;
+  } | null = null;
   private sectionPick = signal<{ key: string; section: string } | null>(null);
   protected changeMode = computed(() => this.step() === 'startseite' && isChangeMode(this.chat()?.walk));
   protected walking = computed(() => !!this.chat()?.walk && !this.changeMode());
@@ -946,6 +953,35 @@ export class FrameFigmaComponent {
     });
 
     effect(() => {
+      const chat = this.chat();
+      const pending = this.adoptReveal;
+      if (!pending) return;
+      if (chat?.key !== pending.key) {
+        this.adoptReveal = null;
+
+        return;
+      }
+      const open =
+        pending.kind === 'part'
+          ? (chat.partRounds ?? []).some(
+              (round) => round.partId === pending.targetId && round.number === pending.number,
+            )
+          : (chat.sectionRounds ?? []).some(
+              (round) => round.section === pending.targetId && round.number === pending.number,
+            );
+      if (open) return;
+
+      this.adoptReveal = null;
+      untracked(() =>
+        this.reveal.update((current) => ({
+          section: pending.section,
+          count: (current?.count ?? 0) + 1,
+          onlyIfHidden: true,
+        })),
+      );
+    });
+
+    effect(() => {
       const selection = this.selection();
       if (selection && !selectionHeldBy(this.layoutAt()(1), { selection, step: this.step() }))
         untracked(() => this.selection.set(null));
@@ -1081,6 +1117,10 @@ export class FrameFigmaComponent {
         partId: part,
         text: `${partNameInOf(chat, part)} „${variant.label}“ übernommen.`,
       });
+      const usedIn = chat.parts?.find((record) => record.id === part)?.usedBy[0]?.sectionId;
+      if (usedIn) {
+        this.adoptReveal = { key: chat.key, kind: 'part', targetId: part, number: variant.round, section: usedIn };
+      }
       this.selection.set(null);
 
       return;
@@ -1094,6 +1134,7 @@ export class FrameFigmaComponent {
         section,
         text: `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`,
       });
+      this.adoptReveal = { key: chat.key, kind: 'section', targetId: section, number: variant.round, section };
       this.selection.set(null);
 
       return;
