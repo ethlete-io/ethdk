@@ -8,7 +8,7 @@ import {
   output,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS, CardComponent } from '@ethlete/components';
+import { BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, INPUT_IMPORTS } from '@ethlete/components';
 import { aspectRatioOf, FreeNode, firstPartOf, freeTreeOf, scopedCssOf, withDataRowsOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
@@ -173,7 +173,6 @@ const STATE_LABELS: Record<BoardState, string> = {
           <div [attr.data-data-entry]="set.id" class="flex flex-col gap-2 border-b border-et-surface-border pb-3">
             <div class="flex flex-wrap items-baseline gap-2">
               <span class="font-semibold">{{ set.name }}</span>
-              <span class="text-sm font-semibold" data-data-badge>Dummy-Serverdaten</span>
               <span class="text-sm text-et-surface-text-muted">{{ set.rows.length }} Zeilen</span>
               @if (set.source) {
                 <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
@@ -210,15 +209,15 @@ const STATE_LABELS: Record<BoardState, string> = {
                   <tr [attr.data-data-row]="rowIndex">
                     @for (field of fieldsOf(set); track field.key) {
                       <td class="px-1 py-0.5">
-                        <input
-                          #cell
-                          [value]="row[field.key] ?? ''"
-                          [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
-                          [attr.data-data-cell]="rowIndex + ':' + field.key"
-                          (change)="cellChanged(set, { rowIndex, key: field.key, value: cell.value })"
-                          class="w-full rounded-sm border border-et-surface-border bg-et-surface-background px-2 py-1 text-et-surface-text"
-                          type="text"
-                        />
+                        <et-form-field size="sm">
+                          <et-input
+                            [value]="row[field.key] ?? ''"
+                            [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                            [attr.data-data-cell]="rowIndex + ':' + field.key"
+                            (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
+                            (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
+                          />
+                        </et-form-field>
                       </td>
                     }
                     <td class="w-0 px-1 py-0.5">
@@ -247,7 +246,7 @@ const STATE_LABELS: Record<BoardState, string> = {
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CardComponent, FreeSectionComponent],
+  imports: [BUTTON_IMPORTS, CardComponent, FORM_FIELD_IMPORTS, FreeSectionComponent, INPUT_IMPORTS],
   host: {
     class: 'block min-h-0 flex-1 overflow-auto bg-et-surface-background text-et-surface-text',
   },
@@ -298,6 +297,8 @@ export class PartBoardComponent {
     return previews;
   });
 
+  private draft: { rowIndex: number; key: string; value: string } | null = null;
+
   constructor() {
     afterRenderEffect(() => {
       this.entries();
@@ -316,13 +317,17 @@ export class PartBoardComponent {
     return Object.entries(set.fields).map(([key, label]) => ({ key, label }));
   }
 
-  protected cellChanged(
-    set: ProductDataSet,
-    { rowIndex, key, value }: { rowIndex: number; key: string; value: string },
-  ) {
+  protected cellEdited(draft: { rowIndex: number; key: string; value: string }) {
+    this.draft = draft;
+  }
+
+  protected cellCommitted(set: ProductDataSet, cell: { rowIndex: number; key: string }) {
+    const { draft } = this;
+    if (!draft || draft.rowIndex !== cell.rowIndex || draft.key !== cell.key) return;
+    this.draft = null;
     this.rows.emit({
       id: set.id,
-      rows: set.rows.map((row, index) => (index === rowIndex ? { ...row, [key]: value } : row)),
+      rows: set.rows.map((row, index) => (index === cell.rowIndex ? { ...row, [cell.key]: draft.value } : row)),
     });
   }
 

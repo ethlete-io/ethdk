@@ -151,3 +151,26 @@ test('the agent prompt makes server lists data sets, never fixed copy', () => {
   assert.match(prompt, /<studio-field name="<feld>">/);
   assert.match(prompt, /„Daten“/);
 });
+
+const source = (file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8');
+
+test('the server-data badge sits outside the repeat, so it never covers a row', () => {
+  const template = source('free-section.component.ts');
+  const repeat = template.slice(template.indexOf("@case ('repeat')"), template.indexOf("@case ('media')"));
+  const badge = repeat.indexOf('data-set-badge');
+  const list = repeat.indexOf('<ng-container');
+
+  assert.ok(badge > -1 && list > -1);
+  assert.ok(badge < repeat.indexOf('<div'), 'the badge comes before the list element, not inside it');
+  assert.doesNotMatch(repeat, /absolute/);
+});
+
+test('the data table uses SDK inputs, and a data entry names its dummy status once', () => {
+  const board = source('part-board.component.ts');
+  const data = board.slice(board.indexOf('data-data-list'), board.indexOf('encapsulation:'));
+
+  assert.doesNotMatch(data, /<input/);
+  assert.match(data, /<et-input/);
+  assert.match(board, /FORM_FIELD_IMPORTS/);
+  assert.doesNotMatch(data, /data-data-badge/);
+});
