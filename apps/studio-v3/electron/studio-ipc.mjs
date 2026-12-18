@@ -80,7 +80,7 @@ import {
 import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
-import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
+import { adoptReplyRepeatsEventOf, quietTurnsOf, refusalTrackerOf, sessionReuseOf } from './quiet-turns.mjs';
 import {
   findingTrackerOf,
   fixSendOf,
@@ -258,6 +258,21 @@ export const refusedLineOf = (error, sectionNames = {}) => {
   return subject
     ? `Studio hat ${subject} nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.`
     : 'Studio hat eine Datei des Agenten nicht übernommen. Der Agent korrigiert es.';
+};
+
+/** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
+export const gaveUpLineOf = (error, sectionNames = {}) => {
+  const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
+  const file = match?.[1] ?? error;
+  const section = /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? '');
+  if (file === PAGE_FILE && section) {
+    const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
+
+    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der Startseite hat auch nach mehreren Versuchen nicht geklappt. Die Seite bleibt, wie sie war. Schreib im Chat, was der Agent ändern soll.`;
+  }
+  const subject = REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1] ?? 'eine Datei des Agenten';
+
+  return `Studio hat ${subject} auch nach mehreren Versuchen nicht übernommen. Es bleibt, wie es war. Schreib im Chat, was der Agent ändern soll.`;
 };
 
 const sectionNamesOf = async (folder) => {
@@ -1126,9 +1141,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       }
     }
     const { errors } = await startStateOf(productFolderOf(session.productId));
-    const fileErrors = errors.filter((error) => !session.reported.has(error));
-    for (const error of fileErrors) session.reported.add(error);
-    const unreported = [...questionErrors, ...fileErrors];
+    const { ask, giveUp } = session.refusals.step(errors);
+    if (giveUp.length) {
+      const sectionNames = await sectionNamesOf(productFolderOf(session.productId));
+      for (const error of giveUp) emit({ key, type: 'error', text: gaveUpLineOf(error, sectionNames) });
+    }
+    const unreported = [...questionErrors, ...ask];
     const markup = markupForAgent.get(session.productId) ?? [];
     markupForAgent.delete(session.productId);
     if (!unreported.length && !markup.length) return sdkStep(key, session);
@@ -1141,9 +1159,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      {
-        silent: true,
-      },
+      { silent: true, quiet: true },
     );
   };
 
@@ -1221,7 +1237,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
       items,
-      reported: new Set(),
+      refusals: refusalTrackerOf(),
       findings: findingTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),

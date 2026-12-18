@@ -24,3 +24,35 @@ export const sessionReuseOf = ({ running, step, only }) => {
 
   return running?.step === step ? 'reuse' : 'replace';
 };
+
+export const MAX_REFUSAL_ASKS = 3;
+
+/** Tracks the files Studio refused: each goes back to the agent for `max` steps, then `giveUp` lists it once; one that disappears starts over. */
+export function refusalTrackerOf(max = MAX_REFUSAL_ASKS) {
+  const asked = new Map();
+  const gaveUp = new Set();
+
+  return {
+    step: (errors) => {
+      for (const error of [...asked.keys()]) {
+        if (errors.includes(error)) continue;
+        asked.delete(error);
+        gaveUp.delete(error);
+      }
+      const ask = [];
+      const giveUp = [];
+      for (const error of errors) {
+        const count = asked.get(error) ?? 0;
+        if (count < max) {
+          asked.set(error, count + 1);
+          ask.push(error);
+        } else if (!gaveUp.has(error)) {
+          gaveUp.add(error);
+          giveUp.push(error);
+        }
+      }
+
+      return { ask, giveUp };
+    },
+  };
+}
