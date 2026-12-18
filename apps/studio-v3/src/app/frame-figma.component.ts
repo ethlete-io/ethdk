@@ -15,9 +15,11 @@ import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.c
 import {
   chooseNewProductBase,
   closedNewProductForm,
+  NEW_PRODUCT_LABEL,
   NewProductForm,
   newProductFormAfterSwitch,
   openNewProductForm,
+  productEntriesOf,
 } from './new-product-form';
 import {
   adoptTargetOf,
@@ -58,8 +60,6 @@ import {
   walkRepliesOf,
 } from './explorer-tree';
 import { Chat, GUIDE_STEPS, GuideStep, injectStudioBridge, Product, ViewZoom, zoomKeyOf } from './studio-bridge';
-
-const NEW_PRODUCT_LABEL = 'Neues Produkt';
 
 const SECTION_VALUE_PREFIX = 'startseite/';
 
@@ -540,13 +540,7 @@ export class FrameFigmaComponent {
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   protected entries = computed(() => {
-    const chats = Object.values(this.bridge.chats());
-    const products = this.project()?.products ?? [];
-
-    return products.map((product) => ({
-      key: chats.find((chat) => chat.productId === product.id)?.key ?? product.id,
-      name: product.name,
-    }));
+    return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
 
   protected chat = computed<Chat | null>(() => {
