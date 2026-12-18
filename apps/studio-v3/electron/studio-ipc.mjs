@@ -986,7 +986,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     else session.saveTimer = setTimeout(() => saveInBackground(session, save), 400);
   };
 
-  const afterTurn = async (key, session) => {
+  const afterTurn = async (key, session, bound) => {
     const active = () => sessions.get(key) === session;
     if (!active()) return;
     const info = await projectInfo();
@@ -1020,6 +1020,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await watchProduct(key, created.id);
     }
 
+    bound();
     await emitStart(key, session.productId);
     const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
     const questionErrors = [];
@@ -1067,8 +1068,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const sessionOf = async (key, productId, requested, only = null, { retry = null } = {}) => {
-    if (!project) throw new Error('Kein Projekt geöffnet');
-    const cwd = productId ? productFolderOf(productId) : designRootOf(project);
+    const projectPath = retry?.project ?? project;
+    if (!projectPath) throw new Error('Kein Projekt geöffnet');
+    const root = designRootOf(projectPath);
+    const cwd = productId ? join(root, productId) : root;
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
     const running = sessions.get(key);
     const settings = readAgentSettingsSync(agentSettingsPath);
@@ -1079,7 +1082,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (reuse === 'reuse' && (only || !settingsChanged)) return running;
     if (running?.openTurns.open && settingsChanged) {
       await new Promise((resolve) => running.idleWaiters.push(resolve));
-      return sessionOf(key, productId, requested, only);
+      await running.binding;
+      return sessionOf(key, running.productId ?? productId, requested, only);
     }
     if (running) {
       running.agent.stop();
@@ -1088,7 +1092,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
 
     await mkdir(cwd, { recursive: true });
-    const known = new Set((await productsOf(project)).map((product) => product.id));
+    const known = new Set((await productsOf(projectPath)).map((product) => product.id));
     const codex = settings.cli === 'codex';
     const resumeKey = resumeKeyOf({ step, settings });
     const ids = await sessionIdsOf(key, productId, cwd);
@@ -1102,7 +1106,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const session = {
       key,
       productId,
-      root: designRootOf(project),
+      project: projectPath,
+      root,
       cwd,
       step,
       fresh: !resumedId,
@@ -1142,11 +1147,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         session.sessionId = id;
         void rememberSessionId(session, id);
       },
-      sdkBase: productId ? (await baseOf(designRootOf(project), productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
+      sdkBase: productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
         if (event.type === 'exit') {
-          if (resumedId && !session.turns && event.resumeFailed) void rememberSessionId(session, null);
-          if (event.resumeFailed && !session.turns && !session.retried && sessions.get(key) === session) {
+          if (event.resumeFailed) void rememberSessionId(session, null);
+          if (event.resumeFailed && !session.retried && sessions.get(key) === session) {
             sessions.delete(key);
             void resumeFresh(key, session);
             return;
@@ -1162,7 +1167,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           ? null
           : writtenProductOf(
               event,
-              designRootOf(project),
+              root,
               new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
             );
         if (written && event.id) session.pendingWrites.set(event.id, written);
@@ -1181,7 +1186,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           if (wrote) {
             session.written = wrote;
             if (chosenBase.has(key)) {
-              void storeBaseReporting(designRootOf(project), wrote, chosenBase.get(key) ?? null, (text) =>
+              void storeBaseReporting(root, wrote, chosenBase.get(key) ?? null, (text) =>
                 emit({ key, type: 'error', text }),
               );
             }
@@ -1200,7 +1205,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open) emit({ key, type: 'busy', busy: false });
           if (event.error) emit({ key, type: 'error', text: event.error });
-          void afterTurn(key, session);
+          session.binding = new Promise((resolve) => {
+            void afterTurn(key, session, resolve).finally(resolve);
+          });
           idle();
           return;
         }
@@ -1276,7 +1283,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const resumeFresh = async (key, failed) => {
     try {
       const session = await sessionOf(key, failed.productId, failed.step, null, {
-        retry: { items: failed.items, before: failed.unanswered[0]?.before },
+        retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before },
       });
       if (!session) return;
       session.userTurns = failed.userTurns;

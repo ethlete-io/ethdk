@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentAccountOf, chatSummaryOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { writeAgentSettings } from './agent-settings.mjs';
+import { SDK_PROMPT } from './sdk-rules.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -137,7 +140,7 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => (stdin += chunk)).on('en
     fs.writeFileSync(path.join(root, 'frischling', 'product.json'), '{ "name": "Frischling" }');
   }
   const name = resume ? 'codex-resumed-turn.jsonl' : 'codex-first-turn.jsonl';
-  process.stdout.write(fs.readFileSync(path.join(${JSON.stringify(fixtures)}, name), 'utf8').replaceAll(${JSON.stringify(CAPTURED_ROOT)}, root));
+  setTimeout(() => process.stdout.write(fs.readFileSync(path.join(${JSON.stringify(fixtures)}, name), 'utf8').replaceAll(${JSON.stringify(CAPTURED_ROOT)}, root)), Number(process.env.FAKE_DELAY ?? 0));
 });
 `;
 
@@ -149,7 +152,7 @@ const until = async (check) => {
   assert.fail('timed out');
 };
 
-const studioWith = async ({ product = true } = {}) => {
+const studioWith = async ({ product = true, dialog = {} } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-resume-'));
   const bin = join(dir, 'bin');
   const design = join(dir, 'project', '.ethlete', 'design');
@@ -173,7 +176,7 @@ const studioWith = async ({ product = true } = {}) => {
   const events = [];
   const stop = registerStudioIpc({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-    dialog: {},
+    dialog,
     app: { getPath: () => dir },
     window: {
       isDestroyed: () => false,
@@ -463,6 +466,92 @@ test('Senden stays busy until every queued round has ended', async () => {
     assert.deepEqual(busyOf(studio), [true, true, false]);
   } finally {
     delete process.env.FAKE_DELAY;
+    await studio.close();
+  }
+});
+
+test('a fallback stays bound to the project it started in', async () => {
+  let picked = null;
+  let gate = null;
+  const studio = await studioWith({
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) },
+  });
+  try {
+    picked = join(studio.dir, 'other');
+    await mkdir(join(picked, '.ethlete', 'design'), { recursive: true });
+    await writeFile(
+      join(studio.dir, 'project', '.ethlete', 'design', 'config.json'),
+      JSON.stringify({ products: { frischling: { base: '@ethlete/components' } } }),
+    );
+    await studio.useSettings({ cli: 'claude' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    await storeSessionIds(studio.folder, { [codexKey]: '00000000-0000-4000-8000-000000000000' });
+    await studio.useSettings({ cli: 'codex' });
+    gate = join(studio.folder, 'start', 'questions.settled');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    execFileSync('mkfifo', [gate]);
+    process.env.FAKE_CODEX_UNKNOWN = '1';
+    const sending = studio.call('chat:send', { ...product, text: 'Zwei' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    closeSync(openSync(gate, 'r+'));
+    await sending;
+    await until(async () => (await studio.turns()).some((turn) => turn.cli === 'codex'));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await studio.call('project:open');
+    closeSync(openSync(gate, 'r+'));
+    await until(async () => (await studio.turns()).filter((turn) => turn.cli === 'codex').length === 2);
+    const fresh = (await studio.turns()).filter((turn) => turn.cli === 'codex')[1];
+
+    assert.equal(fresh.resume, null);
+    assert.ok(fresh.text.includes(SDK_PROMPT.trim().slice(0, 60)));
+    await until(async () => (await studio.stored())[codexKey] === THREAD);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(await storedSessionIdsOf(join(picked, '.ethlete', 'design', 'frischling')), {});
+  } finally {
+    if (gate) closeSync(openSync(gate, 'r+'));
+    delete process.env.FAKE_CODEX_UNKNOWN;
+    await studio.close();
+  }
+});
+
+test('a draft binds with the runner that ran its first turn when the settings change at its end', async () => {
+  const studio = await studioWith({ product: false });
+  try {
+    process.env.FAKE_DELAY = '300';
+    await studio.useSettings({ cli: 'codex' });
+    await studio.call('chat:send', { key: 'draft-1', productId: null, text: 'Neues Produkt' });
+    await until(async () => (await studio.turns()).length === 1);
+    await studio.useSettings({ cli: 'claude' });
+    await studio.call('chat:send', { key: 'draft-1', productId: null, text: 'Weiter' });
+
+    await until(() => studio.events.some((event) => event.type === 'product'));
+    await until(async () => (await studio.stored())[codexKey] === THREAD);
+  } finally {
+    delete process.env.FAKE_DELAY;
+    await studio.close();
+  }
+});
+
+test('a Codex thread lost after a successful round runs the fallback on a fresh thread', async () => {
+  const studio = await studioWith();
+  try {
+    await studio.useSettings({ cli: 'codex' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    process.env.FAKE_CODEX_UNKNOWN = '1';
+    await studio.sendAndWait({ ...product, text: 'Zwei' });
+    const [, failed, fresh, ...more] = await studio.turns();
+
+    assert.equal(failed.resume, THREAD);
+    assert.equal(fresh.resume, null);
+    assert.match(fresh.text, /\nPerson: Eins\nAgent: .*\n\n---\n\nZwei$/s);
+    assert.deepEqual(more, []);
+    assert.equal(
+      studio.events.some((event) => event.type === 'error'),
+      false,
+    );
+    assert.equal((await studio.stored())[codexKey], THREAD);
+  } finally {
+    delete process.env.FAKE_CODEX_UNKNOWN;
     await studio.close();
   }
 });
