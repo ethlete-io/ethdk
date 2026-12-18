@@ -358,7 +358,10 @@ const canvasOf = (
 @Component({
   selector: 'et-frame-figma',
   template: `
-    <aside class="flex w-64 shrink-0 flex-col border-r border-et-surface-border bg-et-surface-background" etAutoSurface>
+    <aside
+      class="flex min-h-0 w-64 shrink-0 flex-col overflow-y-auto border-r border-et-surface-border bg-et-surface-background"
+      etAutoSurface
+    >
       <div class="flex flex-col gap-2 border-b border-et-surface-border px-4 py-3">
         @if (project(); as current) {
           <div class="flex items-center gap-2">
