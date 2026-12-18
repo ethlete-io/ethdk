@@ -61,7 +61,7 @@ const VOID_TAGS = new Set(['br', 'hr', 'studio-logo', 'studio-icon', 'studio-med
 const HINTS: Record<string, string> = {
   button: 'ein Button ist <studio-part ref="…">',
   template: 'eine Liste aus Serverdaten ist <studio-repeat set="…">',
-  img: 'ein Bild ist <studio-media kind="image" label="…">',
+  img: 'ein Bild ist <studio-media kind="image" asset="…" purpose="…" aspect="2:3" label="…">',
   video: 'ein Video ist <studio-media kind="video" label="…">',
   svg: 'ein Icon ist <studio-icon name="…">',
   style: 'CSS gehört in "css"',
@@ -198,8 +198,16 @@ const nodeOf = (open: Open): FreeNode => {
     if (media !== 'image' && media !== 'video') throw new Error('<studio-media>: "kind" ist image oder video');
 
     const label = open.attributes.get('label')?.trim() ?? '';
-    if (!open.attributes.has('asset')) return { kind: 'media', media, label, className };
-    if (media !== 'image') throw new Error('<studio-media>: "asset" gibt es nur bei kind="image"');
+    if (media === 'video') {
+      if (open.attributes.has('asset')) throw new Error('<studio-media>: "asset" gibt es nur bei kind="image"');
+
+      return { kind: 'media', media, label, className };
+    }
+    if (!open.attributes.has('asset')) {
+      throw new Error(
+        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="poster-a" purpose="Poster" aspect="2:3"',
+      );
+    }
 
     return { kind: 'media', media, label, className, ...imageAssetOf(open) };
   }

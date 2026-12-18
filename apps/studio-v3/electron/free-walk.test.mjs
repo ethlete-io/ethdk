@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -18,6 +18,7 @@ const productWithPage = (name) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('free-page.json'), join(folder, 'pages', 'start', 'page.json'));
+  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
   copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
   copyFileSync(fixture('free-kopf-round-1.json'), join(folder, 'pages', 'start', 'kopf-round-1.json'));
 

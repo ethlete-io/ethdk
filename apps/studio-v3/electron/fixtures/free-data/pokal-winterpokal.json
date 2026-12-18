@@ -1,0 +1,24 @@
+{
+  "name": "Winterpokal",
+  "source": "Spielplan-API",
+  "fields": {
+    "state": "Zeit",
+    "home": "Heim",
+    "score": "Ergebnis",
+    "away": "Gast"
+  },
+  "rows": [
+    {
+      "state": "Sa 18:00",
+      "home": "Nordlicht",
+      "score": "–",
+      "away": "Union Ost"
+    },
+    {
+      "state": "Sa 19:30",
+      "home": "Bergfalken",
+      "score": "–",
+      "away": "Sturmvögel"
+    }
+  ]
+}

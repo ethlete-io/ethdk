@@ -101,7 +101,7 @@ test('a page of free sections parses with readable names, its icons and its part
       page,
     ).map((record) => [record.id, record.usedBy.length]),
   );
-  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 7 });
+  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 3 });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {

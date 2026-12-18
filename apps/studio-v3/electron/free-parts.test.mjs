@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -17,6 +17,7 @@ const freeProduct = (name) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('free-page.json'), join(folder, 'pages', 'start', 'page.json'));
+  cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
   copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
 
   return folder;
@@ -32,10 +33,10 @@ test('a part shared by two free sections is one board entry with its name and on
   assert.equal(entries.filter((entry) => entry.id === 'match-card').length, 1);
   const matchCard = entries.find((entry) => entry.id === 'match-card');
   assert.equal(matchCard.name, 'Spielkarte');
-  assert.equal(matchCard.pages[0].total, 7);
+  assert.equal(matchCard.pages[0].total, 3);
   assert.deepEqual(usesOf(matchCard), [
-    ['Spiele heute', 4, ' 4×'],
-    ['Wettbewerbe', 3, ' 3×'],
+    ['Spiele heute', 1, ''],
+    ['Wettbewerbe', 2, ' 2×'],
   ]);
   const card = entries.find((entry) => entry.id === 'card');
   assert.equal(card.name, 'Wettbewerbskarte');

@@ -428,7 +428,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
   No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
-  marked placeholder of its aspect. Never invent an image URL or file. One picture shown in several places keeps the
+  marked placeholder of its aspect; an image without `asset` is refused. Never invent an image URL or file. One picture shown in several places keeps the
   same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
 - Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
   as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":

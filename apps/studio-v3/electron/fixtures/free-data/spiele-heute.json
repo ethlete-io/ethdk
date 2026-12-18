@@ -1,0 +1,36 @@
+{
+  "name": "Spiele heute",
+  "source": "Spielplan-API",
+  "fields": {
+    "state": "Zeit",
+    "home": "Heim",
+    "score": "Ergebnis",
+    "away": "Gast"
+  },
+  "rows": [
+    {
+      "state": "Live 63'",
+      "home": "Nordlicht",
+      "score": "2 : 1",
+      "away": "Hafenkicker"
+    },
+    {
+      "state": "18:30",
+      "home": "Sturmvögel",
+      "score": "–",
+      "away": "FC Grünwald"
+    },
+    {
+      "state": "20:00",
+      "home": "Elf Rabe",
+      "score": "–",
+      "away": "Union Ost"
+    },
+    {
+      "state": "21:15",
+      "home": "Kreisel 05",
+      "score": "–",
+      "away": "Bergfalken"
+    }
+  ]
+}

@@ -81,6 +81,16 @@ test('a placeholder image without purpose or with an invented aspect or id is re
   );
 });
 
+test('an image without an asset id is refused, a video needs none', () => {
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="image" label="Flutlicht" class="cup-media"></studio-media>'),
+    /braucht "asset"/,
+  );
+  assert.deepEqual(freeTreeOf('<studio-media kind="video" label="Trailer"></studio-media>'), [
+    { kind: 'media', media: 'video', label: 'Trailer', className: '' },
+  ]);
+});
+
 test('Studio lists every image of the product once, as a placeholder with its uses per section', async () => {
   const state = await startStateOf(productWithPosters('list'));
 
