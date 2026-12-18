@@ -310,15 +310,9 @@ export const sectionRoundsOf = (
     .filter((round) => round.section === section.id)
     .map((round) => ({
       number: round.number,
-      note: round.note,
+      note: '',
       replies: round.replies,
-      title: round.note
-        ? ''
-        : round.replace
-          ? `Ersatz für ${page ? sectionLabelOf(page, section) : nameOf(section)}`
-          : page
-            ? sectionLabelOf(page, section)
-            : nameOf(section),
+      title: page ? sectionLabelOf(page, section) : nameOf(section),
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => {
         const shown = shownOf({ section, alternative, replace: round.replace });

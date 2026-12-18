@@ -151,7 +151,7 @@ test('a replacement preview named like another section is numbered in its pin la
   );
 });
 
-test('a second replacement round with no note is headed by the target own name', async () => {
+test('a replacement round is headed by the target own name, with or without a note', async () => {
   const folder = productWith('replace-second-title', [['c2-replace-round.json', 'sorten-round-1.json']]);
   const state = await startStateOf(folder);
   const sorten = { ...state.page.sections.find((section) => section.id === 'sorten'), name: 'Einladung zum Shop' };
@@ -159,9 +159,8 @@ test('a second replacement round with no note is headed by the target own name',
     ...state.page,
     sections: state.page.sections.map((entry) => (entry.id === 'sorten' ? sorten : entry)),
   };
-  const rounds = state.sectionRounds.map((entry) => ({ ...entry, note: '' }));
 
-  assert.equal(sectionRoundsOf(rounds, { section: sorten, page })[0].title, 'Ersatz für Einladung zum Shop');
+  assert.equal(sectionRoundsOf(state.sectionRounds, { section: sorten, page })[0].title, 'Einladung zum Shop');
 });
 
 test('two unnamed sections of one type never show an id; the chip count reads 4x only above one', () => {

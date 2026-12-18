@@ -84,12 +84,11 @@ test('move, drop and replace send the texts of the spec', () => {
   assert.equal(replaceContextOf(page, hero), 'Startseite › Bühne › ersetzen');
 });
 
-test('a replace round renders each alternative with its own type under "Ersatz für"', () => {
+test('a replace round renders each alternative with its own type under the section name', () => {
   const [shown] = sectionRoundsOf([headerRound, replaceRound], hero);
 
-  assert.equal(shown.title, '');
-  assert.equal(shown.note, 'Anderes statt Bühne');
-  assert.equal(sectionRoundsOf([{ ...replaceRound, note: '' }], hero)[0].title, 'Ersatz für Bühne');
+  assert.equal(shown.title, 'Bühne');
+  assert.equal(shown.note, '');
   assert.deepEqual(
     shown.alternatives.map(({ section }) => [section.id, section.type]),
     [
@@ -189,9 +188,9 @@ test('a shared section edge belongs to the lower section only', () => {
   assert.equal(rectHolds(lower, { x: 3, y: 5 }), true);
 });
 
-test('a round heading is the agent note alone; the section title only fills in without a note', () => {
+test('a section round heading names the round and the section, never the agent note', () => {
   const [noted] = sectionRoundsOf([replaceRound], hero);
   const [plain] = sectionRoundsOf([{ ...replaceRound, note: '' }], hero);
-  assert.equal(roundHeadingOf(noted), 'Runde 2 · Anderes statt Bühne');
-  assert.equal(roundHeadingOf(plain), 'Runde 2 · Ersatz für Bühne');
+  assert.equal(roundHeadingOf(noted), 'Runde 2 · Bühne');
+  assert.equal(roundHeadingOf(plain), 'Runde 2 · Bühne');
 });
