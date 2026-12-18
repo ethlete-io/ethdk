@@ -25,7 +25,7 @@ Ein Durchgang für Tom, etwa 20 Minuten. Jeder Schritt sagt, was man klickt und 
 
 ## C. Pin auf ein Teil, Teil-Runde (C4)
 
-1. Kommentar-Werkzeug (Sprechblase unten), dann auf den Hauptbutton der Bühne klicken. Oben im Formular steht „Desktop · Bühne · Hauptbutton“, darunter die Frage „Warum weicht dieses Bauteil vom SDK ab?“.
+1. Kommentar-Werkzeug (Sprechblase unten), dann auf einen Hauptbutton klicken (B6 hat die Bühne ersetzt; einer im Ersatz oder im Newsletter). Oben im Formular steht „Desktop · Bühne · Hauptbutton“, darunter die Frage „Warum weicht dieses Bauteil vom SDK ab?“.
 2. Einen Kommentar und einen Grund eintippen (z. B. „Marke braucht einen eckigen Hauptbutton“) → „Hinzufügen“ → „1 Kommentar senden“.
 3. Der Agent antwortet mit einer Teil-Runde: Im Baum unter Startseite erscheint „Hauptbutton“. Jeder Vorschlag zeigt den Button in der Bühne und im Newsletter.
 4. Einen Vorschlag übernehmen: Beide Stellen zeigen den neuen Button, der Pin ist weg, und der Ausschnitt ist nicht leer.
