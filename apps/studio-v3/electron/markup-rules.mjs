@@ -1,0 +1,246 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { freeTreeOf } from '../src/app/free-section.ts';
+
+const BUTTON_CLASS = /^(?:cta|btn|button)(?:-[\w-]+)?$/u;
+const CARD_CLASS = /^card(?:-[\w-]+)?$|-card$/u;
+const DRAWN_TAGS = new Set(['span', 'div', 'a', 'li']);
+const SURFACE_PROPERTY = /^(?:border(?:-[a-z-]+)?|background(?:-[a-z-]+)?|box-shadow)$/u;
+const BARE_PAINT_PROPERTY = /^(?:color|background(?:-[a-z-]+)?|border(?:-[a-z-]+)?)$/u;
+const ET_VAR = /--et-[a-z0-9-]+/gu;
+
+const REBUILDS = {
+  chip: 'et-chip',
+  tag: 'et-chip',
+  badge: 'et-badge',
+  tab: 'et-nav-tabs',
+  tabs: 'et-nav-tabs',
+  toggle: 'et-switch',
+  switch: 'et-switch',
+  avatar: 'et-avatar',
+  rating: 'et-rating',
+  pagination: 'et-pagination',
+  accordion: 'et-accordion',
+  progress: 'et-progress-bar',
+};
+const REBUILD_CLASS = new RegExp(`^(${Object.keys(REBUILDS).join('|')})(?:-[\\w-]+)?$`, 'u');
+
+const knownCache = new Map();
+
+const etVarsIn = (dir, found) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) etVarsIn(path, found);
+    else if (/\.(?:ts|css)$/u.test(entry.name))
+      for (const name of readFileSync(path, 'utf8').match(ET_VAR) ?? []) found.add(name);
+  }
+};
+
+/** Every literal `--et-*` name the SDK libs and Studio's own theme code mention. */
+export const knownEtVarsOf = (repoRoot) => {
+  const cached = knownCache.get(repoRoot);
+  if (cached) return cached;
+  const found = new Set();
+  for (const dir of ['libs/core/src', 'libs/components/src']) etVarsIn(join(repoRoot, dir), found);
+  for (const name of readFileSync(join(repoRoot, 'apps/studio-v3/src/app/direction-theme.ts'), 'utf8').match(ET_VAR) ??
+    [])
+    found.add(name);
+  knownCache.set(repoRoot, found);
+
+  return found;
+};
+
+const rulesOf = (css) => {
+  const rules = [];
+  const visit = (source) => {
+    let at = 0;
+    while (at < source.length) {
+      const open = source.indexOf('{', at);
+      if (open === -1) break;
+      let depth = 1;
+      let close = open + 1;
+      while (close < source.length && depth > 0) {
+        if (source[close] === '{') depth++;
+        if (source[close] === '}') depth--;
+        close++;
+      }
+      const head = source
+        .slice(at, open)
+        .replace(/\/\*[\s\S]*?\*\//gu, '')
+        .split(/[;}]/u)
+        .pop()
+        .trim();
+      const body = source.slice(open + 1, close - 1);
+      if (head.startsWith('@')) visit(body);
+      else if (head) rules.push({ selectors: head.split(',').map((part) => part.trim()), body });
+      at = close;
+    }
+  };
+  visit(css);
+
+  return rules.map((rule) => ({
+    ...rule,
+    properties: [...rule.body.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/gu)].map(([, name]) => name),
+  }));
+};
+
+const classesOf = (className) => className.split(/\s+/u).filter(Boolean);
+
+const nodesOf = (tree, kinds) => {
+  const found = [];
+  const visit = (node, ancestors) => {
+    if (node.kind === 'text') return;
+    const kind = node.kind === 'part' ? (kinds[node.ref] ?? null) : null;
+    const entry = { node, ancestors, partKind: kind };
+    found.push(entry);
+    for (const child of node.children ?? []) visit(child, [...ancestors, entry]);
+  };
+  for (const node of tree) visit(node, []);
+
+  return found;
+};
+
+const partKindsOf = (parts) => {
+  const record = parts?.parts ?? parts ?? {};
+  const entries = Array.isArray(record) ? record.map((part) => [part.id, part]) : Object.entries(record);
+
+  return Object.fromEntries(entries.map(([ref, part]) => [ref, part?.kind ?? null]));
+};
+
+const holdsPart = (entry, all) => all.some((other) => other.node.kind === 'part' && other.ancestors.includes(entry));
+
+const tagOf = (node) => (node.kind === 'element' ? node.tag : node.kind === 'part' ? 'studio-part' : '');
+
+const classTokenRule = (token) => new RegExp(`\\.${token.replace(/[^\w-]/gu, '\\$&')}(?![\\w-])`, 'u');
+
+const bareTagHits = (rules, entries) => {
+  const buttons = entries.filter((entry) => entry.partKind === 'button');
+  if (!buttons.length) return [];
+  const hits = new Set();
+  for (const rule of rules) {
+    if (!rule.properties.some((name) => BARE_PAINT_PROPERTY.test(name))) continue;
+    for (const selector of rule.selectors) {
+      const last = /(?:^|[\s>+~])(a|button)$/u.exec(selector);
+      if (!last) continue;
+      const prefix = selector.slice(0, last.index).trim();
+      const required = [
+        ...(prefix.match(/\.[\w-]+/gu) ?? []).map((token) => token.slice(1)),
+        ...(prefix.match(/(?:^|[\s>+~])([a-z][\w-]*)/gu) ?? []).map((token) => token.replace(/^[\s>+~]/u, '')),
+      ];
+      const reached = buttons.some((button) => {
+        const seen = new Set(button.ancestors.flatMap(({ node }) => [...classesOf(node.className ?? ''), tagOf(node)]));
+
+        return required.every((token) => seen.has(token));
+      });
+      if (reached) hits.add(selector);
+    }
+  }
+
+  return [...hits];
+};
+
+const closestVarOf = (name, known) => {
+  const words = name.slice(2).split('-');
+  const matches = [...known].filter((candidate) => {
+    const have = new Set(candidate.slice(2).split('-'));
+
+    return words.every((word) => have.has(word));
+  });
+
+  return matches.sort((a, b) => a.length - b.length)[0] ?? null;
+};
+
+const sectionFindingsOf = (section, kinds, knownEtVars) => {
+  let tree;
+  try {
+    tree = freeTreeOf(section.html);
+  } catch {
+    return [];
+  }
+  const entries = nodesOf(tree, kinds);
+  const rules = rulesOf(section.css ?? '');
+  const found = [];
+  const add = (rule, detail, text) =>
+    found.push({
+      rule,
+      key: `${rule}:${section.id}:${detail}`,
+      sectionId: section.id,
+      sectionName: section.name,
+      text,
+    });
+  const name = `„${section.name}“`;
+
+  for (const entry of entries) {
+    const { node } = entry;
+    if (node.kind === 'part') continue;
+    const tag = tagOf(node);
+    for (const token of classesOf(node.className ?? '')) {
+      if (DRAWN_TAGS.has(tag) && BUTTON_CLASS.test(token) && !holdsPart(entry, entries)) {
+        add(
+          'drawn-button',
+          `${token}/${tag}`,
+          `Der Abschnitt ${name} zeichnet „${token}“ als ${tag} von Hand wie einen Button - nimm dafür ein Button-Teil <studio-part ref="…">.`,
+        );
+      }
+      if (CARD_CLASS.test(token) && !holdsPart(entry, entries)) {
+        const insideCardPart = entry.ancestors.some((ancestor) => ancestor.partKind === 'card');
+        const surface = rules.some(
+          (rule) =>
+            rule.selectors.some((selector) => classTokenRule(token).test(selector)) &&
+            rule.properties.some((property) => SURFACE_PROPERTY.test(property)),
+        );
+        if (!insideCardPart && surface) {
+          add(
+            'sdk-host',
+            token,
+            `Der Abschnitt ${name} zeichnet die Karte „${token}“ mit Rand, Fläche oder Schatten selbst, außerhalb des SDK-Hosts et-card - nimm dafür ein Karten-Teil <studio-part ref="…">.`,
+          );
+        }
+      }
+      const rebuild = REBUILD_CLASS.exec(token);
+      if (rebuild) {
+        const sdk = REBUILDS[rebuild[1]];
+        add(
+          'sdk-rebuild',
+          token,
+          `Der Abschnitt ${name} baut „${token}“ von Hand nach, das SDK hat dafür ${sdk} - nimm ${sdk} als Basis.`,
+        );
+      }
+    }
+  }
+
+  for (const selector of bareTagHits(rules, entries)) {
+    add(
+      'bare-tag-hits-sdk',
+      selector,
+      `Der Abschnitt ${name} setzt Farbe, Fläche oder Rand mit „${selector}“ auch auf den SDK-Button - schreib stattdessen a:not([et-button]) oder eine Klasse.`,
+    );
+  }
+
+  const declared = new Set(section.css?.match(/--et-[a-z0-9-]+(?=\s*:)/gu) ?? []);
+  const used = new Set(
+    [...(section.css ?? '').matchAll(/var\(\s*(--et-[a-z0-9-]+)/gu)].map(([, variable]) => variable),
+  );
+  for (const variable of used) {
+    if (knownEtVars.has(variable) || declared.has(variable)) continue;
+    const close = closestVarOf(variable, knownEtVars);
+    add(
+      'unknown-et-var',
+      variable,
+      `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${close ? ` - meinst du ${close}?` : ' - nimm eine bekannte --et-* Variable.'}`,
+    );
+  }
+
+  return found;
+};
+
+/** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, text}` per hit. */
+export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
+  const kinds = partKindsOf(parts);
+  const seen = new Set();
+
+  return (page?.sections ?? [])
+    .flatMap((section) => sectionFindingsOf(section, kinds, knownEtVars ?? new Set()))
+    .filter(({ key }) => !seen.has(key) && seen.add(key));
+};
