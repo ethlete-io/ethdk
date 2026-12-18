@@ -511,9 +511,17 @@ round), where `<id>` is the section's `id`:
   targets.
 - A part round is `parts/<id>/round-<n>.json`, `n` the next number for that part: `{ "note": "<short phrase>",
 "replies": [one to three short answers], "alternatives": [two to four of { "id", "name", "why", "recommended",
-"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` takes only the values of the
-  part's kind listed under Parts above; both keys of a button are required, no other key or value is allowed. The
-  alternatives differ in `appearance`, not in copy.
+"appearance" }] }`. Exactly one alternative has `"recommended": true`. `appearance` always has both keys of the part's
+  kind listed under Parts above. The alternatives differ in `appearance`, not in copy.
+- A part round may also change the part's corners, border and icon; Studio renders them on every use of the part. Add to
+  `appearance` any of these optional keys: for a button `"--et-button-border-radius"` (corners: `"0"` is square,
+  `"999px"` is a pill) and `"--et-button-border-width"` (border thickness, `"0"` none, `"2px"` clear); for a card
+  `"--et-card-border-radius"`. Each value is a length: `0`, or a number with px, rem, em or %. `"icon"` swaps the icons
+  inside the part: `"none"` removes them, an icon name from `foundations/icons/icons.json` replaces them. Other `--et-*`
+  names are refused. Never answer that corners, border or icon cannot be changed: write the round with these keys.
+  Example for „Der Hauptbutton soll eckig sein“: alternative a `{ "variant": "filled", "size": "md",
+"--et-button-border-radius": "0" }`, alternative b `{ "variant": "outline", "size": "md",
+"--et-button-border-radius": "0", "--et-button-border-width": "2px", "icon": "none" }`.
 - Studio adopts the picked part alternative into `parts.json` itself and asks the user for a reason when a part
   inherited from the SDK is overridden. Do not ask that reason yourself.
 - After „<Teil> „<Name>“ übernommen.“: reply in one sentence and write no next round.

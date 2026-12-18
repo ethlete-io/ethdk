@@ -8,6 +8,15 @@ export const APPEARANCES = {
   card: { variant: ['elevated', 'outlined', 'filled'] },
 };
 
+const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:px|rem|em|%))$/u;
+const ICON_NAME = /^[A-Za-z][\w-]*$/u;
+
+/** The SDK variables a part round may set per kind, written as keys of `appearance`; each takes a length. */
+export const APPEARANCE_VARS = {
+  button: ['--et-button-border-radius', '--et-button-border-width'],
+  card: ['--et-card-border-radius'],
+};
+
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const refsOf = (section) =>
@@ -36,6 +45,24 @@ export function appearanceOf(kind, value, where = 'appearance') {
       );
     }
     appearance[key] = value[key];
+  }
+  for (const [key, setting] of Object.entries(value)) {
+    if (key.startsWith('--et-')) {
+      if (!APPEARANCE_VARS[kind].includes(key)) {
+        throw new Error(
+          `${where}: "${key}" gibt es für ${kind} nicht, erlaubt sind ${APPEARANCE_VARS[kind].join(', ')}`,
+        );
+      }
+      if (typeof setting !== 'string' || !LENGTH.test(setting.trim())) {
+        throw new Error(`${where}: "${key}" braucht eine Länge wie 0, 2px oder 0.8rem, nicht "${setting}"`);
+      }
+      appearance[key] = setting.trim();
+    } else if (key === 'icon') {
+      if (typeof setting !== 'string' || (setting !== 'none' && !ICON_NAME.test(setting))) {
+        throw new Error(`${where}: "icon" ist "none" oder ein Icon-Name aus foundations/icons/icons.json`);
+      }
+      appearance[key] = setting;
+    }
   }
 
   return appearance;

@@ -14,22 +14,27 @@ import {
 import { BUTTON_IMPORTS, ButtonSize, ButtonVariant, CARD_IMPORTS, CardVariant } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
-import { FreeNode } from './free-section';
+import { FreeNode, partStyleOf, withPartIconsOf } from './free-section';
 import { PartHostDirective } from './part-host.directive';
 import { PartRecord, SiteIcons } from './studio-bridge';
 
 export type FreePart =
-  | { id: string; kind: 'card'; variant: CardVariant }
-  | { id: string; kind: 'button'; variant: ButtonVariant; size: ButtonSize };
+  | { id: string; kind: 'card'; variant: CardVariant; style: Record<string, string> }
+  | { id: string; kind: 'button'; variant: ButtonVariant; size: ButtonSize; style: Record<string, string> };
 
 const FALLBACK_BUTTON = { variant: 'filled' as ButtonVariant, size: 'md' as ButtonSize };
 
 /** The SDK host a `studio-part` ref renders as: the part's kind and look, a filled button for a part the product does not know. */
 export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart => {
   const part = parts.find((candidate) => candidate.id === ref);
-  if (!part) return { id: ref, kind: 'button', ...FALLBACK_BUTTON };
+  if (!part) return { id: ref, kind: 'button', ...FALLBACK_BUTTON, style: {} };
   if (part.kind === 'card') {
-    return { id: ref, kind: 'card', variant: (part.appearance['variant'] ?? 'outlined') as CardVariant };
+    return {
+      id: ref,
+      kind: 'card',
+      variant: (part.appearance['variant'] ?? 'outlined') as CardVariant,
+      style: partStyleOf(part.appearance),
+    };
   }
 
   return {
@@ -37,6 +42,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     kind: 'button',
     variant: (part.appearance['variant'] ?? FALLBACK_BUTTON.variant) as ButtonVariant,
     size: (part.appearance['size'] ?? FALLBACK_BUTTON.size) as ButtonSize,
+    style: partStyleOf(part.appearance),
   };
 };
 
@@ -52,7 +58,13 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           @case ('part') {
             @if (part(node.ref); as part) {
               @if (part.kind === 'card') {
-                <et-card [attr.data-part-id]="part.id" [variant]="part.variant" [class]="node.className" etPart>
+                <et-card
+                  [attr.data-part-id]="part.id"
+                  [variant]="part.variant"
+                  [style]="part.style"
+                  [class]="node.className"
+                  etPart
+                >
                   <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
                 </et-card>
               } @else {
@@ -60,6 +72,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   [attr.data-part-id]="part.id"
                   [variant]="part.variant"
                   [size]="part.size"
+                  [style]="part.style"
                   [disabled]="disabled()"
                   [class]="node.className"
                   class="pointer-events-none"
@@ -252,7 +265,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
         }
       }
     </ng-template>
-    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: nodes() }" />
+    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes() }" />
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CARD_IMPORTS, NgTemplateOutlet, PartHostDirective],
@@ -272,6 +285,12 @@ export class FreeSectionComponent {
   public disabled = input(false);
 
   public partHosts = viewChildren(PartHostDirective);
+
+  protected shownNodes = computed(() => {
+    const parts = this.parts();
+
+    return withPartIconsOf(this.nodes(), (ref) => parts.find((part) => part.id === ref)?.appearance['icon']);
+  });
   private partsById = computed(() => {
     const parts = this.parts();
 

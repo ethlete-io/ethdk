@@ -332,3 +332,32 @@ export const scopedCssOf = (css: string, { scope, heading }: { scope: string; he
 
   return `${scope} {\n${headingRuleOf(heading ?? { font: null, weight: null })}${source}\n}`;
 };
+
+const PART_STYLE = /^--et-[a-z0-9-]+$/u;
+
+/** The `--et-*` entries of a part's appearance: the SDK variables its host gets as inline style. */
+export const partStyleOf = (appearance: Record<string, string>) =>
+  Object.fromEntries(Object.entries(appearance).filter(([key]) => PART_STYLE.test(key)));
+
+/** `nodes` with the icons inside each part swapped for the part's `icon` appearance (`none` drops them); nested parts follow their own record. */
+export const withPartIconsOf = (
+  nodes: readonly FreeNode[],
+  iconOf: (ref: string) => string | undefined,
+): FreeNode[] => {
+  const swap = (children: readonly FreeNode[], icon: string): FreeNode[] =>
+    children.flatMap((node): FreeNode[] => {
+      if (node.kind === 'icon') return icon === 'none' ? [] : [{ ...node, name: icon }];
+      if (node.kind === 'element') return [{ ...node, children: swap(node.children, icon) }];
+
+      return [walk(node)];
+    });
+  const walk = (node: FreeNode): FreeNode => {
+    if (node.kind === 'element') return { ...node, children: node.children.map(walk) };
+    if (node.kind !== 'part') return node;
+    const icon = iconOf(node.ref);
+
+    return { ...node, children: icon ? swap(node.children, icon) : node.children.map(walk) };
+  };
+
+  return nodes.map(walk);
+};
