@@ -222,3 +222,40 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Dummy data (Tom 17.12.): content that later comes from a server (match lists, news, titles in the library) is
   placeholder data in the design, with the dummy-data system Studio v2 had: marked as server data, swappable for
   real data later, never presented as fixed copy. After the flows, with B1797 and B1801 (B1802).
+
+## Agent choice (B1836, Tom 18.12.)
+
+- Today the agent is fixed to `claude` with `CLAUDE_CONFIG_DIR=~/.claude-second` (studio-ipc.mjs:618). That folder is a
+  case of Tom's machine and leaves the code. Default: plain `claude` with the user's environment and the CLI's default
+  model; `CLAUDE_CONFIG_DIR` is set only when the person gives a path.
+- One setting per machine, not per project: `studio-v3-agent.json` in Electron `userData`, owned by main, get/set over
+  IPC. "Agent-Einstellungen" in the sidebar header, reachable before a project is open: CLI (Claude Code or Codex),
+  model per CLI (optional), config folder (Claude only, optional). A change applies to the next turn.
+- Codex runs through an adapter onto the same events as stream-json (`text`, `thinking`, `tool`, `tool-result`,
+  `turn-end`) with the same agent instructions: one `codex exec --json` per send, `resume <thread>` after; a file
+  change maps to Write/Edit so a new product still binds. Resume ids are scoped by product, step, CLI and account.
+- "Nicht angemeldet" names the chosen CLI and its login command (`/login` in claude, `codex login`), no fixed path.
+- Slices: (1) Claude defaults and the settings UI, `~/.claude-second` gone; (2) Codex transport and parser from a
+  captured real JSONL fixture, then the selector turns Codex on; (3) resume and product binding across a CLI or
+  account switch, chat history kept. Groundwork: agent-results/codex-b1836-groundwork.md.
+
+## Free sections (B1797, Tom 17./18.12.)
+
+- The 8 section types, their layouts, `SECTION_NAMES` and slot-based part naming go. A section is
+  `{id, name, purpose, why, html, css}`, written by the agent; a round alternative carries a whole section body.
+  Every section has a readable name from the agent; the id never shows in the UI (also fixes B1839's labels).
+- Studio parses the markup into supported elements plus references (`<studio-part ref="…">`, logo, icons, media) and
+  renders it with its own Angular renderer and real SDK hosts; scripts and arbitrary URLs are refused; CSS is scoped
+  to the section in its frame, with container queries and the foundation tokens. A section controls its gutters, so
+  a row can run to the screen edge with the first item aligned (B1799).
+- Parts are named records in `parts.json` the agent plans and reuses; usage counts come from the parsed tree, one per
+  rendered occurrence; a pin hits the innermost part host (`data-part-id`), else the section. A part round can change
+  radius, icon and border of a part through its SDK variables (B1840).
+- SDK products get the v2 markup rules (drawn button, bare SDK-equivalent tag, missing SDK host, rebuilds, unknown
+  `--et-*`) as a lean finished-page check, no Ready gate (B1804's markup part).
+- Walk, replace, move, drop, rounds and adoption keep their flow; only the payload changes. Old fixtures and Tom's demo
+  products are reseeded in the new format (no migration, v3 has no users).
+- Slices, each clickable: (1) render and walk a fixture page (floating pill header, match list); (2) Teile and pins on
+  shared parts across sections; (3) change a finished page (replace, Nichts davon, move, drop); (4) agent authoring
+  plus SDK markup checks on both product bases; (5) acceptance: the fifa.gg start page brief in an original design,
+  and Tomflix from its own brief. Groundwork: agent-results/codex-b1797-groundwork.md.
