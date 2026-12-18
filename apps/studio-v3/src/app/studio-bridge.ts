@@ -355,6 +355,7 @@ type StudioApi = {
     text: string;
     step: GuideStep | null;
     context: string | null;
+    contextSection: string | null;
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
@@ -676,13 +677,19 @@ export class StudioBridge {
   /** Sends the text and the drafts `comments` as one message; the drafts become sent comments. */
   public send(
     chat: Chat,
-    message: { text: string; step: GuideStep | null; context: string | null; comments?: StudioComment[] },
+    message: {
+      text: string;
+      step: GuideStep | null;
+      context: string | null;
+      contextSection?: string | null;
+      comments?: StudioComment[];
+    },
   ) {
-    const { text, step, context, comments = [] } = message;
+    const { text, step, context, contextSection = null, comments = [] } = message;
     const commentIds = comments.map((comment) => comment.id);
     this.local$.next({ key: chat.key, type: 'sent', kind: 'user', text, comments });
     this.call(chat.key, (api) =>
-      api.send({ key: chat.key, productId: chat.productId, text, step, context, commentIds }),
+      api.send({ key: chat.key, productId: chat.productId, text, step, context, contextSection, commentIds }),
     );
   }
 

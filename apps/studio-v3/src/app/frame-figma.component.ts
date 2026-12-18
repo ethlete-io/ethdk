@@ -864,6 +864,12 @@ export class FrameFigmaComponent {
 
     return result ? `${words.adopted} „${result}“ (übernommen)` : null;
   });
+  public chatContextSection = computed(() => {
+    const step = this.step();
+    if (step !== 'startseite' || this.markedPart()) return null;
+
+    return this.replacingSection()?.id ?? this.markedSection();
+  });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
     if (this.step() !== 'startseite' || !chat) {
@@ -1126,12 +1132,26 @@ export class FrameFigmaComponent {
 
       return;
     }
-    this.bridge.send(chat, { text, step: this.step(), context: this.chatContext(), comments: this.drafts() });
+    this.bridge.send(chat, {
+      text,
+      step: this.step(),
+      context: this.chatContext(),
+      contextSection: this.chatContextSection(),
+      comments: this.drafts(),
+    });
   }
 
   protected sendNote(chat: Chat, { chip, note }: { chip: NoteChip; note: string }) {
     const text = noteMessageOf(chip, note);
-    if (text) this.bridge.send(chat, { text, step: this.step(), context: chip.context, comments: this.drafts() });
+    if (text) {
+      this.bridge.send(chat, {
+        text,
+        step: this.step(),
+        context: chip.context,
+        contextSection: chip.contextSection,
+        comments: this.drafts(),
+      });
+    }
   }
 
   protected choose(selection: FigmaSelection | null) {

@@ -131,5 +131,6 @@ export function freshStepTurnOf(folder, step, text) {
 /** The first message of a fresh session: the summary of the chat so far, if any, before the message. */
 export const withSummaryOf = (text, summary) => (summary ? `${summary}\n\n---\n\n${text}` : text);
 
-/** The message the agent gets for a chat send: the state Studio shows in context, then the person's text. */
-export const withShownContextOf = (text, context) => (context ? `Gezeigt in Studio: ${context}.\n\n${text}` : text);
+/** The message the agent gets for a chat send: the state Studio shows in context (with the section id when it is about a section), then the person's text. */
+export const withShownContextOf = (text, context, sectionId = null) =>
+  context ? `Gezeigt in Studio: ${context}${sectionId ? ` (Abschnitt ${sectionId})` : ''}.\n\n${text}` : text;

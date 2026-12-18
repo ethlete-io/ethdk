@@ -165,3 +165,25 @@ test('comment drafts reach the agent only with the send, as one message with eve
     studio.stop();
   }
 });
+
+test('a send about a section hands the agent its id beside the readable label, the log keeps only the text', async () => {
+  const folder = await productWithRound('abschnitt');
+  const studio = openStudio();
+  try {
+    await studio.call('chat:send', {
+      key: 'abschnitt',
+      productId: 'abschnitt',
+      text: 'Abschnitt lockern',
+      step: 'startseite',
+      context: 'Startseite › Fragen 2',
+      contextSection: 'fragen-2',
+    });
+    let log = '';
+    await until(async () => (log = await readFile(stdinLog, 'utf8').catch(() => '')).includes('Abschnitt lockern'));
+
+    assert.match(log, /Gezeigt in Studio: Startseite › Fragen 2 \(Abschnitt fragen-2\)\.\\n\\nAbschnitt lockern/);
+    assert.deepEqual((await kindsOf(folder)).at(-1), ['user', 'Abschnitt lockern']);
+  } finally {
+    studio.stop();
+  }
+});

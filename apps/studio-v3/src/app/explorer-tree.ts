@@ -161,7 +161,14 @@ export const walkRepliesOf = ({
 
 export type NoteKind = 'further' | 'none' | 'instead';
 
-export type NoteChip = { id: NoteKind; chip: string; label: string; alternative: string | null; context: string };
+export type NoteChip = {
+  id: NoteKind;
+  chip: string;
+  label: string;
+  alternative: string | null;
+  context: string;
+  contextSection: string | null;
+};
 
 export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[] };
 
@@ -194,13 +201,24 @@ const shownOf = ({
         ...(replace ? { name: alternative.name } : {}),
       };
 
-/** The section's name; a later section of the same name on a page gets a number (never its id) so the agent can tell them apart. */
+/** The section's name; a later section of the same name on a page gets the next free number (never its id) so the agent can tell them apart. */
 export const sectionLabelOf = (page: StartPage, section: PageSection) => {
-  const name = nameOf(section);
-  const at = page.sections.findIndex((candidate) => candidate.id === section.id);
-  const before = page.sections.slice(0, at === -1 ? page.sections.length : at).filter((c) => nameOf(c) === name).length;
+  const known = page.sections.some((candidate) => candidate.id === section.id);
+  const sections = known ? page.sections : [...page.sections, section];
+  const names = new Set(sections.map(nameOf));
+  const labels: string[] = [];
+  for (const candidate of sections) {
+    const name = nameOf(candidate);
+    let label = name;
+    for (let number = 2; labels.includes(label); number++) {
+      label = `${name} ${number}`;
+      if (names.has(label)) label = name;
+    }
+    labels.push(label);
+    if (candidate.id === section.id) return label;
+  }
 
-  return before > 0 ? `${name} ${before + 1}` : name;
+  return nameOf(section);
 };
 
 export const sectionContextOf = (page: StartPage, section: PageSection) =>
@@ -279,6 +297,7 @@ export const replaceContextOf = (page: StartPage, section: PageSection) =>
 export const replaceWishOf = ({ page, section, wish }: { page: StartPage; section: PageSection; wish: string }) => ({
   text: `${sectionLabelOf(page, section)}: Durch etwas anderes ersetzen. Stattdessen: ${wish}`,
   context: replaceContextOf(page, section),
+  contextSection: section.id,
 });
 
 export const sectionRoundsOf = (
@@ -297,9 +316,9 @@ export const sectionRoundsOf = (
         ? ''
         : round.replace
           ? `Ersatz für ${page ? sectionLabelOf(page, section) : nameOf(section)}`
-          : 'type' in section
-            ? SECTION_NAMES[section.type]
-            : section.name,
+          : page
+            ? sectionLabelOf(page, section)
+            : nameOf(section),
       plural: 'Alternativen',
       alternatives: round.alternatives.map((alternative: SectionAlternative) => {
         const shown = shownOf({ section, alternative, replace: round.replace });
@@ -335,7 +354,9 @@ export const partRoundsOf = (
   { record, parts, page }: { record: PartRecord; parts: readonly PartRecord[]; page: StartPage },
 ) => {
   const users = new Set(record.usedBy.map((use) => use.sectionId));
-  const sections = page.sections.filter((section) => users.has(section.id));
+  const sections = page.sections
+    .filter((section) => users.has(section.id))
+    .map((section) => ({ ...section, name: sectionLabelOf(page, section) }));
 
   return rounds
     .filter((round) => round.partId === record.id)
@@ -381,6 +402,7 @@ type ChangeTarget = {
   replyKey: string;
   name: string;
   context: string;
+  contextSection: string | null;
   texts: string[];
   rounds: readonly {
     number: number;
@@ -390,7 +412,10 @@ type ChangeTarget = {
   }[];
 };
 
-const repliesOfTarget = ({ replyKey, name, context, texts, rounds }: ChangeTarget, selected: PickedVariant | null) => {
+const repliesOfTarget = (
+  { replyKey, name, context, contextSection, texts, rounds }: ChangeTarget,
+  selected: PickedVariant | null,
+) => {
   const newest = rounds.at(-1);
   if (!newest) return { key: replyKey, texts, notes: [] } satisfies ChangeReplies;
 
@@ -400,6 +425,7 @@ const repliesOfTarget = ({ replyKey, name, context, texts, rounds }: ChangeTarge
     label: 'Was stört dich an allen?',
     alternative: null,
     context,
+    contextSection,
   };
   const key = `${replyKey}:${newest.number}`;
   if (newest.replace) {
@@ -409,6 +435,7 @@ const repliesOfTarget = ({ replyKey, name, context, texts, rounds }: ChangeTarge
       label: 'Was soll stattdessen hin?',
       alternative: null,
       context,
+      contextSection,
     };
 
     return { key, notes: [instead, none], texts: newest.replies } satisfies ChangeReplies;
@@ -424,6 +451,7 @@ const repliesOfTarget = ({ replyKey, name, context, texts, rounds }: ChangeTarge
     label: `Was soll an „${target.label}“ anders werden?`,
     alternative: target.label,
     context: `${name} „${target.label}“ aus Runde ${target.round}`,
+    contextSection,
   };
 
   return { key, notes: [further, none], texts: newest.replies } satisfies ChangeReplies;
@@ -447,6 +475,7 @@ export const changeRepliesOf = ({
       replyKey: `${key}:startseite:change:${section.id}`,
       name: sectionLabelOf(page, section),
       context: sectionContextOf(page, section),
+      contextSection: section.id,
       texts: page.replies,
       rounds: rounds.filter((round) => round.section === section.id),
     },
@@ -474,6 +503,7 @@ export const changePartRepliesOf = ({
       replyKey: `${key}:startseite:change:part:${partId}`,
       name: partNameOf(parts.find((part) => part.id === partId)),
       context: `${PAGE_CONTEXT} › ${partNameOf(parts.find((part) => part.id === partId))}`,
+      contextSection: null,
       texts: page.replies,
       rounds: rounds.filter((round) => round.partId === partId).map((round) => ({ ...round, replace: false })),
     },

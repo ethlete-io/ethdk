@@ -492,8 +492,9 @@ round), where `<id>` is the section's `id`:
   replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the
   page and not the section name.
-- A section name followed by an id in brackets, „Fragen (fragen-2)“, is the section with that id; write that section's
-  round files.
+- The shown context names a section readably (a later section of the same name carries a number, „Fragen 2“) and
+  adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
+  write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
 - If no catalog type fits a replace wish, do not ask back: say in one sentence that no type fits, and write a replace
   round with the nearest catalog types.
 - A normal round of a changed section may carry `"type"` in an alternative only if it equals the section's type.

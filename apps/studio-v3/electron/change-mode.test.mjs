@@ -79,6 +79,7 @@ test('move, drop and replace send the texts of the spec', () => {
   assert.deepEqual(replaceWishOf({ page, section: hero, wish: 'ein Aufruf zum Shop' }), {
     text: 'Bühne: Durch etwas anderes ersetzen. Stattdessen: ein Aufruf zum Shop',
     context: 'Startseite › Bühne › ersetzen',
+    contextSection: 'hero',
   });
   assert.equal(replaceContextOf(page, hero), 'Startseite › Bühne › ersetzen');
 });

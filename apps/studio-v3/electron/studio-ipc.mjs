@@ -1220,6 +1220,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       event = false,
       step = null,
       context = null,
+      contextSection = null,
       comments = [],
       only = null,
     } = {},
@@ -1238,7 +1239,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!silent) record(session, recorded);
     session.status = null;
     emit({ key, type: 'busy', busy: true });
-    const message = withShownContextOf(messageWithCommentsOf(text, comments), context);
+    const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
     session.openTurns.sent(quiet);
     session.unanswered.push({ message, quiet, before });
     session.agent.send(firstTurnOf(session, message));
@@ -1365,15 +1366,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     return send(key, null, KICKOFF, { silent: true });
   });
-  ipcMain.handle('chat:send', async (_event, { key, productId, text, step, context, commentIds = [] }) => {
-    if (!productId || !commentIds.length) return send(key, productId, text, { step, context });
-    const folder = productFolderOf(productId);
-    const state = await startStateOf(folder);
-    const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
-    const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
-    await emitStart(key, productId);
-    await send(key, productId, text, { step, context, comments });
-  });
+  ipcMain.handle(
+    'chat:send',
+    async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+      if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
+      const folder = productFolderOf(productId);
+      const state = await startStateOf(folder);
+      const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
+      const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
+      await emitStart(key, productId);
+      await send(key, productId, text, { step, context, contextSection, comments });
+    },
+  );
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const session = sessions.get(key);
     const id = session?.productId ?? productId;
