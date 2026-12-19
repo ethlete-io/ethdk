@@ -472,6 +472,9 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   slides as its children (a `<studio-repeat>` inside gives one slide per row) and Studio renders it as `et-carousel`
   with arrows and dots. An image is a `picture` part, rendered as `et-picture`. Never build either yourself: no
   `scroll-snap`, no hidden scrollbar, no bare `<studio-media kind="image">` outside a `picture` part, no `<img>`.
+  A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
+  the section pads its own gutters, the `carousel` part gets `margin-inline: calc(var(--space-5) * -1)` and
+  `--et-carousel-track-inset: var(--space-5)` (the same step), so the row bleeds to the edge and snapping keeps the space.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as

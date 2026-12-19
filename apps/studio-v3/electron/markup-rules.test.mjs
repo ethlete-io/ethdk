@@ -79,6 +79,29 @@ test('unknown-et-var: an unknown name hits with its closest match, known and own
   assert.deepEqual(rulesOf('<div class="a">x</div>', '.a { --et-mine: red; color: var(--et-mine); }'), []);
 });
 
+test('a carousel row that runs to the frame edge with --et-carousel-track-inset passes the check', () => {
+  const css =
+    '.edge { padding: var(--space-6) var(--space-5); }\n.row { margin-inline: calc(var(--space-5) * -1); --et-carousel-track-inset: var(--space-5); padding-inline: var(--et-carousel-track-inset); }';
+  const found = markupFindingsOf({
+    page: {
+      sections: [
+        {
+          id: 's',
+          name: 'News',
+          purpose: 'p',
+          why: 'w',
+          html: '<div class="edge"><div class="row">x</div></div>',
+          css,
+        },
+      ],
+    },
+    parts: PARTS,
+    knownEtVars: knownEtVarsOf(ROOT),
+  });
+  assert.deepEqual(found, []);
+  assert.ok(knownEtVarsOf(ROOT).has('--et-carousel-track-inset'));
+});
+
 test('a drawn button inside a card part is still found', () => {
   const html = '<studio-part ref="info-card"><span class="btn-primary">Los</span></studio-part>';
   assert.deepEqual(rulesOf(html, ''), ['drawn-button']);
