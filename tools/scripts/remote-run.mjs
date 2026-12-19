@@ -41,9 +41,10 @@ const SUITE_EXIT = /^\[(remote-run|rack-linux)\] suite exit \d+/m;
 const stagedName = (base, content) => `${base}-${createHash('sha256').update(content).digest('hex').slice(0, 12)}.sh`;
 
 const STAGE_FUNCTION = `rr_stage() {
-  local target=$1 tmp="$1.$$.tmp"
+  local target=$1 tmp
   if [ -f "$target" ]; then cat >/dev/null; return 0; fi
-  cat > "$tmp" || return 1
+  tmp=$(mktemp "$1.XXXXXX") || return 1
+  cat > "$tmp" || { rm -f "$tmp"; return 1; }
   mv -n "$tmp" "$target" 2>/dev/null
   rm -f "$tmp"
   [ -f "$target" ]
