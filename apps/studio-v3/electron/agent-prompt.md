@@ -523,10 +523,10 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
 - A change wish answers with the next round file of that section (`note` says the change). „Weiter an „X“: <note>“
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`: reply in one sentence and
-  write no next round.
+  write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
-  („Gezeigt in Studio: … (Abschnitt <id>)“), write `pages/<page id>/new-after-<id>-round-<N>.json` (N: the next round
-  number of that section) like a section round, but with two or three alternatives that are whole new sections: each
+  („Gezeigt in Studio: … (Abschnitt <id>)“), write `pages/<page id>/new-after-<id>-round-<N>.json` (N: the next new-section round
+  number of that section; its numbers count apart from the section's own rounds) like a section round, but with two or three alternatives that are whole new sections: each
   `section` carries its own `id` that is not on the page (never `area` or `anchor`: the section takes the area of
   the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
   after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio.

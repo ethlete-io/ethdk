@@ -23,7 +23,8 @@ export type CanvasOption = {
   parts?: PartRecord[] | null;
 };
 
-export type RoundKind = 'section' | 'part';
+/** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
+export type RoundKind = 'section' | 'part' | 'new';
 
 export type CanvasRound = {
   kind?: RoundKind;
@@ -113,6 +114,14 @@ export const roundIdsOf = (
 
   return { idBase: id, selectId: id };
 };
+
+/** The number that toggles a round open: a new-section round's is negative, so it never shares a toggle with a round of the same number. */
+export const roundKeyOf = (round: { kind?: RoundKind; number: number }) =>
+  round.kind === 'new' ? -round.number : round.number;
+
+/** The id of the heading row of a round; a new-section round's is its own. */
+export const roundRowIdOf = (round: { kind?: RoundKind; number: number }) =>
+  `round-${round.kind === 'new' ? 'new-' : ''}${round.number}`;
 
 export const labelScaleOf = (zoom: number) => Math.min(1, zoom / LABEL_MIN_ZOOM);
 
@@ -238,13 +247,13 @@ export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
 
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
-    const open = isNewest || expanded.has(round.number);
+    const open = isNewest || expanded.has(roundKeyOf(round));
     startRow({
-      id: `round-${round.number}`,
+      id: roundRowIdOf(round),
       label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
       kind: round.kind ?? null,
       targetId: round.targetId ?? null,
-      toggle: isNewest ? null : { round: round.number, open },
+      toggle: isNewest ? null : { round: roundKeyOf(round), open },
     });
 
     if (open) {
@@ -375,15 +384,15 @@ export const pageLayoutOf = ({
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
     const isNewest = round === newest;
-    const open = isNewest || expanded.has(round.number);
+    const open = isNewest || expanded.has(roundKeyOf(round));
     y += open ? ROW_GAP : ROW_GAP / 2;
     rows.push({
-      id: `round-${round.number}`,
+      id: roundRowIdOf(round),
       label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
       kind: round.kind ?? null,
       targetId: round.targetId ?? null,
       y,
-      toggle: isNewest ? null : { round: round.number, open },
+      toggle: isNewest ? null : { round: roundKeyOf(round), open },
     });
     if (!open) {
       y += ROW_LABEL_H * unit;
@@ -1050,9 +1059,11 @@ export const revealShiftOf = ({
 export const adoptTargetOf = (
   variant: { kind: RoundKind | null; targetId: string | null },
   marked: { part: string | null; section: string | null },
-): { part: string | null; section: string | null } =>
+): { part: string | null; section: string | null; after?: true } =>
   variant.kind === 'part'
     ? { part: variant.targetId, section: null }
-    : variant.kind === 'section'
-      ? { part: null, section: variant.targetId }
-      : marked;
+    : variant.kind === 'new'
+      ? { part: null, section: variant.targetId, after: true }
+      : variant.kind === 'section'
+        ? { part: null, section: variant.targetId }
+        : marked;

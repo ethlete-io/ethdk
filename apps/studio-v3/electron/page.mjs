@@ -160,6 +160,9 @@ export function pageOf(text, { id = START_PAGE_ID } = {}) {
   };
 }
 
+/** The key of `settledAt` a round settles under: the section id, or `new:<id>` for a new-section round, which counts its rounds apart. */
+export const settleKeyOf = (section, after = false) => (after ? `new:${section}` : section);
+
 export const PAGE_DIR = 'pages/start';
 export const CHANGES_FILE = 'pages/start/changes.json';
 

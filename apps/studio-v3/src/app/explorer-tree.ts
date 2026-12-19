@@ -347,7 +347,7 @@ export const sectionRoundsOf = (
   const { section, page } = 'section' in target ? target : { section: target, page: undefined };
 
   return rounds
-    .filter((round) => round.section === section.id)
+    .filter((round) => round.section === section.id && !round.after)
     .map((round) => ({
       number: round.number,
       note: '',
@@ -370,6 +370,22 @@ export const sectionRoundsOf = (
       }),
     }));
 };
+
+/** The rounds that add a section after `section`, titled by the section they follow. */
+export const newSectionRoundsOf = (
+  rounds: readonly SectionRound[],
+  { section, page }: { section: PageSection; page: StartPage },
+) =>
+  rounds
+    .filter((round) => round.section === section.id && round.after)
+    .map((round) => ({
+      number: round.number,
+      note: '',
+      replies: round.replies,
+      title: `Neuer Abschnitt nach ${sectionLabelOf(page, section)}`,
+      plural: 'Alternativen',
+      alternatives: round.alternatives.map((alternative) => ({ alternative, section: shownOf(section, alternative) })),
+    }));
 
 /** The German name of a part: the name its record carries, else one from its kind; never its id. */
 export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | undefined) => {
@@ -420,7 +436,7 @@ export const markedPartOf = (
   return [...rounds].reverse().find((round) => holds(round.partId))?.partId ?? null;
 };
 
-type RoundTarget = { kind: 'section' | 'part'; targetId: string; number: number };
+type RoundTarget = { kind: 'section' | 'part' | 'new'; targetId: string; number: number };
 
 /** The target of the newest round in `next` that `previous` did not have: the one an agent reply just answered. */
 export const answeredTargetOf = (previous: readonly RoundTarget[], next: readonly RoundTarget[]) => {
@@ -508,7 +524,7 @@ export const changeRepliesOf = ({
       context: sectionContextOf(page, section),
       contextSection: section.id,
       texts: page.replies,
-      rounds: rounds.filter((round) => round.section === section.id),
+      rounds: rounds.filter((round) => round.section === section.id && !round.after),
     },
     selected,
   );

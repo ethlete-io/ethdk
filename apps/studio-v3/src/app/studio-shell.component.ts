@@ -27,6 +27,7 @@ import {
 } from './new-product-form';
 import {
   adoptTargetOf,
+  roundRowIdOf,
   CanvasOption,
   CanvasRound,
   CanvasSelection,
@@ -63,6 +64,7 @@ import {
   replaceWishOf,
   sectionEventOf,
   sectionLabelOf,
+  newSectionRoundsOf,
   sectionRoundsOf,
   sectionToolsOf,
   selectedNodeOf,
@@ -151,19 +153,29 @@ const canvasOf = (
 
       return {
         rounds: section
-          ? sectionRoundsOf(chat.sectionRounds, { section, page }).map(({ alternatives, ...round }) => ({
-              ...round,
-              kind: 'section' as const,
-              targetId: section.id,
-              options: alternatives.map(({ alternative, section: shown }) => ({
-                id: alternative.id,
-                name: alternative.name,
-                recommended: alternative.recommended,
-                ...site,
-                logo: chat.logoSvgs['adopted'] ?? null,
-                page: { sections: [shown], replies: [] },
+          ? [
+              ...sectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
+                ...round,
+                kind: 'section' as const,
               })),
-            }))
+              ...newSectionRoundsOf(chat.sectionRounds, { section, page }).map((round) => ({
+                ...round,
+                kind: 'new' as const,
+              })),
+            ]
+              .sort((a, b) => a.number - b.number || (a.kind === 'section' ? -1 : 1))
+              .map(({ alternatives, ...round }) => ({
+                ...round,
+                targetId: section.id,
+                options: alternatives.map(({ alternative, section: shown }) => ({
+                  id: alternative.id,
+                  name: alternative.name,
+                  recommended: alternative.recommended,
+                  ...site,
+                  logo: chat.logoSvgs['adopted'] ?? null,
+                  page: { sections: [shown], replies: [] },
+                })),
+              }))
           : [],
         current: startPage,
         adoptedRound: null,
@@ -753,6 +765,7 @@ export class StudioShellComponent {
   private adoptReveal: {
     key: string;
     kind: 'section' | 'part';
+    after?: boolean;
     targetId: string;
     number: number;
     section: string;
@@ -941,7 +954,7 @@ export class StudioShellComponent {
   protected focusRow = computed(() => {
     if (this.changeMode()) return null;
     const newest = this.shownRounds().at(-1);
-    if (newest) return `round-${newest.number}`;
+    if (newest) return roundRowIdOf(newest);
 
     return this.adoptedUpTo() === null ? null : 'current';
   });
@@ -952,7 +965,7 @@ export class StudioShellComponent {
 
     return {
       count: chat.sectionRounds.length + chat.partRounds.length,
-      row: newest ? `round-${newest.number}` : null,
+      row: newest ? roundRowIdOf(newest) : null,
     };
   });
   protected replies = computed<ChatReplies | null>(() => {
@@ -1002,7 +1015,7 @@ export class StudioShellComponent {
 
     return [
       ...chat.sectionRounds.map((round) => ({
-        kind: 'section' as const,
+        kind: round.after ? ('new' as const) : ('section' as const),
         targetId: round.section,
         number: round.number,
       })),
@@ -1020,8 +1033,10 @@ export class StudioShellComponent {
   protected drafts = computed(() => this.openComments().filter((comment) => comment.sentAt === null));
   private restoredProject: string | null = null;
 
-  private seenRounds: { key: string; rounds: { kind: 'section' | 'part'; targetId: string; number: number }[] } | null =
-    null;
+  private seenRounds: {
+    key: string;
+    rounds: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
+  } | null = null;
   constructor() {
     effect(() => {
       const project = this.project();
@@ -1046,7 +1061,7 @@ export class StudioShellComponent {
       const chat = this.chat();
       const rounds = [
         ...(chat?.sectionRounds ?? []).map((round) => ({
-          kind: 'section' as const,
+          kind: round.after ? ('new' as const) : ('section' as const),
           targetId: round.section,
           number: round.number,
         })),
@@ -1098,7 +1113,10 @@ export class StudioShellComponent {
               (round) => round.partId === pending.targetId && round.number === pending.number,
             )
           : (chat.sectionRounds ?? []).some(
-              (round) => round.section === pending.targetId && round.number === pending.number,
+              (round) =>
+                round.section === pending.targetId &&
+                round.number === pending.number &&
+                Boolean(round.after) === pending.after,
             );
       if (open) return;
 
@@ -1327,14 +1345,24 @@ export class StudioShellComponent {
     }
     const section = target?.section ?? null;
     if (section) {
+      const after = target?.after === true;
+      const inserted = chat.sectionRounds
+        .find((round) => round.section === section && round.number === variant.round && Boolean(round.after) === after)
+        ?.alternatives.find((alternative) => alternative.id === variant.id)?.section.name;
       this.bridge.adopt(chat, {
         step,
         round: variant.round,
         id: variant.id,
         section,
-        text: pageEventOf(chat.page, `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`),
+        ...(after ? { after } : {}),
+        text: pageEventOf(
+          chat.page,
+          after
+            ? `„${inserted ?? variant.label}“ nach ${sectionNameOf(chat, section)} eingefügt.`
+            : `${sectionNameOf(chat, section)} „${variant.label}“ übernommen.`,
+        ),
       });
-      this.adoptReveal = { key: chat.key, kind: 'section', targetId: section, number: variant.round, section };
+      this.adoptReveal = { key: chat.key, kind: 'section', after, targetId: section, number: variant.round, section };
       this.selection.set(null);
 
       return;

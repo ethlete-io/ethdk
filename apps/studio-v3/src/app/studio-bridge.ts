@@ -235,6 +235,7 @@ export type SectionAlternative = {
 export type SectionRound = {
   section: string;
   replace: boolean;
+  after?: boolean;
   number: number;
   note: string;
   replies: string[];
@@ -295,7 +296,7 @@ export type StartState = {
   imageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -331,6 +332,7 @@ export type AdoptRequest = {
   id: string;
   section?: string;
   partId?: string;
+  after?: boolean;
   text: string;
   pageId?: string;
 };
@@ -373,7 +375,7 @@ export type Chat = {
   imageUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
-  settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
+  settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };

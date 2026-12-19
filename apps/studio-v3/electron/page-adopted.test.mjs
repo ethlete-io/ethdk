@@ -47,7 +47,16 @@ process.stdin.on('data', (chunk) => {
       writeFileSync(join(${JSON.stringify(start)}, 'serien-round-2.json'), JSON.stringify(round));
     }
     if (text.includes('Abschnitt mit Top 10')) {
-      copyFileSync(fixture('tomflix-top10-round.json'), join(${JSON.stringify(start)}, 'new-after-serien-round-2.json'));
+      copyFileSync(fixture('tomflix-top10-round.json'), join(${JSON.stringify(start)}, 'new-after-serien-round-1.json'));
+    }
+    if (text.includes('Beide Runden')) {
+      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-2.json'));
+      const added = JSON.parse(readFileSync(fixture('tomflix-top10-round.json'), 'utf8'));
+      added.alternatives.forEach((alternative, index) => {
+        alternative.section.id = 'extra-' + index;
+        alternative.section.name = 'Extra ' + index;
+      });
+      writeFileSync(join(${JSON.stringify(start)}, 'new-after-serien-round-2.json'), JSON.stringify(added));
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -224,13 +233,16 @@ test(
 
     await sections.filter({ hasText: 'Serien' }).first().click();
     await say(page, 'Darunter ein Abschnitt mit Top 10');
-    await waitFor(() => root.locator('[data-frame-box^="section:serien:r2:"]').count(), 'Top 10 alternatives');
+    await waitFor(() => root.locator('[data-frame-box^="new:serien:r1:"]').count(), 'Top 10 alternatives');
     for (const id of ['liste', 'raster']) {
-      assert.equal(await root.locator(`[data-frame-box="section:serien:r2:${id}:desktop"]`).count(), 1, id);
+      assert.equal(await root.locator(`[data-frame-box="new:serien:r1:${id}:desktop"]`).count(), 1, id);
     }
+    const heading = await page.locator('[data-row="round-new-1"]').textContent();
+    assert.match(heading ?? '', /Neuer Abschnitt nach Serien/, 'the round is titled as a new section after Serien');
+    assert.doesNotMatch(heading ?? '', /^\s*Runde 1 · Serien\s*$/, 'not titled like a change of Serien');
     await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b2-round.png') });
-    const listed = root.locator('[data-frame-box="section:serien:r2:liste:desktop"]');
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b3-round.png') });
+    const listed = root.locator('[data-frame-box="new:serien:r1:liste:desktop"]');
     await listed.scrollIntoViewIfNeeded();
     const listedBox = await listed.boundingBox();
     await page.mouse.click(listedBox.x + listedBox.width / 2, listedBox.y + Math.min(listedBox.height / 2, 40));
@@ -255,10 +267,76 @@ test(
       'every other section is unchanged',
     );
     await waitFor(() => sections.filter({ hasText: 'Top 10' }).count(), 'the explorer lists the new section');
-    assert.equal(await root.locator('[data-frame-box^="section:serien:r2:"]').count(), 0, 'the round is gone');
+    assert.equal(await root.locator('[data-frame-box^="new:serien:r1:"]').count(), 0, 'the round is gone');
+    await waitFor(
+      () => page.locator('et-chat-panel').getByText('„Top 10“ nach Serien eingefügt.').count(),
+      'the event line names the inserted section',
+    );
+    assert.equal(
+      await page.locator('et-chat-panel').getByText('Serien „Nummerierte Liste“ übernommen.').count(),
+      0,
+      'no line of a changed Serien',
+    );
     const changes = JSON.parse(await readFile(join(start, 'changes.json'), 'utf8'));
     assert.ok(!(changes.asked ?? []).includes('serien'), 'serien is no longer asked');
     await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b2-added.png') });
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b3-added.png') });
+
+    await sections.filter({ hasText: 'Serien' }).first().click();
+    await say(page, 'Beide Runden für Serien');
+    await waitFor(
+      () =>
+        page
+          .locator('[data-row="round-2"]')
+          .count()
+          .then((own) => own && page.locator('[data-row="round-new-2"]').count()),
+      'a Serien round and a new-section round of the same number',
+    );
+    assert.match((await page.locator('[data-row="round-new-2"]').textContent()) ?? '', /Neuer Abschnitt nach Serien/);
+    assert.doesNotMatch((await page.locator('[data-row="round-2"]').textContent()) ?? '', /Neuer Abschnitt/);
+    await page.locator('[data-row="round-2"] button').click();
+    await waitFor(() => root.locator('[data-frame-box="section:serien:r2:breit:desktop"]').count(), 'the Serien round');
+    assert.equal(
+      await root.locator('[data-frame-box="new:serien:r2:liste:desktop"]').count(),
+      1,
+      'the new-section round',
+    );
+    await page.waitForTimeout(1000);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b3-both.png') });
+
+    const own = root.locator('[data-frame-box="section:serien:r2:breit:desktop"]');
+    await own.scrollIntoViewIfNeeded();
+    const ownBox = await own.boundingBox();
+    await page.mouse.click(ownBox.x + ownBox.width / 2, ownBox.y + Math.min(ownBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    await waitFor(
+      async () => (await root.locator('[data-frame-box^="section:serien:r2:"]').count()) === 0,
+      'the Serien round is settled',
+    );
+    const changed = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+    assert.ok(!changed.sections.some((section) => section.id.startsWith('extra-')), 'the Serien pick adds no section');
+    assert.equal(
+      await root.locator('[data-frame-box="new:serien:r2:liste:desktop"]').count(),
+      1,
+      'the new-section round stays',
+    );
+    const stillAsked = JSON.parse(await readFile(join(start, 'changes.json'), 'utf8'));
+    assert.ok((stillAsked.asked ?? []).includes('serien'), 'serien stays asked while its new-section round is open');
+
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1500);
+    const added = root.locator('[data-frame-box="new:serien:r2:liste:desktop"]');
+    await added.scrollIntoViewIfNeeded();
+    const addedBox = await added.boundingBox();
+    await page.mouse.click(addedBox.x + addedBox.width / 2, addedBox.y + Math.min(addedBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    const final = await waitFor(async () => {
+      const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+
+      return written.sections.some((section) => section.id === 'extra-0') ? written : null;
+    }, 'page.json with the second new section');
+    const at = final.sections.findIndex((section) => section.id === 'serien');
+    assert.equal(final.sections[at + 1].id, 'extra-0', 'the new section sits right after Serien');
+    assert.deepEqual(final.sections[at], changed.sections[at], 'Serien keeps what its own pick wrote');
   },
 );

@@ -63,6 +63,7 @@ import {
   pageWithoutSectionOf,
   askedOf,
   settledAtOf,
+  settleKeyOf,
   sectionRoundFileOf,
   newSectionRoundFileOf,
   pageWithNewSectionOf,
@@ -227,8 +228,14 @@ export const newestRoundIn = (state, of, target) =>
     ...(target.kind === 'part'
       ? state.partRounds.filter((round) => round.partId === target.id).map((round) => round.number)
       : target.kind === 'section'
-        ? state.sectionRounds.filter((round) => round.section === target.id).map((round) => round.number)
-        : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
+        ? state.sectionRounds
+            .filter((round) => round.section === target.id && !round.after)
+            .map((round) => round.number)
+        : target.kind === 'new'
+          ? state.sectionRounds
+              .filter((round) => round.section === target.id && round.after)
+              .map((round) => round.number)
+          : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
     ...state.settled
       .filter((round) => round.kind === target.kind && round.targetId === target.id)
       .map((round) => round.number),
@@ -401,7 +408,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const after = newSectionRoundFileOf(file);
       const of = after ?? sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
-      if (of.number <= (settledAt[of.section] ?? 0)) continue;
+      if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
       const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
         sectionRoundOf(text, { ...of, page, file: files.page, asked, after: Boolean(after) }),
       );
@@ -412,7 +419,11 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       name: page.name,
       page,
       sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
-      settled: Object.entries(settledAt).map(([targetId, number]) => ({ kind: 'section', targetId, number })),
+      settled: Object.entries(settledAt).map(([key, number]) =>
+        key.startsWith('new:')
+          ? { kind: 'new', targetId: key.slice(4), number }
+          : { kind: 'section', targetId: key, number },
+      ),
     });
   }
   const layoutRounds = [];
@@ -556,11 +567,15 @@ const checkedPageIdOf = (pageId) => {
   return pageId;
 };
 
-async function adoptSectionAlternative(folder, state, { section, round, id, shown: seen, pageId = START_PAGE_ID }) {
+async function adoptSectionAlternative(
+  folder,
+  state,
+  { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
+) {
   const files = pageFilesOf(checkedPageIdOf(pageId));
-  const shown = sectionRoundsOn(state, pageId).find(
-    (candidate) => candidate.section === section && candidate.number === round,
-  );
+  const isRound = (candidate) =>
+    candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
+  const shown = sectionRoundsOn(state, pageId).find(isRound);
   if (!shown?.alternatives.some((candidate) => candidate.id === id)) {
     throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
   }
@@ -568,7 +583,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
   return serialized(folder, async () => {
     const fresh = await startStateOf(folder, { pageId });
     const freshRounds = sectionRoundsOn(fresh, pageId);
-    const shownRound = freshRounds.find((candidate) => candidate.section === section && candidate.number === round);
+    const shownRound = freshRounds.find(isRound);
     const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
     if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
     if (seen && JSON.stringify(seen) !== JSON.stringify(alternative)) {
@@ -578,11 +593,20 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
     const changesPath = join(folder, files.changes);
     const newest = Math.max(
       round,
-      ...freshRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
+      ...freshRounds
+        .filter((candidate) => candidate.section === section && Boolean(candidate.after) === after)
+        .map((candidate) => candidate.number),
     );
+    const settleKey = settleKeyOf(section, after);
     const storedChanges = await readJson(changesPath);
     const settledAt = settledAtOf(storedChanges);
-    const asked = askedOf(storedChanges).filter((askedId) => askedId !== section);
+    const otherOpen = freshRounds.some(
+      (candidate) =>
+        candidate.section === section &&
+        Boolean(candidate.after) !== after &&
+        candidate.number > (settledAt[settleKeyOf(section, !after)] ?? 0),
+    );
+    const asked = askedOf(storedChanges).filter((askedId) => otherOpen || askedId !== section);
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
       [
@@ -593,7 +617,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
       ],
       [
         changesPath,
-        `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
+        `${JSON.stringify({ settledAt: { ...settledAt, [settleKey]: Math.max(newest, settledAt[settleKey] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
       ],
     ]);
 
@@ -1690,7 +1714,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
   ipcMain.handle(
     'option:adopt',
-    async (_event, { key, productId, step, round, id, section, partId, text, pageId: requestedPageId = null }) => {
+    async (
+      _event,
+      { key, productId, step, round, id, section, partId, text, after = false, pageId: requestedPageId = null },
+    ) => {
       const at = generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
@@ -1699,9 +1726,21 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const seen = emitted ? JSON.parse(emitted) : null;
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
       const shown = seenRounds
-        ?.find((candidate) => candidate.section === section && candidate.number === round)
+        ?.find(
+          (candidate) =>
+            candidate.section === section && candidate.number === round && Boolean(candidate.after) === after,
+        )
         ?.alternatives.find((candidate) => candidate.id === id);
-      const { replyRepeatsEvent } = await adoptOption(folder, { step, round, id, section, partId, shown, pageId });
+      const { replyRepeatsEvent } = await adoptOption(folder, {
+        step,
+        round,
+        id,
+        section,
+        partId,
+        shown,
+        after,
+        pageId,
+      });
       await settleQuestions(key, productId);
       await emitStart(key, productId);
       await send(key, productId, text, {
