@@ -294,6 +294,7 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   start page (navigation, top, bottom) hold on every page, so a further page's variants differ in its main area.
 
 ## Assumptions for Tom's question round
+Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
 
 The doc session works the queue without Tom (Tom 19.12.) and lists every assumption it takes here, one line each:
 date, row, the assumption. Tom goes through them in one question round; a confirmed line moves into Decisions.
