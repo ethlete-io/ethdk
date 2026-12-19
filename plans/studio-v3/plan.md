@@ -353,3 +353,26 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1878: the server-data hint lies over the top edge of its repeat block (absolute, moved up by its own
   height), so it can cover a line of the content above; hint and dashed line show only on the selected section
   (c7cb374df7).
+- 19.12. B1882: on a board view with a selected item, the header shows the item as a third crumb
+  ("Tomflix / Bilder / Cover des Highlights"), same look as the other crumbs (01bf70c1ba).
+- 19.12. B1879: cut into slices: (1) page model gets layout areas, the renderer and the frame draw them; (2) the agent
+  writes the first start-page draft as 2-3 whole pages with clearly different layouts, the person picks one; (3) no
+  section walk: the picked page is adopted, a round runs only for the section the person names; (4) further pages
+  (B1800) come the same way, with the start page's frame areas kept.
+- 19.12. B1879-1 (8f2a8e7d10): a section names its `area` (top, side, main, bottom, floating; none = main), a
+  floating one an `anchor` (top|bottom-start|center|end, default bottom-center), the page a `side` edge and width
+  (default start, 24rem); below 768px frame width the side area becomes a full-width bar between top and main; on
+  desktop it spans the page height, not sticky; floating parts at one anchor stack; a page keeps at least one main
+  section; move up/down stays inside the area, no move between areas; the explorer stays a flat list; the
+  covered-text check skips floating parts. Open for Tom: the desktop frame is as tall as its content, so a bottom
+  pill sits at the page end over the footer and floats only in a frame shorter than its page (phone); Suspect: a
+  floating layout needs a desktop frame of viewport height that scrolls, to look as on a real screen.
+- 19.12. B1879-2 (37d4d21890): a variant's layout is worked out from its sections' areas, side edge and floating
+  anchors, with no own `layout` field; two equal layouts refuse the round; the agent writes
+  `pages/start/layouts-round-N.json`; layout rounds show only while no start page exists, a second pick is refused;
+  the pick reuses the frame selection and "Übernehmen"; the agent writes the first section round only after the pick.
+- 19.12. B1879-3: Studio records the section a message or comment names in `asked` (pages/<id>/changes.json); a
+  round for a section not in `asked` and an alternative that changes `area`, `anchor` or `id` are refused; only
+  Studio writes page.json; adding a section stays possible as a round for a new section at a named place (after the
+  selected section), Studio inserts the pick; markup findings show right after the pick. Cut into 3a (walk goes,
+  pick = Fertig) and 3b (`asked` guard, add round).
