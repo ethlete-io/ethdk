@@ -406,3 +406,9 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   the shown page from them plus the start page's frame each time it reads the state; the page list keeps the
   main-only pages, so the Teile board counts only a page's own sections; a click on a frame section on a further
   page selects nothing; without a start page a further page shows without a frame.
+- 19.12. B1879-4b (doc): the brief step records the further pages in `start/brief.json` `pages`; after a page pick
+  Studio itself (not the model) shows one chip „<Name> bauen“ per brief page without a folder yet, a click sends
+  „Bau die Seite <Name>.“; the done reply names the next pages. Data, not a prompt rule alone, so the real model
+  cannot forget the second page again.
+- 19.12. B1879-4b (40da51b0de): a page counts as existing once `pages/<id>/` exists, also with only a pending
+  round; the chips show only once the start page exists, beside the reply chips of the section, part or page.
