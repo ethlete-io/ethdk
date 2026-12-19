@@ -1,0 +1,16 @@
+{
+  "name": "Matches eLiga Nord",
+  "source": "Spielplan-API",
+  "fields": {
+    "home": "Heim",
+    "away": "Gast",
+    "score": "Stand",
+    "info": "Minute oder Anstoß",
+    "state": "Status (live, halbzeit, geplant, ende)"
+  },
+  "rows": [
+    { "home": "Nordlicht Esports", "away": "Kanal 7 FC", "score": "2:1", "info": "67'", "state": "live" },
+    { "home": "Rheinwerk Gaming", "away": "Hafenkante", "score": "0:0", "info": "23'", "state": "live" },
+    { "home": "Grünwald Gaming", "away": "Mainblick FC", "score": "–", "info": "20:30", "state": "geplant" }
+  ]
+}

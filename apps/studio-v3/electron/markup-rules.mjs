@@ -371,7 +371,7 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
 
 const coveredTextFindingsOf = (page, coveredText) => {
   const devicesByText = new Map();
-  for (const { sectionId, device, text, cover, cut = false } of coveredText ?? []) {
+  for (const { sectionId, device, text, cover = '', cut = false } of coveredText ?? []) {
     const key = JSON.stringify([sectionId, cover, text, cut]);
     if (!devicesByText.has(key)) devicesByText.set(key, { sectionId, cover, text, cut, devices: new Set() });
     devicesByText.get(key).devices.add(device === 'phone' ? 'Mobil' : 'Desktop');
@@ -390,7 +390,7 @@ const coveredTextFindingsOf = (page, coveredText) => {
     const sectionName = section.name || sectionId;
     const excerpts = texts.map((text) => `„${text}“`).join(', ');
     const line = cut
-      ? `In ${sectionName} (${frames}) ${texts.length === 1 ? 'ist der Text' : 'sind die Texte'} ${excerpts} am Rand von ${cover} abgeschnitten.`
+      ? `In ${sectionName} (${frames}) ${texts.length === 1 ? 'ist der Text' : 'sind die Texte'} ${excerpts} am Rand abgeschnitten.`
       : `In ${sectionName} (${frames}) verdeckt ${cover} ${texts.length === 1 ? 'den Text' : 'die Texte'} ${excerpts}.`;
 
     return [

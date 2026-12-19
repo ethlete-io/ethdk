@@ -26,12 +26,27 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const pageFixture = readFileSync(new URL('./fixtures/video-logo-page.json', import.meta.url), 'utf8');
-const matchesFixture = readFileSync(new URL('./fixtures/cut-text-live-matches.json', import.meta.url), 'utf8');
+const pageFixture = JSON.parse(readFileSync(new URL('./fixtures/video-logo-page.json', import.meta.url), 'utf8'));
+const tickerSection = {
+  id: 'ticker',
+  name: 'Ticker',
+  purpose: 'Eine Zeile mit Kurzmeldungen.',
+  why: 'Kurzmeldungen ohne Platz am Rand.',
+  html: '<section class="ticker"><div class="strip"><p class="lead">Heute im Ticker</p><p class="gone">Weit draußen</p></div></section>',
+  css: '.ticker{padding:var(--space-4) var(--space-7) 0}.strip{display:flex;overflow:hidden;max-width:20rem}.lead{flex:none;width:20rem;margin:0}.gone{flex:none;margin:0}',
+};
+const page = {
+  ...pageFixture,
+  sections: [...pageFixture.sections.slice(0, -1), tickerSection, ...pageFixture.sections.slice(-1)],
+};
+const dataFixtures = fileURLToPath(new URL('./fixtures/cut-text-data', import.meta.url));
 const PRODUCT = 'product-a';
+const TICKER_NOTICE = 'In Ticker (Desktop und Mobil) ist der Text „Weit draußen“ am Rand abgeschnitten.';
+const LIVE_NOTICE =
+  'In Live-Pille (Mobil) sind die Texte „Südkurve Gaming“, „Blauwal Club“, „Kanal 7 FC“, „Hafenkante“, „Pixel United“ am Rand abgeschnitten.';
 
 test(
-  'text cut at the edge of a carousel track is noticed, with its section; sections without clipping stay silent',
+  'cut text is noticed with its section once the page is mounted, also when Startseite opens again after the data changed; carousel slides count at their snap position',
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-cut-text-'));
@@ -39,9 +54,7 @@ test(
     await cp(source, project, { recursive: true });
     const productDir = join(project, '.ethlete/design', PRODUCT);
     await mkdir(join(productDir, 'pages/start'), { recursive: true });
-    await mkdir(join(productDir, 'data'), { recursive: true });
-    await writeFile(join(productDir, 'pages/start/page.json'), pageFixture);
-    await writeFile(join(productDir, 'data/live-matches.json'), matchesFixture);
+    await writeFile(join(productDir, 'pages/start/page.json'), JSON.stringify(page));
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
@@ -60,7 +73,7 @@ test(
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
     t.after(() => browser.close().catch(() => undefined));
-    const page = await waitFor(
+    const studio = await waitFor(
       async () =>
         browser
           .contexts()
@@ -68,36 +81,51 @@ test(
           .find((candidate) => candidate.url().startsWith('http')),
       'Studio window',
     );
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.evaluate(() => {
+    await studio.setViewportSize({ width: 1440, height: 900 });
+    await studio.evaluate(() => {
       window.cutTextNotices = [];
+      window.cutTextStarts = 0;
       window.studioV3.onEvent((event) => {
-        if (event.type === 'notice') window.cutTextNotices.push(event.text);
+        if (event.type === 'notice' && event.text.includes('abgeschnitten')) window.cutTextNotices.push(event.text);
+        if (event.type === 'start') window.cutTextStarts++;
       });
     });
-    await page.locator('et-select').first().click({ timeout: 90_000 });
-    await page
+    const noticed = (text, what) =>
+      waitFor(() => studio.evaluate((expected) => window.cutTextNotices.includes(expected), text), what, 60_000).catch(
+        async (error) => {
+          throw new Error(
+            `${error.message}; notices: ${JSON.stringify(await studio.evaluate(() => window.cutTextNotices))}`,
+          );
+        },
+      );
+    const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
+
+    await studio.locator('et-select').first().click({ timeout: 90_000 });
+    await studio
       .locator('et-select-option')
       .filter({ hasText: new RegExp(PRODUCT.replace('-', '.?'), 'i') })
       .first()
       .click();
-    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    await noticed(TICKER_NOTICE, 'the notice for text beyond a clipping edge that cannot scroll');
+
+    await studio.getByText('Farben', { exact: true }).first().click({ timeout: 30_000 });
+    await desktopFrame.waitFor({ state: 'detached', timeout: 30_000 });
+    const starts = await studio.evaluate(() => window.cutTextStarts);
+    await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
     await waitFor(
-      () => page.evaluate(() => window.cutTextNotices.some((text) => text.includes('abgeschnitten'))),
-      'a cut-text notice',
-      60_000,
+      () => studio.evaluate((before) => window.cutTextStarts > before, starts),
+      'the start state with the data',
     );
-    const notices = await page.evaluate(() => window.cutTextNotices);
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    await noticed(LIVE_NOTICE, 'the live pill notice after Startseite opens again');
+    await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    const notices = await studio.evaluate(() => window.cutTextNotices);
     console.log(JSON.stringify(notices));
-    const cut = notices.filter((text) => text.includes('abgeschnitten'));
-    assert.ok(
-      cut.some((text) => text.startsWith('In Live-Pille (')),
-      'the live pill reports its cut match text',
-    );
-    assert.ok(
-      cut.every((text) => text.includes('Live-Pille')),
-      'sections without clipping stay silent',
-    );
-    if (shot) await page.screenshot({ path: shot });
+    assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE]);
+    if (shot) await studio.screenshot({ path: shot });
   },
 );

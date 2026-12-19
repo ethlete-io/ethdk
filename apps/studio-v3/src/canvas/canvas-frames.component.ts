@@ -21,11 +21,12 @@ import {
   CanvasPointerInput,
   CanvasView,
   CoveredText,
+  CoveredTextReport,
   publishCanvasBridge,
 } from '../app/canvas-bridge';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
-import { filter, fromEvent, merge, tap } from 'rxjs';
+import { filter, from, fromEvent, map, merge, Subject, switchMap, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
@@ -41,6 +42,31 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'wheel',
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
+const CURRENT_PAGE_FRAME = /^page:(desktop|phone)$/u;
+
+const renderInputsOf = (content: CanvasContent) => {
+  const frames = content.frames.filter((frame) => frame.page && CURRENT_PAGE_FRAME.test(frame.id));
+  if (frames.length !== 2) return null;
+
+  return [
+    content.images,
+    content.dataSets,
+    ...frames.flatMap((frame) => [
+      frame.id,
+      frame.page,
+      frame.parts ?? content.parts,
+      frame.direction,
+      frame.palette,
+      frame.typography,
+      frame.spacing,
+      frame.icons,
+      frame.logo,
+    ]),
+  ];
+};
+
+const sameInputs = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
+  !!a && !!b && a.length === b.length && a.every((value, index) => value === b[index]);
 
 @Component({
   selector: 'et-canvas-frames',
@@ -126,6 +152,9 @@ export class CanvasFramesComponent {
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private input: ((input: CanvasInput) => void) | null = null;
   private pointerHeld = false;
+  private coveredTextReported: ((report: CoveredTextReport) => void) | null = null;
+  private mounted$ = new Subject<void>();
+  private scannedInputs: unknown[] | null = null;
   private pageSites = computed(() => {
     const elements = this.siteElements();
 
@@ -155,34 +184,15 @@ export class CanvasFramesComponent {
         site.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
       ),
     coveredTextOf: (sections) => {
-      const current = this.pageSites().filter(({ element }) =>
-        /^page:(desktop|phone)$/u.test(element.dataset['frameId'] ?? ''),
-      );
-      const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
       const expected = JSON.stringify(sections);
-      if (
-        clientWidth < 10 ||
-        clientHeight < 10 ||
-        current.length !== 2 ||
-        current.some(
-          ({ element, site }) =>
-            !element.parentElement?.clientHeight || JSON.stringify(site.page().sections) !== expected,
-        )
-      ) {
-        return null;
-      }
+      const current = this.currentPageSites();
 
-      return current.flatMap(({ element }) =>
-        element.parentElement
-          ? coveredTextIn({
-              site: element,
-              scroll: element.parentElement,
-              layer: this.layer().nativeElement,
-              renderer: this.renderer,
-              device: element.dataset['frameId'] === 'page:phone' ? 'phone' : 'desktop',
-            })
-          : [],
-      );
+      return current?.every(({ site }) => JSON.stringify(site.page().sections) === expected)
+        ? this.coveredTextOfSites(current)
+        : null;
+    },
+    onCoveredText: (callback) => {
+      this.coveredTextReported = callback;
     },
   };
 
@@ -231,6 +241,35 @@ export class CanvasFramesComponent {
         .subscribe();
     }
 
+    this.mounted$
+      .pipe(
+        map(() => renderInputsOf(this.content())),
+        tap((inputs) => {
+          if (inputs) return;
+          this.scannedInputs = null;
+          this.coveredTextReported?.({ sections: null, coveredText: [] });
+        }),
+        filter(
+          (inputs): inputs is NonNullable<typeof inputs> =>
+            !!inputs && !sameInputs(inputs, this.scannedInputs) && !!this.currentPageSites(),
+        ),
+        tap((inputs) => (this.scannedInputs = inputs)),
+        switchMap((inputs) =>
+          from(document.fonts.ready).pipe(
+            filter(() => sameInputs(inputs, renderInputsOf(this.content()))),
+            map(() => this.currentPageSites()),
+            filter((current): current is NonNullable<typeof current> => !!current),
+            map((current) => ({
+              sections: current[0]?.site.page().sections ?? [],
+              coveredText: this.coveredTextOfSites(current),
+            })),
+          ),
+        ),
+        tap((report) => this.coveredTextReported?.(report)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     effect((onCleanup) => {
       const elements = this.siteElements().map((ref) => ref.nativeElement);
       const sections = this.pageSites().flatMap(({ site }) => site.sectionElements());
@@ -268,6 +307,7 @@ export class CanvasFramesComponent {
       if (frameId !== this.inputMode().operating) ref.nativeElement.scrollTop = content.scrolls[frameId] ?? 0;
     }
     this.measured?.({ heights: null, sectionTops: this.sectionTops() });
+    this.mounted$.next();
   }
 
   private setInputMode(mode: CanvasInputMode) {
@@ -305,6 +345,28 @@ export class CanvasFramesComponent {
       deltaX: wheel?.deltaX ?? 0,
       deltaY: wheel?.deltaY ?? 0,
     });
+  }
+
+  private currentPageSites() {
+    const current = this.pageSites().filter(({ element }) => CURRENT_PAGE_FRAME.test(element.dataset['frameId'] ?? ''));
+    const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
+    const laidOut = current.every(({ element }) => !!element.parentElement?.clientHeight);
+
+    return clientWidth >= 10 && clientHeight >= 10 && current.length === 2 && laidOut ? current : null;
+  }
+
+  private coveredTextOfSites(current: { element: HTMLElement }[]) {
+    return current.flatMap(({ element }) =>
+      element.parentElement
+        ? coveredTextIn({
+            site: element,
+            scroll: element.parentElement,
+            layer: this.layer().nativeElement,
+            renderer: this.renderer,
+            device: element.dataset['frameId'] === 'page:phone' ? 'phone' : 'desktop',
+          })
+        : [],
+    );
   }
 
   private siteOf(frameId: string) {
@@ -355,13 +417,50 @@ const coverNameOf = (cover: Element, source: Element) => {
   return className ? `.${className}` : cover.localName;
 };
 
-const clipNameOf = (clipper: Element, site: Element) => {
-  for (let element: Element | null = clipper; element && element !== site; element = element.parentElement) {
-    const className = element.classList[0];
-    if (className && !className.startsWith('et-')) return `.${className}`;
-  }
+type Span = { start: number; end: number };
 
-  return clipper.localName;
+const TOLERANCE = 2;
+
+const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
+
+const snapAxisOf = (snapType: string, axis: 'x' | 'y') =>
+  snapType.split(' ').some((part) => part === axis || part === 'both' || part === (axis === 'x' ? 'inline' : 'block'));
+
+const snapAlignOf = (style: CSSStyleDeclaration, axis: 'x' | 'y') => {
+  const [block = 'none', inline = block] = style.scrollSnapAlign.split(' ');
+
+  return axis === 'x' ? inline : block;
+};
+
+const reachableShiftOf = ({
+  text,
+  port,
+  range,
+  snap,
+}: {
+  text: Span;
+  port: Span;
+  range: Span;
+  snap: { item: Span; align: string } | null;
+}) => {
+  const fits = (shift: number) =>
+    text.start + shift >= port.start - TOLERANCE && text.end + shift <= port.end + TOLERANCE;
+  const clamp = (shift: number) => Math.min(range.end, Math.max(range.start, shift));
+  if (snap) {
+    const { item, align } = snap;
+    const target =
+      align === 'end'
+        ? port.end - item.end
+        : align === 'center'
+          ? (port.start + port.end) / 2 - (item.start + item.end) / 2
+          : port.start - item.start;
+    const shift = clamp(target);
+
+    return fits(shift) ? shift : null;
+  }
+  const shift = clamp(Math.min(port.end - text.end, Math.max(port.start - text.start, 0)));
+
+  return fits(shift) ? shift : null;
 };
 
 const solidColor = (color: string) => {
@@ -407,8 +506,31 @@ const coveredTextIn = ({
 
     return true;
   };
+  const snapItemOf = ({
+    source,
+    scroller,
+    axis,
+  }: {
+    source: Element;
+    scroller: Element;
+    axis: 'x' | 'y';
+  }): { item: Span; align: string } | null => {
+    for (let element: Element | null = source; element && element !== scroller; element = element.parentElement) {
+      const align = snapAlignOf(styleOf(element), axis);
+      if (align !== 'none') {
+        const rect = element.getBoundingClientRect();
+
+        return {
+          item: axis === 'x' ? { start: rect.left, end: rect.right } : { start: rect.top, end: rect.bottom },
+          align,
+        };
+      }
+    }
+
+    return null;
+  };
   const clipperOf = (source: Element, rects: DOMRect[]) => {
-    const tolerance = 2;
+    const shift = { x: 0, y: 0 };
     let skipStatic = false;
     for (let element: Element | null = source; element && element !== site; element = element.parentElement) {
       const style = styleOf(element);
@@ -419,17 +541,47 @@ const coveredTextIn = ({
       const clipsY = style.overflowY !== 'visible';
       if (clipsX || clipsY) {
         const edge = element.getBoundingClientRect();
-        const cut = rects.some((rect) => {
-          const visibleWidth = Math.min(rect.right, edge.right) - Math.max(rect.left, edge.left);
-          const visibleHeight = Math.min(rect.bottom, edge.bottom) - Math.max(rect.top, edge.top);
-          if (visibleWidth < 1 || visibleHeight < 1) return false;
-
-          return (
-            (clipsX && (rect.left < edge.left - tolerance || rect.right > edge.right + tolerance)) ||
-            (clipsY && (rect.top < edge.top - tolerance || rect.bottom > edge.bottom + tolerance))
+        if (edge.width < TOLERANCE || edge.height < TOLERANCE) return null;
+        const factor = element instanceof HTMLElement && element.offsetWidth ? edge.width / element.offsetWidth : 1;
+        const axes = [
+          { axis: 'x' as const, clips: clipsX, overflow: style.overflowX },
+          { axis: 'y' as const, clips: clipsY, overflow: style.overflowY },
+        ];
+        for (const { axis, clips, overflow } of axes) {
+          if (!clips) continue;
+          const spans = rects.map((rect) =>
+            axis === 'x'
+              ? { start: rect.left + shift.x, end: rect.right + shift.x }
+              : { start: rect.top + shift.y, end: rect.bottom + shift.y },
           );
-        });
-        if (cut) return element;
+          const outer = axis === 'x' ? { start: edge.left, end: edge.right } : { start: edge.top, end: edge.bottom };
+          if (!scrolls(overflow)) {
+            if (spans.some(({ start, end }) => start < outer.start - TOLERANCE || end > outer.end + TOLERANCE)) {
+              return element;
+            }
+            continue;
+          }
+          const scrolled = (axis === 'x' ? element.scrollLeft : element.scrollTop) * factor;
+          const room =
+            (axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight) *
+            factor;
+          const portStart = outer.start + (axis === 'x' ? element.clientLeft : element.clientTop) * factor;
+          const port = {
+            start: portStart,
+            end: portStart + (axis === 'x' ? element.clientWidth : element.clientHeight) * factor,
+          };
+          const reach = reachableShiftOf({
+            text: {
+              start: Math.min(...spans.map(({ start }) => start)),
+              end: Math.max(...spans.map(({ end }) => end)),
+            },
+            port,
+            range: { start: scrolled - room, end: scrolled },
+            snap: snapAxisOf(style.scrollSnapType, axis) ? snapItemOf({ source, scroller: element, axis }) : null,
+          });
+          if (reach === null) return element;
+          shift[axis] += reach;
+        }
       }
       if (style.position === 'absolute') skipStatic = true;
     }
@@ -464,15 +616,12 @@ const coveredTextIn = ({
         range.setEnd(node, raw.trimEnd().length);
         const rects = Array.from(range.getClientRects()).filter(({ width, height }) => width >= 2 && height >= 2);
         if (!rects.length) continue;
-        const clipper = clipperOf(source, rects);
-        if (clipper) {
-          const cover = clipNameOf(clipper, site);
+        if (clipperOf(source, rects)) {
           const shortText = text.replace(/\s+/gu, ' ').slice(0, 100);
-          found.set(JSON.stringify([section.dataset['sectionId'], shortText, cover, 'cut']), {
+          found.set(JSON.stringify([section.dataset['sectionId'], shortText, 'cut']), {
             sectionId: section.dataset['sectionId'],
             device,
             text: shortText,
-            cover,
             cut: true,
           });
         }

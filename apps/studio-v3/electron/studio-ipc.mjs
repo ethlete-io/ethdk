@@ -140,6 +140,7 @@ import {
 
 const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const COVERED_TEXT_WAIT_MS = 5000;
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
 const readJson = (path) =>
@@ -1129,25 +1130,29 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const pendingMarkup = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
-  const coveredTextOf = (state) => {
-    if (!state.page || window.isDestroyed()) return null;
-
-    return window.webContents
-      .executeJavaScript?.(
-        `(async () => {
-      const sections = ${JSON.stringify(state.page.sections)};
-      for (let attempt = 0; attempt < 100; attempt++) {
-        const canvas = document.querySelector('et-canvas iframe[src="canvas.html"]')?.contentWindow;
-        if (canvas?.document.fonts.status === 'loaded') {
-          const covered = canvas.studioCanvas?.coveredTextOf(sections);
-          if (covered) return covered;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      return null;
-    })()`,
-      )
-      .catch(() => null);
+  const coveredTargets = new Map();
+  const showMarkup = ({ key, productId, state, shown, at, watcher }, coveredText) => {
+    if (!isCurrent(at) || watcher.shown.get(key) !== shown) return;
+    if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
+    const markup = markupToShowOf({
+      state,
+      knownEtVars: knownEtVars(),
+      reported: reportedMarkup.get(productId),
+      coveredText,
+    });
+    for (const finding of markup) {
+      emit({ key, type: 'notice', text: finding.text });
+      if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
+      markupForAgent.get(productId).push(finding);
+    }
+  };
+  const reportCoveredText = ({ sections, coveredText }) => {
+    const mounted = sections ? JSON.stringify(sections) : null;
+    for (const target of coveredTargets.values()) {
+      if (mounted !== null && target.sections !== mounted) continue;
+      if (mounted !== null) showMarkup(target, coveredText);
+      target.settle();
+    }
   };
   const emitStart = async (key, productId) => {
     const at = generation;
@@ -1177,26 +1182,24 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
-    const markupCheck = Promise.resolve(coveredTextOf(state))
-      .then((coveredText = null) => {
-        if (!isCurrent(at) || watcher.shown.get(key) !== shown) return;
-        if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
-        const markup = markupToShowOf({
-          state,
-          knownEtVars: knownEtVars(),
-          reported: reportedMarkup.get(productId),
-          coveredText,
-        });
-        for (const finding of markup) {
-          emit({ key, type: 'notice', text: finding.text });
-          if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
-          markupForAgent.get(productId).push(finding);
-        }
-      })
-      .finally(() => {
-        if (pendingMarkup.get(shownKey) === markupCheck) pendingMarkup.delete(shownKey);
-      });
-    pendingMarkup.set(shownKey, markupCheck);
+    const target = { key, productId, state, shown, at, watcher, sections: null, settle: () => undefined };
+    showMarkup(target, null);
+    coveredTargets.get(shownKey)?.settle();
+    coveredTargets.delete(shownKey);
+    const markupCheck = state.page
+      ? new Promise((resolve) => {
+          const timer = setTimeout(resolve, COVERED_TEXT_WAIT_MS);
+          target.sections = JSON.stringify(state.page.sections);
+          target.settle = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          coveredTargets.set(shownKey, target);
+        }).finally(() => {
+          if (pendingMarkup.get(shownKey) === markupCheck) pendingMarkup.delete(shownKey);
+        })
+      : undefined;
+    if (markupCheck) pendingMarkup.set(shownKey, markupCheck);
     const prefix = `${key}|${productId}|`;
     for (const announced of announcedRefusals) {
       if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
@@ -1860,6 +1863,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
     await emitStart(key, productId);
   });
+  ipcMain.handle('canvas:covered-text', (_event, report) => reportCoveredText(report));
   ipcMain.handle('data:rows', async (_event, { key, productId, id, rows }) => {
     await writeDataRows(productFolderOf(productId), { id, rows });
     await emitStart(key, productId);

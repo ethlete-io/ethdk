@@ -29,7 +29,7 @@ import { debounceTime, Subject, switchMap, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
 import { CanvasBridge, canvasBridgeOf$, CanvasInput, canvasPointOf, studioRectOf } from './canvas-bridge';
-import { GuideStep, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
+import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
   commentBoxPlacementOf,
@@ -420,6 +420,7 @@ const COMMENT_BOX_W = 320;
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class CanvasComponent {
+  private studio = injectStudioBridge();
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
@@ -453,8 +454,8 @@ export class CanvasComponent {
   private commentField = viewChild(TextareaComponent);
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
-  private canvasLoads$ = new Subject<Window>();
 
+  private canvasLoads$ = new Subject<Window>();
   private bridge = signal<CanvasBridge | null>(null);
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
@@ -684,6 +685,7 @@ export class CanvasComponent {
         switchMap((win) => canvasBridgeOf$(win)),
         tap((bridge) => {
           bridge.onInput((input) => this.canvasInput(input));
+          bridge.onCoveredText((report) => this.studio.reportCoveredText(report));
           bridge.onMeasure(({ heights, sectionTops }) => {
             this.sectionTops.set(sectionTops);
             if (heights) this.heights.emit(heights);

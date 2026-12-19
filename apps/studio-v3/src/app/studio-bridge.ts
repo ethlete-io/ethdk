@@ -2,6 +2,7 @@ import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
+import { CoveredTextReport } from './canvas-bridge';
 import { withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 
@@ -449,6 +450,7 @@ type StudioApi = {
     bytes: Uint8Array;
   }) => Promise<void>;
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
+  reportCoveredText: (report: CoveredTextReport) => Promise<void>;
   forceBoardStates: () => Promise<void>;
   releaseBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
@@ -743,6 +745,10 @@ export class StudioBridge {
   public addComment(chat: Chat, comment: CommentDraft) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.addComment({ key: chat.key, productId, comment }));
+  }
+
+  public reportCoveredText(report: CoveredTextReport) {
+    void this.api?.reportCoveredText(report);
   }
 
   public forceBoardStates() {

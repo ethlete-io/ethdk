@@ -1,0 +1,16 @@
+{
+  "name": "Kurznews",
+  "source": "News-CMS",
+  "fields": {
+    "tag": "Rubrik",
+    "title": "Schlagzeile",
+    "time": "Zeit"
+  },
+  "rows": [
+    { "tag": "Transfer", "title": "Nordlicht holt Mittelfeld-Talent aus Wien", "time": "vor 12 Min." },
+    { "tag": "Turnier", "title": "Winter Masters: Auslosung fürs Viertelfinale steht", "time": "vor 40 Min." },
+    { "tag": "Liga", "title": "Kanal 7 FC bleibt seit fünf Spielen ungeschlagen", "time": "vor 1 Std." },
+    { "tag": "Szene", "title": "Rheinwerk Gaming stellt neuen Coach vor", "time": "vor 2 Std." },
+    { "tag": "Pokal", "title": "Pixel United zieht ins Halbfinale ein", "time": "vor 3 Std." }
+  ]
+}

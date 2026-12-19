@@ -26,9 +26,10 @@ export type CoveredText = {
   sectionId: string;
   device: 'desktop' | 'phone';
   text: string;
-  cover: string;
-  cut?: true;
-};
+} & ({ cover: string; cut?: never } | { cover?: never; cut: true });
+
+/** Covered text of the mounted page with these sections; `sections: null` while the canvas shows no page. */
+export type CoveredTextReport = { sections: readonly PageSection[] | null; coveredText: CoveredText[] };
 
 export type CanvasPointerInput = {
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
@@ -61,6 +62,7 @@ export type CanvasBridge = {
   sectionTopOf(frameId: string, sectionId: string): number | null;
   sectionRectsOf(sectionId: string): CanvasRect[];
   coveredTextOf(sections: readonly PageSection[]): CoveredText[] | null;
+  onCoveredText(callback: (report: CoveredTextReport) => void): void;
 };
 
 export const CANVAS_BRIDGE_KEY = 'studioCanvas';
