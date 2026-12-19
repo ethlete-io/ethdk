@@ -335,3 +335,11 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   in which its handler started (360d64dd0d).
 - 19.12. B1874: no new step in the guided start for material: the direction's material (surface alpha, blur, edge)
   is written as foundation tokens with Farben; placeholders get a stable hue per asset and a small corner label.
+- 19.12. B1874: a placeholder hue comes from a hash of the asset id (two assets can land close, test-3 neu-cover and
+  filmabend-szenenbild); all rows of a repeat share one colour; the material sits in the palette's `colors` as
+  optional `material` (old rounds render opaque); the Farben step does not show the material values; test-3 shows
+  glass only after a new Farben round and a redraw (5b8874f001, 0a61c87686).
+- 19.12. B1873: the covered-text check measures text leaves in the canvas iframe per frame; Studio placeholder
+  lettering is excluded, so the test-3 "Serien" title over a placeholder label is no finding; the finding reaches
+  the agent and shows in the chat (bba5825b7d). Codex ran out of credits before its report: the doc session read
+  the logs (red 0/1, green 1/1, suite 552/0).
