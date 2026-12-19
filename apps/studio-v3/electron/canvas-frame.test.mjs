@@ -157,18 +157,17 @@ test(
       await page.mouse.click(at.x, at.y);
       const label = await page.locator('et-canvas .w-80 .truncate').first().textContent();
       assert.match(label, /Filmabend/, 'the draft names the section under the click');
-      await page.getByRole('textbox', { name: 'Kommentar' }).fill('Pin-Test');
-      await page.keyboard.press('Enter');
-      const pin = await waitFor(
-        async () => {
-          const pins = page.locator('[data-pin]');
-          const count = await pins.count();
-
-          return count ? pins.nth(count - 1).boundingBox() : null;
-        },
-        'pin',
-        15_000,
-      );
+      const comment = 'Pin-Test';
+      const commentField = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+      await commentField.fill(comment);
+      await page
+        .getByRole('textbox', { name: 'Warum weicht dieses Bauteil vom SDK ab?', exact: true })
+        .fill('Die Metadaten stehen kompakt unter dem Filmtitel.');
+      const addComment = page.getByRole('button', { name: 'Hinzufügen', exact: true });
+      await waitFor(() => addComment.isEnabled(), 'comment is ready to add', 5_000);
+      await commentField.press('Enter');
+      const pin = await page.locator(`[data-pin][title="${comment}"]`).boundingBox({ timeout: 15_000 });
+      assert.ok(pin, 'the saved comment has a visible pin');
       const section = await sectionBox.boundingBox();
       assert.ok(
         Math.abs(pin.x - at.x) < 3 && Math.abs(pin.y + pin.height - at.y) < 3,
