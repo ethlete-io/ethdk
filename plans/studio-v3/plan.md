@@ -636,3 +636,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   new: now a decision, no longer a doc assumption. (2) Split studio-ipc.mjs along v3-scan.md §4 as B1924; shell and
   bridge splits wait. (3) B1925: check whether the UI allows more than one new-product draft; if not, remove the
   multi-draft claim, and drop the unused `text` of markup findings; no further question to Tom.
+- 19.12. Tom (Q4 ok): Studio keeps several new products in parallel ("Neues Produkt 2"); no guard. Tom (Q5 ok): B1926
+  before the B1800 r2 run: frame sections (header, footer) act on the start page from any page (mark, pin, round
+  shown on the page in view); the prompt names the frame's taken section ids (agent-results/fable-b1800-defects.md 1-4;
+  item 5 checked by the slice first).
