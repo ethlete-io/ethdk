@@ -18,6 +18,9 @@ Every v3 feature, including what is taken over from v1/v2, is checked against th
   Tom accepts each step.
 - Rules live in the agent prompt plus one lean check of the finished result, which the agent fixes before Tom
   sees it. A finding never becomes its own round, sketch or question.
+- Studio never predicts a layout (Tom 19.12.): no fixed set of layout cases, no Studio default for how an area looks
+  or behaves (also on the phone), no example list that steers the agent. Studio gives the structure; the design and
+  its responsive behaviour belong to the agent. Test brief: hardcore brutalism must stay possible.
 - SDK first (with the SDK base): SDK components and SDK theming, never a hand-built control or colour.
 - What the human sees is the design and the decision at hand; tool internals and overviews stay agent-internal.
 - A v1/v2 feature comes over only as its rule or model, never as its code or its machinery.
@@ -297,7 +300,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
 Tom 19.12. (Q5-Q11 ok): frame on every page, page chips, empty groups hidden, placeholder image with drawn label,
 text blocks as paragraphs in one bubble, event-line repeat hidden. Q12: the B1887 floating reserve is refused
-(Studio must not make a design decision), see B1892.
+(Studio must not make a design decision), see B1892. The `floating` area itself stays: a generic layout pattern
+like top, side and bottom (Tom 19.12.).
 
 The doc session works the queue without Tom (Tom 19.12.) and lists every assumption it takes here, one line each:
 date, row, the assumption. Tom goes through them in one question round; a confirmed line moves into Decisions.
