@@ -18,7 +18,12 @@ import { pageOf, sectionRoundOf } from './page.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const page = pageOf(fixture('page.json'));
-const headerRound = sectionRoundOf(fixture('header-round-1.json'), { section: 'header', number: 1, page });
+const headerRound = sectionRoundOf(fixture('header-round-1.json'), {
+  section: 'header',
+  number: 1,
+  page,
+  asked: page.sections.map(({ id }) => id),
+});
 const header = page.sections[0];
 const hero = page.sections[1];
 const footer = page.sections.at(-1);

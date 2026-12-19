@@ -7,6 +7,7 @@ import { pageOf, sectionRoundOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
 import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, storedPartsOf } from './parts.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -21,7 +22,10 @@ const productWith = (name, files) => {
   mkdirSync(start, { recursive: true });
   copyFileSync(fixture('page.json'), join(start, 'page.json'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
-  for (const [from, to] of files) copyFileSync(fixture(from), join(start, to));
+  for (const [from, to] of files) {
+    copyFileSync(fixture(from), join(start, to));
+    askAbout(folder, [to.replace(/-round-\d+\.json$/u, '')]);
+  }
 
   return folder;
 };
@@ -31,6 +35,7 @@ test('the replace round the agent wrote parses with alternatives carrying their 
     section: 'sorten',
     number: 1,
     page,
+    asked: page.sections.map(({ id }) => id),
   });
 
   assert.equal(parsed.replace, true);
@@ -48,6 +53,7 @@ test('the change round the agent wrote keeps the section name', () => {
     section: 'hero',
     number: 3,
     page,
+    asked: page.sections.map(({ id }) => id),
   });
 
   assert.equal(parsed.replace, false);
@@ -112,6 +118,7 @@ test('a replacement named like another section gets a number in the tree and the
   twinAlternative.name = 'Newsletter';
   twinAlternative.section.name = 'Newsletter';
   writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+  askAbout(folder, ['sorten']);
 
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'c' });
   const state = await startStateOf(folder);
@@ -140,6 +147,7 @@ test('a replacement preview named like another section is numbered in its pin la
   twinAlternative.name = 'Newsletter';
   twinAlternative.section.name = 'Newsletter';
   writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+  askAbout(folder, ['sorten']);
   const state = await startStateOf(folder);
   const sorten = state.page.sections.find((section) => section.id === 'sorten');
   const [shownRound] = sectionRoundsOf(state.sectionRounds, { section: sorten, page: state.page });

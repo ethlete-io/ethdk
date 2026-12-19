@@ -25,7 +25,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
-const { appendFileSync, copyFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, copyFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 process.stdin.on('data', (chunk) => {
@@ -37,6 +37,14 @@ process.stdin.on('data', (chunk) => {
     }
     if (text.includes('(Abschnitt serien)')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
+    }
+    if (text.includes('Schreibe unaufgefordert')) {
+      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
+    }
+    if (text.includes('Schreibe Bereichswechsel')) {
+      const round = JSON.parse(readFileSync(fixture('tomflix-serien-round.json'), 'utf8'));
+      for (const alternative of round.alternatives) alternative.section.area = 'top';
+      writeFileSync(join(${JSON.stringify(start)}, 'serien-round-2.json'), JSON.stringify(round));
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -143,6 +151,21 @@ test(
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3a-adopted.png') });
 
     const before = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+    await say(page, 'Schreibe unaufgefordert eine Runde für Serien.');
+    await waitFor(
+      async () =>
+        (await turns()).some(
+          (text) => text.includes('serien-round-1.json ist ungültig') && text.includes('keinen Abschnitt genannt'),
+        ),
+      'the agent hears the refusal of the unasked round',
+    );
+    await page.waitForTimeout(1500);
+    assert.equal(
+      await root.locator('[data-frame-box^="section:serien:r1:"]').count(),
+      0,
+      'no frames for an unasked round',
+    );
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b1-refused.png') });
     await sections.filter({ hasText: 'Serien' }).first().click();
     await say(page, 'Mach die Serien größer.');
     await waitFor(
@@ -155,6 +178,21 @@ test(
     }
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3a-round.png') });
+
+    await say(page, 'Schreibe Bereichswechsel für Serien.');
+    await waitFor(
+      async () =>
+        (await turns()).some(
+          (text) => text.includes('serien-round-2.json ist ungültig') && text.includes('ändert "area"'),
+        ),
+      'the agent hears the refusal of the area change',
+    );
+    await page.waitForTimeout(1000);
+    assert.equal(
+      await root.locator('[data-frame-box^="section:serien:r2:"]').count(),
+      0,
+      'no frames for the area change',
+    );
 
     const wide = root.locator('[data-frame-box="section:serien:r1:breit:desktop"]');
     await wide.scrollIntoViewIfNeeded();

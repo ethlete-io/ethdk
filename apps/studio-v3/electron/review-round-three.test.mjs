@@ -18,6 +18,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
 import { resizeNeedsFit } from '../src/app/canvas-layout.ts';
+import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-round-three-'));
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -195,6 +196,7 @@ test('a foreign save between the two page reads of a section adopt is kept', asy
   mkdirSync(pageDir, { recursive: true });
   copyFileSync(fixture('page.json'), pagePath);
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
+  askAbout(folder, ['header']);
   const page = JSON.parse(readFileSync(pagePath, 'utf8'));
   const hero = page.sections.find((section) => section.id === 'hero');
   const saved = { ...page, sections: [...page.sections, { ...hero, id: 'hero-neu' }] };

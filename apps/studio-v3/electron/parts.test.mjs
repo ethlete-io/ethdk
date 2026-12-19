@@ -8,6 +8,7 @@ import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf }
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
 import { adoptOption, dropSection, setPartReason, startStateOf } from './studio-ipc.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -66,6 +67,7 @@ test('a replaced section (C2 replace adoption) follows its new body in usedBy', 
   const folder = productWith('replace');
   const start = join(folder, 'pages', 'start');
   copyFileSync(fixture('c2-replace-round.json'), join(start, 'sorten-round-1.json'));
+  askAbout(folder, ['sorten']);
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
 
   const card = (await startStateOf(folder)).parts.find((record) => record.id === 'card');
@@ -96,6 +98,7 @@ test('a pin on a part retires once its round is adopted, and so does a pin on a 
   const folder = productWith('retire');
   writePartRound(folder, 'primary-button', 1, alternatives);
   copyFileSync(fixture('c2-change-round.json'), join(folder, 'pages', 'start', 'hero-round-1.json'));
+  askAbout(folder, ['hero']);
   const pins = [
     { step: 'startseite', sentAt: 'x', afterRound: 0, partId: 'primary-button' },
     { step: 'startseite', sentAt: 'x', afterRound: 0, sectionId: 'hero' },

@@ -173,6 +173,10 @@ export const settledAtOf = (stored) =>
     ).filter(([, number]) => Number.isInteger(number)),
   );
 
+/** The `asked` list of `changes.json` (ids of the sections the person named and that have no adoption since); anything else is ignored. */
+export const askedOf = (stored) =>
+  Array.isArray(stored?.asked) ? [...new Set(stored.asked.filter((id) => typeof id === 'string' && id))] : [];
+
 const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-([1-9]\d*)\.json$/;
 
 /** The section id and round number of a section round file name such as `vorteile-round-2.json`, else null. */
@@ -190,6 +194,13 @@ const alternativeOf = (alternative, index) => {
     throw new Error(`${where} braucht "id" und "name"`);
   }
   if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
+  for (const key of ['area', 'anchor', 'id']) {
+    if (alternative.section && typeof alternative.section === 'object' && key in alternative.section) {
+      throw new Error(
+        `${where} ("${alternative.id}") ändert "${key}" des Abschnitts: Studio ändert die Bereiche nicht per Runde`,
+      );
+    }
+  }
 
   return {
     id: alternative.id.trim(),
@@ -200,10 +211,16 @@ const alternativeOf = (alternative, index) => {
   };
 };
 
-/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to, `file` its `page.json` path. */
-export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE }) {
+/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section is refused). */
+export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, asked = [] }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
+  if (!asked.includes(section)) {
+    const named = asked.map((id) => page.sections.find((candidate) => candidate.id === id)?.name ?? id);
+    throw new Error(
+      `Die Person hat ${named.length ? `nur ${named.map((name) => `„${name}“`).join(', ')}` : 'keinen Abschnitt'} genannt, nicht „${target.name}“: keine Runde dafür`,
+    );
+  }
   const data = JSON.parse(text);
   const replace = data?.replace === true;
   const [least, most] = replace ? [3, 4] : [2, 3];

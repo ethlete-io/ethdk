@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pageFilesOf, pageIdOf, pageIdsOf, pageOf, sectionRoundOf, shownPageIdOf } from './page.mjs';
+import { askedOf, pageFilesOf, pageIdOf, pageIdsOf, pageOf, sectionRoundOf, shownPageIdOf } from './page.mjs';
 import { refusedLineOf, startStateOf } from './studio-ipc.mjs';
 
 const section = (id, html, css = '') => ({
@@ -71,6 +71,7 @@ test('a round alternative without a whole section body is refused', () => {
         section: 'kopf',
         number: 1,
         page,
+        asked: ['kopf'],
       }),
     /Alternative 2 \("b"\) braucht einen Abschnitt/,
   );
@@ -202,4 +203,53 @@ test('the prompt lets the person ask for a further page after the start page', (
   assert.match(prompt, /## Further pages/);
   assert.match(prompt, /pages\/<page id>\/page\.json/);
   assert.match(prompt, /never write a\s+foundation/i);
+});
+
+const askedRound = (extra = {}) =>
+  JSON.stringify({
+    replies: ['Ruhiger'],
+    alternatives: ['a', 'b'].map((id) => ({
+      id,
+      name: id,
+      why: 'x',
+      recommended: id === 'a',
+      section: { name: id, purpose: 'p', html: `<p>${id}</p>`, ...extra },
+    })),
+  });
+
+test('askedOf reads the section ids and ignores anything else', () => {
+  assert.deepEqual(askedOf({ asked: ['a', 'a', '', 3, 'b'] }), ['a', 'b']);
+  assert.deepEqual(askedOf({ asked: 'a' }), []);
+  assert.deepEqual(askedOf(null), []);
+});
+
+test('a round for a section the person did not name is refused', () => {
+  const page = pageOf(pageWith(null));
+  const [first, second] = page.sections;
+
+  assert.throws(
+    () => sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [] }),
+    /keinen Abschnitt genannt/,
+  );
+  assert.throws(
+    () => sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [second.id] }),
+    new RegExp(`nur „${second.name}“ genannt`),
+  );
+  assert.equal(
+    sectionRoundOf(askedRound(), { section: first.id, number: 1, page, asked: [first.id] }).section,
+    first.id,
+  );
+});
+
+test('an alternative that changes area, anchor or id is refused', () => {
+  const page = pageOf(pageWith(null));
+  const section = page.sections[0].id;
+  for (const extra of [{ area: 'top' }, { anchor: 'top-end' }, { id: 'neu' }]) {
+    const [key] = Object.keys(extra);
+
+    assert.throws(
+      () => sectionRoundOf(askedRound(extra), { section, number: 1, page, asked: [section] }),
+      new RegExp(`ändert "${key}"`),
+    );
+  }
 });

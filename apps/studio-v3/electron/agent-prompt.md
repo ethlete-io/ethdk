@@ -538,6 +538,8 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
   or a drop. Never write `changes.json`.
+- Studio refuses a round for a section the person did not name, and an alternative that changes a section's `area`,
+  `anchor` or `id`; the refusal comes back as an invalid round file.
 - A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
   `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part

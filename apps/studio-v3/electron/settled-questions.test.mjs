@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readChatLog } from './chat-log.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -51,6 +52,7 @@ test('an adopt right after the turn ends leaves no question card, live or in cha
   await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
   await copyFile(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
   await copyFile(fixture('header-round-1.json'), join(folder, 'pages', 'start', 'header-round-1.json'));
+  askAbout(folder, ['header']);
   await writeFile(
     join(bin, 'claude'),
     `#!/usr/bin/env node

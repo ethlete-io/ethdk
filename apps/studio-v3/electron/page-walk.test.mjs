@@ -7,6 +7,7 @@ import { explorerOf } from '../src/app/explorer-tree.ts';
 import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
 import { adoptOption, dropSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -22,6 +23,7 @@ const productWithPage = (name) => {
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(folder, 'pages', 'start', 'header-round-1.json'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
+  askAbout(folder, ['header']);
 
   return folder;
 };
@@ -36,7 +38,12 @@ test('a section round file name names its section and number', () => {
 });
 
 test('a section round keeps its alternatives with their own section bodies', () => {
-  const parsed = sectionRoundOf(JSON.stringify(round), { section: 'header', number: 1, page });
+  const parsed = sectionRoundOf(JSON.stringify(round), {
+    section: 'header',
+    number: 1,
+    page,
+    asked: page.sections.map(({ id }) => id),
+  });
 
   assert.equal(parsed.section, 'header');
   assert.deepEqual(
@@ -54,7 +61,7 @@ test('a section round is refused for an unknown section, refused markup, one alt
   const of =
     (text, section = 'header') =>
     () =>
-      sectionRoundOf(text, { section, number: 1, page });
+      sectionRoundOf(text, { section, number: 1, page, asked: page.sections.map(({ id }) => id) });
   const [a, b] = round.alternatives;
 
   assert.throws(of(JSON.stringify(round), 'team'), /Abschnitt "team" gibt es in pages\/start\/page.json nicht/);
@@ -131,16 +138,35 @@ test('a change round is read and a broken one is an error', async () => {
 });
 
 test('a replace round needs three or four alternatives, each with its own name, purpose and html', () => {
-  const of = (data) => () => sectionRoundOf(JSON.stringify(data), { section: 'header', number: 2, page });
+  const of = (data) => () =>
+    sectionRoundOf(JSON.stringify(data), {
+      section: 'header',
+      number: 2,
+      page,
+      asked: page.sections.map(({ id }) => id),
+    });
   const names = ['Stimmen', 'Fragen', 'Fuß'];
-  const parsed = sectionRoundOf(JSON.stringify(replaceRound(names)), { section: 'header', number: 2, page });
+  const parsed = sectionRoundOf(JSON.stringify(replaceRound(names)), {
+    section: 'header',
+    number: 2,
+    page,
+    asked: page.sections.map(({ id }) => id),
+  });
 
   assert.equal(parsed.replace, true);
   assert.deepEqual(
     parsed.alternatives.map((alternative) => alternative.section.name),
     names,
   );
-  assert.equal(sectionRoundOf(JSON.stringify(round), { section: 'header', number: 1, page }).replace, false);
+  assert.equal(
+    sectionRoundOf(JSON.stringify(round), {
+      section: 'header',
+      number: 1,
+      page,
+      asked: page.sections.map(({ id }) => id),
+    }).replace,
+    false,
+  );
   assert.throws(of(replaceRound(['Stimmen', 'Fragen'])), /drei oder vier Alternativen/);
   assert.throws(of(replaceRound(['A', 'B', 'C', 'D', 'E'])), /drei oder vier Alternativen/);
   for (const key of ['name', 'purpose', 'html']) {
@@ -169,6 +195,7 @@ test('adopting a replace alternative writes its body and changes.json and skips 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.sectionRounds, []);
 
+  askAbout(folder, ['header']);
   writeRound(folder, 'header-round-3.json', {
     replies: ['Mehr davon'],
     alternatives: [alternativeNamed('a', 'Fragen', true), alternativeNamed('b', 'Fragen')],

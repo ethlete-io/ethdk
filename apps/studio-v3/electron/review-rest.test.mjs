@@ -19,6 +19,7 @@ import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { chatParserOf } from './stream-json.mjs';
 import { adoptOption, registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
 import { layoutGeometryKey, revealShiftOf } from '../src/app/canvas-layout.ts';
+import { askAbout, failRenameOnto } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-rest-'));
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -30,8 +31,11 @@ test('a section adopt whose changes.json write fails leaves page.json as it was'
   const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
   copyFileSync(fixture('page.json'), join(pageDir, 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
-  mkdirSync(join(pageDir, 'changes.json'));
-  await assert.rejects(adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' }));
+  askAbout(folder, ['header']);
+  const restore = failRenameOnto('changes.json');
+  await assert
+    .rejects(adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' }))
+    .finally(restore);
 
   assert.equal(readFileSync(join(pageDir, 'page.json'), 'utf8'), readFileSync(fixture('page.json'), 'utf8'));
   assert.equal(existsSync(join(pageDir, 'walk.json')), false);
@@ -188,8 +192,10 @@ test('every section adopt hides the reply that only repeats the event line', asy
   const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
   copyFileSync(fixture('page.json'), join(pageDir, 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
+  askAbout(folder, ['header']);
   const first = await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-2.json'));
+  askAbout(folder, ['header']);
   const change = await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'b' });
 
   assert.equal(first.replyRepeatsEvent, true);

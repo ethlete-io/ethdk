@@ -61,6 +61,7 @@ import {
   pageWithAlternativeOf,
   pageWithMoveOf,
   pageWithoutSectionOf,
+  askedOf,
   settledAtOf,
   sectionRoundFileOf,
   sectionRoundOf,
@@ -390,14 +391,16 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       await parsed(join(folder, files.page), files.page, (text) => pageOf(text, { id })),
     );
     if (!page) continue;
-    const settledAt = settledAtOf(await readJson(join(folder, files.changes)));
+    const stored = await readJson(join(folder, files.changes));
+    const settledAt = settledAtOf(stored);
+    const asked = askedOf(stored);
     const sectionRounds = [];
     for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
       const of = sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
       if (of.number <= (settledAt[of.section] ?? 0)) continue;
       const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
-        sectionRoundOf(text, { ...of, page, file: files.page }),
+        sectionRoundOf(text, { ...of, page, file: files.page, asked }),
       );
       if (round) sectionRounds.push(round);
     }
@@ -574,13 +577,15 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
       round,
       ...freshRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
     );
-    const settledAt = settledAtOf(await readJson(changesPath));
+    const storedChanges = await readJson(changesPath);
+    const settledAt = settledAtOf(storedChanges);
+    const asked = askedOf(storedChanges).filter((askedId) => askedId !== section);
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
       [pagePath, pageWithAlternativeOf(pageText, section, alternative, files.page)],
       [
         changesPath,
-        `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
+        `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,
       ],
     ]);
 
@@ -667,6 +672,26 @@ const queueFor = (folder) => {
 
 /** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
+
+/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id the page does not hold is dropped. */
+export const markAsked = (folder, pageId, ids) =>
+  serialized(folder, async () => {
+    const files = pageFilesOf(checkedPageIdOf(pageId));
+    const pageText = await readFile(join(folder, files.page), 'utf8').catch(() => null);
+    if (pageText === null) return;
+    const known = new Set(pageOf(pageText, { id: pageId }).sections.map((section) => section.id));
+    const path = join(folder, files.changes);
+    const stored = await readJson(path);
+    const asked = askedOf(stored);
+    const added = [...new Set(ids)].filter((id) => known.has(id) && !asked.includes(id));
+    if (!added.length) return;
+    await writeAllAtomic([
+      [
+        path,
+        `${JSON.stringify({ ...stored, settledAt: settledAtOf(stored), asked: [...asked, ...added] }, null, 2)}\n`,
+      ],
+    ]);
+  });
 
 /** Resolves once every queued page write of `folder` has landed. */
 export const writesSettled = (folder) => queueFor(folder).settled();
@@ -1717,12 +1742,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle(
     'chat:send',
     async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+      const folder = productId ? productFolderOf(productId) : null;
+      const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
+      if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
       const at = generation;
-      const folder = productFolderOf(productId);
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
+      for (const comment of comments) {
+        if (comment.sectionId) await markAsked(folder, comment.pageId ?? shownId, [comment.sectionId]);
+      }
       await emitStart(key, productId);
       await send(key, productId, text, { step, context, contextSection, comments, at });
     },

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { boardOf, sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tree.ts';
 import { adoptOption, dropSection, moveSection, startStateOf } from './studio-ipc.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-change-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -22,11 +23,13 @@ const finishedFreePage = (name) => {
   return folder;
 };
 
-const addRound = (folder, number) =>
+const addRound = (folder, number) => {
   copyFileSync(
     fixture(`free-turnier-replace-round-${number}.json`),
     join(folder, 'pages', 'start', `turnier-round-${number}.json`),
   );
+  askAbout(folder, ['turnier']);
+};
 
 const writtenPage = (folder) => JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'));
 const usesOf = (state, partId) =>

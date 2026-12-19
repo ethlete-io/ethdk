@@ -14,6 +14,7 @@ import {
   registerStudioIpc,
   startStateOf,
 } from './studio-ipc.mjs';
+import { askAbout } from './fixtures/ask.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -37,6 +38,7 @@ const productWithTwoPages = (folder) => {
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   writeFileSync(join(library, 'page.json'), json(libraryPage));
   copyFileSync(fixture('header-round-1.json'), join(library, 'header-round-1.json'));
+  askAbout(folder, ['header'], 'bibliotheksseite');
 
   return folder;
 };
