@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { resumeKeyOf } from './agent-session.mjs';
+import { resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -278,6 +278,27 @@ setInterval(() => undefined, 1000);
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('a half-done write of agent-sessions.json leaves the stored ids readable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-session-ids-'));
+  try {
+    const key = resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' }, env: {} });
+    await storeSessionIds(dir, { [key]: 'alt' });
+    const restoreWriter = useTextWriter(async (path, text) => {
+      await writeFile(path, text.slice(0, 5));
+      throw new Error('exit mid-write');
+    });
+    try {
+      await assert.rejects(storeSessionIds(dir, { [key]: 'neu' }), /exit mid-write/);
+    } finally {
+      restoreWriter();
+    }
+
+    assert.deepEqual(await storedSessionIdsOf(dir), { [key]: 'alt' });
+  } finally {
     await rm(dir, { recursive: true });
   }
 });

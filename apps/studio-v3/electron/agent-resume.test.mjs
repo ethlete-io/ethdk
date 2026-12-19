@@ -1,4 +1,5 @@
 import './fixtures/agent-free-path.mjs';
+import { holdWrites } from './fixtures/write-gate.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
@@ -584,6 +585,32 @@ test('a Codex thread lost after a successful round runs the fallback on a fresh 
     );
     assert.equal((await studio.stored())[codexKey], THREAD);
   } finally {
+    delete process.env.FAKE_CODEX_UNKNOWN;
+    await studio.close();
+  }
+});
+
+test('a fallback reports idle only after the new Codex thread id is on disk', async () => {
+  const studio = await studioWith();
+  let held = null;
+  try {
+    await studio.useSettings({ cli: 'codex' });
+    await studio.sendAndWait({ ...product, text: 'Eins' });
+    process.env.FAKE_CODEX_UNKNOWN = '1';
+    const idleBefore = studio.events.filter((event) => event.type === 'busy' && !event.busy).length;
+    const projectsBefore = studio.events.filter((event) => event.type === 'project').length;
+    held = holdWrites((path, text) => path.includes('agent-sessions.json') && text.includes(THREAD));
+    await studio.call('chat:send', { ...product, text: 'Zwei' });
+    await held.arrived;
+    await until(() => studio.events.filter((event) => event.type === 'project').length > projectsBefore);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    assert.equal(studio.events.filter((event) => event.type === 'busy' && !event.busy).length, idleBefore);
+    held.release();
+    await until(() => studio.events.filter((event) => event.type === 'busy' && !event.busy).length > idleBefore);
+    assert.equal((await studio.stored())[codexKey], THREAD);
+  } finally {
+    held?.release();
     delete process.env.FAKE_CODEX_UNKNOWN;
     await studio.close();
   }

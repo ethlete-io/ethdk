@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -80,7 +81,7 @@ export async function storeSessionIds(folder, changes) {
     else delete ids[key];
   }
   await mkdir(join(folder, 'start'), { recursive: true });
-  await writeFile(sessionsPathOf(folder), `${JSON.stringify(ids, null, 2)}\n`);
+  await writeAtomic(sessionsPathOf(folder), `${JSON.stringify(ids, null, 2)}\n`);
 }
 
 const SUMMARY_ITEMS = 12;

@@ -1523,7 +1523,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       resume: !!resumedId,
       onSession: (id) => {
         session.sessionId = id;
-        void rememberSessionId(session, id);
+        const saved = rememberSessionId(session, id);
+        session.idSaved = saved;
+        void saved.then(() => {
+          if (session.idSaved === saved) session.idSaved = null;
+        });
       },
       sdkBase,
       onEvent: (event) => {
@@ -1589,7 +1593,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           session.status = null;
           session.openTurns.ended(() => treeStateOf(root));
           recordInBackground(session, (items) => items);
-          if (!session.openTurns.open) emit({ key, type: 'busy', busy: false });
+          if (!session.openTurns.open) {
+            const saved = session.idSaved;
+            if (saved) {
+              void saved.then(() => {
+                if (sessions.get(key) === session && !session.openTurns.open) emit({ key, type: 'busy', busy: false });
+              });
+            } else emit({ key, type: 'busy', busy: false });
+          }
           if (event.error) emit({ key, type: 'error', text: event.error });
           session.binding = new Promise((resolve) => {
             void afterTurn(key, session, resolve).finally(resolve);
