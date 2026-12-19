@@ -450,3 +450,9 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1893b done (fbee20e399): field `layoutCss` on the page, scoped and checked like section CSS (`&` stays
   refused, so the agent targets `.page-areas`); viewport notices on it read „Seitenlayout“; floating is one wrapper,
   not one group per anchor; a further page's own `layoutCss` is ignored, the start page's wins.
+- 19.12. B1894 (91724fb902): every electron e2e stops the app with fixtures/stop-app.mjs, which waits until the whole
+  process group is gone (SIGKILL after 15 s) before the copy is deleted; canvas-frame test 2 runs on a copy, not on
+  the real case. Not verified on real Electron: the proof is a synthetic helper test (Suspect stays).
+- 19.12. B1890 dropped (doc): „project“ over the product choice is no English label but the checkout folder name
+  (studio-shell.component.ts:389, `current.name`, path as title); the e2e copies live in a folder named `project`.
+  On Tom's checkout it reads e.g. „test-3“. For Tom: keep the folder name there.
