@@ -53,6 +53,12 @@ export const coveredTextWaitsOf = ({ waitMs, onSettled }) => {
     pendingOf: (shownKey) => pending.get(shownKey)?.promise,
     /** Returns the target the report measured, or null when it measured an older revision. */
     reported: ({ revision, sections }) => {
+      if (revision === null) {
+        visible = null;
+        settleHidden();
+
+        return null;
+      }
       const match = [...latest].find(([, entry]) => entry.revision === revision);
       if (!match) return null;
       const [shownKey, { target }] = match;

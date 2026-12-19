@@ -121,7 +121,9 @@ test(
               data: event.dataSets.length,
             });
           }
-          if (event.type === 'covered-text-settled') window.cutTextSettled.push(event.revision);
+          if (event.type === 'covered-text-settled') {
+            window.cutTextSettled.push(event.revision);
+          }
         });
       });
       const chatNotices = () => studio.getByText(/abgeschnitten\.$/u).allTextContents();
@@ -160,6 +162,35 @@ test(
       await noticed(LIVE_NOTICE, 'the live pill notice after Startseite opens again');
       await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
       await new Promise((resolve) => setTimeout(resolve, 3000));
+
+      const newsFile = join(productDir, 'data/kurznews.json');
+      const news = JSON.parse(readFileSync(newsFile, 'utf8'));
+      news.rows[0].time = 'vor 13 Min.';
+      const canvasFrame = studio.frames().find((candidate) => candidate.url().includes('canvas.html'));
+      await canvasFrame.evaluate(() => {
+        Object.defineProperty(document.fonts, 'ready', {
+          configurable: true,
+          get: () => new Promise((resolve) => (window.releaseScan = resolve)),
+        });
+      });
+      const startsBefore = await studio.evaluate(() => window.cutTextStarts.length);
+      await writeFile(newsFile, JSON.stringify(news));
+      const visibleStart = await waitFor(
+        () => studio.evaluate((count) => window.cutTextStarts[count], startsBefore),
+        'the start state of the data edit while the page is visible',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.equal(
+        await studio.evaluate((expected) => window.cutTextSettled.includes(expected), visibleStart.revision),
+        false,
+        'a visible page released its revision before the canvas scanned it',
+      );
+      await waitFor(() => canvasFrame.evaluate(() => Boolean(window.releaseScan)), 'the held scan');
+      await canvasFrame.evaluate(() => window.releaseScan());
+      await waitFor(
+        () => studio.evaluate((expected) => window.cutTextSettled.includes(expected), visibleStart.revision),
+        'the covered-text wait of the data edit while the page is visible',
+      );
 
       const notices = await chatNotices();
       console.log(JSON.stringify(notices));

@@ -84,3 +84,11 @@ test('a settled scan and a cleared project leave no wait and no page state behin
   waits.clear();
   assert.deepEqual(waits.retained(), { pages: 0, waits: 0 });
 });
+
+test('a new empty draft makes no product visible, so a turn on the previous product does not wait', async () => {
+  const { waits, settled } = setup();
+  showPage(waits, 'a|a', 1);
+  assert.equal(waits.reported({ revision: null, sections: null }), null);
+  assert.equal(await resolvedNow(waits.started('a|a', { revision: 2, sections, target: target('a') })), true);
+  assert.deepEqual(settled, [1, 2]);
+});
