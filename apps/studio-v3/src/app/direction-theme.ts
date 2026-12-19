@@ -131,7 +131,23 @@ const spacingStyleOf = (spacing: SpacingScale | null): Record<string, string> =>
   };
 };
 
-/** The direction's theme variables with the adopted palette, font pairing and spacing scale laid over its own. */
+/** The product's text size scale: one `--font-size-<step>` token per step, in rem of the product's 10px root. */
+export const TYPE_SCALE: readonly (readonly [step: string, rem: number])[] = [
+  ['xs', 1.2],
+  ['sm', 1.4],
+  ['md', 1.6],
+  ['lg', 1.8],
+  ['xl', 2.2],
+  ['2xl', 2.8],
+  ['3xl', 3.6],
+  ['4xl', 4.8],
+];
+
+/** The scale as CSS custom properties, e.g. `--font-size-md: 1.6rem`. */
+export const typeScaleVarsOf = (): Record<string, string> =>
+  Object.fromEntries(TYPE_SCALE.map(([step, rem]) => [`--font-size-${step}`, `${rem}rem`]));
+
+/** The direction's theme variables with the adopted palette, font pairing and spacing scale laid over its own, plus the text size scale. */
 export const siteStyleOf = (
   direction: Direction,
   {
@@ -140,7 +156,7 @@ export const siteStyleOf = (
     spacing,
   }: { palette: PaletteColors | null; typography: Pairing | null; spacing: SpacingScale | null },
 ): Record<string, string> => {
-  const style = { ...paletteStyleOf(direction, palette), ...spacingStyleOf(spacing) };
+  const style = { ...paletteStyleOf(direction, palette), ...spacingStyleOf(spacing), ...typeScaleVarsOf() };
   if (!typography) return style;
 
   const body = fontStackOf(typography.body);

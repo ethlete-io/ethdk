@@ -1,4 +1,5 @@
 import { FONTS, fontFileOf, fontLicenseOf, fontNamed } from './fonts.mjs';
+import { typeScaleVarsOf } from '../src/app/direction-theme.ts';
 import { repliesOf } from './replies.mjs';
 
 const ROUND_FILE = /^typography-round-(\d+)\.json$/;
@@ -78,7 +79,7 @@ export const fontFilesOf = (pairing) =>
 
 const stackOf = (face) => `'${face.font}', ${face.fallback}`;
 
-/** The product's `foundations/typography/typography.css`: font faces from `assets/fonts/` and the font tokens. */
+/** The product's `foundations/typography/typography.css`: font faces from `assets/fonts/`, the font tokens and the text size scale. */
 export function typographyCssOf(pairing) {
   const faces = [...new Set([pairing.heading.font, pairing.body.font])].map((family) => {
     const font = fontNamed(family);
@@ -100,6 +101,9 @@ export function typographyCssOf(pairing) {
   --et-font-family: ${stackOf(pairing.body)};
   --et-font-family-heading: ${stackOf(pairing.heading)};
   --et-font-weight-heading: ${pairing.heading.weight};
+${Object.entries(typeScaleVarsOf())
+  .map(([name, value]) => `  ${name}: ${value};`)
+  .join('\n')}
 }
 
 body {

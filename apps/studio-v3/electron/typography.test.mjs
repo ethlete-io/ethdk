@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { FONTS, fontFileOf, fontLicenseOf, FONTS_DIR } from './fonts.mjs';
+import { siteStyleOf, TYPE_SCALE } from '../src/app/direction-theme.ts';
 import { laterStepOf } from './questions.mjs';
+import { adoptOption } from './studio-ipc.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
@@ -101,5 +105,54 @@ test('a heading weight anywhere in the font range passes, also light, black or b
       1,
     );
     assert.equal(round.pairings[0].heading.weight, weight);
+  }
+});
+
+const scaleOf = (css) =>
+  Object.fromEntries(
+    [...css.matchAll(/(--font-size-[\w]+): ([\d.]+)rem;/gu)].map(([, name, rem]) => [name, Number(rem)]),
+  );
+
+test('the Schrift step writes a rising text size scale in rem of the 10px root, the page and the prompt use it', () => {
+  const adopted = adoptedPairingOf(JSON.stringify({ round: 1, ...JSON.parse(fixture).pairings[0] }));
+  const scale = scaleOf(typographyCssOf(adopted));
+  const sizes = Object.values(scale);
+
+  assert.equal(sizes.length, TYPE_SCALE.length);
+  assert.equal(scale['--font-size-md'], 1.6, 'body text 16px at 1rem = 10px');
+  assert.ok(
+    sizes.every((size, index) => index === 0 || size > sizes[index - 1]),
+    JSON.stringify(scale),
+  );
+  assert.ok(sizes[0] >= 1.2, 'no text below 12px');
+  const style = siteStyleOf(
+    {
+      colors: { primary: '#3355ff', background: '#101010', text: '#f0f0f0' },
+      radius: 8,
+      fonts: { body: 'Inter', heading: 'Inter' },
+    },
+    { palette: null, typography: adopted, spacing: null },
+  );
+  for (const [name, rem] of Object.entries(scale)) assert.equal(style[name], `${rem}rem`, name);
+  assert.match(prompt, /--font-size-xs` … `--font-size-4xl`/u);
+  assert.equal(TYPE_SCALE.at(-1)[0], '4xl');
+});
+
+test('a fake agent run of the Schrift step: the adopted round writes the scale into typography.css', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'studio-v3-schrift-'));
+  try {
+    const folder = join(root, 'product');
+    mkdirSync(join(folder, 'start'), { recursive: true });
+    writeFileSync(join(folder, 'product.json'), JSON.stringify({ name: 'Probe' }));
+    writeFileSync(join(folder, 'start', 'typography-round-1.json'), fixture);
+    const id = JSON.parse(fixture).pairings[1].id;
+
+    await adoptOption(folder, { step: 'schrift', round: 1, id });
+
+    const css = readFileSync(join(folder, 'foundations', 'typography', 'typography.css'), 'utf8');
+    assert.equal(Object.keys(scaleOf(css)).length, TYPE_SCALE.length);
+    assert.match(css, /:root \{[^}]*--font-size-md: 1\.6rem;[^}]*\}/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
