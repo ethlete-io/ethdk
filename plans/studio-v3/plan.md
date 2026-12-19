@@ -466,3 +466,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1896/B1897 (e5f3dacc37): the renderer emits `<studio-media>` and `<studio-logo>` as custom elements, so the
   agent's CSS on those tags applies; fallbacks only when the agent sets nothing: a video is 16:9, a logo 4rem high; a
   video takes an optional `aspect` like an image.
+- 19.12. B1899 (a15f6991e9): layout rounds load the icons of their variants before the adopt; a Claude turn shows one
+  „Bearbeitet · N s“ from `result.duration_ms`, a thinking block under 1 s shows no label; the product select falls back
+  to the first product; Escape closes Agent-Einstellungen also with focus in its input. Assumptions for Tom: the turn
+  label is Claude only (Codex has no turn duration and keeps „Überlegt · N s“ per block); the label is stored in
+  chat.json as a `thinking` item. Not reproduced: the 60 s turn of r1 with „< 1 s“ (fix follows the audit).
