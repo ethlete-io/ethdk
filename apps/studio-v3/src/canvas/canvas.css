@@ -1,0 +1,26 @@
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss' source('../../');
+
+@import '../styles/reset-colors.css';
+@import '../styles/themes.css';
+@import '../styles/surface-themes.css';
+@import '../styles/fonts.css';
+@import '../styles/theme.css';
+
+html {
+  font-size: 62.5%;
+  --et-font-family: 'Inter', sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-size: 1.6rem;
+}

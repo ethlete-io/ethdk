@@ -9,7 +9,6 @@ import {
   signal,
   untracked,
   viewChild,
-  viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
 import {
@@ -25,11 +24,10 @@ import {
   TextareaComponent,
 } from '@ethlete/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { debounceTime, Subject, tap } from 'rxjs';
+import { debounceTime, Subject, switchMap, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
-import { DirectionSiteComponent } from './direction-site.component';
 import { framePickOf, partNameOf } from './explorer-tree';
-import { PageSiteComponent } from './page-site.component';
+import { CanvasBridge, canvasBridgeOf$, canvasPointOf, studioRectOf } from './canvas-bridge';
 import { GuideStep, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
@@ -39,14 +37,12 @@ import {
   CanvasLayout,
   CanvasPin,
   CanvasSelection,
-  FRAME_MIN_H,
   frameAt,
   FramePin,
   pinLabelOf,
   pinPlaceOf,
   labelScaleOf,
   pinsOnCanvasOf,
-  observeBorderBoxes,
   scrollMaxOf,
   scrollsOfScope,
   ScrollStore,
@@ -54,7 +50,6 @@ import {
   wheelOutcomeOf,
   editDraftAtOf,
   scrollToSectionOf,
-  sectionTopInFrameOf,
   viewShowsFrame,
   zoomAnchorOf,
   anchorYOf,
@@ -142,58 +137,14 @@ const COMMENT_BOX_W = 320;
       (scroll)="resetScroll()"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
-      <div #layer [style.transform]="transform()" class="absolute top-0 left-0 origin-top-left">
-        @for (frame of layout().frames; track frame.id) {
-          <div
-            [style.left.px]="frame.x"
-            [style.top.px]="frame.y"
-            [style.width.px]="frame.w"
-            [style.height.px]="frame.h"
-            [class.outline-2]="isFrameSelected(frame)"
-            [class.outline-et-tone-brand-fill]="isFrameSelected(frame)"
-            (click)="chooseFrame(frame, $event)"
-            (keydown.enter)="chooseFrame(frame)"
-            class="absolute overflow-hidden rounded-lg border border-et-surface-border bg-et-surface-background"
-            role="button"
-            tabindex="0"
-          >
-            @if (frame.page; as page) {
-              <et-page-site
-                #site
-                [page]="page"
-                [direction]="frame.direction"
-                [palette]="frame.palette"
-                [typography]="frame.typography"
-                [spacing]="frame.spacing"
-                [icons]="frame.icons"
-                [logo]="frame.logo"
-                [marked]="frame.marked"
-                [parts]="frame.parts ?? parts()"
-                [images]="images()"
-                [dataSets]="dataSets()"
-                [style.min-height.px]="frame.minH"
-                [style.transform]="scrollTransformOf(frame)"
-                [attr.data-frame-id]="frame.id"
-                [attr.data-scroll]="scrollOf(frame)"
-                class="pointer-events-none"
-              />
-            } @else {
-              <et-direction-site
-                #site
-                [direction]="frame.direction"
-                [palette]="frame.palette"
-                [typography]="frame.typography"
-                [spacing]="frame.spacing"
-                [icons]="frame.icons"
-                [logo]="frame.logo"
-                [style.min-height.px]="FRAME_MIN_H"
-                [attr.data-frame-id]="frame.id"
-                class="pointer-events-none"
-              />
-            }
-          </div>
-        }
-      </div>
+      <iframe
+        #canvasFrame
+        (load)="connectCanvas()"
+        class="pointer-events-none absolute inset-0 size-full border-0"
+        src="canvas.html"
+        title="Canvas"
+        tabindex="-1"
+      ></iframe>
       <div class="pointer-events-none absolute inset-0">
         @for (row of rowsOnScreen(); track row.id) {
           <div
@@ -464,16 +415,7 @@ const COMMENT_BOX_W = 320;
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    BUTTON_IMPORTS,
-    FORM_FIELD_IMPORTS,
-    ICON_IMPORTS,
-    INPUT_IMPORTS,
-    TEXTAREA_IMPORTS,
-    AutoSurfaceDirective,
-    DirectionSiteComponent,
-    PageSiteComponent,
-  ],
+  imports: [BUTTON_IMPORTS, FORM_FIELD_IMPORTS, ICON_IMPORTS, INPUT_IMPORTS, TEXTAREA_IMPORTS, AutoSurfaceDirective],
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
@@ -508,13 +450,13 @@ export class CanvasComponent {
   public sectionDrop = output();
   public sectionReplace = output();
   public heights = output<Record<string, number>>();
-  private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
-  private sites = viewChildren('site', { read: ElementRef<HTMLElement> });
-  private siteComponents = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
+  private canvasFrame = viewChild.required<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
   private viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
-
   private commentBox = viewChild<ElementRef<HTMLElement>>('commentBox');
+  private canvasLoads$ = new Subject<Window>();
+
+  private bridge = signal<CanvasBridge | null>(null);
   private sectionTops = signal<Record<string, Record<string, number>>>(
     {},
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -528,7 +470,6 @@ export class CanvasComponent {
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
   private commentBoxSize = signalElementDimensions(this.commentBox);
-  protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected commentText = signal('');
   protected reasonText = signal('');
   private draft = signal<CommentBoxState | null>(null);
@@ -544,11 +485,10 @@ export class CanvasComponent {
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
 
-  protected layout = computed(() => this.layoutAt()(this.scale()));
+  public layout = computed(() => this.layoutAt()(this.scale()));
   private markedSection = computed(() => this.layout().frames.find((frame) => frame.marked)?.marked ?? null);
   private labelScale = computed(() => labelScaleOf(this.scale()));
   protected labelTransform = computed(() => `scale(${this.labelScale()})`);
-  protected transform = computed(() => `translate(${this.tx()}px, ${this.ty()}px) scale(${this.scale()})`);
   protected percent = computed(() => Math.round(this.scale() * 100));
   protected rowsOnScreen = computed(() =>
     this.layout().rows.map((row) => ({
@@ -730,25 +670,34 @@ export class CanvasComponent {
       });
     });
 
-    effect((onCleanup) => {
-      this.layout();
-      this.pins();
-      const frame = requestAnimationFrame(() => this.measureSectionTops());
-      onCleanup(() => cancelAnimationFrame(frame));
-    });
+    this.canvasLoads$
+      .pipe(
+        switchMap((win) => canvasBridgeOf$(win)),
+        tap((bridge) => {
+          bridge.onMeasure(({ heights, sectionTops }) => {
+            this.sectionTops.set(sectionTops);
+            if (heights) this.heights.emit(heights);
+          });
+          this.bridge.set(bridge);
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
 
-    effect((onCleanup) => {
-      const elements = this.sites().map((site) => site.nativeElement);
-      const sections = this.siteComponents().flatMap((site) =>
-        site instanceof PageSiteComponent ? site.sectionElements() : [],
-      );
-      const measure = () => {
-        this.heights.emit(
-          Object.fromEntries(elements.map((element) => [element.dataset['frameId'] ?? '', element.offsetHeight])),
-        );
-        this.measureSectionTops();
+    effect(() => this.bridge()?.setView({ tx: this.tx(), ty: this.ty(), scale: this.scale() }));
+
+    effect(() => {
+      const bridge = this.bridge();
+      const layout = this.layout();
+      const content = {
+        frames: layout.frames,
+        selectedId: this.selection()?.id ?? null,
+        scrolls: Object.fromEntries(layout.frames.map((frame) => [frame.id, this.scrollOf(frame)])),
+        parts: this.parts(),
+        images: this.images(),
+        dataSets: this.dataSets(),
       };
-      onCleanup(observeBorderBoxes([...elements, ...sections], measure));
+      untracked(() => bridge?.setContent(content));
     });
   }
 
@@ -872,15 +821,18 @@ export class CanvasComponent {
     this.reasonText.set('');
   }
 
+  protected connectCanvas() {
+    const win = this.canvasFrame().nativeElement.contentWindow;
+    if (win) this.canvasLoads$.next(win);
+  }
+
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
     if (this.tool() === 'comment') return;
 
-    const site = this.siteComponents()[this.layout().frames.indexOf(frame)];
     const pick = framePickOf({
       changeMode: this.changeMode(),
       frame,
-      section:
-        event && site instanceof PageSiteComponent ? site.sectionIdAt({ x: event.clientX, y: event.clientY }) : null,
+      section: event ? (this.bridge()?.sectionIdAt(frame.id, this.canvasPointOf(event)) ?? null) : null,
     });
     if (pick.kind === 'section') this.pickSection.emit(pick.section);
     if (pick.kind !== 'frame') return;
@@ -899,14 +851,6 @@ export class CanvasComponent {
             }
           : undefined,
     });
-  }
-
-  protected scrollOf(frame: CanvasFrame) {
-    return Math.min(this.scrolls()[frame.id] ?? 0, scrollMaxOf(frame));
-  }
-
-  protected scrollTransformOf(frame: CanvasFrame) {
-    return `translateY(${-this.scrollOf(frame)}px)`;
   }
 
   protected zoomWheel(event: WheelEvent) {
@@ -972,9 +916,31 @@ export class CanvasComponent {
 
     if (this.tool() === 'comment') {
       this.openComment(event);
-    } else if (event.target === this.viewport().nativeElement || event.target === this.layer().nativeElement) {
-      this.choose.emit(null);
+    } else if (event.target === this.viewport().nativeElement) {
+      const hit = this.canvasHitOf(event);
+      if (hit) this.chooseFrame(hit.frame, event);
+      else this.choose.emit(null);
     }
+  }
+
+  private scrollOf(frame: CanvasFrame) {
+    return Math.min(this.scrolls()[frame.id] ?? 0, scrollMaxOf(frame));
+  }
+
+  private canvasPointOf(event: MouseEvent) {
+    return canvasPointOf(
+      { x: event.clientX, y: event.clientY },
+      this.canvasFrame().nativeElement.getBoundingClientRect(),
+    );
+  }
+
+  private canvasHitOf(event: MouseEvent) {
+    const rect = this.viewport().nativeElement.getBoundingClientRect();
+
+    return frameAt(this.layout(), {
+      x: (event.clientX - rect.left - this.tx()) / this.scale(),
+      y: (event.clientY - rect.top - this.ty()) / this.scale(),
+    });
   }
 
   private scrollPhonesTo(section: string) {
@@ -1031,34 +997,6 @@ export class CanvasComponent {
     );
   }
 
-  private measureSectionTops() {
-    const scale = this.scale() || 1;
-    this.sectionTops.set(
-      Object.fromEntries(
-        this.sites().flatMap((element, index) => {
-          const site = this.siteComponents()[index];
-          if (!(site instanceof PageSiteComponent)) return [];
-          const top = element.nativeElement.getBoundingClientRect().top;
-          const border =
-            parseFloat(getComputedStyle(element.nativeElement.parentElement ?? element.nativeElement).borderTopWidth) ||
-            0;
-
-          return [
-            [
-              element.nativeElement.dataset['frameId'] ?? '',
-              Object.fromEntries(
-                Object.entries(site.sectionTopsOf()).map(([id, value]) => [
-                  id,
-                  sectionTopInFrameOf({ section: value, site: top, scale, border }),
-                ]),
-              ),
-            ],
-          ];
-        }),
-      ),
-    );
-  }
-
   private panToRow(rowId: string) {
     const element = this.viewport().nativeElement;
     const layoutAt = this.layoutAt();
@@ -1077,9 +1015,8 @@ export class CanvasComponent {
 
   private revealSection(section: string, onlyIfHidden = false) {
     const element = this.viewport().nativeElement;
-    const boxes = this.siteComponents().flatMap((site) =>
-      site instanceof PageSiteComponent ? site.sectionRectOf(section) : [],
-    );
+    const offset = this.canvasFrame().nativeElement.getBoundingClientRect();
+    const boxes = (this.bridge()?.sectionRectsOf(section) ?? []).map((rect) => studioRectOf(rect, offset));
     const shift = revealShiftOf({
       viewport: element.getBoundingClientRect(),
       boxes,
@@ -1094,22 +1031,18 @@ export class CanvasComponent {
   }
 
   private openComment(event: PointerEvent) {
-    const rect = this.viewport().nativeElement.getBoundingClientRect();
-    const hit = frameAt(this.layout(), {
-      x: (event.clientX - rect.left - this.tx()) / this.scale(),
-      y: (event.clientY - rect.top - this.ty()) / this.scale(),
-    });
+    const hit = this.canvasHitOf(event);
     if (!hit) return;
 
     this.commentText.set('');
-    const site = this.siteComponents()[this.layout().frames.indexOf(hit.frame)];
-    const point = { x: event.clientX, y: event.clientY };
-    const section = site?.sectionAt(point) ?? null;
-    const pageSite = site instanceof PageSiteComponent ? site : null;
-    const partId = pageSite?.partIdAt(point) ?? null;
-    const sectionId = pageSite?.sectionIdAt(point) ?? null;
-    const sectionTop = pageSite && sectionId ? pageSite.sectionTopsOf()[sectionId] : undefined;
-    const sectionY = sectionTop === undefined ? null : (point.y - sectionTop) / this.scale();
+    const bridge = this.bridge();
+    const frameId = hit.frame.id;
+    const point = this.canvasPointOf(event);
+    const section = bridge?.sectionNameAt(frameId, point) ?? null;
+    const partId = bridge?.partIdAt(frameId, point) ?? null;
+    const sectionId = bridge?.sectionIdAt(frameId, point) ?? null;
+    const sectionTop = bridge && sectionId ? bridge.sectionTopOf(frameId, sectionId) : null;
+    const sectionY = sectionTop === null ? null : (point.y - sectionTop) / this.scale();
     const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY, walking: this.walking() });
     this.reasonText.set('');
     this.draft.set({

@@ -440,7 +440,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
   `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
-  `@supports` only. No `url()`, no `@import`, no selector that starts with + or ~ or holds &.
+  `@supports` only, and 1rem = 10px: write 1.6rem for 16px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step, and a row
   that scrolls gets `overflow-x: auto` with `padding-inline` and `scroll-padding-inline` of that step, so it runs to
   the frame edge and its first item lines up with the heading.

@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const project = process.env['STUDIO_V3_CANVAS_CASE'];
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4597);
+const cdpPort = port + 1000;
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
+
+test('the canvas document takes no Studio body text style', () => {
+  assert.doesNotMatch(canvasCss, /line-height/);
+  assert.match(canvasCss, /html \{\s*font-size: 62\.5%/);
+});
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+};
+
+const sectionTexts = (root, section) =>
+  root.evaluate((sectionId) => {
+    const box = document.querySelector(`[data-frame-id="page:desktop"] [data-section-id="${sectionId}"]`);
+    const leaves = [...box.querySelectorAll('*')].filter(
+      (element) =>
+        [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()) &&
+        element.getBoundingClientRect().height > 2,
+    );
+    const read = () => leaves.map((element) => getComputedStyle(element).lineHeight);
+    const before = read();
+    document.body.style.lineHeight = '7';
+    const probe = read();
+    document.body.style.lineHeight = '';
+
+    return leaves.map((element, index) => ({
+      text: element.textContent.trim().slice(0, 24),
+      className: String(element.className),
+      fontSize: parseFloat(getComputedStyle(element).fontSize),
+      lineHeight: before[index],
+      inherited: probe[index] !== before[index],
+    }));
+  }, section);
+
+test(
+  'the real page: section text keeps its own line-height, zoom, section pick and pin hit the section',
+  { skip: !project, timeout: 240_000 },
+  async () => {
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },
+      stdio: 'ignore',
+      detached: true,
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    try {
+      const page = await waitFor(
+        async () =>
+          browser
+            .contexts()
+            .flatMap((context) => context.pages())
+            .find((candidate) => candidate.url().startsWith('http')),
+        'Studio window',
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('et-select').first().click({ timeout: 90_000 });
+      await page
+        .locator('et-select-option')
+        .filter({ hasText: /tomflix/i })
+        .first()
+        .click();
+      await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      const root = await waitFor(async () => {
+        const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html')) ?? page.mainFrame();
+
+        return (await frame.locator('[data-frame-id="page:desktop"] [data-section-id]').count()) > 3 ? frame : null;
+      }, 'page frames');
+      await page.waitForTimeout(1500);
+      const pageJson = JSON.parse(readFileSync(`${project}/.ethlete/design/tomflix/pages/start/page.json`, 'utf8'));
+      const sections = Object.fromEntries(pageJson.sections.map((section) => [section.name, section.id]));
+      const filmabend = Object.entries(sections).find(([name]) => /Filmabend/.test(name))?.[1];
+      assert.ok(filmabend, `section Für den Filmabend in ${JSON.stringify(sections)}`);
+
+      const texts = (await Promise.all(Object.values(sections).map((id) => sectionTexts(root, id)))).flat();
+      const measured = texts.filter((text) => /\b(kurz|meta|link|satz)\b/.test(text.className));
+      console.log(JSON.stringify(measured.slice(0, 12)));
+      assert.ok(measured.length >= 4, 'measured .kurz .meta .link .satz');
+      const wrong = texts.filter(
+        (text) => text.inherited && Math.abs(parseFloat(text.lineHeight) - 1.5 * text.fontSize) > 0.5,
+      );
+      assert.deepEqual(wrong, [], 'inherited line-height is 1.5 x the font size');
+
+      const frameBox = () => root.locator('[data-frame-id="page:desktop"]').boundingBox();
+      const before = await frameBox();
+      await page.getByRole('button', { name: 'Vergrößern' }).click();
+      await page.waitForTimeout(600);
+      const after = await frameBox();
+      assert.ok(Math.abs(after.width / before.width - 1.25) < 0.02, `zoom 1.25: ${before.width} -> ${after.width}`);
+      const chip = await page.locator('[data-chip="page:desktop"]').boundingBox();
+      assert.ok(Math.abs(chip.x - after.x) < 3, `chip ${chip.x} sits on the frame ${after.x}`);
+
+      await page.keyboard.press('Shift+Digit1');
+      await page.waitForTimeout(800);
+      const target = root.locator(`[data-frame-id="page:desktop"] [data-section-id="${filmabend}"] .meta`).first();
+      const spot = await target.boundingBox();
+      const sectionBox = root.locator(`[data-frame-id="page:desktop"] [data-section-id="${filmabend}"]`);
+      await page.mouse.click(spot.x + 4, spot.y + spot.height / 2);
+      await waitFor(
+        async () => /outline-4/.test((await sectionBox.getAttribute('class')) ?? ''),
+        'section picked',
+        10_000,
+      );
+
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      const at = { x: spot.x + 6, y: spot.y + spot.height / 2 };
+      await page.mouse.click(at.x, at.y);
+      const label = await page.locator('et-canvas .w-80 .truncate').first().textContent();
+      assert.match(label, /Filmabend/, 'the draft names the section under the click');
+      await page.getByRole('textbox', { name: 'Kommentar' }).fill('Pin-Test');
+      await page.keyboard.press('Enter');
+      const pin = await waitFor(
+        async () => {
+          const pins = page.locator('[data-pin]');
+          const count = await pins.count();
+
+          return count ? pins.nth(count - 1).boundingBox() : null;
+        },
+        'pin',
+        15_000,
+      );
+      const section = await sectionBox.boundingBox();
+      assert.ok(
+        Math.abs(pin.x - at.x) < 3 && Math.abs(pin.y + pin.height - at.y) < 3,
+        `pin ${JSON.stringify(pin)} at ${JSON.stringify(at)}`,
+      );
+      assert.ok(at.y > section.y && at.y < section.y + section.height, 'the pin sits in its section');
+      if (process.env['STUDIO_V3_CANVAS_SHOT']) {
+        await page.keyboard.press('v');
+        await page.keyboard.press('Shift+Digit1');
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: process.env['STUDIO_V3_CANVAS_SHOT'] });
+      }
+    } finally {
+      await browser.close().catch(() => undefined);
+      process.kill(-app.pid, 'SIGTERM');
+    }
+  },
+);

@@ -1,0 +1,16 @@
+import { provideZonelessChangeDetection } from '@angular/core';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { provideColorScheme, provideColorThemesWithTailwind4, provideSurfaceThemesWithTailwind4 } from '@ethlete/core';
+import { SURFACE_THEMES } from '../surface-themes';
+import { THEMES } from '../themes';
+import { CanvasFramesComponent } from './canvas-frames.component';
+import './canvas.css';
+
+bootstrapApplication(CanvasFramesComponent, {
+  providers: [
+    provideZonelessChangeDetection(),
+    ...provideColorThemesWithTailwind4(THEMES),
+    ...provideSurfaceThemesWithTailwind4(SURFACE_THEMES),
+    provideColorScheme({ mode: 'dark' }),
+  ],
+}).catch((error) => console.error(error));

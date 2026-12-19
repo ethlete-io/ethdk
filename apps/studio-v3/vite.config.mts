@@ -44,5 +44,9 @@ export default defineConfig({
     strictPort: true,
     hmr: { overlay: false },
   },
-  build: { outDir: `${workspaceRoot}dist/apps/studio-v3`, emptyOutDir: true },
+  build: {
+    outDir: `${workspaceRoot}dist/apps/studio-v3`,
+    emptyOutDir: true,
+    rollupOptions: { input: { main: `${root}index.html`, canvas: `${root}canvas.html` } },
+  },
 });

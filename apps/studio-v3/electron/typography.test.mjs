@@ -13,7 +13,7 @@ import {
 
 const fixture = readFileSync(new URL('./fixtures/typography-round-1.json', import.meta.url), 'utf8');
 const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
-const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('../src/styles/fonts.css', import.meta.url), 'utf8');
 
 test('a real font round keeps its pairings, recommendation and faces', () => {
   const round = pairingRoundOf(fixture, 1);
