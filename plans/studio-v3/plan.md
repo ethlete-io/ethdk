@@ -519,3 +519,21 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   wider than its track is judged at its snap position, so on phone the Live-Pille notice lists 5 team names (all cut at
   the right edge in the shot); text past the frame's own width is not checked. Doc: stale refusals in the shot → B1906;
   suite flake → B1907.
+- 19.12. B1904 (e9fdf0b834): the rollback restores through temp file and rename; `questions.settled` and answers.json
+  go through `writeAtomic`; the B1895 bite releases the held write on the first `project` event (no 300 ms wait); new
+  watched-writes.test.mjs holds the answers.json write during `product:watch`. Bite 3 is red with an in-place
+  direction.json write. Assumptions for Tom: bite 2 on the old code fails by a 3 s "not staged" timeout (the old write
+  bypassed the seam), not by a half read; the rollback has no bite; the settings file stays in place (read at start
+  only); the `project` event counts as proof that afterTurn read. Doc: the builder stopped a hung run with `pkill -f`
+  (against the brief); no harm found.
+- 19.12. B1905 (23f0ccd66c): an unknown tone names the nearest real variable first (`--et-tone-rest-text` →
+  `--et-tone-text-rest`), then the fill pair; the snapshot skips Studio-written files (config.json, _.tmp,
+  start/{chat,agent-sessions,answers,adopted,direction}.json, questions.settled, comments/_, pages/_/changes.json) and
+  hashes content; a repair turn takes its baseline when the previous turn ends. Bites for gaps 1, 2, 4; not for 3
+  (the test fails only because `turns.base` is missing) and 5 (not run on the old test) → B1909. Assumptions for Tom:
+  the denylist of Studio-written files; a Studio write to page.json, parts.json or data/_.json during a repair still
+  counts; no send hold for Claude.
+- 19.12. CI red on 18b177b6a0: tools/scripts/remote-run.spec.mjs:971 (rr_stage, from B1885) got 0 bytes. Suspect (doc):
+  `$$` in the temp name is the parent shell PID, so forked writers share one temp file. Slice ci-rrstage runs.
+  ci-rrstage (b22e451053): `rr_stage` takes its temp name from `mktemp "$1.XXXXXX"`. Not verified: 0 of 200 local
+  runs failed before and after; the commit says `fix` anyway (doc slip). If CI fails again here, the cause is open.
