@@ -1,0 +1,28 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kräftiger", "Feiner", "Gefüllt"],
+  "cardIcons": ["clock", "star", "info"],
+  "sets": [
+    {
+      "id": "a",
+      "set": "phosphor-bold",
+      "why": "Die kräftige Kontur passt zur fetten Jost im Logo und bleibt auf dem dunklen Grund laut wie ein Stadionabend.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "set": "lucide",
+      "why": "Die runden Enden passen zu den Pillen der Richtung und wirken ruhiger neben vielen Ergebnissen."
+    },
+    {
+      "id": "c",
+      "set": "material-rounded-fill",
+      "why": "Gefüllte Formen leuchten im Grün wie Anzeigetafeln und fallen auch klein sofort auf."
+    },
+    {
+      "id": "d",
+      "set": "material-sharp",
+      "why": "Eckige Konturen wirken technisch und schnell wie ein Esports-Overlay."
+    }
+  ]
+}

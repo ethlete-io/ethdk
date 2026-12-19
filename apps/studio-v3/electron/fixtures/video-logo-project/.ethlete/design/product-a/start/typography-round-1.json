@@ -1,0 +1,30 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kräftiger", "Technischer", "Schmaler"],
+  "pairings": [
+    {
+      "id": "a",
+      "name": "Anstoß",
+      "why": "Jost greift die geometrischen Buchstaben des Logos auf und Inter bleibt bei Ergebnissen und News gut lesbar.",
+      "recommended": true,
+      "heading": { "font": "Jost", "weight": 800 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "b",
+      "name": "Anzeigetafel",
+      "why": "Space Grotesk wirkt wie eine Stadionanzeige und passt zu Live-Ständen und Esports.",
+      "recommended": false,
+      "heading": { "font": "Space Grotesk", "weight": 700 },
+      "body": { "font": "DM Sans" }
+    },
+    {
+      "id": "c",
+      "name": "Fankurve",
+      "why": "DM Sans in sehr fetter Stärke wirkt laut und dicht wie eine volle Kurve.",
+      "recommended": false,
+      "heading": { "font": "DM Sans", "weight": 900 },
+      "body": { "font": "Source Sans 3" }
+    }
+  ]
+}

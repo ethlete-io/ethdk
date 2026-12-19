@@ -1,0 +1,24 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kräftiger", "Mit Ball-Zeichen", "Schlichter"],
+  "logos": [
+    {
+      "id": "a",
+      "name": "Flutlichtpunkt",
+      "why": "Der grüne Punkt leuchtet wie ein Scheinwerfer im dunklen Schriftzug und bleibt in der Navigation gut lesbar.",
+      "recommended": false
+    },
+    {
+      "id": "b",
+      "name": "Anstoßkreis",
+      "why": "Der Mittelkreis vom Spielfeld macht sofort klar, dass es um Fußball geht.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "name": "Grüne Pille",
+      "why": "Die grüne Pille greift die runden Formen der Richtung auf und wirkt laut wie ein Stadionabend.",
+      "recommended": true
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "round": 1,
+  "id": "a",
+  "set": "phosphor-bold",
+  "name": "Phosphor Bold",
+  "style": "kräftige Kontur",
+  "licence": "MIT",
+  "cardIcons": [
+    "clock",
+    "star",
+    "info"
+  ],
+  "icons": [
+    "arrow-right",
+    "bag",
+    "info",
+    "mail",
+    "check",
+    "heart",
+    "star",
+    "leaf",
+    "shield",
+    "sparkle",
+    "clock",
+    "map-pin",
+    "user",
+    "phone",
+    "home",
+    "smile"
+  ]
+}

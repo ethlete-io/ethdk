@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 
-const source = process.env['STUDIO_V3_VIDEO_LOGO_CASE'];
+const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const shot = process.env['STUDIO_V3_VIDEO_LOGO_SHOT'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4643);
 const cdpPort = port + 1000;
@@ -27,18 +27,18 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const pageFixture = readFileSync(new URL('./fixtures/video-logo-page.json', import.meta.url), 'utf8');
-const PRODUCT = process.env['STUDIO_V3_VIDEO_LOGO_PRODUCT'] ?? 'fifa-gg';
+const PRODUCT = 'product-a';
 
 test(
   'a video placeholder keeps its height on the phone and the footer logo follows the agent rule',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-video-logo-'));
     const project = join(dir, 'project');
     await cp(source, project, { recursive: true });
     const startDir = join(project, '.ethlete/design', PRODUCT, 'pages/start');
+    await mkdir(startDir, { recursive: true });
     await writeFile(join(startDir, 'page.json'), pageFixture);
-    await unlink(join(startDir, 'layouts-round-1.json')).catch(() => undefined);
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,

@@ -1,0 +1,26 @@
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root {
+  --surface: #0a0f0c;
+  --surface-elevated: #151e18;
+  --surface-border: #27342c;
+  --text: #eef5f0;
+  --text-muted: #9fb0a5;
+  --primary: #3ddc84;
+  --on-primary: #000000;
+  --accent: #ffd23f;
+  --on-accent: #000000;
+  --success: #34d399;
+  --on-success: #000000;
+  --warning: #f5a524;
+  --on-warning: #000000;
+  --danger: #ff5a5f;
+  --on-danger: #000000;
+  --material-surface: rgb(21 30 24 / 0.75);
+  --material-blur: 16px;
+  --material-edge: rgb(238 245 240 / 0.12);
+}

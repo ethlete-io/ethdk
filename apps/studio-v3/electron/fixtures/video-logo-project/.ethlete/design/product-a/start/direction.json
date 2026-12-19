@@ -1,0 +1,37 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Flutlicht",
+  "why": "Grelles Grün auf fast schwarzem Grund wirkt wie ein Rasen unter Flutlicht am Abend.",
+  "recommended": true,
+  "colors": {
+    "primary": "#3ddc84",
+    "background": "#0a0f0c",
+    "text": "#eef5f0"
+  },
+  "fonts": {
+    "heading": "Jost",
+    "body": "Inter"
+  },
+  "radius": 999,
+  "sample": {
+    "brand": "Product A",
+    "headline": "Jedes Match. Live.",
+    "subline": "Verfolge Esports-Fußball mit Ergebnissen, News und Streams an einem Ort.",
+    "button": "Live-Matches ansehen",
+    "cards": [
+      {
+        "title": "Live jetzt",
+        "text": "Alle laufenden Matches auf einen Blick."
+      },
+      {
+        "title": "Wettbewerbe",
+        "text": "Ligen und Turniere mit ihren Spielplänen."
+      },
+      {
+        "title": "News",
+        "text": "Kurz und schnell, was in der Szene passiert."
+      }
+    ]
+  }
+}

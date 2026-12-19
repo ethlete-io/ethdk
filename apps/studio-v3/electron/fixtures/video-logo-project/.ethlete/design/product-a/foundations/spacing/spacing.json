@@ -1,0 +1,22 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Spieltag",
+  "why": "Mittlere Dichte zeigt viele Matches und News auf einmal und lässt den Pillen der Richtung trotzdem Raum.",
+  "recommended": true,
+  "base": 4,
+  "steps": [
+    2,
+    3,
+    4,
+    6,
+    8,
+    16,
+    6
+  ],
+  "radius": {
+    "sm": 8,
+    "md": 999,
+    "lg": 20
+  }
+}

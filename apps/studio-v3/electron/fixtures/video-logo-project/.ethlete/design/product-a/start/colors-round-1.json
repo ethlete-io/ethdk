@@ -1,0 +1,63 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kräftiger", "Mehr Kontrast", "Anderer Akzent"],
+  "palettes": [
+    {
+      "id": "a",
+      "name": "Flutlicht",
+      "why": "Bleibt nah am Grün des Logos und setzt ein Gelb wie Stadionlicht als Akzent.",
+      "recommended": true,
+      "colors": {
+        "primary": "#3ddc84",
+        "accent": "#ffd23f",
+        "background": "#0a0f0c",
+        "surface": "#151e18",
+        "border": "#27342c",
+        "text": "#eef5f0",
+        "textMuted": "#9fb0a5",
+        "success": "#34d399",
+        "warning": "#f5a524",
+        "danger": "#ff5a5f",
+        "material": { "alpha": 0.75, "blur": 16, "edge": 0.12 }
+      }
+    },
+    {
+      "id": "b",
+      "name": "Neonnacht",
+      "why": "Ein leuchtendes Grün mit Pink auf blauschwarzem Grund wirkt laut wie eine Esports-Bühne.",
+      "recommended": false,
+      "colors": {
+        "primary": "#39ff88",
+        "accent": "#ff3d7f",
+        "background": "#07090d",
+        "surface": "#121822",
+        "border": "#232c3a",
+        "text": "#f2f5fa",
+        "textMuted": "#a3adbd",
+        "success": "#2ee6a0",
+        "warning": "#ffb020",
+        "danger": "#ff4d5e",
+        "material": { "alpha": 0.7, "blur": 20, "edge": 0.15 }
+      }
+    },
+    {
+      "id": "c",
+      "name": "Rasen",
+      "why": "Ein tiefgrüner Grund erinnert an den Platz am Abend und hält die Flächen ruhig und flach.",
+      "recommended": false,
+      "colors": {
+        "primary": "#3ddc84",
+        "accent": "#e8ff3d",
+        "background": "#0b1a12",
+        "surface": "#14291d",
+        "border": "#264231",
+        "text": "#ecf7ef",
+        "textMuted": "#a2bfac",
+        "success": "#5ee08f",
+        "warning": "#ffbf3d",
+        "danger": "#ff6b5e",
+        "material": { "alpha": 1, "blur": 0, "edge": 0 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Anstoß",
+  "why": "Jost greift die geometrischen Buchstaben des Logos auf und Inter bleibt bei Ergebnissen und News gut lesbar.",
+  "recommended": true,
+  "heading": {
+    "font": "Jost",
+    "fallback": "sans-serif",
+    "weight": 800
+  },
+  "body": {
+    "font": "Inter",
+    "fallback": "sans-serif",
+    "weight": 400
+  }
+}

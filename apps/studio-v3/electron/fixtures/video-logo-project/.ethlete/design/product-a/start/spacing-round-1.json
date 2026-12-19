@@ -1,0 +1,33 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kompakter", "Mehr Luft", "Eckiger"],
+  "scales": [
+    {
+      "id": "a",
+      "name": "Spieltag",
+      "why": "Mittlere Dichte zeigt viele Matches und News auf einmal und lässt den Pillen der Richtung trotzdem Raum.",
+      "recommended": true,
+      "base": 4,
+      "steps": [2, 3, 4, 6, 8, 16, 6],
+      "radius": { "sm": 8, "md": 999, "lg": 20 }
+    },
+    {
+      "id": "b",
+      "name": "Liveticker",
+      "why": "Eng gesetzt wie eine Anzeigetafel für Fans, die viele Ergebnisse schnell überfliegen wollen.",
+      "recommended": false,
+      "base": 4,
+      "steps": [1, 2, 3, 4, 6, 10, 4],
+      "radius": { "sm": 4, "md": 8, "lg": 12 }
+    },
+    {
+      "id": "c",
+      "name": "Finalabend",
+      "why": "Viel Raum um große Überschriften gibt jedem Wettbewerb und Stream eine Bühne.",
+      "recommended": false,
+      "base": 8,
+      "steps": [1, 2, 3, 4, 6, 12, 5],
+      "radius": { "sm": 999, "md": 999, "lg": 32 }
+    }
+  ]
+}

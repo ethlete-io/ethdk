@@ -1,0 +1,14 @@
+{
+  "parts": {
+    "cta-live": { "name": "Header-Button", "kind": "button", "appearance": { "variant": "filled", "size": "sm" } },
+    "live-ticker": { "name": "Live-Ticker", "kind": "carousel", "appearance": { "itemSize": "auto" } },
+    "match-pill": { "name": "Match-Pille", "kind": "card", "appearance": { "variant": "filled", "--et-card-border-radius": "999px" } },
+    "kurznews-carousel": { "name": "Kurznews-Karussell", "kind": "carousel", "appearance": { "itemSize": "auto" } },
+    "kurznews-card": { "name": "Kurznews-Karte", "kind": "card", "appearance": { "variant": "elevated" } },
+    "wettbewerb-card": { "name": "Wettbewerbs-Karte", "kind": "card", "appearance": { "variant": "outlined" } },
+    "wettbewerbe-carousel": { "name": "Wettbewerbs-Karussell", "kind": "carousel", "appearance": { "itemSize": "auto" } },
+    "button-more": { "name": "Mehr-Button", "kind": "button", "appearance": { "variant": "outline", "size": "sm" } },
+    "news-card": { "name": "News-Karte", "kind": "card", "appearance": { "variant": "filled" } },
+    "button-twitch": { "name": "Twitch-Button", "kind": "button", "appearance": { "variant": "filled", "size": "md" } }
+  }
+}
