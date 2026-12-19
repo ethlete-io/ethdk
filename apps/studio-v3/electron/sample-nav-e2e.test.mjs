@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -32,6 +32,17 @@ const openStudio = async (t) => {
     JSON.stringify({ name: 'Product A' }),
   );
   await cp(new URL('./fixtures/round-1.json', import.meta.url), join(start, 'round-1.json'));
+  await cp(new URL('./fixtures/icons-round-1.json', import.meta.url), join(start, 'icons-round-1.json'));
+  const adopt = async (fixture, key, folder, file) => {
+    const data = JSON.parse(await readFile(new URL(`./fixtures/${fixture}.json`, import.meta.url), 'utf8'));
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, file), JSON.stringify({ round: 1, ...data[key][0] }));
+  };
+  const foundations = join(project, '.ethlete', 'design', 'product-a', 'foundations');
+  await adopt('round-1', 'directions', start, 'direction.json');
+  await adopt('colors-round-1', 'palettes', join(foundations, 'colors'), 'colors.json');
+  await adopt('typography-round-1', 'pairings', join(foundations, 'typography'), 'typography.json');
+  await writeFile(join(start, 'questions.json'), JSON.stringify({ step: 'icons', questions: [] }));
   const app = spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
     env: {
       ...process.env,
@@ -65,7 +76,7 @@ const openStudio = async (t) => {
 };
 
 test(
-  'the sample page shows the brief words as navigation, with no filler and no icon',
+  'the sample page shows the brief words as navigation, with no filler and no icon, also in the Icons step',
   { timeout: 240_000 },
   async (t) => {
     const page = await openStudio(t);
@@ -76,6 +87,8 @@ test(
     const navigation = first.locator('..');
     assert.deepEqual(await navigation.locator('> span').allTextContents(), ['Zutaten', 'Verpackung', 'Geschichte']);
     assert.equal(await navigation.locator('span span').count(), 0);
+    assert.ok((await canvas.locator('[style*="mask"]').count()) > 0, 'icon data is loaded in the Icons step');
+    assert.equal(await navigation.locator('[style*="mask"]').count(), 0);
     assert.equal(await canvas.getByText('Angebot').count(), 0);
     if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
   },

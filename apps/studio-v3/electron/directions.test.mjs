@@ -74,6 +74,15 @@ test('a sample carries its navigation words from the brief, or none', () => {
   assert.ok(!JSON.stringify(round).includes('Angebot'));
 });
 
+test('a direction without navigation words round-trips through the adopted file', () => {
+  const round = directionRoundOf(fixture, 1);
+  const direction = round.directions[1];
+  const written = JSON.stringify({ round: 1, ...direction });
+
+  assert.deepEqual(direction.sample.nav, []);
+  assert.deepEqual(adoptedDirectionOf(written), { round: 1, ...direction });
+});
+
 test('a sample with one or five navigation words is refused', () => {
   const data = JSON.parse(fixture);
   const withNav = (nav) =>

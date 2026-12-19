@@ -27,7 +27,7 @@ const fontOf = (value, where) => {
 
 const navOf = (nav, where) => {
   if (nav === undefined) return [];
-  if (!Array.isArray(nav) || nav.length < 2 || nav.length > 4)
+  if (!Array.isArray(nav) || nav.length === 1 || nav.length > 4)
     throw new Error(`${where}.sample.nav braucht zwei bis vier Wörter`);
 
   return nav.map((label, index) => textOf(label, `${where}.sample.nav[${index}]`));
