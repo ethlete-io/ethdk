@@ -3,6 +3,7 @@ import {
   CarouselCustomControlIconStorybookComponent,
   CarouselHeadlessStorybookComponent,
   CarouselStorybookComponent,
+  CarouselTrackInsetStorybookComponent,
   CarouselVariableWidthsStorybookComponent,
   CarouselWipeStorybookComponent,
 } from './carousel-storybook.component';
@@ -16,6 +17,7 @@ export default {
         CarouselStorybookComponent,
         CarouselCustomControlIconStorybookComponent,
         CarouselHeadlessStorybookComponent,
+        CarouselTrackInsetStorybookComponent,
         CarouselVariableWidthsStorybookComponent,
         CarouselWipeStorybookComponent,
       ],
@@ -214,6 +216,22 @@ export const VariableWidths: Story = {
           'teleport rather than computing it from a slide width. The measurement is still exact: the track ' +
           'repeats with a period of one full set of slides, so the gap from a slide to its clone is the same ' +
           'wherever it is taken.',
+      },
+    },
+  },
+};
+
+export const TrackInset: Story = {
+  render: (args) => ({
+    props: args,
+    template: '<et-sb-carousel-track-inset [surface]="surface" />',
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`--et-carousel-track-inset` pads the track sideways (and scroll-pads it, so snapping keeps the space): ' +
+          'the carousel runs to the screen edge while the first slide lines up with the heading above it.',
       },
     },
   },

@@ -207,6 +207,34 @@ export class CarouselVariableWidthsStorybookComponent {
 }
 
 @Component({
+  selector: 'et-sb-carousel-track-inset',
+  template: `
+    <div [etProvideSurface]="surface()" class="text-medium flex flex-col gap-4 py-8 font-sans">
+      <h3 class="text-h5 font-title" style="padding-inline: 3.2rem">Latest news</h3>
+      <et-carousel style="--et-carousel-track-inset: 3.2rem; --et-carousel-slide-gap: 1.6rem" itemSize="auto">
+        <ng-template [etCarouselSlide]="WIDTHS" let-width let-index="index">
+          <div
+            [style.inline-size.px]="width"
+            [style.background]="'var(--et-surface-background)'"
+            class="text-small flex h-full items-center justify-center rounded-xl border border-white/15 p-6"
+            etAutoSurface
+          >
+            {{ index + 1 }} · {{ width }}px
+          </div>
+        </ng-template>
+      </et-carousel>
+    </div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  imports: [CAROUSEL_IMPORTS, ProvideSurfaceDirective],
+})
+export class CarouselTrackInsetStorybookComponent {
+  public surface = input('dark');
+
+  protected readonly WIDTHS = [320, 180, 420, 240, 300, 200, 360];
+}
+
+@Component({
   selector: 'et-sb-carousel-headless',
   template: `
     <div [etProvideSurface]="surface()" class="text-medium flex flex-col gap-4 p-8 font-sans">

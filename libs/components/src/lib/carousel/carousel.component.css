@@ -5,6 +5,14 @@
     initial-value: 12px;
   }
 
+  /* Inline padding and scroll padding of a horizontal track, so the track can run to the screen edge while the first
+     slide still lines up with the content above it. */
+  @property --et-carousel-track-inset {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 0px;
+  }
+
   @property --et-carousel-slide-gap {
     syntax: '<length>';
     inherits: true;
@@ -60,6 +68,8 @@
     & .et-scrollable-container {
       gap: var(--et-carousel-slide-gap);
       padding-block: var(--_et-carousel-track-bleed);
+      padding-inline: var(--et-carousel-track-inset);
+      scroll-padding-inline: var(--et-carousel-track-inset);
     }
 
     &:where([direction='vertical']) {
@@ -69,6 +79,7 @@
       & .et-scrollable-container {
         padding-block: 0;
         padding-inline: var(--_et-carousel-track-bleed);
+        scroll-padding-inline: 0;
       }
     }
   }

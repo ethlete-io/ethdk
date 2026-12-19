@@ -457,6 +457,7 @@ Geometry is tokens too:
 | --------------------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
 | `--et-carousel-gap`               | `12px`  | gap between the track and the controls row                                                           |
 | `--et-carousel-slide-gap`         | `0px`   | space between slides in the track                                                                    |
+| `--et-carousel-track-inset`       | `0px`   | sideways padding and scroll padding of a horizontal track (see below)                                |
 | `--et-carousel-dot-size`          | `8px`   | the dot itself                                                                                       |
 | `--et-carousel-dot-target-size`   | `24px`  | the dot's tap target                                                                                 |
 | `--et-carousel-dot-ring-size`     | `18px`  | the autoplay countdown ring                                                                          |
@@ -480,6 +481,16 @@ is only injected once a carousel asks for a `transition`, so the default carouse
 
 Slide sizing, spacing and the scroll behaviour itself are the [scrollable's](/components/scrollable)
 to configure.
+
+### Running to the screen edge
+
+Set `--et-carousel-track-inset` to the page margin and give the carousel a negative inline margin of the same
+size: the track runs to the screen edge, the first slide still lines up with the content above it, and snapping
+keeps that space.
+
+```html
+<et-carousel style="margin-inline: -24px; --et-carousel-track-inset: 24px">…</et-carousel>
+```
 
 ## Error codes
 

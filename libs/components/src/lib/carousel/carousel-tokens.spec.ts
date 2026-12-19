@@ -52,4 +52,13 @@ describe('carousel tokens', () => {
     expect(carouselCss).toContain('inset-block-start: var(--et-carousel-controls-inset);');
     expect(carouselCss).toContain('background: var(--et-carousel-controls-background, color-mix(');
   });
+
+  it('registers --et-carousel-track-inset at 0px and pads and scroll-pads a horizontal track by it', () => {
+    expect(carouselCss).toContain(
+      "@property --et-carousel-track-inset { syntax: '<length>'; inherits: true; initial-value: 0px; }",
+    );
+    expect(carouselCss).toContain(
+      'padding-inline: var(--et-carousel-track-inset); scroll-padding-inline: var(--et-carousel-track-inset);',
+    );
+  });
 });
