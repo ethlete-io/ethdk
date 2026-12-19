@@ -5,7 +5,6 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 <!-- prettier-ignore -->
 | ID | Zeile | Ziel | Stand | Wer |
 | --- | --- | --- | --- | --- |
-| B1920 | Prüf-Ergebnisse nicht im Chat | Scan v3 (agent-results/v3-scan.md §5.2), Tom 19.12. Q3: Markup-Befunde, Ablehnungszeilen samt Entdoppeln/Auflösen und Zeilen zu verschwundenen Runden gehen nur an den Agenten; im Chat bleibt je Sache eine Aufgabe-Zeile, wenn die Reparatur aufgibt | Neu | Subagent |
 | B1921 | Warten auf verdeckten Text entfernen | Scan §5.3, Tom Q3: covered-text-waits.mjs und die Revisions-Buchführung fallen weg; das Scan-Ergebnis geht in die nächste Reparatur, wann immer es kommt; der Scan selbst bleibt | Neu | Subagent |
 | B1922 | Eine Prüfung statt fünf | Scan §5.4, Tom Q3: ein Modul `turn-check` mit einem Zähler (refusalTrackerOf + findingTrackerOf), Reparatur-Antworten nie zeigen (treeStateOf, STUDIO_WRITTEN, repairReplyOf fallen weg) | Neu | Subagent |
 | B1923 | Tests für konstruierte Rennen löschen | Scan §5.5, Tom Q3: review-round-three/four, review-rest, canvas-review-fixes, adopt-races, adopt-atomic, watched-writes, queued-turn-stop, stop-app, der Großteil von atomic-write und project-switch; ein atomic-write-Test bleibt; ~−2.000 Zeilen | Neu | Subagent |

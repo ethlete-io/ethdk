@@ -612,3 +612,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   did not take is not silent; everything before that goes only to the agent.
 - 19.12. Doc decisions for the cleanup (technical): the covered-text scan stays, only its waits go; the file splits
   of studio-ipc, studio-bridge and studio-shell come after B1923; the two-chat product claim is checked, not assumed.
+- 19.12. B1920 (188d5f454e): markup findings, refusal lines with dedupe/resolve and vanished-round lines left the
+  chat; findings reach the agent's repair as before; a give-up line „Studio hat X nicht übernommen; es bleibt, wie es
+  war.“ stays. Net −402 lines (src −125, tests −277). Suite on tank 623/0. Shot v3-b1920-chat: no red line after a
+  repaired round. Assumptions for Tom: the parse-error line for start/questions.json stays (no give-up path there);
+  palettes that fail the SDK rules stay hidden, only the line about them is gone.
