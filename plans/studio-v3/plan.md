@@ -573,3 +573,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   a working Electron → B1914.
 - 19.12. Codex review 2f87b41be2: give-up cleared by a changed message, double scans and mid-turn publish, layout
   test without a scan wait → B1915; two constructed cases parked (B1915b).
+- 19.12. B1911 slice 1 handed back partial: steps 1 and 3a uncommitted in the tree (studio-ipc.mjs session.idSaved,
+  fixtures/write-gate.mjs, agent-resume test, bites), blocked by stale b1909 claims; doc released them with
+  `release b1909` (no --force) → tool row B1916.
