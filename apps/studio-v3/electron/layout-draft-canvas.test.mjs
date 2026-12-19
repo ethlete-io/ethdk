@@ -79,11 +79,9 @@ test(
       detached: true,
     });
     t.after(async () => {
-      try {
-        process.kill(-app.pid, 'SIGTERM');
-      } catch {
-        // already gone
-      }
+      await Promise.resolve()
+        .then(() => process.kill(-app.pid, 'SIGTERM'))
+        .catch(() => undefined);
       await rm(dir, { recursive: true, force: true });
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');
@@ -123,7 +121,6 @@ test(
         root.locator(`[data-frame-box="r1:${id}:desktop"]`).boundingBox(),
       ),
     );
-    console.log(JSON.stringify(boxes));
     for (let index = 1; index < boxes.length; index++) {
       assert.ok(Math.abs(boxes[index].y - boxes[0].y) <= 1, 'the variants share one row');
       assert.ok(boxes[index].x >= boxes[index - 1].x + boxes[index - 1].width, 'the variants sit side by side');
