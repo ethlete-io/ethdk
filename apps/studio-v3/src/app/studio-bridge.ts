@@ -388,6 +388,7 @@ type StudioEvent =
   | { key: string; type: 'status'; text: string }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
+  | { key: string; type: 'resolved'; text: string }
   | { key: string; type: 'notice'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
@@ -495,6 +496,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return { ...chat, items: upsert(chat.items, { kind: 'thinking', id: action.id, text: action.text }) };
     case 'error':
       return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
+    case 'resolved':
+      return { ...chat, items: chat.items.filter((item) => !(item.kind === 'error' && item.text === action.text)) };
     case 'notice':
       return { ...chat, items: [...chat.items, { kind: 'event', id: nextId(), text: action.text }] };
     case 'product':

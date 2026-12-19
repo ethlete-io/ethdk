@@ -1125,7 +1125,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
   const announcedVanished = new Set();
-  const announcedRefusals = new Set();
+  const announcedRefusals = new Map();
   const shownRefusalLines = new Set();
   const reportedMarkup = new Map();
   const markupForAgent = new Map();
@@ -1211,9 +1211,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       : undefined;
     if (markupCheck) pendingMarkup.set(shownKey, markupCheck);
     const prefix = `${key}|${productId}|`;
-    for (const announced of announcedRefusals) {
+    for (const [announced, line] of announcedRefusals) {
       if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
         announcedRefusals.delete(announced);
+        const stillAnnounced = [...announcedRefusals.entries()].some(
+          ([other, otherLine]) => other.startsWith(prefix) && otherLine === line,
+        );
+        if (stillAnnounced) continue;
+        shownRefusalLines.delete(prefix + line);
+        emit({ key, type: 'resolved', text: line });
       }
     }
     if (!errors.length) {
@@ -1221,9 +1227,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
     for (const text of errors) {
       if (announcedRefusals.has(prefix + text)) continue;
-      announcedRefusals.add(prefix + text);
       const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(productId), text);
       const line = refusedLineOf(text, sectionNames, pageName);
+      announcedRefusals.set(prefix + text, line);
       if (shownRefusalLines.has(prefix + line)) continue;
       shownRefusalLines.add(prefix + line);
       emit({ key, type: 'error', text: line });
