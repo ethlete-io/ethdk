@@ -91,11 +91,9 @@ pair.
 - Slice A (draft, B1791): after Logo the agent writes the full draft in one turn; the explorer gets "Seiten" →
   "Startseite"; the canvas shows the page as desktop + phone; the chat says what it built and that the walk goes
   top to bottom next.
-- Slice B (section walk, B1792), decided (Tom 17.12.): a section's alternatives are a variant round of that
-  section alone (desktop + phone each), with the whole page above as "Aktuell" and the current section marked
-  (to be optimised later). Übernehmen of an alternative or a "Passt" chip moves on to the next section; in the
-  explorer the sections sit below "Startseite" and fill one by one. Dropping or adding a section only through
-  the chat, no buttons. The parts list (which parts are used where) comes with the components stage, once
+- Slice B (section walk, B1792, Tom 17.12.): replaced by "No section walk, on every page" (Tom 19.12., Q3 = A)
+  below. Still valid: a section's alternatives are a round of that section alone (desktop + phone each); dropping
+  or adding a section only through the chat, no buttons. The parts list (which parts are used where) comes with the components stage, once
   sections are built from real parts.
 
 ## Tom's UI/UX feedback
@@ -283,3 +281,14 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 - Selection is no layout (19.12., B1878): selecting a section and its server-data hint never change size or position.
 - SDK hosts (Tom 19.12., B1797 part 5 finding): a free section uses the SDK component wherever the SDK has one
   (carousel, picture), not only `et-button` and `et-card`.
+- Page layout is a choice (Tom 19.12., Q2 = A; B1879): every start page had the same top bar, bands and footer,
+  because the page model is a top-to-bottom section list, a direction carries no layout and the draft has no
+  alternative. The page model gets layout areas (top, side, floating, main, bottom) beside its sections; the first
+  start-page draft comes as 2-3 whole pages with real content from the brief and clearly different layouts (e.g. a
+  side bar, a floating pill, a classic top bar); the person picks one. Built after B1871 (floating parts need
+  "Frame = Viewport").
+- No section walk, on every page (Tom 19.12., Q3 = A; B1879): the picked page is adopted at once. The person refines
+  only where they want: select a section, say what is wrong in the chat or a comment, and a round for that section
+  alone follows; Studio keeps the layout and every other section unchanged by construction. The agent proposes no
+  change unasked. A further page (B1800) comes the same way as 2-3 variants; doc assumption: the frame areas of the
+  start page (navigation, top, bottom) hold on every page, so a further page's variants differ in its main area.
