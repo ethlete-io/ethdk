@@ -628,3 +628,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1923 (b495957963): tests of constructed races deleted (4 whole files, 7 trimmed; list with reasons in
   agent-results/b1923-result.md); one atomic-write test (failing rename) stays. Net −1,650. Suite on tank 548/0.
   Cleanup B1920-B1923 total: about −2,700 lines (src about −370, tests about −2,340), no click path changed.
+- 19.12. B1916 (eece793ba4, changeset 615b38136e): a claim path that was never edited counts as landed once any
+  path of the same claim has a commit after the claim. Cause: b1909 claimed files it never touched. Assumption: the
+  claim ends at the commit, not at a handback signal (no handback hook exists). Open edge: a path another slice left
+  dirty still holds the claim until that slice commits.
