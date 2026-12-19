@@ -188,7 +188,7 @@ const canvasOf = (
           number: round.number,
           note: round.note,
           replies: round.replies,
-          title: 'Startseite',
+          title: round.name ?? 'Startseite',
           plural: 'Seiten',
           options: round.variants.map((variant) => ({
             id: variant.id,
@@ -756,9 +756,14 @@ export class StudioShellComponent {
   protected step = computed<GuideStep>(() =>
     nodeStepOf(this.reached()) === this.selectedNode() ? this.reached() : this.selectedNode(),
   );
+  private shownPageName = computed(() => {
+    const chat = this.chat();
+
+    return chat?.pages.find((entry) => entry.id === chat.pageId)?.name ?? pageNameOf(chat?.page);
+  });
   protected stepName = computed(() =>
     this.step() === 'startseite'
-      ? pageNameOf(this.chat()?.page)
+      ? this.shownPageName()
       : (GUIDE_STEPS.find((item) => item.id === this.step())?.name ?? ''),
   );
   protected reveal = signal<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
@@ -777,7 +782,7 @@ export class StudioShellComponent {
     const picked = this.sectionPick();
 
     return markedSectionOf({
-      page: chat?.page,
+      page: chat?.pages.find((entry) => entry.id === chat.pageId)?.page ?? chat?.page,
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
@@ -1372,7 +1377,7 @@ export class StudioShellComponent {
       step,
       round: variant.round,
       id: variant.id,
-      text: `${step === 'startseite' ? (chat.pages.find((entry) => entry.id === chat.pageId)?.name ?? pageNameOf(chat.page)) : words.adopted} „${variant.label}“${again} übernommen.`,
+      text: `${step === 'startseite' ? this.shownPageName() : words.adopted} „${variant.label}“${again} übernommen.`,
     });
     this.selection.set(null);
   }
@@ -1539,10 +1544,7 @@ export class StudioShellComponent {
     const stepWords = STEP_WORDS[step];
     const variant = this.selection()?.variant;
     if (!stepWords) return null;
-    const words =
-      step === 'startseite'
-        ? { adopted: pageNameOf(this.chat()?.page), option: pageNameOf(this.chat()?.page) }
-        : stepWords;
+    const words = step === 'startseite' ? { adopted: this.shownPageName(), option: this.shownPageName() } : stepWords;
     const part = step === 'startseite' ? this.markedPart() : null;
     const replacing = replaceAware ? this.replacingSection() : null;
     const page = this.chat()?.page;

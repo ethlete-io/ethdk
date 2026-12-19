@@ -426,6 +426,17 @@ const mainOf = (rawPage, where) => {
   return { sections: parsed.sections, replies: parsed.replies };
 };
 
+/** Parses the `page.json` of a further page: only its main sections, the frame stays with the start page. */
+export const furtherPageFileOf = (text, { id, file }) => {
+  const page = pageOf(text, { id });
+  mainOf(page, file);
+
+  return page;
+};
+
+/** A further page as Studio shows it: its own main sections inside the frame of the start page as it is now. */
+export const pageInFrameOf = (page, frame) => (frame ? furtherPageOf(page.name, page, frame) : page);
+
 const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
 
 /** Parses one round of whole page variants (two or three). The start page's variants each have their own layout; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) hold only main sections, which Studio draws inside that frame; two variants with the same layout or the same content are refused and both named. */
@@ -503,13 +514,13 @@ export function layoutRoundOf(text, number, { frame } = {}) {
   };
 }
 
-/** The `page.json` text of a picked layout variant: exactly the page the agent wrote in its round file; for a further page (`frame` given) its main sections inside the start page's frame, copied. */
-export const pageOfLayoutVariantOf = (text, id, { frame } = {}) => {
+/** The `page.json` text of a picked layout variant: exactly the page the agent wrote in its round file; for a further page (`further: true`) only its name and main sections, since the frame is read from the start page. */
+export const pageOfLayoutVariantOf = (text, id, { further = false } = {}) => {
   const data = JSON.parse(text);
   const variant = data.variants.find((candidate) => candidate?.id?.trim() === id);
   if (!variant) throw new Error(`Variante ${id} nicht gefunden`);
-  if (frame === undefined) return `${JSON.stringify(variant.page, null, 2)}\n`;
-  const page = furtherPageOf(data.name.trim(), mainOf(variant.page, `Variante ${id}`), frame);
+  if (!further) return `${JSON.stringify(variant.page, null, 2)}\n`;
+  const { sections, replies } = mainOf(variant.page, `Variante ${id}`);
 
-  return `${JSON.stringify(page, null, 2)}\n`;
+  return `${JSON.stringify({ name: data.name.trim(), sections, replies }, null, 2)}\n`;
 };

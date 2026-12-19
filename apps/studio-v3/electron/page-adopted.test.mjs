@@ -45,6 +45,9 @@ process.stdin.on('data', (chunk) => {
     if (text.includes('(Abschnitt serien)')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
     }
+    if (text.includes('(Abschnitt kopf)')) {
+      copyFileSync(fixture('tomflix-kopf-round.json'), join(${JSON.stringify(start)}, 'kopf-round-1.json'));
+    }
     if (text.includes('Schreibe unaufgefordert')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
     }
@@ -367,11 +370,13 @@ test(
     assert.equal(await root.locator('[data-frame-box="r1:raster:desktop"] [data-section-id="raster"]').count(), 1);
     assert.equal(await root.locator('[data-frame-box="r1:liste:desktop"] [data-section-id="liste"]').count(), 1);
     assert.equal(await root.locator('[data-frame-box="r2:kopf:desktop"]').count(), 0, 'the refused round is not drawn');
+    assert.match((await page.locator('[data-row="round-1"]').textContent()) ?? '', /Runde 1 · Sammlung/u);
+    assert.match((await page.locator('[data-canvas-header]').innerText()) ?? '', /Tomflix \/\s*Sammlung/u);
     const sammlungNode = page.locator('[role="treeitem"]').filter({ hasText: 'Sammlung' }).first();
     assert.ok(!/Fertig/u.test(await sammlungNode.innerText()), 'Sammlung is not done before the pick');
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a-variants.png') });
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a2-variants.png') });
 
     const liste = root.locator('[data-frame-box="r1:liste:desktop"]');
     await liste.scrollIntoViewIfNeeded();
@@ -395,9 +400,49 @@ test(
     const stored = JSON.parse(await readFile(join(start, '..', 'sammlung', 'page.json'), 'utf8'));
     assert.deepEqual(
       stored.sections.map((section) => section.id),
-      ['filter', 'liste', 'kopf', 'fuss'],
+      ['filter', 'liste'],
+      'the Sammlung page stores only its main sections',
+    );
+
+    await startNode.click();
+    await waitFor(
+      () => root.locator('[data-frame-id="page:desktop"] [data-section-id="serien"]').count(),
+      'the start page is shown again',
+    );
+    await sections.filter({ hasText: 'Kopfzeile' }).first().click();
+    await say(page, 'Mach die Kopfzeile breiter.');
+    const balken = await waitFor(async () => {
+      const box = root.locator('[data-frame-box="section:kopf:r1:balken:desktop"]');
+
+      return (await box.count()) ? box : null;
+    }, 'Kopfzeile variants');
+    await balken.scrollIntoViewIfNeeded();
+    const balkenBox = await balken.boundingBox();
+    await page.mouse.click(balkenBox.x + balkenBox.width / 2, balkenBox.y + Math.min(balkenBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    await waitFor(async () => {
+      const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+
+      return written.sections.find((section) => section.id === 'kopf')?.html.includes('kopf-balken');
+    }, 'the start page stores the new header');
+    await sammlungNode.click();
+    await waitFor(
+      () => root.locator('[data-frame-id="page:desktop"] [data-section-id="liste"]').count(),
+      'the Sammlung page is shown again',
+    );
+    await waitFor(
+      async () =>
+        /Suche/u.test(
+          await root.locator('[data-frame-id="page:desktop"] [data-section-id="kopf"]').first().innerText(),
+        ),
+      'the Sammlung frame shows the new header of the start page',
+    );
+    assert.equal(
+      await sections.filter({ hasText: 'Kopfzeile' }).count(),
+      1,
+      'the explorer lists the header only under Startseite',
     );
     await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a-picked.png') });
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a2-shared.png') });
   },
 );

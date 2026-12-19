@@ -178,7 +178,7 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       name: entry.name,
       state,
       result,
-      sections: shown ? sectionsOf(results) : sectionsOf({ page: entry.page }),
+      sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),
     };
   });
 

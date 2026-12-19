@@ -6,12 +6,14 @@ import { test } from 'node:test';
 import {
   askedOf,
   frameOf,
+  furtherPageFileOf,
   layoutRoundOf,
   newSectionRoundFileOf,
   pageFilesOf,
   pageIdOf,
   pageIdsOf,
   pageOf,
+  pageInFrameOf,
   pageOfLayoutVariantOf,
   pageWithNewSectionOf,
   sectionRoundOf,
@@ -400,16 +402,28 @@ test('two further page variants with the same content are refused, and a round w
   assert.throws(() => layoutRoundOf(same, 1, { frame: null }), /Startseite/u);
 });
 
-test('the picked further page copies the start page frame around the variant main sections', () => {
+test('the picked further page stores only its main sections and shows the start page frame as it is now', () => {
   const text = furtherRound([
     ['raster', [section('raster', '<ul>Raster</ul>')]],
     ['liste', [section('liste', '<ol>Liste</ol>')]],
   ]);
-  const page = pageOf(pageOfLayoutVariantOf(text, 'liste', { frame: startFrame }), { id: 'sammlung' });
+  const stored = furtherPageFileOf(pageOfLayoutVariantOf(text, 'liste', { further: true }), {
+    id: 'sammlung',
+    file: 'pages/sammlung/page.json',
+  });
 
-  assert.equal(page.name, 'Sammlung');
+  assert.equal(stored.name, 'Sammlung');
   assert.deepEqual(
-    page.sections.map((entry) => entry.id),
+    stored.sections.map((entry) => entry.id),
+    ['liste'],
+  );
+  assert.deepEqual(
+    pageInFrameOf(stored, startFrame).sections.map((entry) => entry.id),
     ['kopf', 'liste', 'pille'],
+  );
+  const framed = JSON.stringify({ ...stored, sections: [{ ...startFrame.sections[0] }, ...stored.sections] });
+  assert.throws(
+    () => furtherPageFileOf(framed, { id: 'sammlung', file: 'pages/sammlung/page.json' }),
+    /pages\/sammlung\/page\.json: Abschnitt "kopf" liegt im Bereich "top"/u,
   );
 });

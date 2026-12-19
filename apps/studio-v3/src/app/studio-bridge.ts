@@ -191,7 +191,7 @@ export type LayoutVariant = {
   page: StartPage;
 };
 
-export type LayoutRound = { number: number; note: string; replies: string[]; variants: LayoutVariant[] };
+export type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
 
 export type PartKind = 'button' | 'card';
 

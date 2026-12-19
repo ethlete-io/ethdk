@@ -48,6 +48,7 @@ import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRo
 import {
   isPageId,
   frameOf,
+  furtherPageFileOf,
   layoutRoundNumberOf,
   layoutRoundOf,
   nextShownPageIdOf,
@@ -57,6 +58,7 @@ import {
   pageIdOfFile,
   pageIdsOf,
   pageOf,
+  pageInFrameOf,
   pageOfLayoutVariantOf,
   partRefsOf,
   pageWithAlternativeOf,
@@ -399,7 +401,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const files = pageFilesOf(id);
     const page = shownPageOf(
       id === START_PAGE_ID ? folder : join(folder, files.dir),
-      await parsed(join(folder, files.page), files.page, (text) => pageOf(text, { id })),
+      await parsed(join(folder, files.page), files.page, (text) =>
+        id === START_PAGE_ID ? pageOf(text, { id }) : furtherPageFileOf(text, { id, file: files.page }),
+      ),
     );
     if (!page) continue;
     const stored = await readJson(join(folder, files.changes));
@@ -457,7 +461,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
   const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
-  const page = shownPage?.page ?? null;
+  const page = shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame) : (shownPage?.page ?? null);
   const sectionRounds = shownPage?.sectionRounds ?? [];
   const settled = [...(shownPage?.settled ?? [])];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
@@ -666,9 +670,8 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       return;
     }
     const startText = await readText(join(folder, pageFilesOf(START_PAGE_ID).page));
-    const frame = frameOf(startText === null ? null : pageOf(startText));
-    layoutRoundOf(text, round, { frame });
-    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, id, { frame }));
+    layoutRoundOf(text, round, { frame: frameOf(startText === null ? null : pageOf(startText)) });
+    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, id, { further: true }));
   });
 }
 

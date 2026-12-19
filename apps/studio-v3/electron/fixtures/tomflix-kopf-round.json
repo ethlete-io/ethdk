@@ -1,0 +1,29 @@
+{
+  "alternatives": [
+    {
+      "id": "balken",
+      "name": "Breiter Balken",
+      "why": "Ein Balken über die ganze Breite trägt Logo und Navigation ruhiger.",
+      "recommended": true,
+      "section": {
+        "name": "Kopfzeile",
+        "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+        "html": "<header class=\"kopf-balken\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><nav class=\"wege\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link\">Start</a><a href=\"#\" class=\"link\">Sammlung</a><a href=\"#\" class=\"link\">Suche</a></nav></header>",
+        "css": ".kopf-balken { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) var(--space-5); margin-block-start: var(--space-4); border: 1px solid var(--material-edge); border-radius: var(--et-radius-md); background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); }\n.marke { display: inline-flex; align-items: center; height: 28px; }\n.wege { display: flex; gap: var(--space-4); }\n.link { color: var(--et-surface-text); text-decoration: none; font-weight: 500; }"
+      }
+    },
+    {
+      "id": "nur-logo",
+      "name": "Nur Logo",
+      "why": "Nur das Logo schwebt oben und lässt den Regalen den Platz.",
+      "recommended": false,
+      "section": {
+        "name": "Kopfzeile",
+        "purpose": "Zeigt das Logo und führt zur Startseite.",
+        "html": "<header class=\"kopf-logo\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a></header>",
+        "css": ".kopf-logo { display: inline-flex; padding: var(--space-2) var(--space-4); margin-block-start: var(--space-4); border-radius: var(--et-radius-full); background: var(--material-surface); }\n.marke { display: inline-flex; align-items: center; height: 28px; }"
+      }
+    }
+  ],
+  "replies": ["Navigation größer", "Suche dazu"]
+}
