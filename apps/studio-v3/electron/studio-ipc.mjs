@@ -993,11 +993,33 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
   const shownPages = new Map();
+  const pendingMarkup = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
+  const coveredTextOf = (state) => {
+    if (!state.page || state.walk?.current !== null || window.isDestroyed()) return null;
+
+    return window.webContents
+      .executeJavaScript?.(
+        `(async () => {
+      const sections = ${JSON.stringify(state.page.sections)};
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const canvas = document.querySelector('et-canvas iframe[src="canvas.html"]')?.contentWindow;
+        if (canvas?.document.fonts.status === 'loaded') {
+          const covered = canvas.studioCanvas?.coveredTextOf(sections);
+          if (covered) return covered;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return null;
+    })()`,
+      )
+      .catch(() => null);
+  };
   const emitStart = async (key, productId) => {
     const at = generation;
-    const shownBefore = shownPages.get(shownPageKeyOf(key, productId));
+    const shownKey = shownPageKeyOf(key, productId);
+    const shownBefore = shownPages.get(shownKey);
     const state = await startStateOf(productFolderOf(productId), {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
@@ -1013,15 +1035,35 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const shown = JSON.stringify(state);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
-    shownPages.set(shownPageKeyOf(key, productId), {
+    shownPages.set(shownKey, {
       id: state.pageId,
       name: state.page?.name ?? null,
       known: state.pages.map((candidate) => candidate.id),
     });
-    if (watcher.shown.get(key) === shown) return;
+    if (watcher.shown.get(key) === shown) return pendingMarkup.get(shownKey);
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     emit({ key, type: 'start', ...shownState });
+    const markupCheck = Promise.resolve(coveredTextOf(state))
+      .then((coveredText = null) => {
+        if (!isCurrent(at) || watcher.shown.get(key) !== shown) return;
+        if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
+        const markup = markupToShowOf({
+          state,
+          knownEtVars: knownEtVars(),
+          reported: reportedMarkup.get(productId),
+          coveredText,
+        });
+        for (const finding of markup) {
+          emit({ key, type: 'notice', text: finding.text });
+          if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
+          markupForAgent.get(productId).push(finding);
+        }
+      })
+      .finally(() => {
+        if (pendingMarkup.get(shownKey) === markupCheck) pendingMarkup.delete(shownKey);
+      });
+    pendingMarkup.set(shownKey, markupCheck);
     const prefix = `${key}|${productId}|`;
     for (const announced of announcedRefusals) {
       if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
@@ -1040,13 +1082,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       announcedVanished.add(announced);
       emit({ key, type: 'error', text });
     }
-    if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
-    const markup = markupToShowOf({ state, knownEtVars: knownEtVars(), reported: reportedMarkup.get(productId) });
-    for (const finding of markup) {
-      emit({ key, type: 'notice', text: finding.text });
-      if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
-      markupForAgent.get(productId).push(finding.agentText);
-    }
+    await markupCheck;
   };
 
   const emitHistory = async (key, target) => {
@@ -1248,13 +1284,18 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const markup = markupForAgent.get(session.productId) ?? [];
     markupForAgent.delete(session.productId);
     if (!unreported.length && !markup.length) return sdkStep(key, session);
+    const covered = markup.filter(({ rule }) => rule === 'covered-text');
+    const staticMarkup = markup.filter(({ rule }) => rule !== 'covered-text');
     await send(
       key,
       session.productId,
       [
         unreported.length ? `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.` : '',
-        markup.length
-          ? `Die ${page?.name ?? 'Startseite'} zeichnet SDK-Teile von Hand:\n${markup.join('\n')}\nKorrigiere sie.`
+        staticMarkup.length
+          ? `Die ${page?.name ?? 'Startseite'} zeichnet SDK-Teile von Hand:\n${staticMarkup.map(({ agentText }) => agentText).join('\n')}\nKorrigiere sie.`
+          : '',
+        covered.length
+          ? `Verdeckter Text auf ${page?.name ?? 'Startseite'}:\n${covered.map(({ agentText }) => agentText).join('\n')}`
           : '',
       ]
         .filter(Boolean)

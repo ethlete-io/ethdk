@@ -312,8 +312,43 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
     .filter(({ key }) => !seen.has(key) && seen.add(key));
 };
 
-/** The markup findings to show now for the shown page of one product: none until the page's walk is done, only the viewport findings unless its base is the SDK; each key once per page in the product's `reported` set, and a key that disappears from its page may show again. */
-export const markupToShowOf = ({ state, knownEtVars, reported }) => {
+const coveredTextFindingsOf = (page, coveredText) => {
+  const devicesByText = new Map();
+  for (const { sectionId, device, text, cover } of coveredText ?? []) {
+    const key = JSON.stringify([sectionId, cover, text]);
+    if (!devicesByText.has(key)) devicesByText.set(key, { sectionId, cover, text, devices: new Set() });
+    devicesByText.get(key).devices.add(device === 'phone' ? 'Mobil' : 'Desktop');
+  }
+  const grouped = new Map();
+  for (const { sectionId, cover, text, devices } of devicesByText.values()) {
+    const frames = [...devices].join(' und ');
+    const key = JSON.stringify([sectionId, cover, frames]);
+    if (!grouped.has(key)) grouped.set(key, { sectionId, cover, frames, texts: [] });
+    grouped.get(key).texts.push(text);
+  }
+
+  return [...grouped.values()].flatMap(({ sectionId, cover, frames, texts }) => {
+    const section = page.sections.find(({ id }) => id === sectionId);
+    if (!section) return [];
+    const sectionName = section.name || sectionId;
+    const excerpts = texts.map((text) => `„${text}“`).join(', ');
+    const line = `In ${sectionName} (${frames}) verdeckt ${cover} ${texts.length === 1 ? 'den Text' : 'die Texte'} ${excerpts}.`;
+
+    return [
+      {
+        rule: 'covered-text',
+        key: `covered-text:${JSON.stringify([sectionId, cover, frames, texts])}`,
+        sectionId,
+        sectionName,
+        text: line,
+        agentText: `${line} Passe Abstand oder Stapelreihenfolge an, damit alles lesbar ist.`,
+      },
+    ];
+  });
+};
+
+/** Returns new findings for the finished page and remembers them in the product's reported set. */
+export const markupToShowOf = ({ state, knownEtVars, reported, coveredText = null }) => {
   if (!state?.page || !state.walk || state.walk.current !== null) return [];
   const pagePrefix = `${state.pageId ?? 'start'}|`;
   const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
@@ -321,8 +356,12 @@ export const markupToShowOf = ({ state, knownEtVars, reported }) => {
       (state.base === 'sdk' || finding.rule.startsWith('viewport-')) &&
       (knownEtVars || finding.rule !== 'unknown-et-var'),
   );
+  findings.push(...coveredTextFindingsOf(state.page, coveredText));
   const keys = new Set(findings.map((finding) => pagePrefix + finding.key));
-  for (const key of [...reported]) if (key.startsWith(pagePrefix) && !keys.has(key)) reported.delete(key);
+  for (const key of reported) {
+    if (coveredText === null && key.startsWith(`${pagePrefix}covered-text:`)) continue;
+    if (key.startsWith(pagePrefix) && !keys.has(key)) reported.delete(key);
+  }
 
   return findings.filter(({ key }) => !reported.has(pagePrefix + key) && reported.add(pagePrefix + key));
 };

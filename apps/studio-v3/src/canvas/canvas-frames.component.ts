@@ -12,7 +12,14 @@ import {
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
-import { CanvasBridge, CanvasContent, publishCanvasBridge, CanvasMeasure, CanvasView } from '../app/canvas-bridge';
+import {
+  CanvasBridge,
+  CanvasContent,
+  CanvasMeasure,
+  CanvasView,
+  CoveredText,
+  publishCanvasBridge,
+} from '../app/canvas-bridge';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
 import { fromEvent, tap } from 'rxjs';
@@ -115,6 +122,36 @@ export class CanvasFramesComponent {
       this.pageSites().flatMap(({ site }) =>
         site.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
       ),
+    coveredTextOf: (sections) => {
+      const current = this.pageSites().filter(({ element }) =>
+        /^page:(desktop|phone)$/u.test(element.dataset['frameId'] ?? ''),
+      );
+      const { clientWidth, clientHeight } = this.layer().nativeElement.ownerDocument.documentElement;
+      const expected = JSON.stringify(sections);
+      if (
+        clientWidth < 10 ||
+        clientHeight < 10 ||
+        current.length !== 2 ||
+        current.some(
+          ({ element, site }) =>
+            !element.parentElement?.clientHeight || JSON.stringify(site.page().sections) !== expected,
+        )
+      ) {
+        return null;
+      }
+
+      return current.flatMap(({ element }) =>
+        element.parentElement
+          ? coveredTextIn({
+              site: element,
+              scroll: element.parentElement,
+              layer: this.layer().nativeElement,
+              renderer: this.renderer,
+              device: element.dataset['frameId'] === 'page:phone' ? 'phone' : 'desktop',
+            })
+          : [],
+      );
+    },
   };
 
   public constructor() {
@@ -197,3 +234,161 @@ export class CanvasFramesComponent {
     );
   }
 }
+
+/* eslint-disable ethlete/no-dom-query -- hit testing traverses product-authored DOM with no Angular directives to inject. */
+const MEDIA_PLACEHOLDER = '[data-media]';
+const SAMPLE_X = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.95];
+
+const coverNameOf = (cover: Element, source: Element) => {
+  const section = cover.closest('[data-section-id]');
+  let branch = cover;
+  while (branch.parentElement && branch.parentElement !== section && !branch.parentElement.contains(source)) {
+    branch = branch.parentElement;
+  }
+  const className = (section?.contains(source) ? branch : cover).classList[0];
+
+  return className ? `.${className}` : cover.localName;
+};
+
+const solidColor = (color: string) => {
+  if (color === 'transparent') return false;
+  const alpha = color.match(/(?:\/\s*|^rgba\([^)]*,\s*)([\d.]+%?)\)$/u)?.[1];
+
+  return !alpha || (alpha.endsWith('%') ? Number.parseFloat(alpha) >= 100 : Number(alpha) >= 1);
+};
+
+const coveredTextIn = ({
+  site,
+  scroll,
+  layer,
+  renderer,
+  device,
+}: {
+  site: HTMLElement;
+  scroll: HTMLElement;
+  layer: HTMLElement;
+  renderer: NonNullable<ReturnType<typeof injectRenderer>>;
+  device: CoveredText['device'];
+}) => {
+  const doc = site.ownerDocument;
+  const width = doc.documentElement.clientWidth;
+  const height = doc.documentElement.clientHeight;
+  const box = scroll.parentElement;
+  if (!box || width < 10 || height < 10 || !scroll.clientHeight) return [];
+
+  const walker = doc.createTreeWalker(site, NodeFilter.SHOW_TEXT);
+  const range = doc.createRange();
+  const leaves = new Map<Element, { sectionId: string; text: string; rects: DOMRect[] }[]>();
+  const css = new Map<Element, CSSStyleDeclaration>();
+  const styleOf = (element: Element) => {
+    const style = css.get(element) ?? getComputedStyle(element);
+    css.set(element, style);
+
+    return style;
+  };
+  const hasOpacity = (element: Element, section: Element) => {
+    for (let ancestor: Element | null = element; ancestor && ancestor !== section; ancestor = ancestor.parentElement) {
+      if (Number(styleOf(ancestor).opacity) < 1) return false;
+    }
+
+    return true;
+  };
+  const found = new Map<string, CoveredText>();
+  const savedScroll = scroll.scrollTop;
+  const savedTransform = layer.style.transform;
+  const scale = Math.min(1, (width - 2) / box.offsetWidth);
+  const tile = Math.max(1, Math.floor((height - 2) / scale));
+  const lastScroll = scroll.scrollHeight - scroll.clientHeight;
+  let checkedThrough = 0;
+  try {
+    for (let scrollTop = 0; ; scrollTop = Math.min(lastScroll, scrollTop + scroll.clientHeight)) {
+      scroll.scrollTop = scrollTop;
+      renderer.setStyle(layer, {
+        transform: `translate(${1 - box.offsetLeft * scale}px, ${1 - box.offsetTop * scale}px) scale(${scale})`,
+      });
+      leaves.clear();
+      walker.currentNode = site;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const source = node.parentElement;
+        const raw = node.textContent ?? '';
+        const text = raw.trim();
+        if (!source || !text || source.closest(`style, script, svg, ${MEDIA_PLACEHOLDER}`)) continue;
+        const section = source.closest<HTMLElement>('[data-section-id]');
+        if (!section?.dataset['sectionId'] || !hasOpacity(source, section)) continue;
+        const style = styleOf(source);
+        if (style.visibility !== 'visible' || !solidColor(style.color)) continue;
+        range.setStart(node, raw.length - raw.trimStart().length);
+        range.setEnd(node, raw.trimEnd().length);
+        const rects = Array.from(range.getClientRects()).filter(({ width, height }) => width >= 2 && height >= 2);
+        if (!rects.length) continue;
+        const texts = leaves.get(source) ?? [];
+        texts.push({ sectionId: section.dataset['sectionId'], text: text.replace(/\s+/gu, ' ').slice(0, 100), rects });
+        leaves.set(source, texts);
+      }
+
+      for (let top = checkedThrough - scrollTop; top < scroll.clientHeight; top += tile) {
+        const dy = top * scale;
+        renderer.setStyle(layer, {
+          transform: `translate(${1 - box.offsetLeft * scale}px, ${1 - box.offsetTop * scale - dy}px) scale(${scale})`,
+        });
+        for (const [source, texts] of leaves) {
+          for (const { sectionId, text, rects } of texts) {
+            for (const rect of rects) {
+              const y = rect.top + rect.height / 2 - dy;
+              if (y < 1 || y >= 1 + Math.min(tile, scroll.clientHeight - top) * scale) continue;
+              let previous: Element | undefined;
+              for (const fraction of SAMPLE_X) {
+                const x = rect.left + rect.width * fraction;
+                const stack = doc.elementsFromPoint(x, y);
+                const sourceIndex = stack.indexOf(source);
+                const blocker = stack.slice(0, Math.max(0, sourceIndex)).find((candidate) => {
+                  if (candidate.contains(source) || !site.contains(candidate)) return false;
+                  const placeholder = candidate.closest(MEDIA_PLACEHOLDER);
+                  if (placeholder && placeholder !== candidate) return false;
+                  if (!hasOpacity(candidate, site)) return false;
+                  const style = styleOf(candidate);
+                  if (
+                    solidColor(style.backgroundColor) ||
+                    (placeholder === candidate && style.backgroundImage !== 'none')
+                  ) {
+                    return true;
+                  }
+                  if (
+                    candidate instanceof HTMLImageElement &&
+                    candidate.complete &&
+                    candidate.naturalWidth &&
+                    candidate.src.startsWith('data:image/jpeg;')
+                  )
+                    return true;
+
+                  return leaves
+                    .get(candidate)
+                    ?.some(({ rects }) =>
+                      rects.some(
+                        (bounds) =>
+                          x > bounds.left && x < bounds.right && y + dy > bounds.top && y + dy < bounds.bottom,
+                      ),
+                    );
+                });
+                if (blocker && previous === blocker) {
+                  const cover = coverNameOf(blocker, source);
+                  found.set(JSON.stringify([sectionId, text, cover]), { sectionId, device, text, cover });
+                  break;
+                }
+                previous = blocker;
+              }
+            }
+          }
+        }
+      }
+      checkedThrough = scrollTop + scroll.clientHeight;
+      if (scrollTop >= lastScroll) break;
+    }
+  } finally {
+    renderer.setStyle(layer, { transform: savedTransform });
+    scroll.scrollTop = savedScroll;
+  }
+
+  return [...found.values()];
+};
+/* eslint-enable ethlete/no-dom-query */

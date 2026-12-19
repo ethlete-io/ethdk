@@ -1,6 +1,6 @@
 import { filter, fromEvent, map, Observable, of, take } from 'rxjs';
 import { CanvasFrame } from './canvas-layout';
-import { PartRecord, ProductDataSet } from './studio-bridge';
+import { PageSection, PartRecord, ProductDataSet } from './studio-bridge';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -22,6 +22,13 @@ export type CanvasMeasure = {
   sectionTops: Record<string, Record<string, number>>;
 };
 
+export type CoveredText = {
+  sectionId: string;
+  device: 'desktop' | 'phone';
+  text: string;
+  cover: string;
+};
+
 /** The calls Studio makes into the canvas document; every point and rect is in the canvas document's client coordinates. */
 export type CanvasBridge = {
   setView(view: CanvasView): void;
@@ -32,6 +39,7 @@ export type CanvasBridge = {
   partIdAt(frameId: string, point: CanvasPoint): string | null;
   sectionTopOf(frameId: string, sectionId: string): number | null;
   sectionRectsOf(sectionId: string): CanvasRect[];
+  coveredTextOf(sections: readonly PageSection[]): CoveredText[] | null;
 };
 
 export const CANVAS_BRIDGE_KEY = 'studioCanvas';
