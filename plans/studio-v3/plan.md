@@ -604,3 +604,11 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. Tom: review rows chained without product progress (194 v3 commits in 4 days, 110 fix, tests 19.5k lines
   vs 16.7k source). B1915, B1917-B1919 parked; no Codex review per commit; process.md rule. Q2 open: read-only scan
   of v3 against the principles.
+- 19.12. Scan of v3 (agent-results/v3-scan.md, Opus, read-only): no v1/v2 code or sketch machinery; breaks: check
+  output shown to Tom, five checks instead of one, ~650-1,000 source lines and ~3,550 test lines without a user job.
+  Tom Q3 ok: cleanup B1920-B1923 in that order, ahead of B1797/B1800. Tom Q4: the layout question was settled at noon
+  ("Studio never predicts a layout", areas stay as structure); the further-page frame waits for B1800.
+- 19.12. B1920 (doc decision): when the silent repair gives up, one plain chat line per item stays, so a file Studio
+  did not take is not silent; everything before that goes only to the agent.
+- 19.12. Doc decisions for the cleanup (technical): the covered-text scan stays, only its waits go; the file splits
+  of studio-ipc, studio-bridge and studio-shell come after B1923; the two-chat product claim is checked, not assumed.
