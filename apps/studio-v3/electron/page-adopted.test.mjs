@@ -46,6 +46,9 @@ process.stdin.on('data', (chunk) => {
       for (const alternative of round.alternatives) alternative.section.area = 'top';
       writeFileSync(join(${JSON.stringify(start)}, 'serien-round-2.json'), JSON.stringify(round));
     }
+    if (text.includes('Abschnitt mit Top 10')) {
+      copyFileSync(fixture('tomflix-top10-round.json'), join(${JSON.stringify(start)}, 'new-after-serien-round-2.json'));
+    }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
 });
@@ -218,5 +221,44 @@ test(
       { ...before, sections: null },
       'the page outside its sections stays',
     );
+
+    await sections.filter({ hasText: 'Serien' }).first().click();
+    await say(page, 'Darunter ein Abschnitt mit Top 10');
+    await waitFor(() => root.locator('[data-frame-box^="section:serien:r2:"]').count(), 'Top 10 alternatives');
+    for (const id of ['liste', 'raster']) {
+      assert.equal(await root.locator(`[data-frame-box="section:serien:r2:${id}:desktop"]`).count(), 1, id);
+    }
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b2-round.png') });
+    const listed = root.locator('[data-frame-box="section:serien:r2:liste:desktop"]');
+    await listed.scrollIntoViewIfNeeded();
+    const listedBox = await listed.boundingBox();
+    await page.mouse.click(listedBox.x + listedBox.width / 2, listedBox.y + Math.min(listedBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    const inserted = await waitFor(async () => {
+      const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+
+      return written.sections.some((section) => section.id === 'top-10') ? written : null;
+    }, 'page.json with the new section');
+    assert.deepEqual(
+      inserted.sections.map((section) => section.id),
+      [
+        ...after.sections.slice(0, index + 1).map((section) => section.id),
+        'top-10',
+        ...after.sections.slice(index + 1).map((section) => section.id),
+      ],
+      'the new section sits right after Serien',
+    );
+    assert.deepEqual(
+      inserted.sections.filter((section) => section.id !== 'top-10'),
+      after.sections,
+      'every other section is unchanged',
+    );
+    await waitFor(() => sections.filter({ hasText: 'Top 10' }).count(), 'the explorer lists the new section');
+    assert.equal(await root.locator('[data-frame-box^="section:serien:r2:"]').count(), 0, 'the round is gone');
+    const changes = JSON.parse(await readFile(join(start, 'changes.json'), 'utf8'));
+    assert.ok(!(changes.asked ?? []).includes('serien'), 'serien is no longer asked');
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3b2-added.png') });
   },
 );

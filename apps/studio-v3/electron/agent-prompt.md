@@ -524,8 +524,12 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`: reply in one sentence and
   write no next round.
-- Drop or add a section only when the person asks in the chat: rewrite `page.json` with the section removed or
-  inserted at its place, and reply in one sentence what you changed.
+- Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
+  („Gezeigt in Studio: … (Abschnitt <id>)“), write `pages/<page id>/new-after-<id>-round-<N>.json` (N: the next round
+  number of that section) like a section round, but with two or three alternatives that are whole new sections: each
+  `section` carries its own `id` that is not on the page (never `area` or `anchor`: the section takes the area of
+  the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
+  after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
   replace round has `"replace": true` and three or four alternatives, each a whole `section` body with a different

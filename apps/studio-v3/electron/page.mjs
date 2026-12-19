@@ -188,13 +188,33 @@ export const sectionRoundFileOf = (file) => {
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
-const alternativeOf = (alternative, index) => {
+const NEW_SECTION_ROUND_FILE = /^new-after-([a-z0-9-]+)-round-([1-9]\d*)\.json$/;
+
+/** The section id it follows and the round number of a new-section round file name such as `new-after-serien-round-1.json`, else null. */
+export const newSectionRoundFileOf = (file) => {
+  const match = NEW_SECTION_ROUND_FILE.exec(file);
+
+  const number = match ? Number(match[2]) : null;
+
+  return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
+};
+
+const alternativeOf = (alternative, index, { isNew = false, ids = [] } = {}) => {
   const where = `Alternative ${index + 1}`;
   if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
     throw new Error(`${where} braucht "id" und "name"`);
   }
   if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
-  for (const key of ['area', 'anchor', 'id']) {
+  if (isNew) {
+    if (!isText(alternative.section?.id))
+      throw new Error(`${where} ("${alternative.id}") braucht eine eigene Abschnitts-"id"`);
+    if (ids.includes(alternative.section.id.trim())) {
+      throw new Error(
+        `${where} ("${alternative.id}"): Abschnitt "${alternative.section.id}" gibt es auf der Seite schon`,
+      );
+    }
+  }
+  for (const key of isNew ? ['area', 'anchor'] : ['area', 'anchor', 'id']) {
     if (alternative.section && typeof alternative.section === 'object' && key in alternative.section) {
       throw new Error(
         `${where} ("${alternative.id}") ändert "${key}" des Abschnitts: Studio ändert die Bereiche nicht per Runde`,
@@ -207,12 +227,15 @@ const alternativeOf = (alternative, index) => {
     name: alternative.name.trim(),
     why: alternative.why.trim(),
     recommended: alternative.recommended === true,
-    section: freeBodyOf(alternative.section, `${where} ("${alternative.id}")`),
+    section: {
+      ...(isNew ? { id: alternative.section.id.trim() } : {}),
+      ...freeBodyOf(alternative.section, `${where} ("${alternative.id}")`),
+    },
   };
 };
 
 /** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section is refused). */
-export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, asked = [] }) {
+export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, asked = [], after = false }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
   if (!asked.includes(section)) {
@@ -222,7 +245,7 @@ export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, 
     );
   }
   const data = JSON.parse(text);
-  const replace = data?.replace === true;
+  const replace = !after && data?.replace === true;
   const [least, most] = replace ? [3, 4] : [2, 3];
   if (
     !data ||
@@ -236,7 +259,13 @@ export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, 
         : '"alternatives" braucht zwei oder drei Alternativen',
     );
   }
-  const alternatives = data.alternatives.map(alternativeOf);
+  const ids = page.sections.map((candidate) => candidate.id);
+  const alternatives = data.alternatives.map((alternative, index) =>
+    alternativeOf(alternative, index, { isNew: after, ids }),
+  );
+  if (after && new Set(alternatives.map((alternative) => alternative.section.id)).size !== alternatives.length) {
+    throw new Error('Jede Alternative braucht eine eigene Abschnitts-"id"');
+  }
   if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
     throw new Error('Jede Alternative braucht eine eigene "id"');
   }
@@ -247,6 +276,7 @@ export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, 
   return {
     section,
     replace,
+    ...(after ? { after: true } : {}),
     number,
     note: isText(data.note) ? data.note.trim() : '',
     replies: repliesOf(data.replies),
@@ -267,6 +297,25 @@ export function pageWithAlternativeOf(text, sectionId, alternative, file = PAGE_
     ...(area ? { area } : {}),
     ...(anchor ? { anchor } : {}),
   };
+
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** The page file text with the whole section of `alternative` inserted right after section `afterId`, in its area; every other section stays as it is. */
+export function pageWithNewSectionOf(text, afterId, alternative, file = PAGE_FILE) {
+  const data = JSON.parse(text);
+  const at = data.sections.findIndex((section) => section.id === afterId);
+  if (at === -1) throw new Error(`Abschnitt "${afterId}" gibt es in ${file} nicht`);
+  const { id, ...body } = alternative.section;
+  if (data.sections.some((section) => section.id === id)) throw new Error(`Abschnitt "${id}" gibt es in ${file} schon`);
+  const { area, anchor } = data.sections[at];
+  data.sections.splice(at + 1, 0, {
+    id,
+    ...body,
+    why: alternative.why,
+    ...(area ? { area } : {}),
+    ...(anchor ? { anchor } : {}),
+  });
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }

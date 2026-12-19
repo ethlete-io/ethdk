@@ -64,6 +64,8 @@ import {
   askedOf,
   settledAtOf,
   sectionRoundFileOf,
+  newSectionRoundFileOf,
+  pageWithNewSectionOf,
   sectionRoundOf,
   START_PAGE_ID,
 } from './page.mjs';
@@ -396,11 +398,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const asked = askedOf(stored);
     const sectionRounds = [];
     for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
-      const of = sectionRoundFileOf(file);
+      const after = newSectionRoundFileOf(file);
+      const of = after ?? sectionRoundFileOf(file);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
       if (of.number <= (settledAt[of.section] ?? 0)) continue;
       const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
-        sectionRoundOf(text, { ...of, page, file: files.page, asked }),
+        sectionRoundOf(text, { ...of, page, file: files.page, asked, after: Boolean(after) }),
       );
       if (round) sectionRounds.push(round);
     }
@@ -582,7 +585,12 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
     const asked = askedOf(storedChanges).filter((askedId) => askedId !== section);
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
-      [pagePath, pageWithAlternativeOf(pageText, section, alternative, files.page)],
+      [
+        pagePath,
+        shownRound.after
+          ? pageWithNewSectionOf(pageText, section, alternative, files.page)
+          : pageWithAlternativeOf(pageText, section, alternative, files.page),
+      ],
       [
         changesPath,
         `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) }, ...(asked.length ? { asked } : {}) }, null, 2)}\n`,

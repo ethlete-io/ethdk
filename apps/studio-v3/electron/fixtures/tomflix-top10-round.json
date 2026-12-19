@@ -1,0 +1,31 @@
+{
+  "replies": ["Mehr Titel zeigen", "Kompakter"],
+  "alternatives": [
+    {
+      "id": "liste",
+      "name": "Nummerierte Liste",
+      "why": "Eine klare Rangfolge von eins bis zehn.",
+      "recommended": true,
+      "section": {
+        "id": "top-10",
+        "name": "Top 10",
+        "purpose": "Zeigt die zehn beliebtesten Titel der Woche.",
+        "html": "<section class=\"top\" aria-label=\"Top 10\"><h2 class=\"titel\">Top 10 dieser Woche</h2><ol class=\"rang\"><li>Platz eins</li><li>Platz zwei</li><li>Platz drei</li></ol></section>",
+        "css": ".top { padding: var(--space-5) var(--space-7); }\n.titel { margin: 0 0 var(--space-3); font-size: 1.375rem; }\n.rang { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); }"
+      }
+    },
+    {
+      "id": "raster",
+      "name": "Große Ziffern",
+      "why": "Große Ziffern machen den Rang zum Blickfang.",
+      "recommended": false,
+      "section": {
+        "id": "top-10-raster",
+        "name": "Top 10",
+        "purpose": "Zeigt die zehn beliebtesten Titel der Woche.",
+        "html": "<section class=\"top\" aria-label=\"Top 10\"><h2 class=\"titel\">Top 10 dieser Woche</h2><div class=\"ziffern\"><span>1</span><span>2</span><span>3</span></div></section>",
+        "css": ".top { padding: var(--space-5) var(--space-7); }\n.titel { margin: 0 0 var(--space-3); font-size: 1.375rem; }\n.ziffern { display: flex; gap: var(--space-5); font-size: 4rem; font-weight: 700; }"
+      }
+    }
+  ]
+}

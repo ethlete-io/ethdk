@@ -3,7 +3,17 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { askedOf, pageFilesOf, pageIdOf, pageIdsOf, pageOf, sectionRoundOf, shownPageIdOf } from './page.mjs';
+import {
+  askedOf,
+  newSectionRoundFileOf,
+  pageFilesOf,
+  pageIdOf,
+  pageIdsOf,
+  pageOf,
+  pageWithNewSectionOf,
+  sectionRoundOf,
+  shownPageIdOf,
+} from './page.mjs';
 import { refusedLineOf, startStateOf } from './studio-ipc.mjs';
 
 const section = (id, html, css = '') => ({
@@ -252,4 +262,57 @@ test('an alternative that changes area, anchor or id is refused', () => {
       new RegExp(`ändert "${key}"`),
     );
   }
+});
+
+const newRound = (ids = ['neu-a', 'neu-b'], extra = {}) =>
+  JSON.stringify({
+    replies: ['Ruhiger'],
+    alternatives: ids.map((id, index) => ({
+      id: `alt-${index}`,
+      name: `Alt ${index}`,
+      why: 'x',
+      recommended: index === 0,
+      section: { id, name: id, purpose: 'p', html: `<p>${id}</p>`, ...extra },
+    })),
+  });
+
+test('a new-section round file name names the section it follows', () => {
+  assert.deepEqual(newSectionRoundFileOf('new-after-serien-round-2.json'), { section: 'serien', number: 2 });
+  assert.equal(newSectionRoundFileOf('serien-round-2.json'), null);
+});
+
+test('a new-section round needs its own free section ids and a named section it follows', () => {
+  const page = pageOf(pageWith(null));
+  const after = page.sections[0].id;
+  const of = (text, asked = [after], section = after) =>
+    sectionRoundOf(text, { section, number: 1, page, asked, after: true });
+
+  const round = of(newRound());
+  assert.equal(round.after, true);
+  assert.deepEqual(
+    round.alternatives.map((alternative) => alternative.section.id),
+    ['neu-a', 'neu-b'],
+  );
+  assert.throws(() => of(newRound([page.sections[1].id, 'neu-b'])), /gibt es auf der Seite schon/);
+  assert.throws(() => of(newRound(['neu-a', 'neu-a'])), /eigene Abschnitts-"id"/);
+  assert.throws(() => of(askedRound()), /eigene Abschnitts-"id"/);
+  assert.throws(() => of(newRound(), []), /keinen Abschnitt genannt/);
+  assert.throws(() => of(newRound(), [after], 'gibt-es-nicht'), /gibt es in .* nicht/);
+  assert.throws(() => of(newRound(['neu-a', 'neu-b'], { area: 'top' })), /ändert "area"/);
+});
+
+test('the picked new section lands right after the one it follows, every other section byte-equal', () => {
+  const text = pageWith(null);
+  const page = pageOf(text);
+  const after = page.sections[0].id;
+  const round = sectionRoundOf(newRound(), { section: after, number: 1, page, asked: [after], after: true });
+  const result = JSON.parse(pageWithNewSectionOf(text, after, round.alternatives[1]));
+  const before = JSON.parse(text);
+
+  assert.deepEqual(
+    result.sections.map((entry) => entry.id),
+    [after, 'neu-b', ...before.sections.slice(1).map((entry) => entry.id)],
+  );
+  assert.deepEqual(result.sections[0], before.sections[0]);
+  assert.deepEqual(result.sections.slice(2), before.sections.slice(1));
 });
