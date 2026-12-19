@@ -317,3 +317,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1869: the settings form keeps explicit choices apart from CLI defaults; "CLI-Standard" inherits again; a
   change of the Claude folder drops the old model and effort choice; Claude offers sonnet, opus, haiku plus the
   folder's models, Codex the cached list (66e29f9b32).
+- 19.12. B1872: the logo image in a free section is `h-full w-auto max-w-none`; a holder without a definite height
+  shows the logo at its natural size instead of 0 (40741ef083).
+- 19.12. B1880 (observation, not changed): a comment pin on an inherited part (test-3 `karte-tipp`) asks for an SDK
+  deviation reason before "Hinzufügen" works; a plain comment may not need that reason. Only the test changed
+  (76310ce4ac).
