@@ -6,6 +6,8 @@ import type {
   PageWalk,
   PartRecord,
   PartRound,
+  ProductDataSet,
+  ProductImage,
   SectionAlternative,
   SectionRound,
   StartPage,
@@ -105,6 +107,44 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
     ],
   },
   { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },
+];
+
+export type BoardView = 'teile' | 'bilder' | 'daten';
+
+export type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
+
+export type BoardSelection = { view: BoardView; id: string | null };
+
+const BOARD_VALUE_PREFIX = 'board:';
+
+const BOARD_VIEWS: Record<BoardView, string> = { teile: 'Teile', bilder: 'Bilder', daten: 'Daten' };
+
+/** The tree value of a board group (`board:<view>`) or of one of its items (`board:<view>/<id>`). */
+export const boardValueOf = ({ view, id }: BoardSelection) =>
+  id ? `${BOARD_VALUE_PREFIX}${view}/${id}` : `${BOARD_VALUE_PREFIX}${view}`;
+
+/** The board view and item a tree value points at, or null for any other value. */
+export const boardTargetOf = (value: string): BoardSelection | null => {
+  if (!value.startsWith(BOARD_VALUE_PREFIX)) return null;
+  const [view, ...rest] = value.slice(BOARD_VALUE_PREFIX.length).split('/');
+  if (!view || !(view in BOARD_VIEWS)) return null;
+
+  return { view: view as BoardView, id: rest.join('/') || null };
+};
+
+/** The groups „Teile“, „Bilder“ and „Daten“ of a product: its parts a page uses, its images and its data sets, each with its items. */
+export const boardGroupsOf = ({
+  entries,
+  images,
+  dataSets,
+}: {
+  entries: readonly Pick<BoardEntry, 'id' | 'name'>[];
+  images: readonly Pick<ProductImage, 'id' | 'label'>[];
+  dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
+}): BoardGroup[] => [
+  { id: 'teile', name: BOARD_VIEWS.teile, items: entries.map(({ id, name }) => ({ id, name })) },
+  { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
+  { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
 ];
 
 /** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */

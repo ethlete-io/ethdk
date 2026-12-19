@@ -1,0 +1,99 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const project = process.env['STUDIO_V3_EXPLORER_CASE'];
+const shotDir = process.env['STUDIO_V3_EXPLORER_SHOTS'];
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4612);
+const cdpPort = port + 1000;
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+};
+
+test(
+  'the explorer lists Teile, Bilder and Daten: a group click opens its board view, an item click selects it',
+  { skip: !project, timeout: 240_000 },
+  async () => {
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },
+      stdio: 'ignore',
+      detached: true,
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    try {
+      const page = await waitFor(
+        async () =>
+          browser
+            .contexts()
+            .flatMap((context) => context.pages())
+            .find((candidate) => candidate.url().startsWith('http')),
+        'Studio window',
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('et-select').first().click({ timeout: 90_000 });
+      await page
+        .locator('et-select-option')
+        .filter({ hasText: /tomflix/i })
+        .first()
+        .click();
+      const explorer = page.getByRole('navigation', { name: 'Explorer' });
+      await explorer.locator('[data-board-group="bilder"]').waitFor({ timeout: 60_000 });
+      assert.deepEqual(
+        await explorer
+          .locator('[data-board-group]')
+          .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim())),
+        ['Teile', 'Bilder', 'Daten'],
+      );
+      assert.equal(
+        await page.getByRole('button', { name: 'Teile', exact: true }).count(),
+        1,
+        'only the group head is left',
+      );
+      assert.equal(await page.locator('[data-part-board]').count(), 0);
+      if (shotDir) {
+        await page.setViewportSize({ width: 1440, height: 1400 });
+        await page.screenshot({ path: `${shotDir}/v3-b1875-explorer.png` });
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+
+      await explorer.locator('[data-board-group="bilder"]').click();
+      await page.locator('[data-image-list]').waitFor();
+      assert.equal(await page.locator('[data-board-part]').count(), 0);
+      assert.equal(await page.locator('[data-image-entry]').count(), 7);
+      if (shotDir) await page.screenshot({ path: `${shotDir}/v3-b1875-bilder.png` });
+
+      await explorer.getByRole('tree', { name: 'Bilder' }).getByText('Szenenbild einer Serie', { exact: true }).click();
+      await page.locator('[data-image-entry="serie-szenenbild"][aria-current="true"]').waitFor();
+      assert.equal(await page.locator('[aria-current="true"][data-image-entry]').count(), 1);
+
+      await explorer.locator('[data-board-group="daten"]').click();
+      await page.locator('[data-data-list]').waitFor();
+      assert.equal(await page.locator('[data-image-list]').count(), 0);
+      await explorer.getByRole('tree', { name: 'Daten' }).getByText('Highlights', { exact: true }).click();
+      await page.locator('[data-data-entry="highlights"][aria-current="true"]').waitFor();
+
+      await explorer.locator('[data-board-group="teile"]').click();
+      await page.locator('[data-board-part]').first().waitFor();
+      await explorer.getByRole('tree', { name: 'Teile' }).getByText('Cover-Karte', { exact: true }).click();
+      await page.locator('[data-board-part="karte-cover"][aria-current="true"]').waitFor();
+    } finally {
+      await browser.close().catch(() => null);
+      try {
+        process.kill(-app.pid, 'SIGTERM');
+      } catch {
+        // already gone
+      }
+    }
+  },
+);

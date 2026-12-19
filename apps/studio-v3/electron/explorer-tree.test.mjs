@@ -3,7 +3,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { explorerOf, selectedNodeOf } from '../src/app/explorer-tree.ts';
+import {
+  boardGroupsOf,
+  boardOf,
+  boardTargetOf,
+  boardValueOf,
+  explorerOf,
+  selectedNodeOf,
+} from '../src/app/explorer-tree.ts';
 import { adoptOption, startStateOf, stepOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-explorer-'));
@@ -137,3 +144,64 @@ test('the written start page draft fills the Startseite node', async () => {
   );
   assert.equal(selectedNodeOf(groups, null), 'startseite');
 });
+
+test('the board groups list Teile, Bilder and Daten with their items', () => {
+  const groups = boardGroupsOf({
+    entries: [{ id: 'button-haupt', name: 'Hauptbutton' }],
+    images: [
+      { id: 'cover', label: 'Cover' },
+      { id: 'ohne-label', label: '' },
+    ],
+    dataSets: [{ id: 'serien', name: 'Serien' }],
+  });
+
+  assert.deepEqual(groups, [
+    { id: 'teile', name: 'Teile', items: [{ id: 'button-haupt', name: 'Hauptbutton' }] },
+    {
+      id: 'bilder',
+      name: 'Bilder',
+      items: [
+        { id: 'cover', name: 'Cover' },
+        { id: 'ohne-label', name: 'ohne-label' },
+      ],
+    },
+    { id: 'daten', name: 'Daten', items: [{ id: 'serien', name: 'Serien' }] },
+  ]);
+});
+
+test('a board tree value round-trips to its view and item, other values are no board target', () => {
+  assert.deepEqual(boardTargetOf(boardValueOf({ view: 'bilder', id: null })), { view: 'bilder', id: null });
+  assert.deepEqual(boardTargetOf(boardValueOf({ view: 'daten', id: 'serien' })), { view: 'daten', id: 'serien' });
+  assert.equal(boardTargetOf('startseite'), null);
+  assert.equal(boardTargetOf('board:unbekannt'), null);
+});
+
+test(
+  'the real case lists its parts, images and data sets in the tree groups',
+  { skip: !process.env['STUDIO_V3_EXPLORER_CASE'] },
+  async () => {
+    const state = await startStateOf(join(process.env['STUDIO_V3_EXPLORER_CASE'], '.ethlete', 'design', 'tomflix'));
+    const entries = boardOf({
+      parts: state.parts,
+      partRounds: state.partRounds,
+      page: state.page,
+      base: state.base,
+      pageId: state.pageId,
+      pages: state.pages,
+    });
+    const groups = boardGroupsOf({ entries, images: state.images, dataSets: state.dataSets });
+
+    assert.deepEqual(
+      groups.map((group) => [group.id, group.items.length]),
+      [
+        ['teile', 5],
+        ['bilder', 7],
+        ['daten', 5],
+      ],
+    );
+    assert.deepEqual(
+      groups[2].items.map((item) => item.id),
+      ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
+    );
+  },
+);

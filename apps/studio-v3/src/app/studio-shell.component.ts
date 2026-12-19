@@ -42,7 +42,11 @@ import {
   answeredTargetOf,
   changePartRepliesOf,
   changeRepliesOf,
+  BoardSelection,
+  boardGroupsOf,
   boardOf,
+  boardTargetOf,
+  boardValueOf,
   explorerOf,
   isChangeMode,
   KEEP_REPLY,
@@ -386,18 +390,6 @@ const canvasOf = (
               Neues Produkt
             </button>
           }
-          @if (chat()?.page) {
-            <button
-              [attr.aria-pressed]="board()"
-              (click)="board.set(!board())"
-              et-button
-              type="button"
-              size="sm"
-              variant="outline"
-            >
-              Teile
-            </button>
-          }
         } @else if (bridge.loaded()) {
           <button [disabled]="!bridge.available" (click)="bridge.openProject()" et-button type="button" size="sm">
             Projekt öffnen
@@ -473,7 +465,16 @@ const canvasOf = (
         <nav class="flex flex-col gap-3 p-2" aria-label="Explorer">
           @for (group of explorerSources(); track group.id) {
             <div class="flex flex-col gap-1">
-              @if (group.name) {
+              @if (group.view; as view) {
+                <button
+                  [attr.data-board-group]="view"
+                  (click)="pickNode(group.headValue)"
+                  class="px-2 text-left text-xs text-et-surface-text-muted"
+                  type="button"
+                >
+                  {{ group.name }}
+                </button>
+              } @else if (group.name) {
                 <span class="px-2 text-xs text-et-surface-text-muted">{{ group.name }}</span>
               }
               <et-tree
@@ -511,9 +512,11 @@ const canvasOf = (
           }
         </div>
         <div class="relative flex min-h-0 flex-1">
-          @if (board()) {
+          @if (board(); as shown) {
             <et-part-board
               [entries]="boardEntries()"
+              [view]="shown.view"
+              [selected]="shown.id"
               [parts]="chat()?.parts ?? []"
               [icons]="boardIcons()"
               [brand]="chat()?.adopted?.sample?.brand ?? ''"
@@ -605,7 +608,7 @@ export class StudioShellComponent {
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
   protected tool = signal<'move' | 'comment'>('move');
-  protected board = signal(false);
+  protected board = signal<BoardSelection | null>(null);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
   protected agentOpen = signal(false);
   private agentDraft = signal<AgentSettings>({ cli: 'claude' });
@@ -759,8 +762,31 @@ export class StudioShellComponent {
     () => {
       const node = this.selectedNode();
       const pageId = this.chat()?.pageId ?? null;
+      const shown = this.board();
+      const chat = this.chat();
+      const boardSources = chat
+        ? boardGroupsOf({ entries: this.boardEntries(), images: chat.images, dataSets: chat.dataSets }).map((group) => {
+            const nodes: TreeNode<string>[] = group.items.map((item) => ({
+              value: boardValueOf({ view: group.id, id: item.id }),
+              label: item.name,
+              isLeaf: true,
+            }));
+            const value = shown?.view === group.id && shown.id ? boardValueOf(shown) : null;
 
-      return this.explorer().map((group) => {
+            return {
+              id: group.id,
+              name: group.name,
+              view: group.id,
+              headValue: boardValueOf({ view: group.id, id: null }),
+              source: { loadChildren: (parent: TreeNode<string> | null) => (parent ? [] : nodes) },
+              value,
+              expanded: [] as string[],
+              key: JSON.stringify([nodes, value]),
+            };
+          })
+        : [];
+
+      const guideSources = this.explorer().map((group) => {
         const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: nodeValueOf(item),
           label: item.name,
@@ -782,17 +808,21 @@ export class StudioShellComponent {
           node === 'startseite'
             ? (this.markedSection() ?? (this.markedPart() ? `${PART_NODE_PREFIX}${this.markedPart()}` : null))
             : null;
-        const value = group.nodes.some((item) => item.step === node)
-          ? marked
-            ? sectionNodeValueOf(pageId, marked)
-            : node === 'startseite'
-              ? pageNodeValueOf(pageId)
-              : node
-          : null;
+        const value = shown
+          ? null
+          : group.nodes.some((item) => item.step === node)
+            ? marked
+              ? sectionNodeValueOf(pageId, marked)
+              : node === 'startseite'
+                ? pageNodeValueOf(pageId)
+                : node
+            : null;
 
         return {
           id: group.id,
           name: group.name,
+          view: null,
+          headValue: '',
           source: {
             loadChildren: (parent: TreeNode<string> | null) => (parent ? (children[parent.value] ?? []) : nodes),
           },
@@ -801,6 +831,8 @@ export class StudioShellComponent {
           key: JSON.stringify([nodes, children, value]),
         };
       });
+
+      return [...guideSources, ...boardSources];
     },
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
@@ -1147,14 +1179,14 @@ export class StudioShellComponent {
   protected startProduct() {
     const base = this.newProduct().base;
     this.newProduct.set(closedNewProductForm);
-    this.board.set(false);
+    this.board.set(null);
     this.selected.set(this.bridge.startProduct(base));
     this.selection.set(null);
   }
 
   protected select(key: unknown) {
     if (typeof key !== 'string') return;
-    this.board.set(false);
+    this.board.set(null);
     this.newProduct.update(newProductFormAfterSwitch);
 
     const product = this.project()?.products.find((candidate) => candidate.id === key);
@@ -1176,13 +1208,19 @@ export class StudioShellComponent {
     const page = entry ? entry.page : chat?.page;
     if (!section || !sectionPickableOf({ walk, page, id: section })) return;
 
-    this.board.set(false);
+    this.board.set(null);
     this.pickNode(sectionNodeValueOf(target.pageId, section));
     this.reveal.update((current) => ({ section, count: (current?.count ?? 0) + 1 }));
   }
 
   protected pickNode(value: unknown) {
-    this.board.set(false);
+    const board = typeof value === 'string' ? boardTargetOf(value) : null;
+    if (board) {
+      this.board.set(board);
+
+      return;
+    }
+    this.board.set(null);
     const chat = this.chat();
     const key = chat?.key;
     if (!key || typeof value !== 'string') return;

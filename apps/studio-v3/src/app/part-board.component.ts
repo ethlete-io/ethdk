@@ -26,7 +26,7 @@ import {
 } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
-import { BoardAppearance, BoardEntry, BoardState, statesOf } from './explorer-tree';
+import { BoardAppearance, BoardEntry, BoardState, BoardView, statesOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
 
@@ -45,222 +45,240 @@ const STATE_LABELS: Record<BoardState, string> = {
   selector: 'et-part-board',
   template: `
     <div class="flex flex-col gap-6 overflow-auto p-6" data-part-board>
-      <h2 class="m-0 text-xl font-semibold">Teile</h2>
-      @for (entry of entries(); track entry.id) {
-        <section [attr.data-board-part]="entry.id" class="flex flex-col gap-3 border-b border-et-surface-border pb-6">
-          <div class="flex flex-wrap items-baseline gap-3">
-            <h3 class="m-0 text-lg font-semibold">{{ entry.name }}</h3>
-            @if (entry.tag) {
-              <span [attr.data-tag]="entry.tag" class="text-sm text-et-surface-text-muted">{{ entry.tag }}</span>
-            }
-            @if (entry.reason) {
-              <span class="text-sm text-et-surface-text-muted">Grund: {{ entry.reason }}</span>
-            }
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
-            <span>Verwendet auf:</span>
-            @for (page of entry.pages; track page.name) {
-              <span>{{ page.name }} ({{ page.total }})</span>
-              @for (use of page.sections; track use.sectionId) {
-                <button
-                  [attr.data-usage]="use.sectionId"
-                  (click)="jump.emit(use.sectionId)"
-                  et-button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                >
-                  {{ use.section }}{{ use.countLabel }}
-                </button>
-              }
-            }
-          </div>
-          <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
-            @for (appearance of entry.appearances; track appearance.id) {
-              <span class="pt-6 text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
-              <div [style.grid-template-columns]="cellColumns(entry)" class="grid gap-4">
-                @for (state of states(entry); track state) {
-                  <div class="flex min-w-0 flex-col gap-2">
-                    <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
-                    <div
-                      #cell
-                      [attr.data-cell-part]="entry.id"
-                      [attr.data-cell]="appearance.id + ':' + state"
-                      [style]="themeStyle()"
-                      class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
-                    >
-                      @if (previews().get(entry.id + ':' + appearance.id); as preview) {
-                        <et-free-section
-                          [nodes]="preview.nodes"
-                          [css]="preview.css"
-                          [sectionScope]="preview.scope"
-                          [parts]="preview.parts"
-                          [icons]="icons()"
-                          [brand]="brand()"
-                          [headingFont]="headingFont()"
-                          [headingWeight]="headingWeight()"
-                          [disabled]="state === 'disabled'"
-                          class="w-full"
-                        />
-                      } @else if (entry.kind === 'button') {
-                        <button
-                          [variant]="value(appearance, 'variant')"
-                          [size]="value(appearance, 'size')"
-                          [disabled]="state === 'disabled'"
-                          et-button
-                          type="button"
-                        >
-                          Beispiel
-                        </button>
-                      } @else {
-                        <et-card [variant]="value(appearance, 'variant')" class="w-full">
-                          <span
-                            [style.font-family]="headingFont()"
-                            [style.font-weight]="headingWeight()"
-                            class="text-lg font-semibold"
-                            >Titel</span
-                          >
-                          <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
-                        </et-card>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        </section>
-      } @empty {
-        <span class="text-sm text-et-surface-text-muted">Keine Seite verwendet bisher ein Teil.</span>
-      }
-      <section class="flex flex-col gap-3" data-image-list>
-        <h2 class="m-0 text-xl font-semibold">Bilder</h2>
-        @for (image of images(); track image.id) {
-          <div
-            [attr.data-image-entry]="image.id"
-            [attr.data-image-state]="image.file ? 'real' : 'placeholder'"
-            class="flex items-center gap-4 border-b border-et-surface-border pb-3"
+      @if (view() === 'teile') {
+        <h2 class="m-0 text-xl font-semibold">Teile</h2>
+        @for (entry of entries(); track entry.id) {
+          <section
+            #item
+            [attr.data-board-part]="entry.id"
+            [attr.aria-current]="selected() === entry.id ? 'true' : null"
+            class="flex flex-col gap-3 border-b border-et-surface-border pb-6"
           >
-            <div
-              [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect)"
-              [style]="imageUrls()[image.id] ? null : PLACEHOLDER_STYLE_OF(image.id)"
-              class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
-            >
-              @if (imageUrls()[image.id]; as url) {
-                <img [src]="url" [alt]="image.label" class="size-full object-cover" />
+            <div class="flex flex-wrap items-baseline gap-3">
+              <h3 class="m-0 text-lg font-semibold">{{ entry.name }}</h3>
+              @if (entry.tag) {
+                <span [attr.data-tag]="entry.tag" class="text-sm text-et-surface-text-muted">{{ entry.tag }}</span>
               }
-            </div>
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <div class="flex flex-wrap items-baseline gap-2">
-                <span class="font-semibold">{{ image.label || image.id }}</span>
-                <span class="text-sm text-et-surface-text-muted">{{ image.purpose }} {{ image.aspect }}</span>
-                <span [class.font-semibold]="!image.file" class="text-sm" data-image-badge>{{
-                  image.file ? 'Echtes Bild' : 'Platzhalter'
-                }}</span>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
-                <span>Verwendet auf:</span>
-                @for (use of image.uses; track use.pageId + use.sectionId) {
-                  <span>{{ use.pageName }} · {{ use.section }}{{ use.count > 1 ? ' (' + use.count + ')' : '' }}</span>
-                }
-              </div>
-            </div>
-            <input
-              #fileInput
-              [attr.data-image-file]="image.id"
-              (change)="picked(image.id, fileInput)"
-              class="hidden"
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-            />
-            <button (click)="fileInput.click()" et-button type="button" size="sm" variant="outline">
-              {{ image.file ? 'Bild ersetzen' : 'Echtes Bild wählen' }}
-            </button>
-          </div>
-        } @empty {
-          <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher ein Bild.</span>
-        }
-      </section>
-      <section class="flex flex-col gap-3" data-data-list>
-        <h2 class="m-0 text-xl font-semibold">Daten</h2>
-        <span class="text-sm text-et-surface-text-muted"
-          >Dummy-Daten für Inhalte, die später vom Server kommen. Eine Änderung gilt überall, wo sie verwendet
-          werden.</span
-        >
-        @for (set of dataSets(); track set.id) {
-          <div [attr.data-data-entry]="set.id" class="flex flex-col gap-2 border-b border-et-surface-border pb-3">
-            <div class="flex flex-wrap items-baseline gap-2">
-              <span class="font-semibold">{{ set.name }}</span>
-              <span class="text-sm text-et-surface-text-muted">{{ ROW_COUNT_LABEL_OF(set.rows.length) }}</span>
-              @if (set.source) {
-                <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
+              @if (entry.reason) {
+                <span class="text-sm text-et-surface-text-muted">Grund: {{ entry.reason }}</span>
               }
             </div>
             <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
               <span>Verwendet auf:</span>
-              @for (use of set.uses; track use.pageId + use.sectionId) {
-                <button
-                  [attr.data-data-usage]="use.sectionId"
-                  (click)="jump.emit(use.sectionId)"
-                  et-button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                >
-                  {{ use.pageName }} · {{ use.section }}
-                </button>
-              } @empty {
-                <span>noch nirgends</span>
+              @for (page of entry.pages; track page.name) {
+                <span>{{ page.name }} ({{ page.total }})</span>
+                @for (use of page.sections; track use.sectionId) {
+                  <button
+                    [attr.data-usage]="use.sectionId"
+                    (click)="jump.emit(use.sectionId)"
+                    et-button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                  >
+                    {{ use.section }}{{ use.countLabel }}
+                  </button>
+                }
               }
             </div>
-            <table class="w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  @for (field of fieldsOf(set); track field.key) {
-                    <th class="px-1 py-1 text-left font-normal text-et-surface-text-muted">{{ field.label }}</th>
-                  }
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of set.rows; track $index; let rowIndex = $index) {
-                  <tr [attr.data-data-row]="rowIndex">
-                    @for (field of fieldsOf(set); track field.key) {
-                      <td class="px-1 py-0.5">
-                        <et-form-field size="sm">
-                          <et-input
-                            [value]="row[field.key] ?? ''"
-                            [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
-                            [attr.data-data-cell]="rowIndex + ':' + field.key"
-                            (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
-                            (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
-                          />
-                        </et-form-field>
-                      </td>
-                    }
-                    <td class="w-0 px-1 py-0.5">
-                      <button
-                        (click)="removeRow(set, rowIndex)"
-                        et-button
-                        type="button"
-                        size="xs"
-                        variant="transparent"
+            <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-4">
+              @for (appearance of entry.appearances; track appearance.id) {
+                <span class="pt-6 text-sm">{{ appearance.label }}{{ appearance.proposed ? ' (Vorschlag)' : '' }}</span>
+                <div [style.grid-template-columns]="cellColumns(entry)" class="grid gap-4">
+                  @for (state of states(entry); track state) {
+                    <div class="flex min-w-0 flex-col gap-2">
+                      <span class="text-xs text-et-surface-text-muted">{{ label(state) }}</span>
+                      <div
+                        #cell
+                        [attr.data-cell-part]="entry.id"
+                        [attr.data-cell]="appearance.id + ':' + state"
+                        [style]="themeStyle()"
+                        class="et-color--inherited et-surface--direction flex items-start rounded-md bg-et-surface-background p-3 text-et-surface-text"
                       >
-                        Entfernen
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-            <button (click)="addRow(set)" class="self-start" et-button type="button" size="sm" variant="outline">
-              Zeile hinzufügen
-            </button>
-          </div>
+                        @if (previews().get(entry.id + ':' + appearance.id); as preview) {
+                          <et-free-section
+                            [nodes]="preview.nodes"
+                            [css]="preview.css"
+                            [sectionScope]="preview.scope"
+                            [parts]="preview.parts"
+                            [icons]="icons()"
+                            [brand]="brand()"
+                            [headingFont]="headingFont()"
+                            [headingWeight]="headingWeight()"
+                            [disabled]="state === 'disabled'"
+                            class="w-full"
+                          />
+                        } @else if (entry.kind === 'button') {
+                          <button
+                            [variant]="value(appearance, 'variant')"
+                            [size]="value(appearance, 'size')"
+                            [disabled]="state === 'disabled'"
+                            et-button
+                            type="button"
+                          >
+                            Beispiel
+                          </button>
+                        } @else {
+                          <et-card [variant]="value(appearance, 'variant')" class="w-full">
+                            <span
+                              [style.font-family]="headingFont()"
+                              [style.font-weight]="headingWeight()"
+                              class="text-lg font-semibold"
+                              >Titel</span
+                            >
+                            <span class="text-sm text-et-surface-text-muted">Beispieltext</span>
+                          </et-card>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </section>
         } @empty {
-          <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher Serverdaten.</span>
+          <span class="text-sm text-et-surface-text-muted">Keine Seite verwendet bisher ein Teil.</span>
         }
-      </section>
+      }
+      @if (view() === 'bilder') {
+        <section class="flex flex-col gap-3" data-image-list>
+          <h2 class="m-0 text-xl font-semibold">Bilder</h2>
+          @for (image of images(); track image.id) {
+            <div
+              #item
+              [attr.data-image-entry]="image.id"
+              [attr.aria-current]="selected() === image.id ? 'true' : null"
+              [attr.data-image-state]="image.file ? 'real' : 'placeholder'"
+              class="flex items-center gap-4 border-b border-et-surface-border pb-3"
+            >
+              <div
+                [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect)"
+                [style]="imageUrls()[image.id] ? null : PLACEHOLDER_STYLE_OF(image.id)"
+                class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
+              >
+                @if (imageUrls()[image.id]; as url) {
+                  <img [src]="url" [alt]="image.label" class="size-full object-cover" />
+                }
+              </div>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <span class="font-semibold">{{ image.label || image.id }}</span>
+                  <span class="text-sm text-et-surface-text-muted">{{ image.purpose }} {{ image.aspect }}</span>
+                  <span [class.font-semibold]="!image.file" class="text-sm" data-image-badge>{{
+                    image.file ? 'Echtes Bild' : 'Platzhalter'
+                  }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
+                  <span>Verwendet auf:</span>
+                  @for (use of image.uses; track use.pageId + use.sectionId) {
+                    <span>{{ use.pageName }} · {{ use.section }}{{ use.count > 1 ? ' (' + use.count + ')' : '' }}</span>
+                  }
+                </div>
+              </div>
+              <input
+                #fileInput
+                [attr.data-image-file]="image.id"
+                (change)="picked(image.id, fileInput)"
+                class="hidden"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+              />
+              <button (click)="fileInput.click()" et-button type="button" size="sm" variant="outline">
+                {{ image.file ? 'Bild ersetzen' : 'Echtes Bild wählen' }}
+              </button>
+            </div>
+          } @empty {
+            <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher ein Bild.</span>
+          }
+        </section>
+      }
+      @if (view() === 'daten') {
+        <section class="flex flex-col gap-3" data-data-list>
+          <h2 class="m-0 text-xl font-semibold">Daten</h2>
+          <span class="text-sm text-et-surface-text-muted"
+            >Dummy-Daten für Inhalte, die später vom Server kommen. Eine Änderung gilt überall, wo sie verwendet
+            werden.</span
+          >
+          @for (set of dataSets(); track set.id) {
+            <div
+              #item
+              [attr.data-data-entry]="set.id"
+              [attr.aria-current]="selected() === set.id ? 'true' : null"
+              class="flex flex-col gap-2 border-b border-et-surface-border pb-3"
+            >
+              <div class="flex flex-wrap items-baseline gap-2">
+                <span class="font-semibold">{{ set.name }}</span>
+                <span class="text-sm text-et-surface-text-muted">{{ ROW_COUNT_LABEL_OF(set.rows.length) }}</span>
+                @if (set.source) {
+                  <span class="text-sm text-et-surface-text-muted">Später aus: {{ set.source }}</span>
+                }
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
+                <span>Verwendet auf:</span>
+                @for (use of set.uses; track use.pageId + use.sectionId) {
+                  <button
+                    [attr.data-data-usage]="use.sectionId"
+                    (click)="jump.emit(use.sectionId)"
+                    et-button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                  >
+                    {{ use.pageName }} · {{ use.section }}
+                  </button>
+                } @empty {
+                  <span>noch nirgends</span>
+                }
+              </div>
+              <table class="w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    @for (field of fieldsOf(set); track field.key) {
+                      <th class="px-1 py-1 text-left font-normal text-et-surface-text-muted">{{ field.label }}</th>
+                    }
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of set.rows; track $index; let rowIndex = $index) {
+                    <tr [attr.data-data-row]="rowIndex">
+                      @for (field of fieldsOf(set); track field.key) {
+                        <td class="px-1 py-0.5">
+                          <et-form-field size="sm">
+                            <et-input
+                              [value]="row[field.key] ?? ''"
+                              [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                              [attr.data-data-cell]="rowIndex + ':' + field.key"
+                              (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
+                              (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
+                            />
+                          </et-form-field>
+                        </td>
+                      }
+                      <td class="w-0 px-1 py-0.5">
+                        <button
+                          (click)="removeRow(set, rowIndex)"
+                          et-button
+                          type="button"
+                          size="xs"
+                          variant="transparent"
+                        >
+                          Entfernen
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              <button (click)="addRow(set)" class="self-start" et-button type="button" size="sm" variant="outline">
+                Zeile hinzufügen
+              </button>
+            </div>
+          } @empty {
+            <span class="text-sm text-et-surface-text-muted">Keine Seite zeigt bisher Serverdaten.</span>
+          }
+        </section>
+      }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -274,6 +292,8 @@ export class PartBoardComponent {
   private renderer = injectRenderer();
 
   public entries = input.required<readonly BoardEntry[]>();
+  public view = input<BoardView>('teile');
+  public selected = input<string | null>(null);
 
   public themeStyle = input<Record<string, string>>({});
   public headingFont = input<string | null>(null);
@@ -288,6 +308,7 @@ export class PartBoardComponent {
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
   private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
+  private items = viewChildren('item', { read: ElementRef<HTMLElement> });
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
@@ -325,6 +346,15 @@ export class PartBoardComponent {
   private draft: { rowIndex: number; key: string; value: string } | null = null;
 
   constructor() {
+    afterRenderEffect(() => {
+      const id = this.selected();
+      this.view();
+      const items = this.items();
+      if (id)
+        items
+          .find(({ nativeElement }) => nativeElement.ariaCurrent === 'true')
+          ?.nativeElement.scrollIntoView({ block: 'start' });
+    });
     afterRenderEffect(() => {
       this.entries();
       this.bridge.forceBoardStates();
