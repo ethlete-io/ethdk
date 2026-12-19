@@ -596,7 +596,7 @@ export async function adoptOption(folder, request) {
   await writeAdopted(folder, state, request);
   const newest = Math.max(0, ...(state[ROUNDS_KEY_OF_STEP[request.step]] ?? []).map((round) => round.number));
   const path = join(folder, 'start', 'adopted.json');
-  await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
+  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [request.step]: newest }, null, 2)}\n`);
 
   return { replyRepeatsEvent: false };
 }
@@ -780,6 +780,16 @@ export const markAsked = (folder, pageId, ids) =>
 export const writesSettled = (folder) => queueFor(folder).settled();
 
 let temporaryCount = 0;
+let textWriter = writeFile;
+
+/** Test seam: swaps the function that writes adopted and staged files; returns a function that restores the previous one. */
+export const useTextWriter = (writer) => {
+  const previous = textWriter;
+  textWriter = writer;
+  return () => {
+    textWriter = previous;
+  };
+};
 
 /** Writes every `[path, text]` to a temp file first and renames them only once all are written; a failing rename puts the already renamed targets back, so the files change together or not at all. */
 async function writeAllAtomic(entries) {
@@ -790,7 +800,7 @@ async function writeAllAtomic(entries) {
   }));
   const renamed = [];
   try {
-    for (const { temporary, text } of staged) await writeFile(temporary, text);
+    for (const { temporary, text } of staged) await textWriter(temporary, text);
     for (const entry of staged) {
       const before = await readTextIfPresent(entry.path);
       await rename(entry.temporary, entry.path);
@@ -829,7 +839,7 @@ async function writeAdopted(folder, state, { step, round, id }) {
   if (step === 'richtung') {
     const direction = state.rounds.find((candidate) => candidate.number === round)?.directions.find((d) => d.id === id);
     if (!direction) throw new Error(`Richtung ${id} aus Runde ${round} nicht gefunden`);
-    await writeFile(join(folder, 'start', 'direction.json'), `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
+    await writeAtomic(join(folder, 'start', 'direction.json'), `${JSON.stringify({ round, ...direction }, null, 2)}\n`);
     return;
   }
   if (step === 'farben') {
@@ -839,8 +849,10 @@ async function writeAdopted(folder, state, { step, round, id }) {
     if (!palette) throw new Error(`Palette ${id} aus Runde ${round} nicht gefunden`);
     const colors = colorsFolderOf(folder);
     await mkdir(colors, { recursive: true });
-    await writeFile(join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`);
-    await writeFile(join(colors, 'colors.css'), colorsCssOf(palette));
+    await writeAllAtomic([
+      [join(colors, 'colors.json'), `${JSON.stringify({ round, ...palette }, null, 2)}\n`],
+      [join(colors, 'colors.css'), colorsCssOf(palette)],
+    ]);
     return;
   }
   if (step === 'schrift') {
@@ -853,8 +865,10 @@ async function writeAdopted(folder, state, { step, round, id }) {
     await mkdir(typography, { recursive: true });
     await mkdir(fonts, { recursive: true });
     for (const file of fontFilesOf(pairing)) await copyFile(new URL(file, FONTS_DIR), join(fonts, file));
-    await writeFile(join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`);
-    await writeFile(join(typography, 'typography.css'), typographyCssOf(pairing));
+    await writeAllAtomic([
+      [join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`],
+      [join(typography, 'typography.css'), typographyCssOf(pairing)],
+    ]);
     return;
   }
   if (step === 'abstaende') {
@@ -862,8 +876,10 @@ async function writeAdopted(folder, state, { step, round, id }) {
     if (!scale) throw new Error(`Abstandsskala ${id} aus Runde ${round} nicht gefunden`);
     const spacing = spacingFolderOf(folder);
     await mkdir(spacing, { recursive: true });
-    await writeFile(join(spacing, 'spacing.json'), `${JSON.stringify({ round, ...scale }, null, 2)}\n`);
-    await writeFile(join(spacing, 'spacing.css'), spacingCssOf(scale));
+    await writeAllAtomic([
+      [join(spacing, 'spacing.json'), `${JSON.stringify({ round, ...scale }, null, 2)}\n`],
+      [join(spacing, 'spacing.css'), spacingCssOf(scale)],
+    ]);
     return;
   }
   if (step === 'icons') {
@@ -875,7 +891,7 @@ async function writeAdopted(folder, state, { step, round, id }) {
     await mkdir(icons, { recursive: true });
     await mkdir(assets, { recursive: true });
     for (const file of iconFilesOf(choice.set)) await copyFile(new URL(file.from, ICONS_DIR), join(assets, file.to));
-    await writeFile(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
+    await writeAtomic(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
     return;
   }
   if (step === 'logo') {
@@ -887,8 +903,10 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const assets = join(folder, 'assets');
     await mkdir(logo, { recursive: true });
     await mkdir(assets, { recursive: true });
-    await writeFile(join(assets, 'logo.svg'), `${svg}\n`);
-    await writeFile(join(logo, 'logo.json'), `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice), null, 2)}\n`);
+    await writeAllAtomic([
+      [join(assets, 'logo.svg'), `${svg}\n`],
+      [join(logo, 'logo.json'), `${JSON.stringify(adoptedLogoJsonOf(logoRound, choice), null, 2)}\n`],
+    ]);
     return;
   }
   throw new Error(`Schritt ${step} kennt kein Übernehmen`);

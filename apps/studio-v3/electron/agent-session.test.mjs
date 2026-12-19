@@ -1,12 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { resumeKeyOf } from './agent-session.mjs';
-import { registerStudioIpc } from './studio-ipc.mjs';
+import { registerStudioIpc, useTextWriter } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -156,6 +156,97 @@ setInterval(() => undefined, 1000);
       ],
     );
   } finally {
+    process.env.PATH = previous.path;
+    if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
+    else process.env.STUDIO_V3_PROJECT = previous.project;
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('re-adopting the direction never exposes a half-written direction.json to the check after a turn', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-session-'));
+  const bin = join(dir, 'bin');
+  const project = join(dir, 'project');
+  const folder = join(project, '.ethlete', 'design', 'frischling');
+  const turnsLog = join(dir, 'turns.jsonl');
+  const replyGate = join(dir, 'reply-gate');
+  await mkdir(bin);
+  await mkdir(join(folder, 'start'), { recursive: true });
+  await writeFile(join(folder, 'product.json'), '{ "name": "Frischling" }');
+  await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
+  await writeFile(join(folder, 'start', 'brief.json'), '{ "idea": "Zahnpasta" }');
+  await copyFile(fixture('round-1.json'), join(folder, 'start', 'round-1.json'));
+  await writeFile(
+    join(bin, 'claude'),
+    `#!/usr/bin/env node
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const argv = process.argv.slice(2);
+const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+process.stdin.on('data', (chunk) => {
+  const text = JSON.parse(chunk.toString().trim()).message.content;
+  appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ pid: process.pid, sessionId: flag('--session-id'), resume: flag('--resume'), text }) + '\\n');
+  while (text.includes('Weiter mit Logo') && !existsSync(${JSON.stringify(replyGate)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  process.stdout.write(readFileSync(${JSON.stringify(fixture('agent-reply.jsonl'))}, 'utf8'));
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  await chmod(join(bin, 'claude'), 0o755);
+  const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
+  process.env.PATH = `${bin}:${previous.path}`;
+  process.env.STUDIO_V3_PROJECT = project;
+  const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
+  const idleCount = (studio) => studio.events.filter((event) => event.type === 'busy' && event.busy === false).length;
+  const request = { key: 'frischling', productId: 'frischling' };
+  const adopt = { ...request, step: 'richtung', round: 1, id: 'a' };
+  const studio = openStudio(dir);
+  let restoreWriter = () => undefined;
+
+  try {
+    await studio.call('chat:send', { ...request, text: 'Daran weiterarbeiten: wärmer' });
+    await until(async () => (await turns()).length === 1);
+    await until(() => idleCount(studio) === 1);
+    await studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ übernommen.' });
+    await until(async () => (await turns()).length === 2);
+    await until(() => idleCount(studio) === 2);
+
+    let release = () => undefined;
+    let truncated = () => undefined;
+    const written = new Promise((resolve) => (release = resolve));
+    const reachedTruncation = new Promise((resolve) => (truncated = resolve));
+    restoreWriter = useTextWriter(async (path, text) => {
+      const handle = await open(path, 'w');
+      try {
+        if (path.includes('direction.json')) {
+          truncated();
+          await written;
+        }
+        await handle.writeFile(text);
+      } finally {
+        await handle.close();
+      }
+    });
+    await studio.call('chat:send', { ...request, step: 'farben', text: 'Weiter mit Logo' });
+    await until(async () => (await turns()).length === 3);
+    const adopting = studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ erneut übernommen.' });
+    await reachedTruncation;
+    const idleBefore = idleCount(studio);
+    await writeFile(replyGate, '');
+    await until(() => idleCount(studio) > idleBefore);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await adopting;
+    await until(async () => (await turns()).length >= 4);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const all = await turns();
+    assert.equal(all.length, 4);
+    assert.equal(all[3].resume, all[0].sessionId);
+    assert.equal(all[3].text, 'Richtung „Klar“ erneut übernommen.');
+    JSON.parse(await readFile(join(folder, 'start', 'direction.json'), 'utf8'));
+  } finally {
+    restoreWriter();
+    studio.stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
