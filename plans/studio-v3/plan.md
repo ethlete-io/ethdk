@@ -460,3 +460,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   validator's reason (file path and section prefix cut); the same line shows once per file and product; the give-up
   line after 3 asks stays a second line. For Tom: the reason can name a field (`"why"`) as the validator writes it.
   Not reproduced: the "up to 8 red lines" of the 4b shots (Suspect: several distinct refusals plus give-up lines).
+- 19.12. Real run r1 (fifa.gg, claude-opus-5-5, /tmp/r1-fifagg): brief to „Die Startseite ist fertig.“ in 24 min and 12
+  turns; layouts round 6 min; no section rounds, as decided in B1879-3 (a round runs only for a section the person
+  names); findings B1896-B1900.
