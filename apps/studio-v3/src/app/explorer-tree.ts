@@ -250,7 +250,22 @@ export type NoteChip = {
   contextSection: string | null;
 };
 
-export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[] };
+export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[]; sends?: Record<string, string> };
+
+export const withPageChipsOf = (
+  replies: ChangeReplies,
+  { missingPages, turn }: { missingPages: string[]; turn: number },
+): ChangeReplies => {
+  if (!missingPages.length) return replies;
+  const sends = Object.fromEntries(missingPages.map((name) => [`${name} bauen`, `Bau die Seite ${name}.`]));
+
+  return {
+    key: `${replies.key}:pages:${missingPages.join('|')}:${turn}`,
+    texts: [...replies.texts, ...Object.keys(sends)],
+    ...(replies.notes ? { notes: replies.notes } : {}),
+    sends,
+  };
+};
 
 export type PickedVariant = { round: number; id: string; label: string };
 

@@ -73,6 +73,7 @@ import {
   pageEventOf,
   pageNameOf,
   pageRepliesOf,
+  withPageChipsOf,
   pageNodeValueOf,
   sectionNodeValueOf,
   START_PAGE_ID,
@@ -977,28 +978,41 @@ export class StudioShellComponent {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
     const marked = this.markedPageSection();
+    const missing = this.chat()?.missingPages ?? [];
+    const turn = this.chat()?.items.length ?? 0;
     if (key && page && marked && this.changeMode()) {
-      return changeRepliesOf({
-        key,
-        page,
-        section: marked,
-        rounds: this.chat()?.sectionRounds ?? [],
-        selected: this.selection()?.variant ?? null,
-      });
+      return withPageChipsOf(
+        changeRepliesOf({
+          key,
+          page,
+          section: marked,
+          rounds: this.chat()?.sectionRounds ?? [],
+          selected: this.selection()?.variant ?? null,
+        }),
+        { missingPages: missing, turn },
+      );
     }
     const part = this.markedPart();
     if (key && page && part && this.changeMode()) {
-      return changePartRepliesOf({
-        key,
-        page,
-        partId: part,
-        parts: this.chat()?.parts ?? [],
-        rounds: this.chat()?.partRounds ?? [],
-        selected: this.selection()?.variant ?? null,
-      });
+      return withPageChipsOf(
+        changePartRepliesOf({
+          key,
+          page,
+          partId: part,
+          parts: this.chat()?.parts ?? [],
+          rounds: this.chat()?.partRounds ?? [],
+          selected: this.selection()?.variant ?? null,
+        }),
+        { missingPages: missing, turn },
+      );
     }
-    if (key && page && this.changeMode()) return pageRepliesOf({ key, page });
-    if (key && page) return { key: `${key}:${this.step()}:page`, texts: page.replies };
+    if (key && page && this.changeMode())
+      return withPageChipsOf(pageRepliesOf({ key, page }), { missingPages: missing, turn });
+    if (key && page)
+      return withPageChipsOf(
+        { key: `${key}:${this.step()}:page`, texts: page.replies },
+        { missingPages: missing, turn },
+      );
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
 

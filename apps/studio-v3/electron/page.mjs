@@ -114,6 +114,23 @@ export const pageIdOf = (name) =>
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '');
 
+/** The names of the further pages a brief lists (`start/brief.json`, `pages`), without a page that has a folder under `pages/` yet. */
+export const missingPagesOf = (brief, folderNames) => {
+  const names = Array.isArray(brief?.pages) ? brief.pages : [];
+  const seen = new Set([START_PAGE_ID, ...folderNames]);
+
+  return names
+    .filter((name) => typeof name === 'string' && name.trim())
+    .map((name) => name.trim())
+    .filter((name) => {
+      const id = pageIdOf(name);
+      if (!id || seen.has(id)) return false;
+      seen.add(id);
+
+      return true;
+    });
+};
+
 /** The page ids among the folder names under `pages/`: the start page first, every other one by id. */
 export const pageIdsOf = (names) => {
   const ids = [...new Set(names.filter(isPageId))];

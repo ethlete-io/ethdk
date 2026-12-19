@@ -38,7 +38,7 @@ process.stdin.on('data', (chunk) => {
     if (text.includes('Zeichne die Sammlung mit Kopf')) {
       require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
       copyFileSync(fixture('tomflix-sammlung-frame-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-2.json'));
-    } else if (text.includes('Zeichne die Sammlung')) {
+    } else if (text.includes('Zeichne die Sammlung') || text.includes('Bau die Seite Sammlung.')) {
       require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
       copyFileSync(fixture('tomflix-sammlung-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-1.json'));
     }
@@ -90,6 +90,9 @@ test(
     const turnsLog = join(dir, 'turns.jsonl');
     await cp(source, project, { recursive: true });
     const start = join(project, '.ethlete', 'design', 'tomflix', 'pages', 'start');
+    const briefFile = join(project, '.ethlete', 'design', 'tomflix', 'start', 'brief.json');
+    const brief = JSON.parse(await readFile(briefFile, 'utf8'));
+    await writeFile(briefFile, JSON.stringify({ ...brief, pages: ['Sammlung'] }));
     await rm(start, { recursive: true, force: true });
     await mkdir(start, { recursive: true });
     await mkdir(bin);
@@ -349,6 +352,22 @@ test(
     assert.equal(final.sections[at + 1].id, 'extra-0', 'the new section sits right after Serien');
     assert.deepEqual(final.sections[at], changed.sections[at], 'Serien keeps what its own pick wrote');
 
+    const chip = page.getByRole('button', { name: 'Sammlung bauen' });
+    await waitFor(() => chip.count(), 'the chip for the further page of the brief');
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4b-chips.png') });
+    await chip.click();
+    await waitFor(
+      async () => (await turns()).some((text) => text.includes('Bau die Seite Sammlung.')),
+      'the chip sends the request for the page',
+    );
+    for (const id of ['raster', 'liste']) {
+      await waitFor(() => root.locator(`[data-frame-box="r1:${id}:desktop"]`).count(), `Sammlung variant ${id}`);
+      assert.equal(
+        await root.locator(`[data-frame-box="r1:${id}:desktop"] [data-section-id="kopf"]`).count(),
+        1,
+        `${id} shows the start page's pill header`,
+      );
+    }
     await say(page, 'Zeichne die Sammlung mit Kopf.');
     await waitFor(
       async () =>
@@ -358,15 +377,6 @@ test(
         ),
       'the agent hears the refusal of a frame-area section',
     );
-    await say(page, 'Zeichne die Sammlung.');
-    for (const id of ['raster', 'liste']) {
-      await waitFor(() => root.locator(`[data-frame-box="r1:${id}:desktop"]`).count(), `Sammlung variant ${id}`);
-      assert.equal(
-        await root.locator(`[data-frame-box="r1:${id}:desktop"] [data-section-id="kopf"]`).count(),
-        1,
-        `${id} shows the start page's pill header`,
-      );
-    }
     assert.equal(await root.locator('[data-frame-box="r1:raster:desktop"] [data-section-id="raster"]').count(), 1);
     assert.equal(await root.locator('[data-frame-box="r1:liste:desktop"] [data-section-id="liste"]').count(), 1);
     assert.equal(await root.locator('[data-frame-box="r2:kopf:desktop"]').count(), 0, 'the refused round is not drawn');
@@ -377,6 +387,7 @@ test(
     await page.getByRole('button', { name: 'Einpassen' }).click();
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a2-variants.png') });
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4b-round.png') });
 
     const liste = root.locator('[data-frame-box="r1:liste:desktop"]');
     await liste.scrollIntoViewIfNeeded();
@@ -396,6 +407,11 @@ test(
       await root.locator('[data-frame-id="page:desktop"] [data-section-id="kopf"]').count(),
       1,
       'the Sammlung page shows the start page header',
+    );
+    assert.equal(
+      await page.getByRole('button', { name: 'Sammlung bauen' }).count(),
+      0,
+      'no chip is left after the pick',
     );
     const stored = JSON.parse(await readFile(join(start, '..', 'sammlung', 'page.json'), 'utf8'));
     assert.deepEqual(

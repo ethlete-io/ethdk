@@ -72,6 +72,7 @@ import {
   pageWithNewSectionOf,
   sectionRoundOf,
   START_PAGE_ID,
+  missingPagesOf,
 } from './page.mjs';
 import {
   PARTS_FILE,
@@ -545,6 +546,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     page,
     pageId,
     pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
+    missingPages: missingPagesOf(await readJson(join(start, 'brief.json')), await pageFolderNamesOf(folder)),
     sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),

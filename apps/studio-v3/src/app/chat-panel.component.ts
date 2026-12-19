@@ -178,7 +178,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
           @for (reply of shownReplies(); track reply) {
             <button
               [disabled]="chat().busy"
-              (click)="sendText(reply)"
+              (click)="sendText(replies()?.sends?.[reply] ?? reply)"
               et-button
               type="button"
               size="xs"

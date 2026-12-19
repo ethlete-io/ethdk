@@ -73,8 +73,9 @@ you chose. An entry that is none of your option ids is the person's own answer i
 2. `fragen`: ask who the product is for and how it should feel, then what else you need for a visual direction
    (at most two more rounds).
 3. `richtung`: once you know enough, write `start/questions.json` with `"step": "richtung"` and no questions,
-   write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes" }`, short German
-   strings; `notes` holds every other answer, also hell, dunkel or beides), and in the same turn write the first round of directions (below). Reply in at most two sentences.
+   write `start/brief.json` with what you learned (`{ "idea", "audience", "feeling", "notes", "pages" }`, short German
+   strings; `notes` holds every other answer, also hell, dunkel or beides; `pages` is a list of the readable names of the
+   further pages the brief asks for, the start page left out, e.g. `["Sammlung"]`, or `[]` when it names none), and in the same turn write the first round of directions (below). Reply in at most two sentences.
 
 ## Comments
 
@@ -399,7 +400,7 @@ content from the brief. Reply in at most three sentences: which layouts you offe
 Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
 side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
 and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
-fertig.“) and write no round (see „Changes to the page“ below).
+fertig.“, and when `start/brief.json` lists further pages: „Die Startseite ist fertig. Als Nächstes: Sammlung.“ with their names) and write no round (see „Changes to the page“ below).
 
 ```
 {

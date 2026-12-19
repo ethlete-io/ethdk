@@ -18,6 +18,7 @@ import {
   pageWithNewSectionOf,
   sectionRoundOf,
   shownPageIdOf,
+  missingPagesOf,
 } from './page.mjs';
 import { refusedLineOf, startStateOf } from './studio-ipc.mjs';
 
@@ -426,4 +427,26 @@ test('the picked further page stores only its main sections and shows the start 
     () => furtherPageFileOf(framed, { id: 'sammlung', file: 'pages/sammlung/page.json' }),
     /pages\/sammlung\/page\.json: Abschnitt "kopf" liegt im Bereich "top"/u,
   );
+});
+
+test('missingPagesOf lists the brief pages without a folder, without the start page or duplicates', () => {
+  const brief = { pages: ['Sammlung', ' Bibliothek ', 'start', 'Sammlung', '', 7] };
+  assert.deepEqual(missingPagesOf(brief, ['start', 'bibliothek']), ['Sammlung']);
+  assert.deepEqual(missingPagesOf(brief, ['start']), ['Sammlung', 'Bibliothek']);
+  assert.deepEqual(missingPagesOf({ idea: 'x' }, ['start']), []);
+  assert.deepEqual(missingPagesOf(null, []), []);
+});
+
+test('startStateOf reports the brief pages that have no folder yet', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'brief-pages-'));
+  try {
+    mkdirSync(join(folder, 'start'), { recursive: true });
+    mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
+    writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ pages: ['Sammlung', 'Filter'] }));
+    assert.deepEqual((await startStateOf(folder)).missingPages, ['Sammlung', 'Filter']);
+    mkdirSync(join(folder, 'pages', 'sammlung'), { recursive: true });
+    assert.deepEqual((await startStateOf(folder)).missingPages, ['Filter']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

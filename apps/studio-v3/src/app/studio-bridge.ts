@@ -288,6 +288,7 @@ export type StartState = {
   page: StartPage | null;
   pageId: string | null;
   pages: PageEntry[];
+  missingPages: string[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -367,6 +368,7 @@ export type Chat = {
   page: StartPage | null;
   pageId: string | null;
   pages: PageEntry[];
+  missingPages: string[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -533,6 +535,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         page: action.page ?? null,
         pageId: action.pageId ?? null,
         pages: action.pages ?? [],
+        missingPages: action.missingPages ?? [],
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
         base: action.base ?? null,
@@ -608,6 +611,7 @@ const reduce = (state: State, action: Action): State => {
       page: null,
       pageId: null,
       pages: [],
+      missingPages: [],
       sectionRounds: [],
       parts: [],
       base: null,
