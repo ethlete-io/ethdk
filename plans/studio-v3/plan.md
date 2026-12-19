@@ -436,3 +436,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   `bare-image` on an image outside a picture part; the placeholder is an image file with the B1801 colour and the
   label drawn in (the old badge is gone, `et-picture` has no slot for it). Trade-off: carousel rows no longer run to
   the frame edge, which takes back B1799 (row B1889, waits on Tom: needs a public SDK variable).
+- 19.12. B1892 (ff0aa8ee55): the renderer reserves no space under a floating part (c19d5d757d reverted); the
+  covered-text check covers floating parts too, so a pill over page text is a notice the agent solves in its design.
+  If the real run (B1797 part 5) shows false hits, the floating exception comes back.
