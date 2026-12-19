@@ -537,3 +537,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   `$$` in the temp name is the parent shell PID, so forked writers share one temp file. Slice ci-rrstage runs.
   ci-rrstage (b22e451053): `rr_stage` takes its temp name from `mktemp "$1.XXXXXX"`. Not verified: 0 of 200 local
   runs failed before and after; the commit says `fix` anyway (doc slip). If CI fails again here, the cause is open.
+- 19.12. B1906 (ec3996b166): Cause: emitStart forgot a refusal that no longer applied, but the chat reducer only
+  appended `error` items. Now emitStart sends `resolved` with the refusal's chat line, and the reducer removes the
+  matching error. Bite refusal-resolved.test.mjs red/green; shot v3-b1906-chat: the data refusals are gone. Assumptions
+  for Tom: a resolved refusal disappears (chat errors have no resolved style); match by exact line text. Doc: the
+  fixture still lacks start/logo-round-1-*.svg, so three logo refusals remain in shots (fixture gap, no product defect).
