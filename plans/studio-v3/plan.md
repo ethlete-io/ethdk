@@ -422,3 +422,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1887 (c19d5d757d): the page grid reserves the tallest floating group at its edge plus the 1rem edge offset
   plus `--space-4`, at the top and the bottom; the reserve sits on the whole grid (also over a top or side area);
   the pill still floats over the content when the page scrolls.
+- 19.12. B1797-5c (fd70eca920): an image is a `picture` part (`et-picture`, fit cover), a carousel, slider or sideways
+  row is a `carousel` part (`et-carousel`); the markup check hints `hand-carousel` on every `scroll-snap` row and
+  `bare-image` on an image outside a picture part; the placeholder is an image file with the B1801 colour and the
+  label drawn in (the old badge is gone, `et-picture` has no slot for it). Trade-off: carousel rows no longer run to
+  the frame edge, which takes back B1799 (row B1889, waits on Tom: needs a public SDK variable).
