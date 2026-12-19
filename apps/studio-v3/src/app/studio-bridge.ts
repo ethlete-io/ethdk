@@ -368,7 +368,26 @@ type StudioEvent =
   | { key: string; type: 'questions'; set: QuestionSet }
   | ({ key: string; type: 'start' } & StartState);
 
-export type AgentSettings = { cli: 'claude' | 'codex'; model?: string; codexModel?: string; claudeConfigDir?: string };
+export type AgentSettings = {
+  cli: 'claude' | 'codex';
+  model?: string;
+  codexModel?: string;
+  claudeConfigDir?: string;
+  claudeEffort?: string;
+  codexEffort?: string;
+};
+
+type AgentOptions = {
+  model?: string;
+  models: { name: string; effort?: string }[];
+  efforts: string[];
+};
+
+export type AgentSettingsView = {
+  settings: AgentSettings;
+  claude: AgentOptions & { configDir: string };
+  codex: AgentOptions & { effort?: string };
+};
 
 type SectionRequest = { key: string; productId: string; section: string; pageId: string | null };
 
@@ -386,7 +405,7 @@ type StudioApi = {
     commentIds: string[];
   }) => Promise<void>;
   answer: (request: { key: string; productId: string | null; answers: Answers; text: string }) => Promise<void>;
-  agentSettings: () => Promise<AgentSettings>;
+  agentSettings: (claudeConfigDir?: string) => Promise<AgentSettingsView>;
   setAgentSettings: (settings: AgentSettings) => Promise<AgentSettings>;
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
@@ -638,8 +657,8 @@ export class StudioBridge {
     this.call(product.id, (api) => api.watchProduct({ key: product.id, productId: product.id }));
   }
 
-  public agentSettings() {
-    return this.api?.agentSettings() ?? Promise.resolve<AgentSettings>({ cli: 'claude' });
+  public agentSettings(claudeConfigDir?: string) {
+    return this.api?.agentSettings(claudeConfigDir) ?? Promise.resolve(null);
   }
 
   public saveAgentSettings(settings: AgentSettings) {

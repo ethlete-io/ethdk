@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   agentLaunchOf,
   agentSettingsOf,
+  agentSettingsViewOf,
   cliMissingOf,
   notLoggedInOf,
   readAgentSettingsSync,
@@ -34,25 +35,67 @@ const openStudio = (userData) => {
   return { call: (name, request) => handlers.get(name)({}, request), stop };
 };
 
-const spawnedWith = async (settings) => {
+const configFixture = async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'studio-v3-agent-config-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const claude = join(home, '.claude');
+  const secondClaude = join(home, '.claude-second');
+  const codex = join(home, '.codex');
+  const writeClaude = async (folder, model, effortLevel) => {
+    await mkdir(folder);
+    await writeFile(
+      join(folder, 'settings.json'),
+      JSON.stringify({ model, modelSettings: { [model]: { effortLevel } } }),
+    );
+  };
+  await writeClaude(claude, 'opus', 'xhigh');
+  await writeClaude(secondClaude, 'custom-claude', 'max');
+  await mkdir(codex);
+  await writeFile(
+    join(codex, 'config.toml'),
+    `model = "configured-codex" # custom provider
+model_reasoning_effort = 'high'
+[profiles.alternate]
+model = "different-model"
+model_reasoning_effort = "low"
+`,
+  );
+  await writeFile(
+    join(codex, 'models_cache.json'),
+    JSON.stringify({
+      models: [
+        { slug: 'listed-codex', visibility: 'list' },
+        { slug: 'hidden-codex', visibility: 'hide' },
+        { slug: 'listed-codex' },
+      ],
+    }),
+  );
+
+  return { home, claude, secondClaude, codex };
+};
+
+const spawnedWith = async (t, settings) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const bin = join(dir, 'bin');
   const project = join(dir, 'project');
   const seen = join(dir, 'seen.json');
   await mkdir(bin);
   await mkdir(join(project, '.ethlete', 'design', 'frischling'), { recursive: true });
   await writeFile(join(project, '.ethlete', 'design', 'frischling', 'product.json'), '{ "name": "Frischling" }');
+  const executable = join(bin, settings?.cli ?? 'claude');
   await writeFile(
-    join(bin, 'claude'),
+    executable,
     `#!/usr/bin/env node
 require('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ argv: process.argv.slice(2), config: process.env.CLAUDE_CONFIG_DIR ?? null }));
 setInterval(() => undefined, 1000);
 `,
   );
-  await chmod(join(bin, 'claude'), 0o755);
+  await chmod(executable, 0o755);
   if (settings) await writeAgentSettings(join(dir, 'studio-v3-agent.json'), settings);
   const previous = { ...process.env };
   delete process.env.CLAUDE_CONFIG_DIR;
+  process.env.CODEX_HOME = join(dir, '.codex');
   process.env.PATH = `${bin}:${previous.PATH}`;
   process.env.STUDIO_V3_PROJECT = project;
   const studio = openStudio(dir);
@@ -67,18 +110,75 @@ setInterval(() => undefined, 1000);
   }
 };
 
-test('the agent starts without CLAUDE_CONFIG_DIR and without --model by default', async () => {
-  const seen = await spawnedWith(null);
+test('the agent starts without CLAUDE_CONFIG_DIR and without overrides by default', async (t) => {
+  const seen = await spawnedWith(t, null);
 
   assert.equal(seen.config, null);
   assert.equal(seen.argv.includes('--model'), false);
+  assert.equal(seen.argv.includes('--effort'), false);
 });
 
-test('the agent starts with the configured config folder and model', async () => {
-  const seen = await spawnedWith({ cli: 'claude', model: 'opus', claudeConfigDir: '/srv/claude-cfg' });
+test('Claude starts with the configured config folder, model and effort', async (t) => {
+  const { claude } = await configFixture(t);
+  const seen = await spawnedWith(t, { cli: 'claude', model: 'opus', claudeConfigDir: claude, claudeEffort: 'xhigh' });
 
-  assert.equal(seen.config, '/srv/claude-cfg');
+  assert.equal(seen.config, claude);
   assert.equal(seen.argv[seen.argv.indexOf('--model') + 1], 'opus');
+  assert.equal(seen.argv[seen.argv.indexOf('--effort') + 1], 'xhigh');
+  assert.ok(seen.argv.includes('--safe-mode'));
+  assert.equal(seen.argv[seen.argv.indexOf('--setting-sources') + 1], 'user');
+});
+
+test('Codex starts with its model and TOML effort override', async (t) => {
+  const seen = await spawnedWith(t, { cli: 'codex', codexModel: 'configured-codex', codexEffort: 'high' });
+
+  assert.equal(seen.argv[0], 'exec');
+  assert.equal(seen.argv[seen.argv.indexOf('-m') + 1], 'configured-codex');
+  assert.ok(seen.argv.some((arg, index) => arg === '-c' && seen.argv[index + 1] === 'model_reasoning_effort="high"'));
+});
+
+test('reads the CLI defaults and options using fixture folders', async (t) => {
+  const { home, claude, secondClaude } = await configFixture(t);
+  const defaults = agentSettingsViewOf({ cli: 'claude' }, { env: { HOME: home } });
+
+  assert.equal(defaults.claude.configDir, claude);
+  assert.equal(defaults.claude.model, 'opus');
+  assert.deepEqual(
+    defaults.claude.models.find(({ name }) => name === 'opus'),
+    { name: 'opus', effort: 'xhigh' },
+  );
+  assert.equal(defaults.codex.model, 'configured-codex');
+  assert.equal(defaults.codex.effort, 'high');
+  assert.deepEqual(
+    defaults.codex.models.map(({ name }) => name),
+    ['listed-codex', 'configured-codex'],
+  );
+
+  const inherited = agentSettingsViewOf({ cli: 'claude' }, { env: { HOME: home, CLAUDE_CONFIG_DIR: secondClaude } });
+  assert.equal(inherited.claude.configDir, secondClaude);
+  assert.equal(inherited.claude.model, 'custom-claude');
+  assert.ok(inherited.claude.models.some(({ name, effort }) => name === 'custom-claude' && effort === 'max'));
+
+  const settings = { cli: 'claude', claudeConfigDir: '~/.claude', model: 'local-claude', claudeEffort: 'low' };
+  const overridden = agentSettingsViewOf(settings, { env: { HOME: home, CLAUDE_CONFIG_DIR: secondClaude } });
+  assert.equal(overridden.claude.configDir, claude);
+  assert.equal(overridden.claude.model, 'opus');
+  assert.ok(overridden.claude.models.some(({ name }) => name === 'local-claude'));
+  assert.deepEqual(overridden.settings, settings);
+});
+
+test('missing or malformed config files leave the defaults to the CLI', async (t) => {
+  const { home, claude, codex } = await configFixture(t);
+  await writeFile(join(claude, 'settings.json'), '{');
+  await writeFile(join(codex, 'config.toml'), 'model =');
+  await rm(join(codex, 'models_cache.json'));
+  const view = agentSettingsViewOf({ cli: 'codex', codexModel: 'saved' }, { env: { HOME: home } });
+
+  assert.equal(view.claude.model, undefined);
+  assert.ok(view.claude.models.every(({ effort }) => effort === undefined));
+  assert.equal(view.codex.model, undefined);
+  assert.equal(view.codex.effort, undefined);
+  assert.deepEqual(view.codex.models, [{ name: 'saved' }]);
 });
 
 test('the launch keeps an inherited CLAUDE_CONFIG_DIR unless a folder is set', () => {
@@ -102,6 +202,8 @@ test('settings validation refuses bad types and normalizes empty fields', () => 
     { cli: 'gemini' },
     { model: 3 },
     { cli: 'codex', codexModel: '-m' },
+    { cli: 'codex', codexEffort: 'invalid' },
+    { claudeEffort: 'minimal' },
     { model: '--x' },
   ]) {
     assert.throws(() => agentSettingsOf(bad), undefined, JSON.stringify(bad));
@@ -132,18 +234,26 @@ test('saving with Codex selected ignores a Claude config path that is a file', a
   assert.equal(JSON.parse(await readFile(target, 'utf8')).cli, 'codex');
 });
 
-test('the settings file round-trips over IPC and a bad write is refused', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-agent-settings-ipc-'));
-  const studio = openStudio(dir);
+test('the settings file round-trips over IPC and a bad write is refused', async (t) => {
+  const { home, claude, secondClaude, codex } = await configFixture(t);
+  const previous = { ...process.env };
+  process.env.CLAUDE_CONFIG_DIR = claude;
+  process.env.CODEX_HOME = codex;
+  const studio = openStudio(home);
   try {
-    assert.deepEqual(await studio.call('agent-settings:get'), { cli: 'claude' });
-    await studio.call('agent-settings:set', { cli: 'claude', model: 'haiku' });
-    assert.deepEqual(readAgentSettingsSync(join(dir, 'studio-v3-agent.json')), { cli: 'claude', model: 'haiku' });
-    assert.deepEqual(await studio.call('agent-settings:get'), { cli: 'claude', model: 'haiku' });
+    const initial = await studio.call('agent-settings:get');
+    assert.deepEqual(initial.settings, { cli: 'claude' });
+    assert.equal(initial.claude.model, 'opus');
+    const preview = await studio.call('agent-settings:get', secondClaude);
+    assert.equal(preview.claude.model, 'custom-claude');
+    const settings = { cli: 'claude', model: 'haiku', claudeEffort: 'low' };
+    await studio.call('agent-settings:set', settings);
+    assert.deepEqual(readAgentSettingsSync(join(home, 'studio-v3-agent.json')), settings);
     await assert.rejects(() => studio.call('agent-settings:set', { model: 7 }));
-    assert.deepEqual(await studio.call('agent-settings:get'), { cli: 'claude', model: 'haiku' });
+    assert.deepEqual((await studio.call('agent-settings:get')).settings, settings);
   } finally {
     studio.stop();
+    process.env = previous;
   }
 });
 

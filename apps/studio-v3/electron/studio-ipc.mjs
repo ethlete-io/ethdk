@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   agentLaunchOf,
+  agentSettingsViewOf,
   cliMissingOf,
   notLoggedInOf,
   readAgentSettingsSync,
@@ -1535,7 +1536,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     return projectInfo();
   });
-  ipcMain.handle('agent-settings:get', () => readAgentSettingsSync(agentSettingsPath));
+  ipcMain.handle('agent-settings:get', (_event, claudeConfigDir) =>
+    agentSettingsViewOf(readAgentSettingsSync(agentSettingsPath), { claudeConfigDir }),
+  );
   ipcMain.handle('agent-settings:set', (_event, settings) => writeAgentSettings(agentSettingsPath, settings));
   ipcMain.handle('view:remember', (_event, change) => {
     const current = project;

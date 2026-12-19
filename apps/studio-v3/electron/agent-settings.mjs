@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 
 const CLIS = ['claude', 'codex'];
-const KEYS = ['cli', 'model', 'codexModel', 'claudeConfigDir'];
+const KEYS = ['cli', 'model', 'codexModel', 'claudeConfigDir', 'claudeEffort', 'codexEffort'];
+const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'];
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const CODEX_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 
 export const DEFAULT_AGENT_SETTINGS = { cli: 'claude' };
 
@@ -24,6 +29,13 @@ const modelOf = (value, name) => {
 
   return model;
 };
+const effortOf = (value, levels) => {
+  const effort = optionalText(value, 'Aufwand');
+  if (effort && !levels.includes(effort)) throw new Error(`Unbekannter Aufwand ${effort}`);
+
+  return effort;
+};
+
 const configDirOf = (value, home) => {
   let dir = optionalText(value, 'Konfigurationsordner');
   if (dir === '~') dir = home;
@@ -55,12 +67,16 @@ export function agentSettingsOf(input, { home = process.env.HOME ?? '' } = {}) {
   const model = fieldOf(claude, () => modelOf(input.model, 'Modell'));
   const codexModel = fieldOf(!claude, () => modelOf(input.codexModel, 'Codex-Modell'));
   const claudeConfigDir = fieldOf(claude, () => configDirOf(input.claudeConfigDir, home));
+  const claudeEffort = fieldOf(claude, () => effortOf(input.claudeEffort, CLAUDE_EFFORTS));
+  const codexEffort = fieldOf(!claude, () => effortOf(input.codexEffort, CODEX_EFFORTS));
 
   return {
     cli,
     ...(model ? { model } : {}),
     ...(codexModel ? { codexModel } : {}),
     ...(claudeConfigDir ? { claudeConfigDir } : {}),
+    ...(claudeEffort ? { claudeEffort } : {}),
+    ...(codexEffort ? { codexEffort } : {}),
   };
 }
 
@@ -71,6 +87,55 @@ export function readAgentSettingsSync(path) {
   } catch {
     return { ...DEFAULT_AGENT_SETTINGS };
   }
+}
+
+const readConfig = (path, parse) => {
+  try {
+    return parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+const configModelOf = (value) => fieldOf(false, () => modelOf(value, 'Modell'));
+const modelNamesOf = (...values) => [...new Set(values.map(configModelOf).filter(Boolean))];
+
+export function agentSettingsViewOf(settings, { env = process.env, claudeConfigDir = settings.claudeConfigDir } = {}) {
+  const home = env.HOME ?? homedir();
+  const configDir = configDirOf(claudeConfigDir, home) ?? (env.CLAUDE_CONFIG_DIR || join(home, '.claude'));
+  const claude = readConfig(join(configDir, 'settings.json'), JSON.parse);
+  const claudeModelSettings = isRecord(claude?.modelSettings) ? claude.modelSettings : {};
+  const codexDir = env.CODEX_HOME || join(home, '.codex');
+  const codex = readConfig(join(codexDir, 'config.toml'), parseToml);
+  const cache = readConfig(join(codexDir, 'models_cache.json'), JSON.parse);
+  const cachedModels = Array.isArray(cache?.models) ? cache.models : [];
+
+  return {
+    settings,
+    claude: {
+      configDir,
+      model: configModelOf(claude?.model),
+      models: modelNamesOf(...CLAUDE_MODELS, settings.model, claude?.model, ...Object.keys(claudeModelSettings)).map(
+        (name) => ({
+          name,
+          effort: fieldOf(false, () => effortOf(claudeModelSettings[name]?.effortLevel, CLAUDE_EFFORTS)),
+        }),
+      ),
+      efforts: CLAUDE_EFFORTS,
+    },
+    codex: {
+      model: configModelOf(codex?.model),
+      effort: fieldOf(false, () => effortOf(codex?.model_reasoning_effort, CODEX_EFFORTS)),
+      models: modelNamesOf(
+        ...cachedModels
+          .filter((model) => !model?.visibility || model.visibility === 'list')
+          .map((model) => model?.slug),
+        codex?.model,
+        settings.codexModel,
+      ).map((name) => ({ name })),
+      efforts: CODEX_EFFORTS,
+    },
+  };
 }
 
 const saves = new Map();
@@ -98,8 +163,14 @@ export async function writeAgentSettings(path, input) {
 
 /** The extra CLI arguments and the environment one agent process starts with. */
 export function agentLaunchOf(settings, env = process.env) {
-  if (settings.cli === 'codex') return { args: settings.codexModel ? ['-m', settings.codexModel] : [], env };
+  if (settings.cli === 'codex') {
+    const args = settings.codexModel ? ['-m', settings.codexModel] : [];
+    if (settings.codexEffort) args.push('-c', `model_reasoning_effort=${JSON.stringify(settings.codexEffort)}`);
+
+    return { args, env };
+  }
   const args = settings.model ? ['--model', settings.model] : [];
+  if (settings.claudeEffort) args.push('--effort', settings.claudeEffort);
   if (!settings.claudeConfigDir) return { args, env };
   const rest = { ...env };
   delete rest.CLAUDE_CONFIG_DIR;

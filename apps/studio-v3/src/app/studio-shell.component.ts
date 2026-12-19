@@ -72,6 +72,7 @@ import {
 } from './explorer-tree';
 import {
   AgentSettings,
+  AgentSettingsView,
   Chat,
   GUIDE_STEPS,
   GuideStep,
@@ -432,6 +433,7 @@ const canvasOf = (
         @if (bridge.loaded()) {
           <button
             [attr.aria-expanded]="agentOpen()"
+            [disabled]="!bridge.available"
             (click)="toggleAgentSettings()"
             et-button
             type="button"
@@ -442,34 +444,52 @@ const canvasOf = (
             Agent-Einstellungen
           </button>
           @if (agentOpen()) {
-            <et-radio-group
-              [value]="agentCli()"
-              (valueChange)="agentCli.set($event === 'codex' ? 'codex' : 'claude')"
-              aria-label="Agent"
-              size="sm"
-            >
+            <et-radio-group [value]="agentCli()" (valueChange)="setAgentCli($event)" aria-label="Agent" size="sm">
               <et-radio value="claude">Claude Code</et-radio>
               <et-radio value="codex">Codex</et-radio>
             </et-radio-group>
-            @if (agentCli() === 'codex') {
-              <et-form-field size="sm">
-                <et-label>Codex-Modell</et-label>
-                <et-input [(value)]="agentCodexModel" />
-              </et-form-field>
-            } @else {
-              <et-form-field size="sm">
-                <et-label>Modell</et-label>
-                <et-input [(value)]="agentModel" />
-              </et-form-field>
+            @if (agentCli() === 'claude') {
               <et-form-field size="sm">
                 <et-label>Konfigurationsordner</et-label>
-                <et-input [(value)]="agentConfigDir" />
+                <et-input [(value)]="agentConfigDir" (change)="refreshAgentFolder()" />
               </et-form-field>
             }
-            @if (agentError(); as failure) {
-              <span class="text-xs text-et-surface-text-muted" role="alert">{{ failure }}</span>
+            @if (agentOptions(); as options) {
+              <et-form-field size="sm">
+                <et-label>Modell</et-label>
+                <et-select
+                  [value]="agentOverrides().model ?? ''"
+                  [disabled]="agentCli() === 'claude' && agentFolderLoading()"
+                  (valueChange)="setAgentChoice('model', $event)"
+                  clearable="false"
+                >
+                  <et-select-option [label]="options.model ?? 'CLI-Standard'" value="">CLI-Standard</et-select-option>
+                  @for (model of options.models; track model.name) {
+                    <et-select-option [value]="model.name" [label]="model.name">{{ model.name }}</et-select-option>
+                  }
+                </et-select>
+              </et-form-field>
+              <et-form-field size="sm">
+                <et-label>Aufwand</et-label>
+                <et-select
+                  [value]="agentOverrides().effort ?? ''"
+                  [disabled]="agentCli() === 'claude' && agentFolderLoading()"
+                  (valueChange)="setAgentChoice('effort', $event)"
+                  clearable="false"
+                >
+                  <et-select-option [label]="agentDefaultEffort() ?? 'CLI-Standard'" value="">
+                    CLI-Standard
+                  </et-select-option>
+                  @for (effort of options.efforts; track effort) {
+                    <et-select-option [value]="effort" [label]="effort">{{ effort }}</et-select-option>
+                  }
+                </et-select>
+              </et-form-field>
             }
             <button (click)="saveAgentSettings()" et-button type="button" size="sm">Speichern</button>
+          }
+          @if (agentError(); as failure) {
+            <span class="text-xs text-et-surface-text-muted" role="alert">{{ failure }}</span>
           }
         }
       </div>
@@ -612,9 +632,27 @@ export class StudioShellComponent {
   protected board = signal(false);
   protected newProduct = signal<NewProductForm>(closedNewProductForm);
   protected agentOpen = signal(false);
-  protected agentCli = signal<AgentSettings['cli']>('claude');
-  protected agentModel = signal('');
-  protected agentCodexModel = signal('');
+  private agentDraft = signal<AgentSettings>({ cli: 'claude' });
+  private agentSettingsView = signal<AgentSettingsView | null>(null);
+  private agentFolderRequest: Promise<boolean> | null = null;
+  protected agentFolderLoading = signal(false);
+  protected agentCli = computed(() => this.agentDraft().cli);
+  protected agentOptions = computed(() => this.agentSettingsView()?.[this.agentCli()]);
+  protected agentOverrides = computed(() => {
+    const draft = this.agentDraft();
+
+    return draft.cli === 'claude'
+      ? { model: draft.model, effort: draft.claudeEffort }
+      : { model: draft.codexModel, effort: draft.codexEffort };
+  });
+  protected agentDefaultEffort = computed(() => {
+    const view = this.agentSettingsView();
+    const model = this.agentOverrides().model ?? this.agentOptions()?.model;
+
+    return this.agentCli() === 'claude'
+      ? view?.claude.models.find(({ name }) => name === model)?.effort
+      : view?.codex.effort;
+  });
   protected agentConfigDir = signal('');
   protected agentError = signal<string | null>(null);
   protected chooseBase = chooseNewProductBase;
@@ -1049,28 +1087,84 @@ export class StudioShellComponent {
   protected toggleAgentSettings() {
     if (this.agentOpen()) {
       this.agentOpen.set(false);
+      this.agentFolderRequest = null;
+      this.agentFolderLoading.set(false);
+      this.agentError.set(null);
 
       return;
     }
     this.agentError.set(null);
-    void this.bridge.agentSettings().then((settings) => {
-      this.agentCli.set(settings.cli);
-      this.agentModel.set(settings.model ?? '');
-      this.agentCodexModel.set(settings.codexModel ?? '');
-      this.agentConfigDir.set(settings.claudeConfigDir ?? '');
-      this.agentOpen.set(true);
-    });
+    void this.bridge
+      .agentSettings()
+      .then((view) => {
+        if (!view) return;
+        this.agentDraft.set(view.settings);
+        this.agentSettingsView.set(view);
+        this.agentConfigDir.set(view.claude.configDir);
+        this.agentOpen.set(true);
+      })
+      .catch((error: unknown) => this.agentError.set(error instanceof Error ? error.message : String(error)));
+  }
+
+  protected setAgentCli(value: unknown) {
+    this.agentDraft.update((draft) => ({ ...draft, cli: value === 'codex' ? 'codex' : 'claude' }));
+  }
+
+  protected setAgentChoice(choice: 'model' | 'effort', value: unknown) {
+    const keys =
+      this.agentCli() === 'claude'
+        ? { model: 'model', effort: 'claudeEffort' }
+        : { model: 'codexModel', effort: 'codexEffort' };
+    this.agentDraft.update((draft) => ({
+      ...draft,
+      [keys[choice]]: typeof value === 'string' && value ? value : undefined,
+    }));
+  }
+
+  protected refreshAgentFolder() {
+    const folder = this.agentConfigDir().trim();
+    const current = this.agentSettingsView()?.claude.configDir;
+    this.agentError.set(null);
+    this.agentFolderLoading.set(true);
+    const request = this.bridge
+      .agentSettings(folder)
+      .then((view) => {
+        if (!view || this.agentFolderRequest !== request) return false;
+        this.agentSettingsView.set(view);
+        if (this.agentConfigDir().trim() === folder) this.agentConfigDir.set(view.claude.configDir);
+        this.agentDraft.update((draft) => ({
+          ...draft,
+          claudeConfigDir: folder ? view.claude.configDir : undefined,
+          ...(current === view.claude.configDir ? {} : { model: undefined, claudeEffort: undefined }),
+        }));
+
+        return true;
+      })
+      .catch((error: unknown) => {
+        if (this.agentFolderRequest === request) {
+          this.agentError.set(error instanceof Error ? error.message : String(error));
+        }
+
+        return false;
+      })
+      .finally(() => {
+        if (this.agentFolderRequest === request) this.agentFolderLoading.set(false);
+      });
+    this.agentFolderRequest = request;
   }
 
   protected saveAgentSettings() {
-    this.bridge
-      .saveAgentSettings({
-        cli: this.agentCli(),
-        model: this.agentModel(),
-        codexModel: this.agentCodexModel(),
-        claudeConfigDir: this.agentConfigDir(),
+    const request = this.agentFolderRequest;
+    void (request ?? Promise.resolve(true))
+      .then((ready) => {
+        if (this.agentFolderRequest !== request || (!ready && this.agentCli() === 'claude')) return undefined;
+
+        return this.bridge.saveAgentSettings(this.agentDraft()).then(() => {
+          this.agentFolderRequest = null;
+          this.agentOpen.set(false);
+          this.agentError.set(null);
+        });
       })
-      .then(() => this.agentOpen.set(false))
       .catch((error: unknown) => this.agentError.set(error instanceof Error ? error.message : String(error)));
   }
 

@@ -4562,6 +4562,7 @@ __metadata:
     prettier-plugin-organize-attributes: "npm:1.0.0"
     prettier-plugin-packagejson: "npm:3.0.3"
     rxjs: "npm:7.8.2"
+    smol-toml: "npm:1.9.0"
     socket.io-client: "npm:4.8.4"
     storybook: "npm:10.6.5"
     subset-font: "npm:^2.9.0"
