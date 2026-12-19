@@ -292,3 +292,14 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   alone follows; Studio keeps the layout and every other section unchanged by construction. The agent proposes no
   change unasked. A further page (B1800) comes the same way as 2-3 variants; doc assumption: the frame areas of the
   start page (navigation, top, bottom) hold on every page, so a further page's variants differ in its main area.
+
+## Assumptions for Tom's question round
+
+The doc session works the queue without Tom (Tom 19.12.) and lists every assumption it takes here, one line each:
+date, row, the assumption. Tom goes through them in one question round; a confirmed line moves into Decisions.
+
+- 19.12. B1879/B1800: the frame areas of the start page (navigation, top, bottom) hold on every page, so the
+  variants of a further page differ only in its main area.
+- 19.12. B1871: inside the canvas iframe the root font-size is the product's rem base, 62.5% (1rem = 10px) for an
+  SDK-based product, because every SDK component assumes it; the designer prompt names the base. Only Studio's fixed
+  body line-height and UI text styles stay out. The already drawn test-3 page keeps its too-small text until redrawn.
