@@ -456,3 +456,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1890 dropped (doc): „project“ over the product choice is no English label but the checkout folder name
   (studio-shell.component.ts:389, `current.name`, path as title); the e2e copies live in a folder named `project`.
   On Tom's checkout it reads e.g. „test-3“. For Tom: keep the folder name there.
+- 19.12. B1891 (de667e8525): a refused agent file shows one red line „Studio hat … nicht übernommen: <reason>“ with the
+  validator's reason (file path and section prefix cut); the same line shows once per file and product; the give-up
+  line after 3 asks stays a second line. For Tom: the reason can name a field (`"why"`) as the validator writes it.
+  Not reproduced: the "up to 8 red lines" of the 4b shots (Suspect: several distinct refusals plus give-up lines).
