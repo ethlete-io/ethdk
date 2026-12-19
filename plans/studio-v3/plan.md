@@ -505,3 +505,17 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   with an `on-` pair (no keyword table); the tests fail with `quiet: false` and on 76059ea505. Assumptions for Tom: a
   repair queued behind an open turn also counts that turn's changes; a same-content rewrite with a new mtime counts as
   a change; the snapshot covers the whole `.ethlete/design` root.
+  Doc on the Codex review: the snapshot walk took 3-9 ms on a 924-file root (Codex measured); no perf row.
+- 19.12. B1903 first builder (Opus, no commit, context low): Cause of the empty scan (measured once on tank): emitStart
+  polls at once; the bridge comes at ~391 ms, both frames at ~717 ms, the first scan with results at ~800 ms, so 20
+  tries ran out under load. Doc decision (assumption for Tom): text in a looping carousel slide counts as cut only if
+  it is still cut at its own snap position; the desktop „Südkurve Gaming“ case is reachable (probe shot shows it
+  whole), so it is no cut. Rest goes to B1903b.
+- 19.12. B1903b (98dbb60f17): the canvas iframe scans once per content change after both frames have layout and fonts
+  loaded and sends the result on `canvas:covered-text`; no retry loop; afterTurn waits at most 5 s. Text in a scroll
+  container counts at its slide's snap position; non-scrolling clippers report text fully beyond the edge; clippers
+  under 2 px are skipped; the notice names no CSS class. Bites red on the old check and on the old trigger. Shot
+  v3-b1903-notice: Ticker and Live-Pille (Mobil) notices, no Kurz-gemeldet false hit. Assumptions for Tom: a slide
+  wider than its track is judged at its snap position, so on phone the Live-Pille notice lists 5 team names (all cut at
+  the right edge in the shot); text past the frame's own width is not checked. Doc: stale refusals in the shot → B1906;
+  suite flake → B1907.
