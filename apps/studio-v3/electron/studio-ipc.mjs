@@ -467,7 +467,11 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const frame = frameOf(pages.find((candidate) => candidate.id === START_PAGE_ID)?.page);
   const pendingPages = [];
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
-    if (id === START_PAGE_ID || existsSync(join(folder, pageFilesOf(id).page))) continue;
+    if (id === START_PAGE_ID) continue;
+    if (existsSync(join(folder, pageFilesOf(id).page))) {
+      await layoutRoundsOf(id, { frame });
+      continue;
+    }
     const rounds = await layoutRoundsOf(id, { frame });
     if (rounds.length) pendingPages.push({ id, name: rounds.at(-1).name, rounds });
   }
@@ -965,8 +969,6 @@ function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
   };
 }
 
-const ROUND_FOLDERS = ['start', 'pages', 'parts'];
-
 const isDirectory = (path) => {
   try {
     return statSync(path).isDirectory();
@@ -977,7 +979,7 @@ const isDirectory = (path) => {
 
 const WATCH_DEBOUNCE = 150;
 
-/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
+/** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
 export async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
   for (const path of [join(folder, 'start'), join(folder, PAGE_DIR), join(folder, 'parts')]) {
     await mkdir(path, { recursive: true });
@@ -988,7 +990,7 @@ export async function watchRoundFolders(folder, onChange, onFail = () => undefin
   const open = () =>
     watch(folder, { recursive: true }, (_type, name) => {
       if (!name || isDirectory(join(folder, String(name)))) reopenTimer ??= setTimeout(reopen, WATCH_DEBOUNCE);
-      else if (ROUND_FOLDERS.includes(String(name).split(/[\\/]/)[0])) onChange();
+      else onChange();
     }).on('error', () => undefined);
   const reopen = () => {
     reopenTimer = null;
@@ -1073,6 +1075,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const announcedVanished = new Set();
   const announcedRefusals = new Map();
+  const announcedGiveUps = new Map();
   const shownRefusalLines = new Set();
   const reportedMarkup = new Map();
   const markupForAgent = new Map();
@@ -1155,6 +1158,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         );
         if (stillAnnounced) continue;
         shownRefusalLines.delete(prefix + line);
+        emit({ key, type: 'resolved', text: line });
+      }
+    }
+    for (const [announced, line] of announcedGiveUps) {
+      if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
+        announcedGiveUps.delete(announced);
         emit({ key, type: 'resolved', text: line });
       }
     }
@@ -1374,7 +1383,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const { ask, giveUp } = session.refusals.step(errors);
     for (const error of giveUp) {
       const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(session.productId), error);
-      emit({ key, type: 'error', text: gaveUpLineOf(error, sectionNames, pageName) });
+      const line = gaveUpLineOf(error, sectionNames, pageName);
+      announcedGiveUps.set(`${key}|${session.productId}|${error}`, line);
+      emit({ key, type: 'error', text: line });
     }
     const unreported = [...questionErrors, ...ask];
     const markup = markupForAgent.get(session.productId) ?? [];

@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -40,15 +40,19 @@ const page = {
 };
 const dataFixtures = fileURLToPath(new URL('./fixtures/cut-text-data', import.meta.url));
 const PRODUCT = 'product-a';
-const MISSING = 'es fehlt data/';
+const MISSING = 'es fehlt data/news.json';
 
-test('a refusal for a missing data file leaves the chat once the file exists', { timeout: 240_000 }, async (t) => {
+test('a refusal leaves the chat once its data file joins an existing data folder', { timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-cut-text-'));
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
   const productDir = join(project, '.ethlete/design', PRODUCT);
   await mkdir(join(productDir, 'pages/start'), { recursive: true });
   await writeFile(join(productDir, 'pages/start/page.json'), JSON.stringify(page));
+  await mkdir(join(productDir, 'data'), { recursive: true });
+  for (const file of await readdir(dataFixtures)) {
+    if (file !== 'news.json') await cp(join(dataFixtures, file), join(productDir, 'data', file));
+  }
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
@@ -88,7 +92,7 @@ test('a refusal for a missing data file leaves the chat once the file exists', {
   await waitFor(async () => (await missing()) > 0, 'the refusal for the missing data file');
   if (shot) await studio.screenshot({ path: shot.replace('.png', '-before.png') });
 
-  await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
+  await cp(join(dataFixtures, 'news.json'), join(productDir, 'data/news.json'));
   await waitFor(async () => (await missing()) === 0, 'the refusal gone after the data file exists', 30_000);
   if (shot) await studio.screenshot({ path: shot });
 });
