@@ -1,21 +1,10 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  mkdtempSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { markupFindingsOf } from './markup-rules.mjs';
-import { quietTurnsOf, repairReplyOf, treeChanged, treeStateOf } from './quiet-turns.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const KNOWN = new Set([
@@ -65,25 +54,10 @@ test('a variable with no colour meaning keeps the generic notice', () => {
   assert.match(hit.agentText, /nimm eine bekannte --et-\* Variable/u);
 });
 
-test('a repair turn shows its reply only when a project file changed', () => {
-  const turns = quietTurnsOf();
-  turns.sent('repair', () => new Map());
-  assert.equal(turns.quiet, true);
-  assert.equal(turns.repair, true);
-  turns.ended();
-  turns.sent(true);
-  assert.equal(turns.repair, false);
-
-  const reply = repairReplyOf();
-  reply.see({ type: 'text', id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
-  assert.deepEqual(reply.take(true), { id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
-  assert.equal(reply.take(false), null);
-  assert.equal(repairReplyOf().take(true), null);
-});
-
-const FAKE_AGENT = (page, { tool, change, lag, stamp }) => `#!/usr/bin/env node
+const FAKE_AGENT = (page, stamp) => `#!/usr/bin/env node
 const { readFileSync, writeFileSync } = require('node:fs');
 let turns = 0;
+const REPAIR_REPLY = 'Das Markengrün steht wieder auf den Punkten.';
 const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
 process.stdin.on('data', (chunk) => {
   const text = JSON.parse(chunk.toString().trim()).message.content;
@@ -91,23 +65,22 @@ process.stdin.on('data', (chunk) => {
   const id = 'msg_' + turns;
   const repair = /zeichnet SDK-Teile von Hand/.test(text);
   if (repair) {
-    emit({ type: 'assistant', message: { id: 'tool_' + turns, content: [{ type: 'tool_use', id: 'tu_1', name: ${JSON.stringify(tool)}, input: {} }] } });
-    if (${change}) writeFileSync(${JSON.stringify(page)}, readFileSync(${JSON.stringify(page)}, 'utf8') + ' ');
+    emit({ type: 'assistant', message: { id: 'tool_' + turns, content: [{ type: 'tool_use', id: 'tu_1', name: 'Bash', input: {} }] } });
+    writeFileSync(${JSON.stringify(page)}, readFileSync(${JSON.stringify(page)}, 'utf8') + ' ');
     emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'ok' }] } });
   }
-  const reply = repair ? 'Das Markengrün steht wieder auf den Punkten.' : 'Verstanden.';
+  const reply = repair ? REPAIR_REPLY : 'Verstanden.';
   emit({ type: 'stream_event', event: { type: 'message_start', message: { id } } });
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
   emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } } });
   emit({ type: 'assistant', message: { id, content: [{ type: 'text', text: reply }] } });
-  setTimeout(() => (repair && require('node:fs').writeFileSync(${JSON.stringify(stamp)}, String(Date.now())), emit({ type: 'result', subtype: 'success', is_error: false, result: reply })), repair ? ${lag} : 0);
+  if (repair) writeFileSync(${JSON.stringify(stamp)}, String(Date.now()));
+  emit({ type: 'result', subtype: 'success', is_error: false, result: reply });
 });
 setInterval(() => undefined, 1000);
 `;
 
-const REPLY = 'Das Markengrün steht wieder auf den Punkten.';
-
-async function repairRun({ tool, change, lag = 0, settle = 0 }) {
+async function repairRun() {
   const root = mkdtempSync(join(tmpdir(), 'studio-v3-repair-'));
   after(() => rmSync(root, { recursive: true, force: true }));
   const design = join(root, '.ethlete', 'design');
@@ -134,7 +107,7 @@ async function repairRun({ tool, change, lag = 0, settle = 0 }) {
   );
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'claude'), FAKE_AGENT(pageFile, { tool, change, lag, stamp: join(root, 'turn-end') }));
+  writeFileSync(join(bin, 'claude'), FAKE_AGENT(pageFile, join(root, 'turn-end')));
   chmodSync(join(bin, 'claude'), 0o755);
   const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
   process.env.PATH = `${bin}:${previous.path}`;
@@ -154,17 +127,17 @@ async function repairRun({ tool, change, lag = 0, settle = 0 }) {
     await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
     await new Promise((resolve) => setTimeout(resolve, 600));
     await handlers.get('chat:answer')({}, { key: 'a', productId: 'sdk', answers: {}, text: 'Hallo' });
-    const deadline = Date.now() + (settle || 15_000);
-    const replies = () => events.filter((event) => event.type === 'text' && event.text === REPLY);
-    while (!replies().length && Date.now() < deadline) {
+    const deadline = Date.now() + 15_000;
+    while (!existsSync(join(root, 'turn-end')) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    const ended = existsSync(join(root, 'turn-end')) ? Number(readFileSync(join(root, 'turn-end'), 'utf8')) : null;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const repaired = existsSync(join(root, 'turn-end'));
     const texts = [
       ...new Map(events.filter((event) => event.type === 'text').map((event) => [event.id, event.text])).values(),
     ];
 
-    return { texts, replies: replies(), ended };
+    return { texts, repaired };
   } finally {
     stop();
     process.env.PATH = previous.path;
@@ -173,54 +146,8 @@ async function repairRun({ tool, change, lag = 0, settle = 0 }) {
   }
 }
 
-test('a repair turn that rewrote page.json through Bash shows one chat line, held until the turn ended', async () => {
-  const run = await repairRun({ tool: 'Bash', change: true, lag: 600 });
-  assert.deepEqual(run.texts, ['Verstanden.', REPLY]);
-  assert.equal(run.replies.length, 1);
-  assert.ok(run.ended !== null && run.replies[0].at >= run.ended, 'the line came before the turn ended');
-});
-
-test('a repair turn that changed no file stays silent, whatever tool it used', async () => {
-  const run = await repairRun({ tool: 'Edit', change: false, lag: 0, settle: 3000 });
+test('a markup finding leads to a silent repair turn whose reply never reaches the chat', async () => {
+  const run = await repairRun();
+  assert.ok(run.repaired, 'no repair turn ran');
   assert.deepEqual(run.texts, ['Verstanden.']);
-});
-
-const oldTreeStateOf = (dir) => {
-  const state = new Map();
-  const walk = (folder) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else {
-        const { size, mtimeNs } = statSync(path, { bigint: true });
-        state.set(path, `${size}:${mtimeNs}`);
-      }
-    }
-  };
-  walk(dir);
-
-  return state;
-};
-
-test('a repair queued behind another turn counts only what the repair itself changed, never Studio writes', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-v3-repair-base-'));
-  after(() => rmSync(root, { recursive: true, force: true }));
-  const pages = join(root, 'sdk', 'pages', 'start');
-  mkdirSync(pages, { recursive: true });
-  writeFileSync(join(pages, 'page.json'), '{}');
-
-  const turns = quietTurnsOf();
-  turns.sent(false, () => treeStateOf(root));
-  const oldBaseline = oldTreeStateOf(root);
-  turns.sent('repair', () => treeStateOf(root));
-
-  writeFileSync(join(pages, 'page.json'), '{ "von": "dem Turn davor" }');
-  turns.ended(() => treeStateOf(root));
-  writeFileSync(join(pages, 'changes.json'), '{ "asked": [] }');
-
-  assert.equal(turns.repair, true);
-  assert.equal(treeChanged(oldBaseline, oldTreeStateOf(root)), true, 'the old logic counted the earlier turn');
-  assert.equal(treeChanged(turns.base, treeStateOf(root)), false);
-  writeFileSync(join(pages, 'page.json'), '{ "von": "der Reparatur" }');
-  assert.equal(treeChanged(turns.base, treeStateOf(root)), true);
 });

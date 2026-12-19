@@ -4,17 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { storeBase } from './sdk-base.mjs';
-import {
-  findingTrackerOf,
-  fixMessageOf,
-  fixSendOf,
-  SDK_PROMPT,
-  SDK_RULES,
-  sdkCheckOf,
-  sdkFindingsOf,
-  shownColorRoundsOf,
-  shownLineOf,
-} from './sdk-rules.mjs';
+import { SDK_PROMPT, SDK_RULES, sdkCheckOf, sdkFindingsOf, shownColorRoundsOf, shownLineOf } from './sdk-rules.mjs';
+import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 
 const GOOD = {
   primary: '#1747c0',
@@ -165,36 +156,6 @@ test('no base, no check; with the SDK base the check reads the product folder', 
   }
 });
 
-test('a finding goes back silently twice, then shows once as one line', () => {
-  const tracker = findingTrackerOf();
-  const finding = { rule: 'CONTRAST', key: 'CONTRAST:color', text: 'text too light' };
-  const first = tracker.step([finding]);
-  assert.deepEqual([first.fix.length, first.show.length], [1, 0]);
-  assert.match(fixMessageOf(first.fix), /CONTRAST: text too light/u);
-  const second = tracker.step([finding]);
-  assert.deepEqual([second.fix.length, second.show.length], [1, 0]);
-  const third = tracker.step([finding]);
-  assert.deepEqual([third.fix.length, third.show.length], [0, 1]);
-  assert.match(
-    shownLineOf(third.show[0]),
-    /^Ein Text ist auf seinem Hintergrund zu schwer lesbar und der Agent hat es nicht behoben\./u,
-  );
-  assert.deepEqual(tracker.step([finding]), { fix: [], show: [] });
-});
-
-test('a finding that is fixed starts over and a new one is counted on its own', () => {
-  const tracker = findingTrackerOf();
-  const a = { rule: 'CONTRAST', key: 'a', text: 'a' };
-  const b = { rule: 'CONTRAST', key: 'b', text: 'b' };
-  tracker.step([a]);
-  tracker.step([a, b]);
-  assert.deepEqual(tracker.step([]), { fix: [], show: [] });
-  assert.equal(tracker.step([a]).fix.length, 1);
-  assert.equal(tracker.step([a, b]).fix.length, 2);
-  const last = tracker.step([a, b]);
-  assert.deepEqual([last.fix.length, last.show.length], [1, 1]);
-});
-
 test("sdk-theming reads a component's literal styles and style attribute, not only .css", async () => {
   const root = await mkdtemp(join(tmpdir(), 'studio-v3-rules-'));
   try {
@@ -260,42 +221,10 @@ test('HSL colours take part in the contrast and level checks', () => {
   assert.deepEqual(keys, ['SURFACE-LEVELS:light:light-elevated', 'CONTRAST:color:light', 'CONTRAST:colorMuted:light']);
 });
 
-test('a contrast failure moving to another surface, or a finding moving between files, keeps its count', () => {
-  const tracker = findingTrackerOf();
+test('a contrast failure moving to another surface, or a finding moving between files, keeps its key', () => {
   const css = (file) => [{ file, css: 'a { color: var(--studio-placeholder-text); }' }];
-  const keyOf = (file) => sdkFindingsOf({ colors: { colors: GOOD }, css: css(file) });
-  assert.equal(tracker.step(keyOf('a.css')).fix.length, 1);
-  assert.equal(tracker.step(keyOf('b.css')).fix.length, 1);
-  assert.equal(tracker.step(keyOf('a.css')).show.length, 1);
-});
-
-test('the tracker stops sending fixes after six fix steps in a row, whatever the findings', () => {
-  const tracker = findingTrackerOf();
-  for (let at = 0; at < 6; at++) {
-    assert.equal(tracker.step([{ rule: 'CONTRAST', key: `k${at}`, text: 't' }]).fix.length, 1);
-  }
-  const over = tracker.step([{ rule: 'CONTRAST', key: 'k6', text: 't' }]);
-  assert.deepEqual([over.fix.length, over.show.length], [0, 1]);
-});
-
-test('a fix goes back quietly to the step that produced the finding', () => {
-  const finding = { rule: 'CONTRAST', key: 'k', text: 't' };
-  const session = { productId: 'shop', step: 'farben' };
-  const send = fixSendOf(session, [finding]);
-  assert.deepEqual(send.options, { silent: true, quiet: true, step: 'farben', only: session });
-  assert.equal(send.productId, 'shop');
-  assert.equal(send.text, fixMessageOf([finding]));
-});
-
-test('the total of silent fixes is counted per user turn', () => {
-  const tracker = findingTrackerOf();
-  for (let at = 0; at < 6; at++) {
-    assert.equal(tracker.step([{ rule: 'CONTRAST', key: `k${at}`, text: 't' }], 1).fix.length, 1);
-  }
-  const same = tracker.step([{ rule: 'CONTRAST', key: 'k6', text: 't' }], 1);
-  assert.deepEqual([same.fix.length, same.show.length], [0, 1]);
-  const later = tracker.step([{ rule: 'CONTRAST', key: 'k7', text: 't' }], 2);
-  assert.deepEqual([later.fix.length, later.show.length], [1, 0]);
+  const keysOf = (file) => sdkFindingsOf({ colors: { colors: GOOD }, css: css(file) }).map((finding) => finding.key);
+  assert.deepEqual(keysOf('a.css'), keysOf('b.css'));
 });
 
 test('CONTRAST tint: tone text is measured on its tonal fill, so a readable palette passes', () => {
@@ -533,11 +462,16 @@ test('a failing palette of the open round goes back to the agent and then shows 
     const findings = await sdkCheckOf({ root, productId: 'shop', folder });
     assert.ok(findings.length > 0);
     assert.ok(findings.every((finding) => finding.paletteId === 'a'));
-    const tracker = findingTrackerOf();
-    assert.equal(tracker.step(findings).fix.length, findings.length);
-    assert.match(fixMessageOf(findings), /Palette "a" in start\/colors-round-1\.json/u);
-    tracker.step(findings);
-    assert.equal(tracker.step(findings).show.length, findings.length);
+    const check = () =>
+      turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], markup: [], findings, pageName: null });
+    const tracker = checkTrackerOf();
+    const repairs = [check(), check(), check()];
+    assert.ok(repairs.every(({ giveUp }) => !giveUp.length));
+    assert.match(repairs[0].message, /Palette "a" in start\/colors-round-1\.json/u);
+    const last = check();
+    assert.equal(last.message, null);
+    assert.equal(last.giveUp.length, findings.length);
+    assert.deepEqual(check(), { message: null, giveUp: [] });
   } finally {
     await rm(root, { recursive: true });
   }

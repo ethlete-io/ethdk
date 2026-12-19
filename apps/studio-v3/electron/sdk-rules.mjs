@@ -10,8 +10,6 @@ export const SDK_RULES = ['sdk-theming', 'SURFACE-LEVELS', 'SURFACE-NAMES', 'CON
 export const SURFACE_LEVEL_MIN_DELTA_E = 5;
 const TEXT_RATIO = 4.5;
 const MARK_RATIO = 3;
-const MAX_FIXES = 2;
-const MAX_TOTAL_FIXES = 6;
 
 /** The lines appended to the agent prompt when the product's base is the SDK. */
 export const SDK_PROMPT = `
@@ -554,48 +552,6 @@ export async function sdkCheckOf({ root, productId, folder }) {
   return [...found, ...(await pendingColorRoundsOf(folder)).flatMap((round) => paletteFindingsOf(round, minDeltaE))];
 }
 
-/** Tracks findings across agent steps: a finding goes to the agent for `MAX_FIXES` steps, then shows once; one that disappears starts over. The total of silent fixes is per user turn (`step`'s second argument). */
-export function findingTrackerOf() {
-  const asked = new Map();
-  const shown = new Set();
-  let total = 0;
-  let turn = 0;
-
-  return {
-    step(findings, userTurn = 0) {
-      if (userTurn !== turn) {
-        turn = userTurn;
-        total = 0;
-      }
-      const keys = new Set(findings.map((finding) => finding.key));
-      if (!keys.size) total = 0;
-      for (const key of [...asked.keys()]) if (!keys.has(key)) asked.delete(key);
-      for (const key of [...shown]) if (!keys.has(key)) shown.delete(key);
-      const fix = [];
-      const show = [];
-      for (const finding of findings) {
-        if (shown.has(finding.key)) continue;
-        const count = asked.get(finding.key) ?? 0;
-        if (count >= MAX_FIXES || total >= MAX_TOTAL_FIXES) {
-          shown.add(finding.key);
-          show.push(finding);
-        } else {
-          asked.set(finding.key, count + 1);
-          fix.push(finding);
-        }
-      }
-
-      if (fix.length) total++;
-
-      return { fix, show };
-    },
-  };
-}
-
-/** The silent message that sends findings back to the agent. */
-export const fixMessageOf = (findings) =>
-  `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${findings.map((finding) => `- ${finding.rule}: ${finding.text}`).join('\n')}\nKorrigiere die Dateien und antworte nicht darauf.`;
-
 const PLAIN_PLACES = [
   [/on-fill/u, 'Der Text auf der Hauptfarbe ist zu schwer lesbar'],
   [/(?:tint|tone-text):surface/u, 'Der Akzenttext ist auf den Karten zu schwer lesbar'],
@@ -613,10 +569,3 @@ export const shownLineOf = (finding) => {
 
   return `${place}${where} und der Agent hat es nicht behoben. Schreib im Chat, was er ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`;
 };
-
-/** The silent, quiet send that returns findings to the agent of the step that produced them. */
-export const fixSendOf = (session, findings) => ({
-  productId: session.productId,
-  text: fixMessageOf(findings),
-  options: { silent: true, quiet: true, step: session.step, only: session },
-});

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freshStepTurnOf } from './agent-session.mjs';
-import { adoptOption, dropSection, gaveUpLineOf, moveSection, registerStudioIpc, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, dropSection, moveSection, registerStudioIpc, startStateOf } from './studio-ipc.mjs';
+import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));

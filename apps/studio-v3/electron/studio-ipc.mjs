@@ -56,7 +56,6 @@ import {
   PAGE_DIR,
   pageFilesOf,
   pageIconsOf,
-  pageIdOfFile,
   pageIdsOf,
   pageOf,
   pageInFrameOf,
@@ -97,24 +96,9 @@ import {
 import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
-import {
-  adoptReplyRepeatsEventOf,
-  quietTurnsOf,
-  refusalTrackerOf,
-  repairReplyOf,
-  treeChanged,
-  treeStateOf,
-  sessionReuseOf,
-} from './quiet-turns.mjs';
-import {
-  findingTrackerOf,
-  fixSendOf,
-  minDeltaEOf,
-  SDK_PROMPT,
-  sdkCheckOf,
-  shownColorRoundsOf,
-  shownLineOf,
-} from './sdk-rules.mjs';
+import { adoptReplyRepeatsEventOf, quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
+import { minDeltaEOf, SDK_PROMPT, sdkCheckOf, shownColorRoundsOf } from './sdk-rules.mjs';
+import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
@@ -255,32 +239,6 @@ export const shownPageOf = (folder, page) => {
   if (page) lastValidPages.set(folder, page);
 
   return page ?? lastValidPages.get(folder) ?? null;
-};
-
-const REFUSED_FILE_NAMES = [
-  [/colors\.json$/u, 'die Farben'],
-  [/typography\.json$/u, 'die Schriften'],
-  [/spacing\.json$/u, 'die Abstände'],
-  [/icons\.json$/u, 'die Icons'],
-  [/logo/u, 'das Logo'],
-  [/parts\.json$|parts\//u, 'die Teile'],
-  [/^comments\//u, 'ein Kommentar'],
-  [/^pages\/start\/layouts-round-/u, 'die Entwürfe der Startseite'],
-  [/^pages\/[^/]+\/layouts-round-/u, 'die Entwürfe der Seite'],
-  [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
-];
-
-const pageWordOf = (pageId) => (pageId === START_PAGE_ID ? 'Startseite' : `Seite „${pageId}“`);
-
-/** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
-export const gaveUpLineOf = (error) => {
-  const file = /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? error;
-  const pageId = pageIdOfFile(file);
-  const subject = pageId
-    ? `die ${pageWordOf(pageId)}`
-    : (REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1] ?? 'eine Datei des Agenten');
-
-  return `Studio hat ${subject} nicht übernommen; es bleibt, wie es war.`;
 };
 
 const pageFolderNamesOf = async (folder) =>
@@ -1269,47 +1227,32 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const { errors, page } = await startStateOf(productFolderOf(session.productId), {
       pageId: shownPageIdFor(key, session.productId),
     });
-    const { ask, giveUp } = session.refusals.step(errors);
-    for (const error of giveUp) {
-      emit({ key, type: 'error', text: gaveUpLineOf(error) });
-    }
-    const unreported = [...questionErrors, ...ask];
     const markup = markupForAgent.get(session.productId) ?? [];
     markupForAgent.delete(session.productId);
-    if (!unreported.length && !markup.length) return sdkStep(key, session);
-    const covered = markup.filter(({ rule }) => rule === 'covered-text');
-    const staticMarkup = markup.filter(({ rule }) => rule !== 'covered-text');
-    await send(
-      key,
-      session.productId,
-      [
-        unreported.length ? `Studio kann diese Dateien nicht lesen:\n${unreported.join('\n')}\nKorrigiere sie.` : '',
-        staticMarkup.length
-          ? `Die ${page?.name ?? 'Startseite'} zeichnet SDK-Teile von Hand:\n${staticMarkup.map(({ agentText }) => agentText).join('\n')}\nKorrigiere sie.`
-          : '',
-        covered.length
-          ? `Verdeckter Text auf ${page?.name ?? 'Startseite'}:\n${covered.map(({ agentText }) => agentText).join('\n')}`
-          : '',
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
-      { silent: true, quiet: 'repair', at: session.generation },
-    );
-  };
-
-  const sdkStep = async (key, session) => {
-    if (!session.productId) return;
     const findings = await sdkCheckOf({
       root: session.root,
       productId: session.productId,
       folder: productFolderOf(session.productId),
     }).catch(() => []);
     if (sessions.get(key) !== session) return;
-    const { fix, show } = session.findings.step(findings, session.userTurns);
-    for (const finding of show) emit({ key, type: 'error', text: shownLineOf(finding) });
-    if (!fix.length) return;
-    const { productId, text, options } = fixSendOf(session, fix);
-    await send(key, productId, text, { ...options, at: session.generation });
+    const { message, giveUp } = turnCheckOf({
+      tracker: session.check,
+      userTurn: session.userTurns,
+      questionErrors,
+      refusals: errors,
+      markup,
+      findings,
+      pageName: page?.name,
+    });
+    for (const text of giveUp) emit({ key, type: 'error', text });
+    if (!message) return;
+    await send(key, session.productId, message, {
+      silent: true,
+      quiet: true,
+      step: session.step,
+      only: session,
+      at: session.generation,
+    });
   };
 
   const sessionOf = async (key, productId, requested, only = null, { retry = null, at = generation } = {}) => {
@@ -1374,8 +1317,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
       settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
       items,
-      refusals: refusalTrackerOf(),
-      findings: findingTrackerOf(),
+      check: checkTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
       saveTimer: null,
@@ -1463,21 +1405,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         }
         const status = agentStatusOf(event, cwd);
         if (status) setStatus(status);
-        if (session.openTurns.repair) (session.repairReply ??= repairReplyOf()).see(event);
         if (event.type === 'turn-end') {
-          const repairBefore = session.openTurns.base;
-          const repairReply = repairBefore
-            ? session.repairReply?.take(treeChanged(repairBefore, treeStateOf(root)))
-            : null;
-          if (session.openTurns.repair) session.repairReply = null;
-          if (repairReply) {
-            record(session, (items) => withAgentText(items, repairReply.id, repairReply.text), { now: false });
-            emit({ key, type: 'text', ...repairReply });
-          }
           session.turns++;
           session.unanswered.shift();
           session.status = null;
-          session.openTurns.ended(() => treeStateOf(root));
+          session.openTurns.ended();
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open) {
             const saved = session.idSaved;
@@ -1551,7 +1483,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       session.status = null;
       emit({ key, type: 'busy', busy: true });
       const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
-      session.openTurns.sent(quiet, () => treeStateOf(designRootOf(session.project)));
+      session.openTurns.sent(quiet);
       session.unanswered.push({ message, quiet, before });
       session.agent.send(firstTurnOf(session, message));
     });
@@ -1578,7 +1510,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!session) return;
       session.userTurns = failed.userTurns;
       for (const { message, quiet, before } of failed.unanswered) {
-        session.openTurns.sent(quiet, () => treeStateOf(designRootOf(session.project)));
+        session.openTurns.sent(quiet);
         session.unanswered.push({ message, quiet, before });
         session.agent.send(firstTurnOf(session, message));
       }
