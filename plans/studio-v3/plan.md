@@ -414,3 +414,5 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   round; the chips show only once the start page exists, beside the reply chips of the section, part or page.
 - 19.12. B1883 (doc): an empty explorer group („Teile“, „Bilder“) does not show at all, heading included, instead
   of a German filler text; it appears with its first entry.
+- 19.12. B1884 (7f55bcd09e): each further text block of one agent message is its own paragraph (a blank line)
+  inside the one bubble of that message, not a bubble of its own.
