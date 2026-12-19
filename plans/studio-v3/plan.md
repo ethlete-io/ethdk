@@ -486,3 +486,12 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1900a (8beaefa659): the sample page takes 2-4 nav words from the brief (`sample.nav`, optional); without them
   it shows no nav labels, never filler; the Icons preview puts no icon on nav links (button arrow and card icons stay).
   Shot v3-b1900a-sample („Zutaten · Verpackung · Geschichte“). Not verified on r1 itself (generic fixture).
+- 19.12. B1900b (5c3cc30af9): the covered-text path also reports text cut by a clipping ancestor (scroll or carousel
+  edge, >2 px, partly visible); r1 live pill on the phone: „In Live-Pille (Mobil) ist der Text „Kanal 7 FC“ am Rand von
+  .pill abgeschnitten.“; prompt: text cards fit their content, layout drafts differ in structure, not band order.
+  Assumptions for Tom: the notice names the clipping element by its CSS class (`.pill`); the covered-text retry went
+  from 20 to 100 tries of 25 ms (Suspect: under suite load the check gave up; not a cause fix). Doc on shot
+  v3-b1900b-notice: the shot fixture lacks data files, so 6 red refusals show; Suspect: the product select text shows
+  behind „Neues Produkt“ (overlap at the top left), check on the next shot.
+- 19.12. B1900c (9623db68e1): a direction without nav words round-trips (`nav: []` parses); the sample-nav e2e runs the
+  Icons step with icon data and asserts no icon in the nav. Row B1900 done; rest of the cut-text check in B1903.
