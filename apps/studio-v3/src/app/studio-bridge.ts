@@ -392,7 +392,8 @@ type StudioEvent =
   | { key: string; type: 'notice'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
-  | ({ key: string; type: 'start' } & StartState);
+  | { key: string; type: 'covered-text-settled'; revision: number }
+  | ({ key: string; type: 'start'; revision: number } & StartState);
 
 export type AgentSettings = {
   cli: 'claude' | 'codex';

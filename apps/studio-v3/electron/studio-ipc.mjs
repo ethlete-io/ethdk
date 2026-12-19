@@ -1141,6 +1141,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const coveredTargets = new Map();
+  let startRevision = 0;
   const showMarkup = ({ key, productId, state, shown, at, watcher }, coveredText) => {
     if (!isCurrent(at) || watcher.shown.get(key) !== shown) return;
     if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
@@ -1191,7 +1192,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (watcher.shown.get(key) === shown) return pendingMarkup.get(shownKey);
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
-    emit({ key, type: 'start', ...shownState });
+    const revision = ++startRevision;
+    emit({ key, type: 'start', revision, ...shownState });
     const target = { key, productId, state, shown, at, watcher, sections: null, settle: () => undefined };
     showMarkup(target, null);
     coveredTargets.get(shownKey)?.settle();
@@ -1207,6 +1209,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           coveredTargets.set(shownKey, target);
         }).finally(() => {
           if (pendingMarkup.get(shownKey) === markupCheck) pendingMarkup.delete(shownKey);
+          emit({ key, type: 'covered-text-settled', revision });
         })
       : undefined;
     if (markupCheck) pendingMarkup.set(shownKey, markupCheck);

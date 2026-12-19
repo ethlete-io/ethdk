@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -64,68 +64,104 @@ test(
         STUDIO_V3_PROJECT: project,
         STUDIO_V3_PORT: String(port),
       },
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
     });
+    const started = Date.now();
+    const record = [];
+    const note = (line) => record.push(`${((Date.now() - started) / 1000).toFixed(2)}s ${line}`);
+    app.stdout.on('data', (chunk) => note(`out: ${chunk}`.trimEnd()));
+    app.stderr.on('data', (chunk) => note(`err: ${chunk}`.trimEnd()));
+    app.once('exit', (code, signal) => note(`launcher exit code=${code} signal=${signal}`));
+    const withRecord = async (run) => {
+      try {
+        await run();
+      } catch (error) {
+        error.message += `\napp record:\n${record.join('\n')}`;
+        throw error;
+      }
+    };
     t.after(async () => {
       await stopApp(app);
       await rm(dir, { recursive: true, force: true });
     });
-    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
-    t.after(() => browser.close().catch(() => undefined));
-    const studio = await waitFor(
-      async () =>
-        browser
-          .contexts()
-          .flatMap((context) => context.pages())
-          .find((candidate) => candidate.url().startsWith('http')),
-      'Studio window',
-    );
-    await studio.setViewportSize({ width: 1440, height: 900 });
-    await studio.evaluate(() => {
-      window.cutTextNotices = [];
-      window.cutTextStarts = 0;
-      window.studioV3.onEvent((event) => {
-        if (event.type === 'notice' && event.text.includes('abgeschnitten')) window.cutTextNotices.push(event.text);
-        if (event.type === 'start') window.cutTextStarts++;
+    await withRecord(async () => {
+      const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+      t.after(() => browser.close().catch(() => undefined));
+      browser.once('disconnected', () => note('browser disconnected'));
+      const studio = await waitFor(
+        async () =>
+          browser
+            .contexts()
+            .flatMap((context) => context.pages())
+            .find((candidate) => candidate.url().startsWith('http')),
+        'Studio window',
+      );
+      studio.once('close', () => note('page close'));
+      studio.once('crash', () => note('page crash'));
+      await studio.setViewportSize({ width: 1440, height: 900 });
+      await studio.evaluate(() => {
+        window.cutTextNotices = [];
+        window.cutTextStarts = [];
+        window.cutTextSettled = [];
+        window.studioV3.onEvent((event) => {
+          if (event.type === 'notice' && event.text.includes('abgeschnitten')) window.cutTextNotices.push(event.text);
+          if (event.type === 'start') {
+            window.cutTextStarts.push({
+              revision: event.revision,
+              page: Boolean(event.page),
+              data: event.dataSets.length,
+            });
+          }
+          if (event.type === 'covered-text-settled') window.cutTextSettled.push(event.revision);
+        });
       });
-    });
-    const noticed = (text, what) =>
-      waitFor(() => studio.evaluate((expected) => window.cutTextNotices.includes(expected), text), what, 60_000).catch(
-        async (error) => {
+      const noticed = (text, what) =>
+        waitFor(
+          () => studio.evaluate((expected) => window.cutTextNotices.includes(expected), text),
+          what,
+          60_000,
+        ).catch(async (error) => {
           throw new Error(
             `${error.message}; notices: ${JSON.stringify(await studio.evaluate(() => window.cutTextNotices))}`,
           );
-        },
+        });
+      const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
+
+      await studio.locator('et-select').first().click({ timeout: 90_000 });
+      await studio
+        .locator('et-select-option')
+        .filter({ hasText: new RegExp(PRODUCT.replace('-', '.?'), 'i') })
+        .first()
+        .click();
+      await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await noticed(TICKER_NOTICE, 'the notice for text beyond a clipping edge that cannot scroll');
+
+      await studio.getByText('Farben', { exact: true }).first().click({ timeout: 30_000 });
+      await desktopFrame.waitFor({ state: 'detached', timeout: 30_000 });
+      const dataSets = (await readdir(dataFixtures)).length;
+      await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
+      const revision = await waitFor(
+        () =>
+          studio.evaluate(
+            (count) => window.cutTextStarts.find((start) => start.page && start.data === count)?.revision,
+            dataSets,
+          ),
+        'the start state with the page and all data sets',
       );
-    const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
+      await waitFor(
+        () => studio.evaluate((expected) => window.cutTextSettled.includes(expected), revision),
+        'the covered-text wait of the start state with the data',
+      );
+      await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+      await noticed(LIVE_NOTICE, 'the live pill notice after Startseite opens again');
+      await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
+      await new Promise((resolve) => setTimeout(resolve, 3000));
 
-    await studio.locator('et-select').first().click({ timeout: 90_000 });
-    await studio
-      .locator('et-select-option')
-      .filter({ hasText: new RegExp(PRODUCT.replace('-', '.?'), 'i') })
-      .first()
-      .click();
-    await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-    await noticed(TICKER_NOTICE, 'the notice for text beyond a clipping edge that cannot scroll');
-
-    await studio.getByText('Farben', { exact: true }).first().click({ timeout: 30_000 });
-    await desktopFrame.waitFor({ state: 'detached', timeout: 30_000 });
-    const starts = await studio.evaluate(() => window.cutTextStarts);
-    await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
-    await waitFor(
-      () => studio.evaluate((before) => window.cutTextStarts > before, starts),
-      'the start state with the data',
-    );
-    await new Promise((resolve) => setTimeout(resolve, 6000));
-    await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-    await noticed(LIVE_NOTICE, 'the live pill notice after Startseite opens again');
-    await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-
-    const notices = await studio.evaluate(() => window.cutTextNotices);
-    console.log(JSON.stringify(notices));
-    assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE]);
-    if (shot) await studio.screenshot({ path: shot });
+      const notices = await studio.evaluate(() => window.cutTextNotices);
+      console.log(JSON.stringify(notices));
+      assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE]);
+      if (shot) await studio.screenshot({ path: shot });
+    });
   },
 );
