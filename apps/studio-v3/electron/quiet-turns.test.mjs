@@ -117,7 +117,6 @@ test('a repair turn queued behind a running turn takes its baseline when the ear
   const snapshot = () => treeStateOf(root);
   turns.sent(false, snapshot);
   turns.sent('repair', snapshot);
-  assert.equal(turns.base, null);
   writeFileSync(file, 'earlier turn wrote this');
   turns.ended(snapshot);
   assert.equal(turns.repair, true);

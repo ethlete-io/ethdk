@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 
 export const SDK_BASE = '@ethlete/components';
 
@@ -45,9 +45,7 @@ async function write(root, productId, base) {
     products: { ...config.products, [productId]: base === 'sdk' ? { ...entry, base: SDK_BASE } : entry },
   };
   await mkdir(dirname(configOf(root)), { recursive: true });
-  const temporary = `${configOf(root)}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(changed, null, 2)}\n`);
-  await rename(temporary, configOf(root));
+  await writeAtomic(configOf(root), `${JSON.stringify(changed, null, 2)}\n`);
 }
 
 /** Stores the base like `storeBase`, but hands a failure to `report` instead of rejecting, for callers that cannot await. */

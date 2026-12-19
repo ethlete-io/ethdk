@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync, watch } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -24,6 +24,7 @@ import {
   withUserText,
   writeChatLog,
 } from './chat-log.mjs';
+import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { addComment, deleteDraft, messageWithCommentsOf, readComments, sendDrafts, updateDraft } from './comments.mjs';
 import { codexAgentOf } from './codex-json.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
@@ -153,11 +154,6 @@ const readJson = (path) =>
 const designRootOf = (project) => join(project, '.ethlete', 'design');
 
 const readText = (path) => readFile(path, 'utf8').catch(() => null);
-const readTextIfPresent = (path) =>
-  readFile(path, 'utf8').catch((error) => {
-    if (error?.code === 'ENOENT') return null;
-    throw error;
-  });
 
 const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
 const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
@@ -782,56 +778,6 @@ export const markAsked = (folder, pageId, ids) =>
 
 /** Resolves once every queued page write of `folder` has landed. */
 export const writesSettled = (folder) => queueFor(folder).settled();
-
-let temporaryCount = 0;
-let textWriter = writeFile;
-
-/** Test seam: swaps the function that writes adopted and staged files; returns a function that restores the previous one. */
-export const useTextWriter = (writer) => {
-  const previous = textWriter;
-  textWriter = writer;
-  return () => {
-    textWriter = previous;
-  };
-};
-
-const replaceAtomic = async (path, text) => {
-  const temporary = `${path}.${process.pid}.${++temporaryCount}.tmp`;
-  try {
-    await writeFile(temporary, text);
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
-};
-
-/** Writes every `[path, text]` to a temp file first and renames them only once all are written; a failing rename puts the already renamed targets back, so the files change together or not at all. */
-async function writeAllAtomic(entries) {
-  const staged = entries.map(([path, text]) => ({
-    path,
-    temporary: `${path}.${process.pid}.${++temporaryCount}.tmp`,
-    text,
-  }));
-  const renamed = [];
-  try {
-    for (const { temporary, text } of staged) await textWriter(temporary, text);
-    for (const entry of staged) {
-      const before = await readTextIfPresent(entry.path);
-      await rename(entry.temporary, entry.path);
-      renamed.push({ path: entry.path, before });
-    }
-  } catch (error) {
-    for (const { path, before } of renamed.reverse()) {
-      if (before === null) await rm(path, { force: true });
-      else await replaceAtomic(path, before);
-    }
-    throw error;
-  } finally {
-    await Promise.all(staged.map(({ temporary }) => rm(temporary, { force: true })));
-  }
-}
-
-const writeAtomic = (path, text) => writeAllAtomic([[path, text]]);
 
 /** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>

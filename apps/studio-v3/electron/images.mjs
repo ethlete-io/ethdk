@@ -1,5 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 import { freeImagesOf, freeTreeOf } from '../src/app/free-section.ts';
 
 export const IMAGES_FILE = 'assets/images.json';
@@ -100,11 +101,11 @@ export async function swapImage(folder, { id, name, bytes, pages }) {
   const record = text === null ? {} : imageRecordOf(text);
   const file = `${IMAGES_DIR}/${id}${ext === '.jpeg' ? '.jpg' : ext}`;
   await mkdir(join(folder, 'assets', IMAGES_DIR), { recursive: true });
-  await writeFile(join(folder, 'assets', file), data);
+  await writeAtomic(join(folder, 'assets', file), data);
   const before = record[id]?.file;
   if (before && before !== file) await rm(join(folder, 'assets', before), { force: true });
   record[id] = { file };
-  await writeFile(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
+  await writeAtomic(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
 
   return file;
 }

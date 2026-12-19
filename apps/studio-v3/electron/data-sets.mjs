@@ -1,5 +1,6 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 import { freeDataUsesOf, freeTreeOf } from '../src/app/free-section.ts';
 
 export const DATA_DIR = 'data';
@@ -121,7 +122,7 @@ export async function writeDataRows(folder, { id, rows }) {
   const set = dataSetOf(await readFile(path, 'utf8'), id);
   const next = rowsOf(rows, set.fields, 'rows');
   const record = { name: set.name, ...(set.source ? { source: set.source } : {}), fields: set.fields, rows: next };
-  await writeFile(path, `${JSON.stringify(record, null, 2)}\n`);
+  await writeAtomic(path, `${JSON.stringify(record, null, 2)}\n`);
 
   return next;
 }

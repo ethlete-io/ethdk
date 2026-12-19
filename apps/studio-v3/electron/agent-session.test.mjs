@@ -1,12 +1,14 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { chmod, copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { resumeKeyOf } from './agent-session.mjs';
-import { registerStudioIpc, useTextWriter } from './studio-ipc.mjs';
+import { useTextWriter } from './atomic-write.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -25,6 +27,27 @@ const openStudio = (project) => {
   });
 
   return { call: (name, request) => handlers.get(name)({}, request), events, stop };
+};
+
+const watchReads = () => {
+  const finished = [];
+  const original = fsPromises.readFile;
+  fsPromises.readFile = async (path, ...rest) => {
+    try {
+      return await original(path, ...rest);
+    } finally {
+      finished.push(String(path).split('/').slice(-2).join('/'));
+    }
+  };
+  syncBuiltinESMExports();
+
+  return {
+    finished,
+    stop: () => {
+      fsPromises.readFile = original;
+      syncBuiltinESMExports();
+    },
+  };
 };
 
 const until = async (check) => {
@@ -200,6 +223,7 @@ setInterval(() => undefined, 1000);
   const request = { key: 'frischling', productId: 'frischling' };
   const adopt = { ...request, step: 'richtung', round: 1, id: 'a' };
   const studio = openStudio(dir);
+  const reads = watchReads();
   let restoreWriter = () => undefined;
 
   try {
@@ -230,9 +254,13 @@ setInterval(() => undefined, 1000);
     await until(async () => (await turns()).length === 3);
     const adopting = studio.call('option:adopt', { ...adopt, text: 'Richtung „Klar“ erneut übernommen.' });
     await reachedTruncation;
-    const eventsBefore = studio.events.length;
+    const readsBefore = reads.finished.length;
     await writeFile(replyGate, '');
-    await until(() => studio.events.slice(eventsBefore).some((event) => event.type === 'project'));
+    await until(() => {
+      const after = reads.finished.slice(readsBefore);
+      const questions = after.indexOf('start/questions.json');
+      return questions !== -1 && after.indexOf('start/direction.json', questions) !== -1;
+    });
     release();
     await adopting;
     await until(async () => (await turns()).length >= 4);
@@ -244,6 +272,7 @@ setInterval(() => undefined, 1000);
     assert.equal(all[3].text, 'Richtung „Klar“ erneut übernommen.');
     JSON.parse(await readFile(join(folder, 'start', 'direction.json'), 'utf8'));
   } finally {
+    reads.stop();
     restoreWriter();
     studio.stop();
     process.env.PATH = previous.path;

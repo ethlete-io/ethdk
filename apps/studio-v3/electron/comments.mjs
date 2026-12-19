@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from './atomic-write.mjs';
 import { isPageId, START_PAGE_ID } from './page.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 
@@ -78,7 +79,7 @@ export const commentIdOf = (now, suffix = randomBytes(2).toString('hex')) =>
 
 const writeComment = async (folder, comment) => {
   await mkdir(commentsFolderOf(folder), { recursive: true });
-  await writeFile(join(commentsFolderOf(folder), `${comment.id}.json`), `${JSON.stringify(comment, null, 2)}\n`);
+  await writeAtomic(join(commentsFolderOf(folder), `${comment.id}.json`), `${JSON.stringify(comment, null, 2)}\n`);
 
   return comment;
 };
