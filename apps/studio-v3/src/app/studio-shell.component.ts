@@ -46,6 +46,7 @@ import {
   boardGroupsOf,
   boardOf,
   boardTargetOf,
+  boardViewNameOf,
   boardValueOf,
   explorerOf,
   isChangeMode,
@@ -504,11 +505,19 @@ const canvasOf = (
         <div
           class="flex h-12 shrink-0 items-center justify-center gap-1.5 overflow-hidden border-b border-et-surface-border bg-et-surface-background px-3 text-sm whitespace-nowrap"
           etAutoSurface
+          data-canvas-header
         >
           <span class="text-et-surface-text-muted">{{ productName() }} /</span>
-          <span class="font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
-          @if (selection(); as picked) {
-            <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
+          @if (board()) {
+            <span class="font-semibold">{{ boardViewName() }}</span>
+            @if (boardItemName(); as item) {
+              <span class="truncate text-et-surface-text-muted">/ {{ item }}</span>
+            }
+          } @else {
+            <span class="font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
+            @if (selection(); as picked) {
+              <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
+            }
           }
         </div>
         <div class="relative flex min-h-0 flex-1">
@@ -661,6 +670,21 @@ export class StudioShellComponent {
           pages: chat.pages,
         })
       : [];
+  });
+  protected boardViewName = computed(() => {
+    const shown = this.board();
+
+    return shown ? boardViewNameOf(shown.view) : '';
+  });
+  protected boardItemName = computed(() => {
+    const shown = this.board();
+    const chat = this.chat();
+    if (!shown?.id || !chat) return null;
+    const group = boardGroupsOf({ entries: this.boardEntries(), images: chat.images, dataSets: chat.dataSets }).find(
+      (candidate) => candidate.id === shown.view,
+    );
+
+    return group?.items.find((item) => item.id === shown.id)?.name ?? null;
   });
   protected boardIcons = computed(() => {
     const chat = this.chat();

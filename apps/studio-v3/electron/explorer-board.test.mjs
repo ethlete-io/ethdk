@@ -67,14 +67,21 @@ test(
         await page.setViewportSize({ width: 1440, height: 900 });
       }
 
+      const header = () =>
+        page
+          .locator('[data-canvas-header]')
+          .innerText()
+          .then((text) => text.replace(/\s+/g, ' ').trim());
       await explorer.locator('[data-board-group="bilder"]').click();
       await page.locator('[data-image-list]').waitFor();
+      assert.equal(await header(), 'Tomflix / Bilder');
       assert.equal(await page.locator('[data-board-part]').count(), 0);
       assert.equal(await page.locator('[data-image-entry]').count(), 7);
       if (shotDir) await page.screenshot({ path: `${shotDir}/v3-b1875-bilder.png` });
 
       await explorer.getByRole('tree', { name: 'Bilder' }).getByText('Szenenbild einer Serie', { exact: true }).click();
       await page.locator('[data-image-entry="serie-szenenbild"][aria-current="true"]').waitFor();
+      assert.equal(await header(), 'Tomflix / Bilder / Szenenbild einer Serie');
       assert.equal(await page.locator('[aria-current="true"][data-image-entry]').count(), 1);
 
       await explorer.locator('[data-board-group="daten"]').click();
@@ -82,11 +89,17 @@ test(
       assert.equal(await page.locator('[data-image-list]').count(), 0);
       await explorer.getByRole('tree', { name: 'Daten' }).getByText('Highlights', { exact: true }).click();
       await page.locator('[data-data-entry="highlights"][aria-current="true"]').waitFor();
+      assert.equal(await header(), 'Tomflix / Daten / Highlights');
 
       await explorer.locator('[data-board-group="teile"]').click();
       await page.locator('[data-board-part]').first().waitFor();
       await explorer.getByRole('tree', { name: 'Teile' }).getByText('Cover-Karte', { exact: true }).click();
       await page.locator('[data-board-part="karte-cover"][aria-current="true"]').waitFor();
+      assert.equal(await header(), 'Tomflix / Teile / Cover-Karte');
+
+      await explorer.getByText('Startseite', { exact: true }).first().click();
+      await page.locator('[data-part-board]').waitFor({ state: 'detached' });
+      assert.match(await header(), /^Tomflix \/ Startseite/);
     } finally {
       await browser.close().catch(() => null);
       try {

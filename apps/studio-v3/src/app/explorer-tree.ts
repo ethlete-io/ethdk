@@ -119,6 +119,9 @@ const BOARD_VALUE_PREFIX = 'board:';
 
 const BOARD_VIEWS: Record<BoardView, string> = { teile: 'Teile', bilder: 'Bilder', daten: 'Daten' };
 
+/** The name of a board view: „Teile“, „Bilder“ or „Daten“. */
+export const boardViewNameOf = (view: BoardView) => BOARD_VIEWS[view];
+
 /** The tree value of a board group (`board:<view>`) or of one of its items (`board:<view>/<id>`). */
 export const boardValueOf = ({ view, id }: BoardSelection) =>
   id ? `${BOARD_VALUE_PREFIX}${view}/${id}` : `${BOARD_VALUE_PREFIX}${view}`;
