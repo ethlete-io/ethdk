@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sectionToolsOf } from '../src/app/explorer-tree.ts';
-import { floatingPaddingOf, floatingReserveOf, pageAreasOf, pageGridOf } from '../src/app/page-areas.ts';
+import { pageAreasOf, pageGridOf } from '../src/app/page-areas.ts';
 import { pageOf, pageWithAlternativeOf, pageWithMoveOf, pageWithoutSectionOf } from './page.mjs';
 
 const areasFixture = readFileSync(new URL('./fixtures/tomflix-areas-page.json', import.meta.url), 'utf8');
@@ -139,18 +139,4 @@ test('the grid puts side next to main on a wide frame and between top and main o
   );
   assert.equal(pageGridOf(side, true)['grid-template-areas'], '"top" "side" "main" "bottom"');
   assert.equal(pageGridOf(null, false)['grid-template-columns'], 'minmax(0, 1fr)');
-});
-
-test('a floating group reserves its height at its own edge only', () => {
-  const reserve = floatingReserveOf([
-    { anchor: 'top-center', height: 33 },
-    { anchor: 'top-end', height: 40 },
-    { anchor: 'bottom-start', height: 20 },
-  ]);
-
-  assert.deepEqual(reserve, { top: 40, bottom: 20 });
-  assert.deepEqual(floatingReserveOf([]), { top: 0, bottom: 0 });
-  assert.deepEqual(floatingPaddingOf({ top: 0, bottom: 0 }), {});
-  assert.equal(floatingPaddingOf(reserve)['padding-top'], 'calc(1rem + 40px + var(--space-4, 1rem))');
-  assert.equal(floatingPaddingOf(reserve)['padding-bottom'], 'calc(1rem + 20px + var(--space-4, 1rem))');
 });

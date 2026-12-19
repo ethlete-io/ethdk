@@ -12,24 +12,6 @@ export const ANCHOR_CLASSES: Record<FloatingAnchor, string> = {
   'bottom-end': 'bottom-4 end-4',
 };
 
-const FLOATING_OFFSET = '1rem';
-
-/** The height a page keeps free at its top and bottom edge for the floating groups anchored there. */
-export const floatingReserveOf = (
-  groups: readonly { anchor: FloatingAnchor; height: number }[],
-): { top: number; bottom: number } => ({
-  top: Math.max(0, ...groups.filter((group) => group.anchor.startsWith('top')).map((group) => group.height)),
-  bottom: Math.max(0, ...groups.filter((group) => group.anchor.startsWith('bottom')).map((group) => group.height)),
-});
-
-/** The padding that keeps resting page content clear of the floating groups: their offset, height and one section gap. */
-export const floatingPaddingOf = (reserve: { top: number; bottom: number }): Record<string, string> => ({
-  ...(reserve.top > 0 ? { 'padding-top': `calc(${FLOATING_OFFSET} + ${reserve.top}px + var(--space-4, 1rem))` } : {}),
-  ...(reserve.bottom > 0
-    ? { 'padding-bottom': `calc(${FLOATING_OFFSET} + ${reserve.bottom}px + var(--space-4, 1rem))` }
-    : {}),
-});
-
 /** The grid of a page's flow areas: side next to main on a wide frame, a bar between top and main on a narrow one. */
 export const pageGridOf = (side: PageSide | null, narrow: boolean): Record<string, string> => {
   if (!side || narrow) {
