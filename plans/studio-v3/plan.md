@@ -463,3 +463,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. Real run r1 (fifa.gg, claude-opus-5-5, /tmp/r1-fifagg): brief to „Die Startseite ist fertig.“ in 24 min and 12
   turns; layouts round 6 min; no section rounds, as decided in B1879-3 (a round runs only for a section the person
   names); findings B1896-B1900.
+- 19.12. B1896/B1897 (e5f3dacc37): the renderer emits `<studio-media>` and `<studio-logo>` as custom elements, so the
+  agent's CSS on those tags applies; fallbacks only when the agent sets nothing: a video is 16:9, a logo 4rem high; a
+  video takes an optional `aspect` like an image.
