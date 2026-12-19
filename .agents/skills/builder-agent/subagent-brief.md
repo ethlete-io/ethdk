@@ -28,3 +28,4 @@ Copy each line into every subagent brief.
 - Your report names the commit hash from `git log -1` and every result file by path; the builder checks both before passing it on.
 - Write your report, logs and shots only to `/home/tom/dev/ethlete-sdk/.claude/handoffs/agent-results/`, never into the repo: they are not part of any commit.
 - Start Electron only through `node apps/studio-v2/electron/headless.mjs` (or `nx run studio-v2:electron-headless`): it unsets WAYLAND_DISPLAY, forces x11 and runs under `xvfb-run -a`. Never `electron ...` or plain `xvfb-run electron ...`: with WAYLAND_DISPLAY set, Electron ignores xvfb and opens a window on the human's screen.
+- Name code after Studio's own terms (Canvas, Frame, Shell, Explorer, Teile), never after another product (Figma), also not for a sketch or variant working name (Tom 19.12.).
