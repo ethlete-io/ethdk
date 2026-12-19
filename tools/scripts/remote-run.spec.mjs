@@ -259,7 +259,7 @@ test('--linux runs the suite in the pinned Playwright image, on the rack through
   });
   assert.match(
     rack,
-    /MSYS_NO_PATHCONV=1 wsl\.exe -d ethlete --exec bash \/mnt\/c\/Users\/trbor\/ethlete-rr\/remote-guard\.sh 'w1' -- \\\n *bash \/mnt\/c\/Users\/trbor\/ethlete-rr\/rack-docker-run\.sh "\$sha" 'w1' -- 'yarn test'/,
+    /MSYS_NO_PATHCONV=1 wsl\.exe -d ethlete --exec bash \/mnt\/c\/Users\/trbor\/ethlete-rr\/remote-guard-[0-9a-f]{12}\.sh 'w1' -- \\\n *env RR_GUARD=\S+ bash \/mnt\/c\/Users\/trbor\/ethlete-rr\/rack-docker-run-[0-9a-f]{12}\.sh "\$sha" 'w1' -- 'yarn test'/,
   );
   assert.doesNotMatch(rack, /worktree add/);
 });
@@ -634,7 +634,7 @@ test('every rack Linux --env value reaches the container, TZ included, across th
   const work = mkdtempSync(join(tmpdir(), 'remote-run-rack-env-'));
   const home = join(work, 'home');
   const bin = join(work, 'bin');
-  for (const dir of ['mirror/objects', 'rack-linux/mirror.git/objects', 'rack-linux/w1/.git']) {
+  for (const dir of ['mirror/objects', 'rack-linux/mirror-w1.git/objects', 'rack-linux/w1/.git']) {
     mkdirSync(join(home, dir), { recursive: true });
   }
   mkdirSync(bin);
@@ -930,4 +930,54 @@ test('Studio scales the frame timeout using the rack quota on a 32-core host', (
   assert.equal(exports.loadScaledMs(15_000), 15_000);
   env.RR_CPUS = '4';
   assert.equal(exports.loadScaledMs(15_000), 60_000);
+});
+
+test('staged helper files are named by their content and written through rr_stage, never truncated in place', () => {
+  const rack = remoteScript({
+    sha: SHA,
+    slot: 'w1',
+    suite: 'x',
+    host: 'rack',
+    linux: true,
+    rackHelper: 'echo helper\n',
+  });
+  assert.doesNotMatch(rack, /cat > "\$HOME\/ethlete-rr\/(remote-guard|rack-docker-run)\.sh"/);
+  assert.match(rack, /rr_stage "\$HOME\/ethlete-rr\/remote-guard-[0-9a-f]{12}\.sh"/);
+  const other = remoteScript({
+    sha: SHA,
+    slot: 'w1',
+    suite: 'x',
+    host: 'rack',
+    linux: true,
+    rackHelper: 'echo other\n',
+  });
+  assert.notEqual(
+    rack.match(/rack-docker-run-[0-9a-f]{12}\.sh/)[0],
+    other.match(/rack-docker-run-[0-9a-f]{12}\.sh/)[0],
+  );
+});
+
+test('rr_stage leaves a complete file in place while many writers stage the same target at once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rr-stage-'));
+  try {
+    const script = remoteScript({ sha: SHA, slot: 'w1', suite: 'x', host: 'rack', linux: true, rackHelper: 'h\n' });
+    const fn = script.match(/rr_stage\(\) \{[\s\S]*?\n\}/)[0];
+    const payload = 'line\n'.repeat(20000);
+    writeFileSync(join(dir, 'payload'), payload);
+    const target = join(dir, 'staged.sh');
+    const run = `${fn}\nfor i in 1 2 3 4 5 6; do rr_stage ${target} < ${join(dir, 'payload')} & done; wait`;
+    const reader = `${fn}\nwhile [ ! -f ${target} ]; do :; done; wc -c < ${target}`;
+    const r = spawnSync('bash', ['-c', `${run} & ${reader}; wait`], { encoding: 'utf8' });
+    assert.equal(Number(r.stdout.trim()), payload.length);
+    assert.equal(readFileSync(target, 'utf8'), payload);
+    assert.deepEqual(readdirSync(dir).sort(), ['payload', 'staged.sh']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the rack helper copies the mirror into a per-slot directory and sources the guard it is handed', () => {
+  const helper = readFileSync(join(dirname(SCRIPT), 'rack-docker-run.sh'), 'utf8');
+  assert.match(helper, /local_mirror="\$HOME\/rack-linux\/mirror-\$slot\.git"/);
+  assert.match(helper, /\. "\$RR_GUARD"/);
 });

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   createWriteStream,
   existsSync,
@@ -37,6 +37,17 @@ export const LINUX_IMAGE =
 export const NO_VERDICT_EXIT = 199;
 
 const SUITE_EXIT = /^\[(remote-run|rack-linux)\] suite exit \d+/m;
+
+const stagedName = (base, content) => `${base}-${createHash('sha256').update(content).digest('hex').slice(0, 12)}.sh`;
+
+const STAGE_FUNCTION = `rr_stage() {
+  local target=$1 tmp="$1.$$.tmp"
+  if [ -f "$target" ]; then cat >/dev/null; return 0; fi
+  cat > "$tmp" || return 1
+  mv -n "$tmp" "$target" 2>/dev/null
+  rm -f "$tmp"
+  [ -f "$target" ]
+}`;
 
 const RACK_HELPER = join(dirname(fileURLToPath(import.meta.url)), 'rack-docker-run.sh');
 const GUARD = join(dirname(fileURLToPath(import.meta.url)), 'remote-guard.sh');
@@ -198,14 +209,15 @@ const rackLinuxRun = (
   helper,
   fetch,
   runId,
-) => `  cat > "$HOME/ethlete-rr/rack-docker-run.sh" <<'REMOTE_RUN_HELPER'
+  guardName,
+) => `  rr_stage "$HOME/ethlete-rr/${stagedName('rack-docker-run', helper)}" <<'REMOTE_RUN_HELPER'
 ${helper}REMOTE_RUN_HELPER
-  MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash /mnt/c/Users/trbor/ethlete-rr/remote-guard.sh ${shellQuote(slot)} -- \\
-    bash /mnt/c/Users/trbor/ethlete-rr/rack-docker-run.sh "$sha" ${shellQuote(slot)} -- ${shellQuote(suite)}
+  MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash /mnt/c/Users/trbor/ethlete-rr/${guardName} ${shellQuote(slot)} -- \\
+    env RR_GUARD=/mnt/c/Users/trbor/ethlete-rr/${guardName} bash /mnt/c/Users/trbor/ethlete-rr/${stagedName('rack-docker-run', helper)} "$sha" ${shellQuote(slot)} -- ${shellQuote(suite)}
   local code=$?${
     fetch.length
       ? `
-  MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash -c '. /mnt/c/Users/trbor/ethlete-rr/remote-guard.sh; rr_fetch "$HOME/rack-linux/${slot}" "/mnt/c/Users/trbor/${outTar(runId)}" "$@"' _ ${fetchArgs(fetch)}`
+  MSYS_NO_PATHCONV=1 wsl.exe -d ethlete --exec bash -c '. /mnt/c/Users/trbor/ethlete-rr/${guardName}; rr_fetch "$HOME/rack-linux/${slot}" "/mnt/c/Users/trbor/${outTar(runId)}" "$@"' _ ${fetchArgs(fetch)}`
       : ''
   }
   return $code`;
@@ -229,10 +241,11 @@ export const remoteScript = ({
 }) => {
   const wrapped = withForward(suite, forward, caller);
   const rackLinux = linux && host === 'rack';
+  const guardName = stagedName('remote-guard', guard);
   const run = !linux
     ? nativeRun(wrapped, fetch, runId, host)
     : rackLinux
-      ? rackLinuxRun(wrapped, slot, rackHelper, fetch, runId)
+      ? rackLinuxRun(wrapped, slot, rackHelper, fetch, runId, guardName)
       : linuxRun(wrapped, slot, fetch, runId, env);
   return `suite_run() {
 ${run}
@@ -255,7 +268,8 @@ ${
   suite_run
 }
 `
-}main() {
+}${STAGE_FUNCTION}
+main() {
   local mirror="$HOME/ethlete-mirror.git" work="$HOME/ethlete-rr/${slot}${linux ? '-linux' : ''}" sha=${shellQuote(sha)}
   ${envExports(env, rackLinux)}
   ${rackLinux ? cpuExports(cpus) : ':'}
@@ -266,19 +280,19 @@ ${
       : ':'
   }
   mkdir -p "$HOME/ethlete-rr"
-  cat > "$HOME/ethlete-rr/remote-guard.sh" <<'REMOTE_RUN_GUARD'
+  rr_stage "$HOME/ethlete-rr/${guardName}" <<'REMOTE_RUN_GUARD'
 ${guard}REMOTE_RUN_GUARD
   ${
     lfsList
       ? `mkdir -p "$HOME/ethlete-rr/lfs-lists"
-  cat > "$HOME/ethlete-rr/lfs-lists/$sha" <<'REMOTE_RUN_LFS'
+  rr_stage "$HOME/ethlete-rr/lfs-lists/$sha" <<'REMOTE_RUN_LFS'
 ${lfsList}REMOTE_RUN_LFS`
       : ':'
   }
   ${
     rackLinux
       ? 'echo "[remote-run] $(hostname) WSL ethlete container run"\n  suite_run'
-      : `. "$HOME/ethlete-rr/remote-guard.sh"
+      : `. "$HOME/ethlete-rr/${guardName}"
   rr_guard ${shellQuote(slot)} checkout_and_run`
   }
 }
@@ -293,6 +307,7 @@ export const initScript = () => `main() {
   [ -d "$mirror" ] || git init --quiet --bare "$mirror" || return 1
   git -C "$mirror" config core.autocrlf false
   git -C "$mirror" config core.longpaths true
+  git -C "$mirror" config gc.auto 0
   find "$HOME" -maxdepth 1 -name 'ethlete-rr-*.bundle' -mmin +${STALE_MIN} -delete 2>/dev/null
   find "$HOME/ethlete-rr" -maxdepth 1 \\( -name 'yarn-*.tar' -o -name 'lfs-*.tar' -o -name 'out-*.tar' \\) -mmin +${STALE_MIN} -delete 2>/dev/null
   git -C "$mirror" for-each-ref --format='have %(objectname)'
