@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
 import { layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
-import { adoptOption, refusedLineOf, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-layout-draft-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -41,11 +41,44 @@ test('a layout round holds whole pages, each with its own layout from its areas 
   assert.equal(pageLayoutKeyOf(pageOf(read('tomflix-start-page.json'))), 'main');
 });
 
-test('two variants with the same layout are refused with a message that names both', () => {
-  assert.throws(
-    () => layoutRoundOf(read('tomflix-layouts-alike.json'), 2),
-    /Die Varianten „Kopfleiste“ und „Kopfleiste schmal“ haben denselben Aufbau \(bottom \+ top\)/u,
+const mainOnlyVariant = (variant, id, css) => {
+  const copy = structuredClone(variant);
+  copy.id = id;
+  copy.name = id;
+  copy.recommended = id === 'eins';
+  delete copy.page.side;
+  copy.page.sections = copy.page.sections.slice(0, 1).map((section) => {
+    delete section.area;
+    delete section.anchor;
+    section.css = css;
+
+    return section;
+  });
+
+  return copy;
+};
+
+test('a start round with two variants that only use main is accepted', () => {
+  const round = JSON.parse(read('tomflix-layouts-round.json'));
+  const mainOnly = {
+    ...round,
+    variants: [
+      mainOnlyVariant(round.variants[0], 'eins', '.kopf { display: grid; }'),
+      mainOnlyVariant(round.variants[0], 'zwei', '.kopf { display: flex; gap: var(--space-4); }'),
+    ],
+  };
+  const parsed = layoutRoundOf(JSON.stringify(mainOnly), 1);
+
+  assert.deepEqual(
+    parsed.variants.map((variant) => [variant.id, variant.layout]),
+    [
+      ['eins', 'main'],
+      ['zwei', 'main'],
+    ],
   );
+});
+
+test('a start round with the same areas but another side edge is accepted', () => {
   const sideEnd = JSON.parse(read('tomflix-layouts-round.json'));
   sideEnd.variants[2] = structuredClone(sideEnd.variants[0]);
   sideEnd.variants[2].id = 'rechts';
@@ -62,11 +95,8 @@ test('a round needs two or three variants and exactly one recommendation', () =>
   assert.throws(() => layoutRoundOf(JSON.stringify(twoRecommended), 1), /Genau eine Variante/u);
 });
 
-test('Studio shows the round, refuses an alike round with its reason, and a pick makes that page the start page', async () => {
-  const folder = productWith('tomflix', [
-    ['tomflix-layouts-round.json', 'layouts-round-1.json'],
-    ['tomflix-layouts-alike.json', 'layouts-round-2.json'],
-  ]);
+test('Studio shows the round, and a pick makes that page the start page', async () => {
+  const folder = productWith('tomflix', [['tomflix-layouts-round.json', 'layouts-round-1.json']]);
   const state = await startStateOf(folder);
 
   assert.equal(state.page, null);
@@ -74,12 +104,7 @@ test('Studio shows the round, refuses an alike round with its reason, and a pick
     state.layoutRounds.map((round) => round.number),
     [1],
   );
-  const refused = state.errors.find((error) => error.startsWith('pages/start/layouts-round-2.json ist ungültig'));
-  assert.match(refused, /„Kopfleiste“ und „Kopfleiste schmal“/u);
-  assert.equal(
-    refusedLineOf(refused),
-    'Studio hat die Entwürfe der Startseite nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.',
-  );
+  assert.deepEqual(state.errors, []);
 
   await adoptOption(folder, { step: 'startseite', round: 1, id: 'pille' });
   const picked = await startStateOf(folder);

@@ -36,8 +36,8 @@ process.stdin.on('data', (chunk) => {
     if (text.includes('Zeichne die Startseite')) {
       copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
     }
-    if (text.includes('zwei Kopfleisten')) {
-      copyFileSync(fixture('tomflix-layouts-alike.json'), join(${JSON.stringify(start)}, 'layouts-round-2.json'));
+    if (text.includes('zwei Entwürfe nur mit Hauptteil')) {
+      copyFileSync(fixture('tomflix-layouts-main-only.json'), join(${JSON.stringify(start)}, 'layouts-round-2.json'));
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -52,7 +52,7 @@ const say = async (page, text) => {
 };
 
 test(
-  'the first start-page draft shows 3 layouts side by side, refuses 2 alike layouts, a pick makes the start page',
+  'the first start-page draft shows 3 layouts side by side, accepts a round of 2 main-only layouts, a pick makes the start page',
   { skip: !source, timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-layouts-'));
@@ -133,32 +133,38 @@ test(
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-2-variants.png') });
 
-    await say(page, 'Zeig mir zwei Kopfleisten.');
-    const refusal = await waitFor(
-      async () => (await turns()).find((text) => text.includes('layouts-round-2.json ist ungültig')),
-      'refusal sent to the agent',
-    );
-    assert.match(refusal, /Die Varianten „Kopfleiste“ und „Kopfleiste schmal“ haben denselben Aufbau/u);
+    await say(page, 'Zeig mir zwei Entwürfe nur mit Hauptteil.');
     await waitFor(
-      () => page.getByText('Studio hat die Entwürfe der Startseite nicht übernommen').first().isVisible(),
-      'refusal line in the chat',
+      async () =>
+        (await root.locator('[data-frame-box="r2:raster:desktop"]').count()) === 1 &&
+        (await root.locator('[data-frame-box="r2:versetzt:desktop"]').count()) === 1,
+      'round 2 with two main-only variants',
     );
-    assert.equal(await root.locator('[data-frame-box="r2:kopfleiste:desktop"]').count(), 0, 'round 2 is not shown');
+    for (const id of ['raster', 'versetzt']) {
+      assert.equal(
+        await root
+          .locator(`[data-frame-id="r2:${id}:desktop"] [data-page-area]`)
+          .evaluateAll((areas) => areas.map((area) => area.dataset.pageArea).join()),
+        'main',
+      );
+    }
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1893a-round.png') });
 
-    const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
-    const pillBox = await pill.boundingBox();
-    await page.mouse.click(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);
+    const raster = root.locator('[data-frame-box="r2:raster:desktop"]');
+    const rasterBox = await raster.boundingBox();
+    await page.mouse.click(rasterBox.x + rasterBox.width / 2, rasterBox.y + rasterBox.height / 2);
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
     await waitFor(
-      () => root.locator('[data-frame-id="page:desktop"] [data-page-area="floating"] [data-section-id="kopf"]').count(),
-      'picked page with its floating pill',
+      () => root.locator('[data-frame-id="page:desktop"] [data-page-area="main"] [data-section-id="kopf"]').count(),
+      'picked main-only page',
     );
     const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
     assert.deepEqual(
       written.sections.map((section) => section.area ?? 'main'),
-      ['floating', 'main', 'main', 'main', 'main', 'main', 'bottom'],
+      ['main'],
     );
-    assert.ok((await turns()).some((text) => text.includes('Startseite „Schwebende Pille“ übernommen.')));
+    assert.ok((await turns()).some((text) => text.includes('Startseite „Raster“ übernommen.')));
     assert.ok(!(await readdir(start)).includes('walk.json'), 'no walk file');
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-2-picked.png') });

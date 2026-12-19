@@ -409,7 +409,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   "variants": [
     {
       "id": "<kurze id>",
-      "name": "<Name des Aufbaus, z. B. Seitenleiste>",
+      "name": "<Name des Aufbaus>",
       "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
       "recommended": true,
       "page": {
@@ -432,13 +432,11 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 }
 ```
 
-- Layout areas: a section's `area` is `top` (bar above the content), `side` (column next to the content; the page's
-  `side` gives `edge` start or end and a `width` in rem), `main` (the content; leave `area` out), `bottom` (below the
-  content) or `floating` (over the page, pinned in the frame at `anchor`: top-start, top-center, top-end,
-  bottom-start, bottom-center or bottom-end). Every page needs at least one `main` section. Frame = Viewport: a
-  floating or side part sizes itself with `@container` and `cqw`, never `vw`, `vh` or a width `@media`.
-- The layout of a variant is its set of areas, with the side edge and each floating anchor. Two variants with the
-  same layout are refused: give each variant its own (e.g. a side bar, a floating pill, a classic top bar).
+- Layout areas: a section's `area` names the region of the page the person can pick it in: `top`, `side`, `main` (the
+  content; leave `area` out), `bottom` or `floating` (pinned in the frame at `anchor`: top-start, top-center, top-end,
+  bottom-start, bottom-center or bottom-end). The page's `side` gives `edge` start or end and a `width` in rem. Every
+  page needs at least one `main` section. Studio only names the areas; how a section looks and behaves, also on a
+  phone, is yours. Frame = Viewport: size a section with `@container` and `cqw`, never `vw`, `vh` or a width `@media`.
 - Exactly one variant has `"recommended": true`; every variant uses its own `id`.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.

@@ -1,0 +1,44 @@
+{
+  "note": "Zwei Entwürfe nur mit Hauptteil",
+  "replies": ["Zwei freie Kompositionen im Hauptteil zeigen"],
+  "variants": [
+    {
+      "id": "raster",
+      "name": "Raster",
+      "why": "Ein ruhiges Raster im Hauptteil.",
+      "recommended": true,
+      "page": {
+        "sections": [
+          {
+            "id": "kopf",
+            "name": "Kopfzeile",
+            "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+            "html": "<header class=\"kopf\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><nav class=\"navi\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"link\">Sammlung</a></nav></header>",
+            "css": ".kopf { display: flex; flex-direction: column; gap: var(--space-6); min-height: 100%; padding: var(--space-6) var(--space-4); border-inline-end: 1px solid var(--et-surface-border); background: color-mix(in srgb, var(--et-surface-text) 4%, transparent); }\n.marke { display: inline-flex; align-items: center; height: 32px; padding-inline: var(--space-2); }\n.navi { display: flex; flex-direction: column; gap: var(--space-1); }\n.link { padding: var(--space-2) var(--space-3); border-radius: var(--et-radius-md); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; }\n.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }\n@container (max-width: 767px) {\n  .kopf { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; padding: var(--space-3) var(--space-4); border-inline-end: 0; border-block-end: 1px solid var(--et-surface-border); }\n  .navi { flex-direction: row; }\n}\n.kopf { display: grid; }",
+            "why": "Die Kopfzeile steht als Seitenleiste links neben dem Inhalt, Navigation untereinander."
+          }
+        ],
+        "replies": ["Leiste schmaler"]
+      }
+    },
+    {
+      "id": "versetzt",
+      "name": "Versetzt",
+      "why": "Versetzte Kopfzeile im Hauptteil.",
+      "recommended": false,
+      "page": {
+        "sections": [
+          {
+            "id": "kopf",
+            "name": "Kopfzeile",
+            "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+            "html": "<header class=\"kopf\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><nav class=\"navi\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"link\">Sammlung</a></nav></header>",
+            "css": ".kopf { display: flex; flex-direction: column; gap: var(--space-6); min-height: 100%; padding: var(--space-6) var(--space-4); border-inline-end: 1px solid var(--et-surface-border); background: color-mix(in srgb, var(--et-surface-text) 4%, transparent); }\n.marke { display: inline-flex; align-items: center; height: 32px; padding-inline: var(--space-2); }\n.navi { display: flex; flex-direction: column; gap: var(--space-1); }\n.link { padding: var(--space-2) var(--space-3); border-radius: var(--et-radius-md); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; }\n.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }\n@container (max-width: 767px) {\n  .kopf { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; padding: var(--space-3) var(--space-4); border-inline-end: 0; border-block-end: 1px solid var(--et-surface-border); }\n  .navi { flex-direction: row; }\n}\n.kopf { display: flex; flex-direction: column; padding-inline-start: 12cqw; }",
+            "why": "Die Kopfzeile steht als Seitenleiste links neben dem Inhalt, Navigation untereinander."
+          }
+        ],
+        "replies": ["Leiste schmaler"]
+      }
+    }
+  ]
+}

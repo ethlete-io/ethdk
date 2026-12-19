@@ -456,7 +456,7 @@ export const pageInFrameOf = (page, frame) => (frame ? furtherPageOf(page.name, 
 
 const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
 
-/** Parses one round of whole page variants (two or three). The start page's variants each have their own layout; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) hold only main sections, which Studio draws inside that frame; two variants with the same layout or the same content are refused and both named. */
+/** Parses one round of whole page variants (two or three). The start page's variants are not compared; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) hold only main sections, which Studio draws inside that frame; two variants with the same content are refused and both named. */
 export function layoutRoundOf(text, number, { frame } = {}) {
   const further = frame !== undefined;
   const data = JSON.parse(text);
@@ -494,7 +494,7 @@ export function layoutRoundOf(text, number, { frame } = {}) {
       why: variant.why.trim(),
       recommended: variant.recommended === true,
       layout: further ? 'main' : pageLayoutKeyOf(page),
-      key: key ?? pageLayoutKeyOf(page),
+      key,
       page,
     };
   });
@@ -505,12 +505,10 @@ export function layoutRoundOf(text, number, { frame } = {}) {
     throw new Error('Genau eine Variante braucht "recommended": true');
   }
   for (const [index, variant] of variants.entries()) {
-    const twin = variants.slice(0, index).find((candidate) => candidate.key === variant.key);
+    const twin = further ? variants.slice(0, index).find((candidate) => candidate.key === variant.key) : null;
     if (twin) {
       throw new Error(
-        further
-          ? `Die Varianten „${twin.name}“ und „${variant.name}“ zeigen denselben Inhalt. Jede Variante braucht einen klar anderen Aufbau des Inhalts.`
-          : `Die Varianten „${twin.name}“ und „${variant.name}“ haben denselben Aufbau (${variant.layout}). Jede Variante braucht einen klar anderen Aufbau: andere Bereiche oder andere Anker.`,
+        `Die Varianten „${twin.name}“ und „${variant.name}“ zeigen denselben Inhalt. Jede Variante braucht einen klar anderen Aufbau des Inhalts.`,
       );
     }
   }
