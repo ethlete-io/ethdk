@@ -345,3 +345,11 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   the logs (red 0/1, green 1/1, suite 552/0).
 - 19.12. B1875: Teile in the explorer lists the parts a page uses; an image is named by its label, else its id; a
   selected item gets `aria-current` and a scroll, no extra highlight (d0dccf0883).
+- 19.12. B1876: the Bedienen mode also ends on a click elsewhere on the canvas, a switch to the comment tool or a
+  step change; Ctrl+wheel inside the operated frame still zooms; a wheel over an operated frame with nothing to
+  scroll does nothing; page buttons keep `tabindex="-1"`, so Tab never walks into the canvas; the mode works on
+  every frame kind, also direction frames; the mode shows only the selection outline (fc802cfc60). Not proven on
+  a real case: vertical frame scroll (no test-3 frame scrolls).
+- 19.12. B1878: the server-data hint lies over the top edge of its repeat block (absolute, moved up by its own
+  height), so it can cover a line of the content above; hint and dashed line show only on the selected section
+  (c7cb374df7).
