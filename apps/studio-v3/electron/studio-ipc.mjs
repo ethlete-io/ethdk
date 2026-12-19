@@ -284,19 +284,29 @@ const refusedFileOf = (error) => {
 const refusedSubjectOf = (file, pageId, pageName) =>
   pageId ? `die ${pageWordOf(pageId, pageName)}` : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
 
-/** The German chat line for an agent file Studio refused: plain words, no tag, class or section id; the reason goes to the agent only. `sectionNames` maps a section id to its name, `pageName` names a page other than the start page. */
+const refusalReasonOf = (error) => {
+  const { 2: reason = error } = /^(.+?) ist ungültig: (.+)$/s.exec(error) ?? [];
+  const plain = reason
+    .replace(/^Abschnitt \d+(?: \("[^"]*"\))?: /u, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  const short = plain.length > 220 ? `${plain.slice(0, 219).trimEnd()}…` : plain;
+
+  return /[.!?…]$/u.test(short) ? short : `${short}.`;
+};
+
+/** The German chat line for an agent file Studio refused: one sentence naming what was refused and why. `sectionNames` maps a section id to its name, `pageName` names a page other than the start page. */
 export const refusedLineOf = (error, sectionNames = {}, pageName = null) => {
   const { file, pageId, section } = refusedFileOf(error);
+  const reason = refusalReasonOf(error);
   if (pageId && section) {
     const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
 
-    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.`;
+    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} wurde nicht übernommen: ${reason}`;
   }
-  const subject = refusedSubjectOf(file, pageId, pageName);
+  const subject = refusedSubjectOf(file, pageId, pageName) ?? 'eine Datei des Agenten';
 
-  return subject
-    ? `Studio hat ${subject} nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.`
-    : 'Studio hat eine Datei des Agenten nicht übernommen. Der Agent korrigiert es.';
+  return `Studio hat ${subject} nicht übernommen: ${reason}`;
 };
 
 /** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
@@ -1078,6 +1088,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const announcedVanished = new Set();
   const announcedRefusals = new Set();
+  const shownRefusalLines = new Set();
   const reportedMarkup = new Map();
   const markupForAgent = new Map();
   const knownEtVars = () => {
@@ -1165,11 +1176,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         announcedRefusals.delete(announced);
       }
     }
+    if (!errors.length) {
+      for (const shown of shownRefusalLines) if (shown.startsWith(prefix)) shownRefusalLines.delete(shown);
+    }
     for (const text of errors) {
       if (announcedRefusals.has(prefix + text)) continue;
       announcedRefusals.add(prefix + text);
       const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(productId), text);
-      emit({ key, type: 'error', text: refusedLineOf(text, sectionNames, pageName) });
+      const line = refusedLineOf(text, sectionNames, pageName);
+      if (shownRefusalLines.has(prefix + line)) continue;
+      shownRefusalLines.add(prefix + line);
+      emit({ key, type: 'error', text: line });
     }
     for (const text of vanished) {
       const announced = `${key}|${productId}|${text}`;

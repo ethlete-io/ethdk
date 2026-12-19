@@ -167,12 +167,12 @@ test('refusal lines and the read hint name the page, not the start page', () => 
 
   assert.equal(
     refusedLineOf(error, { hero: 'Bühne' }, 'Bibliotheksseite'),
-    'Der Abschnitt „Bühne“ der Bibliotheksseite enthielt etwas, das Studio nicht anzeigen darf. Der Agent baut ihn neu.',
+    'Der Abschnitt „Bühne“ der Bibliotheksseite wurde nicht übernommen: <script> ist nicht erlaubt.',
   );
   assert.match(gaveUpLineOf(error, {}, 'Bibliotheksseite'), /^Der 2\. Abschnitt der Bibliotheksseite hat/);
   assert.equal(
     refusedLineOf('pages/bibliotheksseite/page.json ist ungültig: Die Seite braucht "name"', {}, null),
-    'Studio hat die Seite „bibliotheksseite“ nicht übernommen, weil die Datei nicht stimmte. Der Agent korrigiert es.',
+    'Studio hat die Seite „bibliotheksseite“ nicht übernommen: Die Seite braucht "name".',
   );
 
   const hint = freshStepTurnOf(root, 'startseite', 'Hallo', { id: 'bibliotheksseite', name: 'Bibliotheksseite' });
