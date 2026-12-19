@@ -471,3 +471,15 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   to the first product; Escape closes Agent-Einstellungen also with focus in its input. Assumptions for Tom: the turn
   label is Claude only (Codex has no turn duration and keeps „Überlegt · N s“ per block); the label is stored in
   chat.json as a `thinking` item. Not reproduced: the 60 s turn of r1 with „< 1 s“ (fix follows the audit).
+- 19.12. B1901 (05a7a433e7): free-video-logo.test.mjs builds its case from fixtures/video-logo-project (product
+  `product-a`, client name removed) and runs in every suite. Doc: /tmp/r1-fifagg stays until B1898 and B1900 are done,
+  their proof needs the r1 case.
+- 19.12. Doc assumptions B1898 for Tom: the markup-notice repair after „Übernehmen“ stays automatic, but its reply shows
+  as one chat line, so a look change is never unseen; the notice for an unknown `--et-*` colour names the real variable
+  (`--et-tone-fill-rest` holds the primary colour, direction-theme.ts:73; `--et-tone-text-rest` is ink, not primary).
+- 19.12. B1898 (76059ea505): the notice for an unknown `--et-tone-*` colour names `--et-tone-fill-rest` (and
+  `--et-tone-on-fill-rest` for text on it); the prompt names it as the product primary in free sections; the markup
+  repair after „Übernehmen“ stays automatic, and when it writes a file its last reply shows as one chat line (shot
+  v3-b1898-chat: „Ich habe die Punkte und Kicker wieder auf das Markengrün gesetzt (--et-tone-fill-rest).“).
+  Assumptions for Tom: the shown line is the agent's text unfiltered, so it can name a CSS variable; the palette
+  `--accent` is not bound for free sections (no case asked for it).
