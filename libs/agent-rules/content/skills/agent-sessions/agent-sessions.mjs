@@ -880,9 +880,11 @@ const changedPaths = () => {
 
 const claimLanded = (claim, changed) => {
   if (!changed || changed.some((path) => overlaps(path, claim.path))) return false;
-  const log = git('log', '-1', '--format=%ct', '--', claim.path);
-  const committed = Number(log.stdout?.trim());
-  return log.status === 0 && committed >= Math.floor(Date.parse(claim.timestamp) / 1000);
+  const since = Math.floor(Date.parse(claim.timestamp) / 1000);
+  return (claim.paths ?? [claim.path]).some((path) => {
+    const log = git('log', '-1', '--format=%ct', '--', path);
+    return log.status === 0 && Number(log.stdout?.trim()) >= since;
+  });
 };
 
 const activeClaims = (history = entries()) => {

@@ -90,3 +90,27 @@ test('a claim keeps blocking while a claimed path has an uncommitted change', (t
   assert.equal(agent('claim', 'next', 'src/new.ts').status, 2);
   assert.equal(agent('claim', 'next', 'src/file.ts').status, 0);
 });
+
+test('a claimed path the agent never touched is free once another path of the claim is committed', (t) => {
+  const { cwd, agent, git } = claimFixture(t);
+  writeFileSync(join(cwd, 'src/other.ts'), 'o');
+  git('add', '.');
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'other'], {
+    cwd,
+    env: { ...process.env, GIT_COMMITTER_DATE: '2020-01-02T00:00:00Z', GIT_AUTHOR_DATE: '2020-01-02T00:00:00Z' },
+  });
+  assert.equal(agent('claim', 'owner', 'src/file.ts', 'src/other.ts').status, 0);
+  writeFileSync(join(cwd, 'src/file.ts'), 'b');
+  git('commit', '-qam', 'work');
+  assert.equal(agent('claim', 'next', 'src/other.ts').status, 0);
+});
+
+test('a claim ends at the commit even when a later commit by another slice touched the file', (t) => {
+  const { cwd, agent, git } = claimFixture(t);
+  assert.equal(agent('claim', 'sliceA', 'src/file.ts').status, 0);
+  writeFileSync(join(cwd, 'src/file.ts'), 'b');
+  git('commit', '-qam', 'slice a');
+  writeFileSync(join(cwd, 'src/file.ts'), 'c');
+  git('commit', '-qam', 'another slice');
+  assert.equal(agent('claim', 'sliceB', 'src/file.ts').status, 0);
+});
