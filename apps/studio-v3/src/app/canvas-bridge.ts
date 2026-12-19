@@ -15,7 +15,6 @@ export type CanvasContent = {
   parts: readonly PartRecord[];
   images: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
-  revision: number | null;
 };
 
 export type CanvasMeasure = {
@@ -29,10 +28,9 @@ export type CoveredText = {
   text: string;
 } & ({ cover: string; cut?: never } | { cover?: never; cut: true });
 
-/** Covered text of the mounted page with these sections at this start revision; `sections: null` while the canvas shows no page. */
+/** Covered text of the mounted page with these sections. */
 export type CoveredTextReport = {
-  revision: number | null;
-  sections: readonly PageSection[] | null;
+  sections: readonly PageSection[];
   coveredText: CoveredText[];
 };
 

@@ -39,7 +39,6 @@ const EMPTY: CanvasContent = {
   parts: [],
   images: {},
   dataSets: [],
-  revision: null,
 };
 const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'pointerdown',
@@ -162,11 +161,7 @@ export class CanvasFramesComponent {
   private pointerHeld = false;
   private coveredTextReported: ((report: CoveredTextReport) => void) | null = null;
   private mounted$ = new Subject<void>();
-  private scan: {
-    inputs: unknown[];
-    revision: number | null;
-    measured: Omit<CoveredTextReport, 'revision'> | null;
-  } | null = null;
+  private scannedInputs: unknown[] | null = null;
   private pageSites = computed(() => {
     const elements = this.siteElements();
 
@@ -255,28 +250,14 @@ export class CanvasFramesComponent {
 
     this.mounted$
       .pipe(
-        map(() => ({ inputs: renderInputsOf(this.content()), revision: this.content().revision })),
-        tap(({ inputs, revision }) => {
-          if (inputs) return;
-          this.scan = null;
-          this.coveredTextReported?.({ revision, sections: null, coveredText: [] });
+        map(() => renderInputsOf(this.content())),
+        tap((inputs) => {
+          if (!inputs) this.scannedInputs = null;
         }),
-        filter(
-          (mount): mount is { inputs: NonNullable<typeof mount.inputs>; revision: number | null } =>
-            !!mount.inputs && !!this.currentPageSites(),
-        ),
-        filter(({ inputs, revision }) => {
-          const scan = this.scan;
-          if (!scan || !sameInputs(inputs, scan.inputs)) return true;
-          if (scan.revision !== revision) {
-            scan.revision = revision;
-            if (scan.measured) this.coveredTextReported?.({ ...scan.measured, revision });
-          }
-
-          return false;
-        }),
-        tap(({ inputs, revision }) => (this.scan = { inputs, revision, measured: null })),
-        switchMap(({ inputs }) =>
+        filter((inputs): inputs is NonNullable<typeof inputs> => !!inputs && !!this.currentPageSites()),
+        filter((inputs) => !this.scannedInputs || !sameInputs(inputs, this.scannedInputs)),
+        tap((inputs) => (this.scannedInputs = inputs)),
+        switchMap((inputs) =>
           from(document.fonts.ready).pipe(
             filter(() => sameInputs(inputs, renderInputsOf(this.content()))),
             map(() => this.currentPageSites()),
@@ -287,11 +268,7 @@ export class CanvasFramesComponent {
             })),
           ),
         ),
-        tap((measured) => {
-          if (!this.scan) return;
-          this.scan.measured = measured;
-          this.coveredTextReported?.({ ...measured, revision: this.scan.revision });
-        }),
+        tap((report) => this.coveredTextReported?.(report)),
         takeUntilDestroyed(),
       )
       .subscribe();

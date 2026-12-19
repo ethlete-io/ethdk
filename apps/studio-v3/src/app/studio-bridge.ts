@@ -377,7 +377,6 @@ export type Chat = {
   settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
-  revision: number | null;
 };
 
 type StudioEvent =
@@ -391,8 +390,7 @@ type StudioEvent =
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
   | { key: string; type: 'questions'; set: QuestionSet }
-  | { key: string; type: 'covered-text-settled'; revision: number }
-  | ({ key: string; type: 'start'; revision: number } & StartState);
+  | ({ key: string; type: 'start' } & StartState);
 
 export type AgentSettings = {
   cli: 'claude' | 'codex';
@@ -544,7 +542,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         settled: action.settled ?? [],
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
-        revision: action.revision,
       };
     case 'sent':
       return {
@@ -621,7 +618,6 @@ const reduce = (state: State, action: Action): State => {
       settled: [],
       comments: [],
       adoptedUpTo: {},
-      revision: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

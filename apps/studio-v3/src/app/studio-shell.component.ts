@@ -591,7 +591,6 @@ const canvasOf = (
             [parts]="current.parts"
             [images]="current.imageUrls"
             [dataSets]="current.dataSets"
-            [revision]="current.revision"
             [busy]="current.busy"
             [changeMode]="changeMode()"
             [sectionTools]="sectionTools()"

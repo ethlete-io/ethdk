@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -56,7 +56,7 @@ const LIVE_NOTICE =
   'In Live-Pille (Mobil) sind die Texte „Südkurve Gaming“, „Blauwal Club“, „Kanal 7 FC“, „Hafenkante“, „Pixel United“ am Rand abgeschnitten.';
 
 test(
-  'cut text reaches the agent with its section once the page is mounted, also when Startseite opens again after the data changed; carousel slides count at their snap position',
+  'cut text from the canvas scan reaches the agent with its section; carousel slides count at their snap position',
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-cut-text-'));
@@ -65,6 +65,7 @@ test(
     const productDir = join(project, '.ethlete/design', PRODUCT);
     await mkdir(join(productDir, 'pages/start'), { recursive: true });
     await writeFile(join(productDir, 'pages/start/page.json'), JSON.stringify(page));
+    await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
     const agentLog = join(dir, 'agent.log');
     await writeFile(
       join(dir, 'claude'),
@@ -124,20 +125,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       studio.once('crash', () => note('page crash'));
       await studio.setViewportSize({ width: 1440, height: 900 });
       await studio.evaluate(() => {
-        window.cutTextStarts = [];
-        window.cutTextSettled = [];
         window.studioV3.onEvent((event) => {
-          if (event.type === 'start') {
-            window.cutTextKey = event.key;
-            window.cutTextStarts.push({
-              revision: event.revision,
-              page: Boolean(event.page),
-              data: event.dataSets.length,
-            });
-          }
-          if (event.type === 'covered-text-settled') {
-            window.cutTextSettled.push(event.revision);
-          }
+          if (event.type === 'start') window.cutTextKey = event.key;
         });
       });
       const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
@@ -149,56 +138,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         .first()
         .click();
       await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-      await waitFor(() => studio.evaluate(() => window.cutTextSettled.length > 0), 'the first covered-text scan');
-
-      await studio.getByText('Farben', { exact: true }).first().click({ timeout: 30_000 });
-      await desktopFrame.waitFor({ state: 'detached', timeout: 30_000 });
-      const dataSets = (await readdir(dataFixtures)).length;
-      await cp(dataFixtures, join(productDir, 'data'), { recursive: true });
-      const revision = await waitFor(
-        () =>
-          studio.evaluate(
-            (count) => window.cutTextStarts.find((start) => start.page && start.data === count)?.revision,
-            dataSets,
-          ),
-        'the start state with the page and all data sets',
-      );
-      await waitFor(
-        () => studio.evaluate((expected) => window.cutTextSettled.includes(expected), revision),
-        'the covered-text wait of the start state with the data',
-      );
-      await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
       await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
       await new Promise((resolve) => setTimeout(resolve, 3000));
-
-      const newsFile = join(productDir, 'data/kurznews.json');
-      const news = JSON.parse(readFileSync(newsFile, 'utf8'));
-      news.rows[0].time = 'vor 13 Min.';
-      const canvasFrame = studio.frames().find((candidate) => candidate.url().includes('canvas.html'));
-      await canvasFrame.evaluate(() => {
-        Object.defineProperty(document.fonts, 'ready', {
-          configurable: true,
-          get: () => new Promise((resolve) => (window.releaseScan = resolve)),
-        });
-      });
-      const startsBefore = await studio.evaluate(() => window.cutTextStarts.length);
-      await writeFile(newsFile, JSON.stringify(news));
-      const visibleStart = await waitFor(
-        () => studio.evaluate((count) => window.cutTextStarts[count], startsBefore),
-        'the start state of the data edit while the page is visible',
-      );
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      assert.equal(
-        await studio.evaluate((expected) => window.cutTextSettled.includes(expected), visibleStart.revision),
-        false,
-        'a visible page released its revision before the canvas scanned it',
-      );
-      await waitFor(() => canvasFrame.evaluate(() => Boolean(window.releaseScan)), 'the held scan');
-      await canvasFrame.evaluate(() => window.releaseScan());
-      await waitFor(
-        () => studio.evaluate((expected) => window.cutTextSettled.includes(expected), visibleStart.revision),
-        'the covered-text wait of the data edit while the page is visible',
-      );
 
       await studio.evaluate(
         (productId) => window.studioV3.send({ key: window.cutTextKey, productId, text: 'Prüfe die Seite.' }),
