@@ -564,3 +564,12 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   parked B1909b. No shot (no UI change). Assumptions for Tom: the "no extra turn" check keeps a 300 ms settle.
 - 19.12. Codex review 40e86e0f63: image swap order, font/icon copy in place, two non-biting tests → B1913; session-id
   write in place added to B1911; permissions and directory-at-target parked (B1913b).
+- 19.12. B1910 (2f87b41be2): the round-folder watcher reports every changed file under the product (ROUND_FOLDERS
+  filter removed); startStateOf also parses layout rounds of pages with a page.json; the give-up error is resolved
+  with its refusal (announcedGiveUps). Bites: refusal-resolved e2e (one file into an existing data/) and new
+  refusal-own-file.test.mjs red on the old code. Shot v3-b1910-chat: data refusal gone. Assumptions for Tom: a refused
+  file that is deleted counts as resolved; part rounds at or below the settled number stay uncovered; an invalid old
+  round file on a page with page.json can now show a new error. heavy.mjs routed the electron e2e to a host without
+  a working Electron → B1914.
+- 19.12. Codex review 2f87b41be2: give-up cleared by a changed message, double scans and mid-turn publish, layout
+  test without a scan wait → B1915; two constructed cases parked (B1915b).
