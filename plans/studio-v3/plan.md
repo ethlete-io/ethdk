@@ -419,3 +419,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1885 (0b8cd3bf43, tooling): the Windows mirror on rack runs with `gc.auto 0`, so it grows until a manual
   `git gc`; each rack slot keeps its own local mirror (one more mirror copy of disk); the old shared
   `~/rack-linux/mirror.git` is unused and may be deleted.
+- 19.12. B1887 (c19d5d757d): the page grid reserves the tallest floating group at its edge plus the 1rem edge offset
+  plus `--space-4`, at the top and the bottom; the reserve sits on the whole grid (also over a top or side area);
+  the pill still floats over the content when the page scrolls.
