@@ -380,34 +380,38 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
 
 const coveredTextFindingsOf = (page, coveredText) => {
   const devicesByText = new Map();
-  for (const { sectionId, device, text, cover } of coveredText ?? []) {
-    const key = JSON.stringify([sectionId, cover, text]);
-    if (!devicesByText.has(key)) devicesByText.set(key, { sectionId, cover, text, devices: new Set() });
+  for (const { sectionId, device, text, cover, cut = false } of coveredText ?? []) {
+    const key = JSON.stringify([sectionId, cover, text, cut]);
+    if (!devicesByText.has(key)) devicesByText.set(key, { sectionId, cover, text, cut, devices: new Set() });
     devicesByText.get(key).devices.add(device === 'phone' ? 'Mobil' : 'Desktop');
   }
   const grouped = new Map();
-  for (const { sectionId, cover, text, devices } of devicesByText.values()) {
+  for (const { sectionId, cover, text, cut, devices } of devicesByText.values()) {
     const frames = [...devices].join(' und ');
-    const key = JSON.stringify([sectionId, cover, frames]);
-    if (!grouped.has(key)) grouped.set(key, { sectionId, cover, frames, texts: [] });
+    const key = JSON.stringify([sectionId, cover, frames, cut]);
+    if (!grouped.has(key)) grouped.set(key, { sectionId, cover, frames, cut, texts: [] });
     grouped.get(key).texts.push(text);
   }
 
-  return [...grouped.values()].flatMap(({ sectionId, cover, frames, texts }) => {
+  return [...grouped.values()].flatMap(({ sectionId, cover, frames, cut, texts }) => {
     const section = page.sections.find(({ id }) => id === sectionId);
     if (!section) return [];
     const sectionName = section.name || sectionId;
     const excerpts = texts.map((text) => `„${text}“`).join(', ');
-    const line = `In ${sectionName} (${frames}) verdeckt ${cover} ${texts.length === 1 ? 'den Text' : 'die Texte'} ${excerpts}.`;
+    const line = cut
+      ? `In ${sectionName} (${frames}) ${texts.length === 1 ? 'ist der Text' : 'sind die Texte'} ${excerpts} am Rand von ${cover} abgeschnitten.`
+      : `In ${sectionName} (${frames}) verdeckt ${cover} ${texts.length === 1 ? 'den Text' : 'die Texte'} ${excerpts}.`;
 
     return [
       {
         rule: 'covered-text',
-        key: `covered-text:${JSON.stringify([sectionId, cover, frames, texts])}`,
+        key: `covered-text:${JSON.stringify(cut ? [sectionId, cover, frames, texts, 'cut'] : [sectionId, cover, frames, texts])}`,
         sectionId,
         sectionName,
         text: line,
-        agentText: `${line} Passe Abstand oder Stapelreihenfolge an, damit alles lesbar ist.`,
+        agentText: cut
+          ? `${line} Zeige weniger Einträge pro Ansicht, lass den Text umbrechen oder gib der Reihe mehr Platz, damit alles lesbar ist.`
+          : `${line} Passe Abstand oder Stapelreihenfolge an, damit alles lesbar ist.`,
       },
     ];
   });

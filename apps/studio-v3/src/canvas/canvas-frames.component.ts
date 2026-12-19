@@ -355,6 +355,15 @@ const coverNameOf = (cover: Element, source: Element) => {
   return className ? `.${className}` : cover.localName;
 };
 
+const clipNameOf = (clipper: Element, site: Element) => {
+  for (let element: Element | null = clipper; element && element !== site; element = element.parentElement) {
+    const className = element.classList[0];
+    if (className && !className.startsWith('et-')) return `.${className}`;
+  }
+
+  return clipper.localName;
+};
+
 const solidColor = (color: string) => {
   if (color === 'transparent') return false;
   const alpha = color.match(/(?:\/\s*|^rgba\([^)]*,\s*)([\d.]+%?)\)$/u)?.[1];
@@ -398,6 +407,35 @@ const coveredTextIn = ({
 
     return true;
   };
+  const clipperOf = (source: Element, rects: DOMRect[]) => {
+    const tolerance = 2;
+    let skipStatic = false;
+    for (let element: Element | null = source; element && element !== site; element = element.parentElement) {
+      const style = styleOf(element);
+      if (style.position === 'fixed') return null;
+      if (skipStatic && style.position === 'static' && style.transform === 'none') continue;
+      skipStatic = false;
+      const clipsX = style.overflowX !== 'visible' && style.textOverflow === 'clip';
+      const clipsY = style.overflowY !== 'visible';
+      if (clipsX || clipsY) {
+        const edge = element.getBoundingClientRect();
+        const cut = rects.some((rect) => {
+          const visibleWidth = Math.min(rect.right, edge.right) - Math.max(rect.left, edge.left);
+          const visibleHeight = Math.min(rect.bottom, edge.bottom) - Math.max(rect.top, edge.top);
+          if (visibleWidth < 1 || visibleHeight < 1) return false;
+
+          return (
+            (clipsX && (rect.left < edge.left - tolerance || rect.right > edge.right + tolerance)) ||
+            (clipsY && (rect.top < edge.top - tolerance || rect.bottom > edge.bottom + tolerance))
+          );
+        });
+        if (cut) return element;
+      }
+      if (style.position === 'absolute') skipStatic = true;
+    }
+
+    return null;
+  };
   const found = new Map<string, CoveredText>();
   const savedScroll = scroll.scrollTop;
   const savedTransform = layer.style.transform;
@@ -426,6 +464,18 @@ const coveredTextIn = ({
         range.setEnd(node, raw.trimEnd().length);
         const rects = Array.from(range.getClientRects()).filter(({ width, height }) => width >= 2 && height >= 2);
         if (!rects.length) continue;
+        const clipper = clipperOf(source, rects);
+        if (clipper) {
+          const cover = clipNameOf(clipper, site);
+          const shortText = text.replace(/\s+/gu, ' ').slice(0, 100);
+          found.set(JSON.stringify([section.dataset['sectionId'], shortText, cover, 'cut']), {
+            sectionId: section.dataset['sectionId'],
+            device,
+            text: shortText,
+            cover,
+            cut: true,
+          });
+        }
         const texts = leaves.get(source) ?? [];
         texts.push({ sectionId: section.dataset['sectionId'], text: text.replace(/\s+/gu, ' ').slice(0, 100), rects });
         leaves.set(source, texts);

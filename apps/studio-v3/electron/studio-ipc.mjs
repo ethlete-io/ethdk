@@ -1116,7 +1116,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       .executeJavaScript?.(
         `(async () => {
       const sections = ${JSON.stringify(state.page.sections)};
-      for (let attempt = 0; attempt < 20; attempt++) {
+      for (let attempt = 0; attempt < 100; attempt++) {
         const canvas = document.querySelector('et-canvas iframe[src="canvas.html"]')?.contentWindow;
         if (canvas?.document.fonts.status === 'loaded') {
           const covered = canvas.studioCanvas?.coveredTextOf(sections);

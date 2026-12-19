@@ -1,0 +1,54 @@
+{
+  "name": "Live-Matches",
+  "source": "Live-Spielplan-API",
+  "fields": {
+    "home": "Heim",
+    "away": "Gast",
+    "score": "Stand",
+    "minute": "Minute",
+    "competition": "Wettbewerb",
+    "state": "Status (live, halbzeit)"
+  },
+  "rows": [
+    {
+      "home": "Nordlicht Esports",
+      "away": "Kanal 7 FC",
+      "score": "2:1",
+      "minute": "67'",
+      "competition": "eLiga Nord",
+      "state": "live"
+    },
+    {
+      "home": "Rheinwerk Gaming",
+      "away": "Hafenkante",
+      "score": "0:0",
+      "minute": "23'",
+      "competition": "eLiga Nord",
+      "state": "live"
+    },
+    {
+      "home": "Team Anstoß",
+      "away": "Pixel United",
+      "score": "3:3",
+      "minute": "HZ",
+      "competition": "Clubs Cup",
+      "state": "halbzeit"
+    },
+    {
+      "home": "Volt Kickers",
+      "away": "Südkurve Gaming",
+      "score": "1:2",
+      "minute": "81'",
+      "competition": "Winter Masters",
+      "state": "live"
+    },
+    {
+      "home": "Eisbach eSports",
+      "away": "Blauwal Club",
+      "score": "2:0",
+      "minute": "54'",
+      "competition": "Clubs Cup",
+      "state": "live"
+    }
+  ]
+}

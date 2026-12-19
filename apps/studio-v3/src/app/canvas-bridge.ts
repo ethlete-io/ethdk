@@ -27,6 +27,7 @@ export type CoveredText = {
   device: 'desktop' | 'phone';
   text: string;
   cover: string;
+  cut?: true;
 };
 
 export type CanvasPointerInput = {

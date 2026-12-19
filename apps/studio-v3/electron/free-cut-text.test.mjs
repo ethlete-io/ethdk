@@ -1,0 +1,103 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
+
+const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
+const shot = process.env['STUDIO_V3_CUT_TEXT_SHOT'];
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4644);
+const cdpPort = port + 1000;
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+};
+
+const pageFixture = readFileSync(new URL('./fixtures/video-logo-page.json', import.meta.url), 'utf8');
+const matchesFixture = readFileSync(new URL('./fixtures/cut-text-live-matches.json', import.meta.url), 'utf8');
+const PRODUCT = 'product-a';
+
+test(
+  'text cut at the edge of a carousel track is noticed, with its section; sections without clipping stay silent',
+  { timeout: 240_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-cut-text-'));
+    const project = join(dir, 'project');
+    await cp(source, project, { recursive: true });
+    const productDir = join(project, '.ethlete/design', PRODUCT);
+    await mkdir(join(productDir, 'pages/start'), { recursive: true });
+    await mkdir(join(productDir, 'data'), { recursive: true });
+    await writeFile(join(productDir, 'pages/start/page.json'), pageFixture);
+    await writeFile(join(productDir, 'data/live-matches.json'), matchesFixture);
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: join(dir, 'config'),
+        CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+        CODEX_HOME: join(dir, 'codex-config'),
+        STUDIO_V3_PROJECT: project,
+        STUDIO_V3_PORT: String(port),
+      },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await stopApp(app);
+      await rm(dir, { recursive: true, force: true });
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
+    const page = await waitFor(
+      async () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().startsWith('http')),
+      'Studio window',
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => {
+      window.cutTextNotices = [];
+      window.studioV3.onEvent((event) => {
+        if (event.type === 'notice') window.cutTextNotices.push(event.text);
+      });
+    });
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: new RegExp(PRODUCT.replace('-', '.?'), 'i') })
+      .first()
+      .click();
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    await waitFor(
+      () => page.evaluate(() => window.cutTextNotices.some((text) => text.includes('abgeschnitten'))),
+      'a cut-text notice',
+      60_000,
+    );
+    const notices = await page.evaluate(() => window.cutTextNotices);
+    console.log(JSON.stringify(notices));
+    const cut = notices.filter((text) => text.includes('abgeschnitten'));
+    assert.ok(
+      cut.some((text) => text.startsWith('In Live-Pille (')),
+      'the live pill reports its cut match text',
+    );
+    assert.ok(
+      cut.every((text) => text.includes('Live-Pille')),
+      'sections without clipping stay silent',
+    );
+    if (shot) await page.screenshot({ path: shot });
+  },
+);

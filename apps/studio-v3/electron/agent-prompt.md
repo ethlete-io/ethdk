@@ -398,7 +398,7 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 Read `start/brief.json`, `start/direction.json`, every adopted file in `foundations/` and `parts.json`, then write the
 first draft of the start page in one turn as two or three whole pages with a clearly different layout each, in
 `pages/start/layouts-round-1.json` (a further round: the next number). Every variant holds the full page with real
-content from the brief. Reply in at most three sentences: which layouts you offer and which sections you left out.
+content from the brief. The variants differ in page structure: which regions the page has (`top`, `side`, `main`, `bottom`, `floating`), how many columns the content runs in, what leads the first screen and which sections group together. The same sections in another order are not a different layout. Reply in at most three sentences: which layouts you offer and which sections you left out.
 Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
 side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
 and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
@@ -445,6 +445,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 - Exactly one variant has `"recommended": true`; every variant uses its own `id`.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
+- Size a card to its content: a text card gets no fixed `min-height` and no `margin-top: auto` that pushes its last line away from the rest; give a card a fixed height only when a picture sets it.
 - `html` uses only these elements: div, section, header, footer, nav, main, article, aside, ul, ol, li, h1-h4, p,
   span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
   attributes only `class` and `aria-label`. Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
