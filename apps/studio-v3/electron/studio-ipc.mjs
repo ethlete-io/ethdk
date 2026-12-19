@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync, watch } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -828,7 +828,9 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const fonts = join(folder, 'assets', 'fonts');
     await mkdir(typography, { recursive: true });
     await mkdir(fonts, { recursive: true });
-    for (const file of fontFilesOf(pairing)) await copyFile(new URL(file, FONTS_DIR), join(fonts, file));
+    for (const file of fontFilesOf(pairing)) {
+      await writeAtomic(join(fonts, file), await readFile(new URL(file, FONTS_DIR)));
+    }
     await writeAllAtomic([
       [join(typography, 'typography.json'), `${JSON.stringify({ round, ...pairing }, null, 2)}\n`],
       [join(typography, 'typography.css'), typographyCssOf(pairing)],
@@ -854,7 +856,9 @@ async function writeAdopted(folder, state, { step, round, id }) {
     const assets = join(folder, 'assets', 'icons');
     await mkdir(icons, { recursive: true });
     await mkdir(assets, { recursive: true });
-    for (const file of iconFilesOf(choice.set)) await copyFile(new URL(file.from, ICONS_DIR), join(assets, file.to));
+    for (const file of iconFilesOf(choice.set)) {
+      await writeAtomic(join(assets, file.to), await readFile(new URL(file.from, ICONS_DIR)));
+    }
     await writeAtomic(join(icons, 'icons.json'), `${JSON.stringify(adoptedIconsJsonOf(iconRound, choice), null, 2)}\n`);
     return;
   }

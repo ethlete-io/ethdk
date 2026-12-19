@@ -103,9 +103,14 @@ export async function swapImage(folder, { id, name, bytes, pages }) {
   await mkdir(join(folder, 'assets', IMAGES_DIR), { recursive: true });
   await writeAtomic(join(folder, 'assets', file), data);
   const before = record[id]?.file;
-  if (before && before !== file) await rm(join(folder, 'assets', before), { force: true });
   record[id] = { file };
-  await writeAtomic(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
+  try {
+    await writeAtomic(recordPath, `${JSON.stringify({ images: record }, null, 2)}\n`);
+  } catch (error) {
+    if (before !== file) await rm(join(folder, 'assets', file), { force: true });
+    throw error;
+  }
+  if (before && before !== file) await rm(join(folder, 'assets', before), { force: true });
 
   return file;
 }

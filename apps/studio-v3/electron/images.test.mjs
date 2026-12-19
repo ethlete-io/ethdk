@@ -161,3 +161,25 @@ test('the agent prompt asks for placeholder images with purpose and aspect, neve
   assert.match(prompt, /never invent an image URL/i);
   assert.match(prompt, /same `asset` id/);
 });
+
+test('replacing a png with a jpeg keeps the png until the new record stands, and a failed record write keeps both', async () => {
+  const { swapImage } = await import('./images.mjs');
+  const { useTextWriter } = await import('./atomic-write.mjs');
+  const { writeFile } = await import('node:fs/promises');
+  const folder = productWithPosters('replace-failing');
+  const { pages } = await startStateOf(folder);
+  await swapImage(folder, { id: 'poster-nordlicht', name: 'a.png', bytes: PNG, pages });
+  const record = readFileSync(join(folder, 'assets', 'images.json'), 'utf8');
+
+  const restore = useTextWriter(async (path, text) => {
+    if (String(path).includes('images.json')) throw new Error('write refused');
+    await writeFile(path, text);
+  });
+  await assert
+    .rejects(swapImage(folder, { id: 'poster-nordlicht', name: 'b.jpg', bytes: PNG, pages }), /write refused/)
+    .finally(restore);
+
+  assert.equal(readFileSync(join(folder, 'assets', 'images.json'), 'utf8'), record);
+  assert.deepEqual(readFileSync(join(folder, 'assets', 'images', 'poster-nordlicht.png')), PNG);
+  assert.equal(existsSync(join(folder, 'assets', 'images', 'poster-nordlicht.jpg')), false);
+});

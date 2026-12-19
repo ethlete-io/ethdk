@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { failRenameOnto } from './fixtures/ask.mjs';
 
 let midWrite = null;
 const realWriteFile = fsPromises.writeFile;
@@ -76,21 +77,27 @@ test('a failing rename puts the earlier target back without ever exposing it hal
   await inTemporaryFolder(async (dir) => {
     const first = join(dir, 'a.json');
     await writeFile(first, '{ "from": "before" }\n');
-    await mkdir(join(dir, 'b'));
+    const second = join(dir, 'b.json');
+    await writeFile(second, '{ "from": "before" }\n');
+    const restore = failRenameOnto('b.json');
 
     const { broken, held } = await observedWhile([[first, isJson]], () =>
-      assert.rejects(
-        writeAllAtomic([
-          [first, '{ "from": "after" }\n'],
-          [join(dir, 'b'), 'x'],
-        ]),
-      ),
+      assert
+        .rejects(
+          writeAllAtomic([
+            [first, '{ "from": "after" }\n'],
+            [second, '{ "from": "after" }\n'],
+          ]),
+          /rename refused/,
+        )
+        .finally(restore),
     );
 
     assert.ok(held >= 3, 'the staging and the rollback writes were held');
     assert.deepEqual(broken, []);
     assert.equal(await readFile(first, 'utf8'), '{ "from": "before" }\n');
-    assert.deepEqual((await readdir(dir)).sort(), ['a.json', 'b']);
+    assert.equal(await readFile(second, 'utf8'), '{ "from": "before" }\n');
+    assert.deepEqual((await readdir(dir)).sort(), ['a.json', 'b.json']);
   });
 });
 
