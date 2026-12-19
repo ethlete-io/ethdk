@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
 
 const project = process.env['STUDIO_V3_LOGO_CASE'];
 const shot = process.env['STUDIO_V3_LOGO_SHOT'];
@@ -92,7 +93,7 @@ test(
       }
     } finally {
       await browser.close().catch(() => undefined);
-      process.kill(-app.pid, 'SIGTERM');
+      await stopApp(app);
     }
   },
 );

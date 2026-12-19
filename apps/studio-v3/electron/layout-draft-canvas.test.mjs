@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { stopApp } from './fixtures/stop-app.mjs';
 
 const source = process.env['STUDIO_V3_LAYOUTS_CASE'];
 const shots = process.env['STUDIO_V3_LAYOUTS_SHOTS'];
@@ -83,9 +84,7 @@ test(
       detached: true,
     });
     t.after(async () => {
-      await Promise.resolve()
-        .then(() => process.kill(-app.pid, 'SIGTERM'))
-        .catch(() => undefined);
+      await stopApp(app);
       await rm(dir, { recursive: true, force: true });
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');

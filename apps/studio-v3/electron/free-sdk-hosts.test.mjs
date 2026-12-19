@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
 
 const source = process.env['STUDIO_V3_SDK_HOSTS_CASE'];
 const shot = process.env['STUDIO_V3_SDK_HOSTS_SHOT'];
@@ -68,11 +69,7 @@ test(
       detached: true,
     });
     t.after(async () => {
-      try {
-        process.kill(-app.pid, 'SIGTERM');
-      } catch {
-        // already gone
-      }
+      await stopApp(app);
       await rm(dir, { recursive: true, force: true });
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');

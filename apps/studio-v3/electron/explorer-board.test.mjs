@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
 
 const project = process.env['STUDIO_V3_EXPLORER_CASE'];
 const shotDir = process.env['STUDIO_V3_EXPLORER_SHOTS'];
@@ -102,11 +103,7 @@ test(
       assert.match(await header(), /^Tomflix \/ Startseite/);
     } finally {
       await browser.close().catch(() => null);
-      try {
-        process.kill(-app.pid, 'SIGTERM');
-      } catch {
-        // already gone
-      }
+      await stopApp(app);
     }
   },
 );

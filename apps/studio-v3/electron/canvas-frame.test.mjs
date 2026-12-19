@@ -1,14 +1,14 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
 
 const project = process.env['STUDIO_V3_CANVAS_CASE'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4597);
@@ -84,13 +84,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         STUDIO_V3_PORT: String(port),
       },
       stdio: 'inherit',
+      detached: true,
     });
     t.after(async () => {
-      if (app.exitCode === null && app.signalCode === null) {
-        const exited = once(app, 'exit');
-        app.kill('SIGTERM');
-        await exited;
-      }
+      await stopApp(app);
       await rm(dir, { recursive: true, force: true });
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
@@ -177,8 +174,10 @@ test(
   'the real page: section text keeps its own line-height, a frame is the viewport, zoom, section pick and pin hit the section',
   { skip: !project, timeout: 240_000 },
   async () => {
+    const copy = await mkdtemp(join(tmpdir(), 'studio-v3-canvas-frame-'));
+    await cp(project, copy, { recursive: true });
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
-      env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },
+      env: { ...process.env, STUDIO_V3_PROJECT: copy, STUDIO_V3_PORT: String(port) },
       stdio: 'ignore',
       detached: true,
     });
@@ -306,7 +305,8 @@ test(
       }
     } finally {
       await browser.close().catch(() => undefined);
-      process.kill(-app.pid, 'SIGTERM');
+      await stopApp(app);
+      await rm(copy, { recursive: true, force: true });
     }
   },
 );
