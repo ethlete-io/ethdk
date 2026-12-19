@@ -169,6 +169,16 @@ test('the board groups list Teile, Bilder and Daten with their items', () => {
   ]);
 });
 
+test('a board group without an item is left out', () => {
+  const groups = boardGroupsOf({ entries: [], images: [{ id: 'cover', label: 'Cover' }], dataSets: [] });
+
+  assert.deepEqual(
+    groups.map((group) => group.id),
+    ['bilder'],
+  );
+  assert.deepEqual(boardGroupsOf({ entries: [], images: [], dataSets: [] }), []);
+});
+
 test('a board tree value round-trips to its view and item, other values are no board target', () => {
   assert.deepEqual(boardTargetOf(boardValueOf({ view: 'bilder', id: null })), { view: 'bilder', id: null });
   assert.deepEqual(boardTargetOf(boardValueOf({ view: 'daten', id: 'serien' })), { view: 'daten', id: 'serien' });

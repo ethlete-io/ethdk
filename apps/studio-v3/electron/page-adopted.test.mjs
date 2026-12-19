@@ -148,6 +148,13 @@ test(
 
       return frame && (await frame.locator('[data-frame-box="r1:pille:desktop"]').count()) ? frame : null;
     }, 'layout variants');
+    assert.equal(await page.getByText('Nothing to show').count(), 0, 'no empty-tree filler text before the pick');
+    assert.equal(
+      await page.getByRole('button', { name: 'Teile', exact: true }).count(),
+      0,
+      'no Teile group while there are no parts',
+    );
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1883-explorer.png') });
     const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
     const pillBox = await pill.boundingBox();
     await page.mouse.click(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);

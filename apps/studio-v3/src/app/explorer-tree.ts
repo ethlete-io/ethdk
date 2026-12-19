@@ -134,7 +134,7 @@ export const boardTargetOf = (value: string): BoardSelection | null => {
   return { view: view as BoardView, id: rest.join('/') || null };
 };
 
-/** The groups „Teile“, „Bilder“ and „Daten“ of a product: its parts a page uses, its images and its data sets, each with its items. */
+/** The groups „Teile“, „Bilder“ and „Daten“ of a product: its parts a page uses, its images and its data sets, each with its items; a group without an item is left out. */
 export const boardGroupsOf = ({
   entries,
   images,
@@ -143,11 +143,14 @@ export const boardGroupsOf = ({
   entries: readonly Pick<BoardEntry, 'id' | 'name'>[];
   images: readonly Pick<ProductImage, 'id' | 'label'>[];
   dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
-}): BoardGroup[] => [
-  { id: 'teile', name: BOARD_VIEWS.teile, items: entries.map(({ id, name }) => ({ id, name })) },
-  { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
-  { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
-];
+}): BoardGroup[] =>
+  (
+    [
+      { id: 'teile', name: BOARD_VIEWS.teile, items: entries.map(({ id, name }) => ({ id, name })) },
+      { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
+      { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
+    ] satisfies BoardGroup[]
+  ).filter((group) => group.items.length);
 
 /** The explorer node a guide step belongs to: Start and Fragen lead into Richtung. */
 export const nodeStepOf = (step: GuideStep): GuideStep =>
