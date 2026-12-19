@@ -277,5 +277,9 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   `cqw`/`cqh`, never width `@media` or `vw`/`vh`; a frame has containment so `position: fixed` stays inside it; the
   finished-page check flags width `@media` and `vw`/`vh`. Each frame gets its own `provideBreakpointObserver`
   (libs/core/src/lib/providers/breakpoint-observer.ts:155) that answers from the frame width.
+- Operate the design (Tom 19.12., Q2; B1876): hover works on the canvas at all times; a "Bedienen" mode, started by a
+  double click on a frame, lets the page scroll, click and move its carousel; Esc ends it; outside the mode a click
+  selects as today (Figma "Present", v2 live frames B698). Builds on the canvas iframe.
+- Selection is no layout (19.12., B1878): selecting a section and its server-data hint never change size or position.
 - SDK hosts (Tom 19.12., B1797 part 5 finding): a free section uses the SDK component wherever the SDK has one
   (carousel, picture), not only `et-button` and `et-card`.
