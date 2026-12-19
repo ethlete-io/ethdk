@@ -5,15 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freshStepTurnOf } from './agent-session.mjs';
-import {
-  adoptOption,
-  dropSection,
-  gaveUpLineOf,
-  moveSection,
-  refusedLineOf,
-  registerStudioIpc,
-  startStateOf,
-} from './studio-ipc.mjs';
+import { adoptOption, dropSection, gaveUpLineOf, moveSection, registerStudioIpc, startStateOf } from './studio-ipc.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));
@@ -162,18 +154,10 @@ test('an adopt on the start page cannot take a round of the further page with th
   assert.deepEqual(startFilesOf(folder), before);
 });
 
-test('refusal lines and the read hint name the page, not the start page', () => {
+test('the give-up line and the read hint name the page, not the start page', () => {
   const error = 'pages/bibliotheksseite/page.json ist ungültig: Abschnitt 2 ("hero"): <script> ist nicht erlaubt';
 
-  assert.equal(
-    refusedLineOf(error, { hero: 'Bühne' }, 'Bibliotheksseite'),
-    'Der Abschnitt „Bühne“ der Bibliotheksseite wurde nicht übernommen: <script> ist nicht erlaubt.',
-  );
-  assert.match(gaveUpLineOf(error, {}, 'Bibliotheksseite'), /^Der 2\. Abschnitt der Bibliotheksseite hat/);
-  assert.equal(
-    refusedLineOf('pages/bibliotheksseite/page.json ist ungültig: Die Seite braucht "name"', {}, null),
-    'Studio hat die Seite „bibliotheksseite“ nicht übernommen: Die Seite braucht "name".',
-  );
+  assert.equal(gaveUpLineOf(error), 'Studio hat die Seite „bibliotheksseite“ nicht übernommen; es bleibt, wie es war.');
 
   const hint = freshStepTurnOf(root, 'startseite', 'Hallo', { id: 'bibliotheksseite', name: 'Bibliotheksseite' });
   assert.match(hint, /Gezeigt ist die Bibliotheksseite \(Ordner pages\/bibliotheksseite\/\)/);

@@ -534,18 +534,6 @@ export async function minDeltaEOf(root, productId) {
     : SURFACE_LEVEL_MIN_DELTA_E;
 }
 
-/** The German chat line for each open colour round of which no palette is left to show. */
-export const vanishedColorRoundLinesOf = (rounds, adopted = 0, minDeltaE = SURFACE_LEVEL_MIN_DELTA_E) => {
-  const shown = new Set(shownColorRoundsOf(rounds, adopted, minDeltaE).map((round) => round.number));
-
-  return rounds
-    .filter((round) => round.number > adopted && !shown.has(round.number))
-    .map(
-      (round) =>
-        `Farbrunde ${round.number} ist nicht zu sehen: keine ihrer Paletten hält die SDK-Farbregeln ein. Schreib im Chat, was der Agent ändern soll, zum Beispiel „Mach die Farben dunkler und kräftiger“.`,
-    );
-};
-
 /** Runs the SDK rules over a product folder; an empty list unless the product's base is the SDK. */
 export async function sdkCheckOf({ root, productId, folder }) {
   if ((await baseOf(root, productId)) !== 'sdk') return [];

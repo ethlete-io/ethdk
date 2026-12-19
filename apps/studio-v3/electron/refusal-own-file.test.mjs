@@ -1,13 +1,10 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { registerStudioIpc } from './studio-ipc.mjs';
-
-const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
 const FAKE_AGENT = `#!/usr/bin/env node
 let turns = 0;
@@ -70,38 +67,19 @@ async function studioRun(prepare, body) {
 
 const linesOf = (events, type) => events.filter((event) => event.type === type).map((event) => event.text);
 
-test('the give-up error leaves the chat with its refusal once the file is valid', async () => {
+test('a refused file the agent does not repair gives one give-up line and no refusal line', async () => {
   await studioRun(
     (productDir) => {
       mkdirSync(join(productDir, 'data'));
       writeFileSync(join(productDir, 'data/news.json'), '{');
     },
-    async ({ productDir, events, handlers }) => {
-      await waitFor(() => linesOf(events, 'error').some((text) => /Datensatz|Datei/u.test(text)), 'the refusal');
+    async ({ events, handlers }) => {
       await handlers.get('chat:answer')({}, { key: 'a', productId: 'sdk', answers: {}, text: 'Hallo' });
-      await waitFor(
-        () => linesOf(events, 'error').some((text) => text.includes('auch nach mehreren Versuchen')),
-        'the give-up error',
-        60_000,
-      );
-      const errors = linesOf(events, 'error');
-      cpSync(fixture('cut-text-data/news.json'), join(productDir, 'data/news.json'));
-      await waitFor(() => errors.every((text) => linesOf(events, 'resolved').includes(text)), 'every error resolved');
-    },
-  );
-});
-
-test('a refusal of a layout round stays while the round is invalid, also once its page.json exists', async () => {
-  await studioRun(
-    (productDir) => {
-      mkdirSync(join(productDir, 'pages/about'), { recursive: true });
-      writeFileSync(join(productDir, 'pages/about/layouts-round-2.json'), '{');
-    },
-    async ({ productDir, events }) => {
-      await waitFor(() => linesOf(events, 'error').length > 0, 'the refusal');
-      cpSync(fixture('video-logo-page.json'), join(productDir, 'pages/about/page.json'));
+      await waitFor(() => linesOf(events, 'error').length > 0, 'the give-up line', 60_000);
       await new Promise((resolve) => setTimeout(resolve, 2500));
-      assert.deepEqual(linesOf(events, 'resolved'), []);
+      assert.deepEqual(linesOf(events, 'error'), [
+        'Studio hat eine Datei des Agenten nicht übernommen; es bleibt, wie es war.',
+      ]);
     },
   );
 });

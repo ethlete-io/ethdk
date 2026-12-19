@@ -102,9 +102,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     );
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => {
-      window.coveredTextNotices = [];
       window.studioV3.onEvent((event) => {
-        if (event.type === 'notice' && event.text.includes(' verdeckt ')) window.coveredTextNotices.push(event.text);
         if (event.type === 'start') window.coveredTextStart = event;
       });
     });
@@ -120,17 +118,6 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     await desktop.locator('[data-section-id="serien"] [data-image-state="placeholder"]').first().waitFor({
       state: 'attached',
     });
-    await page.waitForFunction(() => window.coveredTextNotices.length > 0, null, { timeout: 5000 }).catch(() => null);
-    const notices = await page.evaluate(() => window.coveredTextNotices);
-    console.log(JSON.stringify(notices));
-    assert.ok(
-      notices.some((text) => /Lieblingsfilme \(Desktop und Mobil\).*\.karte.*„1“/.test(text)),
-      'the first rank is covered by its card on both frames',
-    );
-    assert.ok(
-      notices.every((text) => text.includes('Lieblingsfilme')),
-      'clean sections and placeholder labels are silent',
-    );
     if (process.env.STUDIO_V3_COVERED_TEXT_SHOT) {
       await page.screenshot({ path: process.env.STUDIO_V3_COVERED_TEXT_SHOT });
     }

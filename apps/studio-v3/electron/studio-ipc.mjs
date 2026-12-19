@@ -114,7 +114,6 @@ import {
   sdkCheckOf,
   shownColorRoundsOf,
   shownLineOf,
-  vanishedColorRoundLinesOf,
 } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
@@ -273,73 +272,17 @@ const REFUSED_FILE_NAMES = [
   [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
 ];
 
-const pageWordOf = (pageId, pageName) =>
-  pageId === START_PAGE_ID ? 'Startseite' : pageName?.trim() || `Seite „${pageId}“`;
-
-const refusedFileOf = (error) => {
-  const match = /^(.+?) ist ungültig: (.+)$/s.exec(error);
-  const file = match?.[1] ?? error;
-
-  return {
-    file,
-    pageId: pageIdOfFile(file),
-    section: /Abschnitt (\d+)(?: \("([^"]*)"\))?/u.exec(match?.[2] ?? ''),
-  };
-};
-
-const refusedSubjectOf = (file, pageId, pageName) =>
-  pageId ? `die ${pageWordOf(pageId, pageName)}` : REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1];
-
-const refusalReasonOf = (error) => {
-  const { 2: reason = error } = /^(.+?) ist ungültig: (.+)$/s.exec(error) ?? [];
-  const plain = reason
-    .replace(/^Abschnitt \d+(?: \("[^"]*"\))?: /u, '')
-    .replace(/\s+/gu, ' ')
-    .trim();
-  const short = plain.length > 220 ? `${plain.slice(0, 219).trimEnd()}…` : plain;
-
-  return /[.!?…]$/u.test(short) ? short : `${short}.`;
-};
-
-/** The German chat line for an agent file Studio refused: one sentence naming what was refused and why. `sectionNames` maps a section id to its name, `pageName` names a page other than the start page. */
-export const refusedLineOf = (error, sectionNames = {}, pageName = null) => {
-  const { file, pageId, section } = refusedFileOf(error);
-  const reason = refusalReasonOf(error);
-  if (pageId && section) {
-    const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
-
-    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} wurde nicht übernommen: ${reason}`;
-  }
-  const subject = refusedSubjectOf(file, pageId, pageName) ?? 'eine Datei des Agenten';
-
-  return `Studio hat ${subject} nicht übernommen: ${reason}`;
-};
+const pageWordOf = (pageId) => (pageId === START_PAGE_ID ? 'Startseite' : `Seite „${pageId}“`);
 
 /** The German chat line for a refused agent file the agent did not fix after several asks: the page or file stays as it was. */
-export const gaveUpLineOf = (error, sectionNames = {}, pageName = null) => {
-  const { file, pageId, section } = refusedFileOf(error);
-  if (pageId && section) {
-    const name = sectionNames[section[2] ?? ''] ?? sectionNames[`#${section[1]}`];
+export const gaveUpLineOf = (error) => {
+  const file = /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? error;
+  const pageId = pageIdOfFile(file);
+  const subject = pageId
+    ? `die ${pageWordOf(pageId)}`
+    : (REFUSED_FILE_NAMES.find(([pattern]) => pattern.test(file))?.[1] ?? 'eine Datei des Agenten');
 
-    return `${name ? `Der Abschnitt „${name}“` : `Der ${section[1]}. Abschnitt`} der ${pageWordOf(pageId, pageName)} hat auch nach mehreren Versuchen nicht geklappt. Die Seite bleibt, wie sie war. Schreib im Chat, was der Agent ändern soll.`;
-  }
-  const subject = refusedSubjectOf(file, pageId, pageName) ?? 'eine Datei des Agenten';
-
-  return `Studio hat ${subject} auch nach mehreren Versuchen nicht übernommen. Es bleibt, wie es war. Schreib im Chat, was der Agent ändern soll.`;
-};
-
-const refusalNamesOf = async (folder, error) => {
-  const { file, pageId } = refusedFileOf(error);
-  if (!pageId) return { sectionNames: {}, pageName: null };
-  const raw = await readJson(join(folder, file));
-  const sectionNames = {};
-  for (const [index, section] of (Array.isArray(raw?.sections) ? raw.sections : []).entries()) {
-    if (typeof section?.name !== 'string' || !section.name.trim()) continue;
-    sectionNames[`#${index + 1}`] = section.name.trim();
-    if (typeof section.id === 'string') sectionNames[section.id] = section.name.trim();
-  }
-
-  return { sectionNames, pageName: typeof raw?.name === 'string' ? raw.name : null };
+  return `Studio hat ${subject} nicht übernommen; es bleibt, wie es war.`;
 };
 
 const pageFolderNamesOf = async (folder) =>
@@ -1077,10 +1020,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
   const productFolderOf = (productId) => join(designRootOf(project), productId);
 
-  const announcedVanished = new Set();
-  const announcedRefusals = new Map();
-  const announcedGiveUps = new Map();
-  const shownRefusalLines = new Set();
   const reportedMarkup = new Map();
   const markupForAgent = new Map();
   const knownEtVars = () => {
@@ -1098,7 +1037,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     waitMs: COVERED_TEXT_WAIT_MS,
     onSettled: (revision, { key }) => emit({ key, type: 'covered-text-settled', revision }),
   });
-  const showMarkup = ({ key, productId, state, at }, coveredText) => {
+  const showMarkup = ({ productId, state, at }, coveredText) => {
     if (!isCurrent(at)) return;
     if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
     const markup = markupToShowOf({
@@ -1108,7 +1047,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       coveredText,
     });
     for (const finding of markup) {
-      emit({ key, type: 'notice', text: finding.text });
       if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
       markupForAgent.get(productId).push(finding);
     }
@@ -1127,11 +1065,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       knownPageIds: shownBefore?.known ?? null,
     });
     if (at !== generation) return;
-    const vanished = [];
     if (state.base === 'sdk') {
-      const adoptedRound = Math.max(state.colors?.round ?? 0, state.adoptedUpTo.farben ?? 0);
       const minDeltaE = await minDeltaEOf(designRootOf(project), productId);
-      vanished.push(...vanishedColorRoundLinesOf(state.colorRounds, adoptedRound, minDeltaE));
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
     const shown = JSON.stringify(state);
@@ -1144,52 +1079,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     });
     if (watcher.shown.get(key) === shown) return coveredTextWaits.pendingOf(shownKey);
     watcher.shown.set(key, shown);
-    const { errors, ...shownState } = state;
     const revision = ++startRevision;
-    emit({ key, type: 'start', revision, ...shownState });
+    emit({ key, type: 'start', revision, ...state, errors: undefined });
     showMarkup({ key, productId, state, at }, null);
-    const markupCheck = coveredTextWaits.started(shownKey, {
+    await coveredTextWaits.started(shownKey, {
       revision,
       sections: state.page?.sections ?? null,
       target: { key, productId, at },
     });
-    const prefix = `${key}|${productId}|`;
-    for (const [announced, line] of announcedRefusals) {
-      if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
-        announcedRefusals.delete(announced);
-        const stillAnnounced = [...announcedRefusals.entries()].some(
-          ([other, otherLine]) => other.startsWith(prefix) && otherLine === line,
-        );
-        if (stillAnnounced) continue;
-        shownRefusalLines.delete(prefix + line);
-        emit({ key, type: 'resolved', text: line });
-      }
-    }
-    for (const [announced, line] of announcedGiveUps) {
-      if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
-        announcedGiveUps.delete(announced);
-        emit({ key, type: 'resolved', text: line });
-      }
-    }
-    if (!errors.length) {
-      for (const shown of shownRefusalLines) if (shown.startsWith(prefix)) shownRefusalLines.delete(shown);
-    }
-    for (const text of errors) {
-      if (announcedRefusals.has(prefix + text)) continue;
-      const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(productId), text);
-      const line = refusedLineOf(text, sectionNames, pageName);
-      announcedRefusals.set(prefix + text, line);
-      if (shownRefusalLines.has(prefix + line)) continue;
-      shownRefusalLines.add(prefix + line);
-      emit({ key, type: 'error', text: line });
-    }
-    for (const text of vanished) {
-      const announced = `${key}|${productId}|${text}`;
-      if (announcedVanished.has(announced)) continue;
-      announcedVanished.add(announced);
-      emit({ key, type: 'error', text });
-    }
-    await markupCheck;
   };
 
   const emitHistory = async (key, target) => {
@@ -1294,7 +1191,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       shownPages.clear();
       coveredTextWaits.clear();
       draftSessionIds.clear();
-      announcedVanished.clear();
       reportedMarkup.clear();
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
@@ -1386,10 +1282,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     });
     const { ask, giveUp } = session.refusals.step(errors);
     for (const error of giveUp) {
-      const { sectionNames, pageName } = await refusalNamesOf(productFolderOf(session.productId), error);
-      const line = gaveUpLineOf(error, sectionNames, pageName);
-      announcedGiveUps.set(`${key}|${session.productId}|${error}`, line);
-      emit({ key, type: 'error', text: line });
+      emit({ key, type: 'error', text: gaveUpLineOf(error) });
     }
     const unreported = [...questionErrors, ...ask];
     const markup = markupForAgent.get(session.productId) ?? [];

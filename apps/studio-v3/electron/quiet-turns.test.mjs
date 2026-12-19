@@ -58,14 +58,8 @@ test('a refusal the agent fixed starts over when it comes back', () => {
   assert.deepEqual(tracker.step([REFUSED]), { ask: [REFUSED], giveUp: [] });
 });
 
-test('the give-up line is plain German with the section name and no tag or reason', () => {
-  const line = gaveUpLineOf(REFUSED, { kopf: 'Kopf mit Versprechen' });
-  assert.match(
-    line,
-    /Der Abschnitt „Kopf mit Versprechen“ der Startseite hat auch nach mehreren Versuchen nicht geklappt/,
-  );
-  assert.match(line, /Die Seite bleibt, wie sie war/);
-  assert.doesNotMatch(line, /[<>]|script|"kopf"/);
+test('the give-up line is plain German with no tag or reason', () => {
+  assert.equal(gaveUpLineOf(REFUSED), 'Studio hat die Startseite nicht übernommen; es bleibt, wie es war.');
 });
 
 const designRootOfTest = () => {

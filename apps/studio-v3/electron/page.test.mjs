@@ -20,7 +20,7 @@ import {
   shownPageIdOf,
   missingPagesOf,
 } from './page.mjs';
-import { refusedLineOf, startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './studio-ipc.mjs';
 
 const section = (id, html, css = '') => ({
   id,
@@ -141,8 +141,6 @@ test('an invalid page.json keeps the last valid page of that folder while the er
     assert.deepEqual(state.page, valid);
     assert.equal(state.errors.length, 1);
     assert.match(state.errors[0], /^pages\/start\/page\.json ist ungültig: .*<script> ist nicht erlaubt/);
-    const line = refusedLineOf(state.errors[0], { x: 'Kopf' });
-    assert.equal(line, 'Der Abschnitt „Kopf“ der Startseite wurde nicht übernommen: <script> ist nicht erlaubt.');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -158,28 +156,6 @@ test('an invalid page.json in a folder with no valid page before shows no page',
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-});
-
-test('every refusal line is one sentence with the reason and no file path or section id', () => {
-  const errors = [
-    'pages/start/page.json ist ungültig: Abschnitt 2 ("kopf-id"): <div>: Ereignis-Attribut "onclick" ist nicht erlaubt',
-    'pages/start/page.json ist ungültig: Abschnitt 1 ("kopf-id"): CSS: @import ist nicht erlaubt',
-    'pages/start/page.json ist ungültig: "sections" braucht mindestens einen Abschnitt',
-    'foundations/colors/colors.json ist ungültig: "--et-x" fehlt',
-    'comments/c1.json ist ungültig: <b> kaputt',
-    'weird.bin ist ungültig: <script> raus',
-  ];
-  for (const error of errors) {
-    const line = refusedLineOf(error, { '#2': 'Fuß', '#1': 'Kopf' });
-    assert.doesNotMatch(line, /\.json|kopf-id|\n/u, line);
-    assert.match(line, /[.!?…]$/u);
-  }
-  assert.equal(
-    refusedLineOf(errors[0], { '#2': 'Fuß' }),
-    'Der Abschnitt „Fuß“ der Startseite wurde nicht übernommen: <div>: Ereignis-Attribut "onclick" ist nicht erlaubt.',
-  );
-  assert.match(refusedLineOf(errors[0], {}), /^Der 2\. Abschnitt der Startseite wurde nicht übernommen: /u);
-  assert.equal(refusedLineOf(errors[3]), 'Studio hat die Farben nicht übernommen: "--et-x" fehlt.');
 });
 
 test('a further page names itself and the start page is the Startseite', () => {

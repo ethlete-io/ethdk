@@ -1,11 +1,8 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
 import { knownEtVarsOf, markupFindingsOf, markupToShowOf } from './markup-rules.mjs';
-import { registerStudioIpc } from './studio-ipc.mjs';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const PARTS = {
@@ -166,68 +163,6 @@ test('a plain product shows only the viewport findings of a finished page', () =
     markupToShowOf({ state: { base, page }, knownEtVars: null, reported: new Set() }).map((finding) => finding.rule);
   assert.deepEqual(show(undefined), ['viewport-unit']);
   assert.deepEqual(show('sdk'), ['drawn-button', 'viewport-unit']);
-});
-
-test('an adopted page shows its markup findings at once and once in the chat on an SDK product, never on a plain product', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-v3-markup-'));
-  after(() => rmSync(root, { recursive: true, force: true }));
-  const design = join(root, '.ethlete', 'design');
-  const page = {
-    sections: [
-      {
-        id: 'kopf',
-        name: 'Kopf',
-        purpose: 'p',
-        why: 'w',
-        html: '<header><div class="cta">Los</div></header>',
-        css: '',
-      },
-      { id: 'spiele', name: 'Spiele', purpose: 'p', why: 'w', html: '<p>Heute</p>', css: '' },
-    ],
-    replies: ['Mehr Spiele'],
-  };
-  for (const id of ['sdk', 'plain']) {
-    mkdirSync(join(design, id, 'pages', 'start'), { recursive: true });
-    writeFileSync(join(design, id, 'product.json'), JSON.stringify({ name: id }));
-    writeFileSync(join(design, id, 'pages', 'start', 'page.json'), JSON.stringify(page));
-  }
-  writeFileSync(
-    join(design, 'config.json'),
-    JSON.stringify({ products: { sdk: { base: '@ethlete/components' }, plain: {} } }),
-  );
-  const previous = process.env.STUDIO_V3_PROJECT;
-  process.env.STUDIO_V3_PROJECT = root;
-  const handlers = new Map();
-  const events = [];
-  const stop = registerStudioIpc({
-    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-    dialog: {},
-    app: { getPath: () => join(root, 'user-data') },
-    window: {
-      isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
-    },
-  });
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
-  const markupLines = (key) =>
-    events.filter((event) => event.key === key && event.type === 'notice' && /Knopf/u.test(event.text));
-  try {
-    await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
-    await handlers.get('product:watch')({}, { key: 'b', productId: 'plain' });
-    await settle();
-    assert.equal(markupLines('a').length, 1, 'adopted page: the drawn button shows');
-    assert.match(markupLines('a')[0].text, /„Kopf“.*„Los“/u);
-    assert.equal(events.filter((event) => event.type === 'error').length, 0, 'a finding is no error');
-    assert.equal(markupLines('b').length, 0, 'plain product: none');
-
-    writeFileSync(join(design, 'sdk', 'pages', 'start', 'page.json'), JSON.stringify({ ...page, replies: ['Mehr'] }));
-    await settle();
-    assert.equal(markupLines('a').length, 1, 'the same finding shows once');
-  } finally {
-    stop();
-    if (previous === undefined) delete process.env.STUDIO_V3_PROJECT;
-    else process.env.STUDIO_V3_PROJECT = previous;
-  }
 });
 
 test('every markup rule tells the user in plain German without tags, class names, variables or section ids, the agent text keeps them', () => {

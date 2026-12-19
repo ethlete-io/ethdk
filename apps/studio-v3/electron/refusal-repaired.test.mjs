@@ -11,7 +11,7 @@ import { stopApp } from './fixtures/stop-app.mjs';
 
 const source = process.env['STUDIO_V3_ADOPTED_CASE'];
 const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4643);
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4663);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
@@ -53,7 +53,7 @@ process.stdin.on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-test('a refused round shows its reason in one red line, once', { skip: !source, timeout: 240_000 }, async (t) => {
+test('a refused round the agent repairs leaves no line in the chat', { skip: !source, timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-refusal-'));
   const project = join(dir, 'project');
   const bin = join(dir, 'bin');
@@ -103,15 +103,11 @@ test('a refused round shows its reason in one red line, once', { skip: !source, 
   await input.fill('Zeichne die Startseite.');
   await input.press('Enter');
 
-  const redLines = page.locator('et-chat-panel div.text-et-tone-danger-text');
-  await waitFor(async () => (await redLines.count()) > 0, 'a refusal line');
   await waitFor(
     async () => JSON.parse(await readFile(join(start, 'layouts-round-1.json'), 'utf8')).variants[0].why,
     'the agent fixed the file on its third turn',
   );
   await page.waitForTimeout(2000);
-  if (shots) await page.screenshot({ path: join(shots, 'v3-b1891-refusal.png') });
-  const lines = await redLines.allInnerTexts();
-  assert.equal(lines.length, 1, `exactly one red line, got: ${JSON.stringify(lines)}`);
-  assert.match(lines[0], /braucht "why"/u, 'the line names the reason');
+  if (shots) await page.screenshot({ path: join(shots, 'v3-b1920-chat.png') });
+  assert.equal(await page.locator('et-chat-panel div.text-et-tone-danger-text').count(), 0, 'no red line');
 });

@@ -1,9 +1,9 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -56,7 +56,7 @@ const LIVE_NOTICE =
   'In Live-Pille (Mobil) sind die Texte „Südkurve Gaming“, „Blauwal Club“, „Kanal 7 FC“, „Hafenkante“, „Pixel United“ am Rand abgeschnitten.';
 
 test(
-  'cut text is noticed with its section once the page is mounted, also when Startseite opens again after the data changed; carousel slides count at their snap position',
+  'cut text reaches the agent with its section once the page is mounted, also when Startseite opens again after the data changed; carousel slides count at their snap position',
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-cut-text-'));
@@ -65,9 +65,22 @@ test(
     const productDir = join(project, '.ethlete/design', PRODUCT);
     await mkdir(join(productDir, 'pages/start'), { recursive: true });
     await writeFile(join(productDir, 'pages/start/page.json'), JSON.stringify(page));
+    const agentLog = join(dir, 'agent.log');
+    await writeFile(
+      join(dir, 'claude'),
+      `#!${process.execPath}
+const { appendFileSync } = require('node:fs');
+const { createInterface } = require('node:readline');
+createInterface({ input: process.stdin }).on('line', (line) => {
+  appendFileSync(${JSON.stringify(agentLog)}, JSON.parse(line).message.content);
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '' }));
+});`,
+      { mode: 0o755 },
+    );
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
+        PATH: [dir, process.env.PATH].join(delimiter),
         XDG_CONFIG_HOME: join(dir, 'config'),
         CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
         CODEX_HOME: join(dir, 'codex-config'),
@@ -115,6 +128,7 @@ test(
         window.cutTextSettled = [];
         window.studioV3.onEvent((event) => {
           if (event.type === 'start') {
+            window.cutTextKey = event.key;
             window.cutTextStarts.push({
               revision: event.revision,
               page: Boolean(event.page),
@@ -126,11 +140,6 @@ test(
           }
         });
       });
-      const chatNotices = () => studio.getByText(/abgeschnitten\.$/u).allTextContents();
-      const noticed = (text, what) =>
-        waitFor(async () => (await chatNotices()).includes(text), what, 60_000).catch(async (error) => {
-          throw new Error(`${error.message}; notices: ${JSON.stringify(await chatNotices())}`);
-        });
       const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
 
       await studio.locator('et-select').first().click({ timeout: 90_000 });
@@ -140,7 +149,7 @@ test(
         .first()
         .click();
       await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-      await noticed(TICKER_NOTICE, 'the notice for text beyond a clipping edge that cannot scroll');
+      await waitFor(() => studio.evaluate(() => window.cutTextSettled.length > 0), 'the first covered-text scan');
 
       await studio.getByText('Farben', { exact: true }).first().click({ timeout: 30_000 });
       await desktopFrame.waitFor({ state: 'detached', timeout: 30_000 });
@@ -159,7 +168,6 @@ test(
         'the covered-text wait of the start state with the data',
       );
       await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-      await noticed(LIVE_NOTICE, 'the live pill notice after Startseite opens again');
       await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
       await new Promise((resolve) => setTimeout(resolve, 3000));
 
@@ -192,9 +200,18 @@ test(
         'the covered-text wait of the data edit while the page is visible',
       );
 
-      const notices = await chatNotices();
-      console.log(JSON.stringify(notices));
-      assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE, WIDE_SLIDES_NOTICE].toSorted());
+      await studio.evaluate(
+        (productId) => window.studioV3.send({ key: window.cutTextKey, productId, text: 'Prüfe die Seite.' }),
+        PRODUCT,
+      );
+      const agentText = await waitFor(
+        async () =>
+          (await readFile(agentLog, 'utf8')).includes('Verdeckter Text auf ') ? readFile(agentLog, 'utf8') : null,
+        'cut text sent to the agent',
+        30_000,
+      );
+      for (const notice of [LIVE_NOTICE, TICKER_NOTICE, WIDE_SLIDES_NOTICE])
+        assert.ok(agentText.includes(notice), notice);
       if (shot) await studio.screenshot({ path: shot });
     });
   },

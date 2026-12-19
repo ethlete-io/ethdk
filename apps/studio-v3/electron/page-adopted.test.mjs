@@ -146,13 +146,6 @@ test(
       completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => '')).map((line) => line.text);
     const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-    await page.evaluate(() => {
-      window.coveredTextNotices = [];
-      window.studioV3.onEvent((event) => {
-        if (event.type === 'notice' && event.text.includes(' verdeckt ')) window.coveredTextNotices.push(event.text);
-      });
-    });
-
     await say(page, 'Zeichne die Startseite.');
     const root = await waitFor(async () => {
       const frame = canvas();
@@ -432,11 +425,11 @@ test(
       1,
       'the Sammlung page shows the start page header',
     );
-    const covered = await waitFor(async () => {
-      const notices = await page.evaluate(() => window.coveredTextNotices);
-
-      return notices.find((text) => /verdeckt \.kopf .*„Sammlung filtern“/u.test(text)) ?? null;
-    }, 'the covered-text check reports the floating part over the Sammlung heading');
+    await say(page, 'Prüfe die Sammlung.');
+    const covered = await waitFor(
+      async () => (await turns()).find((text) => /verdeckt \.kopf .*„Sammlung filtern“/u.test(text)) ?? null,
+      'the agent hears the floating part over the Sammlung heading',
+    );
     console.log(`B1892 covered-text finding: ${covered}`);
     if (shots) {
       await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'v3-b1892-phone.png') });
