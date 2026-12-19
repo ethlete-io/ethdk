@@ -3,9 +3,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { boardOf, changeRepliesOf, explorerOf, sectionContextOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
+import { boardOf, changeRepliesOf, explorerOf, pageRepliesOf, sectionContextOf } from '../src/app/explorer-tree.ts';
 import { markupToShowOf } from './markup-rules.mjs';
-import { keepSection, startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './studio-ipc.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-renderer-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -33,7 +33,6 @@ const pagesGroupOf = (state) => explorerOf('startseite', state).find((group) => 
 
 test('the explorer shows one node per page under „Seiten“, start page first, each with its own sections', async () => {
   const folder = productOf('tree');
-  for (const section of startPage.sections) await keepSection(folder, section.id);
 
   const state = await startStateOf(folder, { pageId: 'bibliotheksseite' });
   const nodes = pagesGroupOf(state).nodes;
@@ -42,18 +41,14 @@ test('the explorer shows one node per page under „Seiten“, start page first,
     nodes.map((node) => [node.pageId, node.name, node.result]),
     [
       ['start', 'Startseite', 'Fertig'],
-      ['bibliotheksseite', 'Bibliotheksseite', 'Entwurf'],
+      ['bibliotheksseite', 'Bibliotheksseite', 'Fertig'],
     ],
   );
   assert.deepEqual(
     nodes.map((node) => node.sections.map((section) => section.id)),
     [startPage.sections.map((section) => section.id), ['header', 'hero']],
   );
-  assert.deepEqual(
-    nodes[1].sections.map((section) => section.state),
-    ['running', 'open'],
-  );
-  assert.ok(nodes[0].sections.every((section) => section.state === 'done'));
+  assert.ok(nodes.every((node) => node.sections.every((section) => section.state === 'done')));
 });
 
 test('the Teile board lists a part per page and keeps a part used only on another page', async () => {
@@ -100,15 +95,8 @@ test('contexts and reply keys of a further page name that page, not the start pa
   });
   assert.notEqual(change.key, startChange.key);
 
-  const done = { done: { header: 'kept', hero: 'kept' }, current: null };
-  const startDone = walkRepliesOf({
-    key: 'p',
-    page: (await startStateOf(folder)).page,
-    walk: done,
-    marked: null,
-    newest: null,
-  });
-  const libraryDone = walkRepliesOf({ key: 'p', page: state.page, walk: done, marked: null, newest: null });
+  const startDone = pageRepliesOf({ key: 'p', page: (await startStateOf(folder)).page });
+  const libraryDone = pageRepliesOf({ key: 'p', page: state.page });
   assert.notEqual(libraryDone.key, startDone.key);
 });
 
@@ -119,7 +107,6 @@ test('a markup finding reported on one page is not reported again after a switch
     base: 'sdk',
     pageId,
     page: { name: pageId, sections, replies: [] },
-    walk: { done: {}, current: null },
     parts,
   });
   const reported = new Set();

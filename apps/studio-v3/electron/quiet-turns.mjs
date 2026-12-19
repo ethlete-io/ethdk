@@ -14,9 +14,8 @@ export function quietTurnsOf() {
   };
 }
 
-/** Whether the agent's reply to an adopt only repeats the event line: a part adopt, or a section adopt on a page whose walk was already done before it; the adopt that ends the walk gets the page-complete reply. */
-export const adoptReplyRepeatsEventOf = ({ partId, section, walkBefore }) =>
-  !!partId || (!!section && !!walkBefore && walkBefore.current === null);
+/** Whether the agent's reply to an adopt only repeats the event line: a part or a section adopt. */
+export const adoptReplyRepeatsEventOf = ({ partId, section }) => !!partId || !!section;
 
 /** What a send does with the running agent session: `reuse` it, `replace` it with the session of `step`, or `skip` a send that is bound to `only` once that session is no longer the running one on its step. */
 export const sessionReuseOf = ({ running, step, only }) => {

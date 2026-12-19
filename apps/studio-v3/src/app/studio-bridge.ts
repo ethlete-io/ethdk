@@ -241,8 +241,6 @@ export type SectionRound = {
   alternatives: SectionAlternative[];
 };
 
-export type PageWalk = { done: Record<string, 'adopted' | 'kept'>; current: string | null };
-
 export type ImageUse = { pageId: string; pageName: string; sectionId: string; section: string; count: number };
 
 export type ProductImage = {
@@ -267,7 +265,7 @@ export type ProductDataSet = {
   uses: DataUse[];
 };
 
-export type PageEntry = { id: string; name: string; page: StartPage; walk: PageWalk | null };
+export type PageEntry = { id: string; name: string; page: StartPage };
 
 export type StartState = {
   step: GuideStep | null;
@@ -298,7 +296,6 @@ export type StartState = {
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
-  walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -318,7 +315,6 @@ export type CommentDraft = {
   pageId?: string;
   sectionId?: string;
   sectionY?: number;
-  walkSection?: boolean;
   width?: number;
 };
 
@@ -378,7 +374,6 @@ export type Chat = {
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part'; targetId: string; number: number }[];
-  walk: PageWalk | null;
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
 };
@@ -440,7 +435,6 @@ type StudioApi = {
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
-  keepSection: (request: SectionRequest & { text: string }) => Promise<void>;
   moveSection: (request: SectionRequest & { delta: -1 | 1; text: string }) => Promise<void>;
   dropSection: (request: SectionRequest & { text: string }) => Promise<void>;
   addComment: (request: { key: string; productId: string; comment: CommentDraft }) => Promise<void>;
@@ -546,7 +540,6 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         dataSets: action.dataSets ?? [],
         dataRows: action.dataRows ?? {},
         settled: action.settled ?? [],
-        walk: action.walk ?? null,
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
       };
@@ -622,7 +615,6 @@ const reduce = (state: State, action: Action): State => {
       dataSets: [],
       dataRows: {},
       settled: [],
-      walk: null,
       comments: [],
       adoptedUpTo: {},
     };
@@ -723,14 +715,6 @@ export class StudioBridge {
     this.call(chat.key, (api) =>
       api.adopt({ key: chat.key, productId, ...(chat.pageId ? { pageId: chat.pageId } : {}), ...request }),
     );
-  }
-
-  public keepSection(chat: Chat, request: { section: string; text: string }) {
-    const productId = chat.productId;
-    if (!productId) return;
-
-    this.local$.next({ key: chat.key, type: 'sent', kind: 'event', text: request.text });
-    this.call(chat.key, (api) => api.keepSection({ key: chat.key, productId, pageId: chat.pageId, ...request }));
   }
 
   public moveSection(chat: Chat, request: { section: string; delta: -1 | 1; text: string }) {

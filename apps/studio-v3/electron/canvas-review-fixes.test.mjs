@@ -138,10 +138,9 @@ test('a comment draft follows its section like a placed pin', () => {
   assert.equal(draftAtOf(layoutOf(), draft), null);
 });
 
-test('a button pin on the walk is answered by the section round, outside the walk by the part', () => {
+test('a button pin is answered by the part round, not by a round of its section', () => {
   const page = pageOf(section('hero', '<studio-part ref="primary-button">Los</studio-part>'));
-  const at = (walking) => pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero', walking });
-  const pin = (walking) => ({
+  const pin = {
     id: 'p',
     step: 'startseite',
     round: null,
@@ -151,14 +150,18 @@ test('a button pin on the walk is answered by the section round, outside the wal
     text: 't',
     sentAt: 'x',
     afterRound: 1,
-    ...at(walking),
-  });
-  const rounds = [{ kind: 'section', targetId: 'hero', number: 2 }];
+    ...pinPlaceOf({ frame: { w: 400, page }, partId: 'primary-button', sectionId: 'hero' }),
+  };
 
-  assert.deepEqual(pinTargetOf(pin(true)), { kind: 'section', id: 'hero' });
-  assert.deepEqual(pinTargetOf(pin(false)), { kind: 'part', id: 'primary-button' });
-  assert.equal(openPinsOf([pin(true)], { step: 'startseite', rounds }).length, 0);
-  assert.equal(openPinsOf([pin(false)], { step: 'startseite', rounds }).length, 1);
+  assert.deepEqual(pinTargetOf(pin), { kind: 'part', id: 'primary-button' });
+  assert.equal(
+    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'section', targetId: 'hero', number: 2 }] }).length,
+    1,
+  );
+  assert.equal(
+    openPinsOf([pin], { step: 'startseite', rounds: [{ kind: 'part', targetId: 'primary-button', number: 2 }] }).length,
+    0,
+  );
 });
 
 test('a usage jump pans to the box that shows in the view, also horizontally, not to the desktop copy', () => {

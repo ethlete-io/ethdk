@@ -349,7 +349,7 @@ const coveredTextFindingsOf = (page, coveredText) => {
 
 /** Returns new findings for the finished page and remembers them in the product's reported set. */
 export const markupToShowOf = ({ state, knownEtVars, reported, coveredText = null }) => {
-  if (!state?.page || !state.walk || state.walk.current !== null) return [];
+  if (!state?.page) return [];
   const pagePrefix = `${state.pageId ?? 'start'}|`;
   const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
     (finding) =>

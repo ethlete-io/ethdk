@@ -50,8 +50,6 @@ import {
   boardViewNameOf,
   boardValueOf,
   explorerOf,
-  isChangeMode,
-  KEEP_REPLY,
   markedPartOf,
   markedSectionOf,
   sectionPickableOf,
@@ -68,11 +66,11 @@ import {
   sectionRoundsOf,
   sectionToolsOf,
   selectedNodeOf,
-  walkRepliesOf,
   nodeTargetOf,
   nodeValueOf,
   pageEventOf,
   pageNameOf,
+  pageRepliesOf,
   pageNodeValueOf,
   sectionNodeValueOf,
   START_PAGE_ID,
@@ -573,7 +571,6 @@ const canvasOf = (
             [focusRow]="focusRow()"
             [newRound]="newRound()"
             [reveal]="reveal()"
-            [walking]="walking()"
             [viewTarget]="viewTarget()"
             [savedView]="savedView()"
             [selection]="selection()"
@@ -761,14 +758,12 @@ export class StudioShellComponent {
     section: string;
   } | null = null;
   private sectionPick = signal<{ key: string; section: string } | null>(null);
-  protected changeMode = computed(() => this.step() === 'startseite' && isChangeMode(this.chat()?.walk));
-  protected walking = computed(() => !!this.chat()?.walk && !this.changeMode());
+  protected changeMode = computed(() => this.step() === 'startseite' && !!this.chat()?.page);
   public markedSection = computed(() => {
     const chat = this.chat();
     const picked = this.sectionPick();
 
     return markedSectionOf({
-      walk: chat?.walk,
       page: chat?.page,
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
@@ -796,9 +791,6 @@ export class StudioShellComponent {
 
     return replacing && replacing.key === chat?.key && replacing.section === section?.id ? section : null;
   });
-  private roundSection = computed(() =>
-    this.changeMode() ? this.markedSection() : (this.chat()?.walk?.current ?? null),
-  );
   protected sectionTools = computed(() => {
     const page = this.chat()?.page;
     const marked = this.markedSection();
@@ -884,7 +876,7 @@ export class StudioShellComponent {
     { equal: (a, b) => a.map((group) => group.key).join() === b.map((group) => group.key).join() },
   );
   private canvasState = computed(() =>
-    canvasOf(this.chat(), { step: this.step(), roundSection: this.roundSection(), roundPart: this.markedPart() }),
+    canvasOf(this.chat(), { step: this.step(), roundSection: this.markedSection(), roundPart: this.markedPart() }),
   );
   private adoptedUpTo = computed(() => {
     const { adoptedRound } = this.canvasState();
@@ -899,13 +891,12 @@ export class StudioShellComponent {
     if (current && page) {
       const heights = this.heights();
 
-      const walk = this.chat()?.walk;
       const marked = this.markedSection();
-      const rounds = this.markedPart() || (marked && marked === this.roundSection()) ? this.canvasState().rounds : [];
+      const rounds = this.markedPart() || marked ? this.canvasState().rounds : [];
       const options = {
         option: { ...current, page },
         heights,
-        label: walk ? 'Aktuell' : `${pageNameOf(page)} · Entwurf`,
+        label: 'Aktuell',
         marked,
         rounds,
         expanded: this.expanded(),
@@ -967,7 +958,6 @@ export class StudioShellComponent {
   protected replies = computed<ChatReplies | null>(() => {
     const key = this.chat()?.key;
     const page = this.canvasState().current?.page;
-    const walk = this.chat()?.walk;
     const marked = this.markedPageSection();
     if (key && page && marked && this.changeMode()) {
       return changeRepliesOf({
@@ -989,15 +979,7 @@ export class StudioShellComponent {
         selected: this.selection()?.variant ?? null,
       });
     }
-    if (key && page && walk) {
-      const newest = walk.current
-        ? (this.chat()
-            ?.sectionRounds.filter((round) => round.section === walk.current)
-            .at(-1) ?? null)
-        : null;
-
-      return walkRepliesOf({ key, page, walk, marked: this.markedSection(), newest });
-    }
+    if (key && page && this.changeMode()) return pageRepliesOf({ key, page });
     if (key && page) return { key: `${key}:${this.step()}:page`, texts: page.replies };
     const newest = this.shownRounds().at(-1);
     if (!key || !newest) return null;
@@ -1032,7 +1014,6 @@ export class StudioShellComponent {
     openPinsOf(this.chat()?.comments ?? [], {
       step: this.step(),
       rounds: this.roundRefs(),
-      walking: !!this.chat()?.walk,
       pageId: this.chat()?.pageId ?? START_PAGE_ID,
     }),
   );
@@ -1260,9 +1241,8 @@ export class StudioShellComponent {
     const target = nodeTargetOf(use.includes(':') ? use : sectionNodeValueOf(START_PAGE_ID, use));
     const section = target.section;
     const entry = chat?.pages.find((candidate) => candidate.id === target.pageId);
-    const walk = entry ? entry.walk : chat?.walk;
     const page = entry ? entry.page : chat?.page;
-    if (!section || !sectionPickableOf({ walk, page, id: section })) return;
+    if (!section || !sectionPickableOf({ page, id: section })) return;
 
     this.board.set(null);
     this.pickNode(sectionNodeValueOf(target.pageId, section));
@@ -1327,7 +1307,7 @@ export class StudioShellComponent {
     if (!words) return;
 
     const target =
-      step === 'startseite' ? adoptTargetOf(variant, { part: this.markedPart(), section: this.roundSection() }) : null;
+      step === 'startseite' ? adoptTargetOf(variant, { part: this.markedPart(), section: this.markedSection() }) : null;
     const part = target?.part ?? null;
     if (part) {
       this.bridge.adopt(chat, {
@@ -1439,7 +1419,7 @@ export class StudioShellComponent {
 
   protected addComment(
     chat: Chat,
-    { frame, x, y, section, partId, sectionId, sectionY, walkSection, width, text, reason }: CommentEvent,
+    { frame, x, y, section, partId, sectionId, sectionY, width, text, reason }: CommentEvent,
   ) {
     if (partId && reason) this.bridge.setPartReason(chat, { partId, reason });
     this.bridge.addComment(chat, {
@@ -1459,7 +1439,6 @@ export class StudioShellComponent {
       ...(chat.pageId && chat.pageId !== START_PAGE_ID ? { pageId: chat.pageId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(sectionY !== undefined ? { sectionY } : {}),
-      ...(walkSection ? { walkSection } : {}),
       width,
       x,
       y,
@@ -1505,16 +1484,6 @@ export class StudioShellComponent {
   }
 
   private deliver(chat: Chat, { text, typed }: { text: string; typed: boolean }) {
-    const section = this.step() === 'startseite' ? chat.walk?.current : null;
-    if (section && text === KEEP_REPLY) {
-      this.sectionPick.set(null);
-      this.bridge.keepSection(chat, {
-        section,
-        text: pageEventOf(chat.page, `${sectionNameOf(chat, section)} passt.`),
-      });
-
-      return;
-    }
     const replacing = this.replacingSection();
     const flow = replaceSendOf({ replacing: !!replacing, text, typed });
     if (replacing && chat.page && flow.wish) {

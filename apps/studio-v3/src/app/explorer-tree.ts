@@ -3,7 +3,6 @@ import type {
   GuideStep,
   PageEntry,
   PageSection,
-  PageWalk,
   PartRecord,
   PartRound,
   ProductDataSet,
@@ -35,7 +34,7 @@ export type ExplorerResults = Pick<
   StartState,
   'adopted' | 'colors' | 'typography' | 'spacing' | 'icons' | 'logo' | 'page'
 > &
-  Partial<Pick<StartState, 'walk' | 'parts' | 'partRounds' | 'pageId' | 'pages'>>;
+  Partial<Pick<StartState, 'parts' | 'partRounds' | 'pageId' | 'pages'>>;
 
 export const START_PAGE_ID = 'start';
 
@@ -154,8 +153,7 @@ export const boardGroupsOf = ({
 export const nodeStepOf = (step: GuideStep): GuideStep =>
   ORDER.indexOf(step) < ORDER.indexOf('richtung') ? 'richtung' : step;
 
-const pageResultOf = (page: StartPage | null | undefined, walk: PageWalk | null | undefined) =>
-  page ? (walk && !walk.current ? 'Fertig' : 'Entwurf') : null;
+const pageResultOf = (page: StartPage | null | undefined) => (page ? 'Fertig' : null);
 
 const resultOf = (step: GuideStep, results: ExplorerResults) =>
   ({
@@ -165,13 +163,13 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     abstaende: results.spacing?.name,
     icons: results.icons?.name,
     logo: results.logo?.name,
-    startseite: pageResultOf(results.page, results.walk),
+    startseite: pageResultOf(results.page),
   })[step as string] ?? null;
 
 const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: readonly PageEntry[] }): ExplorerNode[] =>
   results.pages.map((entry) => {
     const shown = entry.id === (results.pageId ?? START_PAGE_ID);
-    const result = pageResultOf(entry.page, entry.walk);
+    const result = pageResultOf(entry.page);
     const state: ExplorerNodeState = result ? 'done' : nodeStepOf(current) === 'startseite' ? 'running' : 'open';
 
     return {
@@ -180,7 +178,7 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       name: entry.name,
       state,
       result,
-      sections: shown ? sectionsOf(results) : sectionsOf({ page: entry.page, walk: entry.walk }),
+      sections: shown ? sectionsOf(results) : sectionsOf({ page: entry.page }),
     };
   });
 
@@ -206,16 +204,12 @@ export const nodeValueOf = (node: Pick<ExplorerNode, 'step' | 'pageId'>) =>
 export const pendingPartsOf = (parts: readonly PartRecord[] = [], rounds: readonly PartRound[] = []) =>
   parts.filter((part) => part.usedBy.length > 0 && rounds.some((round) => round.partId === part.id));
 
-/** The start page sections in page order (adopted or kept ones are done, the walk's current one runs), then the parts with an open round. */
-const sectionsOf = ({ page, walk, parts, partRounds }: Partial<ExplorerResults>): ExplorerSection[] => [
+/** The page sections in page order, each done, then the parts with an open round. */
+const sectionsOf = ({ page, parts, partRounds }: Partial<ExplorerResults>): ExplorerSection[] => [
   ...(page?.sections ?? []).map((section) => ({
     id: section.id,
     name: sectionLabelOf(page as StartPage, section),
-    state: (walk && section.id in walk.done
-      ? 'done'
-      : walk?.current === section.id
-        ? 'running'
-        : 'open') as ExplorerNodeState,
+    state: 'done' as const,
   })),
   ...pendingPartsOf(parts, partRounds).map((part) => ({
     id: `${PART_NODE_PREFIX}${part.id}`,
@@ -238,29 +232,12 @@ export const selectedNodeOf = (groups: ExplorerGroup[], requested: GuideStep | n
   );
 };
 
-export const KEEP_REPLY = 'Passt';
-
-export const walkRepliesOf = ({
-  key,
-  page,
-  walk,
-  marked,
-  newest,
-}: {
-  key: string;
-  page: StartPage;
-  walk: PageWalk;
-  marked: string | null;
-  newest: SectionRound | null;
-}): ChangeReplies | null => {
-  const scope = replyScopeOf(page);
-  if (!walk.current) return { key: `${key}:${scope}:done`, texts: page.replies, notes: [] };
-  if (marked !== walk.current) return null;
-  if (newest)
-    return { key: `${key}:${scope}:${walk.current}:${newest.number}`, texts: [KEEP_REPLY, ...newest.replies] };
-
-  return { key: `${key}:${scope}:${walk.current}`, texts: [KEEP_REPLY, ...page.replies] };
-};
+/** The chips of a page without a marked section: its own replies, keyed per page. */
+export const pageRepliesOf = ({ key, page }: { key: string; page: StartPage }): ChangeReplies => ({
+  key: `${key}:${replyScopeOf(page)}:done`,
+  texts: page.replies,
+  notes: [],
+});
 
 export type NoteKind = 'further' | 'none' | 'instead';
 
@@ -276,8 +253,6 @@ export type NoteChip = {
 export type ChangeReplies = { key: string; texts: string[]; notes?: NoteChip[] };
 
 export type PickedVariant = { round: number; id: string; label: string };
-
-export const isChangeMode = (walk: PageWalk | null | undefined) => !!walk && walk.current === null;
 
 const shownOf = (section: PageSection, alternative: SectionAlternative): PageSection => ({
   id: section.id,
@@ -308,35 +283,12 @@ export const sectionLabelOf = (page: StartPage, section: PageSection) => {
 export const sectionContextOf = (page: StartPage, section: PageSection) =>
   `${pageNameOf(page)} › ${sectionLabelOf(page, section)}`;
 
-export const markedSectionOf = ({
-  walk,
-  page,
-  picked,
-}: {
-  walk: PageWalk | null | undefined;
-  page: StartPage | null | undefined;
-  picked: string | null;
-}) => {
-  if (!walk) return null;
-  if (isChangeMode(walk)) return page?.sections.some((section) => section.id === picked) ? picked : null;
+export const markedSectionOf = ({ page, picked }: { page: StartPage | null | undefined; picked: string | null }) =>
+  page?.sections.some((section) => section.id === picked) ? picked : null;
 
-  return picked !== null && picked in walk.done ? picked : walk.current;
-};
-
-/** Whether a section can be selected right now: any section in change mode, only the current or a finished one during the page walk. */
-export const sectionPickableOf = ({
-  walk,
-  page,
-  id,
-}: {
-  walk: PageWalk | null | undefined;
-  page: StartPage | null | undefined;
-  id: string;
-}) => {
-  if (!walk || !page?.sections.some((section) => section.id === id)) return false;
-
-  return isChangeMode(walk) || walk.current === id || id in walk.done;
-};
+/** Whether section `id` of `page` can be selected. */
+export const sectionPickableOf = ({ page, id }: { page: StartPage | null | undefined; id: string }) =>
+  !!page?.sections.some((section) => section.id === id);
 
 export const framePickOf = ({
   changeMode,
@@ -687,7 +639,7 @@ export const boardOf = ({
 }): BoardEntry[] => {
   if (!page) return [];
   const shownId = pageId ?? START_PAGE_ID;
-  const listed = pages?.length ? pages : [{ id: shownId, name: pageNameOf(page), page, walk: null }];
+  const listed = pages?.length ? pages : [{ id: shownId, name: pageNameOf(page), page }];
 
   return parts
     .filter((part) => usesOf(part, shownId).length > 0)

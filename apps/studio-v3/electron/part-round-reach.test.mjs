@@ -29,7 +29,7 @@ const section = (id) => ({
   why: '',
 });
 const page = (...ids) => ({ sections: ids.map(section), replies: [] });
-const results = { page: page('hero'), walk: { current: null, done: { hero: 'kept' } } };
+const results = { page: page('hero') };
 
 test('the explorer lists a part with an open round under the page, by its German name', () => {
   const tree = explorerOf('startseite', { ...results, parts: [button], partRounds: [roundOf('primary-button')] });

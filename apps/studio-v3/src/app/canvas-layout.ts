@@ -547,7 +547,6 @@ export type FramePin = {
   pageId?: string;
   sectionId?: string;
   sectionY?: number;
-  walkSection?: boolean;
   device?: FrameDevice | null;
   x: number;
   y: number;
@@ -560,13 +559,9 @@ export type RoundRef = { kind: RoundKind | null; targetId: string | null; number
 
 type PinTarget = { kind: RoundKind; id: string } | null;
 
-/** What a pin's round belongs to: its section when the walk answers it (`walkSection`), else its part, else its section, else nothing (the step itself). */
-export const pinTargetOf = (pin: { partId?: string; sectionId?: string; walkSection?: boolean }): PinTarget =>
-  pin.partId && !(pin.walkSection && pin.sectionId)
-    ? { kind: 'part', id: pin.partId }
-    : pin.sectionId
-      ? { kind: 'section', id: pin.sectionId }
-      : null;
+/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). */
+export const pinTargetOf = (pin: { partId?: string; sectionId?: string }): PinTarget =>
+  pin.partId ? { kind: 'part', id: pin.partId } : pin.sectionId ? { kind: 'section', id: pin.sectionId } : null;
 
 /** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
@@ -575,23 +570,18 @@ export const openPinsOf = <T extends FramePin>(
     step,
     roundNumbers = [],
     rounds,
-    walking = true,
     pageId = 'start',
   }: {
     step: string;
     roundNumbers?: readonly number[];
     rounds?: readonly RoundRef[];
-    walking?: boolean;
     pageId?: string;
   },
 ): T[] =>
   pins.filter((pin) => {
     if ((pin.pageId ?? 'start') !== pageId) return false;
     const after = pin.afterRound ?? null;
-    const targets =
-      !walking && pin.walkSection && pin.partId && pin.sectionId
-        ? [pinTargetOf({ partId: pin.partId }), pinTargetOf({ sectionId: pin.sectionId })]
-        : [pinTargetOf(pin)];
+    const targets = [pinTargetOf(pin)];
     const numbers = rounds
       ? rounds
           .filter((round) =>
@@ -896,9 +886,7 @@ export const pinPlaceOf = ({
   partId,
   sectionId,
   sectionY = null,
-  walking = false,
 }: {
-  walking?: boolean;
   sectionY?: number | null;
   frame: {
     w: number;
@@ -918,7 +906,6 @@ export const pinPlaceOf = ({
     ...(part ? { partId: part } : {}),
     ...(section ? { sectionId: section } : {}),
     ...(owned?.kind !== 'section' && sectionId && sectionY !== null ? { sectionY } : {}),
-    ...(walking && !owned && section && part ? { walkSection: true } : {}),
     width: frame.w,
   };
 };

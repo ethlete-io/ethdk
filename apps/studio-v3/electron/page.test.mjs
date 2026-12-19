@@ -181,22 +181,18 @@ test('a page id comes from the page name and pages list the start page first', (
   assert.deepEqual(pageFilesOf('bibliothek'), {
     dir: 'pages/bibliothek',
     page: 'pages/bibliothek/page.json',
-    walk: 'pages/bibliothek/walk.json',
     changes: 'pages/bibliothek/changes.json',
   });
   assert.throws(() => pageFilesOf('../start'));
 });
 
-test('the shown page is the requested one, else the page whose walk still runs, else the start page', () => {
-  const pages = [
-    { id: 'start', walk: { done: { a: 'adopted' }, current: null } },
-    { id: 'bibliothek', walk: { done: {}, current: 'kopf' } },
-  ];
+test('the shown page is the requested one, else the start page', () => {
+  const pages = [{ id: 'start' }, { id: 'bibliothek' }];
 
-  assert.equal(shownPageIdOf(pages), 'bibliothek');
-  assert.equal(shownPageIdOf(pages, 'start'), 'start');
-  assert.equal(shownPageIdOf(pages, 'weg'), 'bibliothek');
-  assert.equal(shownPageIdOf([pages[0]]), 'start');
+  assert.equal(shownPageIdOf(pages), 'start');
+  assert.equal(shownPageIdOf(pages, 'bibliothek'), 'bibliothek');
+  assert.equal(shownPageIdOf(pages, 'weg'), 'start');
+  assert.equal(shownPageIdOf([]), null);
 });
 
 test('the prompt lets the person ask for a further page after the start page', () => {

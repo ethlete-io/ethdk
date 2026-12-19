@@ -114,8 +114,8 @@ export function chatSummaryOf(items) {
 
 const pageReadHintOf = ({ id, name }) =>
   id === 'start'
-    ? 'Lies dann parts.json, pages/start/page.json, pages/start/walk.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
-    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann parts.json, pages/${id}/page.json, pages/${id}/walk.json, die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt.`;
+    ? 'Lies dann parts.json, pages/start/page.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
+    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann parts.json, pages/${id}/page.json, die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt.`;
 
 /** The first message of a fresh step session: the step, the files to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */
 export function freshStepTurnOf(folder, step, text, page = { id: 'start', name: 'Startseite' }) {

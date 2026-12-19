@@ -188,7 +188,7 @@ setInterval(() => undefined, 1000);
   }
 });
 
-test('a foreign save between the two page reads of a change adopt keeps the next-round reply', async () => {
+test('a foreign save between the two page reads of a section adopt is kept', async () => {
   const folder = join(project, 'foreign-save');
   const pageDir = join(folder, 'pages', 'start');
   const pagePath = join(pageDir, 'page.json');
@@ -196,10 +196,6 @@ test('a foreign save between the two page reads of a change adopt keeps the next
   copyFileSync(fixture('page.json'), pagePath);
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
   const page = JSON.parse(readFileSync(pagePath, 'utf8'));
-  writeFileSync(
-    join(pageDir, 'walk.json'),
-    JSON.stringify(Object.fromEntries(page.sections.map((section) => [section.id, 'kept']))),
-  );
   const hero = page.sections.find((section) => section.id === 'hero');
   const saved = { ...page, sections: [...page.sections, { ...hero, id: 'hero-neu' }] };
   const fsPromises = createRequire(import.meta.url)('node:fs').promises;
@@ -216,7 +212,7 @@ test('a foreign save between the two page reads of a change adopt keeps the next
 
     assert.equal(pageReads >= 2, true);
     assert.equal(JSON.parse(readFileSync(pagePath, 'utf8')).sections.at(-1).id, 'hero-neu');
-    assert.equal(adopted.replyRepeatsEvent, false);
+    assert.equal(adopted.replyRepeatsEvent, true);
   } finally {
     fsPromises.readFile = original;
     syncBuiltinESMExports();

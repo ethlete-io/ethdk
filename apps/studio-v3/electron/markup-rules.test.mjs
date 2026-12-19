@@ -140,14 +140,12 @@ test('a plain product shows only the viewport findings of a finished page', () =
     sections: [{ id: 'kopf', name: 'Kopf', html: '<div class="cta">Los</div>', css: '.cta { width: 50vw; }' }],
   };
   const show = (base) =>
-    markupToShowOf({ state: { base, page, walk: { current: null } }, knownEtVars: null, reported: new Set() }).map(
-      (finding) => finding.rule,
-    );
+    markupToShowOf({ state: { base, page }, knownEtVars: null, reported: new Set() }).map((finding) => finding.rule);
   assert.deepEqual(show(undefined), ['viewport-unit']);
   assert.deepEqual(show('sdk'), ['drawn-button', 'viewport-unit']);
 });
 
-test('a finished page shows its markup findings once in the chat on an SDK product, never while the walk is open or on a plain product', async () => {
+test('an adopted page shows its markup findings at once and once in the chat on an SDK product, never on a plain product', async () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v3-markup-'));
   after(() => rmSync(root, { recursive: true, force: true }));
   const design = join(root, '.ethlete', 'design');
@@ -169,7 +167,6 @@ test('a finished page shows its markup findings once in the chat on an SDK produ
     mkdirSync(join(design, id, 'pages', 'start'), { recursive: true });
     writeFileSync(join(design, id, 'product.json'), JSON.stringify({ name: id }));
     writeFileSync(join(design, id, 'pages', 'start', 'page.json'), JSON.stringify(page));
-    writeFileSync(join(design, id, 'pages', 'start', 'walk.json'), JSON.stringify({ kopf: 'kept' }));
   }
   writeFileSync(
     join(design, 'config.json'),
@@ -191,26 +188,16 @@ test('a finished page shows its markup findings once in the chat on an SDK produ
   const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
   const markupLines = (key) =>
     events.filter((event) => event.key === key && event.type === 'notice' && /Knopf/u.test(event.text));
-  const walkDone = (id, extra = {}) =>
-    writeFileSync(
-      join(design, id, 'pages', 'start', 'walk.json'),
-      JSON.stringify({ kopf: 'kept', spiele: 'kept', ...extra }),
-    );
   try {
     await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
     await handlers.get('product:watch')({}, { key: 'b', productId: 'plain' });
     await settle();
-    assert.equal(markupLines('a').length, 0, 'walk open: no finding');
-
-    walkDone('sdk');
-    walkDone('plain');
-    await settle();
-    assert.equal(markupLines('a').length, 1, 'page done: the drawn button shows');
+    assert.equal(markupLines('a').length, 1, 'adopted page: the drawn button shows');
     assert.match(markupLines('a')[0].text, /„Kopf“.*„Los“/u);
     assert.equal(events.filter((event) => event.type === 'error').length, 0, 'a finding is no error');
     assert.equal(markupLines('b').length, 0, 'plain product: none');
 
-    walkDone('sdk', { extra: 'x' });
+    writeFileSync(join(design, 'sdk', 'pages', 'start', 'page.json'), JSON.stringify({ ...page, replies: ['Mehr'] }));
     await settle();
     assert.equal(markupLines('a').length, 1, 'the same finding shows once');
   } finally {

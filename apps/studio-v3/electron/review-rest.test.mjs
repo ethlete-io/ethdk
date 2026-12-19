@@ -1,7 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -19,29 +18,23 @@ import { createdProductOf, reservedByOthersOf, reservedWriteOf } from './product
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { chatParserOf } from './stream-json.mjs';
 import { adoptOption, registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
-import { layoutGeometryKey, openPinsOf, revealShiftOf } from '../src/app/canvas-layout.ts';
+import { layoutGeometryKey, revealShiftOf } from '../src/app/canvas-layout.ts';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-rest-'));
 after(() => rmSync(project, { recursive: true, force: true }));
 
-test('a read error on walk.json does not delete it when a later file of the adopt fails', async () => {
+test('a section adopt whose changes.json write fails leaves page.json as it was', async () => {
   const folder = join(project, 'walk');
   const pageDir = join(folder, 'pages', 'start');
   mkdirSync(pageDir, { recursive: true });
   const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
   copyFileSync(fixture('page.json'), join(pageDir, 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
-  writeFileSync(join(pageDir, 'walk.json'), '{"hero":"kept"}');
-  chmodSync(join(pageDir, 'walk.json'), 0o000);
   mkdirSync(join(pageDir, 'changes.json'));
-  try {
-    await assert.rejects(adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' }));
-  } finally {
-    chmodSync(join(pageDir, 'walk.json'), 0o644);
-  }
+  await assert.rejects(adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' }));
 
-  assert.equal(existsSync(join(pageDir, 'walk.json')), true);
-  assert.equal(readFileSync(join(pageDir, 'walk.json'), 'utf8'), '{"hero":"kept"}');
+  assert.equal(readFileSync(join(pageDir, 'page.json'), 'utf8'), readFileSync(fixture('page.json'), 'utf8'));
+  assert.equal(existsSync(join(pageDir, 'walk.json')), false);
 });
 
 test('the product watcher sees a file written alone into pages/start and into a part folder', async () => {
@@ -184,28 +177,22 @@ test('two new chats that both write into alpha before either tool result: the fi
 
 test('an adopt reply that only repeats the event line is hidden', () => {
   assert.equal(adoptReplyRepeatsEventOf({ partId: 'primary-button' }), true);
-  assert.equal(adoptReplyRepeatsEventOf({ section: 'hero', walkBefore: { current: null } }), true);
-  assert.equal(adoptReplyRepeatsEventOf({ section: 'hero', walkBefore: { current: 'hero' } }), false);
+  assert.equal(adoptReplyRepeatsEventOf({ section: 'hero' }), true);
+  assert.equal(adoptReplyRepeatsEventOf({}), false);
 });
 
-test('adopting the last open section keeps the page-complete reply, a later change adopt hides it', async () => {
+test('every section adopt hides the reply that only repeats the event line', async () => {
   const folder = join(project, 'last-section');
   const pageDir = join(folder, 'pages', 'start');
   mkdirSync(pageDir, { recursive: true });
   const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
   copyFileSync(fixture('page.json'), join(pageDir, 'page.json'));
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
-  const ids = JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections.map((section) => section.id);
-  writeFileSync(
-    join(pageDir, 'walk.json'),
-    JSON.stringify(Object.fromEntries(ids.filter((id) => id !== 'header').map((id) => [id, 'kept']))),
-  );
-
-  const last = await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
+  const first = await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
   copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-2.json'));
   const change = await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'b' });
 
-  assert.equal(last.replyRepeatsEvent, false);
+  assert.equal(first.replyRepeatsEvent, true);
   assert.equal(change.replyRepeatsEvent, true);
 });
 
@@ -217,27 +204,6 @@ test('the layout geometry key ignores everything but frame boxes', () => {
 
   assert.equal(layoutGeometryKey(a), layoutGeometryKey(b));
   assert.notEqual(layoutGeometryKey(a), layoutGeometryKey({ frames: [frame('f', 0, 5)] }));
-});
-
-test('a walk comment is answered by its part round once the walk is over', () => {
-  const pin = {
-    id: 'p',
-    step: 's',
-    round: null,
-    option: 'o',
-    x: 0,
-    y: 0,
-    text: 't',
-    sentAt: 'x',
-    afterRound: 1,
-    partId: 'button',
-    sectionId: 'cta',
-    walkSection: true,
-  };
-  const rounds = [{ kind: 'part', targetId: 'button', number: 2 }];
-
-  assert.equal(openPinsOf([pin], { step: 's', rounds, walking: true }).length, 1);
-  assert.equal(openPinsOf([pin], { step: 's', rounds, walking: false }).length, 0);
 });
 
 test('the jump to a section prefers the box that is visible over a wider one above the viewport', () => {

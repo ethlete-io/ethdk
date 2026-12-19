@@ -61,14 +61,13 @@ export function commentOf(value) {
     ...(value.pageId !== undefined && value.pageId !== START_PAGE_ID ? { pageId: value.pageId } : {}),
     ...(isText(value.sectionId) ? { sectionId: value.sectionId.trim() } : {}),
     ...(isText(value.sectionId) && Number.isFinite(value.sectionY) ? { sectionY: value.sectionY } : {}),
-    ...(value.walkSection === true && isText(value.partId) && isText(value.sectionId) ? { walkSection: true } : {}),
     ...(WIDTHS.includes(value.width) ? { width: value.width } : {}),
   };
 }
 
-/** What a pin's round belongs to: a part (`partId`, unless the walk answers it as `walkSection`), a section of the start page (`sectionId`), else its step. */
+/** What a pin's round belongs to: a part (`partId`), a section of the start page (`sectionId`), else its step. */
 export const targetOf = (comment) =>
-  comment.partId && !(comment.walkSection && comment.sectionId)
+  comment.partId
     ? { kind: 'part', id: comment.partId }
     : comment.sectionId
       ? { kind: 'section', id: comment.sectionId }

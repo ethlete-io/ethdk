@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -105,8 +105,6 @@ test(
       appPort: port,
       prepare: async (dir) => {
         await copyFile(areasPage, join(dir, 'page.json'));
-        const walk = JSON.parse(await readFile(join(dir, 'walk.json'), 'utf8'));
-        await writeFile(join(dir, 'walk.json'), JSON.stringify({ ...walk, schnellwahl: 'adopted' }, null, 2));
       },
     });
     const desktop = root.locator('[data-frame-box="page:desktop"]');

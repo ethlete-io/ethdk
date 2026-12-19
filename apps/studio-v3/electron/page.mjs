@@ -95,12 +95,12 @@ const PAGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 /** Whether `id` can name a page folder under `pages/`. */
 export const isPageId = (id) => typeof id === 'string' && PAGE_ID.test(id);
 
-/** The files of page `id` relative to the product folder: its folder, `page.json`, `walk.json` and `changes.json`. */
+/** The files of page `id` relative to the product folder: its folder, `page.json` and `changes.json`. */
 export const pageFilesOf = (id) => {
   if (!isPageId(id)) throw new Error(`"${id}" ist keine Seiten-id`);
   const dir = `pages/${id}`;
 
-  return { dir, page: `${dir}/page.json`, walk: `${dir}/walk.json`, changes: `${dir}/changes.json` };
+  return { dir, page: `${dir}/page.json`, changes: `${dir}/changes.json` };
 };
 
 const TRANSLITERATED = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
@@ -124,12 +124,9 @@ export const pageIdsOf = (names) => {
   ];
 };
 
-/** The page to show among `pages` (each `{ id, walk }`): `requested` when it exists, else the first page whose walk still runs, else the first page. */
+/** The page to show among `pages` (each `{ id }`): `requested` when it exists, else the first page. */
 export const shownPageIdOf = (pages, requested = null) =>
-  pages.find((page) => page.id === requested)?.id ??
-  pages.find((page) => page.walk && page.walk.current !== null)?.id ??
-  pages[0]?.id ??
-  null;
+  pages.find((page) => page.id === requested)?.id ?? pages[0]?.id ?? null;
 
 /** The page to show after the pages changed: the first page missing from `known` (the ids listed before, null when there was no list), else as `shownPageIdOf`. */
 export const nextShownPageIdOf = (pages, requested = null, known = null) =>
@@ -164,7 +161,6 @@ export function pageOf(text, { id = START_PAGE_ID } = {}) {
 }
 
 export const PAGE_DIR = 'pages/start';
-export const WALK_FILE = 'pages/start/walk.json';
 export const CHANGES_FILE = 'pages/start/changes.json';
 
 /** The `settledAt` map of `changes.json` (section id to the newest round already settled by an adoption: that round and every older one is hidden); anything else is ignored. */
@@ -239,17 +235,6 @@ export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE }
     replies: repliesOf(data.replies),
     alternatives,
   };
-}
-
-/** The walk through the page: which sections are done ("adopted" or "kept") and the first one still open, null when all are done. */
-export function walkOf(page, stored) {
-  const done = {};
-  for (const section of page?.sections ?? []) {
-    const state = stored && typeof stored === 'object' ? stored[section.id] : null;
-    if (state === 'adopted' || state === 'kept') done[section.id] = state;
-  }
-
-  return { done, current: page?.sections.find((section) => !(section.id in done))?.id ?? null };
 }
 
 /** The page file text with section `sectionId` replaced by the whole body and why of `alternative`; the id and the area stay. */

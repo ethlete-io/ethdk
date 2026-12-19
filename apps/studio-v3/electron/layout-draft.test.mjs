@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
+import { explorerOf } from '../src/app/explorer-tree.ts';
 import { layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
 import { adoptOption, refusedLineOf, startStateOf } from './studio-ipc.mjs';
 
@@ -85,7 +86,8 @@ test('Studio shows the round, refuses an alike round with its reason, and a pick
   const kopf = picked.page.sections.find((section) => section.id === 'kopf');
   assert.deepEqual([kopf.area, kopf.anchor], ['floating', 'top-center']);
   assert.equal(picked.page.sections.find((section) => section.id === 'fuss').area, 'bottom');
-  assert.equal(picked.walk.current, 'kopf');
+  assert.equal(explorerOf('startseite', picked)[2].nodes[0].result, 'Fertig');
+  assert.deepEqual(picked.sectionRounds, []);
   assert.equal(picked.adoptedUpTo.startseite, 1);
   assert.deepEqual(
     JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')),

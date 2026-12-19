@@ -138,8 +138,8 @@ test('the written start page draft fills the Startseite node', async () => {
       pageId: 'start',
       name: 'Startseite',
       state: 'done',
-      result: 'Entwurf',
-      sections: ['running', 'open', 'open', 'open', 'open', 'open', 'open'],
+      result: 'Fertig',
+      sections: ['done', 'done', 'done', 'done', 'done', 'done', 'done'],
     },
   );
   assert.equal(selectedNodeOf(groups, null), 'startseite');

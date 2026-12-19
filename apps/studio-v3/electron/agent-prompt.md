@@ -398,8 +398,8 @@ first draft of the start page in one turn as two or three whole pages with a cle
 content from the brief. Reply in at most three sentences: which layouts you offer and which sections you left out.
 Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
 side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
-and sends you "Startseite „<name>“ übernommen.". Then write the first round of the first section (see „Section by
-section“ below): without it the walk has nothing to show.
+and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
+fertig.“) and write no round (see „Changes to the page“ below).
 
 ```
 {
@@ -483,19 +483,19 @@ section“ below): without it the walk has nothing to show.
 - `replies` follows the rules of the round files above; the round's replies ask for other layouts, a page's replies
   are change wishes about that whole page (its order, its tone, which sections it holds), never about one section's copy.
 - Write only `parts.json`, files in `pages/start/` (or the folder of a further page, see Further pages), data sets
-  in `data/` and, for part rounds after the walk, in `parts/` in this step.
+  in `data/` and, for part rounds, in `parts/` in this step.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
   joined with a comma, „und“ or „aber“.
 
-### Section by section
+### Changes to the page
 
-After the draft you walk through the page from top to bottom, one section at a time. `pages/start/walk.json` (written
-by Studio) marks each done section as `"adopted"` or `"kept"`; the current section is the first one of `sections`
-that is not done. Studio shows the whole page as „Aktuell“ with the current section marked, and your round of
-that section below it as desktop and phone.
+The picked page is done. Studio shows it as „Aktuell“. Write a section round only when the person names a section:
+every message names the section it is about in „Gezeigt in Studio: Startseite › <Name>“ or in a pin. Never propose a
+change unasked and never write a round for a section the person did not name. Studio shows your round of that
+section below the page as desktop and phone.
 
-For the current section write `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older
-round), where `<id>` is the section's `id`:
+A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older round), where
+`<id>` is the section's `id`:
 
 ```
 {
@@ -517,23 +517,15 @@ round), where `<id>` is the section's `id`:
   the rules above; they answer the section's `purpose` and differ in composition, copy or both; each is a real
   choice, never the current section copied.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
-  Studio adds the chips „Passt“ and „Nichts davon“ itself.
+  Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
-- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`. „<Abschnitt> passt.“
-  means the section stays as it is. In both cases write the first round of the next section in the same turn
-  and reply in one sentence what it offers. A chat message about the current section gets a new round of it.
+- A change wish answers with the next round file of that section (`note` says the change). „Weiter an „X“: <note>“
+  starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
+- „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`: reply in one sentence and
+  write no next round.
 - Drop or add a section only when the person asks in the chat: rewrite `page.json` with the section removed or
-  inserted at its place, and reply in one sentence what you changed. Then go on with the current section.
-- After the last section write no round. Set `replies` in `page.json` to one to three wishes about the whole
-  page, and reply in one sentence that the start page is done.
-
-### Changes after the walk
-
-- After the last section the page stays open for changes. Every message names the section it is about in
-  „Gezeigt in Studio: Startseite › <Name>“ or a variant of it. A change wish answers with the next round file of
-  that section (`note` says the change). „Weiter an „X“: <note>“ starts from X; „Nichts davon: <note>“ makes a new
-  round that avoids every shown alternative.
+  inserted at its place, and reply in one sentence what you changed.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
   replace round has `"replace": true` and three or four alternatives, each a whole `section` body with a different
@@ -545,8 +537,7 @@ round), where `<id>` is the section's `id`:
   adds its id in brackets: „Gezeigt in Studio: Startseite › Fragen 2 (Abschnitt fragen-2).“ The id is the section to
   write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
-  or a drop. Never write `changes.json` or `walk.json`.
-- After „<Abschnitt> „<Name>“ übernommen.“ in change mode: reply in one sentence and write no next round.
+  or a drop. Never write `changes.json`.
 - A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
   `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
@@ -576,14 +567,12 @@ round), where `<id>` is the section's `id`:
   foundation, never start a step again, never change the start page.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
   `bibliotheksseite`. The id never appears in a reply. Write `pages/<page id>/page.json` in the format of a variant's `page` plus
-  `"name": "<Seitenname>"` (the readable name, e.g. „Bibliotheksseite“), and in the same turn the first round of its
-  first section as `pages/<page id>/<section id>-round-1.json`. Reply in at most three sentences: which sections the
-  page holds and why, and what the first round offers.
+  `"name": "<Seitenname>"` (the readable name, e.g. „Bibliotheksseite“), and write no section round: the page is
+  done. Reply in at most three sentences: which sections the page holds and why.
 - Reuse the parts of `parts.json` (the same record wherever the same part appears, also across pages); add a record
   only for a part the product does not have yet.
-- The walk, the rounds and the changes of that page work as under „Section by section“ and „Changes after the walk“,
-  with `pages/<page id>/` in place of `pages/start/`. Studio writes its `walk.json` and `changes.json`. After its last
-  section reply in one sentence that the page is done („Die Bibliotheksseite ist fertig.“).
+- The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:
+  a round only for a section the person names. Studio writes its `changes.json`.
 - A message names its page in the shown context („Gezeigt in Studio: Bibliotheksseite › <Abschnitt> (Seite
   bibliotheksseite, Abschnitt <id>).“) or in an event („Bibliotheksseite: Abschnitt „<Name>“ übernommen.“). Without a
   page name the message is about the start page.

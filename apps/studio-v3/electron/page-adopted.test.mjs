@@ -1,0 +1,184 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const source = process.env['STUDIO_V3_ADOPTED_CASE'];
+const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4641);
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+};
+
+const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
+const { appendFileSync, copyFileSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
+process.stdin.on('data', (chunk) => {
+  for (const line of chunk.toString().split('\\n').filter(Boolean)) {
+    const text = JSON.parse(line).message.content;
+    appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
+    if (text.includes('Zeichne die Startseite')) {
+      copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
+    }
+    if (text.includes('(Abschnitt serien)')) {
+      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
+    }
+    process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
+  }
+});
+setInterval(() => undefined, 1000);
+`;
+
+const say = async (page, text) => {
+  const input = page.locator('et-chat-panel textarea').last();
+  await input.fill(text);
+  await input.press('Enter');
+};
+
+test(
+  'the picked start page is done without a section walk; a section the person names gets its own round',
+  { skip: !source, timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-adopted-'));
+    const project = join(dir, 'project');
+    const bin = join(dir, 'bin');
+    const turnsLog = join(dir, 'turns.jsonl');
+    await cp(source, project, { recursive: true });
+    const start = join(project, '.ethlete', 'design', 'tomflix', 'pages', 'start');
+    await rm(start, { recursive: true, force: true });
+    await mkdir(start, { recursive: true });
+    await mkdir(bin);
+    await writeFile(join(bin, 'claude'), fakeAgentOf({ start, turnsLog }));
+    await chmod(join(bin, 'claude'), 0o755);
+    const app = spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
+        XDG_CONFIG_HOME: join(dir, 'config'),
+        CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+        CODEX_HOME: join(dir, 'codex-config'),
+        STUDIO_V3_PROJECT: project,
+        STUDIO_V3_PORT: String(port),
+      },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await Promise.resolve()
+        .then(() => process.kill(-app.pid, 'SIGTERM'))
+        .catch(() => undefined);
+      await rm(dir, { recursive: true, force: true });
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
+    const page = await waitFor(
+      async () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().startsWith('http')),
+      'Studio window',
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /tomflix/i })
+      .first()
+      .click();
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    const turns = async () =>
+      (await readFile(turnsLog, 'utf8').catch(() => ''))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).text);
+    const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+
+    await say(page, 'Zeichne die Startseite.');
+    const root = await waitFor(async () => {
+      const frame = canvas();
+
+      return frame && (await frame.locator('[data-frame-box="r1:pille:desktop"]').count()) ? frame : null;
+    }, 'layout variants');
+    const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
+    const pillBox = await pill.boundingBox();
+    await page.mouse.click(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    await waitFor(
+      () => root.locator('[data-frame-id="page:desktop"] [data-section-id="serien"]').count(),
+      'picked page',
+    );
+    await waitFor(
+      async () => (await turns()).some((text) => text.includes('Startseite „Schwebende Pille“ übernommen.')),
+      'adopt event sent to the agent',
+    );
+    const startNode = page.locator('[role="treeitem"]').filter({ hasText: 'Startseite' }).first();
+    await waitFor(async () => /Fertig/u.test(await startNode.innerText()), 'Startseite shows Fertig');
+    const files = await readdir(start);
+    assert.deepEqual(
+      files.filter((file) => /-round-\d+\.json$/u.test(file) && !file.startsWith('layouts-')),
+      [],
+      'no section round',
+    );
+    assert.ok(!files.includes('walk.json'), 'no walk file');
+    const sections = page.locator('[role="treeitem"][aria-level="2"]');
+    assert.ok((await sections.count()) >= 7, 'every section is listed');
+    assert.equal(await sections.and(page.locator('[aria-disabled="true"]')).count(), 0, 'no section is greyed');
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3a-adopted.png') });
+
+    const before = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+    await sections.filter({ hasText: 'Serien' }).first().click();
+    await say(page, 'Mach die Serien größer.');
+    await waitFor(
+      async () => (await turns()).some((text) => text.includes('(Abschnitt serien)')),
+      'message names the section',
+    );
+    await waitFor(() => root.locator('[data-frame-box^="section:serien:r1:"]').count(), 'Serien variants');
+    for (const id of ['breit', 'raster']) {
+      assert.equal(await root.locator(`[data-frame-box="section:serien:r1:${id}:desktop"]`).count(), 1, id);
+    }
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-3a-round.png') });
+
+    const wide = root.locator('[data-frame-box="section:serien:r1:breit:desktop"]');
+    await wide.scrollIntoViewIfNeeded();
+    const wideBox = await wide.boundingBox();
+    await page.mouse.click(wideBox.x + wideBox.width / 2, wideBox.y + Math.min(wideBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    const after = await waitFor(async () => {
+      const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
+
+      return JSON.stringify(written) !== JSON.stringify(before) ? written : null;
+    }, 'page.json with the picked Serien');
+    const index = before.sections.findIndex((section) => section.id === 'serien');
+    assert.notDeepEqual(after.sections[index], before.sections[index], 'Serien changed');
+    assert.equal(after.sections[index].area ?? null, before.sections[index].area ?? null);
+    assert.equal(after.sections[index].anchor ?? null, before.sections[index].anchor ?? null);
+    assert.deepEqual(
+      after.sections.filter((_, other) => other !== index),
+      before.sections.filter((_, other) => other !== index),
+      'the other sections stay',
+    );
+    assert.deepEqual(
+      { ...after, sections: null },
+      { ...before, sections: null },
+      'the page outside its sections stays',
+    );
+  },
+);

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { explorerOf, walkRepliesOf } from '../src/app/explorer-tree.ts';
+import { explorerOf } from '../src/app/explorer-tree.ts';
 import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
-import { adoptOption, dropSection, keepSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, dropSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -69,22 +69,20 @@ test('a section round is refused for an unknown section, refused markup, one alt
   );
 });
 
-test('the walk starts at the first section and reads its rounds', async () => {
+test('a page reads its section rounds', async () => {
   const state = await startStateOf(productWithPage('start'));
 
   assert.deepEqual(state.errors, []);
-  assert.equal(state.walk.current, 'header');
   assert.deepEqual(
     state.sectionRounds.map((parsed) => [parsed.section, parsed.number]),
     [['header', 1]],
   );
 });
 
-test('Übernehmen writes the alternative into page.json and moves on to the next section', async () => {
+test('Übernehmen writes the alternative into page.json and changes no other section', async () => {
   const folder = productWithPage('adopt');
 
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
-  const state = await startStateOf(folder);
   const written = JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'));
 
   assert.deepEqual(written.sections[0], {
@@ -93,69 +91,15 @@ test('Übernehmen writes the alternative into page.json and moves on to the next
     why: 'Weniger Punkte führen direkter zu den Sorten.',
   });
   assert.deepEqual(written.sections.slice(1), JSON.parse(readFileSync(fixture('page.json'), 'utf8')).sections.slice(1));
-  assert.deepEqual(state.walk, { done: { header: 'adopted' }, current: 'hero' });
+  assert.equal(existsSync(join(folder, 'pages', 'start', 'walk.json')), false);
 });
 
-test('"Passt" keeps the section as it is and moves on to the next section', async () => {
-  const folder = productWithPage('keep');
+test('every explorer section below Startseite is done and the page is „Fertig“ as soon as it exists', async () => {
+  const state = await startStateOf(productWithPage('explorer'));
 
-  await keepSection(folder, 'header');
-  const state = await startStateOf(folder);
-
-  assert.equal(
-    readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8'),
-    readFileSync(fixture('page.json'), 'utf8'),
-  );
-  assert.deepEqual(state.walk, { done: { header: 'kept' }, current: 'hero' });
-});
-
-test('the explorer sections below Startseite fill one by one and the page is done after the last', async () => {
-  const folder = productWithPage('explorer');
-
-  assert.deepEqual(sectionStatesOf(await startStateOf(folder)).slice(0, 3), [
-    ['header', 'running'],
-    ['hero', 'open'],
-    ['vorteile', 'open'],
-  ]);
-
-  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
-  await keepSection(folder, 'hero');
-  assert.deepEqual(sectionStatesOf(await startStateOf(folder)).slice(0, 3), [
-    ['header', 'done'],
-    ['hero', 'done'],
-    ['vorteile', 'running'],
-  ]);
-
-  for (const section of page.sections.slice(2)) await keepSection(folder, section.id);
-  const state = await startStateOf(folder);
-  assert.equal(state.walk.current, null);
+  assert.equal(state.walk, undefined);
   assert.ok(sectionStatesOf(state).every(([, value]) => value === 'done'));
   assert.equal(explorerOf('startseite', state)[2].nodes[0].result, 'Fertig');
-});
-
-test('a stray walk entry for a dropped section is ignored', async () => {
-  const folder = productWithPage('dropped');
-  writeFileSync(join(folder, 'pages', 'start', 'walk.json'), JSON.stringify({ team: 'kept', header: 'kept' }));
-
-  assert.deepEqual((await startStateOf(folder)).walk, { done: { header: 'kept' }, current: 'hero' });
-});
-
-test('a done section shows no walk chips: „Passt“ there would keep the current section instead', async () => {
-  const folder = productWithPage('chips');
-  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
-  const { page: adopted, walk, sectionRounds } = await startStateOf(folder);
-  const chips = (marked) =>
-    walkRepliesOf({
-      key: 'k',
-      page: adopted,
-      walk,
-      marked,
-      newest: sectionRounds.find((r) => r.section === marked) ?? null,
-    });
-
-  assert.equal(walk.current, 'hero');
-  assert.equal(chips('header'), null);
-  assert.deepEqual(chips('hero'), { key: 'k:startseite:hero', texts: ['Passt', ...adopted.replies] });
 });
 
 const writeRound = (folder, name, data) => writeFileSync(join(folder, 'pages', 'start', name), JSON.stringify(data));
@@ -177,20 +121,12 @@ const replaceRound = (names) => ({
   replace: true,
   alternatives: names.map((name, index) => alternativeNamed(`r${index}`, name, index === 0)),
 });
-const walked = async (name) => {
-  const folder = productWithPage(name);
-  for (const section of page.sections) await keepSection(folder, section.id);
-
-  return folder;
-};
-
-test('a change round after the walk is read while the page is in change mode', async () => {
-  const folder = await walked('change');
+test('a change round is read and a broken one is an error', async () => {
+  const folder = productWithPage('change');
   writeRound(folder, 'hero-round-1.json', { alternatives: [round.alternatives[0], round.alternatives[1]] });
   writeRound(folder, 'vorteile-round-1.json', { replace: false, alternatives: [] });
   const state = await startStateOf(folder);
 
-  assert.equal(state.walk.current, null);
   assert.ok(state.errors.some((error) => /vorteile-round-1/.test(error)));
 });
 
@@ -218,7 +154,7 @@ test('a replace round needs three or four alternatives, each with its own name, 
 });
 
 test('adopting a replace alternative writes its body and changes.json and skips the old rounds', async () => {
-  const folder = await walked('replace');
+  const folder = productWithPage('replace');
   writeRound(folder, 'header-round-2.json', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
   assert.equal((await startStateOf(folder)).sectionRounds.length, 2);
 
@@ -244,7 +180,7 @@ test('adopting a replace alternative writes its body and changes.json and skips 
 });
 
 test('any adoption settles the rounds of its section, so the chips and rounds are gone after it', async () => {
-  const folder = await walked('plain');
+  const folder = productWithPage('plain');
   await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
 
   assert.deepEqual(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'changes.json'), 'utf8')), {
@@ -254,7 +190,7 @@ test('any adoption settles the rounds of its section, so the chips and rounds ar
 });
 
 test('adopting a replace round hides a newer normal round written for the old section', async () => {
-  const folder = await walked('late');
+  const folder = productWithPage('late');
   writeRound(folder, 'header-round-2.json', replaceRound(['Stimmen', 'Fragen', 'Fuß']));
   writeRound(folder, 'header-round-3.json', JSON.parse(readFileSync(fixture('header-round-1.json'), 'utf8')));
 
@@ -263,13 +199,6 @@ test('adopting a replace round hides a newer normal round written for the old se
 
   assert.deepEqual(state.errors, []);
   assert.deepEqual(state.sectionRounds, []);
-});
-
-test('adopting in change mode leaves the frozen walk entry of a kept section alone', async () => {
-  const folder = await walked('frozen');
-  await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'b' });
-
-  assert.equal(JSON.parse(readFileSync(join(folder, 'pages', 'start', 'walk.json'), 'utf8')).header, 'kept');
 });
 
 test('overlapping moves and drops all land and page.json stays whole', async () => {
@@ -306,7 +235,7 @@ test('queued event writes never overwrite each other', async () => {
 });
 
 test('round files of a dropped section are skipped without an error', async () => {
-  const folder = await walked('drop');
+  const folder = productWithPage('drop');
   await dropSection(folder, 'header');
   const state = await startStateOf(folder);
 

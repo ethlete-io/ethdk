@@ -90,15 +90,11 @@ test('buttons have four states, cards one', () => {
   assert.deepEqual(statesOf('card'), ['default']);
 });
 
-test('a usage jump only reaches a section the walk can select', () => {
-  const pickable = (walk, id) => sectionPickableOf({ walk, page, id });
-  const walking = { current: 'hero', done: {} };
-  assert.equal(pickable(walking, 'hero'), true);
-  assert.equal(pickable(walking, 'benefits'), false);
-  assert.equal(pickable({ current: 'benefits', done: { hero: 1 } }, 'hero'), true);
-  assert.equal(pickable({ current: null, done: {} }, 'faq'), true);
-  assert.equal(pickable({ current: null, done: {} }, 'nope'), false);
-  assert.equal(pickable(null, 'hero'), false);
+test('a usage jump reaches any section of the page and nothing else', () => {
+  assert.equal(sectionPickableOf({ page, id: 'hero' }), true);
+  assert.equal(sectionPickableOf({ page, id: 'faq' }), true);
+  assert.equal(sectionPickableOf({ page, id: 'nope' }), false);
+  assert.equal(sectionPickableOf({ page: null, id: 'hero' }), false);
 });
 
 test('the board pads with Tailwind spacing, since the --space-* scale only exists inside a site frame', () => {

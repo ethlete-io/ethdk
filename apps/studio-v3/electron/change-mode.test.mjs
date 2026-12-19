@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import {
   changeRepliesOf,
   framePickOf,
-  isChangeMode,
   markedSectionOf,
   noteMessageOf,
   replaceContextOf,
@@ -23,8 +22,6 @@ const headerRound = sectionRoundOf(fixture('header-round-1.json'), { section: 'h
 const header = page.sections[0];
 const hero = page.sections[1];
 const footer = page.sections.at(-1);
-const done = Object.fromEntries(page.sections.map((section) => [section.id, 'kept']));
-const changeWalk = { done, current: null };
 const replaceRound = {
   section: 'hero',
   replace: true,
@@ -56,17 +53,10 @@ const replaceRound = {
   ],
 };
 
-test('change mode starts when the walk has no current section', () => {
-  assert.equal(isChangeMode(changeWalk), true);
-  assert.equal(isChangeMode({ done: {}, current: 'header' }), false);
-  assert.equal(isChangeMode(null), false);
-});
-
-test('in change mode the marked section is the picked one, any section, or none', () => {
-  assert.equal(markedSectionOf({ walk: changeWalk, page, picked: 'sorten' }), 'sorten');
-  assert.equal(markedSectionOf({ walk: changeWalk, page, picked: null }), null);
-  assert.equal(markedSectionOf({ walk: changeWalk, page, picked: 'dropped' }), null);
-  assert.equal(markedSectionOf({ walk: { done: {}, current: 'header' }, page, picked: 'hero' }), 'header');
+test('the marked section is the picked one, any section of the page, or none', () => {
+  assert.equal(markedSectionOf({ page, picked: 'sorten' }), 'sorten');
+  assert.equal(markedSectionOf({ page, picked: null }), null);
+  assert.equal(markedSectionOf({ page, picked: 'dropped' }), null);
 });
 
 test('a change-mode click on the page frame picks the section, never the whole frame', () => {

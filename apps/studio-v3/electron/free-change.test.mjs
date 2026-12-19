@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -18,10 +18,6 @@ const finishedFreePage = (name) => {
   copyFileSync(fixture('free-page.json'), join(folder, 'pages', 'start', 'page.json'));
   cpSync(fixture('free-data'), join(folder, 'data'), { recursive: true });
   copyFileSync(fixture('free-parts.json'), join(folder, 'parts.json'));
-  writeFileSync(
-    join(folder, 'pages', 'start', 'walk.json'),
-    JSON.stringify({ kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept', news: 'kept' }),
-  );
 
   return folder;
 };
@@ -88,10 +84,6 @@ test('"Nichts davon", then adopting from the next round replaces the section in 
   assert.deepEqual(after.errors, []);
   assert.deepEqual(after.sectionRounds, []);
   assert.equal(after.page.sections[2].name, 'Spielplan der Woche');
-  assert.deepEqual(after.walk, {
-    done: { kopf: 'kept', spiele: 'kept', turnier: 'kept', pokale: 'kept', news: 'kept' },
-    current: null,
-  });
   assert.deepEqual(usesOf(after, 'match-card'), [
     ['Spiele heute', 4],
     ['Spielplan der Woche', 3],

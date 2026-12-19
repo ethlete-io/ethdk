@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -9,7 +9,6 @@ import {
   adoptOption,
   dropSection,
   gaveUpLineOf,
-  keepSection,
   moveSection,
   refusedLineOf,
   registerStudioIpc,
@@ -43,7 +42,7 @@ const productWithTwoPages = (folder) => {
 };
 
 const startFilesOf = (folder) =>
-  ['page.json', 'walk.json', 'changes.json'].map((file) => {
+  ['page.json', 'changes.json'].map((file) => {
     try {
       return readFileSync(join(folder, 'pages', 'start', file), 'utf8');
     } catch {
@@ -79,7 +78,6 @@ test('Studio lists every page, checks each one and shows the one asked for', asy
     library.sectionRounds.map((round) => [round.section, round.number]),
     [['header', 1]],
   );
-  assert.equal(library.walk.current, 'header');
 });
 
 test('a round file of a further page for a section it does not have is ignored', async () => {
@@ -119,13 +117,12 @@ test('a part used on two pages counts on both, and a part only on a further page
   ]);
 });
 
-test('keep, move, drop and adopt on a further page leave the start page untouched', async () => {
+test('move, drop and adopt on a further page leave the start page untouched', async () => {
   const folder = productWithTwoPages(join(root, 'actions'));
   const libraryDir = join(folder, 'pages', 'bibliotheksseite');
   const before = startFilesOf(folder);
 
   await adoptOption(folder, { step: 'startseite', pageId: 'bibliotheksseite', section: 'header', round: 1, id: 'b' });
-  await keepSection(folder, 'hero', 'bibliotheksseite');
   await moveSection(folder, 'hero', -1, 'bibliotheksseite');
 
   assert.deepEqual(startFilesOf(folder), before);
@@ -137,13 +134,9 @@ test('keep, move, drop and adopt on a further page leave the start page untouche
     ['hero', 'header'],
   );
   assert.equal(library.sections[1].name, round.alternatives.find((alternative) => alternative.id === 'b').section.name);
-  assert.deepEqual(JSON.parse(readFileSync(join(libraryDir, 'walk.json'), 'utf8')), {
-    header: 'adopted',
-    hero: 'kept',
-  });
+  assert.equal(existsSync(join(libraryDir, 'walk.json')), false);
   assert.deepEqual(JSON.parse(readFileSync(join(libraryDir, 'changes.json'), 'utf8')), { settledAt: { header: 1 } });
   const state = await startStateOf(folder, { pageId: 'bibliotheksseite' });
-  assert.equal(state.walk.current, null);
   assert.deepEqual(state.sectionRounds, []);
 
   await dropSection(folder, 'header', 'bibliotheksseite');
@@ -152,8 +145,8 @@ test('keep, move, drop and adopt on a further page leave the start page untouche
     JSON.parse(readFileSync(join(libraryDir, 'page.json'), 'utf8')).sections.map((section) => section.id),
     ['hero'],
   );
-  await assert.rejects(keepSection(folder, 'footer', 'bibliotheksseite'), /pages\/bibliotheksseite\/page\.json/);
-  await assert.rejects(keepSection(folder, 'hero', '../start'), /keine Seiten-id/);
+  await assert.rejects(dropSection(folder, 'footer', 'bibliotheksseite'), /footer/);
+  await assert.rejects(dropSection(folder, 'hero', '../start'), /keine Seiten-id/);
 });
 
 test('an adopt on the start page cannot take a round of the further page with the same section', async () => {
@@ -182,7 +175,8 @@ test('refusal lines and the read hint name the page, not the start page', () => 
 
   const hint = freshStepTurnOf(root, 'startseite', 'Hallo', { id: 'bibliotheksseite', name: 'Bibliotheksseite' });
   assert.match(hint, /Gezeigt ist die Bibliotheksseite \(Ordner pages\/bibliotheksseite\/\)/);
-  assert.match(hint, /pages\/bibliotheksseite\/page\.json, pages\/bibliotheksseite\/walk\.json/);
+  assert.match(hint, /pages\/bibliotheksseite\/page\.json, die Runden/);
+  assert.doesNotMatch(hint, /walk\.json/);
   assert.doesNotMatch(hint, /pages\/start\//);
 });
 

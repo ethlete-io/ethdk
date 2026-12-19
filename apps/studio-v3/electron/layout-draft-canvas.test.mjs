@@ -161,7 +161,7 @@ test(
       ['floating', 'main', 'main', 'main', 'main', 'main', 'bottom'],
     );
     assert.ok((await turns()).some((text) => text.includes('Startseite „Schwebende Pille“ übernommen.')));
-    assert.ok(!(await readdir(start)).includes('walk.json'), 'the walk starts as today');
+    assert.ok(!(await readdir(start)).includes('walk.json'), 'no walk file');
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-2-picked.png') });
   },

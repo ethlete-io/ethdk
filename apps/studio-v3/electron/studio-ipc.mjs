@@ -65,7 +65,6 @@ import {
   sectionRoundFileOf,
   sectionRoundOf,
   START_PAGE_ID,
-  walkOf,
 } from './page.mjs';
 import {
   PARTS_FILE,
@@ -406,7 +405,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       id,
       name: page.name,
       page,
-      walk: walkOf(page, await readJson(join(folder, files.walk))),
       sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
       settled: Object.entries(settledAt).map(([targetId, number]) => ({ kind: 'section', targetId, number })),
     });
@@ -506,7 +504,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     logoSvgs,
     page,
     pageId,
-    pages: pages.map(({ id, name, page: pageOfId, walk }) => ({ id, name, page: pageOfId, walk })),
+    pages: pages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
     sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
@@ -516,7 +514,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     dataSets: dataSetsOf(pages, dataSets, errors),
     dataRows: dataRowsOf(dataSets),
     settled,
-    walk: shownPage?.walk ?? null,
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,
@@ -545,14 +542,6 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
-const parsedOr = (text, id, fallback) => {
-  try {
-    return pageOf(text, { id });
-  } catch {
-    return fallback;
-  }
-};
-
 const sectionRoundsOn = (state, pageId) => (state.pageId === pageId ? state.sectionRounds : []);
 
 const checkedPageIdOf = (pageId) => {
@@ -580,9 +569,7 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
       throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
     }
     const pagePath = join(folder, files.page);
-    const walkPath = join(folder, files.walk);
     const changesPath = join(folder, files.changes);
-    const walk = (await readJson(walkPath)) ?? {};
     const newest = Math.max(
       round,
       ...freshRounds.filter((candidate) => candidate.section === section).map((candidate) => candidate.number),
@@ -591,19 +578,13 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
     const pageText = await readFile(pagePath, 'utf8');
     await writeAllAtomic([
       [pagePath, pageWithAlternativeOf(pageText, section, alternative, files.page)],
-      ...(section in walk ? [] : [[walkPath, `${JSON.stringify({ ...walk, [section]: 'adopted' }, null, 2)}\n`]]),
       [
         changesPath,
         `${JSON.stringify({ settledAt: { ...settledAt, [section]: Math.max(newest, settledAt[section] ?? 0) } }, null, 2)}\n`,
       ],
     ]);
 
-    return {
-      replyRepeatsEvent: adoptReplyRepeatsEventOf({
-        section,
-        walkBefore: walkOf(parsedOr(pageText, pageId, fresh.page), walk),
-      }),
-    };
+    return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ section }) };
   });
 }
 
@@ -684,7 +665,7 @@ const queueFor = (folder) => {
   return writeQueues.get(folder);
 };
 
-/** Runs `task` after every earlier task of the same product folder: page, walk and changes files never see two writers. */
+/** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
 
 /** Resolves once every queued page write of `folder` has landed. */
@@ -735,22 +716,6 @@ export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
     const path = join(folder, file);
     await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section, file));
   });
-
-async function markSection(folder, section, state, pageId) {
-  const path = join(folder, pageFilesOf(pageId).walk);
-  await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), [section]: state }, null, 2)}\n`);
-}
-
-/** Keeps a section of page `pageId` (the start page by default) as it is ("Passt"): the walk moves on to the next section. */
-export async function keepSection(folder, section, pageId = START_PAGE_ID) {
-  const files = pageFilesOf(checkedPageIdOf(pageId));
-  const state = await startStateOf(folder, { pageId });
-  const page = state.pageId === pageId ? state.page : null;
-  if (!page?.sections.some((candidate) => candidate.id === section)) {
-    throw new Error(`Abschnitt "${section}" gibt es in ${files.page} nicht`);
-  }
-  await serialized(folder, () => markSection(folder, section, 'kept', pageId));
-}
 
 async function writeAdopted(folder, state, { step, round, id }) {
   if (step === 'richtung') {
@@ -1036,7 +1001,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const coveredTextOf = (state) => {
-    if (!state.page || state.walk?.current !== null || window.isDestroyed()) return null;
+    if (!state.page || window.isDestroyed()) return null;
 
     return window.webContents
       .executeJavaScript?.(
@@ -1661,12 +1626,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   });
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
-  ipcMain.handle('section:keep', async (_event, { key, productId, section, text, pageId = null }) => {
-    const at = generation;
-    await keepSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
-    await emitStart(key, productId);
-    await send(key, productId, text, { event: true, at });
-  });
   const eventQueue = queueOf();
   const recordEvent = (key, productId, text) =>
     eventQueue.run(async () => {

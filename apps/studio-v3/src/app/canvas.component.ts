@@ -75,7 +75,6 @@ export type CommentEvent = {
   partId?: string;
   sectionId?: string;
   sectionY?: number;
-  walkSection?: boolean;
   width: number;
   text: string;
   reason?: string;
@@ -93,7 +92,6 @@ type CommentBoxState = {
     partId?: string;
     sectionId?: string;
     sectionY?: number;
-    walkSection?: boolean;
     width: number;
   } | null;
   at: { x: number; y: number };
@@ -427,7 +425,6 @@ export class CanvasComponent {
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
   public newRound = input<{ count: number; row: string | null } | null>(null);
-  public walking = input(false);
   public reveal = input<{ section: string; count: number; onlyIfHidden?: boolean } | null>(null);
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
@@ -1119,7 +1116,7 @@ export class CanvasComponent {
     const sectionId = bridge?.sectionIdAt(frameId, point) ?? null;
     const sectionTop = bridge && sectionId ? bridge.sectionTopOf(frameId, sectionId) : null;
     const sectionY = sectionTop === null ? null : (point.y - sectionTop) / this.scale();
-    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY, walking: this.walking() });
+    const place = pinPlaceOf({ frame: hit.frame, partId, sectionId, sectionY });
     this.reasonText.set('');
     this.draft.set({
       key: (this.draft()?.key ?? 0) + 1,
