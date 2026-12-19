@@ -176,28 +176,19 @@ const closestVarOf = (name, known) => {
   return matches.sort((a, b) => a.length - b.length)[0] ?? null;
 };
 
-const TONE_FILL = '--et-tone-fill-rest';
-const TONE_ON_FILL = '--et-tone-on-fill-rest';
-const TONE_COLOUR_WORDS = new Set([
-  'primary',
-  'accent',
-  'brand',
-  'main',
-  'color',
-  'colour',
-  'background',
-  'bg',
-  'fill',
-]);
+const TONE_PREFIX = '--et-tone-';
 
 const toneVarOf = (name, known) => {
-  const words = name.slice(2).split('-');
-  if (words[0] !== 'et' || words[1] !== 'tone' || !words.slice(2).some((word) => TONE_COLOUR_WORDS.has(word))) {
-    return null;
-  }
-  if (!known.has(TONE_FILL)) return null;
+  if (!name.startsWith(TONE_PREFIX)) return null;
+  const fills = [...known].filter(
+    (candidate) =>
+      candidate.startsWith(TONE_PREFIX) &&
+      candidate.endsWith('-rest') &&
+      known.has(`${TONE_PREFIX}on-${candidate.slice(TONE_PREFIX.length)}`),
+  );
+  if (!fills.length) return null;
 
-  return { fill: TONE_FILL, onFill: known.has(TONE_ON_FILL) ? TONE_ON_FILL : null };
+  return { fills, onFills: fills.map((fill) => `${TONE_PREFIX}on-${fill.slice(TONE_PREFIX.length)}`) };
 };
 
 const lineOf = (css, index) => css.slice(0, index).split('\n').length;
@@ -340,7 +331,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     const tone = toneVarOf(variable, knownEtVars);
     const close = tone ? null : closestVarOf(variable, knownEtVars);
     const hint = tone
-      ? ` - die Primärfarbe des Produkts liegt in ${tone.fill}${tone.onFill ? `, Text darauf in ${tone.onFill}` : ''}.`
+      ? ` - die Primärfarbe des Produkts liegt in ${tone.fills.join(', ')}, Text darauf in ${tone.onFills.join(', ')}.`
       : close
         ? ` - meinst du ${close}?`
         : ' - nimm eine bekannte --et-* Variable.';

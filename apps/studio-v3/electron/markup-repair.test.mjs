@@ -1,6 +1,6 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -24,7 +24,13 @@ const hitsOf = (css) =>
   }).filter((finding) => finding.rule === 'unknown-et-var');
 
 test('an unknown tone colour names the variable that holds the product primary, never an ink variable', () => {
-  for (const name of ['--et-tone-primary', '--et-tone-background', '--et-tone-accent']) {
+  for (const name of [
+    '--et-tone-primary',
+    '--et-tone-background',
+    '--et-tone-accent',
+    '--et-tone-green',
+    '--et-tone-sky-blue',
+  ]) {
     const [hit] = hitsOf(`.a { color: var(${name}); }`);
     assert.match(hit.agentText, /--et-tone-fill-rest/u, name);
     assert.match(hit.agentText, /--et-tone-on-fill-rest/u, name);
@@ -49,7 +55,7 @@ test('a variable with no colour meaning keeps the generic notice', () => {
   assert.match(hit.agentText, /nimm eine bekannte --et-\* Variable/u);
 });
 
-test('a repair turn shows its reply only when it wrote a file', () => {
+test('a repair turn shows its reply only when a project file changed', () => {
   const turns = quietTurnsOf();
   turns.sent('repair');
   assert.equal(turns.quiet, true);
@@ -58,26 +64,14 @@ test('a repair turn shows its reply only when it wrote a file', () => {
   turns.sent(true);
   assert.equal(turns.repair, false);
 
-  const wrote = repairReplyOf();
-  wrote.see({ type: 'tool', id: 't1', name: 'Edit' });
-  wrote.see({ type: 'tool-result', id: 't1', error: false });
-  wrote.see({ type: 'text', id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
-  assert.deepEqual(wrote.take(), { id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
-
-  const readOnly = repairReplyOf();
-  readOnly.see({ type: 'tool', id: 't1', name: 'Read' });
-  readOnly.see({ type: 'tool-result', id: 't1', error: false });
-  readOnly.see({ type: 'text', id: 'm1', text: 'Nichts zu tun.' });
-  assert.equal(readOnly.take(), null);
-
-  const failed = repairReplyOf();
-  failed.see({ type: 'tool', id: 't1', name: 'Write' });
-  failed.see({ type: 'tool-result', id: 't1', error: true });
-  failed.see({ type: 'text', id: 'm1', text: 'Fehlgeschlagen.' });
-  assert.equal(failed.take(), null);
+  const reply = repairReplyOf();
+  reply.see({ type: 'text', id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
+  assert.deepEqual(reply.take(true), { id: 'm1', text: 'Das Grün steht wieder auf den Punkten.' });
+  assert.equal(reply.take(false), null);
+  assert.equal(repairReplyOf().take(true), null);
 });
 
-const FAKE_AGENT = (page) => `#!/usr/bin/env node
+const FAKE_AGENT = (page, { tool, change, lag, stamp }) => `#!/usr/bin/env node
 const { readFileSync, writeFileSync } = require('node:fs');
 let turns = 0;
 const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
@@ -87,8 +81,8 @@ process.stdin.on('data', (chunk) => {
   const id = 'msg_' + turns;
   const repair = /zeichnet SDK-Teile von Hand/.test(text);
   if (repair) {
-    writeFileSync(${JSON.stringify(page)}, readFileSync(${JSON.stringify(page)}, 'utf8'));
-    emit({ type: 'assistant', message: { id: 'tool_' + turns, content: [{ type: 'tool_use', id: 'tu_1', name: 'Edit', input: { file_path: ${JSON.stringify(page)} } }] } });
+    emit({ type: 'assistant', message: { id: 'tool_' + turns, content: [{ type: 'tool_use', id: 'tu_1', name: ${JSON.stringify(tool)}, input: {} }] } });
+    if (${change}) writeFileSync(${JSON.stringify(page)}, readFileSync(${JSON.stringify(page)}, 'utf8') + ' ');
     emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'ok' }] } });
   }
   const reply = repair ? 'Das Markengrün steht wieder auf den Punkten.' : 'Verstanden.';
@@ -96,12 +90,14 @@ process.stdin.on('data', (chunk) => {
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
   emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } } });
   emit({ type: 'assistant', message: { id, content: [{ type: 'text', text: reply }] } });
-  emit({ type: 'result', subtype: 'success', is_error: false, result: reply });
+  setTimeout(() => (require('node:fs').writeFileSync(${JSON.stringify(stamp)}, String(Date.now())), emit({ type: 'result', subtype: 'success', is_error: false, result: reply })), repair ? ${lag} : 0);
 });
 setInterval(() => undefined, 1000);
 `;
 
-test('the silent markup repair turn shows one chat line with its reply once it changed a file', async () => {
+const REPLY = 'Das Markengrün steht wieder auf den Punkten.';
+
+async function repairRun({ tool, change, lag = 0, settle = 0 }) {
   const root = mkdtempSync(join(tmpdir(), 'studio-v3-repair-'));
   after(() => rmSync(root, { recursive: true, force: true }));
   const design = join(root, '.ethlete', 'design');
@@ -128,7 +124,7 @@ test('the silent markup repair turn shows one chat line with its reply once it c
   );
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'claude'), FAKE_AGENT(pageFile));
+  writeFileSync(join(bin, 'claude'), FAKE_AGENT(pageFile, { tool, change, lag, stamp: join(root, 'turn-end') }));
   chmodSync(join(bin, 'claude'), 0o755);
   const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
   process.env.PATH = `${bin}:${previous.path}`;
@@ -141,25 +137,40 @@ test('the silent markup repair turn shows one chat line with its reply once it c
     app: { getPath: () => join(root, 'user-data') },
     window: {
       isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_channel, event) => events.push(event) },
+      webContents: { on: () => undefined, send: (_channel, event) => events.push({ ...event, at: Date.now() }) },
     },
   });
   try {
     await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
     await new Promise((resolve) => setTimeout(resolve, 600));
     await handlers.get('chat:answer')({}, { key: 'a', productId: 'sdk', answers: {}, text: 'Hallo' });
-    const deadline = Date.now() + 15_000;
-    const texts = () => [
-      ...new Map(events.filter((event) => event.type === 'text').map((event) => [event.id, event.text])).values(),
-    ];
-    while (!texts().includes('Das Markengrün steht wieder auf den Punkten.') && Date.now() < deadline) {
+    const deadline = Date.now() + (settle || 15_000);
+    const replies = () => events.filter((event) => event.type === 'text' && event.text === REPLY);
+    while (!replies().length && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    assert.deepEqual(texts(), ['Verstanden.', 'Das Markengrün steht wieder auf den Punkten.']);
+    const ended = existsSync(join(root, 'turn-end')) ? Number(readFileSync(join(root, 'turn-end'), 'utf8')) : null;
+    const texts = [
+      ...new Map(events.filter((event) => event.type === 'text').map((event) => [event.id, event.text])).values(),
+    ];
+
+    return { texts, replies: replies(), ended };
   } finally {
     stop();
     process.env.PATH = previous.path;
     if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
     else process.env.STUDIO_V3_PROJECT = previous.project;
   }
+}
+
+test('a repair turn that rewrote page.json through Bash shows one chat line, held until the turn ended', async () => {
+  const run = await repairRun({ tool: 'Bash', change: true, lag: 600 });
+  assert.deepEqual(run.texts, ['Verstanden.', REPLY]);
+  assert.equal(run.replies.length, 1);
+  assert.ok(run.ended !== null && run.replies[0].at >= run.ended, 'the line came before the turn ended');
+});
+
+test('a repair turn that changed no file stays silent, whatever tool it used', async () => {
+  const run = await repairRun({ tool: 'Edit', change: false, lag: 0, settle: 3000 });
+  assert.deepEqual(run.texts, ['Verstanden.']);
 });

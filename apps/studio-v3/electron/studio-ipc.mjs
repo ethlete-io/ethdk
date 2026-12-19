@@ -101,6 +101,8 @@ import {
   quietTurnsOf,
   refusalTrackerOf,
   repairReplyOf,
+  treeChanged,
+  treeStateOf,
   sessionReuseOf,
 } from './quiet-turns.mjs';
 import {
@@ -1522,6 +1524,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       findings: findingTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
+      repairBefore: [],
       saveTimer: null,
       status: null,
     };
@@ -1605,7 +1608,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         if (status) setStatus(status);
         if (session.openTurns.repair) (session.repairReply ??= repairReplyOf()).see(event);
         if (event.type === 'turn-end') {
-          const repairReply = session.openTurns.repair ? session.repairReply?.take() : null;
+          const repairBefore = session.openTurns.repair ? session.repairBefore.shift() : null;
+          const repairReply = repairBefore
+            ? session.repairReply?.take(treeChanged(repairBefore, treeStateOf(root)))
+            : null;
           if (session.openTurns.repair) session.repairReply = null;
           if (repairReply) {
             record(session, (items) => withAgentText(items, repairReply.id, repairReply.text), { now: false });
@@ -1681,6 +1687,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       session.status = null;
       emit({ key, type: 'busy', busy: true });
       const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      if (quiet === 'repair') session.repairBefore.push(treeStateOf(designRootOf(session.project)));
       session.openTurns.sent(quiet);
       session.unanswered.push({ message, quiet, before });
       session.agent.send(firstTurnOf(session, message));
@@ -1708,6 +1715,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!session) return;
       session.userTurns = failed.userTurns;
       for (const { message, quiet, before } of failed.unanswered) {
+        if (quiet === 'repair') session.repairBefore.push(treeStateOf(designRootOf(session.project)));
         session.openTurns.sent(quiet);
         session.unanswered.push({ message, quiet, before });
         session.agent.send(firstTurnOf(session, message));

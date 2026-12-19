@@ -1,3 +1,6 @@
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
 /** The turns sent to one agent that are still open, oldest first; a quiet turn is a silent fix whose reply stays out of the chat, a `'repair'` turn shows its reply only when it wrote a file. */
 export function quietTurnsOf() {
   const open = [];
@@ -17,21 +20,47 @@ export function quietTurnsOf() {
   };
 }
 
-const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+/** The size and modified time of every file under `dir`, keyed by path: compare two of them with `treeChanged`. */
+export function treeStateOf(dir) {
+  const state = new Map();
+  const walk = (folder) => {
+    let entries;
+    try {
+      entries = readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) {
+        try {
+          const { size, mtimeNs } = statSync(path, { bigint: true });
+          state.set(path, `${size}:${mtimeNs}`);
+        } catch {
+          state.delete(path);
+        }
+      }
+    }
+  };
+  walk(dir);
 
-/** Collects what a repair turn did: `see` each event, then `take` the reply `{ id, text }` if a file write succeeded, else null. */
+  return state;
+}
+
+/** Whether a file was added, removed or rewritten between two `treeStateOf` states. */
+export const treeChanged = (before, after) =>
+  before.size !== after.size || [...after].some(([path, stamp]) => before.get(path) !== stamp);
+
+/** Collects the reply of a repair turn: `see` each event, then `take` the reply `{ id, text }` if `changed` (a project file differs after the turn, whatever tool wrote it), else null. */
 export function repairReplyOf() {
-  const tools = new Map();
-  let wrote = false;
   let reply = null;
 
   return {
     see: (event) => {
-      if (event.type === 'tool') tools.set(event.id, event.name);
-      else if (event.type === 'tool-result') wrote ||= !event.error && WRITE_TOOLS.has(tools.get(event.id));
-      else if (event.type === 'text') reply = { id: event.id, text: event.text };
+      if (event.type === 'text') reply = { id: event.id, text: event.text };
     },
-    take: () => (wrote && reply?.text?.trim() ? reply : null),
+    take: (changed) => (changed && reply?.text?.trim() ? reply : null),
   };
 }
 
