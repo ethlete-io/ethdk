@@ -1,26 +1,45 @@
-import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
-/** The turns sent to one agent that are still open, oldest first; a quiet turn is a silent fix whose reply stays out of the chat, a `'repair'` turn shows its reply only when it wrote a file. */
+/** The turns sent to one agent that are still open, oldest first; a quiet turn is a silent fix whose reply stays out of the chat, a `'repair'` turn shows its reply only when it wrote a file. A repair turn gets the `snapshot()` baseline when it starts running: at once if no turn is open, else when the turn before it ends. */
 export function quietTurnsOf() {
   const open = [];
 
   return {
-    sent: (quiet) => open.push(quiet),
-    ended: () => void open.shift(),
+    sent: (quiet, snapshot) => open.push({ quiet, base: quiet === 'repair' && !open.length ? snapshot() : null }),
+    ended: (snapshot) => {
+      open.shift();
+      if (open[0]?.quiet === 'repair' && !open[0].base) open[0].base = snapshot();
+    },
     get open() {
       return open.length;
     },
     get quiet() {
-      return !!open[0];
+      return !!open[0]?.quiet;
     },
     get repair() {
-      return open[0] === 'repair';
+      return open[0]?.quiet === 'repair';
+    },
+    get base() {
+      return open[0]?.base ?? null;
     },
   };
 }
 
-/** The size and modified time of every file under `dir`, keyed by path: compare two of them with `treeChanged`. */
+const STUDIO_WRITTEN = [
+  /^config\.json$/u,
+  /\.tmp$/u,
+  /^[^/]+\/start\/(?:chat|agent-sessions|answers|adopted|direction)\.json$/u,
+  /^[^/]+\/start\/questions\.settled$/u,
+  /^[^/]+\/comments\//u,
+  /^[^/]+\/pages\/[^/]+\/changes\.json$/u,
+];
+
+/** Whether Studio itself writes the file at `relative` (a path under the design root): it never counts as a change of the agent. */
+export const studioWritesOf = (relative) => STUDIO_WRITTEN.some((pattern) => pattern.test(relative));
+
+/** The content hash of every file under `dir` the agent may write, keyed by path: compare two of them with `treeChanged`. */
 export function treeStateOf(dir) {
   const state = new Map();
   const walk = (folder) => {
@@ -33,10 +52,9 @@ export function treeStateOf(dir) {
     for (const entry of entries) {
       const path = join(folder, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.isFile()) {
+      else if (entry.isFile() && !studioWritesOf(relative(dir, path).split(sep).join('/'))) {
         try {
-          const { size, mtimeNs } = statSync(path, { bigint: true });
-          state.set(path, `${size}:${mtimeNs}`);
+          state.set(path, createHash('sha256').update(readFileSync(path)).digest('hex'));
         } catch {
           state.delete(path);
         }
@@ -50,7 +68,7 @@ export function treeStateOf(dir) {
 
 /** Whether a file was added, removed or rewritten between two `treeStateOf` states. */
 export const treeChanged = (before, after) =>
-  before.size !== after.size || [...after].some(([path, stamp]) => before.get(path) !== stamp);
+  before.size !== after.size || [...after].some(([path, hash]) => before.get(path) !== hash);
 
 /** Collects the reply of a repair turn: `see` each event, then `take` the reply `{ id, text }` if `changed` (a project file differs after the turn, whatever tool wrote it), else null. */
 export function repairReplyOf() {

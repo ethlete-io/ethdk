@@ -57,7 +57,7 @@ test('a variable with no colour meaning keeps the generic notice', () => {
 
 test('a repair turn shows its reply only when a project file changed', () => {
   const turns = quietTurnsOf();
-  turns.sent('repair');
+  turns.sent('repair', () => new Map());
   assert.equal(turns.quiet, true);
   assert.equal(turns.repair, true);
   turns.ended();
@@ -90,7 +90,7 @@ process.stdin.on('data', (chunk) => {
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
   emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } } });
   emit({ type: 'assistant', message: { id, content: [{ type: 'text', text: reply }] } });
-  setTimeout(() => (require('node:fs').writeFileSync(${JSON.stringify(stamp)}, String(Date.now())), emit({ type: 'result', subtype: 'success', is_error: false, result: reply })), repair ? ${lag} : 0);
+  setTimeout(() => (repair && require('node:fs').writeFileSync(${JSON.stringify(stamp)}, String(Date.now())), emit({ type: 'result', subtype: 'success', is_error: false, result: reply })), repair ? ${lag} : 0);
 });
 setInterval(() => undefined, 1000);
 `;

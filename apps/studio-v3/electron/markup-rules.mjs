@@ -328,8 +328,8 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   );
   for (const variable of used) {
     if (knownEtVars.has(variable) || declared.has(variable)) continue;
-    const tone = toneVarOf(variable, knownEtVars);
-    const close = tone ? null : closestVarOf(variable, knownEtVars);
+    const close = closestVarOf(variable, knownEtVars);
+    const tone = close ? null : toneVarOf(variable, knownEtVars);
     const hint = tone
       ? ` - die Primärfarbe des Produkts liegt in ${tone.fills.join(', ')}, Text darauf in ${tone.onFills.join(', ')}.`
       : close

@@ -305,3 +305,12 @@ test('test-3 hero rebuilt with a carousel part and picture parts gives no carous
   assert.ok(!rules.includes('hand-carousel'), rules.join());
   assert.ok(!rules.includes('bare-image'), rules.join());
 });
+
+test('an unknown tone variable names the real one with the same words first, the fill pair otherwise', () => {
+  const known = new Set(['--et-tone-text-rest', '--et-tone-primary-rest', '--et-tone-on-primary-rest']);
+  const [reordered] = check('<p>x</p>', '.a{color:var(--et-tone-rest-text)}', known);
+  assert.match(reordered.agentText, /meinst du --et-tone-text-rest\?/u);
+  assert.doesNotMatch(reordered.agentText, /Primärfarbe/u);
+  const [other] = check('<p>x</p>', '.a{color:var(--et-tone-brand)}', known);
+  assert.match(other.agentText, /Primärfarbe.*--et-tone-primary-rest/u);
+});
