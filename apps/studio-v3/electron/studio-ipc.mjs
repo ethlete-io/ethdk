@@ -805,6 +805,11 @@ function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
   const launch = agentLaunchOf(settings);
   const args = [
     '-p',
+    '--safe-mode',
+    '--setting-sources',
+    'user',
+    '--settings',
+    JSON.stringify({ env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } }),
     '--input-format',
     'stream-json',
     '--output-format',

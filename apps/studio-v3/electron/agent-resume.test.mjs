@@ -101,7 +101,11 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
   rest = lines.pop();
   for (const line of lines.filter(Boolean)) {
     const text = JSON.parse(line).message.content;
-    fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ cli: 'claude', sessionId: flag('--session-id'), resume: flag('--resume'), config: process.env.CLAUDE_CONFIG_DIR ?? null, text }) + '\\n');
+    fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({
+      cli: 'claude', sessionId: flag('--session-id'), resume: flag('--resume'),
+      config: process.env.CLAUDE_CONFIG_DIR ?? null, text, argv,
+      login: process.env.CLAUDE_CODE_OAUTH_TOKEN === 'fake-login',
+    }) + '\\n');
     if (!fs.existsSync('product.json')) {
       fs.mkdirSync('frischling', { recursive: true });
       fs.writeFileSync(path.join('frischling', 'product.json'), '{ "name": "Frischling" }');
@@ -221,6 +225,45 @@ const studioWith = async ({ product = true, dialog = {} } = {}) => {
 const product = { key: 'frischling', productId: 'frischling' };
 const claudeKey = (settings = {}) => resumeKeyOf({ step: 'fragen', settings: { cli: 'claude', ...settings }, env: {} });
 const codexKey = resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' }, env: {} });
+
+test('Tomflix resumes the Startseite conversation with Claude user customizations disabled', async () => {
+  const studio = await studioWith({ product: false });
+  const folder = join(studio.dir, 'project', '.ethlete', 'design', 'tomflix');
+  const sessionId = '786eb6a3-757b-41bc-9591-44dc6ed32415';
+  try {
+    await mkdir(join(folder, 'start'), { recursive: true });
+    await mkdir(join(folder, 'foundations', 'logo'), { recursive: true });
+    await writeFile(join(folder, 'product.json'), '{ "name": "Tomflix" }');
+    await writeFile(join(folder, 'foundations', 'logo', 'logo.json'), '{}');
+    await writeFile(
+      join(folder, 'start', 'agent-sessions.json'),
+      JSON.stringify({ '["claude","","startseite"]': sessionId }),
+    );
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fake-login';
+    await studio.useSettings({ cli: 'claude', model: 'opus' });
+    await studio.sendAndWait({ key: 'tomflix', productId: 'tomflix', text: 'Überarbeite die Startseite.' });
+    const [launch] = await studio.turns();
+    const flag = (name) => {
+      assert.ok(launch.argv.includes(name), `missing ${name}`);
+
+      return launch.argv[launch.argv.indexOf(name) + 1];
+    };
+
+    assert.equal(launch.resume, sessionId);
+    assert.ok(launch.argv.includes('--safe-mode'), 'Claude must disable user customizations');
+    assert.equal(flag('--setting-sources'), 'user');
+    assert.equal(flag('--append-system-prompt'), await readFile(new URL('./agent-prompt.md', import.meta.url), 'utf8'));
+    assert.equal(launch.argv.includes('--system-prompt'), false);
+    assert.deepEqual(JSON.parse(flag('--settings')), {
+      env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+    });
+    assert.equal(launch.config, null);
+    assert.equal(launch.login, true);
+    assert.equal(flag('--model'), 'opus');
+  } finally {
+    await studio.close();
+  }
+});
 
 test('a Codex draft keeps its thread when it binds to its product', async () => {
   const studio = await studioWith({ product: false });
