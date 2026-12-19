@@ -303,3 +303,5 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1871: inside the canvas iframe the root font-size is the product's rem base, 62.5% (1rem = 10px) for an
   SDK-based product, because every SDK component assumes it; the designer prompt names the base. Only Studio's fixed
   body line-height and UI text styles stay out. The already drawn test-3 page keeps its too-small text until redrawn.
+- 19.12. B1871: the canvas iframe body font-size is 1.6rem (16px), so unsized page text is 16px under the 62.5% root;
+  Studio's own 1.4rem UI text stays out (31fe216d92).
