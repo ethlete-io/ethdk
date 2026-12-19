@@ -163,6 +163,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   Schrift, Abstände, Icons, Logo), later components and pages. During setup the foundation nodes fill one by
   one (that is the progress); a click on a finished node shows its Aktuell on the sample site, "Daran
   weiterarbeiten" starts a new round there (B1780).
+- Explorer groups (Tom 19.12., Q1): the tree gets "Teile", "Bilder" and "Daten" under the product, beside
+  Foundations and Seiten; a click opens that board view; the "Teile" button in the toolbar goes (B1875).
 - Question choice (Tom 16.12., test after B1780): "Wer soll die Seite nutzen?" was multiple choice although
   "Nur ich selbst" excludes the other answers, and two options carried "Empfehlung". Multiple choice only when
   every option combines with the others; otherwise single choice or reworded options (B1781).
