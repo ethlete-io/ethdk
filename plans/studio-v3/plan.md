@@ -343,3 +343,5 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   lettering is excluded, so the test-3 "Serien" title over a placeholder label is no finding; the finding reaches
   the agent and shows in the chat (bba5825b7d). Codex ran out of credits before its report: the doc session read
   the logs (red 0/1, green 1/1, suite 552/0).
+- 19.12. B1875: Teile in the explorer lists the parts a page uses; an image is named by its label, else its id; a
+  selected item gets `aria-current` and a scroll, no extra highlight (d0dccf0883).
