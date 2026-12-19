@@ -376,3 +376,14 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   Studio writes page.json; adding a section stays possible as a round for a new section at a named place (after the
   selected section), Studio inserts the pick; markup findings show right after the pick. Cut into 3a (walk goes,
   pick = Fertig) and 3b (`asked` guard, add round).
+- 19.12. B1879-3a (6e8208cbe5): every section adopt hides the reply that only repeats the event line; after the
+  layout pick the agent says one sentence, "Die Startseite ist fertig.", so B1800's cue still fires; a pin on a part
+  inside a section targets the part round; page chips without a marked section keep the per-page key; adding or
+  dropping a section by the agent rewriting page.json stays until 3b; the proof (page-adopted.test.mjs) empties
+  pages/start in its test-3 copy and draws the layouts again, because the copy still holds old walk files; the
+  fake agent reacts to "(Abschnitt serien)" in the turn. Open for Tom: the sidebar label "project" is English
+  (shot v3-b1879-3a-adopted.png).
+- 19.12. B1879-3b1 (532e9a74f1): a section is asked when the person sends a message with it as context or a pin with
+  its `sectionId` (the pin's page, else the shown page); an adopt removes it from `asked`, so a second round on the
+  same section needs a new message; without `asked` no round passes; a refused round shows the generic red lines
+  "Studio hat eine Datei des Agenten nicht übernommen …" in the chat, not the reason (shot v3-b1879-3b1-refused.png).
