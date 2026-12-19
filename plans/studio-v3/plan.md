@@ -555,3 +555,12 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   parked B1908c. Assumptions for Tom: a product counts as visible once the canvas reported its newest revision with a
   page, so the first start after launch does not wait; the test counts the notices the user sees in the chat; only
   `scroll-padding` counts, not `scroll-margin`.
+- 19.12. Codex review a08bddab6f: two real cases (blank draft leaves the old product visible; e2e checks settlement
+  only on a detached page) → B1912; four constructed cases parked (B1912b).
+- 19.12. B1909 (40e86e0f63): new atomic-write.mjs holds writeAllAtomic/writeAtomic/replaceAtomic; data-sets, comments,
+  images and sdk-base write through it, temp file removed on error. B1905 gap 3 test checks behaviour (no
+  `turns.base`), gap 5 bites unchanged; B1904 tests wait for afterTurn's direction.json read and bite. 633 tests, 0
+  fail. Windows rename: code holds no handle open on Linux, untested on Windows; rollback abort on a second error →
+  parked B1909b. No shot (no UI change). Assumptions for Tom: the "no extra turn" check keeps a 300 ms settle.
+- 19.12. Codex review 40e86e0f63: image swap order, font/icon copy in place, two non-biting tests → B1913; session-id
+  write in place added to B1911; permissions and directory-at-target parked (B1913b).
