@@ -11,6 +11,7 @@ import { logoCanvasOf } from '../src/app/logo-canvas.ts';
 import { sessionStepFor } from './agent-session.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 import { adoptOption, registerStudioIpc, startStateOf, stepOf } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-logo-step-'));
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -137,11 +138,7 @@ setInterval(() => undefined, 1000);
   // Never restored: a turn queued before stop() can still spawn `claude` after the test ends.
   process.env.PATH = `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`;
   process.env.STUDIO_V3_PROJECT = runProject;
-  const turns = async () =>
-    (await readFile(turnsLog, 'utf8').catch(() => ''))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+  const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
   const handlers = new Map();
   const stop = registerStudioIpc({
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },

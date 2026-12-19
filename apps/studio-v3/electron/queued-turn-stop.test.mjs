@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const SETTLE_MS = 1000;
 const request = { key: 'frischling', productId: 'frischling' };
@@ -69,11 +70,7 @@ setTimeout(() => process.exit(0), ${SETTLE_MS * 3});
     if (previous.project !== undefined) process.env.STUDIO_V3_PROJECT = previous.project;
     await rm(dir, { recursive: true, force: true });
   });
-  const started = async () =>
-    (await readFile(starts, 'utf8').catch(() => ''))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+  const started = async () => completeJsonlLines(await readFile(starts, 'utf8').catch(() => ''));
 
   return {
     call: (name, payload) => handlers.get(name)({}, payload),

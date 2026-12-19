@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { resumeKeyOf } from './agent-session.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -64,11 +65,7 @@ setInterval(() => undefined, 1000);
   const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
   process.env.PATH = `${bin}:${previous.path}`;
   process.env.STUDIO_V3_PROJECT = project;
-  const turns = async () =>
-    (await readFile(turnsLog, 'utf8').catch(() => ''))
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+  const turns = async () => completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => ''));
   const idle = (studio) => studio.events.some((event) => event.type === 'busy' && event.busy === false);
   const request = { key: 'frischling', productId: 'frischling' };
 

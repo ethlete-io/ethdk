@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const source = process.env['STUDIO_V3_LAYOUTS_CASE'];
 const shots = process.env['STUDIO_V3_LAYOUTS_SHOTS'];
@@ -103,10 +104,7 @@ test(
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const turns = async () =>
-      (await readFile(turnsLog, 'utf8').catch(() => ''))
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line).text);
+      completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => '')).map((line) => line.text);
 
     await say(page, 'Zeichne die Startseite.');
     const root = await waitFor(async () => {

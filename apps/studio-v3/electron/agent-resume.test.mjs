@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { agentAccountOf, chatSummaryOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { writeAgentSettings } from './agent-settings.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 const CAPTURED_ROOT = '/tmp/codex-capture/project';
@@ -188,16 +189,7 @@ const studioWith = async ({ product = true, dialog = {} } = {}) => {
     },
   });
   const call = (name, request) => handlers.get(name)({}, request);
-  const turns = () =>
-    readFile(log, 'utf8').then(
-      (text) =>
-        text
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line)),
-      () => [],
-    );
+  const turns = () => readFile(log, 'utf8').then(completeJsonlLines, () => []);
   const ended = () => events.filter((event) => event.type === 'busy' && !event.busy).length;
   const sendAndWait = async (request) => {
     const before = ended();

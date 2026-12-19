@@ -10,6 +10,7 @@ import { codexExitErrorOf, codexParserOf } from './codex-json.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const fixtureOf = (name) => new URL(`./fixtures/${name}`, import.meta.url);
 const read = (name) => readFile(fixtureOf(name), 'utf8');
@@ -154,16 +155,7 @@ const studioWith = async (settings, { product = true } = {}) => {
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
   });
-  const lines = (path) =>
-    readFile(path, 'utf8').then(
-      (text) =>
-        text
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line)),
-      () => [],
-    );
+  const lines = (path) => readFile(path, 'utf8').then(completeJsonlLines, () => []);
 
   return {
     design,

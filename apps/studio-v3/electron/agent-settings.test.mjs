@@ -15,6 +15,7 @@ import {
 } from './agent-settings.mjs';
 import { chatParserOf } from './stream-json.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const until = async (check) => {
   for (let tries = 0; tries < 200; tries++) {
@@ -332,15 +333,7 @@ setInterval(() => undefined, 1000);
     },
   });
   const call = (name, request) => handlers.get(name)({}, request);
-  const runs = () =>
-    readFile(seen, 'utf8').then(
-      (text) =>
-        text
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line)),
-      () => [],
-    );
+  const runs = () => readFile(seen, 'utf8').then(completeJsonlLines, () => []);
   const ended = () => events.filter((event) => event.type === 'busy' && !event.busy).length;
   try {
     await call('chat:send', { key: 'frischling', productId: 'frischling', text: 'Eins' });
