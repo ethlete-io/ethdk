@@ -439,3 +439,14 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1892 (ff0aa8ee55): the renderer reserves no space under a floating part (c19d5d757d reverted); the
   covered-text check covers floating parts too, so a pill over page text is a notice the agent solves in its design.
   If the real run (B1797 part 5) shows false hits, the floating exception comes back.
+- 19.12. B1893a (3eab84aae0): the agent prompt names no concrete layout (no sidebar, pill, top bar, 24rem); a start
+  round accepts two variants with the same areas (the area-signature refusal is gone); a further page's
+  identical-content refusal stays.
+- 19.12. B1893b (decided by doc, Tom's principle "Studio never predicts a layout"): Studio renders each area as a
+  wrapper with a stable class, in source order, with no layout CSS of its own (no grid, no 768px switch, no side
+  width or edge, no floating anchor, stack or z-index); a section keeps only `area`; `anchor` and the page `side`
+  fields go away; the agent writes the page's layout CSS (also for the phone frame) once with the start layouts round,
+  and further pages keep it. With no layout CSS the areas just stack in source order.
+- 19.12. B1893b done (fbee20e399): field `layoutCss` on the page, scoped and checked like section CSS (`&` stays
+  refused, so the agent targets `.page-areas`); viewport notices on it read „Seitenlayout“; floating is one wrapper,
+  not one group per anchor; a further page's own `layoutCss` is ignored, the start page's wins.
