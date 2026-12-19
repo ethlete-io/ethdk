@@ -576,3 +576,22 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1911 slice 1 handed back partial: steps 1 and 3a uncommitted in the tree (studio-ipc.mjs session.idSaved,
   fixtures/write-gate.mjs, agent-resume test, bites), blocked by stale b1909 claims; doc released them with
   `release b1909` (no --force) → tool row B1916.
+- 19.12. B1911 (1c83efd9ba): `busy: false` after a turn waits for the pending thread-id save (session.idSaved), then
+  re-checks that the session is current and idle; storeSessionIds writes through writeAtomic. Bites: gated-write
+  fallback test (red with the deferral off) and a half-done write test of agent-sessions.json (red with writeFile).
+  Full electron suite on tank 621/0. Assumptions for Tom: a save that already settled keeps `busy: false`
+  synchronous; no shot (no UI change).
+- 19.12. Codex review 1c83efd9ba: reopen during a pending save leaves the chat busy, a failed save counts as saved,
+  new draft and Codex crash report idle before the write → B1917; two-process lost keys (old) and a test gap
+  parked (B1917b).
+- 19.12. B1912 (db80cbb68b): a canvas report with `revision: null` (new empty draft) clears `visible` and settles the
+  hidden waits. Bites: unit test (red without the fix) and free-cut-text e2e that holds the scan with a visible page
+  (red with the wait off). Suite on tank 622/0. Assumptions for Tom: a canvas that shows a started page never reports
+  a null revision; the test finds the canvas iframe by `canvas.html` in its URL.
+- 19.12. Codex review db80cbb68b: product switch and a board over Startseite keep the wrong `visible`, e2e and unit
+  test do not bite → B1918; the moving 5-s timer is already parked (B1912b).
+- 19.12. B1913 (50f6075110): swapImage writes images.json before it removes the old file (rollback deletes the new
+  one); font and icon re-adopt use writeAtomic with the source Buffer; atomic-write test reaches the second rename;
+  markup-repair gets a unit test with the old baseline logic inlined. Suite on tank 626 pass, 0 fail, 16 skipped.
+  Assumptions for Tom: the B1913 row's "early-reply test" means the repair-baseline case; the old integration test
+  stays as it is.
