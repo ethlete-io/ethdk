@@ -483,3 +483,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   v3-b1898-chat: „Ich habe die Punkte und Kicker wieder auf das Markengrün gesetzt (--et-tone-fill-rest).“).
   Assumptions for Tom: the shown line is the agent's text unfiltered, so it can name a CSS variable; the palette
   `--accent` is not bound for free sections (no case asked for it).
+- 19.12. B1900a (8beaefa659): the sample page takes 2-4 nav words from the brief (`sample.nav`, optional); without them
+  it shows no nav labels, never filler; the Icons preview puts no icon on nav links (button arrow and card icons stay).
+  Shot v3-b1900a-sample („Zutaten · Verpackung · Geschichte“). Not verified on r1 itself (generic fixture).
