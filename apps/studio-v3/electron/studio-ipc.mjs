@@ -794,6 +794,16 @@ export const useTextWriter = (writer) => {
   };
 };
 
+const replaceAtomic = async (path, text) => {
+  const temporary = `${path}.${process.pid}.${++temporaryCount}.tmp`;
+  try {
+    await writeFile(temporary, text);
+    await rename(temporary, path);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+};
+
 /** Writes every `[path, text]` to a temp file first and renames them only once all are written; a failing rename puts the already renamed targets back, so the files change together or not at all. */
 async function writeAllAtomic(entries) {
   const staged = entries.map(([path, text]) => ({
@@ -812,7 +822,7 @@ async function writeAllAtomic(entries) {
   } catch (error) {
     for (const { path, before } of renamed.reverse()) {
       if (before === null) await rm(path, { force: true });
-      else await writeFile(path, before);
+      else await replaceAtomic(path, before);
     }
     throw error;
   } finally {
@@ -1803,7 +1813,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       session.settledQuestions = text;
       record(session, withoutOpenQuestions);
     }
-    if (text !== null) await writeFile(settledQuestionsPathOf(folder), text);
+    if (text !== null) await writeAtomic(settledQuestionsPathOf(folder), text);
     emit({ key, type: 'settled' });
   };
   ipcMain.handle(
@@ -1908,7 +1918,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const start = join(productFolderOf(id), 'start');
       const path = join(start, 'answers.json');
       await mkdir(start, { recursive: true });
-      await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
+      await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
       step = (await readJson(join(start, 'questions.json')))?.step ?? null;
     }
     await send(key, id, text, { answers, step, at });
