@@ -416,3 +416,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   of a German filler text; it appears with its first entry.
 - 19.12. B1884 (7f55bcd09e): each further text block of one agent message is its own paragraph (a blank line)
   inside the one bubble of that message, not a bubble of its own.
+- 19.12. B1885 (0b8cd3bf43, tooling): the Windows mirror on rack runs with `gc.auto 0`, so it grows until a manual
+  `git gc`; each rack slot keeps its own local mirror (one more mirror copy of disk); the old shared
+  `~/rack-linux/mirror.git` is unused and may be deleted.
