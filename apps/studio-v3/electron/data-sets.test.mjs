@@ -154,7 +154,7 @@ test('the agent prompt makes server lists data sets, never fixed copy', () => {
 
 const source = (file) => readFileSync(new URL(`../src/app/${file}`, import.meta.url), 'utf8');
 
-test('the server-data badge sits outside the repeat, so it never covers a row', () => {
+test('the server-data badge sits outside the repeat and out of the flow, so selecting never moves a row', () => {
   const template = source('free-section.component.ts');
   const repeat = template.slice(template.indexOf("@case ('repeat')"), template.indexOf("@case ('media')"));
   const badge = repeat.indexOf('data-set-badge');
@@ -162,7 +162,7 @@ test('the server-data badge sits outside the repeat, so it never covers a row', 
 
   assert.ok(badge > -1 && list > -1);
   assert.ok(badge < repeat.indexOf('<div'), 'the badge comes before the list element, not inside it');
-  assert.doesNotMatch(repeat, /absolute/);
+  assert.match(repeat.slice(badge - 200, badge), /absolute/);
 });
 
 test('the data table uses SDK inputs, and a data entry names its dummy status once', () => {

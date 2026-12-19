@@ -115,7 +115,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           @case ('repeat') {
             @if (dataMarked()) {
               <span
-                class="mb-2 block w-fit rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs text-et-tone-brand-on-fill"
+                class="absolute z-10 block w-fit -translate-y-full rounded-sm bg-et-tone-brand-fill px-1.5 py-0.5 text-xs text-et-tone-brand-on-fill"
                 data-set-badge
                 >Serverdaten · {{ dataNameOf(node.set) }}</span
               >
@@ -123,9 +123,10 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             <div
               [class]="node.className"
               [class.outline-2]="dataMarked()"
+              [class.outline-dashed]="dataMarked()"
               [attr.data-set]="node.set"
               [attr.data-set-rows]="node.rows ?? 0"
-              class="outline-offset-4 outline-et-tone-brand-fill outline-dashed"
+              class="outline-offset-4 outline-et-tone-brand-fill"
             >
               <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
             </div>
