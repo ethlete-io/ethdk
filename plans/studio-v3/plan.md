@@ -387,3 +387,18 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   its `sectionId` (the pin's page, else the shown page); an adopt removes it from `asked`, so a second round on the
   same section needs a new message; without `asked` no round passes; a refused round shows the generic red lines
   "Studio hat eine Datei des Agenten nicht übernommen …" in the chat, not the reason (shot v3-b1879-3b1-refused.png).
+- 19.12. B1879-3b2 (0e8f0aefa9): a new section comes as `pages/<page>/new-after-<sectionId>-round-N.json` with 2-3
+  alternatives, each a whole section with its own new id; the inserted section takes the area and anchor of the
+  section it follows; dropping a section stays "Weglassen". Refused by the doc on the shot, fixed in 3b3: the round
+  title, the event line after the pick, and round numbers shared with the followed section.
+- 19.12. B1879-3b3 (35f4db545d): a new-section round is titled "Runde N · Neuer Abschnitt nach <Name>", the pick
+  writes "„<Neu>“ nach <Name> eingefügt.", it has its own frame ids and round numbers; while a round of the other
+  kind is open, the followed section stays asked; a comment pin on a new-section frame belongs to no round. The
+  e2e was red on 0e8f0aefa9 only at the first new-round step, the title and event-line asserts were not run red
+  one by one.
+- 19.12. B1879-4a (7757746936): a further page comes as `pages/<id>/layouts-round-N.json` with a top-level page
+  name and 2-3 variants of main sections only; two variants with the same main html and css are equal; the
+  composed page is the start page's top sections, then the variant's main sections, then the other frame
+  sections; a page folder with rounds but no page.json is a pending page, listed in the explorer and shown when
+  it appears; without a start page the round is refused; the pick line names the page ("Sammlung „Liste mit
+  Filter“ übernommen."). Refused by the doc on the shot, fixed in 4a2: the frame was copied, not shared.
