@@ -1,3 +1,4 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

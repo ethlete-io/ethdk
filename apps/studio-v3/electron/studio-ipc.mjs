@@ -937,6 +937,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   let sessionIdWrites = Promise.resolve();
   let project = fixedProject;
   let generation = 0;
+  let closed = false;
+  const isCurrent = (at) => !closed && at === generation;
 
   const writeSessionIds = (folder, changes) => {
     sessionIdWrites = sessionIdWrites.then(() => storeSessionIds(folder, changes)).catch(() => undefined);
@@ -1139,6 +1141,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     for (const session of sessions.values()) {
       session.thinking.clear();
       session.agent.stop();
+      for (const resolve of session.idleWaiters.splice(0)) resolve();
     }
     try {
       if (!flushed) flushChats();
@@ -1256,7 +1259,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      { silent: true, quiet: true },
+      { silent: true, quiet: true, at: session.generation },
     );
   };
 
@@ -1272,15 +1275,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     for (const finding of show) emit({ key, type: 'error', text: shownLineOf(finding) });
     if (!fix.length) return;
     const { productId, text, options } = fixSendOf(session, fix);
-    await send(key, productId, text, options);
+    await send(key, productId, text, { ...options, at: session.generation });
   };
 
-  const sessionOf = async (key, productId, requested, only = null, { retry = null } = {}) => {
+  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = generation } = {}) => {
     const projectPath = retry?.project ?? project;
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const cwd = productId ? join(root, productId) : root;
     const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
+    if (!isCurrent(at)) return null;
     const running = sessions.get(key);
     const settings = readAgentSettingsSync(agentSettingsPath);
     const settingsKey = JSON.stringify(settings);
@@ -1291,7 +1295,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (running?.openTurns.open && settingsChanged) {
       await new Promise((resolve) => running.idleWaiters.push(resolve));
       await running.binding;
-      return sessionOf(key, running.productId ?? productId, requested, only);
+      return sessionOf(key, running.productId ?? productId, requested, only, { at });
     }
     if (running) {
       running.thinking.clear();
@@ -1314,6 +1318,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
     const session = {
       key,
+      generation: at,
       productId,
       project: projectPath,
       root,
@@ -1355,7 +1360,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         emit({ key, type: 'thinking-finished', id, text });
       },
     });
+    const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
+    if (!isCurrent(at)) return null;
     if (!storedId && sessionId) await rememberSessionId(session, sessionId);
+    if (!isCurrent(at)) return null;
     const idle = () => {
       if (session.openTurns.open) return;
       for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -1369,7 +1377,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         session.sessionId = id;
         void rememberSessionId(session, id);
       },
-      sdkBase: productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
+      sdkBase,
       onEvent: (event) => {
         session.thinking.handle(event);
         if (event.type === 'exit') {
@@ -1469,12 +1477,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       contextSection = null,
       comments = [],
       only = null,
+      at = generation,
     } = {},
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
     await eventQueue.settled();
     await inSendQueue(key, async () => {
-      const session = await sessionOf(key, productId, step, only);
+      const session = await sessionOf(key, productId, step, only, { at });
       if (!session) return;
       const before = session.items.length;
       if (!silent) session.userTurns++;
@@ -1509,6 +1518,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     try {
       const session = await sessionOf(key, failed.productId, failed.step, null, {
         retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before },
+        at: failed.generation,
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
@@ -1572,9 +1582,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
   ipcMain.handle('section:keep', async (_event, { key, productId, section, text, pageId = null }) => {
+    const at = generation;
     await keepSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
     await emitStart(key, productId);
-    await send(key, productId, text, { event: true });
+    await send(key, productId, text, { event: true, at });
   });
   const eventQueue = queueOf();
   const recordEvent = (key, productId, text) =>
@@ -1608,6 +1619,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle(
     'option:adopt',
     async (_event, { key, productId, step, round, id, section, partId, text, pageId: requestedPageId = null }) => {
+      const at = generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       const again = sessionStepOf(await stepOf(folder)) !== step;
@@ -1625,6 +1637,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         settles: true,
         quiet: replyRepeatsEvent,
         step: again ? step : null,
+        at,
       });
     },
   );
@@ -1666,15 +1679,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     'chat:send',
     async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
       if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
+      const at = generation;
       const folder = productFolderOf(productId);
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
       await emitStart(key, productId);
-      await send(key, productId, text, { step, context, contextSection, comments });
+      await send(key, productId, text, { step, context, contextSection, comments, at });
     },
   );
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
+    const at = generation;
     const session = sessions.get(key);
     const id = session?.productId ?? productId;
     let step = null;
@@ -1685,7 +1700,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await writeFile(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
       step = (await readJson(join(start, 'questions.json')))?.step ?? null;
     }
-    await send(key, id, text, { answers, step });
+    await send(key, id, text, { answers, step, at });
   });
 
   if (!project) {
@@ -1697,5 +1712,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   }
 
-  return stopAll;
+  return () => {
+    closed = true;
+    stopAll();
+  };
 }

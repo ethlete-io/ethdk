@@ -1,3 +1,4 @@
+import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
@@ -8,7 +9,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentAccountOf, chatSummaryOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { writeAgentSettings } from './agent-settings.mjs';
-import { SDK_PROMPT } from './sdk-rules.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -514,7 +514,7 @@ test('Senden stays busy until every queued round has ended', async () => {
   }
 });
 
-test('a fallback stays bound to the project it started in', async () => {
+test('a fallback still starting when the project switches starts no agent in either project', async () => {
   let picked = null;
   let gate = null;
   const studio = await studioWith({
@@ -543,13 +543,10 @@ test('a fallback stays bound to the project it started in', async () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     await studio.call('project:open');
     closeSync(openSync(gate, 'r+'));
-    await until(async () => (await studio.turns()).filter((turn) => turn.cli === 'codex').length === 2);
-    const fresh = (await studio.turns()).filter((turn) => turn.cli === 'codex')[1];
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    assert.equal(fresh.resume, null);
-    assert.ok(fresh.text.includes(SDK_PROMPT.trim().slice(0, 60)));
-    await until(async () => (await studio.stored())[codexKey] === THREAD);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal((await studio.turns()).filter((turn) => turn.cli === 'codex').length, 1);
+    assert.equal((await studio.stored())[codexKey], undefined);
     assert.deepEqual(await storedSessionIdsOf(join(picked, '.ethlete', 'design', 'frischling')), {});
   } finally {
     if (gate) closeSync(openSync(gate, 'r+'));
