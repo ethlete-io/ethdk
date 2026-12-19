@@ -279,19 +279,31 @@ type PairInput = {
   selectId: string;
   round: number | null;
   y: number;
+  x?: number;
   heights: Readonly<Record<string, number>>;
   marked: string | null;
 };
 
-const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): CanvasFrame[] => {
+const pairOf = ({
+  option,
+  idBase,
+  selectId,
+  round,
+  y,
+  x: left = 0,
+  heights,
+  marked,
+  kind,
+  targetId,
+}: PairInput): CanvasFrame[] => {
   const minH = round === null ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
   const desktopH = contentOf('desktop');
 
   return [
-    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: 0, w: PAGE_DESKTOP_W },
-    { suffix: 'phone' as const, label: 'Mobil', x: PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
+    { suffix: 'desktop' as const, label: round === null ? 'Desktop' : option.name, x: left, w: PAGE_DESKTOP_W },
+    { suffix: 'phone' as const, label: 'Mobil', x: left + PAGE_DESKTOP_W + PAGE_PHONE_GAP, w: PAGE_PHONE_W },
   ].map(({ suffix, label, x, w }) => {
     const id = `${idBase}:${suffix}`;
     const contentH = contentOf(suffix);
@@ -397,6 +409,63 @@ export const pageLayoutOf = ({
   }
 
   return { rows, frames, bounds: { width: PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W, height: y }, zoom };
+};
+
+const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
+const PAGE_VARIANT_GAP = 400;
+
+/** Lays out rounds of whole-page variants newest first, the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
+export const pageVariantsLayoutOf = ({
+  rounds,
+  heights = {},
+  zoom = 1,
+  expanded = new Set(),
+}: {
+  rounds: CanvasRound[];
+  heights?: Readonly<Record<string, number>>;
+  zoom?: number;
+  expanded?: ReadonlySet<number>;
+}): CanvasLayout => {
+  const unit = labelUnitOf(zoom);
+  const rows: CanvasRow[] = [];
+  const frames: CanvasFrame[] = [];
+  let y = 0;
+  let width = PAGE_PAIR_W;
+  const newest = rounds.at(-1);
+  for (const round of [...rounds].reverse()) {
+    const isNewest = round === newest;
+    const open = isNewest || expanded.has(round.number);
+    if (rows.length) y += open ? ROW_GAP : ROW_GAP / 2;
+    rows.push({
+      id: `round-${round.number}`,
+      label: open ? roundHeadingOf(round) : `Runde ${round.number} · ${round.options.length} ${round.plural}`,
+      kind: null,
+      targetId: null,
+      y,
+      toggle: isNewest ? null : { round: round.number, open },
+    });
+    if (!open) {
+      y += ROW_LABEL_H * unit;
+      continue;
+    }
+    y += (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
+    const pairs = round.options.map((option, index) =>
+      pairOf({
+        option,
+        ...roundIdsOf(round, option.id),
+        round: round.number,
+        x: index * (PAGE_PAIR_W + PAGE_VARIANT_GAP),
+        y,
+        heights,
+        marked: null,
+      }),
+    );
+    frames.push(...pairs.flat());
+    width = Math.max(width, round.options.length * (PAGE_PAIR_W + PAGE_VARIANT_GAP) - PAGE_VARIANT_GAP);
+    y += Math.max(...pairs.flat().map((frame) => frame.h));
+  }
+
+  return { rows, frames, bounds: { width, height: y }, zoom };
 };
 
 export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };

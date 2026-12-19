@@ -182,6 +182,17 @@ export type PageSide = { edge: 'start' | 'end'; width: string };
 
 export type StartPage = { name?: string; sections: PageSection[]; side?: PageSide; replies: string[] };
 
+export type LayoutVariant = {
+  id: string;
+  name: string;
+  why: string;
+  recommended: boolean;
+  layout: string;
+  page: StartPage;
+};
+
+export type LayoutRound = { number: number; note: string; replies: string[]; variants: LayoutVariant[] };
+
 export type PartKind = 'button' | 'card';
 
 export type PartRecord = {
@@ -266,6 +277,7 @@ export type StartState = {
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
   logoRounds: LogoRound[];
+  layoutRounds: LayoutRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
@@ -345,6 +357,7 @@ export type Chat = {
   spacingRounds: ScaleRound[];
   iconRounds: IconRound[];
   logoRounds: LogoRound[];
+  layoutRounds: LayoutRound[];
   adopted: AdoptedDirection | null;
   colors: AdoptedPalette | null;
   typography: AdoptedPairing | null;
@@ -518,6 +531,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         icons: action.icons,
         iconSvgs: action.iconSvgs,
         logoRounds: action.logoRounds,
+        layoutRounds: action.layoutRounds ?? [],
         logo: action.logo,
         logoSvgs: action.logoSvgs,
         page: action.page ?? null,
@@ -593,6 +607,7 @@ const reduce = (state: State, action: Action): State => {
       icons: null,
       iconSvgs: {},
       logoRounds: [],
+      layoutRounds: [],
       logo: null,
       logoSvgs: {},
       page: null,

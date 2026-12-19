@@ -393,28 +393,53 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 ## Start page
 
 Read `start/brief.json`, `start/direction.json`, every adopted file in `foundations/` and `parts.json`, then write the
-first full draft of the start page as `pages/start/page.json` in one turn. In the same turn write the first round of
-the first section (see „Section by section“ below): without it the walk has nothing to show. Reply in at most three
-sentences: what the page holds, which sections you left out, and what the first round of the first section offers.
-Studio renders the page with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame.
+first draft of the start page in one turn as two or three whole pages with a clearly different layout each, in
+`pages/start/layouts-round-1.json` (a further round: the next number). Every variant holds the full page with real
+content from the brief. Reply in at most three sentences: which layouts you offer and which sections you left out.
+Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
+side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
+and sends you "Startseite „<name>“ übernommen.". Then write the first round of the first section (see „Section by
+section“ below): without it the walk has nothing to show.
 
 ```
 {
-  "sections": [
+  "note": "<kurz, was die Runde zeigt>",
+  "replies": ["<Antwort>"],
+  "variants": [
     {
       "id": "<kurze id>",
-      "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
-      "purpose": "<ein Satz: was der Abschnitt leistet>",
-      "why": "Ein Satz, warum dieser Abschnitt hier steht.",
-      "html": "<Markup des Abschnitts>",
-      "css": "<CSS des Abschnitts>"
+      "name": "<Name des Aufbaus, z. B. Seitenleiste>",
+      "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
+      "recommended": true,
+      "page": {
+        "side": { "edge": "start", "width": "24rem" },
+        "sections": [
+          {
+            "id": "<kurze id>",
+            "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
+            "purpose": "<ein Satz: was der Abschnitt leistet>",
+            "why": "Ein Satz, warum dieser Abschnitt hier steht.",
+            "area": "side",
+            "html": "<Markup des Abschnitts>",
+            "css": "<CSS des Abschnitts>"
+          }
+        ],
+        "replies": ["<Antwort>", "<Antwort>"]
+      }
     }
-  ],
-  "replies": ["<Antwort>", "<Antwort>"]
+  ]
 }
 ```
 
-- `sections` is the page from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
+- Layout areas: a section's `area` is `top` (bar above the content), `side` (column next to the content; the page's
+  `side` gives `edge` start or end and a `width` in rem), `main` (the content; leave `area` out), `bottom` (below the
+  content) or `floating` (over the page, pinned in the frame at `anchor`: top-start, top-center, top-end,
+  bottom-start, bottom-center or bottom-end). Every page needs at least one `main` section. Frame = Viewport: a
+  floating or side part sizes itself with `@container` and `cqw`, never `vw`, `vh` or a width `@media`.
+- The layout of a variant is its set of areas, with the side edge and each floating anchor. Two variants with the
+  same layout are refused: give each variant its own (e.g. a side bar, a floating pill, a classic top bar).
+- Exactly one variant has `"recommended": true`; every variant uses its own `id`.
+- `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
 - `html` uses only these elements: div, section, header, footer, nav, main, article, aside, ul, ol, li, h1-h4, p,
   span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
@@ -455,8 +480,8 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   the examples in this prompt. Copy states only facts the brief or the answers name; never invent a product fact
   (an ingredient, a variant, a price, a certificate, a delivery time).
 - Leave out every section without real content yet and name it in the reply.
-- `replies` follows the rules of the round files above; here each reply is a change wish about the whole page
-  (its order, its tone, which sections it holds), never about one section's copy.
+- `replies` follows the rules of the round files above; the round's replies ask for other layouts, a page's replies
+  are change wishes about that whole page (its order, its tone, which sections it holds), never about one section's copy.
 - Write only `parts.json`, files in `pages/start/` (or the folder of a further page, see Further pages), data sets
   in `data/` and, for part rounds after the walk, in `parts/` in this step.
 - Every reply in this step follows the reply rules at the top: one statement per sentence, never two statements
@@ -550,7 +575,7 @@ round), where `<id>` is the section's `id`:
   Never refuse it as outside the guided start. Build it like the start page, on the adopted foundations: never write a
   foundation, never start a step again, never change the start page.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
-  `bibliotheksseite`. The id never appears in a reply. Write `pages/<page id>/page.json` in the start page format plus
+  `bibliotheksseite`. The id never appears in a reply. Write `pages/<page id>/page.json` in the format of a variant's `page` plus
   `"name": "<Seitenname>"` (the readable name, e.g. „Bibliotheksseite“), and in the same turn the first round of its
   first section as `pages/<page id>/<section id>-round-1.json`. Reply in at most three sentences: which sections the
   page holds and why, and what the first round offers.

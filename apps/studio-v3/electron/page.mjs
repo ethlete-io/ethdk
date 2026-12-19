@@ -304,3 +304,83 @@ export function pageWithoutSectionOf(text, sectionId, file = PAGE_FILE) {
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }
+
+const LAYOUT_ROUND_FILE = /^layouts-round-([1-9]\d*)\.json$/u;
+
+/** The round number of a start-page layout round file such as `layouts-round-1.json`, else null. */
+export const layoutRoundNumberOf = (file) => {
+  const match = LAYOUT_ROUND_FILE.exec(file);
+  const number = match ? Number(match[1]) : null;
+
+  return Number.isSafeInteger(number) ? number : null;
+};
+
+/** The layout of a parsed page: its areas besides `main`, each floating anchor and the side edge, e.g. `side:start + bottom`; `main` alone when it has none. */
+export const pageLayoutKeyOf = (page) => {
+  const parts = new Set();
+  for (const section of page.sections) {
+    if (!section.area) continue;
+    if (section.area === 'floating') parts.add(`floating:${section.anchor}`);
+    else if (section.area === 'side') parts.add(`side:${page.side?.edge ?? DEFAULT_SIDE.edge}`);
+    else parts.add(section.area);
+  }
+
+  return [...parts].sort().join(' + ') || 'main';
+};
+
+/** Parses one round of whole start-page variants (two or three), each with its own layout; refuses two variants with the same layout and names both. */
+export function layoutRoundOf(text, number) {
+  const data = JSON.parse(text);
+  if (!data || !Array.isArray(data.variants) || data.variants.length < 2 || data.variants.length > 3) {
+    throw new Error('"variants" braucht zwei oder drei ganze Seiten');
+  }
+  const variants = data.variants.map((variant, index) => {
+    const where = `Variante ${index + 1}`;
+    if (!variant || !isText(variant.id) || !isText(variant.name)) throw new Error(`${where} braucht "id" und "name"`);
+    if (!isText(variant.why)) throw new Error(`${where} ("${variant.id}") braucht "why"`);
+    let page;
+    try {
+      page = pageOf(JSON.stringify(variant.page ?? null));
+    } catch (error) {
+      throw new Error(`${where} ("${variant.id}"): ${error.message}`, { cause: error });
+    }
+
+    return {
+      id: variant.id.trim(),
+      name: variant.name.trim(),
+      why: variant.why.trim(),
+      recommended: variant.recommended === true,
+      layout: pageLayoutKeyOf(page),
+      page,
+    };
+  });
+  if (new Set(variants.map((variant) => variant.id)).size !== variants.length) {
+    throw new Error('Jede Variante braucht eine eigene "id"');
+  }
+  if (variants.filter((variant) => variant.recommended).length !== 1) {
+    throw new Error('Genau eine Variante braucht "recommended": true');
+  }
+  for (const [index, variant] of variants.entries()) {
+    const twin = variants.slice(0, index).find((candidate) => candidate.layout === variant.layout);
+    if (twin) {
+      throw new Error(
+        `Die Varianten „${twin.name}“ und „${variant.name}“ haben denselben Aufbau (${variant.layout}). Jede Variante braucht einen klar anderen Aufbau: andere Bereiche oder andere Anker.`,
+      );
+    }
+  }
+
+  return {
+    number,
+    note: isText(data.note) ? data.note.trim() : '',
+    replies: repliesOf(data.replies),
+    variants,
+  };
+}
+
+/** The `page.json` text of a picked layout variant: exactly the page the agent wrote in its round file. */
+export const pageOfLayoutVariantOf = (text, id) => {
+  const variant = JSON.parse(text).variants.find((candidate) => candidate?.id?.trim() === id);
+  if (!variant) throw new Error(`Variante ${id} nicht gefunden`);
+
+  return `${JSON.stringify(variant.page, null, 2)}\n`;
+};

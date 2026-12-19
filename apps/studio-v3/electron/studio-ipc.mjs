@@ -47,6 +47,8 @@ import {
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   isPageId,
+  layoutRoundNumberOf,
+  layoutRoundOf,
   nextShownPageIdOf,
   PAGE_DIR,
   pageFilesOf,
@@ -54,6 +56,7 @@ import {
   pageIdOfFile,
   pageIdsOf,
   pageOf,
+  pageOfLayoutVariantOf,
   partRefsOf,
   pageWithAlternativeOf,
   pageWithMoveOf,
@@ -205,6 +208,7 @@ const ROUNDS_KEY_OF_STEP = {
   abstaende: 'spacingRounds',
   icons: 'iconRounds',
   logo: 'logoRounds',
+  startseite: 'layoutRounds',
 };
 
 const adoptedUpToOf = (data) =>
@@ -245,6 +249,7 @@ const REFUSED_FILE_NAMES = [
   [/logo/u, 'das Logo'],
   [/parts\.json$|parts\//u, 'die Teile'],
   [/^comments\//u, 'ein Kommentar'],
+  [/^pages\/start\/layouts-round-/u, 'die Entwürfe der Startseite'],
   [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
 ];
 
@@ -406,6 +411,16 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       settled: Object.entries(settledAt).map(([targetId, number]) => ({ kind: 'section', targetId, number })),
     });
   }
+  const layoutRounds = [];
+  const startFiles = pageFilesOf(START_PAGE_ID);
+  for (const file of await readdir(join(folder, startFiles.dir)).catch(() => [])) {
+    const number = layoutRoundNumberOf(file);
+    if (number === null) continue;
+    const round = await parsed(join(folder, startFiles.dir, file), `${startFiles.dir}/${file}`, (text) =>
+      layoutRoundOf(text, number),
+    );
+    if (round) layoutRounds.push(round);
+  }
   const pageId = nextShownPageIdOf(pages, requestedPageId, knownPageIds);
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
   const page = shownPage?.page ?? null;
@@ -476,6 +491,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     spacingRounds: spacingRounds.sort(byNumber),
     iconRounds: iconRounds.sort(byNumber),
     logoRounds: logoRounds.sort(byNumber),
+    layoutRounds: layoutRounds.sort(byNumber),
     adopted,
     colors,
     typography,
@@ -514,6 +530,11 @@ export async function adoptOption(folder, request) {
     await adoptPartAlternative(folder, state, request);
 
     return { replyRepeatsEvent: adoptReplyRepeatsEventOf({ partId: request.partId }) };
+  }
+  if (request.step === 'startseite' && !request.section) {
+    await adoptLayoutVariant(folder, state, request);
+
+    return { replyRepeatsEvent: false };
   }
   if (request.step === 'startseite') return adoptSectionAlternative(folder, state, request);
   await writeAdopted(folder, state, request);
@@ -583,6 +604,24 @@ async function adoptSectionAlternative(folder, state, { section, round, id, show
         walkBefore: walkOf(parsedOr(pageText, pageId, fresh.page), walk),
       }),
     };
+  });
+}
+
+async function adoptLayoutVariant(folder, state, { round, id }) {
+  if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
+    throw new Error(`Variante ${id} aus Runde ${round} der Startseite nicht gefunden`);
+  }
+  await serialized(folder, async () => {
+    const files = pageFilesOf(START_PAGE_ID);
+    if (existsSync(join(folder, files.page))) throw new Error('Die Startseite steht schon');
+    const text = await readFile(join(folder, files.dir, `layouts-round-${round}.json`), 'utf8');
+    layoutRoundOf(text, round);
+    const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
+    const adoptedPath = join(folder, 'start', 'adopted.json');
+    await writeAllAtomic([
+      [join(folder, files.page), pageOfLayoutVariantOf(text, id)],
+      [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
+    ]);
   });
 }
 

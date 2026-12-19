@@ -33,6 +33,7 @@ import {
   openPinsOf,
   pinLabelOf,
   pageLayoutOf,
+  pageVariantsLayoutOf,
   RoundRef,
   roundsLayoutOf,
   selectionHeldBy,
@@ -167,6 +168,28 @@ const canvasOf = (
             }))
           : [],
         current: startPage,
+        adoptedRound: null,
+      };
+    }
+
+    if (step === 'startseite' && chat.layoutRounds.length) {
+      return {
+        rounds: chat.layoutRounds.map((round) => ({
+          number: round.number,
+          note: round.note,
+          replies: round.replies,
+          title: 'Startseite',
+          plural: 'Seiten',
+          options: round.variants.map((variant) => ({
+            id: variant.id,
+            name: variant.name,
+            recommended: variant.recommended,
+            ...site,
+            logo: chat.logoSvgs['adopted'] ?? null,
+            page: variant.page,
+          })),
+        })),
+        current: null,
         adoptedRound: null,
       };
     }
@@ -889,6 +912,15 @@ export class StudioShellComponent {
       };
 
       return (zoom: number) => pageLayoutOf({ ...options, zoom });
+    }
+    if (this.step() === 'startseite' && !current) {
+      const variants = {
+        rounds: this.canvasState().rounds,
+        heights: this.heights(),
+        expanded: this.expanded(),
+      };
+
+      return (zoom: number) => pageVariantsLayoutOf({ ...variants, zoom });
     }
     const input = {
       rounds: this.canvasState().rounds,
