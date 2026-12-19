@@ -167,9 +167,20 @@ export type AdoptedLogo = LogoChoice & { round: number; file: string };
 
 export type FreeSectionBody = { name: string; purpose: string; html: string; css: string };
 
-export type PageSection = FreeSectionBody & { id: string; why: string };
+export type PageArea = 'top' | 'side' | 'main' | 'bottom' | 'floating';
 
-export type StartPage = { name?: string; sections: PageSection[]; replies: string[] };
+export type FloatingAnchor = 'top-start' | 'top-center' | 'top-end' | 'bottom-start' | 'bottom-center' | 'bottom-end';
+
+export type PageSection = FreeSectionBody & {
+  id: string;
+  why: string;
+  area?: Exclude<PageArea, 'main'>;
+  anchor?: FloatingAnchor;
+};
+
+export type PageSide = { edge: 'start' | 'end'; width: string };
+
+export type StartPage = { name?: string; sections: PageSection[]; side?: PageSide; replies: string[] };
 
 export type PartKind = 'button' | 'card';
 

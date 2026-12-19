@@ -1,12 +1,16 @@
 import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
+import { injectObserveBreakpoint } from '@ethlete/core';
 import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
 import { innermostPartOf, rectHolds } from './canvas-layout';
 import { FreeHeading, FreeNode, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
+import { ANCHOR_CLASSES, pageAreasOf, pageGridOf } from './page-areas';
 import {
   Direction,
+  FloatingAnchor,
+  PageArea,
   PageSection,
   Pairing,
   PaletteColors,
@@ -18,6 +22,14 @@ import {
 } from './studio-bridge';
 
 type SectionView = { id: string; name: string; nodes: readonly FreeNode[]; css: string; scope: string };
+
+type AreaView = {
+  key: string;
+  area: PageArea;
+  anchor: FloatingAnchor | null;
+  className: string;
+  sections: SectionView[];
+};
 
 const sectionViewOf = ({
   name,
@@ -52,30 +64,43 @@ let siteInstances = 0;
       [style]="themeStyle()"
       class="et-color--inherited et-surface--direction flex flex-1 flex-col bg-et-surface-background text-et-surface-text"
     >
-      @for (section of sections(); track section.id) {
-        <div
-          #sectionBox
-          [class.outline-4]="section.id === marked()"
-          [attr.data-section-id]="section.id"
-          class="flex flex-col -outline-offset-4 outline-et-tone-brand-fill"
-        >
-          <et-free-section
-            [etSiteSection]="section.name"
-            [nodes]="section.nodes"
-            [sectionScope]="section.scope"
-            [css]="section.css"
-            [parts]="parts()"
-            [icons]="icons()"
-            [logoUrl]="logoUrl()"
-            [images]="images()"
-            [dataSets]="dataSets()"
-            [dataMarked]="section.id === marked()"
-            [brand]="direction().sample.brand"
-            [headingFont]="headingFont()"
-            [headingWeight]="headingWeight()"
-          />
-        </div>
-      }
+      <div [style]="layoutStyle()" class="grid flex-1">
+        @for (area of areas(); track area.key) {
+          <div
+            [attr.data-page-area]="area.area"
+            [attr.data-anchor]="area.anchor"
+            [class]="area.className"
+            [style.grid-area]="area.anchor ? null : area.area"
+          >
+            @for (section of area.sections; track section.id) {
+              <div
+                #sectionBox
+                [class.outline-4]="section.id === marked()"
+                [class.flex-1]="area.area === 'side' && $last"
+                [attr.data-section-id]="section.id"
+                class="flex flex-col -outline-offset-4 outline-et-tone-brand-fill"
+              >
+                <et-free-section
+                  [etSiteSection]="section.name"
+                  [class.flex-1]="area.area === 'side' && $last"
+                  [nodes]="section.nodes"
+                  [sectionScope]="section.scope"
+                  [css]="section.css"
+                  [parts]="parts()"
+                  [icons]="icons()"
+                  [logoUrl]="logoUrl()"
+                  [images]="images()"
+                  [dataSets]="dataSets()"
+                  [dataMarked]="section.id === marked()"
+                  [brand]="direction().sample.brand"
+                  [headingFont]="headingFont()"
+                  [headingWeight]="headingWeight()"
+                />
+              </div>
+            }
+          </div>
+        }
+      </div>
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -83,6 +108,7 @@ let siteInstances = 0;
   host: { class: 'flex flex-col' },
 })
 export class PageSiteComponent {
+  private narrow = injectObserveBreakpoint({ max: 'sm' });
   public page = input.required<StartPage>();
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
@@ -97,8 +123,8 @@ export class PageSiteComponent {
   private siteSections = viewChildren(SiteSectionDirective);
   private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
-  private readonly SITE_INSTANCE = 'site-' + ++siteInstances;
 
+  private readonly SITE_INSTANCE = 'site-' + ++siteInstances;
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
       palette: this.palette(),
@@ -117,15 +143,22 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
-  protected sections = computed(() =>
-    this.page().sections.map((section) =>
-      sectionViewOf({
-        name: sectionLabelOf(this.page(), section),
-        section,
-        scope: [this.SITE_INSTANCE, section.id].join('-'),
-        heading: { font: this.headingFont(), weight: this.headingWeight() },
-      }),
-    ),
+  protected layoutStyle = computed(() => pageGridOf(this.page().side ?? null, this.narrow()));
+  protected areas = computed((): AreaView[] =>
+    pageAreasOf(this.page().sections).map((group) => ({
+      ...group,
+      className: group.anchor
+        ? `fixed z-10 flex max-w-[calc(100%-2rem)] flex-col gap-2 ${ANCHOR_CLASSES[group.anchor]}`
+        : 'flex min-w-0 flex-col',
+      sections: group.sections.map((section) =>
+        sectionViewOf({
+          name: sectionLabelOf(this.page(), section),
+          section,
+          scope: [this.SITE_INSTANCE, section.id].join('-'),
+          heading: { font: this.headingFont(), weight: this.headingWeight() },
+        }),
+      ),
+    })),
   );
 
   /** The part under a viewport point, the innermost one: a button in a card beats the card. */
@@ -161,14 +194,14 @@ export class PageSiteComponent {
     );
   }
 
+  /** The section under a viewport point; a floating section wins over the sections it floats above. */
   public sectionIdAt(point: { x: number; y: number }) {
-    const box = this.sectionBoxes()
-      .map((ref) => ref.nativeElement)
-      .find((element) => {
-        const rect = element.getBoundingClientRect();
-
-        return rectHolds(rect, point);
-      });
+    const boxes = this.sectionBoxes().map((ref) => ref.nativeElement);
+    const floatingFirst = [
+      ...boxes.filter((element) => element.parentElement?.dataset['pageArea'] === 'floating'),
+      ...boxes.filter((element) => element.parentElement?.dataset['pageArea'] !== 'floating'),
+    ];
+    const box = floatingFirst.find((element) => rectHolds(element.getBoundingClientRect(), point));
 
     return box?.dataset['sectionId'] ?? null;
   }

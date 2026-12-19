@@ -22,12 +22,53 @@ const freeBodyOf = (body, where) => {
   return { name: body.name.trim(), purpose: body.purpose.trim(), html: body.html, css };
 };
 
+/** The layout areas of a page: `main` holds the content, `top` and `bottom` sit around it, `side` next to it, `floating` over the page at an anchor. */
+export const PAGE_AREAS = ['top', 'side', 'main', 'bottom', 'floating'];
+
+/** Where a `floating` section sits in the frame viewport. */
+export const FLOATING_ANCHORS = ['top-start', 'top-center', 'top-end', 'bottom-start', 'bottom-center', 'bottom-end'];
+
+const DEFAULT_ANCHOR = 'bottom-center';
+const DEFAULT_SIDE = { edge: 'start', width: '24rem' };
+const SIDE_WIDTH = /^\d+(?:\.\d+)?(?:rem|px)$/u;
+
+/** The area fields of a section: none for `main`, `area` otherwise, plus `anchor` for a floating one. */
+const areaFieldsOf = (section, where) => {
+  const area = section.area ?? 'main';
+  if (!PAGE_AREAS.includes(area)) throw new Error(`${where}: "area" ist eins von ${PAGE_AREAS.join(', ')}`);
+  if (area === 'main') return {};
+  if (area !== 'floating') return { area };
+  const anchor = section.anchor ?? DEFAULT_ANCHOR;
+  if (!FLOATING_ANCHORS.includes(anchor)) {
+    throw new Error(`${where}: "anchor" ist eins von ${FLOATING_ANCHORS.join(', ')}`);
+  }
+
+  return { area, anchor };
+};
+
 const sectionOf = (section, index) => {
   const where = `Abschnitt ${index + 1}`;
   if (!section || !isText(section.id)) throw new Error(`${where} braucht "id"`);
   if (!isText(section.why)) throw new Error(`${where} ("${section.id}") braucht "why"`);
 
-  return { id: section.id.trim(), ...freeBodyOf(section, `${where} ("${section.id}")`), why: section.why.trim() };
+  return {
+    id: section.id.trim(),
+    ...freeBodyOf(section, `${where} ("${section.id}")`),
+    why: section.why.trim(),
+    ...areaFieldsOf(section, `${where} ("${section.id}")`),
+  };
+};
+
+/** The side area's edge (`start` or `end`) and width (rem or px) of a page that has a `side` section, else null. */
+const sideOf = (side, sections) => {
+  if (!sections.some((section) => section.area === 'side')) return null;
+  const edge = side?.edge ?? DEFAULT_SIDE.edge;
+  const width = side?.width ?? DEFAULT_SIDE.width;
+  if (edge !== 'start' && edge !== 'end') throw new Error('"side.edge" ist "start" oder "end"');
+  if (typeof width !== 'string' || !SIDE_WIDTH.test(width))
+    throw new Error('"side.width" ist eine Breite in rem oder px');
+
+  return { edge, width };
 };
 
 const refsOfBodies = (bodies) => bodies.map((body) => freeRefsOf(freeTreeOf(body.html)));
@@ -99,7 +140,7 @@ const PAGE_FILE_PATH = /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/page\.json$/u;
 /** The page id of a `pages/<id>/page.json` path relative to the product folder, else null. */
 export const pageIdOfFile = (file) => PAGE_FILE_PATH.exec(String(file))?.[1] ?? null;
 
-/** Parses a page's `page.json` as an ordered list of free sections; a page other than the start page names itself in `"name"`. */
+/** Parses a page's `page.json` as an ordered list of free sections, each in one layout area (`main` when it names none); a page other than the start page names itself in `"name"`. */
 export function pageOf(text, { id = START_PAGE_ID } = {}) {
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
@@ -111,9 +152,13 @@ export function pageOf(text, { id = START_PAGE_ID } = {}) {
     throw new Error('Jeder Abschnitt braucht eine eigene "id"');
   }
 
+  if (!sections.some((section) => !section.area)) throw new Error('Die Seite braucht einen Abschnitt im Inhalt');
+  const side = sideOf(data.side, sections);
+
   return {
     name: id === START_PAGE_ID ? START_PAGE_NAME : data.name.trim(),
     sections,
+    ...(side ? { side } : {}),
     replies: repliesOf(data.replies),
   };
 }
@@ -207,37 +252,55 @@ export function walkOf(page, stored) {
   return { done, current: page?.sections.find((section) => !(section.id in done))?.id ?? null };
 }
 
-/** The page file text with section `sectionId` replaced by the whole body and why of `alternative`; the id stays. */
+/** The page file text with section `sectionId` replaced by the whole body and why of `alternative`; the id and the area stay. */
 export function pageWithAlternativeOf(text, sectionId, alternative, file = PAGE_FILE) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
-  data.sections[at] = { id: data.sections[at].id, ...alternative.section, why: alternative.why };
+  const { id, area, anchor } = data.sections[at];
+  data.sections[at] = {
+    id,
+    ...alternative.section,
+    why: alternative.why,
+    ...(area ? { area } : {}),
+    ...(anchor ? { anchor } : {}),
+  };
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
-/** The page file text with section `sectionId` swapped with its neighbour (`delta` -1 or 1); refuses a move out of range. */
+/** The index of the nearest section after (`delta` 1) or before (-1) `at` in the same area, else -1. */
+export const areaNeighbourOf = (sections, at, delta) => {
+  const area = sections[at]?.area ?? 'main';
+  for (let to = at + delta; to >= 0 && to < sections.length; to += delta) {
+    if ((sections[to].area ?? 'main') === area) return to;
+  }
+
+  return -1;
+};
+
+/** The page file text with section `sectionId` swapped with its neighbour in the same area (`delta` -1 or 1); refuses a move out of the area. */
 export function pageWithMoveOf(text, sectionId, delta, file = PAGE_FILE) {
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
   if (delta !== -1 && delta !== 1) throw new Error('"delta" ist -1 oder 1');
-  const to = at + delta;
-  if (to < 0 || to >= data.sections.length) throw new Error(`Abschnitt "${sectionId}" kann nicht weiter dorthin`);
+  const to = areaNeighbourOf(data.sections, at, delta);
+  if (to < 0) throw new Error(`Abschnitt "${sectionId}" kann nicht weiter dorthin`);
   [data.sections[at], data.sections[to]] = [data.sections[to], data.sections[at]];
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
-/** The page file text without section `sectionId`; refuses to drop the last remaining section. */
+/** The page file text without section `sectionId`; refuses to drop the last section in the main area. */
 export function pageWithoutSectionOf(text, sectionId, file = PAGE_FILE) {
   const data = JSON.parse(text);
   if (!data.sections.some((section) => section.id === sectionId)) {
     throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
   }
-  if (data.sections.length === 1) throw new Error('Der letzte Abschnitt bleibt');
-  data.sections = data.sections.filter((section) => section.id !== sectionId);
+  const rest = data.sections.filter((section) => section.id !== sectionId);
+  if (!rest.some((section) => (section.area ?? 'main') === 'main')) throw new Error('Der letzte Abschnitt bleibt');
+  data.sections = rest;
 
   return `${JSON.stringify(data, null, 2)}\n`;
 }

@@ -352,11 +352,15 @@ export const framePickOf = ({
   return section ? { kind: 'section', section } : { kind: 'none' };
 };
 
+/** Up and down move a section within its own layout area; the page keeps at least one section in its main area. */
 export const sectionToolsOf = (page: StartPage, id: string) => {
-  const index = page.sections.findIndex((section) => section.id === id);
-  if (index < 0) return null;
+  const section = page.sections.find((candidate) => candidate.id === id);
+  if (!section) return null;
+  const sameArea = page.sections.filter((candidate) => candidate.area === section.area);
+  const index = sameArea.indexOf(section);
+  const mains = page.sections.filter((candidate) => !candidate.area).length;
 
-  return { up: index > 0, down: index < page.sections.length - 1, drop: page.sections.length > 1 };
+  return { up: index > 0, down: index < sameArea.length - 1, drop: !!section.area || mains > 1 };
 };
 
 export const sectionEventOf = ({

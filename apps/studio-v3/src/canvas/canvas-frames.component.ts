@@ -342,6 +342,7 @@ export class CanvasFramesComponent {
 
 /* eslint-disable ethlete/no-dom-query -- hit testing traverses product-authored DOM with no Angular directives to inject. */
 const MEDIA_PLACEHOLDER = '[data-media]';
+const FLOATING_AREA = '[data-page-area="floating"]';
 const SAMPLE_X = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.95];
 
 const coverNameOf = (cover: Element, source: Element) => {
@@ -448,6 +449,7 @@ const coveredTextIn = ({
                 const sourceIndex = stack.indexOf(source);
                 const blocker = stack.slice(0, Math.max(0, sourceIndex)).find((candidate) => {
                   if (candidate.contains(source) || !site.contains(candidate)) return false;
+                  if (candidate.closest(FLOATING_AREA)) return false;
                   const placeholder = candidate.closest(MEDIA_PLACEHOLDER);
                   if (placeholder && placeholder !== candidate) return false;
                   if (!hasOpacity(candidate, site)) return false;
