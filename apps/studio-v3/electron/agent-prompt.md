@@ -466,7 +466,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. The frame is the page's viewport:
   widths via `@container` and `cqw`, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
-  Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
+  Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. The product's primary colour (brand fills, kicker, dots, accent text) is `var(--et-tone-fill-rest)`, text on it `var(--et-tone-on-fill-rest)`; there is no `--et-tone-primary`, and `--et-surface-text` is ink, never the brand colour. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
 - A carousel, slider or a row that scrolls sideways is a `carousel` part: `<studio-part ref="<karussell-id>">` holds the

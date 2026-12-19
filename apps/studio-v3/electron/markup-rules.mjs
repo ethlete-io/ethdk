@@ -176,6 +176,30 @@ const closestVarOf = (name, known) => {
   return matches.sort((a, b) => a.length - b.length)[0] ?? null;
 };
 
+const TONE_FILL = '--et-tone-fill-rest';
+const TONE_ON_FILL = '--et-tone-on-fill-rest';
+const TONE_COLOUR_WORDS = new Set([
+  'primary',
+  'accent',
+  'brand',
+  'main',
+  'color',
+  'colour',
+  'background',
+  'bg',
+  'fill',
+]);
+
+const toneVarOf = (name, known) => {
+  const words = name.slice(2).split('-');
+  if (words[0] !== 'et' || words[1] !== 'tone' || !words.slice(2).some((word) => TONE_COLOUR_WORDS.has(word))) {
+    return null;
+  }
+  if (!known.has(TONE_FILL)) return null;
+
+  return { fill: TONE_FILL, onFill: known.has(TONE_ON_FILL) ? TONE_ON_FILL : null };
+};
+
 const lineOf = (css, index) => css.slice(0, index).split('\n').length;
 
 const viewportHitsOf = (css) => {
@@ -313,12 +337,18 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   );
   for (const variable of used) {
     if (knownEtVars.has(variable) || declared.has(variable)) continue;
-    const close = closestVarOf(variable, knownEtVars);
+    const tone = toneVarOf(variable, knownEtVars);
+    const close = tone ? null : closestVarOf(variable, knownEtVars);
+    const hint = tone
+      ? ` - die Primärfarbe des Produkts liegt in ${tone.fill}${tone.onFill ? `, Text darauf in ${tone.onFill}` : ''}.`
+      : close
+        ? ` - meinst du ${close}?`
+        : ' - nimm eine bekannte --et-* Variable.';
     add(
       'unknown-et-var',
       variable,
       `In ${name} steht eine Farb- oder Maßangabe, die es im SDK nicht gibt.`,
-      `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${close ? ` - meinst du ${close}?` : ' - nimm eine bekannte --et-* Variable.'}`,
+      `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${hint}`,
     );
   }
 

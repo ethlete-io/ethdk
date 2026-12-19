@@ -1,4 +1,4 @@
-/** The turns sent to one agent that are still open, oldest first; a quiet turn is a silent fix whose reply stays out of the chat. */
+/** The turns sent to one agent that are still open, oldest first; a quiet turn is a silent fix whose reply stays out of the chat, a `'repair'` turn shows its reply only when it wrote a file. */
 export function quietTurnsOf() {
   const open = [];
 
@@ -9,8 +9,29 @@ export function quietTurnsOf() {
       return open.length;
     },
     get quiet() {
-      return open[0] === true;
+      return !!open[0];
     },
+    get repair() {
+      return open[0] === 'repair';
+    },
+  };
+}
+
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+
+/** Collects what a repair turn did: `see` each event, then `take` the reply `{ id, text }` if a file write succeeded, else null. */
+export function repairReplyOf() {
+  const tools = new Map();
+  let wrote = false;
+  let reply = null;
+
+  return {
+    see: (event) => {
+      if (event.type === 'tool') tools.set(event.id, event.name);
+      else if (event.type === 'tool-result') wrote ||= !event.error && WRITE_TOOLS.has(tools.get(event.id));
+      else if (event.type === 'text') reply = { id: event.id, text: event.text };
+    },
+    take: () => (wrote && reply?.text?.trim() ? reply : null),
   };
 }
 

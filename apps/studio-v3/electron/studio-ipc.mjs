@@ -96,7 +96,13 @@ import {
 import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
-import { adoptReplyRepeatsEventOf, quietTurnsOf, refusalTrackerOf, sessionReuseOf } from './quiet-turns.mjs';
+import {
+  adoptReplyRepeatsEventOf,
+  quietTurnsOf,
+  refusalTrackerOf,
+  repairReplyOf,
+  sessionReuseOf,
+} from './quiet-turns.mjs';
 import {
   findingTrackerOf,
   fixSendOf,
@@ -1413,7 +1419,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       ]
         .filter(Boolean)
         .join('\n\n'),
-      { silent: true, quiet: true, at: session.generation },
+      { silent: true, quiet: 'repair', at: session.generation },
     );
   };
 
@@ -1579,7 +1585,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         }
         const status = agentStatusOf(event, cwd);
         if (status) setStatus(status);
+        if (session.openTurns.repair) (session.repairReply ??= repairReplyOf()).see(event);
         if (event.type === 'turn-end') {
+          const repairReply = session.openTurns.repair ? session.repairReply?.take() : null;
+          if (session.openTurns.repair) session.repairReply = null;
+          if (repairReply) {
+            record(session, (items) => withAgentText(items, repairReply.id, repairReply.text), { now: false });
+            emit({ key, type: 'text', ...repairReply });
+          }
           session.turns++;
           session.unanswered.shift();
           session.status = null;
