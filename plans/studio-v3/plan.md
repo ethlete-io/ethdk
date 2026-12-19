@@ -621,3 +621,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   into `markupForAgent` and rides the next repair turn; no turn waits. Net −282 (src −129, tests −153). Suite on tank
   617/0 (first run: one free-cut-text flake, "Target page closed", 4/4 solo). Assumptions for Tom: a scan after a
   finished turn waits for the next turn, an idle chat starts no turn for it.
+- 19.12. B1922 (6fe913917b): turn-check.mjs holds the one after-turn check (one tracker, one silent repair turn,
+  give-up lines); sdkStep, the two trackers, tree hashing and repair-reply detection are gone; a repair reply never
+  reaches the chat. Net −377. Suite on tank 598/0. Assumptions for Tom: up to 3 asks per item, counts reset on each
+  of Tom's turns; the SDK colour check runs every turn inside the same repair turn.
