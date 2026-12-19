@@ -640,3 +640,4 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   before the B1800 r2 run: frame sections (header, footer) act on the start page from any page (mark, pin, round
   shown on the page in view); the prompt names the frame's taken section ids (agent-results/fable-b1800-defects.md 1-4;
   item 5 checked by the slice first).
+- 19.12. Tom (Q6 ok): B1927 after B1924: a project switch clears every finding and queue of the old project.
