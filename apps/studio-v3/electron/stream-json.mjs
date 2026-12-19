@@ -133,7 +133,9 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       thinkingIndex = null;
       const error = entry.is_error ? (authFailed ? notLoggedIn : String(entry.result ?? entry.subtype)) : null;
 
-      return [{ type: 'turn-end', error }];
+      const durationMs = Number.isFinite(entry.duration_ms) ? entry.duration_ms : null;
+
+      return [{ type: 'turn-end', error, durationMs }];
     }
 
     return [];

@@ -1071,7 +1071,8 @@ export class StudioShellComponent {
         this.expanded.set(new Set());
         this.heights.set({});
         if (!project) return;
-        const product = project.products.find((candidate) => candidate.id === project.view.productId);
+        const product =
+          project.products.find((candidate) => candidate.id === project.view.productId) ?? project.products[0];
         if (product) this.select(product.id);
       });
     });
@@ -1507,6 +1508,11 @@ export class StudioShellComponent {
     const target = event.target;
     const typing =
       target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName));
+    if (event.key === 'Escape' && this.agentOpen() && !event.metaKey && !event.ctrlKey) {
+      this.toggleAgentSettings();
+
+      return;
+    }
     if (event.metaKey || event.ctrlKey || typing) return;
 
     if (event.key === 'Escape') {

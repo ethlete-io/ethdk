@@ -9,9 +9,15 @@ const THINKING_STEPS = [
 
 const durationLabelOf = (ms, approximate) => {
   const seconds = Math.floor(ms / 1000);
-  if (seconds === 0) return `${THINKING} · < 1 s`;
+  if (seconds === 0) return null;
 
   return `${THINKING} · ${approximate ? 'ca. ' : ''}${seconds} s`;
+};
+
+const turnLabelOf = (ms) => {
+  const seconds = Math.floor(ms / 1000);
+
+  return `Bearbeitet · ${seconds === 0 ? '< 1 s' : `${seconds} s`}`;
 };
 
 export function thinkingStatusOf({ onStatus, onFinished, now = () => performance.now() }) {
@@ -46,11 +52,14 @@ export function thinkingStatusOf({ onStatus, onFinished, now = () => performance
     if (startedAt !== null) {
       const duration = now() - startedAt;
       clear();
-      onFinished(durationLabelOf(duration, false));
+      const label = durationLabelOf(duration, false);
+      if (label) onFinished(label);
       if (event.type === 'thinking-end' || event.type === 'tool-result') onStatus(WORKING);
     } else if (event.type === 'thinking-end' && event.estimatedMs != null) {
-      onFinished(durationLabelOf(event.estimatedMs, true));
+      const label = durationLabelOf(event.estimatedMs, true);
+      if (label) onFinished(label);
     }
+    if (event.type === 'turn-end' && event.durationMs != null) onFinished(turnLabelOf(event.durationMs));
   };
 
   return { handle, clear };

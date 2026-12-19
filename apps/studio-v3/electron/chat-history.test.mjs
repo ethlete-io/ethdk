@@ -84,14 +84,19 @@ setInterval(() => undefined, 1000);
     const history = second.events.find((event) => event.type === 'history');
 
     assert.deepEqual(
-      history?.items.map((item) => [item.kind, item.kind === 'questions' ? !!item.answered : item.text]),
+      history?.items
+        .filter((item) => item.kind !== 'thinking')
+        .map((item) => [item.kind, item.kind === 'questions' ? !!item.answered : item.text]),
       [
         ['user', 'Zahnpasta für Erwachsene'],
         ['agent', REPLY],
         ['questions', true],
       ],
     );
-    assert.deepEqual(history?.items[2].answered, { audience: ['erwachsene'], feeling: ['frisch'] });
+    assert.deepEqual(history?.items.find((item) => item.kind === 'questions')?.answered, {
+      audience: ['erwachsene'],
+      feeling: ['frisch'],
+    });
     assert.equal((await readFile(join(start, 'chat.json'), 'utf8')).includes(REPLY), true);
   } finally {
     second.stop();

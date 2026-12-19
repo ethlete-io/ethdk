@@ -30,7 +30,7 @@ test('a real reply turns into tool, growing text and turn-end events', () => {
   assert.ok(texts.every((event) => event.id === texts[0].id));
   assert.ok(texts.every((event, index) => index === 0 || event.text.startsWith(texts[index - 1].text)));
   assert.equal(texts.at(-1).text, REPLY);
-  assert.deepEqual(events.at(-1), { type: 'turn-end', error: null });
+  assert.deepEqual(events.at(-1), { type: 'turn-end', error: null, durationMs: 4337 });
 });
 
 test('lines split across chunks parse the same', () => {

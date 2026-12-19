@@ -144,7 +144,7 @@ setInterval(() => undefined, 1000);
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
     assert.deepEqual(
-      chat.filter((item) => item.kind !== 'agent').map((item) => [item.kind, item.text]),
+      chat.filter((item) => !['agent', 'thinking'].includes(item.kind)).map((item) => [item.kind, item.text]),
       [
         ['user', 'Daran weiterarbeiten: wärmer'],
         ['user', 'Noch etwas ruhiger'],

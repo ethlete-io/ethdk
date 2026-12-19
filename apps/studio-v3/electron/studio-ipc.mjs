@@ -546,11 +546,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     typography,
     spacing,
     icons,
-    iconSvgs: await iconSvgsOf(
-      iconRounds,
-      icons,
-      pages.map((candidate) => candidate.page),
-    ),
+    iconSvgs: await iconSvgsOf(iconRounds, icons, [
+      ...pages.map((candidate) => candidate.page),
+      ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
+        round.variants.map((variant) => variant.page),
+      ),
+    ]),
     logo,
     logoSvgs,
     page,

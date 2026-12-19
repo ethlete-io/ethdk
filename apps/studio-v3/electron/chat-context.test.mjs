@@ -80,7 +80,7 @@ const until = async (check) => {
 
 const kindsOf = async (folder) =>
   JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'))
-    .filter((item) => item.kind !== 'agent')
+    .filter((item) => !['agent', 'thinking'].includes(item.kind))
     .map((item) => [item.kind, item.text]);
 
 test('an adopt is logged as a Studio event, a typed message as the person’s', async () => {

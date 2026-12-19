@@ -115,13 +115,13 @@ test('a Claude token update can start thinking without a block and turn end canc
   parse('{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}').forEach(
     thinking.handle,
   );
-  parse('{"type":"result","is_error":false}').forEach(thinking.handle);
+  parse('{"type":"result","is_error":false,"duration_ms":61400}').forEach(thinking.handle);
   t.mock.timers.tick(20_000);
   thinking.handle({ type: 'thinking' });
   t.mock.timers.tick(1000);
   thinking.handle({ type: 'exit' });
   assert.deepEqual(statuses, ['Überlegt', 'Überlegt']);
-  assert.deepEqual(finished, ['Überlegt · < 1 s', 'Überlegt · 1 s']);
+  assert.deepEqual(finished, ['Bearbeitet · 61 s', 'Überlegt · 1 s']);
 });
 
 test('a file step shows while its content still streams, once per tool call', () => {
