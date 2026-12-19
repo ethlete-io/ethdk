@@ -229,6 +229,8 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   case 1 and the later "has a logo" case share one order (there the logo step becomes an upload). The Logo step
   gets its own screen, because it renders today only after colours, type and icons are adopted
   (frame-figma.component.ts:111). Built after Tom's test.
+- Thinking label (Tom 19.12., Q1; B1868): the chat shows a label that grows with duration and token estimate,
+  then the duration; never the thinking text.
 
 ## Agent choice (B1836, Tom 18.12.)
 
@@ -268,3 +270,12 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   and Tomflix from its own brief. Groundwork: agent-results/codex-b1797-groundwork.md.
 - The old catalog stays until slice 4 switches agent authoring to the new format, then it is deleted; nothing new
   builds on it (doc 18.12.).
+- Canvas isolation (Tom 19.12., Q1 = A; B1871): ONE iframe for the whole canvas, a small Angular app of its own
+  with the SDK styles and the product's foundations, bridged to Studio for zoom, selection, pins and keys. Never one
+  iframe per frame (v1 had big problems with that). The page inherits nothing from Studio's UI text (`html
+{ font-size: 62.5% }`, fixed body line-height). Rule "Frame = Viewport": sections use `@container` and
+  `cqw`/`cqh`, never width `@media` or `vw`/`vh`; a frame has containment so `position: fixed` stays inside it; the
+  finished-page check flags width `@media` and `vw`/`vh`. Each frame gets its own `provideBreakpointObserver`
+  (libs/core/src/lib/providers/breakpoint-observer.ts:155) that answers from the frame width.
+- SDK hosts (Tom 19.12., B1797 part 5 finding): a free section uses the SDK component wherever the SDK has one
+  (carousel, picture), not only `et-button` and `et-card`.
