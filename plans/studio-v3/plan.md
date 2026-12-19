@@ -495,3 +495,13 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   behind „Neues Produkt“ (overlap at the top left), check on the next shot.
 - 19.12. B1900c (9623db68e1): a direction without nav words round-trips (`nav: []` parses); the sample-nav e2e runs the
   Icons step with icon data and asserts no icon in the nav. Row B1900 done; rest of the cut-text check in B1903.
+- 19.12. B1895 (9cfb96747f): Cause (bite red 7 turns vs 4): re-adopting the direction rewrote start/direction.json in
+  place while the Logo turn's afterTurn check read it. direction.json, colors, typography, spacing, icons, logo and
+  adopted.json now go through `writeAtomic`; agent-session test 10/10 on tank. Assumptions for Tom: answers.json, the
+  settled-questions copy and the rollback writes stay in place (no reader race found); the test seam `useTextWriter`
+  is an export of studio-ipc.mjs.
+- 19.12. B1902 (6e884d3a06): the repair turn compares a size+mtime snapshot of the design root at send and at turn
+  end, so a change by any tool (also Bash) shows its line; every unknown `--et-tone-*` names the known `-rest` tones
+  with an `on-` pair (no keyword table); the tests fail with `quiet: false` and on 76059ea505. Assumptions for Tom: a
+  repair queued behind an open turn also counts that turn's changes; a same-content rewrite with a new mtime counts as
+  a change; the snapshot covers the whole `.ethlete/design` root.
