@@ -5,11 +5,7 @@
   "name": "Phosphor Bold",
   "style": "kräftige Kontur",
   "licence": "MIT",
-  "cardIcons": [
-    "clock",
-    "star",
-    "info"
-  ],
+  "cardIcons": ["clock", "star", "info"],
   "icons": [
     "arrow-right",
     "bag",
