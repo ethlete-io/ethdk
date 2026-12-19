@@ -15,20 +15,32 @@ import {
 import {
   CanvasBridge,
   CanvasContent,
+  CanvasInput,
+  CanvasInputMode,
   CanvasMeasure,
+  CanvasPointerInput,
   CanvasView,
   CoveredText,
   publishCanvasBridge,
 } from '../app/canvas-bridge';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectRenderer } from '@ethlete/core';
-import { fromEvent, tap } from 'rxjs';
+import { filter, fromEvent, merge, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { FrameViewportDirective } from './frame-viewport';
 
 const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts: [], images: {}, dataSets: [] };
+const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'dblclick',
+  'wheel',
+];
+const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
 @Component({
   selector: 'et-canvas-frames',
@@ -36,17 +48,29 @@ const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts:
     <div #layer class="absolute top-0 left-0 origin-top-left">
       @for (frame of content().frames; track frame.id) {
         <div
+          #frameBox
           [style.left.px]="frame.x"
           [style.top.px]="frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
-          [class.outline-2]="frame.selectId === content().selectedId"
-          [class.outline-et-tone-brand-fill]="frame.selectId === content().selectedId"
+          [class.outline-2]="frame.selectId === content().selectedId || frame.id === inputMode().operating"
+          [class.outline-et-tone-brand-fill]="
+            frame.selectId === content().selectedId || frame.id === inputMode().operating
+          "
           [attr.data-frame-box]="frame.id"
+          [attr.data-operating]="frame.id === inputMode().operating || null"
           class="@container absolute overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
           etFrameViewport
         >
-          <div #frameScroll [attr.data-frame-scroll]="frame.id" class="h-full overflow-hidden">
+          <div
+            #frameScroll
+            [attr.data-frame-scroll]="frame.id"
+            [class.overflow-hidden]="frame.id !== inputMode().operating"
+            [class.overflow-x-hidden]="frame.id === inputMode().operating"
+            [class.overflow-y-auto]="frame.id === inputMode().operating"
+            (scroll)="frameScrolled(frame.id, $event)"
+            class="h-full"
+          >
             @if (frame.page; as page) {
               <et-page-site
                 #site
@@ -91,13 +115,17 @@ export class CanvasFramesComponent {
   private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
   private sites = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
+  protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
+  private input: ((input: CanvasInput) => void) | null = null;
+  private pointerHeld = false;
   private pageSites = computed(() => {
     const elements = this.siteElements();
 
@@ -111,6 +139,10 @@ export class CanvasFramesComponent {
   public readonly bridge: CanvasBridge = {
     setView: (view) => this.setView(view),
     setContent: (content) => this.setContent(content),
+    setInputMode: (mode) => this.setInputMode(mode),
+    onInput: (callback) => {
+      this.input = callback;
+    },
     onMeasure: (callback) => {
       this.measured = callback;
     },
@@ -168,6 +200,35 @@ export class CanvasFramesComponent {
           takeUntilDestroyed(),
         )
         .subscribe();
+
+      merge(...FORWARDED_TYPES.map((type) => fromEvent<MouseEvent>(win, type, { capture: true, passive: false })))
+        .pipe(
+          tap((event) => this.forwardPointer(event)),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
+      merge(...HELD_TYPES.map((type) => fromEvent<MouseEvent>(win, type, { capture: true, passive: false })))
+        .pipe(
+          filter((event) => !this.operates(event)),
+          tap((event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
+
+      fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
+        .pipe(
+          filter((event) => event.key === 'Escape'),
+          tap((event) => {
+            event.preventDefault();
+            this.input?.({ type: 'escape' });
+          }),
+          takeUntilDestroyed(),
+        )
+        .subscribe();
     }
 
     effect((onCleanup) => {
@@ -186,6 +247,12 @@ export class CanvasFramesComponent {
     });
   }
 
+  protected frameScrolled(frameId: string, event: Event) {
+    if (frameId !== this.inputMode().operating || !(event.target instanceof HTMLElement)) return;
+
+    this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
+  }
+
   private setView({ tx, ty, scale }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
     this.scale = scale || 1;
@@ -197,9 +264,47 @@ export class CanvasFramesComponent {
     this.content.set(content);
     this.appRef.tick();
     for (const ref of this.frameScrolls()) {
-      ref.nativeElement.scrollTop = content.scrolls[ref.nativeElement.dataset['frameScroll'] ?? ''] ?? 0;
+      const frameId = ref.nativeElement.dataset['frameScroll'] ?? '';
+      if (frameId !== this.inputMode().operating) ref.nativeElement.scrollTop = content.scrolls[frameId] ?? 0;
     }
     this.measured?.({ heights: null, sectionTops: this.sectionTops() });
+  }
+
+  private setInputMode(mode: CanvasInputMode) {
+    this.inputMode.set(mode);
+    this.renderer.setStyle(this.layer().nativeElement.ownerDocument.documentElement, { cursor: mode.cursor });
+    this.appRef.tick();
+  }
+
+  private operates(event: Event) {
+    const operating = this.inputMode().operating;
+    const box = operating
+      ? this.frameBoxes().find((ref) => ref.nativeElement.dataset['frameBox'] === operating)?.nativeElement
+      : null;
+
+    return !!box && event.target instanceof Node && box.contains(event.target);
+  }
+
+  private forwardPointer(event: MouseEvent) {
+    const wheel = event instanceof WheelEvent ? event : null;
+    if (!this.pointerHeld && !wheel?.ctrlKey && this.operates(event)) return;
+
+    if (event.type === 'pointerdown') this.pointerHeld = true;
+    if (event.type === 'pointerup' || event.type === 'pointercancel') this.pointerHeld = false;
+    if (event.type !== 'pointerdown') event.preventDefault();
+    event.stopImmediatePropagation();
+    this.input?.({
+      type: event.type as CanvasPointerInput['type'],
+      x: event.clientX,
+      y: event.clientY,
+      button: event.button,
+      buttons: event.buttons,
+      pointerId: event instanceof PointerEvent ? event.pointerId : 1,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      deltaX: wheel?.deltaX ?? 0,
+      deltaY: wheel?.deltaY ?? 0,
+    });
   }
 
   private siteOf(frameId: string) {

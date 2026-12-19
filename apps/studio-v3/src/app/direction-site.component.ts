@@ -88,7 +88,7 @@ export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: 
         <span class="text-lg text-et-surface-text-muted" etSiteSection="Unterzeile">{{
           direction().sample.subline
         }}</span>
-        <button class="pointer-events-none mt-2" et-button type="button" tabindex="-1" etSiteSection="Button">
+        <button class="mt-2" et-button type="button" tabindex="-1" etSiteSection="Button">
           {{ direction().sample.button }}
           @if (buttonIcon(); as icon) {
             <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>

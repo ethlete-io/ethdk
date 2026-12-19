@@ -4,6 +4,7 @@ import {
   effect,
   ElementRef,
   input,
+  linkedSignal,
   model,
   output,
   signal,
@@ -27,7 +28,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime, Subject, switchMap, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
-import { CanvasBridge, canvasBridgeOf$, canvasPointOf, studioRectOf } from './canvas-bridge';
+import { CanvasBridge, canvasBridgeOf$, CanvasInput, canvasPointOf, studioRectOf } from './canvas-bridge';
 import { GuideStep, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
 import {
   CHIP_H,
@@ -134,13 +135,14 @@ const COMMENT_BOX_W = 320;
       (pointerup)="endPan($event)"
       (pointercancel)="endPan($event)"
       (wheel)="zoomWheel($event)"
+      (dblclick)="operateAt($event)"
       (scroll)="resetScroll()"
       class="absolute inset-0 touch-none overflow-hidden bg-et-surface-next-background select-none"
     >
       <iframe
         #canvasFrame
         (load)="connectCanvas()"
-        class="pointer-events-none absolute inset-0 size-full border-0"
+        class="absolute inset-0 size-full border-0"
         src="canvas.html"
         title="Canvas"
         tabindex="-1"
@@ -477,6 +479,11 @@ export class CanvasComponent {
   public tx = signal(0);
   public ty = signal(0);
   protected dragging = signal(false);
+  private operatingReset = computed(() => ({ tool: this.tool(), key: this.fitKey() }));
+  private operating = linkedSignal<{ tool: string; key: string }, string | null>({
+    source: this.operatingReset,
+    computation: () => null,
+  });
   private pressed = false;
   private viewMoved = false;
   private fitRun = 0;
@@ -484,8 +491,13 @@ export class CanvasComponent {
   private restoredKey: string | null = null;
   private pendingView: { target: ViewTarget; zoom: ViewZoom } | null = null;
   private viewUpdates$ = new Subject<void>();
-
   public layout = computed(() => this.layoutAt()(this.scale()));
+
+  private operated = computed(() => {
+    const id = this.operating();
+
+    return id && this.layout().frames.some((frame) => frame.id === id) ? id : null;
+  });
   private markedSection = computed(() => this.layout().frames.find((frame) => frame.marked)?.marked ?? null);
   private labelScale = computed(() => labelScaleOf(this.scale()));
   protected labelTransform = computed(() => `scale(${this.labelScale()})`);
@@ -674,6 +686,7 @@ export class CanvasComponent {
       .pipe(
         switchMap((win) => canvasBridgeOf$(win)),
         tap((bridge) => {
+          bridge.onInput((input) => this.canvasInput(input));
           bridge.onMeasure(({ heights, sectionTops }) => {
             this.sectionTops.set(sectionTops);
             if (heights) this.heights.emit(heights);
@@ -685,6 +698,14 @@ export class CanvasComponent {
       .subscribe();
 
     effect(() => this.bridge()?.setView({ tx: this.tx(), ty: this.ty(), scale: this.scale() }));
+
+    effect(() => {
+      const operating = this.operated();
+      const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
+      this.bridge()?.setInputMode({ operating, cursor });
+      const frame = this.canvasFrame().nativeElement;
+      if (!operating && frame.ownerDocument.activeElement === frame) frame.blur();
+    });
 
     effect(() => {
       const bridge = this.bridge();
@@ -738,6 +759,20 @@ export class CanvasComponent {
     this.tx.set(x - (x - this.tx()) * ratio);
     this.ty.set(y - anchorYOf(this.layoutAt()(next), { anchor, fallback: canvasY }) * next);
     this.scale.set(next);
+  }
+
+  public endOperate() {
+    const was = this.operated() !== null;
+    this.operating.set(null);
+
+    return was;
+  }
+
+  protected operateAt(event: MouseEvent) {
+    if (this.tool() !== 'move') return;
+
+    const hit = this.canvasHitOf(event);
+    if (hit) this.operating.set(hit.frame.id);
   }
 
   protected isFrameSelected(frame: CanvasFrame) {
@@ -900,7 +935,7 @@ export class CanvasComponent {
 
       this.dragging.set(true);
       this.viewMoved = true;
-      this.viewport().nativeElement.setPointerCapture(event.pointerId);
+      if (event.isTrusted) this.viewport().nativeElement.setPointerCapture(event.pointerId);
     }
 
     this.tx.update((value) => value + event.clientX - this.last.x);
@@ -914,6 +949,7 @@ export class CanvasComponent {
     this.dragging.set(false);
     if (!wasClick || event.type === 'pointercancel') return;
 
+    this.operating.set(null);
     if (this.tool() === 'comment') {
       this.openComment(event);
     } else if (event.target === this.viewport().nativeElement) {
@@ -921,6 +957,46 @@ export class CanvasComponent {
       if (hit) this.chooseFrame(hit.frame, event);
       else this.choose.emit(null);
     }
+  }
+
+  private canvasInput(input: CanvasInput) {
+    const viewport = this.viewport().nativeElement;
+    if (input.type === 'escape') {
+      if (!this.endOperate()) viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      return;
+    }
+    if (input.type === 'frame-scroll') {
+      this.scrollStore.update((store) =>
+        scrollStoreWith(store, { scope: this.scrollScope(), offsets: { [input.frameId]: input.top } }),
+      );
+
+      return;
+    }
+
+    const offset = this.canvasFrame().nativeElement.getBoundingClientRect();
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      clientX: input.x + offset.left,
+      clientY: input.y + offset.top,
+      button: input.button,
+      buttons: input.buttons,
+      ctrlKey: input.ctrlKey,
+      shiftKey: input.shiftKey,
+    };
+    viewport.dispatchEvent(
+      input.type === 'wheel'
+        ? new WheelEvent('wheel', { ...init, deltaX: input.deltaX, deltaY: input.deltaY })
+        : input.type === 'dblclick'
+          ? new MouseEvent('dblclick', init)
+          : new PointerEvent(input.type, {
+              ...init,
+              pointerId: input.pointerId,
+              pointerType: 'mouse',
+              isPrimary: true,
+            }),
+    );
   }
 
   private scrollOf(frame: CanvasFrame) {

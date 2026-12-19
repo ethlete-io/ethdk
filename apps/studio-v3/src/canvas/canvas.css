@@ -28,3 +28,11 @@ body {
 [data-frame-box] et-free-section {
   container-type: normal;
 }
+
+[data-frame-scroll] {
+  scrollbar-width: none;
+}
+
+[data-frame-box]:not([data-operating]) * {
+  cursor: inherit;
+}

@@ -1428,6 +1428,8 @@ export class StudioShellComponent {
     if (event.metaKey || event.ctrlKey || typing) return;
 
     if (event.key === 'Escape') {
+      if (this.canvas()?.endOperate()) return;
+
       this.selection.set(null);
       this.replacing.set(null);
       if (this.changeMode()) this.sectionPick.set(null);

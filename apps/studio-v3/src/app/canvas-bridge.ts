@@ -29,10 +29,30 @@ export type CoveredText = {
   cover: string;
 };
 
+export type CanvasPointerInput = {
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
+  x: number;
+  y: number;
+  button: number;
+  buttons: number;
+  pointerId: number;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  deltaX: number;
+  deltaY: number;
+};
+
+export type CanvasInput =
+  CanvasPointerInput | { type: 'escape' } | { type: 'frame-scroll'; frameId: string; top: number };
+
+export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
+
 /** The calls Studio makes into the canvas document; every point and rect is in the canvas document's client coordinates. */
 export type CanvasBridge = {
   setView(view: CanvasView): void;
   setContent(content: CanvasContent): void;
+  setInputMode(mode: CanvasInputMode): void;
+  onInput(callback: (input: CanvasInput) => void): void;
   onMeasure(callback: (measure: CanvasMeasure) => void): void;
   sectionIdAt(frameId: string, point: CanvasPoint): string | null;
   sectionNameAt(frameId: string, point: CanvasPoint): string | null;

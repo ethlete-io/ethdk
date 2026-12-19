@@ -82,7 +82,6 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   [style]="part.style"
                   [disabled]="disabled()"
                   [class]="node.className"
-                  class="pointer-events-none"
                   etPart
                   et-button
                   type="button"
