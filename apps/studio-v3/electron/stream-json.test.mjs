@@ -60,3 +60,29 @@ test('an authentication failure ends the turn with the login hint', () => {
 test('broken and unknown lines are ignored', () => {
   assert.deepEqual(eventsOf(['not json\n{"type":"system","subtype":"init"}\n']), []);
 });
+
+const streamedBlocksOf = (messageId, blocks) => [
+  { type: 'stream_event', event: { type: 'message_start', message: { id: messageId } } },
+  ...blocks.flatMap((text, index) => [
+    { type: 'stream_event', event: { type: 'content_block_start', index, content_block: { type: 'text', text: '' } } },
+    { type: 'stream_event', event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text } } },
+    { type: 'stream_event', event: { type: 'content_block_stop', index } },
+  ]),
+  {
+    type: 'assistant',
+    message: { id: messageId, content: blocks.map((text) => ({ type: 'text', text })) },
+  },
+];
+
+test('two text blocks of one message stay apart in the streamed and the final text', () => {
+  const events = eventsOf([
+    streamedBlocksOf('msg_a', ['Erster Block.', 'Zweiter Block.'])
+      .map((l) => JSON.stringify(l))
+      .join('\n') + '\n',
+  ]);
+  const texts = events.filter((event) => event.type === 'text');
+
+  assert.equal(texts.at(-1).text, 'Erster Block.\n\nZweiter Block.');
+  assert.ok(texts.some((event) => event.text === 'Erster Block.\n\nZweiter Block.' && event.id === 'msg_a'));
+  assert.ok(texts.every((event) => !event.text.includes('Block.Zweiter')));
+});

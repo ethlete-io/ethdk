@@ -28,6 +28,7 @@ const fakeAgentOf = ({ start, turnsLog, sammlung }) => `#!/usr/bin/env node
 const { appendFileSync, copyFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
+let turnCount = 0;
 process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     const text = JSON.parse(line).message.content;
@@ -68,7 +69,13 @@ process.stdin.on('data', (chunk) => {
       });
       writeFileSync(join(${JSON.stringify(start)}, 'new-after-serien-round-2.json'), JSON.stringify(added));
     }
-    process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
+    const messageId = 'msg_turn_' + (turnCount += 1);
+    const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+    emit({ type: 'stream_event', event: { type: 'message_start', message: { id: messageId } } });
+    emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
+    emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Erledigt, Zug ' + turnCount + '.' } } });
+    emit({ type: 'assistant', message: { id: messageId, content: [{ type: 'text', text: 'Erledigt, Zug ' + turnCount + '.' }] } });
+    emit({ type: 'result', subtype: 'success', is_error: false, result: 'Erledigt' });
   }
 });
 setInterval(() => undefined, 1000);
@@ -154,6 +161,13 @@ test(
       0,
       'no Teile group while there are no parts',
     );
+    assert.equal(
+      await page.getByText('Frischling', { exact: false }).count(),
+      0,
+      'no stale greeting after the first turn',
+    );
+    assert.equal(await page.getByText('Erledigt, Zug 1.').count(), 1, 'the first turn shows its own reply once');
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1884-chat.png') });
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1883-explorer.png') });
     const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
     const pillBox = await pill.boundingBox();

@@ -43,6 +43,10 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
       thinkingIndex = event.index;
       return [{ type: 'thinking' }];
     }
+    if (block.type === 'text' && messageId && texts.get(messageId)) {
+      texts.set(messageId, `${texts.get(messageId)}\n\n`);
+      return [];
+    }
     if (block.type !== 'tool_use') return [];
     if (!['Read', 'Write', 'Edit'].includes(block.name)) return toolOf(block, null);
     toolBlocks.set(event.index, { block, json: '' });
