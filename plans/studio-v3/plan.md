@@ -632,3 +632,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   path of the same claim has a commit after the claim. Cause: b1909 claimed files it never touched. Assumption: the
   claim ends at the commit, not at a handback signal (no handback hook exists). Open edge: a path another slice left
   dirty still holds the claim until that slice commits.
+- 19.12. Tom (Q1-Q3 ok): (1) further pages (B1800) keep the start page's frame (header, footer, areas); only main is
+  new: now a decision, no longer a doc assumption. (2) Split studio-ipc.mjs along v3-scan.md §4 as B1924; shell and
+  bridge splits wait. (3) B1925: check whether the UI allows more than one new-product draft; if not, remove the
+  multi-draft claim, and drop the unused `text` of markup findings; no further question to Tom.
