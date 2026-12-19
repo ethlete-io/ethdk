@@ -11,7 +11,15 @@ import {
   viewChildren,
   ViewEncapsulation,
 } from '@angular/core';
-import { BUTTON_IMPORTS, ButtonSize, ButtonVariant, CARD_IMPORTS, CardVariant } from '@ethlete/components';
+import {
+  BUTTON_IMPORTS,
+  ButtonSize,
+  ButtonVariant,
+  CARD_IMPORTS,
+  CardVariant,
+  CAROUSEL_IMPORTS,
+  PICTURE_IMPORTS,
+} from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
 import {
@@ -23,11 +31,29 @@ import {
   withPartIconsOf,
 } from './free-section';
 import { PartHostDirective } from './part-host.directive';
+import { placeholderSrcOf } from './picture-placeholder';
 import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
 
 export type FreePart =
   | { id: string; kind: 'card'; variant: CardVariant; style: Record<string, string> }
-  | { id: string; kind: 'button'; variant: ButtonVariant; size: ButtonSize; style: Record<string, string> };
+  | { id: string; kind: 'button'; variant: ButtonVariant; size: ButtonSize; style: Record<string, string> }
+  | { id: string; kind: 'carousel'; itemSize: 'full' | 'auto' }
+  | { id: string; kind: 'picture' };
+
+type FreeImageNode = Extract<FreeNode, { kind: 'media' }>;
+
+/** The image a `picture` part shows: the first image `studio-media` among its children. */
+const pictureImageOf = (children: readonly FreeNode[]): FreeImageNode | null =>
+  children.find((child): child is FreeImageNode => child.kind === 'media' && child.media === 'image') ?? null;
+
+/** The slides of a `carousel` part: its children, each row of a `studio-repeat` its own slide, blank text dropped. */
+export const carouselSlidesOf = (children: readonly FreeNode[]): FreeNode[] =>
+  children.flatMap((child) => {
+    if (child.kind === 'repeat') return carouselSlidesOf(child.children);
+    if (child.kind === 'text' && !child.text.trim()) return [];
+
+    return [child];
+  });
 
 const FALLBACK_BUTTON = { variant: 'filled' as ButtonVariant, size: 'md' as ButtonSize };
 
@@ -35,6 +61,10 @@ const FALLBACK_BUTTON = { variant: 'filled' as ButtonVariant, size: 'md' as Butt
 export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart => {
   const part = parts.find((candidate) => candidate.id === ref);
   if (!part) return { id: ref, kind: 'button', ...FALLBACK_BUTTON, style: {} };
+  if (part.kind === 'carousel') {
+    return { id: ref, kind: 'carousel', itemSize: part.appearance['itemSize'] === 'auto' ? 'auto' : 'full' };
+  }
+  if (part.kind === 'picture') return { id: ref, kind: 'picture' };
   if (part.kind === 'card') {
     return {
       id: ref,
@@ -64,7 +94,33 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           }
           @case ('part') {
             @if (part(node.ref); as part) {
-              @if (part.kind === 'card') {
+              @if (part.kind === 'carousel') {
+                <et-carousel [attr.data-part-id]="part.id" [itemSize]="part.itemSize" [class]="node.className" etPart>
+                  <ng-template [etCarouselSlide]="node.children" let-slide>
+                    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: [slide] }" />
+                  </ng-template>
+                </et-carousel>
+              } @else if (part.kind === 'picture') {
+                @if (PICTURE_IMAGE_OF(node.children); as image) {
+                  <et-picture
+                    [attr.data-part-id]="part.id"
+                    [attr.data-image]="image.asset ?? null"
+                    [attr.data-image-state]="image.asset && images()[image.asset] ? 'real' : 'placeholder'"
+                    [attr.title]="
+                      image.purpose ? image.label + ' · ' + image.purpose + ' ' + image.aspect : image.label
+                    "
+                    [defaultSrc]="
+                      (image.asset && images()[image.asset]) ||
+                      PLACEHOLDER_SRC_OF({ id: image.asset ?? image.label, label: image.label, aspect: image.aspect })
+                    "
+                    [alt]="image.label"
+                    [aspectRatio]="ASPECT_RATIO_OF(image.aspect)"
+                    [class]="node.className"
+                    etPart
+                    fit="cover"
+                  />
+                }
+              } @else if (part.kind === 'card') {
                 <et-card
                   [attr.data-part-id]="part.id"
                   [variant]="part.variant"
@@ -319,7 +375,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes() }" />
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [BUTTON_IMPORTS, CARD_IMPORTS, NgTemplateOutlet, PartHostDirective],
+  imports: [BUTTON_IMPORTS, CARD_IMPORTS, CAROUSEL_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
 })
 export class FreeSectionComponent {
@@ -342,15 +398,25 @@ export class FreeSectionComponent {
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
+  protected readonly PLACEHOLDER_SRC_OF = placeholderSrcOf;
+  protected readonly PICTURE_IMAGE_OF = pictureImageOf;
   protected shownNodes = computed(() => {
     const parts = this.parts();
 
     const rows = Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows]));
 
+    const withSlides = (node: FreeNode): FreeNode => {
+      if (!('children' in node)) return node;
+      const children = node.children.map(withSlides);
+      const carousel = node.kind === 'part' && parts.find((part) => part.id === node.ref)?.kind === 'carousel';
+
+      return { ...node, children: carousel ? carouselSlidesOf(children) : children };
+    };
+
     return withDataRowsOf(
       withPartIconsOf(this.nodes(), (ref) => parts.find((part) => part.id === ref)?.appearance['icon']),
       rows,
-    );
+    ).map(withSlides);
   });
   private partsById = computed(() => {
     const parts = this.parts();

@@ -37,6 +37,25 @@
         "variant": "outline",
         "size": "sm"
       }
+    },
+    "match-row": {
+      "name": "Spielreihe",
+      "kind": "carousel",
+      "appearance": {
+        "itemSize": "auto"
+      }
+    },
+    "news-row": {
+      "name": "News-Reihe",
+      "kind": "carousel",
+      "appearance": {
+        "itemSize": "auto"
+      }
+    },
+    "turnier-bild": {
+      "name": "Turnierbild",
+      "kind": "picture",
+      "appearance": {}
     }
   }
 }

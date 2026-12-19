@@ -6,6 +6,8 @@ export const PARTS_FILE = 'parts.json';
 export const APPEARANCES = {
   button: { variant: ['filled', 'outline', 'tonal', 'transparent'], size: ['xs', 'sm', 'md', 'lg', 'xl'] },
   card: { variant: ['elevated', 'outlined', 'filled'] },
+  carousel: { itemSize: ['full', 'auto'] },
+  picture: {},
 };
 
 const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:px|rem|em|%))$/u;
@@ -15,6 +17,8 @@ const ICON_NAME = /^[A-Za-z][\w-]*$/u;
 export const APPEARANCE_VARS = {
   button: ['--et-button-border-radius', '--et-button-border-width'],
   card: ['--et-card-border-radius'],
+  carousel: [],
+  picture: [],
 };
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';

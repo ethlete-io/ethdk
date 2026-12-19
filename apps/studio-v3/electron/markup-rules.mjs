@@ -266,6 +266,38 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     }
   }
 
+  for (const rule of rules.filter(({ properties }) => properties.includes('scroll-snap-type'))) {
+    for (const selector of rule.selectors) {
+      const track = entries.find(
+        (entry) =>
+          entry.partKind !== 'carousel' &&
+          !entry.ancestors.some((ancestor) => ancestor.partKind === 'carousel') &&
+          classesOf(entry.node.className ?? '').some((token) => classTokenRule(token).test(selector)),
+      );
+      if (!track) continue;
+      const at = (section.css ?? '').indexOf(selector);
+      const line = at === -1 ? '' : `, CSS Zeile ${lineOf(section.css, at)}`;
+      add(
+        'hand-carousel',
+        selector,
+        `In ${name} ist ein Karussell selbst nachgebaut: ohne Pfeile und Punkte lässt es sich am Desktop mit der Maus nicht bedienen.`,
+        `Der Abschnitt ${name} baut mit scroll-snap auf „${selector}“${line} ein Karussell von Hand nach - nimm dafür ein Karussell-Teil <studio-part ref="…"> (kind "carousel", itemSize "full" für eine Bühne, "auto" für eine Reihe), seine Kinder sind die Slides; et-carousel bringt Pfeile und Punkte mit, schreib kein scroll-snap.`,
+      );
+    }
+  }
+
+  for (const { node, ancestors } of entries) {
+    if (node.kind !== 'media' || node.media !== 'image') continue;
+    if (ancestors.at(-1)?.partKind === 'picture') continue;
+    const image = node.asset ?? node.label;
+    add(
+      'bare-image',
+      image,
+      `In ${name} ist das Bild${quoted(node)} ein einfaches <img> statt ein Bild aus dem SDK.`,
+      `Der Abschnitt ${name} zeigt das Bild „${image}“ als einzelnes <studio-media>, das wird ein bloßes <img> - leg es in ein Bild-Teil (kind "picture"): <studio-part ref="…"><studio-media kind="image" asset="${node.asset ?? '…'}" …></studio-media></studio-part>, Studio zeigt es als et-picture.`,
+    );
+  }
+
   for (const selector of bareTagHits(rules, entries)) {
     add(
       'bare-tag-hits-sdk',

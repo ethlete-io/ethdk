@@ -448,7 +448,8 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
   `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video and
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
-  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
+  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, always as the only
+  child of a `picture` part: `<studio-part ref="<bild-id>"><studio-media kind="image" …></studio-media></studio-part>`, and
   `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
   No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
@@ -466,15 +467,18 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   widths via `@container` and `cqw`, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
   Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
-  A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step, and a row
-  that scrolls gets `overflow-x: auto` with `padding-inline` and `scroll-padding-inline` of that step, so it runs to
-  the frame edge and its first item lines up with the heading.
+  A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
+- A carousel, slider or a row that scrolls sideways is a `carousel` part: `<studio-part ref="<karussell-id>">` holds the
+  slides as its children (a `<studio-repeat>` inside gives one slide per row) and Studio renders it as `et-carousel`
+  with arrows and dots. An image is a `picture` part, rendered as `et-picture`. Never build either yourself: no
+  `scroll-snap`, no hidden scrollbar, no bare `<studio-media kind="image">` outside a `picture` part, no `<img>`.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as
-  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "button" | "card", "appearance": { … } } } }`. A
+  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "button" | "card" | "carousel" | "picture", "appearance": { … } } } }`. A
   `button` has `variant` filled, outline, tonal or transparent and `size` xs, sm, md, lg or xl; a `card` has
-  `variant` elevated, outlined or filled. Reuse one record wherever the same part appears (every match card is one
+  `variant` elevated, outlined or filled; a `carousel` has `itemSize` full (one slide fills the width, a stage) or
+  auto (slides keep their own width, a row); a `picture` has an empty `appearance` `{}`. Reuse one record wherever the same part appears (every match card is one
   record). Only add records or rename them; never change the `appearance` of an existing record, never write
   `settledAt`, `inherited` or `reason`: Studio keeps those. Every `ref` needs a record.
 - The copy is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from

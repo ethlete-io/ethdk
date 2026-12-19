@@ -241,3 +241,44 @@ test('every markup rule tells the user in plain German without tags, class names
   const [button] = markupFindingsOf({ page: page(cases[0][0], ''), parts: PARTS, knownEtVars: KNOWN });
   assert.match(button.agentText, /btn-more.*<studio-part ref="…">/u);
 });
+
+const TEST_3_HERO = JSON.parse(readFileSync(new URL('./fixtures/test-3-hero.json', import.meta.url), 'utf8'));
+const heroFindingsOf = (section, parts = TEST_3_HERO.parts) =>
+  markupFindingsOf({ page: { sections: [section] }, parts, knownEtVars: KNOWN });
+
+test('test-3 hero: the scroll-snap carousel and every bare image hit, with the place and the fix', () => {
+  const findings = heroFindingsOf(TEST_3_HERO.section);
+  const carousel = findings.filter(({ rule }) => rule === 'hand-carousel');
+  assert.equal(carousel.length, 1);
+  assert.match(carousel[0].agentText, /Highlights.*„\.slides“, CSS Zeile 3.*Karussell-Teil.*"carousel"/u);
+  assert.deepEqual(
+    findings.filter(({ rule }) => rule === 'bare-image').map(({ key }) => key),
+    ['bare-image:hero:highlight-cover', 'bare-image:hero:highlight-titel-art'],
+  );
+  assert.match(findings.find(({ rule }) => rule === 'bare-image').agentText, /Bild-Teil \(kind "picture"\)/u);
+});
+
+test('test-3 hero rebuilt with a carousel part and picture parts gives no carousel or image hint', () => {
+  const parts = {
+    parts: {
+      ...TEST_3_HERO.parts.parts,
+      'karussell-highlights': { name: 'Highlights', kind: 'carousel', appearance: { itemSize: 'full' } },
+      'bild-cover': { name: 'Cover', kind: 'picture', appearance: {} },
+      'bild-titel-art': { name: 'Titel-Art', kind: 'picture', appearance: {} },
+    },
+  };
+  const html = TEST_3_HERO.section.html
+    .replace(
+      '<studio-repeat set="highlights" class="slides">',
+      '<studio-part ref="karussell-highlights" class="slides"><studio-repeat set="highlights">',
+    )
+    .replace('</studio-repeat>', '</studio-repeat></studio-part>')
+    .replaceAll(
+      /(<studio-media kind="image" asset="highlight-(cover|titel-art)"[^>]*><\/studio-media>)/gu,
+      (media, _, asset) =>
+        `<studio-part ref="bild-${asset === 'cover' ? 'cover' : 'titel-art'}">${media}</studio-part>`,
+    );
+  const rules = heroFindingsOf({ ...TEST_3_HERO.section, html }, parts).map(({ rule }) => rule);
+  assert.ok(!rules.includes('hand-carousel'), rules.join());
+  assert.ok(!rules.includes('bare-image'), rules.join());
+});

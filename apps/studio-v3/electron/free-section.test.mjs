@@ -113,7 +113,16 @@ test('a page of free sections parses with readable names, its icons and its part
       dataRowsOf(freeData),
     ).map((record) => [record.id, record.usedBy.length]),
   );
-  assert.deepEqual(used, { 'primary-button': 1, 'secondary-button': 2, 'header-button': 1, card: 3, 'match-card': 7 });
+  assert.deepEqual(used, {
+    'primary-button': 1,
+    'secondary-button': 2,
+    'header-button': 1,
+    card: 3,
+    'match-card': 7,
+    'match-row': 1,
+    'news-row': 1,
+    'turnier-bild': 1,
+  });
 });
 
 test('a free section with refused markup or CSS is refused with its section named', () => {
@@ -242,47 +251,11 @@ test('the first part node of a ref is found in document order, also inside anoth
   assert.equal(firstPartOf(tree, 'nope'), null);
 });
 
-test('the prompt tells the agent a section owns its gutters and a scrolling row runs to the frame edge', () => {
+test('the prompt tells the agent a section owns its gutters and a sideways row is a carousel part, never scroll-snap', () => {
   const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
 
   assert.match(prompt, /owns its gutters/);
-  assert.match(prompt, /scroll-padding-inline/);
-  assert.match(prompt, /runs to\s+the frame edge/);
-});
-
-test('a news row of the fixture page runs to the frame edge with its first item aligned with the heading', async () => {
-  const { chromium } = await import('playwright');
-  const news = page.sections.find((section) => section.id === 'news');
-  assert.ok(news);
-  const css = scopedCssOf(news.css, { scope: '[data-studio-section="news"]' });
-  const browser = await chromium.launch();
-
-  try {
-    const view = await browser.newPage({ viewport: { width: 390, height: 240 } });
-    await view.setContent(
-      `<style>html{font-size:10px;font-family:sans-serif}:root{--space-3:12px;--space-5:24px;--space-6:32px;--space-1:4px}body{margin:0}</style>` +
-        `<div id="frame" style="container-type:inline-size;width:390px"><div class="block" data-studio-section="news"><style>${css}</style>${news.html}</div></div>`,
-    );
-    const rect = (selector) =>
-      view
-        .locator(selector)
-        .first()
-        .evaluate((element) => {
-          const { left, right } = element.getBoundingClientRect();
-
-          return { left, right, scrolls: element.scrollWidth > element.clientWidth };
-        });
-    const frame = await rect('#frame');
-    const row = await rect('.news-row');
-    const title = await rect('.news-title');
-    const first = await rect('.news-item');
-
-    assert.equal(row.left, frame.left);
-    assert.equal(row.right, frame.right);
-    assert.ok(row.scrolls);
-    assert.equal(first.left, title.left + 24);
-    await view.screenshot({ path: process.env.B1799_SHOT ?? '/dev/null', type: 'png' }).catch(() => undefined);
-  } finally {
-    await browser.close();
-  }
+  assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
+  assert.match(prompt, /An image is a `picture` part/);
+  assert.match(prompt, /no\s+`scroll-snap`/);
 });
