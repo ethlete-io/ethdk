@@ -169,18 +169,13 @@ export type FreeSectionBody = { name: string; purpose: string; html: string; css
 
 export type PageArea = 'top' | 'side' | 'main' | 'bottom' | 'floating';
 
-export type FloatingAnchor = 'top-start' | 'top-center' | 'top-end' | 'bottom-start' | 'bottom-center' | 'bottom-end';
-
 export type PageSection = FreeSectionBody & {
   id: string;
   why: string;
   area?: Exclude<PageArea, 'main'>;
-  anchor?: FloatingAnchor;
 };
 
-export type PageSide = { edge: 'start' | 'end'; width: string };
-
-export type StartPage = { name?: string; sections: PageSection[]; side?: PageSide; replies: string[] };
+export type StartPage = { name?: string; sections: PageSection[]; layoutCss?: string; replies: string[] };
 
 export type LayoutVariant = {
   id: string;

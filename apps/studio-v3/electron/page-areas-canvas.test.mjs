@@ -1,7 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFile, cp, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -98,7 +98,7 @@ const rectsOf = (frame) =>
   });
 
 test(
-  'a side area sits next to main, a floating pill keeps its viewport place, both can be selected',
+  'the layout CSS puts the side area next to main, pins a floating pill in the frame, both can be selected',
   { skip: !source, timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStartPage(t, {
@@ -197,5 +197,44 @@ test(
       }
     }
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-1-plain.png') });
+  },
+);
+
+test(
+  'a page with areas but no layout CSS stacks the areas in source order, each full width',
+  { skip: !source, timeout: 240_000 },
+  async (t) => {
+    const { root } = await openStartPage(t, {
+      appPort: port + 4,
+      prepare: async (dir) => {
+        const { layoutCss, ...page } = JSON.parse(await readFile(areasPage, 'utf8'));
+        assert.ok(layoutCss, 'the fixture has layout CSS to drop');
+        await writeFile(join(dir, 'page.json'), JSON.stringify(page, null, 2));
+      },
+    });
+    for (const id of ['page:desktop', 'page:phone']) {
+      const frame = root.locator(`[data-frame-id="${id}"]`);
+      const areas = await frame.locator('[data-page-area]').evaluateAll((elements) =>
+        elements.map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+
+          return { area: element.dataset.pageArea, className: element.className, x, y, width, height };
+        }),
+      );
+      console.log(JSON.stringify({ id, areas }));
+      assert.deepEqual(
+        areas.map((area) => [area.area, area.className]),
+        [
+          ['side', 'area-side'],
+          ['main', 'area-main'],
+          ['floating', 'area-floating'],
+        ],
+      );
+      for (let index = 1; index < areas.length; index++) {
+        const [above, below] = [areas[index - 1], areas[index]];
+        assert.ok(Math.abs(below.y - (above.y + above.height)) <= 0.5, `${below.area} sits right below ${above.area}`);
+        assert.ok(Math.abs(below.x - above.x) <= 0.5 && Math.abs(below.width - above.width) <= 0.5, 'same width');
+      }
+    }
   },
 );

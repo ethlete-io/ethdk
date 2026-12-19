@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
-import { layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
+import { frameOf, layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
 import { adoptOption, startStateOf } from './studio-ipc.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-layout-draft-'));
@@ -26,14 +26,14 @@ const productWith = (name, files) => {
   return folder;
 };
 
-test('a layout round holds whole pages, each with its own layout from its areas and anchors', () => {
+test('a layout round holds whole pages, each named by its areas', () => {
   const round = layoutRoundOf(read('tomflix-layouts-round.json'), 1);
 
   assert.deepEqual(
     round.variants.map((variant) => [variant.id, variant.layout]),
     [
-      ['seitenleiste', 'bottom + side:start'],
-      ['pille', 'bottom + floating:top-center'],
+      ['seitenleiste', 'bottom + side'],
+      ['pille', 'bottom + floating'],
       ['kopfleiste', 'bottom + top'],
     ],
   );
@@ -46,10 +46,9 @@ const mainOnlyVariant = (variant, id, css) => {
   copy.id = id;
   copy.name = id;
   copy.recommended = id === 'eins';
-  delete copy.page.side;
+  delete copy.page.layoutCss;
   copy.page.sections = copy.page.sections.slice(0, 1).map((section) => {
     delete section.area;
-    delete section.anchor;
     section.css = css;
 
     return section;
@@ -78,13 +77,38 @@ test('a start round with two variants that only use main is accepted', () => {
   );
 });
 
-test('a start round with the same areas but another side edge is accepted', () => {
-  const sideEnd = JSON.parse(read('tomflix-layouts-round.json'));
-  sideEnd.variants[2] = structuredClone(sideEnd.variants[0]);
-  sideEnd.variants[2].id = 'rechts';
-  sideEnd.variants[2].recommended = false;
-  sideEnd.variants[2].page.side.edge = 'end';
-  assert.equal(layoutRoundOf(JSON.stringify(sideEnd), 1).variants[2].layout, 'bottom + side:end');
+test('a start round with the same areas but its own layout CSS per variant is accepted, each keeps its CSS', () => {
+  const round = layoutRoundOf(read('tomflix-layouts-same-areas.json'), 1);
+
+  assert.deepEqual(
+    round.variants.map((variant) => variant.layout),
+    ['bottom + side', 'bottom + side'],
+  );
+  assert.notEqual(round.variants[0].page.layoutCss, round.variants[1].page.layoutCss);
+});
+
+test('a further page keeps the layout CSS of the start page', () => {
+  const start = pageOf(JSON.stringify(JSON.parse(read('tomflix-layouts-same-areas.json')).variants[1].page));
+  const further = layoutRoundOf(
+    JSON.stringify({
+      name: 'Sammlung',
+      replies: ['Ruhiger'],
+      variants: ['eins', 'zwei'].map((id) => ({
+        id,
+        name: id,
+        why: 'Ein Satz.',
+        recommended: id === 'eins',
+        page: {
+          sections: [{ id: 'liste', name: 'Liste', purpose: 'Zweck.', why: 'Ein Satz.', html: `<div>${id}</div>` }],
+          replies: ['Ruhiger'],
+        },
+      })),
+    }),
+    1,
+    { frame: frameOf(start) },
+  );
+
+  for (const variant of further.variants) assert.equal(variant.page.layoutCss, start.layoutCss);
 });
 
 test('a round needs two or three variants and exactly one recommendation', () => {
@@ -109,7 +133,8 @@ test('Studio shows the round, and a pick makes that page the start page', async 
   await adoptOption(folder, { step: 'startseite', round: 1, id: 'pille' });
   const picked = await startStateOf(folder);
   const kopf = picked.page.sections.find((section) => section.id === 'kopf');
-  assert.deepEqual([kopf.area, kopf.anchor], ['floating', 'top-center']);
+  assert.equal(kopf.area, 'floating');
+  assert.match(picked.page.layoutCss, /\.area-floating/);
   assert.equal(picked.page.sections.find((section) => section.id === 'fuss').area, 'bottom');
   assert.equal(explorerOf('startseite', picked)[2].nodes[0].result, 'Fertig');
   assert.deepEqual(picked.sectionRounds, []);

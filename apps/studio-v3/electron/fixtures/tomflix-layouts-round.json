@@ -8,6 +8,7 @@
       "why": "Die Navigation steht links neben den Regalen wie in einer Mediathek-App.",
       "recommended": false,
       "page": {
+        "layoutCss": ".page-areas { display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-areas: \"side main\" \"bottom bottom\"; }\n.area-top { grid-area: top; }\n.area-side { grid-area: side; display: flex; flex-direction: column; }\n.area-side > :last-child { flex: 1; }\n.area-main { grid-area: main; min-width: 0; }\n.area-bottom { grid-area: bottom; }\n@container (max-width: 767px) {\n  .page-areas { grid-template-columns: minmax(0, 1fr); grid-template-areas: \"side\" \"main\" \"bottom\"; }\n}",
         "sections": [
           {
             "id": "kopf",
@@ -68,11 +69,7 @@
             "area": "bottom"
           }
         ],
-        "replies": ["Leiste schmaler"],
-        "side": {
-          "edge": "start",
-          "width": "22rem"
-        }
+        "replies": ["Leiste schmaler"]
       }
     },
     {
@@ -81,6 +78,7 @@
       "why": "Die Regale laufen bis ganz nach oben, Logo und Navigation schweben darüber.",
       "recommended": true,
       "page": {
+        "layoutCss": ".area-floating { position: fixed; top: 1rem; left: 50%; z-index: 10; display: flex; flex-direction: column; gap: 0.8rem; max-width: calc(100% - 2rem); transform: translateX(-50%); }",
         "sections": [
           {
             "id": "kopf",
@@ -89,8 +87,7 @@
             "html": "<header class=\"kopf\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><nav class=\"pille\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"link\">Sammlung</a></nav></header>",
             "css": ".kopf { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); margin-block-start: var(--space-4); border: 1px solid var(--material-edge); border-radius: var(--et-radius-full); background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }\n.marke { display: inline-flex; align-items: center; height: 28px; }\n.pille { display: flex; gap: var(--space-1); }\n.link { padding: var(--space-2) var(--space-4); border-radius: var(--et-radius-full); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; }\n.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }",
             "why": "Logo und Navigation schweben als gläserne Pille oben über den Regalen und bleiben beim Scrollen stehen.",
-            "area": "floating",
-            "anchor": "top-center"
+            "area": "floating"
           },
           {
             "id": "hero",

@@ -1,8 +1,5 @@
 {
-  "side": {
-    "edge": "start",
-    "width": "22rem"
-  },
+  "layoutCss": ".page-areas { display: grid; grid-template-columns: 22rem minmax(0, 1fr); grid-template-areas: \"side main\"; }\n.area-top { grid-area: top; }\n.area-side { grid-area: side; display: flex; flex-direction: column; }\n.area-side > :last-child { flex: 1; }\n.area-main { grid-area: main; min-width: 0; }\n.area-bottom { grid-area: bottom; }\n@container (max-width: 767px) {\n  .page-areas { grid-template-columns: minmax(0, 1fr); grid-template-areas: \"side\" \"main\"; }\n}\n.area-floating { position: fixed; bottom: 1rem; left: 50%; z-index: 10; display: flex; flex-direction: column; gap: 0.8rem; max-width: calc(100% - 2rem); transform: translateX(-50%); }",
   "sections": [
     {
       "id": "kopf",
@@ -66,7 +63,6 @@
       "name": "Schnellwahl",
       "purpose": "Springt aus jeder Stelle der Seite zu den Regalen.",
       "area": "floating",
-      "anchor": "bottom-center",
       "html": "<nav class=\"pille\" aria-label=\"Schnellwahl\"><a href=\"#\" class=\"link ist-aktiv\">Neu</a><a href=\"#\" class=\"link\">Serien</a><a href=\"#\" class=\"link\">Filme</a></nav>",
       "css": ".pille { display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--et-surface-border); border-radius: var(--et-radius-full); background: var(--et-surface-background); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }\n.link { padding: var(--space-2) var(--space-4); border-radius: var(--et-radius-full); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; }\n.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }",
       "why": "Die Pille schwebt unten mittig über der Seite und bleibt beim Scrollen stehen."

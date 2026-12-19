@@ -413,7 +413,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
       "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
       "recommended": true,
       "page": {
-        "side": { "edge": "start", "width": "24rem" },
+        "layoutCss": "<CSS, das die Bereiche der Seite anordnet>",
         "sections": [
           {
             "id": "<kurze id>",
@@ -433,10 +433,13 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 ```
 
 - Layout areas: a section's `area` names the region of the page the person can pick it in: `top`, `side`, `main` (the
-  content; leave `area` out), `bottom` or `floating` (pinned in the frame at `anchor`: top-start, top-center, top-end,
-  bottom-start, bottom-center or bottom-end). The page's `side` gives `edge` start or end and a `width` in rem. Every
-  page needs at least one `main` section. Studio only names the areas; how a section looks and behaves, also on a
-  phone, is yours. Frame = Viewport: size a section with `@container` and `cqw`, never `vw`, `vh` or a width `@media`.
+  content; leave `area` out), `bottom` or `floating`. Every page needs at least one `main` section. Studio only names
+  the areas: it renders each used area as one wrapper, `.area-top`, `.area-side`, `.area-main`, `.area-bottom`,
+  `.area-floating`, in that order inside `.page-areas`, with no layout of its own (without CSS they stack). The page's
+  `layoutCss` is yours: it places and sizes the areas, also in the phone frame. The
+  start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
+  too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
+  pins to the frame.
 - Exactly one variant has `"recommended": true`; every variant uses its own `id`.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
@@ -533,7 +536,7 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
 - Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
   („Gezeigt in Studio: … (Abschnitt <id>)“), write `pages/<page id>/new-after-<id>-round-<N>.json` (N: the next new-section round
   number of that section; its numbers count apart from the section's own rounds) like a section round, but with two or three alternatives that are whole new sections: each
-  `section` carries its own `id` that is not on the page (never `area` or `anchor`: the section takes the area of
+  `section` carries its own `id` that is not on the page (never `area`: the section takes the area of
   the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
   after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
@@ -548,8 +551,8 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   write round files for; the readable name only tells you what the person sees. Read `page.json` to find it.
 - Studio moves and drops sections itself and writes `page.json`; always read `page.json` fresh, never undo a move
   or a drop. Never write `changes.json`.
-- Studio refuses a round for a section the person did not name, and an alternative that changes a section's `area`,
-  `anchor` or `id`; the refusal comes back as an invalid round file.
+- Studio refuses a round for a section the person did not name, and an alternative that changes a section's `area`
+  or `id`; the refusal comes back as an invalid round file.
 - A pin in the message reads „Zu <Ort>, Teil <id>, Abschnitt <id>, Breite <px>, …“. `Teil` is the id of a record in
   `parts.json`; `Breite` is the frame width (1280 desktop, 390 phone). A pin with a `Teil` is about that part
   everywhere it is used; a pin with only an `Abschnitt` is about that section. One round per target: answer a part
@@ -584,7 +587,7 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   variants you offer and why.
 - The round has the format of the start page's round plus `"name": "<Seitenname>"` (the readable name, e.g.
   „Bibliotheksseite“) at the top, but each variant's `page` holds only `sections` in the content (`main`; leave `area`
-  out). Studio draws the frame of the start page (top, side, bottom and floating sections) around them; a section in
+  out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
   another area is refused. Two variants with the same content are refused: give each its own structure of the content.
 - The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once.

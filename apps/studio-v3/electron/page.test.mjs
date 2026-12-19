@@ -258,10 +258,10 @@ test('a round for a section the person did not name is refused', () => {
   );
 });
 
-test('an alternative that changes area, anchor or id is refused', () => {
+test('an alternative that changes area or id is refused', () => {
   const page = pageOf(pageWith(null));
   const section = page.sections[0].id;
-  for (const extra of [{ area: 'top' }, { anchor: 'top-end' }, { id: 'neu' }]) {
+  for (const extra of [{ area: 'top' }, { id: 'neu' }]) {
     const [key] = Object.keys(extra);
 
     assert.throws(
@@ -330,7 +330,7 @@ const startFrame = frameOf(
       sections: [
         { ...section('kopf', '<header>Kopf</header>'), area: 'top' },
         section('start-inhalt', '<main>Start</main>'),
-        { ...section('pille', '<nav>Pille</nav>'), area: 'floating', anchor: 'top-center' },
+        { ...section('pille', '<nav>Pille</nav>'), area: 'floating' },
       ],
       replies: ['Eine Antwort.'],
     }),

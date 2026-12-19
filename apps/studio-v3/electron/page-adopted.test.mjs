@@ -258,7 +258,6 @@ test(
     const index = before.sections.findIndex((section) => section.id === 'serien');
     assert.notDeepEqual(after.sections[index], before.sections[index], 'Serien changed');
     assert.equal(after.sections[index].area ?? null, before.sections[index].area ?? null);
-    assert.equal(after.sections[index].anchor ?? null, before.sections[index].anchor ?? null);
     assert.deepEqual(
       after.sections.filter((_, other) => other !== index),
       before.sections.filter((_, other) => other !== index),

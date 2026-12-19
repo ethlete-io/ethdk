@@ -36,6 +36,9 @@ process.stdin.on('data', (chunk) => {
     if (text.includes('Zeichne die Startseite')) {
       copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
     }
+    if (text.includes('gleichen Bereichen')) {
+      copyFileSync(fixture('tomflix-layouts-same-areas.json'), join(${JSON.stringify(start)}, 'layouts-round-3.json'));
+    }
     if (text.includes('zwei Entwürfe nur mit Hauptteil')) {
       copyFileSync(fixture('tomflix-layouts-main-only.json'), join(${JSON.stringify(start)}, 'layouts-round-2.json'));
     }
@@ -52,7 +55,7 @@ const say = async (page, text) => {
 };
 
 test(
-  'the first start-page draft shows 3 layouts side by side, accepts a round of 2 main-only layouts, a pick makes the start page',
+  'the first start-page draft shows 3 layouts side by side, accepts main-only and same-area rounds, a pick makes the start page with its layout CSS',
   { skip: !source, timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-layouts-'));
@@ -151,22 +154,60 @@ test(
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1893a-round.png') });
 
-    const raster = root.locator('[data-frame-box="r2:raster:desktop"]');
-    const rasterBox = await raster.boundingBox();
-    await page.mouse.click(rasterBox.x + rasterBox.width / 2, rasterBox.y + rasterBox.height / 2);
+    await say(page, 'Zeig mir zwei Entwürfe mit gleichen Bereichen.');
+    await waitFor(
+      async () =>
+        (await root.locator('[data-frame-id^="r3:"][data-frame-id$=":desktop"] [data-section-id="kopf"]').count()) ===
+        2,
+      'round 3 with two variants of the same areas',
+    );
+    await page.waitForTimeout(1000);
+    const kopfIn = (frameId) =>
+      root.locator(`[data-frame-id="${frameId}"]`).evaluate((frame) => {
+        const origin = frame.getBoundingClientRect();
+        const box = frame.querySelector('[data-section-id="kopf"]').getBoundingClientRect();
+        const main = frame.querySelector('[data-section-id="hero"]').getBoundingClientRect();
+
+        return {
+          kopf: { x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y), width: Math.round(box.width) },
+          main: { x: Math.round(main.x - origin.x), y: Math.round(main.y - origin.y) },
+        };
+      });
+    const links = await kopfIn('r3:links:desktop');
+    const rechts = await kopfIn('r3:rechts:desktop');
+    const linksPhone = await kopfIn('r3:links:phone');
+    const rechtsPhone = await kopfIn('r3:rechts:phone');
+    console.log(JSON.stringify({ links, rechts, linksPhone, rechtsPhone }));
+    assert.ok(links.kopf.x < links.main.x, 'links: the side area sits left of main');
+    assert.ok(rechts.kopf.x > rechts.main.x, 'rechts: the side area sits right of main');
+    assert.notEqual(links.kopf.width, rechts.kopf.width, 'each variant sizes the side area with its own CSS');
+    assert.ok(linksPhone.kopf.y < linksPhone.main.y, 'links on the phone: the side area is above main');
+    assert.ok(rechtsPhone.kopf.y > rechtsPhone.main.y, 'rechts on the phone: the side area is below main');
+
+    const rechtsFrame = root.locator('[data-frame-box="r3:rechts:desktop"]');
+    const rechtsBox = await rechtsFrame.boundingBox();
+    await page.mouse.click(rechtsBox.x + rechtsBox.width / 2, rechtsBox.y + Math.min(rechtsBox.height / 2, 200));
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
     await waitFor(
-      () => root.locator('[data-frame-id="page:desktop"] [data-page-area="main"] [data-section-id="kopf"]').count(),
-      'picked main-only page',
+      () => root.locator('[data-frame-id="page:desktop"] [data-page-area="side"] [data-section-id="kopf"]').count(),
+      'picked start page with its side area',
     );
     const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
-    assert.deepEqual(
-      written.sections.map((section) => section.area ?? 'main'),
-      ['main'],
-    );
-    assert.ok((await turns()).some((text) => text.includes('Startseite „Raster“ übernommen.')));
+    const rechtsFixture = JSON.parse(await readFile(join(fixtures, 'tomflix-layouts-same-areas.json'), 'utf8'))
+      .variants[1].page;
+    assert.equal(written.layoutCss, rechtsFixture.layoutCss, 'the adopted page keeps the layout CSS of its variant');
+    await page.waitForTimeout(1000);
+    const adopted = await kopfIn('page:desktop');
+    const adoptedPhone = await kopfIn('page:phone');
+    assert.ok(adopted.kopf.x > adopted.main.x, 'the adopted page lays out its side area by its own CSS');
+    assert.ok(adoptedPhone.kopf.y > adoptedPhone.main.y, 'and on the phone below main');
+    assert.ok((await turns()).some((text) => text.includes('Startseite „Leiste rechts“ übernommen.')));
+    if (shots) {
+      await root.locator('[data-frame-box="page:desktop"]').screenshot({ path: join(shots, 'v3-b1893b-desktop.png') });
+      await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'v3-b1893b-phone.png') });
+    }
     assert.ok(!(await readdir(start)).includes('walk.json'), 'no walk file');
     await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-2-picked.png') });
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1893b-picked.png') });
   },
 );

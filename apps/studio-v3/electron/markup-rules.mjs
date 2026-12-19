@@ -339,7 +339,11 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
   const kinds = partKindsOf(parts);
   const seen = new Set();
 
-  return (page?.sections ?? [])
+  const layout = page?.layoutCss
+    ? [{ id: 'layoutCss', name: 'Seitenlayout', html: '<div></div>', css: page.layoutCss }]
+    : [];
+
+  return [...(page?.sections ?? []), ...layout]
     .flatMap((section) => sectionFindingsOf(section, kinds, knownEtVars ?? new Set()))
     .filter(({ key }) => !seen.has(key) && seen.add(key));
 };

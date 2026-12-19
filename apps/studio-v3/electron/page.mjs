@@ -22,28 +22,15 @@ const freeBodyOf = (body, where) => {
   return { name: body.name.trim(), purpose: body.purpose.trim(), html: body.html, css };
 };
 
-/** The layout areas of a page: `main` holds the content, `top` and `bottom` sit around it, `side` next to it, `floating` over the page at an anchor. */
+/** The named areas of a page; `main` holds the content. Studio only names them, the page's `layoutCss` lays them out. */
 export const PAGE_AREAS = ['top', 'side', 'main', 'bottom', 'floating'];
 
-/** Where a `floating` section sits in the frame viewport. */
-export const FLOATING_ANCHORS = ['top-start', 'top-center', 'top-end', 'bottom-start', 'bottom-center', 'bottom-end'];
-
-const DEFAULT_ANCHOR = 'bottom-center';
-const DEFAULT_SIDE = { edge: 'start', width: '24rem' };
-const SIDE_WIDTH = /^\d+(?:\.\d+)?(?:rem|px)$/u;
-
-/** The area fields of a section: none for `main`, `area` otherwise, plus `anchor` for a floating one. */
+/** The area field of a section: none for `main`, `area` otherwise. */
 const areaFieldsOf = (section, where) => {
   const area = section.area ?? 'main';
   if (!PAGE_AREAS.includes(area)) throw new Error(`${where}: "area" ist eins von ${PAGE_AREAS.join(', ')}`);
-  if (area === 'main') return {};
-  if (area !== 'floating') return { area };
-  const anchor = section.anchor ?? DEFAULT_ANCHOR;
-  if (!FLOATING_ANCHORS.includes(anchor)) {
-    throw new Error(`${where}: "anchor" ist eins von ${FLOATING_ANCHORS.join(', ')}`);
-  }
 
-  return { area, anchor };
+  return area === 'main' ? {} : { area };
 };
 
 const sectionOf = (section, index) => {
@@ -59,16 +46,17 @@ const sectionOf = (section, index) => {
   };
 };
 
-/** The side area's edge (`start` or `end`) and width (rem or px) of a page that has a `side` section, else null. */
-const sideOf = (side, sections) => {
-  if (!sections.some((section) => section.area === 'side')) return null;
-  const edge = side?.edge ?? DEFAULT_SIDE.edge;
-  const width = side?.width ?? DEFAULT_SIDE.width;
-  if (edge !== 'start' && edge !== 'end') throw new Error('"side.edge" ist "start" oder "end"');
-  if (typeof width !== 'string' || !SIDE_WIDTH.test(width))
-    throw new Error('"side.width" ist eine Breite in rem oder px');
+/** The page's layout CSS, checked by the scoper Studio renders it with; empty when the page has none. */
+const layoutCssOf = (layoutCss) => {
+  if (layoutCss === undefined) return '';
+  if (typeof layoutCss !== 'string') throw new Error('"layoutCss" ist CSS als Text');
+  try {
+    scopedCssOf(layoutCss, { scope: '[data-studio-page]' });
+  } catch (error) {
+    throw new Error(`"layoutCss": ${error.message}`, { cause: error });
+  }
 
-  return { edge, width };
+  return layoutCss;
 };
 
 const refsOfBodies = (bodies) => bodies.map((body) => freeRefsOf(freeTreeOf(body.html)));
@@ -167,12 +155,12 @@ export function pageOf(text, { id = START_PAGE_ID } = {}) {
   }
 
   if (!sections.some((section) => !section.area)) throw new Error('Die Seite braucht einen Abschnitt im Inhalt');
-  const side = sideOf(data.side, sections);
+  const layoutCss = layoutCssOf(data.layoutCss);
 
   return {
     name: id === START_PAGE_ID ? START_PAGE_NAME : data.name.trim(),
     sections,
-    ...(side ? { side } : {}),
+    ...(layoutCss ? { layoutCss } : {}),
     replies: repliesOf(data.replies),
   };
 }
@@ -234,7 +222,7 @@ const alternativeOf = (alternative, index, { isNew = false, ids = [] } = {}) => 
       );
     }
   }
-  for (const key of isNew ? ['area', 'anchor'] : ['area', 'anchor', 'id']) {
+  for (const key of isNew ? ['area'] : ['area', 'id']) {
     if (alternative.section && typeof alternative.section === 'object' && key in alternative.section) {
       throw new Error(
         `${where} ("${alternative.id}") ändert "${key}" des Abschnitts: Studio ändert die Bereiche nicht per Runde`,
@@ -309,13 +297,12 @@ export function pageWithAlternativeOf(text, sectionId, alternative, file = PAGE_
   const data = JSON.parse(text);
   const at = data.sections.findIndex((section) => section.id === sectionId);
   if (at === -1) throw new Error(`Abschnitt "${sectionId}" gibt es in ${file} nicht`);
-  const { id, area, anchor } = data.sections[at];
+  const { id, area } = data.sections[at];
   data.sections[at] = {
     id,
     ...alternative.section,
     why: alternative.why,
     ...(area ? { area } : {}),
-    ...(anchor ? { anchor } : {}),
   };
 
   return `${JSON.stringify(data, null, 2)}\n`;
@@ -328,13 +315,12 @@ export function pageWithNewSectionOf(text, afterId, alternative, file = PAGE_FIL
   if (at === -1) throw new Error(`Abschnitt "${afterId}" gibt es in ${file} nicht`);
   const { id, ...body } = alternative.section;
   if (data.sections.some((section) => section.id === id)) throw new Error(`Abschnitt "${id}" gibt es in ${file} schon`);
-  const { area, anchor } = data.sections[at];
+  const { area } = data.sections[at];
   data.sections.splice(at + 1, 0, {
     id,
     ...body,
     why: alternative.why,
     ...(area ? { area } : {}),
-    ...(anchor ? { anchor } : {}),
   });
 
   return `${JSON.stringify(data, null, 2)}\n`;
@@ -386,27 +372,18 @@ export const layoutRoundNumberOf = (file) => {
   return Number.isSafeInteger(number) ? number : null;
 };
 
-/** The layout of a parsed page: its areas besides `main`, each floating anchor and the side edge, e.g. `side:start + bottom`; `main` alone when it has none. */
-export const pageLayoutKeyOf = (page) => {
-  const parts = new Set();
-  for (const section of page.sections) {
-    if (!section.area) continue;
-    if (section.area === 'floating') parts.add(`floating:${section.anchor}`);
-    else if (section.area === 'side') parts.add(`side:${page.side?.edge ?? DEFAULT_SIDE.edge}`);
-    else parts.add(section.area);
-  }
-
-  return [...parts].sort().join(' + ') || 'main';
-};
+/** The areas of a parsed page besides `main`, e.g. `bottom + side`; `main` alone when it has none. */
+export const pageLayoutKeyOf = (page) =>
+  [...new Set(page.sections.flatMap((section) => (section.area ? [section.area] : [])))].sort().join(' + ') || 'main';
 
 const FRAME_AREAS = ['top', 'side', 'bottom', 'floating'];
 
-/** The frame of a further page: the sections of the start page outside `main` and its side edge, read from the parsed start page. */
+/** The frame of a further page: the sections of the start page outside `main` and its layout CSS, read from the parsed start page. */
 export const frameOf = (startPage) =>
   startPage
     ? {
         sections: startPage.sections.filter((section) => FRAME_AREAS.includes(section.area)),
-        ...(startPage.side ? { side: startPage.side } : {}),
+        ...(startPage.layoutCss ? { layoutCss: startPage.layoutCss } : {}),
       }
     : null;
 
@@ -420,7 +397,7 @@ const furtherPageOf = (name, { sections: mainSections, replies }, frame) => {
       name,
       sections: [...top, ...mainSections, ...rest],
       replies,
-      ...(frame.side ? { side: frame.side } : {}),
+      ...(frame.layoutCss ? { layoutCss: frame.layoutCss } : {}),
     }),
     {
       id: 'further',

@@ -1,15 +1,25 @@
-import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
-import { injectObserveBreakpoint } from '@ethlete/core';
+import {
+  Component,
+  computed,
+  CSP_NONCE,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  viewChildren,
+  ViewEncapsulation,
+} from '@angular/core';
+import { injectRenderer } from '@ethlete/core';
 import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
 import { innermostPartOf, rectHolds } from './canvas-layout';
 import { FreeHeading, FreeNode, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
-import { ANCHOR_CLASSES, pageAreasOf, pageGridOf } from './page-areas';
+import { pageAreasOf } from './page-areas';
 import {
   Direction,
-  FloatingAnchor,
   PageArea,
   PageSection,
   Pairing,
@@ -23,13 +33,7 @@ import {
 
 type SectionView = { id: string; name: string; nodes: readonly FreeNode[]; css: string; scope: string };
 
-type AreaView = {
-  key: string;
-  area: PageArea;
-  anchor: FloatingAnchor | null;
-  className: string;
-  sections: SectionView[];
-};
+type AreaView = { area: PageArea; sections: SectionView[] };
 
 const sectionViewOf = ({
   name,
@@ -62,27 +66,21 @@ let siteInstances = 0;
   template: `
     <div
       [style]="themeStyle()"
+      [attr.data-studio-page]="SITE_INSTANCE"
       class="et-color--inherited et-surface--direction flex flex-1 flex-col bg-et-surface-background text-et-surface-text"
     >
-      <div [style]="layoutStyle()" class="grid flex-1">
-        @for (area of areas(); track area.key) {
-          <div
-            [attr.data-page-area]="area.area"
-            [attr.data-anchor]="area.anchor"
-            [class]="area.className"
-            [style.grid-area]="area.anchor ? null : area.area"
-          >
+      <div class="page-areas flex-1">
+        @for (area of areas(); track area.area) {
+          <div [attr.data-page-area]="area.area" [class]="'area-' + area.area">
             @for (section of area.sections; track section.id) {
               <div
                 #sectionBox
                 [class.outline-4]="section.id === marked()"
-                [class.flex-1]="area.area === 'side' && $last"
                 [attr.data-section-id]="section.id"
                 class="flex flex-col -outline-offset-4 outline-et-tone-brand-fill"
               >
                 <et-free-section
                   [etSiteSection]="section.name"
-                  [class.flex-1]="area.area === 'side' && $last"
                   [nodes]="section.nodes"
                   [sectionScope]="section.scope"
                   [css]="section.css"
@@ -108,7 +106,6 @@ let siteInstances = 0;
   host: { class: 'flex flex-col' },
 })
 export class PageSiteComponent {
-  private narrow = injectObserveBreakpoint({ max: 'sm' });
   public page = input.required<StartPage>();
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
@@ -124,7 +121,7 @@ export class PageSiteComponent {
   private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
 
-  private readonly SITE_INSTANCE = 'site-' + ++siteInstances;
+  protected readonly SITE_INSTANCE = 'site-' + ++siteInstances;
   protected themeStyle = computed(() =>
     siteStyleOf(this.direction(), {
       palette: this.palette(),
@@ -143,13 +140,18 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
-  protected layoutStyle = computed(() => pageGridOf(this.page().side ?? null, this.narrow()));
+  private layoutCss = computed(() => {
+    try {
+      return scopedCssOf(this.page().layoutCss ?? '', {
+        scope: '[data-studio-page=' + JSON.stringify(this.SITE_INSTANCE) + ']',
+      });
+    } catch {
+      return '';
+    }
+  });
   protected areas = computed((): AreaView[] =>
     pageAreasOf(this.page().sections).map((group) => ({
-      ...group,
-      className: group.anchor
-        ? `fixed z-10 flex max-w-[calc(100%-2rem)] flex-col gap-2 ${ANCHOR_CLASSES[group.anchor]}`
-        : 'flex min-w-0 flex-col',
+      area: group.area,
       sections: group.sections.map((section) =>
         sectionViewOf({
           name: sectionLabelOf(this.page(), section),
@@ -160,6 +162,18 @@ export class PageSiteComponent {
       ),
     })),
   );
+
+  public constructor() {
+    const renderer = injectRenderer();
+    const hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    const host = hostRef.nativeElement;
+    const nonce = inject(CSP_NONCE, { optional: true });
+    const style = renderer.createElement('style');
+    if (nonce) renderer.setAttribute(style, 'nonce', nonce);
+    renderer.insertBefore(host, style, host.firstChild);
+    effect(() => renderer.setTextContent(style, this.layoutCss()));
+    inject(DestroyRef).onDestroy(() => renderer.removeChild(host, style));
+  }
 
   /** The part under a viewport point, the innermost one: a button in a card beats the card. */
   public partIdAt(point: { x: number; y: number }) {
