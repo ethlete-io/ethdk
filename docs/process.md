@@ -16,6 +16,7 @@ How Studio v3 is built. A process change edits this page; a new rule deletes an 
 - `plans/QUEUE.md` holds at most 15 open rows: ID, name, goal in one sentence, state (latest state and next step only), owner. Parked rows are one line each at the end. Git keeps the history.
 - The commit that finishes a row deletes it, with the ID in the commit message.
 - A row that needs an answer waits with the reason in its row; the next free row runs. Nobody plays a sound.
+- A row comes only from a defect the human can see in Studio, or that blocks a step he clicks. A code review of a slice is no row source; its constructed or invisible findings are dropped, not parked (Tom 19.12.: review rows chained B1908 → B1912 → B1918 without product progress).
 - Every new defect is a new row at the end, also a finding of the human. A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
 
 ## Proof

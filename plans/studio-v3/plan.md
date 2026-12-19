@@ -595,3 +595,12 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   markup-repair gets a unit test with the old baseline logic inlined. Suite on tank 626 pass, 0 fail, 16 skipped.
   Assumptions for Tom: the B1913 row's "early-reply test" means the repair-baseline case; the old integration test
   stays as it is.
+- 19.12. Codex review 50f6075110: overlapping and same-extension image swaps, an adopt test that misses copyFile, an
+  image swap counted as a repair change → B1919; cleanup retry, half-adopted icon set and binary rollback parked
+  (B1919b).
+- 19.12. B1914 (971e78de6c): heavy-route `jobStartsElectron` pins a job that starts Electron (headless.mjs, a spec
+  that launches Electron, an `electron/` glob) to tank; an explicit `--on` still wins. rack timed out on CDP, the Mac
+  did not answer. Spec bite seen only as a missing export.
+- 19.12. Tom: review rows chained without product progress (194 v3 commits in 4 days, 110 fix, tests 19.5k lines
+  vs 16.7k source). B1915, B1917-B1919 parked; no Codex review per commit; process.md rule. Q2 open: read-only scan
+  of v3 against the principles.
