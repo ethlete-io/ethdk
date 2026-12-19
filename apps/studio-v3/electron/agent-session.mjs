@@ -4,22 +4,23 @@ import { join } from 'node:path';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
+  logo: 'Logo',
   farben: 'Farben',
   schrift: 'Schrift',
   abstaende: 'Abstände',
   icons: 'Icons',
-  logo: 'Logo',
   startseite: 'Startseite',
 };
 
 const ADOPTED_FILES = [
   'start/brief.json',
   'start/direction.json',
+  'foundations/logo/logo.json',
+  'assets/logo.svg',
   'foundations/colors/colors.json',
   'foundations/typography/typography.json',
   'foundations/spacing/spacing.json',
   'foundations/icons/icons.json',
-  'foundations/logo/logo.json',
 ];
 
 const sessionsPathOf = (folder) => join(folder, 'start', 'agent-sessions.json');

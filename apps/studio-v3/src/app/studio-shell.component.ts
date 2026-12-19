@@ -10,6 +10,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
+import { adoptedSiteOf, logoCanvasOf } from './logo-canvas';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
@@ -109,16 +110,8 @@ const canvasOf = (
   const adopted = chat?.adopted ?? null;
   if (!chat) return { rounds: [], current: null, adoptedRound: null };
 
-  if ((step === 'logo' || step === 'startseite') && adopted && chat.colors && chat.typography && chat.icons) {
-    const icons = { svgs: chat.iconSvgs[chat.icons.set] ?? {}, cardIcons: chat.icons.cardIcons };
-    const site = {
-      direction: adopted,
-      palette: chat.colors.colors,
-      typography: chat.typography,
-      spacing: chat.spacing,
-      icons,
-    };
-    const logo = chat.logo;
+  if ((step === 'logo' || step === 'startseite') && adopted) {
+    const site = adoptedSiteOf(chat, adopted);
     if (step === 'startseite' && chat.page) {
       const page = chat.page;
       const section = page.sections.find((candidate) => candidate.id === roundSection);
@@ -173,24 +166,7 @@ const canvasOf = (
       };
     }
 
-    return {
-      rounds: chat.logoRounds.map((round) => ({
-        number: round.number,
-        note: round.note,
-        replies: round.replies,
-        title: 'Logo',
-        plural: 'Logos',
-        options: round.logos.map((choice) => ({
-          ...choice,
-          ...site,
-          logo: chat.logoSvgs[[round.number, choice.id].join(':')] ?? null,
-        })),
-      })),
-      current: logo
-        ? { ...logo, recommended: false, ...site, logo: chat.logoSvgs['adopted'] ?? null }
-        : { ...chat.icons, recommended: false, ...site },
-      adoptedRound: logo?.round ?? null,
-    };
+    return logoCanvasOf(chat, adopted);
   }
 
   if (step === 'icons' && adopted && chat.colors && chat.typography) {

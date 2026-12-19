@@ -6,17 +6,17 @@ import { withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 
 export type GuideStep =
-  'start' | 'fragen' | 'richtung' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'logo' | 'startseite';
+  'start' | 'fragen' | 'richtung' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
 
 export const GUIDE_STEPS: { id: GuideStep; name: string }[] = [
   { id: 'start', name: 'Start' },
   { id: 'fragen', name: 'Ein paar Fragen' },
   { id: 'richtung', name: 'Richtung' },
+  { id: 'logo', name: 'Logo' },
   { id: 'farben', name: 'Farben' },
   { id: 'schrift', name: 'Schrift' },
   { id: 'abstaende', name: 'Abstände' },
   { id: 'icons', name: 'Icons' },
-  { id: 'logo', name: 'Logo' },
   { id: 'startseite', name: 'Startseite' },
 ];
 

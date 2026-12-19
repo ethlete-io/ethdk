@@ -144,6 +144,7 @@ const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography')
 const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
 const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
 const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
+const LOGO_HEADING = { weight: 700 };
 
 async function iconSvgsOf(iconRounds, icons, pages) {
   const pageIcons = pages.flatMap((page) => pageIconsOf(page)).filter((name) => ICON_NAMES.includes(name));
@@ -181,18 +182,18 @@ export async function stepOf(folder) {
   const questions = await readJson(join(folder, 'start', 'questions.json'));
   return laterStepOf(
     questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
-    existsSync(join(logoFolderOf(folder), 'logo.json'))
+    existsSync(join(iconsFolderOf(folder), 'icons.json'))
       ? 'startseite'
-      : existsSync(join(iconsFolderOf(folder), 'icons.json'))
-        ? 'logo'
-        : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
-          ? 'icons'
-          : existsSync(join(typographyFolderOf(folder), 'typography.json'))
-            ? 'abstaende'
-            : existsSync(join(colorsFolderOf(folder), 'colors.json'))
-              ? 'schrift'
+      : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+        ? 'icons'
+        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+          ? 'abstaende'
+          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+            ? 'schrift'
+            : existsSync(join(logoFolderOf(folder), 'logo.json'))
+              ? 'farben'
               : existsSync(join(folder, 'start', 'direction.json'))
-                ? 'farben'
+                ? 'logo'
                 : null,
   );
 }
@@ -438,38 +439,36 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const source = await readText(path);
     if (source === null) return errors.push(`${label} fehlt`);
     try {
-      logoSvgs[key] = await logoSvgOf(source, { palette: colors.colors, heading: typography.heading });
+      logoSvgs[key] = await logoSvgOf(source, { heading: typography?.heading ?? LOGO_HEADING });
     } catch (error) {
       errors.push(`${label} ist ungültig: ${error.message}`);
     }
   };
-  if (colors && typography) {
-    for (const round of logoRounds) {
-      for (const choice of round.logos) {
-        const file = logoFileOf(round.number, choice.id);
-        await drawn(join(start, file), `start/${file}`, `${round.number}:${choice.id}`);
-      }
+  for (const round of logoRounds) {
+    for (const choice of round.logos) {
+      const file = logoFileOf(round.number, choice.id);
+      await drawn(join(start, file), `start/${file}`, `${round.number}:${choice.id}`);
     }
-    if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
   }
+  if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
 
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(pages, imageRecord ?? {});
   const imageUrls = await imageUrlsOf(folder, images, errors);
 
   return {
-    step: logo
+    step: icons
       ? 'startseite'
-      : icons
-        ? 'logo'
-        : spacing
-          ? 'icons'
-          : typography
-            ? 'abstaende'
-            : colors
-              ? 'schrift'
+      : spacing
+        ? 'icons'
+        : typography
+          ? 'abstaende'
+          : colors
+            ? 'schrift'
+            : logo
+              ? 'farben'
               : adopted
-                ? 'farben'
+                ? 'logo'
                 : null,
     rounds: rounds.sort(byNumber),
     colorRounds: colorRounds.sort(byNumber),

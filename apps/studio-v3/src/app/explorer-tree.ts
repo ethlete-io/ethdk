@@ -83,11 +83,11 @@ const ORDER: GuideStep[] = [
   'start',
   'fragen',
   'richtung',
+  'logo',
   'farben',
   'schrift',
   'abstaende',
   'icons',
-  'logo',
   'startseite',
 ];
 
@@ -97,11 +97,11 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
     id: 'foundations',
     name: 'Foundations',
     nodes: [
+      { step: 'logo', name: 'Logo' },
       { step: 'farben', name: 'Farben' },
       { step: 'schrift', name: 'Schrift' },
       { step: 'abstaende', name: 'Abstände' },
       { step: 'icons', name: 'Icons' },
-      { step: 'logo', name: 'Logo' },
     ],
   },
   { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },

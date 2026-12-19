@@ -235,6 +235,7 @@ test('Tomflix resumes the Startseite conversation with Claude user customization
     await mkdir(join(folder, 'foundations', 'logo'), { recursive: true });
     await writeFile(join(folder, 'product.json'), '{ "name": "Tomflix" }');
     await writeFile(join(folder, 'foundations', 'logo', 'logo.json'), '{}');
+    await writeFile(join(folder, 'start', 'questions.json'), '{ "step": "startseite", "questions": [] }');
     await writeFile(
       join(folder, 'start', 'agent-sessions.json'),
       JSON.stringify({ '["claude","","startseite"]': sessionId }),

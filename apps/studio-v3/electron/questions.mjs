@@ -2,11 +2,11 @@ export const GUIDE_STEPS = [
   'start',
   'fragen',
   'richtung',
+  'logo',
   'farben',
   'schrift',
   'abstaende',
   'icons',
-  'logo',
   'startseite',
 ];
 

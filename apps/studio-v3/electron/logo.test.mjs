@@ -72,8 +72,9 @@ test('logo files are named by round and id, and an adopted logo reads back', () 
   assert.equal(adopted.round, 1);
 });
 
-test('the logo step comes after the icons step', () => {
-  assert.equal(laterStepOf('icons', 'logo'), 'logo');
+test('the logo step comes right after Richtung, before Farben', () => {
+  assert.equal(laterStepOf('richtung', 'logo'), 'logo');
+  assert.equal(laterStepOf('logo', 'farben'), 'farben');
 });
 
 test('a logo in a colour outside the palette and another Studio font still draws', async () => {

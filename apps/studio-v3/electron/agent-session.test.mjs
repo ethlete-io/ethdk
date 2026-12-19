@@ -101,7 +101,7 @@ setInterval(() => undefined, 1000);
         text: 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).',
       });
       await until(async () => (await turns()).length === 5);
-      await second.call('chat:send', { ...request, step: 'logo', text: 'Weiter mit Farben' });
+      await second.call('chat:send', { ...request, step: 'farben', text: 'Weiter mit Logo' });
       await until(async () => (await turns()).length === 6);
       await second.call('option:adopt', {
         ...request,
@@ -115,11 +115,11 @@ setInterval(() => undefined, 1000);
       second.stop();
     }
 
-    const [richtung, sameStep, reopened, farben, back, ahead, readopted] = await turns();
+    const [richtung, sameStep, reopened, logo, back, ahead, readopted] = await turns();
     assert.equal(back.resume, richtung.sessionId);
     assert.equal(back.text, 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).');
-    assert.equal(ahead.resume, farben.sessionId);
-    assert.equal(ahead.text, 'Weiter mit Farben');
+    assert.equal(ahead.resume, logo.sessionId);
+    assert.equal(ahead.text, 'Weiter mit Logo');
     assert.equal(readopted.resume, richtung.sessionId);
     assert.equal(readopted.text, 'Richtung „Klar“ erneut übernommen.');
     assert.ok(richtung.sessionId);
@@ -133,18 +133,15 @@ setInterval(() => undefined, 1000);
     assert.equal(reopened.resume, richtung.sessionId);
     assert.equal(reopened.text, 'Mehr Weißraum');
 
-    assert.notEqual(farben.pid, reopened.pid);
-    assert.equal(farben.resume, null);
-    assert.ok(farben.sessionId && farben.sessionId !== richtung.sessionId);
-    assert.match(
-      farben.text,
-      /^Schritt Farben\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./,
-    );
-    assert.match(farben.text, /Foundations: start\/brief\.json, start\/direction\.json\./);
-    assert.match(farben.text, /Richtung „Klar“ übernommen\.$/);
+    assert.notEqual(logo.pid, reopened.pid);
+    assert.equal(logo.resume, null);
+    assert.ok(logo.sessionId && logo.sessionId !== richtung.sessionId);
+    assert.match(logo.text, /^Schritt Logo\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./);
+    assert.match(logo.text, /Foundations: start\/brief\.json, start\/direction\.json\./);
+    assert.match(logo.text, /Richtung „Klar“ übernommen\.$/);
     assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
       [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
-      [resumeKeyOf({ step: 'farben', settings: { cli: 'claude' } })]: farben.sessionId,
+      [resumeKeyOf({ step: 'logo', settings: { cli: 'claude' } })]: logo.sessionId,
     });
 
     const chat = JSON.parse(await readFile(join(folder, 'start', 'chat.json'), 'utf8'));
@@ -156,7 +153,7 @@ setInterval(() => undefined, 1000);
         ['user', 'Mehr Weißraum'],
         ['event', 'Richtung „Klar“ übernommen.'],
         ['user', 'Daran weiterarbeiten: Richtung „Klar“ (aktueller Stand).'],
-        ['user', 'Weiter mit Farben'],
+        ['user', 'Weiter mit Logo'],
         ['event', 'Richtung „Klar“ erneut übernommen.'],
       ],
     );

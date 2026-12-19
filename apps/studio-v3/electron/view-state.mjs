@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-const STEPS = ['start', 'fragen', 'richtung', 'farben', 'schrift', 'abstaende', 'icons', 'logo', 'startseite'];
+const STEPS = ['start', 'fragen', 'richtung', 'logo', 'farben', 'schrift', 'abstaende', 'icons', 'startseite'];
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isZoom = (value) =>

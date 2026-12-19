@@ -18,6 +18,11 @@ const productWith = async (name, adopted) => {
   writeFileSync(join(folder, 'start', 'questions.json'), '{ "step": "richtung", "questions": [] }');
   for (const [file, step] of adopted) {
     copyFileSync(fixture(file), join(folder, 'start', file));
+    if (step === 'logo') {
+      for (const id of ['a', 'b', 'c']) {
+        copyFileSync(fixture('logo-round-1-a.svg'), join(folder, 'start', `logo-round-1-${id}.svg`));
+      }
+    }
     await adoptOption(folder, { step, round: 1, id: 'a' });
   }
 
@@ -29,9 +34,10 @@ const treeOf = async (folder) => explorerOf(await stepOf(folder), await startSta
 const statesOf = (groups) =>
   Object.fromEntries(groups.flatMap((group) => group.nodes.map((node) => [node.step, node.state])));
 
-test('mid-setup: Richtung and Farben are done, Schrift runs, the rest waits', async () => {
+test('mid-setup: Richtung, Logo and Farben are done, Schrift runs, the rest waits', async () => {
   const folder = await productWith('mitte', [
     ['round-1.json', 'richtung'],
+    ['logo-round-1.json', 'logo'],
     ['colors-round-1.json', 'farben'],
   ]);
   copyFileSync(fixture('typography-round-1.json'), join(folder, 'start', 'typography-round-1.json'));
@@ -44,14 +50,14 @@ test('mid-setup: Richtung and Farben are done, Schrift runs, the rest waits', as
   );
   assert.deepEqual(statesOf(groups), {
     richtung: 'done',
+    logo: 'done',
     farben: 'done',
     schrift: 'running',
     abstaende: 'open',
     icons: 'open',
-    logo: 'open',
     startseite: 'open',
   });
-  const farben = groups[1].nodes[0];
+  const farben = groups[1].nodes[1];
   assert.equal(farben.result, (await startStateOf(folder)).colors.name);
 });
 
@@ -73,23 +79,19 @@ test('a reopen restores a done or running node and falls back to the running one
 
   assert.equal(selectedNodeOf(groups, 'farben'), 'farben');
   assert.equal(selectedNodeOf(groups, 'schrift'), 'schrift');
-  assert.equal(selectedNodeOf(groups, 'logo'), 'schrift');
+  assert.equal(selectedNodeOf(groups, 'icons'), 'schrift');
   assert.equal(selectedNodeOf(groups, null), 'schrift');
 });
 
-test('after Logo the Startseite node under Seiten runs', async () => {
+test('after Icons the Startseite node under Seiten runs', async () => {
   const folder = await productWith('fertig', [
     ['round-1.json', 'richtung'],
+    ['logo-round-1.json', 'logo'],
     ['colors-round-1.json', 'farben'],
     ['typography-round-1.json', 'schrift'],
     ['spacing-round-1.json', 'abstaende'],
     ['icons-round-1.json', 'icons'],
   ]);
-  for (const id of ['a', 'b', 'c']) {
-    copyFileSync(fixture('logo-round-1-a.svg'), join(folder, 'start', `logo-round-1-${id}.svg`));
-  }
-  copyFileSync(fixture('logo-round-1.json'), join(folder, 'start', 'logo-round-1.json'));
-  await adoptOption(folder, { step: 'logo', round: 1, id: 'a' });
 
   const groups = await treeOf(folder);
 
