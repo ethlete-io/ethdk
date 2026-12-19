@@ -295,6 +295,9 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
 
 ## Assumptions for Tom's question round
 Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
+Tom 19.12. (Q5-Q11 ok): frame on every page, page chips, empty groups hidden, placeholder image with drawn label,
+text blocks as paragraphs in one bubble, event-line repeat hidden. Q12: the B1887 floating reserve is refused
+(Studio must not make a design decision), see B1892.
 
 The doc session works the queue without Tom (Tom 19.12.) and lists every assumption it takes here, one line each:
 date, row, the assumption. Tom goes through them in one question round; a confirmed line moves into Decisions.
