@@ -253,14 +253,13 @@ Chat in a step). The canvas shows each palette on the adopted direction's sample
 
 - Two to four palettes per round, clearly different from each other and all fitting the adopted direction;
   exactly one has `"recommended": true`. Start from the logo's and the direction's colours; one palette may stay close to them.
-- `primary` is for buttons and links, `accent` for highlights next to it, `background` for the page, `surface`
-  for cards and panels, `border` for lines, `text` and `textMuted` for text. `success`, `warning` and `danger` are
-  the colours for confirmations, hints and errors. Choose every colour for this product, also these three; the
-  example above shows only the shape of the file.
-- All colours are hex `#rrggbb`. `text` and `textMuted` must be readable on `background` and `surface`
-  (contrast at least 4.5:1); `primary`, `success`, `warning` and `danger` must be clearly visible on `background`.
-- A palette holds one mode, light or dark. When the brief says beides, build the palettes in one mode and say in
-  one sentence that Studio adds the switch later.
+- `primary` is for buttons and links, `accent` for highlights next to it, `background` for the page, `surface` for cards and panels,
+  `border` for lines, `text` and `textMuted` for text, `success`, `warning` and `danger` for confirmations, hints and errors.
+  Choose every colour for this product, also these three; the example above shows only the shape of the file.
+- All colours are hex `#rrggbb`. `text` and `textMuted` readable on `background` and `surface` (contrast ≥ 4.5:1); `primary`, `success`, `warning`, `danger` clearly visible on `background`.
+- Every palette also gets `"material": { "alpha": 0.8, "blur": 12, "edge": 0.1 }` in `colors`, the direction's material for panels over pictures:
+  `alpha` 0.3–1 of `surface` (1 = opaque), backdrop `blur` 0–40 px, `edge` 0–0.4 (light edge); glass or frosted directions: alpha < 1 and blur, flat ones 1, 0, 0.
+- A palette holds one mode, light or dark; when the brief says beides, build one mode and say in one sentence that Studio adds the switch later.
 - A rejection or change wish in the chat in this step answers with a new colour round.
 
 When the person adopts a palette, Studio writes it into `foundations/colors/` itself (do not write there) and
@@ -440,6 +439,7 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. The frame is the page's viewport:
   widths via `@container` and `cqw`, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
   Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
+  A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step, and a row
   that scrolls gets `overflow-x: auto` with `padding-inline` and `scroll-padding-inline` of that step, so it runs to
   the frame edge and its first item lines up with the heading.

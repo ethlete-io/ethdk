@@ -89,7 +89,11 @@ export type PaletteColors = {
   success: string;
   warning: string;
   danger: string;
+  material?: PaletteMaterial;
 };
+
+/** How surfaces over pictures look: `alpha` of the surface colour (1 = opaque), backdrop `blur` in px, `edge` alpha of the light edge. */
+export type PaletteMaterial = { alpha: number; blur: number; edge: number };
 
 export type Palette = { id: string; name: string; why: string; recommended: boolean; colors: PaletteColors };
 

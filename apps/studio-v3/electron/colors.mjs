@@ -1,3 +1,4 @@
+import { materialVarsOf } from '../src/app/direction-theme.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PALETTE_KEYS = [
@@ -32,6 +33,26 @@ const colourOf = (value, where) => {
   return value.toLowerCase();
 };
 
+const MATERIAL_RANGES = { alpha: [0.3, 1], blur: [0, 40], edge: [0, 0.4] };
+
+const materialOf = (material, where) => {
+  if (material === undefined) return {};
+  if (!material || typeof material !== 'object') throw new Error(`${where} braucht "alpha", "blur" und "edge"`);
+
+  return {
+    material: Object.fromEntries(
+      Object.entries(MATERIAL_RANGES).map(([key, [min, max]]) => {
+        const value = material[key];
+        if (typeof value !== 'number' || !(value >= min && value <= max)) {
+          throw new Error(`${where}.${key} muss eine Zahl von ${min} bis ${max} sein`);
+        }
+
+        return [key, value];
+      }),
+    ),
+  };
+};
+
 const paletteOf = (palette, index) => {
   const where = `Palette ${index + 1}`;
   if (!palette || !isText(palette.id)) throw new Error(`${where} braucht "id"`);
@@ -41,9 +62,12 @@ const paletteOf = (palette, index) => {
     name: textOf(palette.name, `${where}.name`),
     why: textOf(palette.why, `${where}.why`),
     recommended: palette.recommended === true,
-    colors: Object.fromEntries(
-      PALETTE_KEYS.map((key) => [key, colourOf(palette.colors?.[key], `${where}.colors.${key}`)]),
-    ),
+    colors: {
+      ...Object.fromEntries(
+        PALETTE_KEYS.map((key) => [key, colourOf(palette.colors?.[key], `${where}.colors.${key}`)]),
+      ),
+      ...materialOf(palette.colors?.material, `${where}.colors.material`),
+    },
   };
 };
 
@@ -96,7 +120,7 @@ export function adoptedPaletteOf(text) {
   return { round: data.round, ...paletteOf(data, 0) };
 }
 
-/** The product's `foundations/colors/colors.css`: the adopted palette as `:root` custom properties. */
+/** The product's `foundations/colors/colors.css`: the adopted palette and its material as `:root` custom properties. */
 export function colorsCssOf(palette) {
   const { colors } = palette;
   const lines = [
@@ -115,6 +139,7 @@ export function colorsCssOf(palette) {
     ['on-warning', onColourOf(colors.warning)],
     ['danger', colors.danger],
     ['on-danger', onColourOf(colors.danger)],
+    ...Object.entries(materialVarsOf(colors)).map(([name, value]) => [name.slice(2), value]),
   ].map(([name, value]) => `  --${name}: ${value};`);
 
   return `body {\n  margin: 0;\n  background: var(--surface);\n  color: var(--text);\n}\n\n:root {\n${lines.join('\n')}\n}\n`;

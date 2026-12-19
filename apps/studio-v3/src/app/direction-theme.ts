@@ -97,8 +97,30 @@ export const directionStyleOf = (direction: Direction): Record<string, string> =
 
 export const fontStackOf = (face: TypeFace) => `'${face.font}', ${face.fallback}`;
 
+/** The material tokens of a palette: `--material-surface` (the surface colour at the material's alpha), `--material-blur` and `--material-edge` (the light edge); opaque, unblurred and the border colour without a material. */
+export const materialVarsOf = ({ surface, border, text, material }: PaletteColors): Record<string, string> => {
+  if (!material) {
+    return { '--material-surface': surface, '--material-blur': '0px', '--material-edge': border };
+  }
+
+  return {
+    '--material-surface': `rgb(${rgbOf(surface).join(' ')} / ${material.alpha})`,
+    '--material-blur': `${material.blur}px`,
+    '--material-edge': `rgb(${rgbOf(text).join(' ')} / ${material.edge})`,
+  };
+};
+
 const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Record<string, string> => {
-  if (!palette) return directionStyleOf(direction);
+  if (!palette) {
+    const style = directionStyleOf(direction);
+
+    return {
+      ...style,
+      '--material-surface': style['--et-surface-next-background'] ?? '',
+      '--material-blur': '0px',
+      '--material-edge': style['--et-surface-border'] ?? '',
+    };
+  }
 
   const { primary, background, text } = palette;
 
@@ -107,6 +129,7 @@ const paletteStyleOf = (direction: Direction, palette: PaletteColors | null): Re
     '--et-surface-next-background': css(rgbOf(palette.surface)),
     '--et-surface-border': css(rgbOf(palette.border)),
     '--et-surface-text-muted': css(rgbOf(palette.textMuted)),
+    ...materialVarsOf(palette),
   };
 };
 

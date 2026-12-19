@@ -1,0 +1,47 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Wärmer", "Mehr Kontrast", "Dunkler"],
+  "palettes": [
+    {
+      "id": "a",
+      "name": "Graphit und Blau",
+      "why": "Der fast neutrale Graphitgrund lässt die Cover leuchten und das ruhige Blau aus der Richtung führt durch die Seite.",
+      "recommended": true,
+      "colors": {
+        "primary": "#85a5f8",
+        "accent": "#6fd3e8",
+        "background": "#0b0c0f",
+        "surface": "#1e2128",
+        "border": "#2f333d",
+        "text": "#eceef2",
+        "textMuted": "#9aa1ad",
+        "success": "#3fbf7f",
+        "warning": "#e0a43a",
+        "danger": "#ef5a5a",
+        "material": {
+          "alpha": 0.62,
+          "blur": 18,
+          "edge": 0.14
+        }
+      }
+    },
+    {
+      "id": "b",
+      "name": "Mitternachtsblau",
+      "why": "Ein tiefblauer Grund mit hellerem Blau und einem violetten Schimmer wirkt wie ein abgedunkeltes Heimkino.",
+      "recommended": false,
+      "colors": {
+        "primary": "#8cadff",
+        "accent": "#b49cff",
+        "background": "#0a0d16",
+        "surface": "#1a2337",
+        "border": "#2a3550",
+        "text": "#e8ecf5",
+        "textMuted": "#98a3bb",
+        "success": "#44c28a",
+        "warning": "#f0b44c",
+        "danger": "#ff6b6b"
+      }
+    }
+  ]
+}
