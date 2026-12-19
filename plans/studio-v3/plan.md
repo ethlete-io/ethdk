@@ -305,3 +305,15 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   body line-height and UI text styles stay out. The already drawn test-3 page keeps its too-small text until redrawn.
 - 19.12. B1871: the canvas iframe body font-size is 1.6rem (16px), so unsized page text is 16px under the 62.5% root;
   Studio's own 1.4rem UI text stays out (31fe216d92).
+- 19.12. B1871: a frame box is `@container` (inline-size) with `contain: layout`, an inner div scrolls, so
+  `position: fixed` stays in the frame; heights in rem, not `cqh`; sections inside a frame are no size containers,
+  their `@container` queries answer from the frame width (c65506f267).
+- 19.12. B1871: the viewport findings (width `@media`, `vw`/`vh`) also show on non-SDK products (c65506f267).
+- 19.12. B1871: the SDK breakpoint observer of a frame answers width queries from the frame's clientWidth (phone
+  388px), other media queries from the window; no libs/core change (c65506f267).
+- 19.12. B1871: Studio fixes the text size scale, `--font-size-xs` ... `--font-size-4xl` = 1.2 to 4.8rem (8 steps,
+  about 1.25 around 16px); the agent does not pick it and the Schrift step does not show it; the canvas has it on
+  every frame at once, typography.css gets it at the next adoption of Schrift (58527a1def).
+- 19.12. B1869: the settings form keeps explicit choices apart from CLI defaults; "CLI-Standard" inherits again; a
+  change of the Claude folder drops the old model and effort choice; Claude offers sonnet, opus, haiku plus the
+  folder's models, Codex the cached list (66e29f9b32).
