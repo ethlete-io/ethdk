@@ -625,3 +625,6 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   give-up lines); sdkStep, the two trackers, tree hashing and repair-reply detection are gone; a repair reply never
   reaches the chat. Net −377. Suite on tank 598/0. Assumptions for Tom: up to 3 asks per item, counts reset on each
   of Tom's turns; the SDK colour check runs every turn inside the same repair turn.
+- 19.12. B1923 (b495957963): tests of constructed races deleted (4 whole files, 7 trimmed; list with reasons in
+  agent-results/b1923-result.md); one atomic-write test (failing rename) stays. Net −1,650. Suite on tank 548/0.
+  Cleanup B1920-B1923 total: about −2,700 lines (src about −370, tests about −2,340), no click path changed.
