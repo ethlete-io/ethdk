@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import {
   jobIsPinned,
+  jobStartsElectron,
   jobMachine,
   jobMayNeedLinuxBrowser,
   machineOrder,
@@ -553,4 +554,27 @@ test('a run waiting for a slot ends on the first SIGTERM, whenever it lands in t
     await run.stop();
     assert.doesNotMatch(run.out, /ran-after-sigterm/);
   }
+});
+
+test('a job that starts Electron stays on tank and is never movable, a unit spec of the same folder may move', () => {
+  const dir = realpathSync(tempDir('heavy-route-electron-'));
+  mkdirSync(join(dir, 'apps/s/electron'), { recursive: true });
+  writeFileSync(
+    join(dir, 'apps/s/electron/e2e.test.mjs'),
+    "const headless = new URL('./headless.mjs', import.meta.url);\n",
+  );
+  writeFileSync(join(dir, 'apps/s/electron/unit.test.mjs'), "import test from 'node:test';\n");
+  const e2e = ['node', '--test', 'apps/s/electron/e2e.test.mjs'];
+  const unit = ['node', '--test', 'apps/s/electron/unit.test.mjs'];
+  assert.equal(jobStartsElectron(e2e, dir), true);
+  assert.equal(jobMachine(e2e, dir), 'tank');
+  assert.equal(jobIsPinned(e2e, dir), true);
+  assert.equal(
+    jobMachine(['node', '--test', 'apps/s/electron/unit.test.mjs', 'apps/s/electron/e2e.test.mjs'], dir),
+    'tank',
+  );
+  assert.equal(jobMachine(['node', '--test', 'apps/s/electron/*.test.mjs'], dir), 'tank');
+  assert.equal(jobMachine(['node', 'apps/s/electron/headless.mjs'], dir), 'tank');
+  assert.equal(jobStartsElectron(unit, dir), false);
+  assert.equal(jobMachine(unit, dir), 'mac');
 });

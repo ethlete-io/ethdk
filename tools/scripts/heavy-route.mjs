@@ -55,6 +55,32 @@ export const jobMayNeedLinuxBrowser = (command, cwd = process.cwd()) => {
     });
 };
 
+const STARTS_ELECTRON = /headless\.mjs|electron-headless|_electron\b/;
+const ELECTRON_DIR = /(^|\/)electron(\/|$)/;
+
+/**
+ * Whether a command starts Electron: it names `headless.mjs` or `electron-headless`, or a spec file it names (or a
+ * directory or glob under an `electron/` folder, which is read file by file) launches it. Only tank has xvfb and
+ * the Electron binary, so such a job never leaves it.
+ */
+export const jobStartsElectron = (command, cwd = process.cwd()) => {
+  const words = command
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/['"]/g, ''));
+  if (words.some((word) => /(^|\/)headless\.mjs$|^studio-v\d:electron-headless$/.test(word))) return true;
+  return words
+    .filter((word) => SPEC_FILE.test(word) || ELECTRON_DIR.test(word))
+    .some((word) => {
+      try {
+        return STARTS_ELECTRON.test(readFileSync(resolve(cwd, word), 'utf8'));
+      } catch {
+        return ELECTRON_DIR.test(word) && /[*?]/.test(word);
+      }
+    });
+};
+
 const playwrightConfig = (words, cwd) => {
   const at = words.findIndex((word) => word === '--config' || word === '-c');
   const inline = words.find((word) => word.startsWith('--config='));
@@ -115,7 +141,7 @@ export const jobMachine = (command, cwd = process.cwd()) => {
   const verbs = words.filter((word) => !word.includes('/') && !SPEC_FILE.test(word)).join(' ');
   if (words.some((word) => WRITES_FILES.test(word))) return 'tank';
   if (PICTURE.test(verbs)) return visualRendersOnRack(command, cwd) ? 'rack' : 'tank';
-  if (NEEDS_CARGO.test(command.join(' '))) return 'tank';
+  if (NEEDS_CARGO.test(command.join(' ')) || jobStartsElectron(command, cwd)) return 'tank';
   if (WEBKIT.test(verbs)) return 'mac';
   if (TANK_JOB.test(verbs)) return 'tank';
   if (UNIT_JOB.test(verbs)) return specFiles.length === 1 && !jobMayNeedLinuxBrowser(command, cwd) ? 'mac' : 'rack';
@@ -222,13 +248,14 @@ const PINNED_JOB = /\b(serve|storybook|tauri|design|release|push-suite)\b/i;
  * Whether a command must run on tank whatever its load: it writes into the working tree, compares pictures, needs
  * cargo, or starts or reads a tank-local server or build.
  */
-export const jobIsPinned = (command) => {
+export const jobIsPinned = (command, cwd = process.cwd()) => {
   const words = command.join(' ').split(/\s+/).filter(Boolean);
   const verbs = words.filter((word) => !word.includes('/') && !SPEC_FILE.test(word)).join(' ');
   return (
     words.some((word) => WRITES_FILES.test(word)) ||
     PICTURE.test(verbs) ||
     NEEDS_CARGO.test(command.join(' ')) ||
+    jobStartsElectron(command, cwd) ||
     PINNED_JOB.test(verbs)
   );
 };
