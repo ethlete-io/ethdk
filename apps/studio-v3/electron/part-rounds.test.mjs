@@ -8,7 +8,7 @@ import {
   partNameOf,
   partRoundsOf,
 } from '../src/app/explorer-tree.ts';
-import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf, roundIdsOf } from '../src/app/figma-layout.ts';
+import { openPinsOf, pageLayoutOf, pinPlaceOf, pinsOnCanvasOf, roundIdsOf } from '../src/app/canvas-layout.ts';
 import { partRecordsOf, partRoundOf } from './parts.mjs';
 
 const part = (ref, text = 'x') => `<studio-part ref="${ref}">${text}</studio-part>`;

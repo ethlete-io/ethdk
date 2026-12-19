@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { boardOf, partNameOf } from '../src/app/explorer-tree.ts';
-import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/figma-layout.ts';
+import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/canvas-layout.ts';
 import { partRecordsOf, partsWithAlternativeOf } from './parts.mjs';
 import { startStateOf } from './studio-ipc.mjs';
 

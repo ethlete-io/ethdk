@@ -14,7 +14,7 @@ import {
   sectionRoundsOf,
   sectionToolsOf,
 } from '../src/app/explorer-tree.ts';
-import { rectHolds, roundHeadingOf } from '../src/app/figma-layout.ts';
+import { rectHolds, roundHeadingOf } from '../src/app/canvas-layout.ts';
 import { pageOf, sectionRoundOf } from './page.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');

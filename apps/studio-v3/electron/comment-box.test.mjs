@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commentBoxPlacementOf } from '../src/app/figma-layout.ts';
+import { commentBoxPlacementOf } from '../src/app/canvas-layout.ts';
 
 const BOX = { width: 320, height: 150 };
 const VIEWPORT = { width: 800, height: 796 };

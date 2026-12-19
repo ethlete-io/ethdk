@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openPinsOf } from '../src/app/figma-layout.ts';
+import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, commentOf, messageWithCommentsOf, readComments } from './comments.mjs';
 
 const pinOn = (id, pageId) => ({

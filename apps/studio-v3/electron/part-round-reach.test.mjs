@@ -9,7 +9,7 @@ import {
   pinPlaceOf,
   pinsOnCanvasOf,
   visibleRectOf,
-} from '../src/app/figma-layout.ts';
+} from '../src/app/canvas-layout.ts';
 
 const button = {
   id: 'primary-button',

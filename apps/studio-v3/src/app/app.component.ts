@@ -1,5 +1,5 @@
 import { Component, ViewEncapsulation } from '@angular/core';
-import { FrameFigmaComponent } from './frame-figma.component';
+import { StudioShellComponent } from './studio-shell.component';
 import { StudioLogoComponent } from './studio-logo.component';
 
 @Component({
@@ -9,10 +9,10 @@ import { StudioLogoComponent } from './studio-logo.component';
       <et-studio-logo />
       <span class="text-base font-semibold">Studio</span>
     </header>
-    <et-frame-figma class="min-h-0 flex-1" />
+    <et-studio-shell class="min-h-0 flex-1" />
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [StudioLogoComponent, FrameFigmaComponent],
+  imports: [StudioLogoComponent, StudioShellComponent],
   host: { class: 'flex h-dvh flex-col' },
 })
 export class AppComponent {}

@@ -13,7 +13,7 @@ import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
-import { CommentEvent, FigmaCanvasComponent, ViewTarget } from './figma-canvas.component';
+import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
 import {
   chooseNewProductBase,
   closedNewProductForm,
@@ -28,7 +28,7 @@ import {
   adoptTargetOf,
   CanvasOption,
   CanvasRound,
-  FigmaSelection,
+  CanvasSelection,
   openPinsOf,
   pinLabelOf,
   pageLayoutOf,
@@ -36,7 +36,7 @@ import {
   roundsLayoutOf,
   selectionHeldBy,
   shownRoundsOf,
-} from './figma-layout';
+} from './canvas-layout';
 import {
   answeredTargetOf,
   changePartRepliesOf,
@@ -361,7 +361,7 @@ const canvasOf = (
 };
 
 @Component({
-  selector: 'et-frame-figma',
+  selector: 'et-studio-shell',
   template: `
     <aside
       class="flex min-h-0 w-64 shrink-0 flex-col overflow-y-auto border-r border-et-surface-border bg-et-surface-background"
@@ -533,7 +533,7 @@ const canvasOf = (
               class="absolute inset-0 z-10"
             />
           }
-          <et-figma-canvas
+          <et-canvas
             [(tool)]="tool"
             [(expanded)]="expanded"
             [layoutAt]="layoutAt()"
@@ -598,13 +598,13 @@ const canvasOf = (
     TREE_IMPORTS,
     AutoSurfaceDirective,
     ChatPanelComponent,
-    FigmaCanvasComponent,
+    CanvasComponent,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
-export class FrameFigmaComponent {
+export class StudioShellComponent {
   protected bridge = injectStudioBridge();
-  private canvas = viewChild(FigmaCanvasComponent);
+  private canvas = viewChild(CanvasComponent);
 
   protected project = computed(() => this.bridge.project());
   protected selected = signal<string | null>(null);
@@ -619,7 +619,7 @@ export class FrameFigmaComponent {
   protected agentError = signal<string | null>(null);
   protected chooseBase = chooseNewProductBase;
   protected openForm = openNewProductForm;
-  protected selection = signal<FigmaSelection | null>(null);
+  protected selection = signal<CanvasSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   protected entries = computed(() => {
@@ -1227,7 +1227,7 @@ export class FrameFigmaComponent {
     }
   }
 
-  protected choose(selection: FigmaSelection | null) {
+  protected choose(selection: CanvasSelection | null) {
     this.selection.set(selection && { ...selection, step: this.step() });
     if (!selection && this.changeMode()) this.sectionPick.set(null);
   }

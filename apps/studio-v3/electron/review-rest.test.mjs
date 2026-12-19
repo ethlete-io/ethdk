@@ -18,7 +18,7 @@ import { createdProductOf, reservedByOthersOf, reservedWriteOf } from './product
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { chatParserOf } from './stream-json.mjs';
 import { adoptOption, registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
-import { layoutGeometryKey, openPinsOf, revealShiftOf } from '../src/app/figma-layout.ts';
+import { layoutGeometryKey, openPinsOf, revealShiftOf } from '../src/app/canvas-layout.ts';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-rest-'));
 after(() => rmSync(project, { recursive: true, force: true }));

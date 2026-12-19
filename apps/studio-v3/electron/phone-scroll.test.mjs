@@ -11,7 +11,7 @@ import {
   scrollsOfScope,
   scrollToSectionOf,
   wheelOutcomeOf,
-} from '../src/app/figma-layout.ts';
+} from '../src/app/canvas-layout.ts';
 
 const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 const optionOf = (id) => ({

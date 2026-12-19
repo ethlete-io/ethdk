@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { innermostPartOf, pinPlaceOf } from '../src/app/figma-layout.ts';
+import { innermostPartOf, pinPlaceOf } from '../src/app/canvas-layout.ts';
 import { addComment, targetOf } from './comments.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'studio-v3-part-pins-'));

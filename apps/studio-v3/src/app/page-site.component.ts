@@ -2,7 +2,7 @@ import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation
 import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
-import { innermostPartOf, rectHolds } from './figma-layout';
+import { innermostPartOf, rectHolds } from './canvas-layout';
 import { FreeHeading, FreeNode, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import {

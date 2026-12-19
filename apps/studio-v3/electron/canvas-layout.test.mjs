@@ -10,7 +10,7 @@ import {
   roundsLayoutOf,
   rowPanOf,
   viewShowsFrame,
-} from '../src/app/figma-layout.ts';
+} from '../src/app/canvas-layout.ts';
 import { scaleRoundOf } from './spacing.mjs';
 
 const LUFTIG_MEASURED_IN_APP = 730;

@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { openPinsOf } from '../src/app/figma-layout.ts';
+import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';

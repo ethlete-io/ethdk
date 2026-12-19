@@ -35,10 +35,10 @@ import {
   CHIP_H,
   commentBoxPlacementOf,
   PIN_H,
-  FigmaFrame,
-  FigmaLayout,
-  FigmaPin,
-  FigmaSelection,
+  CanvasFrame,
+  CanvasLayout,
+  CanvasPin,
+  CanvasSelection,
   FRAME_MIN_H,
   frameAt,
   FramePin,
@@ -67,12 +67,12 @@ import {
   newRoundPanOf,
   layoutChangeNeedsFit,
   resizeNeedsFit,
-} from './figma-layout';
+} from './canvas-layout';
 
 export type ViewTarget = { productId: string; step: GuideStep };
 
 export type CommentEvent = {
-  frame: FigmaFrame;
+  frame: CanvasFrame;
   x: number;
   y: number;
   section: string | null;
@@ -90,7 +90,7 @@ type CommentBoxState = {
   editId: string | null;
   editFrameId?: string | null;
   place: {
-    frame: FigmaFrame;
+    frame: CanvasFrame;
     x: number;
     y: number;
     section: string | null;
@@ -128,7 +128,7 @@ const VIEW_SAVE_DELAY = 400;
 const COMMENT_BOX_W = 320;
 
 @Component({
-  selector: 'et-figma-canvas',
+  selector: 'et-canvas',
   template: `
     <div
       #viewport
@@ -477,8 +477,8 @@ const COMMENT_BOX_W = 320;
   providers: [provideIcons(MINUS_ICON, PLUS_ICON, CURSOR_ICON, COMMENT_ICON, FIT_ICON)],
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
-export class FigmaCanvasComponent {
-  public layoutAt = input.required<(zoom: number) => FigmaLayout>();
+export class CanvasComponent {
+  public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
   public focusRow = input<string | null>(null);
@@ -488,7 +488,7 @@ export class FigmaCanvasComponent {
   public viewTarget = input<ViewTarget | null>(null);
   public savedView = input<ViewZoom | null>(null);
   public tool = model<'move' | 'comment'>('move');
-  public selection = input<FigmaSelection | null>(null);
+  public selection = input<CanvasSelection | null>(null);
   public pins = input<readonly FramePin[]>([]);
   public expanded = model<ReadonlySet<number>>(new Set());
   public parts = input<readonly PartRecord[]>([]);
@@ -498,7 +498,7 @@ export class FigmaCanvasComponent {
   public changeMode = input(false);
   public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
   public viewChange = output<{ target: ViewTarget; zoom: ViewZoom }>();
-  public choose = output<FigmaSelection | null>();
+  public choose = output<CanvasSelection | null>();
   public commentAdd = output<CommentEvent>();
   public commentEdit = output<{ id: string; text: string }>();
   public commentDelete = output<string>();
@@ -791,7 +791,7 @@ export class FigmaCanvasComponent {
     this.scale.set(next);
   }
 
-  protected isFrameSelected(frame: FigmaFrame) {
+  protected isFrameSelected(frame: CanvasFrame) {
     return this.selection()?.id === frame.selectId;
   }
 
@@ -838,7 +838,7 @@ export class FigmaCanvasComponent {
     this.cancelComment();
   }
 
-  protected editDraft(pin: FigmaPin) {
+  protected editDraft(pin: CanvasPin) {
     if (!pin.draft) return;
 
     this.commentText.set(pin.text);
@@ -872,7 +872,7 @@ export class FigmaCanvasComponent {
     this.reasonText.set('');
   }
 
-  protected chooseFrame(frame: FigmaFrame, event?: MouseEvent) {
+  protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
     if (this.tool() === 'comment') return;
 
     const site = this.siteComponents()[this.layout().frames.indexOf(frame)];
@@ -901,11 +901,11 @@ export class FigmaCanvasComponent {
     });
   }
 
-  protected scrollOf(frame: FigmaFrame) {
+  protected scrollOf(frame: CanvasFrame) {
     return Math.min(this.scrolls()[frame.id] ?? 0, scrollMaxOf(frame));
   }
 
-  protected scrollTransformOf(frame: FigmaFrame) {
+  protected scrollTransformOf(frame: CanvasFrame) {
     return `translateY(${-this.scrollOf(frame)}px)`;
   }
 
@@ -993,7 +993,7 @@ export class FigmaCanvasComponent {
     );
   }
 
-  private draftHeld(layout: FigmaLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
+  private draftHeld(layout: CanvasLayout, draft: NonNullable<ReturnType<typeof this.draft>>) {
     return draftHeldBy(layout, {
       frameId: draft.place?.frame.id ?? draft.editFrameId ?? null,
       at: draft.at,
@@ -1127,7 +1127,7 @@ export class FigmaCanvasComponent {
     requestAnimationFrame(() => this.commentField()?.focus());
   }
 
-  private partRecordOf(id: string, frame: FigmaFrame) {
+  private partRecordOf(id: string, frame: CanvasFrame) {
     return (frame.parts ?? this.parts()).find((part) => part.id === id);
   }
 

@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption, registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
-import { resizeNeedsFit } from '../src/app/figma-layout.ts';
+import { resizeNeedsFit } from '../src/app/canvas-layout.ts';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-round-three-'));
 after(() => rmSync(project, { recursive: true, force: true }));

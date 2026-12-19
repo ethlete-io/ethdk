@@ -14,7 +14,7 @@ import {
   sectionTopInFrameOf,
   selectionHeldBy,
   viewNeedsFit,
-} from '../src/app/figma-layout.ts';
+} from '../src/app/canvas-layout.ts';
 
 const frame = (id, x, y, w = 100, h = 100) => ({ id, selectId: id, x, y, w, h });
 const layoutOf = (...frames) => ({ rows: [], frames, bounds: { width: 500, height: 500 }, zoom: 1 });

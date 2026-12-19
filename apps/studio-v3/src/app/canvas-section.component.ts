@@ -2,7 +2,7 @@ import { Component, input, signal, ViewEncapsulation } from '@angular/core';
 import { BUTTON_IMPORTS } from '@ethlete/components';
 
 @Component({
-  selector: 'et-figma-section',
+  selector: 'et-canvas-section',
   template: `
     <button
       [attr.aria-expanded]="open()"
@@ -27,7 +27,7 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
   imports: [BUTTON_IMPORTS],
   host: { class: 'flex flex-col border-b border-et-surface-border px-1 py-1' },
 })
-export class FigmaSectionComponent {
+export class CanvasSectionComponent {
   public heading = input.required<string>();
   protected open = signal(true);
 }

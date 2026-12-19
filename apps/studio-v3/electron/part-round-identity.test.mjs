@@ -11,7 +11,7 @@ import {
   roundIdsOf,
   roundsLayoutOf,
   selectionHeldBy,
-} from '../src/app/figma-layout.ts';
+} from '../src/app/canvas-layout.ts';
 import { partRoundNumberOf, usedByOf } from './parts.mjs';
 import { newestRoundIn, startStateOf } from './studio-ipc.mjs';
 

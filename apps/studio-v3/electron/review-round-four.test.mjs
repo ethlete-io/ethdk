@@ -16,7 +16,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { writeChatLog } from './chat-log.mjs';
 import { registerStudioIpc, watchRoundFolders } from './studio-ipc.mjs';
-import { layoutChangeNeedsFit } from '../src/app/figma-layout.ts';
+import { layoutChangeNeedsFit } from '../src/app/canvas-layout.ts';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-round-four-'));
 after(() => rmSync(project, { recursive: true, force: true }));

@@ -1,5 +1,5 @@
 import { Directive, ElementRef, inject } from '@angular/core';
-import { visibleRectOf } from './figma-layout';
+import { visibleRectOf } from './canvas-layout';
 
 @Directive({ selector: '[etPart]' })
 export class PartHostDirective {

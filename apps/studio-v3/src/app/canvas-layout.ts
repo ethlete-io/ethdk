@@ -36,7 +36,7 @@ export type CanvasRound = {
   options: CanvasOption[];
 };
 
-export type FigmaFrame = {
+export type CanvasFrame = {
   id: string;
   selectId: string;
   selectLabel: string;
@@ -68,7 +68,7 @@ export type FigmaFrame = {
 
 export type FrameDevice = 'desktop' | 'phone';
 
-export type FigmaRow = {
+export type CanvasRow = {
   id: string;
   label: string;
   kind: RoundKind | null;
@@ -77,9 +77,9 @@ export type FigmaRow = {
   toggle: { round: number; open: boolean } | null;
 };
 
-export type FigmaLayout = {
-  rows: FigmaRow[];
-  frames: FigmaFrame[];
+export type CanvasLayout = {
+  rows: CanvasRow[];
+  frames: CanvasFrame[];
   bounds: { width: number; height: number };
   zoom: number;
 };
@@ -143,7 +143,7 @@ type LayoutInput = {
 const frameOf = (
   option: CanvasOption,
   { idBase, selectId, round, adoptedRound, x, y, h, kind = null, targetId = null }: UnitInput,
-): FigmaFrame => {
+): CanvasFrame => {
   const variant = round !== null;
 
   return {
@@ -182,17 +182,19 @@ export const shownRoundsOf = (rounds: CanvasRound[], adoptedUpTo: number | null)
   adoptedUpTo === null ? rounds : rounds.filter((round) => round.number > adoptedUpTo);
 
 /** Lays out the current result as "Aktuell" and the step's rounds newest first, one frame per option; rounds up to `adoptedUpTo` are left out. */
-export const roundsLayoutOf = (input: LayoutInput): FigmaLayout => {
+export const roundsLayoutOf = (input: LayoutInput): CanvasLayout => {
   const { current, expanded, heights = {}, zoom = 1 } = input;
   const rounds = shownRoundsOf(input.rounds, input.adoptedUpTo ?? null);
   const heightOf = (id: string) => Math.max(FRAME_MIN_H, Math.ceil(heights[id] ?? 0));
   const unit = labelUnitOf(zoom);
-  const rows: FigmaRow[] = [];
-  const frames: FigmaFrame[] = [];
+  const rows: CanvasRow[] = [];
+  const frames: CanvasFrame[] = [];
   let y = 0;
   let gapAfter = 0;
 
-  const startRow = (row: Omit<FigmaRow, 'y' | 'kind' | 'targetId'> & Partial<Pick<FigmaRow, 'kind' | 'targetId'>>) => {
+  const startRow = (
+    row: Omit<CanvasRow, 'y' | 'kind' | 'targetId'> & Partial<Pick<CanvasRow, 'kind' | 'targetId'>>,
+  ) => {
     if (rows.length) y += Math.max(gapAfter, ROUND_LABEL_GAP * unit);
     rows.push({ kind: null, targetId: null, ...row, y });
   };
@@ -281,7 +283,7 @@ type PairInput = {
   marked: string | null;
 };
 
-const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): FigmaFrame[] => {
+const pairOf = ({ option, idBase, selectId, round, y, heights, marked, kind, targetId }: PairInput): CanvasFrame[] => {
   const minH = round === null ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
@@ -347,12 +349,12 @@ export const pageLayoutOf = ({
   marked?: string | null;
   rounds?: CanvasRound[];
   expanded?: ReadonlySet<number>;
-}): FigmaLayout => {
+}): CanvasLayout => {
   const unit = labelUnitOf(zoom);
-  const rows: FigmaRow[] = [{ id: 'page', label, kind: null, targetId: null, y: 0, toggle: null }];
-  const frames: FigmaFrame[] = [];
+  const rows: CanvasRow[] = [{ id: 'page', label, kind: null, targetId: null, y: 0, toggle: null }];
+  const frames: CanvasFrame[] = [];
   let y = (ROW_LABEL_H + ROW_LABEL_GAP + CHIP_H) * unit;
-  const place = (pair: FigmaFrame[]) => {
+  const place = (pair: CanvasFrame[]) => {
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
@@ -399,7 +401,7 @@ export const pageLayoutOf = ({
 
 export type LabelBox = { id: string; kind: 'row' | 'chip'; x: number; y: number; w: number; h: number };
 
-export const labelBoxesOf = (layout: FigmaLayout): LabelBox[] => {
+export const labelBoxesOf = (layout: CanvasLayout): LabelBox[] => {
   const unit = labelUnitOf(layout.zoom);
 
   return [
@@ -424,7 +426,7 @@ export const labelBoxesOf = (layout: FigmaLayout): LabelBox[] => {
 
 export type ZoomAnchor = { frameId: string; offset: number; inFrame: boolean } | null;
 
-export const zoomAnchorOf = (layout: FigmaLayout, y: number): ZoomAnchor => {
+export const zoomAnchorOf = (layout: CanvasLayout, y: number): ZoomAnchor => {
   const frame = layout.frames.find((candidate) => candidate.y + candidate.h >= y) ?? layout.frames.at(-1);
   if (!frame) return null;
 
@@ -433,7 +435,7 @@ export const zoomAnchorOf = (layout: FigmaLayout, y: number): ZoomAnchor => {
     : { frameId: frame.id, offset: (frame.y - y) * layout.zoom, inFrame: false };
 };
 
-export const anchorYOf = (layout: FigmaLayout, { anchor, fallback }: { anchor: ZoomAnchor; fallback: number }) => {
+export const anchorYOf = (layout: CanvasLayout, { anchor, fallback }: { anchor: ZoomAnchor; fallback: number }) => {
   const frame = anchor && layout.frames.find((candidate) => candidate.id === anchor.frameId);
   if (!anchor || !frame) return fallback;
 
@@ -441,7 +443,7 @@ export const anchorYOf = (layout: FigmaLayout, { anchor, fallback }: { anchor: Z
 };
 
 export const zoomToFitHeight = (
-  layoutAt: (zoom: number) => FigmaLayout,
+  layoutAt: (zoom: number) => CanvasLayout,
   { height, max, min }: { height: number; max: number; min: number },
 ) => {
   if (layoutAt(max).bounds.height * max <= height) return max;
@@ -457,14 +459,14 @@ export const zoomToFitHeight = (
   return low;
 };
 
-export type FigmaSelection = {
+export type CanvasSelection = {
   id: string;
   label: string;
   step?: string;
   variant?: { round: number; id: string; label: string; kind: RoundKind | null; targetId: string | null };
 };
 
-export type FigmaPin = { id: string; number: number; x: number; y: number; text: string; draft: boolean };
+export type CanvasPin = { id: string; number: number; x: number; y: number; text: string; draft: boolean };
 
 export type FramePin = {
   id: string;
@@ -587,7 +589,7 @@ export const observeBorderBoxes = (elements: readonly Element[], measure: () => 
 
 /** Places each pin on its own frame (a pin with `sectionY` sits that far below its section's top in `sectionTops`, so it follows the section; a frame that scrolls moves its pins by `scrolls` and hides those scrolled out of it, except the one being edited, which stays at the frame edge with its whole body of `pinHeight` inside): a round's option on the device it was placed on (desktop when the pin names none), or "Aktuell" while it still shows the result adopted from the same round; a pin whose frame is not on the canvas is left out. */
 export const pinsOnCanvasOf = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   {
     pins,
     parts = [],
@@ -603,7 +605,7 @@ export const pinsOnCanvasOf = (
     keepId?: string;
     pinHeight?: number;
   },
-): FigmaPin[] =>
+): CanvasPin[] =>
   pins.flatMap((pin, index) => {
     const frame = layout.frames.find(
       (candidate) =>
@@ -638,7 +640,7 @@ export const pinsOnCanvasOf = (
 
 /** Where a comment draft sits on the canvas: a draft with `sectionY` stays that far below its section's top in `sectionTops`, like a placed pin, on its frame as the layout has it now. */
 export const draftAtOf = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   {
     frame,
     x,
@@ -681,7 +683,7 @@ export const draftAtOf = (
 };
 
 /** The frame under a canvas point, with the point relative to the frame's top-left corner. */
-export const frameAt = (layout: FigmaLayout, point: { x: number; y: number }) => {
+export const frameAt = (layout: CanvasLayout, point: { x: number; y: number }) => {
   const frame = layout.frames.find(
     (candidate) =>
       point.x >= candidate.x &&
@@ -712,7 +714,7 @@ export type WheelOutcome = { scroll: { frameId: string; offset: number } | null;
 
 /** What one wheel event does on the canvas: scrolls the phone frame under `point` (canvas units) when it can, otherwise zooms by `deltaY`; `deltaX` pans. */
 export const wheelOutcomeOf = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   {
     point,
     ctrl,
@@ -743,7 +745,7 @@ export const wheelOutcomeOf = (
 
 /** Where an open comment editor sits on the canvas: on its pin as `pinsOnCanvasOf` places it. */
 export const editDraftAtOf = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   {
     editId,
     at,
@@ -771,7 +773,7 @@ export const editDraftAtOf = (
 
 /** Whether a view at `zoom` (scale and offset) shows part of at least one frame of `layout`; a remembered view of an older layout may not. */
 export const viewShowsFrame = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) =>
   layout.frames.some(
@@ -782,7 +784,7 @@ export const viewShowsFrame = (
       view.ty + frame.y * view.scale < view.height,
   );
 
-export const EMPTY_LAYOUT: FigmaLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };
+export const EMPTY_LAYOUT: CanvasLayout = { rows: [], frames: [], bounds: { width: 0, height: 0 }, zoom: 1 };
 
 /** Whether a point lies in a rectangle; the top and left edges belong to it, the bottom and right ones to the next. */
 export const rectHolds = (
@@ -862,15 +864,15 @@ export const roundHeadingOf = (round: { number: number; title: string; note: str
 
 /** Whether a selected round option still has its frame on `layout`. */
 export const selectionHeldBy = (
-  layout: FigmaLayout,
-  { selection, step }: { selection: FigmaSelection | null; step?: string },
+  layout: CanvasLayout,
+  { selection, step }: { selection: CanvasSelection | null; step?: string },
 ) =>
   !selection ||
   ((step === undefined || selection.step === step) && layout.frames.some((frame) => frame.selectId === selection.id));
 
 /** Whether the comment editor's frame is still on `layout`, and the section it was opened on still on that frame's page; an edit of a saved pin has no frame and holds while its point lies in one. */
 export const draftHeldBy = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   draft: { frameId: string | null; at: { x: number; y: number }; sectionId?: string },
 ) => {
   if (!draft.frameId) return !!frameAt(layout, draft.at);
@@ -881,12 +883,12 @@ export const draftHeldBy = (
 };
 
 /** A key that changes only when a frame of `layout` appears, goes or moves or resizes. */
-export const layoutGeometryKey = (layout: FigmaLayout) =>
+export const layoutGeometryKey = (layout: CanvasLayout) =>
   layout.frames.map((frame) => `${frame.id}:${frame.x},${frame.y},${frame.w},${frame.h}`).join('|');
 
 /** The vertical translation that puts the heading row `rowId` of `layout` at `padding` from the top of the viewport at `scale`, or null when the layout has no such row. */
 export const rowPanOf = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   { rowId, scale, padding }: { rowId: string; scale: number; padding: number },
 ) => {
   const row = layout.rows.find((entry) => entry.id === rowId);
@@ -907,19 +909,19 @@ export const newRoundPanOf = ({
 
 /** Whether a view that no longer shows any frame of a non-empty `layout` needs a new fit. */
 export const viewNeedsFit = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) => layout.frames.length > 0 && !viewShowsFrame(layout, view);
 
 /** Whether a viewport resize refits the canvas: always while the view was never moved by hand, otherwise once it shows no frame; a collapsed viewport (zero width or height) never refits. */
 export const resizeNeedsFit = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) => view.width > 0 && view.height > 0 && (!moved || viewNeedsFit(layout, view));
 
 /** Whether a change of the frames' geometry refits the canvas: once the view shows no frame; a collapsed viewport (zero width or height) never refits. */
 export const layoutChangeNeedsFit = (
-  layout: FigmaLayout,
+  layout: CanvasLayout,
   view: { scale: number; tx: number; ty: number; width: number; height: number },
 ) => resizeNeedsFit(layout, { moved: true, ...view });
 
