@@ -617,3 +617,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   war.“ stays. Net −402 lines (src −125, tests −277). Suite on tank 623/0. Shot v3-b1920-chat: no red line after a
   repaired round. Assumptions for Tom: the parse-error line for start/questions.json stays (no give-up path there);
   palettes that fail the SDK rules stay hidden, only the line about them is gone.
+- 19.12. B1921 (f7c348edde): covered-text waits, revisions and `covered-text-settled` removed; a scan result goes
+  into `markupForAgent` and rides the next repair turn; no turn waits. Net −282 (src −129, tests −153). Suite on tank
+  617/0 (first run: one free-cut-text flake, "Target page closed", 4/4 solo). Assumptions for Tom: a scan after a
+  finished turn waits for the next turn, an idle chat starts no turn for it.
