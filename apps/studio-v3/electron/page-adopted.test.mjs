@@ -82,6 +82,52 @@ process.stdin.on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
+const clearOfFloating = async (root, frameId) =>
+  root.locator(`[data-frame-id="${frameId}"]`).evaluate((site) => {
+    const floating = [...site.querySelectorAll('[data-page-area="floating"]')].map((box) =>
+      box.getBoundingClientRect(),
+    );
+    const firstText = (area) => {
+      const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rect = range.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return { text: node.textContent.trim().slice(0, 30), rect };
+      }
+      return null;
+    };
+    const texts = [...site.querySelectorAll('[data-page-area]:not([data-page-area="floating"])')]
+      .map((area) => ({ area: area.dataset.pageArea, ...firstText(area) }))
+      .filter((entry) => entry.rect);
+    const overlaps = texts.flatMap((entry) =>
+      floating.map((box) => ({
+        area: entry.area,
+        text: entry.text,
+        overlap: Math.min(box.bottom, entry.rect.bottom) - Math.max(box.top, entry.rect.top),
+        pill: { top: box.top, bottom: box.bottom },
+        textTop: entry.rect.top,
+      })),
+    );
+
+    return { floating: floating.length, overlaps };
+  });
+
+const assertClearOfFloating = async (root, label) => {
+  for (const frameId of ['page:desktop', 'page:phone']) {
+    const result = await clearOfFloating(root, frameId);
+    console.log(`B1887 ${label} ${frameId}: ${JSON.stringify(result)}`);
+    assert.ok(result.floating > 0, `${label} ${frameId} shows the floating part`);
+    for (const entry of result.overlaps) {
+      assert.ok(
+        entry.overlap <= 0,
+        `${label} ${frameId}: the floating part covers the first text of ${entry.area} ("${entry.text}") by ${entry.overlap}px`,
+      );
+    }
+  }
+};
+
 const say = async (page, text) => {
   const input = page.locator('et-chat-panel textarea').last();
   await input.fill(text);
@@ -427,6 +473,11 @@ test(
       1,
       'the Sammlung page shows the start page header',
     );
+    await assertClearOfFloating(root, 'Sammlung');
+    if (shots) {
+      await root.locator('[data-frame-box="page:desktop"]').screenshot({ path: join(shots, 'v3-b1887-desktop.png') });
+      await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'v3-b1887-phone.png') });
+    }
     assert.equal(
       await page.getByRole('button', { name: 'Sammlung bauen' }).count(),
       0,
@@ -444,6 +495,7 @@ test(
       () => root.locator('[data-frame-id="page:desktop"] [data-section-id="serien"]').count(),
       'the start page is shown again',
     );
+    await assertClearOfFloating(root, 'Startseite');
     await sections.filter({ hasText: 'Kopfzeile' }).first().click();
     await say(page, 'Mach die Kopfzeile breiter.');
     const balken = await waitFor(async () => {

@@ -1,12 +1,12 @@
-import { Component, computed, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
-import { injectObserveBreakpoint } from '@ethlete/core';
+import { Component, computed, Directive, ElementRef, input, viewChildren, ViewEncapsulation } from '@angular/core';
+import { injectObserveBreakpoint, signalHostElementDimensions } from '@ethlete/core';
 import { sectionNameAt, SiteSectionDirective } from './direction-site.component';
 import { fontStackOf, headingFontOf, siteStyleOf } from './direction-theme';
 import { sectionLabelOf } from './explorer-tree';
 import { innermostPartOf, rectHolds } from './canvas-layout';
 import { FreeHeading, FreeNode, freeTreeOf, scopedCssOf } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
-import { ANCHOR_CLASSES, pageAreasOf, pageGridOf } from './page-areas';
+import { ANCHOR_CLASSES, floatingPaddingOf, floatingReserveOf, pageAreasOf, pageGridOf } from './page-areas';
 import {
   Direction,
   FloatingAnchor,
@@ -55,6 +55,13 @@ const sectionViewOf = ({
   }
 };
 
+@Directive({ selector: '[etAreaBox]' })
+class AreaBoxDirective {
+  public anchor = input<FloatingAnchor | null>(null, { alias: 'etAreaBox' });
+  private size = signalHostElementDimensions();
+  public height = computed(() => this.size().client?.height ?? 0);
+}
+
 let siteInstances = 0;
 
 @Component({
@@ -67,6 +74,7 @@ let siteInstances = 0;
       <div [style]="layoutStyle()" class="grid flex-1">
         @for (area of areas(); track area.key) {
           <div
+            [etAreaBox]="area.anchor"
             [attr.data-page-area]="area.area"
             [attr.data-anchor]="area.anchor"
             [class]="area.className"
@@ -104,7 +112,7 @@ let siteInstances = 0;
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [FreeSectionComponent, SiteSectionDirective],
+  imports: [AreaBoxDirective, FreeSectionComponent, SiteSectionDirective],
   host: { class: 'flex flex-col' },
 })
 export class PageSiteComponent {
@@ -123,6 +131,16 @@ export class PageSiteComponent {
   private siteSections = viewChildren(SiteSectionDirective);
   private freeSections = viewChildren(FreeSectionComponent);
   private sectionBoxes = viewChildren('sectionBox', { read: ElementRef<HTMLElement> });
+  private areaBoxes = viewChildren(AreaBoxDirective);
+  private reserve = computed(() =>
+    floatingReserveOf(
+      this.areaBoxes().flatMap((box) => {
+        const anchor = box.anchor();
+
+        return anchor ? [{ anchor, height: box.height() }] : [];
+      }),
+    ),
+  );
 
   private readonly SITE_INSTANCE = 'site-' + ++siteInstances;
   protected themeStyle = computed(() =>
@@ -143,7 +161,10 @@ export class PageSiteComponent {
     return heading ? fontStackOf(heading) : headingFontOf(this.direction());
   });
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
-  protected layoutStyle = computed(() => pageGridOf(this.page().side ?? null, this.narrow()));
+  protected layoutStyle = computed(() => ({
+    ...pageGridOf(this.page().side ?? null, this.narrow()),
+    ...floatingPaddingOf(this.reserve()),
+  }));
   protected areas = computed((): AreaView[] =>
     pageAreasOf(this.page().sections).map((group) => ({
       ...group,
