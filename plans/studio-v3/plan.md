@@ -542,3 +542,16 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   matching error. Bite refusal-resolved.test.mjs red/green; shot v3-b1906-chat: the data refusals are gone. Assumptions
   for Tom: a resolved refusal disappears (chat errors have no resolved style); match by exact line text. Doc: the
   fixture still lacks start/logo-round-1-*.svg, so three logo refusals remain in shots (fixture gap, no product defect).
+- 19.12. CI green on a18b436d88 (incl. rr_stage); pushed through 309a7fdd7f, CI green. Codex review ec3996b166: three
+  real cases → B1910, one timing edge parked (B1910b).
+- 19.12. B1907 (7184516494, `test`): the cut-text test waits for `covered-text-settled` per start revision instead of
+  6 s, and records launcher exit code, signal, stderr and page/browser close events in its failure. 6 suite runs, no
+  failure, so the cause stays Suspect (parked B1907b). New flake agent-resume.test.mjs :362/:585 → B1911; Codex found
+  the Cause (busy: false before the thread-id write).
+- 19.12. B1908 (a08bddab6f): covered-text waits moved to covered-text-waits.mjs; a wait ends only on a scan of its own
+  revision (also a data edit mid-scan), no wait when the product has no visible page, nothing kept after settlement
+  or teardown, snap position subtracts `scroll-padding`. Bites: old logic fails all 5 unit tests; e2e fails with the
+  old snap math. Shot v3-b1908-notice. Item 5 (layout recovers without scan, scan at loop start) not measured →
+  parked B1908c. Assumptions for Tom: a product counts as visible once the canvas reported its newest revision with a
+  page, so the first start after launch does not wait; the test counts the notices the user sees in the chat; only
+  `scroll-padding` counts, not `scroll-margin`.
