@@ -438,9 +438,9 @@ Studio renders the page with the adopted colours, fonts, spacing, icons and logo
   layout class); it cannot hold another repeat. A row that looks different (live, sold out) comes from a field:
   `by="<feld>"` puts that field's text on each row as `data-row`, styled in `css` with `[data-row="live"] .state`. Studio renders every row. The person edits the rows in Teile under
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
-- `css` is plain CSS for the section's own classes; Studio scopes it to the section. Use the tokens `--space-*` and
-  `--et-*` from the adopted foundations, `@container` for widths (the frame is the container), `@media` and
-  `@supports` only, and 1rem = 10px: write 1.6rem for 16px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
+- `css` is plain CSS for the section's own classes; Studio scopes it to the section. The frame is the page's viewport:
+  widths via `@container` and `cqw`, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
+  Use the tokens `--space-*` and `--et-*` from the adopted foundations; 1rem = 10px: write 1.6rem for 16px. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step, and a row
   that scrolls gets `overflow-x: auto` with `padding-inline` and `scroll-padding-inline` of that step, so it runs to
   the frame edge and its first item lines up with the heading.

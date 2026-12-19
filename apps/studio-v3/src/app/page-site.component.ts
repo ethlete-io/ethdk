@@ -50,7 +50,7 @@ let siteInstances = 0;
   template: `
     <div
       [style]="themeStyle()"
-      class="et-color--inherited et-surface--direction @container flex flex-1 flex-col bg-et-surface-background text-et-surface-text"
+      class="et-color--inherited et-surface--direction flex flex-1 flex-col bg-et-surface-background text-et-surface-text"
     >
       @for (section of sections(); track section.id) {
         <div

@@ -50,7 +50,7 @@ const sectionTexts = (root, section) =>
   }, section);
 
 test(
-  'the real page: section text keeps its own line-height, zoom, section pick and pin hit the section',
+  'the real page: section text keeps its own line-height, a frame is the viewport, zoom, section pick and pin hit the section',
   { skip: !project, timeout: 240_000 },
   async () => {
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -86,6 +86,41 @@ test(
       const sections = Object.fromEntries(pageJson.sections.map((section) => [section.name, section.id]));
       const filmabend = Object.entries(sections).find(([name]) => /Filmabend/.test(name))?.[1];
       assert.ok(filmabend, `section Für den Filmabend in ${JSON.stringify(sections)}`);
+
+      const viewport = await root.evaluate(async () => {
+        const box = document.querySelector('[data-frame-box="page:phone"]');
+        const site = box.querySelector('[data-frame-id="page:phone"]');
+        const fixed = document.createElement('div');
+        fixed.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 20px; height: 20px';
+        site.querySelector('[data-section-id]').append(fixed);
+        const frame = box.getBoundingClientRect();
+        const pinned = fixed.getBoundingClientRect();
+        fixed.remove();
+        const urls = performance.getEntriesByType('resource').map((entry) => entry.name);
+        const coreUrl = urls.find((url) => /libs\/core\/src\/index\.ts/u.test(url));
+        const angularUrl = urls.find((url) => /deps\/@angular_core\.js/u.test(url));
+        const [sdk, angular] = await Promise.all([import(coreUrl), import(angularUrl)]);
+        const observer = angular.runInInjectionContext(window.ng.getInjector(site), () =>
+          sdk.injectBreakpointObserver(),
+        );
+
+        return {
+          inside:
+            pinned.right <= frame.right + 0.5 &&
+            pinned.bottom <= frame.bottom + 0.5 &&
+            pinned.right >= frame.right - 2 &&
+            pinned.bottom >= frame.bottom - 2,
+          frame: { right: frame.right, bottom: frame.bottom, width: box.clientWidth },
+          pinned: { right: pinned.right, bottom: pinned.bottom },
+          windowWidth: window.innerWidth,
+          xs: observer.isBreakpointMatched({ max: 'xs' }),
+          lg: observer.observeBreakpoint({ min: 'lg' })(),
+        };
+      });
+      console.log(JSON.stringify(viewport));
+      assert.ok(viewport.inside, 'a position: fixed element pins to the phone frame corner');
+      assert.ok(viewport.windowWidth >= 768, `the canvas window is wider than a phone: ${viewport.windowWidth}`);
+      assert.deepEqual([viewport.xs, viewport.lg], [true, false], 'the phone frame answers xs from its width');
 
       const texts = (await Promise.all(Object.values(sections).map((id) => sectionTexts(root, id)))).flat();
       const measured = texts.filter((text) => /\b(kurz|meta|link|satz)\b/.test(text.className));

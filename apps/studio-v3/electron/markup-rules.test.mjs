@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { knownEtVarsOf, markupFindingsOf } from './markup-rules.mjs';
+import { knownEtVarsOf, markupFindingsOf, markupToShowOf } from './markup-rules.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
@@ -101,6 +101,51 @@ test('the free-page fixture is clean', () => {
   assert.deepEqual(markupFindingsOf({ page, parts: read('free-parts.json'), knownEtVars: knownEtVarsOf(ROOT) }), []);
 });
 
+const TOMFLIX = JSON.parse(readFileSync(new URL('./fixtures/tomflix-start-page.json', import.meta.url), 'utf8'));
+
+test('viewport rules: the real Tomflix start page is clean, a width @media and vw/vh name their line and fix', () => {
+  const viewportRules = (page) =>
+    markupFindingsOf({ page, parts: {}, knownEtVars: new Set() }).filter((finding) =>
+      finding.rule.startsWith('viewport-'),
+    );
+  assert.deepEqual(viewportRules(TOMFLIX), []);
+
+  const hero = TOMFLIX.sections.find((section) => section.id === 'hero');
+  const css = [
+    hero.css,
+    '@media (max-width: 700px) { .slide { grid-template-columns: 1fr; } }',
+    '@media (prefers-reduced-motion: reduce) { .slides { scroll-behavior: auto; } }',
+    '.slide { min-height: 80svh; width: 100vw; }',
+    '/* 50vw */',
+    '@container (max-width: 700px) { .slide { inline-size: 100cqw; } }',
+  ].join('\n');
+  const line = css.split('\n').length - 4;
+  const found = viewportRules({ sections: [{ ...hero, css }] });
+  assert.deepEqual(
+    found.map(({ rule, key }) => [rule, key]),
+    [
+      ['viewport-media', `viewport-media:hero:${line}:@media (max-width: 700px)`],
+      ['viewport-unit', `viewport-unit:hero:${line + 2}:80svh`],
+      ['viewport-unit', `viewport-unit:hero:${line + 2}:100vw`],
+    ],
+  );
+  assert.match(found[0].agentText, new RegExp(`Zeile ${line}: „@media \\(max-width: 700px\\)“.*@container`, 'u'));
+  assert.match(found[1].agentText, /80svh.*rem/u);
+  assert.match(found[2].agentText, /100vw.*cqw/u);
+});
+
+test('a plain product shows only the viewport findings of a finished page', () => {
+  const page = {
+    sections: [{ id: 'kopf', name: 'Kopf', html: '<div class="cta">Los</div>', css: '.cta { width: 50vw; }' }],
+  };
+  const show = (base) =>
+    markupToShowOf({ state: { base, page, walk: { current: null } }, knownEtVars: null, reported: new Set() }).map(
+      (finding) => finding.rule,
+    );
+  assert.deepEqual(show(undefined), ['viewport-unit']);
+  assert.deepEqual(show('sdk'), ['drawn-button', 'viewport-unit']);
+});
+
 test('a finished page shows its markup findings once in the chat on an SDK product, never while the walk is open or on a plain product', async () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-v3-markup-'));
   after(() => rmSync(root, { recursive: true, force: true }));
@@ -188,6 +233,8 @@ test('every markup rule tells the user in plain German without tags, class names
     ['<span class="chip-live">Live</span>', '', null],
     ['<p>x</p><studio-part ref="primary-button">Los</studio-part>', 'a { color: red; }', null],
     ['<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }', null],
+    ['<div class="a">x</div>', '@media (min-width: 64rem) { .a { gap: 2rem; } }', null],
+    ['<div class="a">x</div>', '.a { width: 50vw; }', null],
   ];
   const seen = new Set();
   for (const [html, css, expected] of cases) {
@@ -202,7 +249,7 @@ test('every markup rule tells the user in plain German without tags, class names
     assert.match(finding.agentText, /Fuß/u);
     if (expected) assert.equal(finding.text, expected);
   }
-  assert.equal(seen.size, 5);
+  assert.equal(seen.size, 7);
   const [button] = markupFindingsOf({ page: page(cases[0][0], ''), parts: PARTS, knownEtVars: KNOWN });
   assert.match(button.agentText, /btn-more.*<studio-part ref="…">/u);
 });

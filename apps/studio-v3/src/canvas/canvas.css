@@ -24,3 +24,7 @@ body {
 body {
   font-size: 1.6rem;
 }
+
+[data-frame-box] et-free-section {
+  container-type: normal;
+}

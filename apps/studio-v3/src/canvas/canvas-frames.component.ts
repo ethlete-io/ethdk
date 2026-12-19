@@ -19,6 +19,7 @@ import { fromEvent, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
+import { FrameViewportDirective } from './frame-viewport';
 
 const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts: [], images: {}, dataSets: [] };
 
@@ -28,7 +29,6 @@ const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts:
     <div #layer class="absolute top-0 left-0 origin-top-left">
       @for (frame of content().frames; track frame.id) {
         <div
-          #frameBox
           [style.left.px]="frame.x"
           [style.top.px]="frame.y"
           [style.width.px]="frame.w"
@@ -36,52 +36,55 @@ const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts:
           [class.outline-2]="frame.selectId === content().selectedId"
           [class.outline-et-tone-brand-fill]="frame.selectId === content().selectedId"
           [attr.data-frame-box]="frame.id"
-          class="absolute overflow-hidden rounded-lg border border-et-surface-border bg-et-surface-background"
+          class="@container absolute overflow-hidden rounded-lg contain-layout border border-et-surface-border bg-et-surface-background"
+          etFrameViewport
         >
-          @if (frame.page; as page) {
-            <et-page-site
-              #site
-              [page]="page"
-              [direction]="frame.direction"
-              [palette]="frame.palette"
-              [typography]="frame.typography"
-              [spacing]="frame.spacing"
-              [icons]="frame.icons"
-              [logo]="frame.logo"
-              [marked]="frame.marked"
-              [parts]="frame.parts ?? content().parts"
-              [images]="content().images"
-              [dataSets]="content().dataSets"
-              [style.min-height.px]="frame.minH"
-              [attr.data-frame-id]="frame.id"
-              [attr.data-scroll]="content().scrolls[frame.id] ?? 0"
-            />
-          } @else {
-            <et-direction-site
-              #site
-              [direction]="frame.direction"
-              [palette]="frame.palette"
-              [typography]="frame.typography"
-              [spacing]="frame.spacing"
-              [icons]="frame.icons"
-              [logo]="frame.logo"
-              [style.min-height.px]="FRAME_MIN_H"
-              [attr.data-frame-id]="frame.id"
-            />
-          }
+          <div #frameScroll [attr.data-frame-scroll]="frame.id" class="h-full overflow-hidden">
+            @if (frame.page; as page) {
+              <et-page-site
+                #site
+                [page]="page"
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [icons]="frame.icons"
+                [logo]="frame.logo"
+                [marked]="frame.marked"
+                [parts]="frame.parts ?? content().parts"
+                [images]="content().images"
+                [dataSets]="content().dataSets"
+                [style.min-height.px]="frame.minH"
+                [attr.data-frame-id]="frame.id"
+                [attr.data-scroll]="content().scrolls[frame.id] ?? 0"
+              />
+            } @else {
+              <et-direction-site
+                #site
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [icons]="frame.icons"
+                [logo]="frame.logo"
+                [style.min-height.px]="FRAME_MIN_H"
+                [attr.data-frame-id]="frame.id"
+              />
+            }
+          </div>
         </div>
       }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionSiteComponent, PageSiteComponent],
+  imports: [DirectionSiteComponent, FrameViewportDirective, PageSiteComponent],
   host: { class: 'block' },
 })
 export class CanvasFramesComponent {
   private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
-  private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
+  private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
   private sites = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
@@ -156,8 +159,8 @@ export class CanvasFramesComponent {
   private setContent(content: CanvasContent) {
     this.content.set(content);
     this.appRef.tick();
-    for (const ref of this.frameBoxes()) {
-      ref.nativeElement.scrollTop = content.scrolls[ref.nativeElement.dataset['frameBox'] ?? ''] ?? 0;
+    for (const ref of this.frameScrolls()) {
+      ref.nativeElement.scrollTop = content.scrolls[ref.nativeElement.dataset['frameScroll'] ?? ''] ?? 0;
     }
     this.measured?.({ heights: null, sectionTops: this.sectionTops() });
   }
@@ -178,7 +181,8 @@ export class CanvasFramesComponent {
     return Object.fromEntries(
       this.pageSites().map(({ site, element }) => {
         const top = element.getBoundingClientRect().top;
-        const border = parseFloat(getComputedStyle(element.parentElement ?? element).borderTopWidth) || 0;
+        const border =
+          parseFloat(getComputedStyle(element.parentElement?.parentElement ?? element).borderTopWidth) || 0;
 
         return [
           element.dataset['frameId'] ?? '',

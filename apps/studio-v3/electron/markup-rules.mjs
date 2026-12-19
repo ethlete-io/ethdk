@@ -8,6 +8,9 @@ const DRAWN_TAGS = new Set(['span', 'div', 'a', 'li']);
 const SURFACE_PROPERTY = /^(?:border(?:-[a-z-]+)?|background(?:-[a-z-]+)?|box-shadow)$/u;
 const BARE_PAINT_PROPERTY = /^(?:color|background(?:-[a-z-]+)?|border(?:-[a-z-]+)?)$/u;
 const ET_VAR = /--et-[a-z0-9-]+/gu;
+const WIDTH_MEDIA = /@media\b([^{]*)\{/gu;
+const WIDTH_FEATURE = /\b(?:min-|max-)?(?:device-)?width\b|\bwidth\s*[<>=]/u;
+const VIEWPORT_UNIT = /(?<![\w.#-])-?(?:\d+\.?\d*|\.\d+)(s|l|d)?(vw|vh|vi|vb|vmin|vmax)\b/gu;
 
 const REBUILDS = {
   chip: 'et-chip',
@@ -173,6 +176,28 @@ const closestVarOf = (name, known) => {
   return matches.sort((a, b) => a.length - b.length)[0] ?? null;
 };
 
+const lineOf = (css, index) => css.slice(0, index).split('\n').length;
+
+const viewportHitsOf = (css) => {
+  const source = css.replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, ' '));
+  const media = [...source.matchAll(WIDTH_MEDIA)]
+    .filter(([, prelude]) => WIDTH_FEATURE.test(prelude))
+    .map((match) => ({ kind: 'media', code: `@media ${match[1].trim()}`, line: lineOf(source, match.index) }));
+  const units = [...source.matchAll(VIEWPORT_UNIT)].map((match) => ({
+    kind: /h|b/u.test(match[2]) ? 'height' : 'width',
+    code: match[0],
+    line: lineOf(source, match.index),
+  }));
+
+  return [...media, ...units];
+};
+
+const VIEWPORT_FIX = {
+  media: 'schreib @container (min-width: …) / @container (max-width: …): der Frame ist der Viewport',
+  width: 'schreib cqw statt vw, cqmin statt vmin: der Frame ist der Viewport',
+  height: 'gib die Höhe in rem an: der Frame ist so hoch wie die Seite, cqh ist keine Bildschirmhöhe',
+};
+
 const sectionFindingsOf = (section, kinds, knownEtVars) => {
   let tree;
   try {
@@ -265,6 +290,15 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     );
   }
 
+  for (const hit of viewportHitsOf(section.css ?? '')) {
+    add(
+      hit.kind === 'media' ? 'viewport-media' : 'viewport-unit',
+      `${hit.line}:${hit.code}`,
+      `In ${name} richtet sich ein Maß nach dem Browserfenster statt nach dem Seitenrahmen, im Mobil-Rahmen stimmt es dann nicht.`,
+      `Der Abschnitt ${name}, CSS Zeile ${hit.line}: „${hit.code}“ misst das Browserfenster - ${VIEWPORT_FIX[hit.kind]}.`,
+    );
+  }
+
   return found;
 };
 
@@ -278,12 +312,14 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
     .filter(({ key }) => !seen.has(key) && seen.add(key));
 };
 
-/** The markup findings to show now for the shown page of one product: none unless its base is the SDK and the page's walk is done; each key once per page in the product's `reported` set, and a key that disappears from its page may show again. */
+/** The markup findings to show now for the shown page of one product: none until the page's walk is done, only the viewport findings unless its base is the SDK; each key once per page in the product's `reported` set, and a key that disappears from its page may show again. */
 export const markupToShowOf = ({ state, knownEtVars, reported }) => {
-  if (state?.base !== 'sdk' || !state.page || !state.walk || state.walk.current !== null) return [];
+  if (!state?.page || !state.walk || state.walk.current !== null) return [];
   const pagePrefix = `${state.pageId ?? 'start'}|`;
   const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
-    (finding) => knownEtVars || finding.rule !== 'unknown-et-var',
+    (finding) =>
+      (state.base === 'sdk' || finding.rule.startsWith('viewport-')) &&
+      (knownEtVars || finding.rule !== 'unknown-et-var'),
   );
   const keys = new Set(findings.map((finding) => pagePrefix + finding.key));
   for (const key of [...reported]) if (key.startsWith(pagePrefix) && !keys.has(key)) reported.delete(key);
