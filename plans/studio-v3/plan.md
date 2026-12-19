@@ -322,3 +322,11 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1880 (observation, not changed): a comment pin on an inherited part (test-3 `karte-tipp`) asks for an SDK
   deviation reason before "Hinzufügen" works; a plain comment may not need that reason. Only the test changed
   (76310ce4ac).
+- 19.12. B1867: Logo is the first node under Foundations in the explorer; before Schrift exists, logo text without a
+  weight is drawn at 700; the Farben to Icons frames do not show the adopted logo; the logo draft reads only the
+  direction and the brief (4e4b6dfac9).
+- 19.12. B1881 (incident for Tom): during the B1867 suite runs a test started the real `claude -p` twice; the
+  subagent stopped both; a model call is possible, not proven. Fix in B1881.
+- 19.12. B1868: the thinking label rises "Überlegt" → "Überlegt weiter" (5 s or 200 tokens) → "Überlegt
+  gründlich" (15 s or 600 tokens); after it ends a muted line "Überlegt · 12 s" stays in the chat history; Codex
+  with only a completion event shows "ca." (3ba758545b).
