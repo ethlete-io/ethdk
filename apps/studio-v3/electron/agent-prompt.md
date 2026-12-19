@@ -572,9 +572,14 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   Never refuse it as outside the guided start. Build it like the start page, on the adopted foundations: never write a
   foundation, never start a step again, never change the start page.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
-  `bibliotheksseite`. The id never appears in a reply. Write `pages/<page id>/page.json` in the format of a variant's `page` plus
-  `"name": "<Seitenname>"` (the readable name, e.g. „Bibliotheksseite“), and write no section round: the page is
-  done. Reply in at most three sentences: which sections the page holds and why.
+  `bibliotheksseite`. The id never appears in a reply. Write the page as two or three whole variants in
+  `pages/<page id>/layouts-round-1.json` (a further round: the next number), never `page.json` yourself: when the
+  person picks a variant, Studio writes `page.json` and sends you the event. Reply in at most three sentences: which
+  variants you offer and why.
+- The round has the format of the start page's round plus `"name": "<Seitenname>"` (the readable name, e.g.
+  „Bibliotheksseite“) at the top, but each variant's `page` holds only `sections` in the content (`main`; leave `area`
+  out). Studio draws the frame of the start page (top, side, bottom and floating sections) around them; a section in
+  another area is refused. Two variants with the same content are refused: give each its own structure of the content.
 - Reuse the parts of `parts.json` (the same record wherever the same part appears, also across pages); add a record
   only for a part the product does not have yet.
 - The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:

@@ -655,7 +655,9 @@ export const boardOf = ({
 }): BoardEntry[] => {
   if (!page) return [];
   const shownId = pageId ?? START_PAGE_ID;
-  const listed = pages?.length ? pages : [{ id: shownId, name: pageNameOf(page), page }];
+  const listed = pages?.length
+    ? pages.filter((entry): entry is PageEntry & { page: StartPage } => entry.page !== null)
+    : [{ id: shownId, name: pageNameOf(page), page }];
 
   return parts
     .filter((part) => usesOf(part, shownId).length > 0)

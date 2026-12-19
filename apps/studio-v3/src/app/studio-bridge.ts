@@ -266,7 +266,7 @@ export type ProductDataSet = {
   uses: DataUse[];
 };
 
-export type PageEntry = { id: string; name: string; page: StartPage };
+export type PageEntry = { id: string; name: string; page: StartPage | null };
 
 export type StartState = {
   step: GuideStep | null;

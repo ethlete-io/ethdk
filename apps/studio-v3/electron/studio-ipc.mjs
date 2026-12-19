@@ -47,6 +47,7 @@ import {
 import { adoptedLogoJsonOf, adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
   isPageId,
+  frameOf,
   layoutRoundNumberOf,
   layoutRoundOf,
   nextShownPageIdOf,
@@ -259,6 +260,7 @@ const REFUSED_FILE_NAMES = [
   [/parts\.json$|parts\//u, 'die Teile'],
   [/^comments\//u, 'ein Kommentar'],
   [/^pages\/start\/layouts-round-/u, 'die Entwürfe der Startseite'],
+  [/^pages\/[^/]+\/layouts-round-/u, 'die Entwürfe der Seite'],
   [/^start\/questions\.json$/u, 'die Fragen des Agenten'],
 ];
 
@@ -426,17 +428,34 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       ),
     });
   }
-  const layoutRounds = [];
-  const startFiles = pageFilesOf(START_PAGE_ID);
-  for (const file of await readdir(join(folder, startFiles.dir)).catch(() => [])) {
-    const number = layoutRoundNumberOf(file);
-    if (number === null) continue;
-    const round = await parsed(join(folder, startFiles.dir, file), `${startFiles.dir}/${file}`, (text) =>
-      layoutRoundOf(text, number),
-    );
-    if (round) layoutRounds.push(round);
+  const layoutRoundsOf = async (id, options) => {
+    const files = pageFilesOf(id);
+    const rounds = [];
+    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
+      const number = layoutRoundNumberOf(file);
+      if (number === null) continue;
+      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
+        layoutRoundOf(text, number, options),
+      );
+      if (round) rounds.push(round);
+    }
+
+    return rounds.sort((a, b) => a.number - b.number);
+  };
+  const startRounds = await layoutRoundsOf(START_PAGE_ID);
+  const frame = frameOf(pages.find((candidate) => candidate.id === START_PAGE_ID)?.page);
+  const pendingPages = [];
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+    if (id === START_PAGE_ID || existsSync(join(folder, pageFilesOf(id).page))) continue;
+    const rounds = await layoutRoundsOf(id, { frame });
+    if (rounds.length) pendingPages.push({ id, name: rounds.at(-1).name, rounds });
   }
-  const pageId = nextShownPageIdOf(pages, requestedPageId, knownPageIds);
+  const listedIds = pageIdsOf([...pages, ...pendingPages].map((candidate) => candidate.id));
+  const listedPages = listedIds.map(
+    (id) => pages.find((candidate) => candidate.id === id) ?? { ...pendingPages.find((c) => c.id === id), page: null },
+  );
+  const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
+  const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
   const page = shownPage?.page ?? null;
   const sectionRounds = shownPage?.sectionRounds ?? [];
@@ -506,7 +525,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     spacingRounds: spacingRounds.sort(byNumber),
     iconRounds: iconRounds.sort(byNumber),
     logoRounds: logoRounds.sort(byNumber),
-    layoutRounds: layoutRounds.sort(byNumber),
+    layoutRounds: pendingShown ? pendingShown.rounds : startRounds,
     adopted,
     colors,
     typography,
@@ -521,7 +540,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     logoSvgs,
     page,
     pageId,
-    pages: pages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
+    pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
     sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),
@@ -625,21 +644,31 @@ async function adoptSectionAlternative(
   });
 }
 
-async function adoptLayoutVariant(folder, state, { round, id }) {
+async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAGE_ID }) {
   if (!state.layoutRounds.find((candidate) => candidate.number === round)?.variants.some((v) => v.id === id)) {
-    throw new Error(`Variante ${id} aus Runde ${round} der Startseite nicht gefunden`);
+    throw new Error(`Variante ${id} aus Runde ${round} der Seite ${pageId} nicht gefunden`);
   }
   await serialized(folder, async () => {
-    const files = pageFilesOf(START_PAGE_ID);
-    if (existsSync(join(folder, files.page))) throw new Error('Die Startseite steht schon');
+    const files = pageFilesOf(pageId);
+    if (existsSync(join(folder, files.page))) {
+      throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
+    }
     const text = await readFile(join(folder, files.dir, `layouts-round-${round}.json`), 'utf8');
-    layoutRoundOf(text, round);
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
-    const adoptedPath = join(folder, 'start', 'adopted.json');
-    await writeAllAtomic([
-      [join(folder, files.page), pageOfLayoutVariantOf(text, id)],
-      [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
-    ]);
+    if (pageId === START_PAGE_ID) {
+      layoutRoundOf(text, round);
+      const adoptedPath = join(folder, 'start', 'adopted.json');
+      await writeAllAtomic([
+        [join(folder, files.page), pageOfLayoutVariantOf(text, id)],
+        [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
+      ]);
+
+      return;
+    }
+    const startText = await readText(join(folder, pageFilesOf(START_PAGE_ID).page));
+    const frame = frameOf(startText === null ? null : pageOf(startText));
+    layoutRoundOf(text, round, { frame });
+    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, id, { frame }));
   });
 }
 
@@ -1766,7 +1795,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('image:swap', async (_event, { key, productId, id, name, bytes }) => {
     const folder = productFolderOf(productId);
     const { pages } = await startStateOf(folder);
-    await swapImage(folder, { id, name, bytes, pages });
+    await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
     await emitStart(key, productId);
   });
   ipcMain.handle('data:rows', async (_event, { key, productId, id, rows }) => {

@@ -382,21 +382,82 @@ export const pageLayoutKeyOf = (page) => {
   return [...parts].sort().join(' + ') || 'main';
 };
 
-/** Parses one round of whole start-page variants (two or three), each with its own layout; refuses two variants with the same layout and names both. */
-export function layoutRoundOf(text, number) {
+const FRAME_AREAS = ['top', 'side', 'bottom', 'floating'];
+
+/** The frame of a further page: the sections of the start page outside `main` and its side edge, read from the parsed start page. */
+export const frameOf = (startPage) =>
+  startPage
+    ? {
+        sections: startPage.sections.filter((section) => FRAME_AREAS.includes(section.area)),
+        ...(startPage.side ? { side: startPage.side } : {}),
+      }
+    : null;
+
+/** A further page: the variant's main sections between the frame's top sections and the rest of the frame. */
+const furtherPageOf = (name, { sections: mainSections, replies }, frame) => {
+  const top = frame.sections.filter((section) => section.area === 'top');
+  const rest = frame.sections.filter((section) => section.area !== 'top');
+
+  return pageOf(
+    JSON.stringify({
+      name,
+      sections: [...top, ...mainSections, ...rest],
+      replies,
+      ...(frame.side ? { side: frame.side } : {}),
+    }),
+    {
+      id: 'further',
+    },
+  );
+};
+
+const mainOf = (rawPage, where) => {
+  const parsed = pageOf(JSON.stringify({ name: 'x', sections: rawPage?.sections, replies: rawPage?.replies }), {
+    id: 'further',
+  });
+  for (const section of parsed.sections) {
+    if (section.area) {
+      throw new Error(
+        `${where}: Abschnitt "${section.id}" liegt im Bereich "${section.area}"; eine weitere Seite zeichnet nur den Inhalt (main), der Rahmen kommt von der Startseite`,
+      );
+    }
+  }
+
+  return { sections: parsed.sections, replies: parsed.replies };
+};
+
+const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
+
+/** Parses one round of whole page variants (two or three). The start page's variants each have their own layout; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) hold only main sections, which Studio draws inside that frame; two variants with the same layout or the same content are refused and both named. */
+export function layoutRoundOf(text, number, { frame } = {}) {
+  const further = frame !== undefined;
   const data = JSON.parse(text);
   if (!data || !Array.isArray(data.variants) || data.variants.length < 2 || data.variants.length > 3) {
     throw new Error('"variants" braucht zwei oder drei ganze Seiten');
   }
+  if (further && !isText(data.name)) throw new Error('Die Runde braucht den "name" der Seite');
+  if (further && !frame) throw new Error('Der Rahmen kommt von der Startseite: sie steht noch nicht');
   const variants = data.variants.map((variant, index) => {
     const where = `Variante ${index + 1}`;
     if (!variant || !isText(variant.id) || !isText(variant.name)) throw new Error(`${where} braucht "id" und "name"`);
     if (!isText(variant.why)) throw new Error(`${where} ("${variant.id}") braucht "why"`);
     let page;
+    let key;
     try {
-      page = pageOf(JSON.stringify(variant.page ?? null));
+      if (further) {
+        const main = mainOf(variant.page, `${where} ("${variant.id}")`);
+        page = furtherPageOf(data.name.trim(), main, frame);
+        key = contentKeyOf(main.sections);
+      } else {
+        page = pageOf(JSON.stringify(variant.page ?? null));
+      }
     } catch (error) {
-      throw new Error(`${where} ("${variant.id}"): ${error.message}`, { cause: error });
+      throw new Error(
+        error.message.startsWith(where) ? error.message : `${where} ("${variant.id}"): ${error.message}`,
+        {
+          cause: error,
+        },
+      );
     }
 
     return {
@@ -404,7 +465,8 @@ export function layoutRoundOf(text, number) {
       name: variant.name.trim(),
       why: variant.why.trim(),
       recommended: variant.recommended === true,
-      layout: pageLayoutKeyOf(page),
+      layout: further ? 'main' : pageLayoutKeyOf(page),
+      key: key ?? pageLayoutKeyOf(page),
       page,
     };
   });
@@ -415,10 +477,12 @@ export function layoutRoundOf(text, number) {
     throw new Error('Genau eine Variante braucht "recommended": true');
   }
   for (const [index, variant] of variants.entries()) {
-    const twin = variants.slice(0, index).find((candidate) => candidate.layout === variant.layout);
+    const twin = variants.slice(0, index).find((candidate) => candidate.key === variant.key);
     if (twin) {
       throw new Error(
-        `Die Varianten „${twin.name}“ und „${variant.name}“ haben denselben Aufbau (${variant.layout}). Jede Variante braucht einen klar anderen Aufbau: andere Bereiche oder andere Anker.`,
+        further
+          ? `Die Varianten „${twin.name}“ und „${variant.name}“ zeigen denselben Inhalt. Jede Variante braucht einen klar anderen Aufbau des Inhalts.`
+          : `Die Varianten „${twin.name}“ und „${variant.name}“ haben denselben Aufbau (${variant.layout}). Jede Variante braucht einen klar anderen Aufbau: andere Bereiche oder andere Anker.`,
       );
     }
   }
@@ -427,14 +491,25 @@ export function layoutRoundOf(text, number) {
     number,
     note: isText(data.note) ? data.note.trim() : '',
     replies: repliesOf(data.replies),
-    variants,
+    ...(further ? { name: data.name.trim() } : {}),
+    variants: variants.map(({ id, name, why, recommended, layout, page }) => ({
+      id,
+      name,
+      why,
+      recommended,
+      layout,
+      page,
+    })),
   };
 }
 
-/** The `page.json` text of a picked layout variant: exactly the page the agent wrote in its round file. */
-export const pageOfLayoutVariantOf = (text, id) => {
-  const variant = JSON.parse(text).variants.find((candidate) => candidate?.id?.trim() === id);
+/** The `page.json` text of a picked layout variant: exactly the page the agent wrote in its round file; for a further page (`frame` given) its main sections inside the start page's frame, copied. */
+export const pageOfLayoutVariantOf = (text, id, { frame } = {}) => {
+  const data = JSON.parse(text);
+  const variant = data.variants.find((candidate) => candidate?.id?.trim() === id);
   if (!variant) throw new Error(`Variante ${id} nicht gefunden`);
+  if (frame === undefined) return `${JSON.stringify(variant.page, null, 2)}\n`;
+  const page = furtherPageOf(data.name.trim(), mainOf(variant.page, `Variante ${id}`), frame);
 
-  return `${JSON.stringify(variant.page, null, 2)}\n`;
+  return `${JSON.stringify(page, null, 2)}\n`;
 };

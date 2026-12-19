@@ -24,7 +24,7 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
+const fakeAgentOf = ({ start, turnsLog, sammlung }) => `#!/usr/bin/env node
 const { appendFileSync, copyFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
@@ -34,6 +34,13 @@ process.stdin.on('data', (chunk) => {
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     if (text.includes('Zeichne die Startseite')) {
       copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
+    }
+    if (text.includes('Zeichne die Sammlung mit Kopf')) {
+      require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
+      copyFileSync(fixture('tomflix-sammlung-frame-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-2.json'));
+    } else if (text.includes('Zeichne die Sammlung')) {
+      require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
+      copyFileSync(fixture('tomflix-sammlung-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-1.json'));
     }
     if (text.includes('(Abschnitt serien)')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
@@ -72,7 +79,7 @@ const say = async (page, text) => {
 
 test(
   'the picked start page is done without a section walk; a section the person names gets its own round',
-  { skip: !source, timeout: 300_000 },
+  { skip: !source, timeout: 420_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-adopted-'));
     const project = join(dir, 'project');
@@ -83,7 +90,7 @@ test(
     await rm(start, { recursive: true, force: true });
     await mkdir(start, { recursive: true });
     await mkdir(bin);
-    await writeFile(join(bin, 'claude'), fakeAgentOf({ start, turnsLog }));
+    await writeFile(join(bin, 'claude'), fakeAgentOf({ start, turnsLog, sammlung: join(start, '..', 'sammlung') }));
     await chmod(join(bin, 'claude'), 0o755);
     const app = spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
       env: {
@@ -338,5 +345,59 @@ test(
     const at = final.sections.findIndex((section) => section.id === 'serien');
     assert.equal(final.sections[at + 1].id, 'extra-0', 'the new section sits right after Serien');
     assert.deepEqual(final.sections[at], changed.sections[at], 'Serien keeps what its own pick wrote');
+
+    await say(page, 'Zeichne die Sammlung mit Kopf.');
+    await waitFor(
+      async () =>
+        (await turns()).some(
+          (text) =>
+            text.includes('pages/sammlung/layouts-round-2.json ist ungültig') && text.includes('liegt im Bereich'),
+        ),
+      'the agent hears the refusal of a frame-area section',
+    );
+    await say(page, 'Zeichne die Sammlung.');
+    for (const id of ['raster', 'liste']) {
+      await waitFor(() => root.locator(`[data-frame-box="r1:${id}:desktop"]`).count(), `Sammlung variant ${id}`);
+      assert.equal(
+        await root.locator(`[data-frame-box="r1:${id}:desktop"] [data-section-id="kopf"]`).count(),
+        1,
+        `${id} shows the start page's pill header`,
+      );
+    }
+    assert.equal(await root.locator('[data-frame-box="r1:raster:desktop"] [data-section-id="raster"]').count(), 1);
+    assert.equal(await root.locator('[data-frame-box="r1:liste:desktop"] [data-section-id="liste"]').count(), 1);
+    assert.equal(await root.locator('[data-frame-box="r2:kopf:desktop"]').count(), 0, 'the refused round is not drawn');
+    const sammlungNode = page.locator('[role="treeitem"]').filter({ hasText: 'Sammlung' }).first();
+    assert.ok(!/Fertig/u.test(await sammlungNode.innerText()), 'Sammlung is not done before the pick');
+    await page.getByRole('button', { name: 'Einpassen' }).click();
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a-variants.png') });
+
+    const liste = root.locator('[data-frame-box="r1:liste:desktop"]');
+    await liste.scrollIntoViewIfNeeded();
+    const listeBox = await liste.boundingBox();
+    await page.mouse.click(listeBox.x + listeBox.width / 2, listeBox.y + Math.min(listeBox.height / 2, 40));
+    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
+    await waitFor(async () => /Fertig/u.test(await sammlungNode.innerText()), 'Sammlung shows Fertig');
+    await waitFor(
+      async () => (await turns()).some((text) => text.includes('Sammlung „Liste mit Filter“ übernommen.')),
+      'the agent hears which page was picked',
+    );
+    await waitFor(
+      () => root.locator('[data-frame-id="page:desktop"] [data-section-id="liste"]').count(),
+      'picked Sammlung page',
+    );
+    assert.equal(
+      await root.locator('[data-frame-id="page:desktop"] [data-section-id="kopf"]').count(),
+      1,
+      'the Sammlung page shows the start page header',
+    );
+    const stored = JSON.parse(await readFile(join(start, '..', 'sammlung', 'page.json'), 'utf8'));
+    assert.deepEqual(
+      stored.sections.map((section) => section.id),
+      ['filter', 'liste', 'kopf', 'fuss'],
+    );
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a-picked.png') });
   },
 );

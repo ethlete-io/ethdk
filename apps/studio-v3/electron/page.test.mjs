@@ -5,11 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   askedOf,
+  frameOf,
+  layoutRoundOf,
   newSectionRoundFileOf,
   pageFilesOf,
   pageIdOf,
   pageIdsOf,
   pageOf,
+  pageOfLayoutVariantOf,
   pageWithNewSectionOf,
   sectionRoundOf,
   shownPageIdOf,
@@ -211,7 +214,8 @@ test('the prompt lets the person ask for a further page after the start page', (
 
   assert.doesNotMatch(prompt, /files in `pages\/start\/` and, for part/);
   assert.match(prompt, /## Further pages/);
-  assert.match(prompt, /pages\/<page id>\/page\.json/);
+  assert.match(prompt, /pages\/<page id>\/layouts-round-1\.json/);
+  assert.match(prompt, /never `page\.json` yourself/);
   assert.match(prompt, /never write a\s+foundation/i);
 });
 
@@ -315,4 +319,97 @@ test('the picked new section lands right after the one it follows, every other s
   );
   assert.deepEqual(result.sections[0], before.sections[0]);
   assert.deepEqual(result.sections.slice(2), before.sections.slice(1));
+});
+
+const startFrame = frameOf(
+  pageOf(
+    JSON.stringify({
+      sections: [
+        { ...section('kopf', '<header>Kopf</header>'), area: 'top' },
+        section('start-inhalt', '<main>Start</main>'),
+        { ...section('pille', '<nav>Pille</nav>'), area: 'floating', anchor: 'top-center' },
+      ],
+      replies: ['Eine Antwort.'],
+    }),
+  ),
+);
+
+const furtherRound = (variants) =>
+  JSON.stringify({
+    name: 'Sammlung',
+    replies: ['Mehr Bilder'],
+    variants: variants.map(([id, sections], index) => ({
+      id,
+      name: `Aufbau ${id}`,
+      why: 'Ein Satz.',
+      recommended: index === 0,
+      page: { sections, replies: ['Eine Antwort.'] },
+    })),
+  });
+
+test('a further page round holds only main sections and is drawn inside the start page frame', () => {
+  const round = layoutRoundOf(
+    furtherRound([
+      ['raster', [section('raster', '<ul>Raster</ul>')]],
+      ['liste', [section('liste', '<ol>Liste</ol>'), section('filter', '<div>Filter</div>')]],
+    ]),
+    1,
+    { frame: startFrame },
+  );
+
+  assert.equal(round.name, 'Sammlung');
+  assert.deepEqual(
+    round.variants[1].page.sections.map((entry) => [entry.id, entry.area ?? 'main']),
+    [
+      ['kopf', 'top'],
+      ['liste', 'main'],
+      ['filter', 'main'],
+      ['pille', 'floating'],
+    ],
+  );
+});
+
+test('a further page variant with a section in a frame area is refused', () => {
+  for (const area of ['top', 'side', 'bottom', 'floating']) {
+    assert.throws(
+      () =>
+        layoutRoundOf(
+          furtherRound([
+            ['raster', [section('raster', '<ul>Raster</ul>')]],
+            ['liste', [section('liste', '<ol>Liste</ol>'), { ...section('extra', '<div>x</div>'), area }]],
+          ]),
+          1,
+          { frame: startFrame },
+        ),
+      /Variante 2 \("liste"\): Abschnitt "extra" liegt im Bereich/u,
+      area,
+    );
+  }
+});
+
+test('two further page variants with the same content are refused, and a round without a start page is too', () => {
+  const same = furtherRound([
+    ['a', [section('a', '<ul>Raster</ul>')]],
+    ['b', [section('b', '<ul>Raster</ul>')]],
+  ]);
+
+  assert.throws(
+    () => layoutRoundOf(same, 1, { frame: startFrame }),
+    /Aufbau a“ und „Aufbau b“ zeigen denselben Inhalt/u,
+  );
+  assert.throws(() => layoutRoundOf(same, 1, { frame: null }), /Startseite/u);
+});
+
+test('the picked further page copies the start page frame around the variant main sections', () => {
+  const text = furtherRound([
+    ['raster', [section('raster', '<ul>Raster</ul>')]],
+    ['liste', [section('liste', '<ol>Liste</ol>')]],
+  ]);
+  const page = pageOf(pageOfLayoutVariantOf(text, 'liste', { frame: startFrame }), { id: 'sammlung' });
+
+  assert.equal(page.name, 'Sammlung');
+  assert.deepEqual(
+    page.sections.map((entry) => entry.id),
+    ['kopf', 'liste', 'pille'],
+  );
 });

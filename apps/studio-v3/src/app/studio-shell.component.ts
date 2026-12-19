@@ -1372,7 +1372,7 @@ export class StudioShellComponent {
       step,
       round: variant.round,
       id: variant.id,
-      text: `${step === 'startseite' ? pageNameOf(chat.page) : words.adopted} „${variant.label}“${again} übernommen.`,
+      text: `${step === 'startseite' ? (chat.pages.find((entry) => entry.id === chat.pageId)?.name ?? pageNameOf(chat.page)) : words.adopted} „${variant.label}“${again} übernommen.`,
     });
     this.selection.set(null);
   }
