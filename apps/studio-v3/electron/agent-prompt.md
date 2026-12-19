@@ -447,7 +447,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
   attributes only `class` and `aria-label`. Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
-  `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video and
+  `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
   picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, always as the only
   child of a `picture` part: `<studio-part ref="<bild-id>"><studio-media kind="image" …></studio-media></studio-part>`, and

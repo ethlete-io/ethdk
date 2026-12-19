@@ -223,7 +223,12 @@ const nodeOf = (open: Open): FreeNode => {
     if (media === 'video') {
       if (open.attributes.has('asset')) throw new Error('<studio-media>: "asset" gibt es nur bei kind="image"');
 
-      return { kind: 'media', media, label, className };
+      const aspect = open.attributes.get('aspect')?.trim();
+      if (aspect === undefined) return { kind: 'media', media, label, className };
+      if (!ASPECT.test(aspect))
+        throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 16:9`);
+
+      return { kind: 'media', media, label, className, aspect };
     }
     if (!open.attributes.has('asset')) {
       throw new Error(

@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
+  CUSTOM_ELEMENTS_SCHEMA,
   computed,
   CSP_NONCE,
   DestroyRef,
@@ -149,17 +150,18 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             }
           }
           @case ('logo') {
-            @if (logoUrl(); as url) {
-              <img [src]="url" [alt]="brand()" [class]="node.className" class="h-full w-auto max-w-none" />
-            } @else {
-              <span
-                [style.font-family]="headingFont()"
-                [style.font-weight]="headingWeight()"
-                [class]="node.className"
-                class="text-xl font-bold text-et-tone-text"
-                >{{ brand() }}</span
-              >
-            }
+            <studio-logo [class]="node.className" class="inline-flex h-10 items-center">
+              @if (logoUrl(); as url) {
+                <img [src]="url" [alt]="brand()" class="h-full w-auto max-w-none" />
+              } @else {
+                <span
+                  [style.font-family]="headingFont()"
+                  [style.font-weight]="headingWeight()"
+                  class="text-xl font-bold text-et-tone-text"
+                  >{{ brand() }}</span
+                >
+              }
+            </studio-logo>
           }
           @case ('icon') {
             <span
@@ -204,7 +206,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 data-image-state="real"
               />
             } @else {
-              <div
+              <studio-media
                 [attr.aria-label]="node.label || null"
                 [attr.data-media]="node.media"
                 [attr.data-image]="node.asset ?? null"
@@ -213,6 +215,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [style]="PLACEHOLDER_STYLE_OF(node.asset ?? node.label)"
                 [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
                 [class]="node.className"
+                [class.aspect-video]="node.media === 'video' && !node.aspect"
                 class="relative block overflow-hidden rounded-(--et-radius-lg)"
                 role="img"
               >
@@ -221,7 +224,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   data-placeholder-label
                   >{{ node.label }}</span
                 >
-              </div>
+              </studio-media>
             }
           }
           @case ('element') {
@@ -377,6 +380,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
   encapsulation: ViewEncapsulation.None,
   imports: [BUTTON_IMPORTS, CARD_IMPORTS, CAROUSEL_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class FreeSectionComponent {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);

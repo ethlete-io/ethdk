@@ -53,6 +53,16 @@ test('section markup becomes a tree of allowed elements and Studio references', 
   );
 });
 
+test('a video keeps an optional aspect and refuses a malformed one', () => {
+  assert.deepEqual(freeTreeOf('<studio-media kind="video" label="Stream" aspect="21:9"></studio-media>'), [
+    { kind: 'media', media: 'video', label: 'Stream', className: '', aspect: '21:9' },
+  ]);
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="video" label="Stream" aspect="wide"></studio-media>'),
+    /aspect "wide"/,
+  );
+});
+
 test('scripts, event attributes, inline styles, addresses and unknown tags are refused', () => {
   assert.throws(() => freeTreeOf('<script>alert(1)</script>'), /<script> ist nicht erlaubt/);
   assert.throws(() => freeTreeOf('<div onclick="x()">a</div>'), /Ereignis-Attribut "onclick"/);
