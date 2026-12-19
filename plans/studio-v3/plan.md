@@ -402,3 +402,7 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   sections; a page folder with rounds but no page.json is a pending page, listed in the explorer and shown when
   it appears; without a start page the round is refused; the pick line names the page ("Sammlung „Liste mit
   Filter“ übernommen."). Refused by the doc on the shot, fixed in 4a2: the frame was copied, not shared.
+- 19.12. B1879-4a2 (9d6e5d6d85): a further page's page.json holds only its name and main sections; Studio builds
+  the shown page from them plus the start page's frame each time it reads the state; the page list keeps the
+  main-only pages, so the Teile board counts only a page's own sections; a click on a frame section on a further
+  page selects nothing; without a start page a further page shows without a frame.
