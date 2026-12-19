@@ -377,6 +377,7 @@ export type Chat = {
   settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
   comments: StudioComment[];
   adoptedUpTo: Partial<Record<GuideStep, number>>;
+  revision: number | null;
 };
 
 type StudioEvent =
@@ -549,6 +550,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         settled: action.settled ?? [],
         comments: action.comments,
         adoptedUpTo: action.adoptedUpTo ?? {},
+        revision: action.revision,
       };
     case 'sent':
       return {
@@ -625,6 +627,7 @@ const reduce = (state: State, action: Action): State => {
       settled: [],
       comments: [],
       adoptedUpTo: {},
+      revision: null,
     };
 
     return { ...state, chats: { ...state.chats, [action.key]: chat } };

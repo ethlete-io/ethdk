@@ -118,6 +118,7 @@ import {
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
+import { coveredTextWaitsOf } from './covered-text-waits.mjs';
 import {
   chatSummaryOf,
   freshStepTurnOf,
@@ -1137,13 +1138,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
   const shownPages = new Map();
-  const pendingMarkup = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
-  const coveredTargets = new Map();
   let startRevision = 0;
-  const showMarkup = ({ key, productId, state, shown, at, watcher }, coveredText) => {
-    if (!isCurrent(at) || watcher.shown.get(key) !== shown) return;
+  const coveredTextWaits = coveredTextWaitsOf({
+    waitMs: COVERED_TEXT_WAIT_MS,
+    onSettled: (revision, { key }) => emit({ key, type: 'covered-text-settled', revision }),
+  });
+  const showMarkup = ({ key, productId, state, at }, coveredText) => {
+    if (!isCurrent(at)) return;
     if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
     const markup = markupToShowOf({
       state,
@@ -1157,13 +1160,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       markupForAgent.get(productId).push(finding);
     }
   };
-  const reportCoveredText = ({ sections, coveredText }) => {
-    const mounted = sections ? JSON.stringify(sections) : null;
-    for (const target of coveredTargets.values()) {
-      if (mounted !== null && target.sections !== mounted) continue;
-      if (mounted !== null) showMarkup(target, coveredText);
-      target.settle();
-    }
+  const reportCoveredText = ({ revision, sections, coveredText }) => {
+    const target = coveredTextWaits.reported({ revision, sections });
+    const shown = target && sections ? watchers.get(productFolderOf(target.productId))?.shown.get(target.key) : null;
+    if (shown) showMarkup({ ...target, state: JSON.parse(shown) }, coveredText);
   };
   const emitStart = async (key, productId) => {
     const at = generation;
@@ -1189,30 +1189,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       name: state.page?.name ?? null,
       known: state.pages.map((candidate) => candidate.id),
     });
-    if (watcher.shown.get(key) === shown) return pendingMarkup.get(shownKey);
+    if (watcher.shown.get(key) === shown) return coveredTextWaits.pendingOf(shownKey);
     watcher.shown.set(key, shown);
     const { errors, ...shownState } = state;
     const revision = ++startRevision;
     emit({ key, type: 'start', revision, ...shownState });
-    const target = { key, productId, state, shown, at, watcher, sections: null, settle: () => undefined };
-    showMarkup(target, null);
-    coveredTargets.get(shownKey)?.settle();
-    coveredTargets.delete(shownKey);
-    const markupCheck = state.page
-      ? new Promise((resolve) => {
-          const timer = setTimeout(resolve, COVERED_TEXT_WAIT_MS);
-          target.sections = JSON.stringify(state.page.sections);
-          target.settle = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-          coveredTargets.set(shownKey, target);
-        }).finally(() => {
-          if (pendingMarkup.get(shownKey) === markupCheck) pendingMarkup.delete(shownKey);
-          emit({ key, type: 'covered-text-settled', revision });
-        })
-      : undefined;
-    if (markupCheck) pendingMarkup.set(shownKey, markupCheck);
+    showMarkup({ key, productId, state, at }, null);
+    const markupCheck = coveredTextWaits.started(shownKey, {
+      revision,
+      sections: state.page?.sections ?? null,
+      target: { key, productId, at },
+    });
     const prefix = `${key}|${productId}|`;
     for (const [announced, line] of announcedRefusals) {
       if (announced.startsWith(prefix) && !errors.includes(announced.slice(prefix.length))) {
@@ -1324,6 +1311,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const watcher = folder ? watchers.get(folder) : null;
     if (!watcher) return;
     watcher.shown.delete(key);
+    coveredTextWaits.forget((shownKey) => shownKey.startsWith(`${key}|`));
     if (watcher.shown.size) return;
     watcher.close();
     watchers.delete(folder);
@@ -1345,6 +1333,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     } finally {
       sessions.clear();
       shownPages.clear();
+      coveredTextWaits.clear();
       draftSessionIds.clear();
       announcedVanished.clear();
       reportedMarkup.clear();

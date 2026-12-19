@@ -32,7 +32,15 @@ import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { FrameViewportDirective } from './frame-viewport';
 
-const EMPTY: CanvasContent = { frames: [], selectedId: null, scrolls: {}, parts: [], images: {}, dataSets: [] };
+const EMPTY: CanvasContent = {
+  frames: [],
+  selectedId: null,
+  scrolls: {},
+  parts: [],
+  images: {},
+  dataSets: [],
+  revision: null,
+};
 const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
   'pointerdown',
   'pointermove',
@@ -154,7 +162,11 @@ export class CanvasFramesComponent {
   private pointerHeld = false;
   private coveredTextReported: ((report: CoveredTextReport) => void) | null = null;
   private mounted$ = new Subject<void>();
-  private scannedInputs: unknown[] | null = null;
+  private scan: {
+    inputs: unknown[];
+    revision: number | null;
+    measured: Omit<CoveredTextReport, 'revision'> | null;
+  } | null = null;
   private pageSites = computed(() => {
     const elements = this.siteElements();
 
@@ -243,18 +255,28 @@ export class CanvasFramesComponent {
 
     this.mounted$
       .pipe(
-        map(() => renderInputsOf(this.content())),
-        tap((inputs) => {
+        map(() => ({ inputs: renderInputsOf(this.content()), revision: this.content().revision })),
+        tap(({ inputs, revision }) => {
           if (inputs) return;
-          this.scannedInputs = null;
-          this.coveredTextReported?.({ sections: null, coveredText: [] });
+          this.scan = null;
+          this.coveredTextReported?.({ revision, sections: null, coveredText: [] });
         }),
         filter(
-          (inputs): inputs is NonNullable<typeof inputs> =>
-            !!inputs && !sameInputs(inputs, this.scannedInputs) && !!this.currentPageSites(),
+          (mount): mount is { inputs: NonNullable<typeof mount.inputs>; revision: number | null } =>
+            !!mount.inputs && !!this.currentPageSites(),
         ),
-        tap((inputs) => (this.scannedInputs = inputs)),
-        switchMap((inputs) =>
+        filter(({ inputs, revision }) => {
+          const scan = this.scan;
+          if (!scan || !sameInputs(inputs, scan.inputs)) return true;
+          if (scan.revision !== revision) {
+            scan.revision = revision;
+            if (scan.measured) this.coveredTextReported?.({ ...scan.measured, revision });
+          }
+
+          return false;
+        }),
+        tap(({ inputs, revision }) => (this.scan = { inputs, revision, measured: null })),
+        switchMap(({ inputs }) =>
           from(document.fonts.ready).pipe(
             filter(() => sameInputs(inputs, renderInputsOf(this.content()))),
             map(() => this.currentPageSites()),
@@ -265,7 +287,11 @@ export class CanvasFramesComponent {
             })),
           ),
         ),
-        tap((report) => this.coveredTextReported?.(report)),
+        tap((measured) => {
+          if (!this.scan) return;
+          this.scan.measured = measured;
+          this.coveredTextReported?.({ ...measured, revision: this.scan.revision });
+        }),
         takeUntilDestroyed(),
       )
       .subscribe();
@@ -432,6 +458,16 @@ const snapAlignOf = (style: CSSStyleDeclaration, axis: 'x' | 'y') => {
   return axis === 'x' ? inline : block;
 };
 
+const scrollPaddingOf = (scroller: Element, style: CSSStyleDeclaration) => (axis: 'x' | 'y') => {
+  const size = axis === 'x' ? scroller.clientWidth : scroller.clientHeight;
+  const lengthOf = (value: string) =>
+    value.endsWith('%') ? (Number.parseFloat(value) / 100) * size : Number.parseFloat(value) || 0;
+
+  return axis === 'x'
+    ? { start: lengthOf(style.scrollPaddingLeft), end: lengthOf(style.scrollPaddingRight) }
+    : { start: lengthOf(style.scrollPaddingTop), end: lengthOf(style.scrollPaddingBottom) };
+};
+
 const reachableShiftOf = ({
   text,
   port,
@@ -441,19 +477,19 @@ const reachableShiftOf = ({
   text: Span;
   port: Span;
   range: Span;
-  snap: { item: Span; align: string } | null;
+  snap: { item: Span; align: string; snapport: Span } | null;
 }) => {
   const fits = (shift: number) =>
     text.start + shift >= port.start - TOLERANCE && text.end + shift <= port.end + TOLERANCE;
   const clamp = (shift: number) => Math.min(range.end, Math.max(range.start, shift));
   if (snap) {
-    const { item, align } = snap;
+    const { item, align, snapport } = snap;
     const target =
       align === 'end'
-        ? port.end - item.end
+        ? snapport.end - item.end
         : align === 'center'
-          ? (port.start + port.end) / 2 - (item.start + item.end) / 2
-          : port.start - item.start;
+          ? (snapport.start + snapport.end) / 2 - (item.start + item.end) / 2
+          : snapport.start - item.start;
     const shift = clamp(target);
 
     return fits(shift) ? shift : null;
@@ -570,6 +606,10 @@ const coveredTextIn = ({
             start: portStart,
             end: portStart + (axis === 'x' ? element.clientWidth : element.clientHeight) * factor,
           };
+          const snapItem = snapAxisOf(style.scrollSnapType, axis)
+            ? snapItemOf({ source, scroller: element, axis })
+            : null;
+          const padding = scrollPaddingOf(element, style)(axis);
           const reach = reachableShiftOf({
             text: {
               start: Math.min(...spans.map(({ start }) => start)),
@@ -577,7 +617,10 @@ const coveredTextIn = ({
             },
             port,
             range: { start: scrolled - room, end: scrolled },
-            snap: snapAxisOf(style.scrollSnapType, axis) ? snapItemOf({ source, scroller: element, axis }) : null,
+            snap: snapItem && {
+              ...snapItem,
+              snapport: { start: port.start + padding.start * factor, end: port.end - padding.end * factor },
+            },
           });
           if (reach === null) return element;
           shift[axis] += reach;

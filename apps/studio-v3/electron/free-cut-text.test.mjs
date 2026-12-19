@@ -35,12 +35,22 @@ const tickerSection = {
   html: '<section class="ticker"><div class="strip"><p class="lead">Heute im Ticker</p><p class="gone">Weit draußen</p></div></section>',
   css: '.ticker{padding:var(--space-4) var(--space-7) 0}.strip{display:flex;overflow:hidden;max-width:20rem}.lead{flex:none;width:20rem;margin:0}.gone{flex:none;margin:0}',
 };
+const wideSlidesSection = {
+  id: 'breite-karten',
+  name: 'Breite Karten',
+  purpose: 'Kurznews als Karten in voller Breite.',
+  why: 'Eine Meldung pro Blick.',
+  html: '<section class="wide" aria-label="Breite Karten"><studio-part ref="kurznews-carousel" class="row"><studio-repeat set="kurznews" class="slides"><studio-part ref="kurznews-card"><article class="slide"><h3><studio-field name="title"></studio-field></h3></article></studio-part></studio-repeat></studio-part></section>',
+  css: '.wide{padding:var(--space-4) 2.4rem 0}.row{margin-inline:-2.4rem;--et-carousel-track-inset:2.4rem}.slide{width:calc(100cqw - 2.8rem);display:flex;justify-content:flex-end}h3{margin:0;white-space:nowrap;font-size:1rem}',
+};
 const page = {
   ...pageFixture,
-  sections: [...pageFixture.sections.slice(0, -1), tickerSection, ...pageFixture.sections.slice(-1)],
+  sections: [...pageFixture.sections.slice(0, -1), tickerSection, wideSlidesSection, ...pageFixture.sections.slice(-1)],
 };
 const dataFixtures = fileURLToPath(new URL('./fixtures/cut-text-data', import.meta.url));
 const PRODUCT = 'product-a';
+const WIDE_SLIDES_NOTICE =
+  'In Breite Karten (Desktop und Mobil) sind die Texte „Rheinwerk Gaming stellt neuen Coach vor“, „Pixel United zieht ins Halbfinale ein“, „Nordlicht holt Mittelfeld-Talent aus Wien“, „Winter Masters: Auslosung fürs Viertelfinale steht“, „Kanal 7 FC bleibt seit fünf Spielen ungeschlagen“ am Rand abgeschnitten.';
 const TICKER_NOTICE = 'In Ticker (Desktop und Mobil) ist der Text „Weit draußen“ am Rand abgeschnitten.';
 const LIVE_NOTICE =
   'In Live-Pille (Mobil) sind die Texte „Südkurve Gaming“, „Blauwal Club“, „Kanal 7 FC“, „Hafenkante“, „Pixel United“ am Rand abgeschnitten.';
@@ -101,11 +111,9 @@ test(
       studio.once('crash', () => note('page crash'));
       await studio.setViewportSize({ width: 1440, height: 900 });
       await studio.evaluate(() => {
-        window.cutTextNotices = [];
         window.cutTextStarts = [];
         window.cutTextSettled = [];
         window.studioV3.onEvent((event) => {
-          if (event.type === 'notice' && event.text.includes('abgeschnitten')) window.cutTextNotices.push(event.text);
           if (event.type === 'start') {
             window.cutTextStarts.push({
               revision: event.revision,
@@ -116,15 +124,10 @@ test(
           if (event.type === 'covered-text-settled') window.cutTextSettled.push(event.revision);
         });
       });
+      const chatNotices = () => studio.getByText(/abgeschnitten\.$/u).allTextContents();
       const noticed = (text, what) =>
-        waitFor(
-          () => studio.evaluate((expected) => window.cutTextNotices.includes(expected), text),
-          what,
-          60_000,
-        ).catch(async (error) => {
-          throw new Error(
-            `${error.message}; notices: ${JSON.stringify(await studio.evaluate(() => window.cutTextNotices))}`,
-          );
+        waitFor(async () => (await chatNotices()).includes(text), what, 60_000).catch(async (error) => {
+          throw new Error(`${error.message}; notices: ${JSON.stringify(await chatNotices())}`);
         });
       const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
 
@@ -158,9 +161,9 @@ test(
       await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
       await new Promise((resolve) => setTimeout(resolve, 3000));
 
-      const notices = await studio.evaluate(() => window.cutTextNotices);
+      const notices = await chatNotices();
       console.log(JSON.stringify(notices));
-      assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE]);
+      assert.deepEqual(notices.toSorted(), [LIVE_NOTICE, TICKER_NOTICE, WIDE_SLIDES_NOTICE].toSorted());
       if (shot) await studio.screenshot({ path: shot });
     });
   },

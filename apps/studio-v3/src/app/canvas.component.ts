@@ -436,6 +436,7 @@ export class CanvasComponent {
   public parts = input<readonly PartRecord[]>([]);
   public images = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
+  public revision = input<number | null>(null);
   public busy = input(false);
   public changeMode = input(false);
   public sectionTools = input<{ up: boolean; down: boolean; drop: boolean } | null>(null);
@@ -716,6 +717,7 @@ export class CanvasComponent {
         parts: this.parts(),
         images: this.images(),
         dataSets: this.dataSets(),
+        revision: this.revision(),
       };
       untracked(() => bridge?.setContent(content));
     });

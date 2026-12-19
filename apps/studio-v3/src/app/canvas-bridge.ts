@@ -15,6 +15,7 @@ export type CanvasContent = {
   parts: readonly PartRecord[];
   images: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
+  revision: number | null;
 };
 
 export type CanvasMeasure = {
@@ -28,8 +29,12 @@ export type CoveredText = {
   text: string;
 } & ({ cover: string; cut?: never } | { cover?: never; cut: true });
 
-/** Covered text of the mounted page with these sections; `sections: null` while the canvas shows no page. */
-export type CoveredTextReport = { sections: readonly PageSection[] | null; coveredText: CoveredText[] };
+/** Covered text of the mounted page with these sections at this start revision; `sections: null` while the canvas shows no page. */
+export type CoveredTextReport = {
+  revision: number | null;
+  sections: readonly PageSection[] | null;
+  coveredText: CoveredText[];
+};
 
 export type CanvasPointerInput = {
   type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'dblclick' | 'wheel';
