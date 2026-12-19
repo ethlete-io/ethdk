@@ -314,7 +314,7 @@ export type AdoptRequest = {
 
 export type ChatItem =
   | { kind: 'user'; id: string; text: string; comments?: StudioComment[] }
-  | { kind: 'agent' | 'event' | 'error'; id: string; text: string }
+  | { kind: 'agent' | 'event' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
 export type Chat = {
@@ -362,6 +362,7 @@ type StudioEvent =
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
   | { key: string; type: 'status'; text: string }
+  | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'notice'; text: string }
   | { key: string; type: 'product'; productId: string }
@@ -466,6 +467,8 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
       return { ...chat, items: withoutOpenQuestions(chat.items) };
     case 'status':
       return chat.busy ? { ...chat, status: action.text } : chat;
+    case 'thinking-finished':
+      return { ...chat, items: upsert(chat.items, { kind: 'thinking', id: action.id, text: action.text }) };
     case 'error':
       return { ...chat, items: [...chat.items, { kind: 'error', id: nextId(), text: action.text }] };
     case 'notice':

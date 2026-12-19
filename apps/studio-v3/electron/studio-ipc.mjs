@@ -99,7 +99,7 @@ import {
 } from './sdk-rules.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingCssOf, spacingRoundNumberOf } from './spacing.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
-import { agentStatusOf } from './agent-status.mjs';
+import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
 import {
   chatSummaryOf,
   freshStepTurnOf,
@@ -1136,7 +1136,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const stopAll = ({ flushed = false } = {}) => {
     generation++;
-    for (const session of sessions.values()) session.agent.stop();
+    for (const session of sessions.values()) {
+      session.thinking.clear();
+      session.agent.stop();
+    }
     try {
       if (!flushed) flushChats();
     } finally {
@@ -1291,6 +1294,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return sessionOf(key, running.productId ?? productId, requested, only);
     }
     if (running) {
+      running.thinking.clear();
       running.agent.stop();
       record(running, (items) => items);
       sessions.delete(key);
@@ -1338,6 +1342,19 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       saveTimer: null,
       status: null,
     };
+    const setStatus = (text) => {
+      if (text === session.status) return;
+      session.status = text;
+      emit({ key, type: 'status', text });
+    };
+    session.thinking = thinkingStatusOf({
+      onStatus: setStatus,
+      onFinished: (text) => {
+        const id = randomUUID();
+        record(session, (items) => [...items, { kind: 'thinking', id, text }], { now: false });
+        emit({ key, type: 'thinking-finished', id, text });
+      },
+    });
     if (!storedId && sessionId) await rememberSessionId(session, sessionId);
     const idle = () => {
       if (session.openTurns.open) return;
@@ -1354,6 +1371,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       },
       sdkBase: productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk',
       onEvent: (event) => {
+        session.thinking.handle(event);
         if (event.type === 'exit') {
           if (event.resumeFailed) void rememberSessionId(session, null);
           if (event.resumeFailed && !session.retried && sessions.get(key) === session) {
@@ -1398,10 +1416,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
           }
         }
         const status = agentStatusOf(event, cwd);
-        if (status && status !== session.status) {
-          session.status = status;
-          emit({ key, type: 'status', text: status });
-        }
+        if (status) setStatus(status);
         if (event.type === 'turn-end') {
           session.turns++;
           session.unanswered.shift();

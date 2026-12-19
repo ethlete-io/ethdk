@@ -1,6 +1,60 @@
 import { basename, isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
+const THINKING = 'Überlegt';
+const THINKING_STEPS = [
+  { ms: 15_000, tokens: 600, label: 'Überlegt gründlich' },
+  { ms: 5_000, tokens: 200, label: 'Überlegt weiter' },
+];
+
+const durationLabelOf = (ms, approximate) => {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds === 0) return `${THINKING} · < 1 s`;
+
+  return `${THINKING} · ${approximate ? 'ca. ' : ''}${seconds} s`;
+};
+
+export function thinkingStatusOf({ onStatus, onFinished, now = () => performance.now() }) {
+  let startedAt = null;
+  let tokens = 0;
+  let timer;
+
+  const clear = () => {
+    clearTimeout(timer);
+    startedAt = null;
+    tokens = 0;
+  };
+
+  const update = () => {
+    clearTimeout(timer);
+    const elapsed = now() - startedAt;
+    const next = THINKING_STEPS.findLast((step) => elapsed < step.ms && tokens < step.tokens);
+    const current = THINKING_STEPS.find((step) => elapsed >= step.ms || tokens >= step.tokens);
+    onStatus(current?.label ?? THINKING);
+    if (next && (!current || next.ms > current.ms)) timer = setTimeout(update, Math.ceil(next.ms - elapsed));
+  };
+
+  const handle = (event) => {
+    if (event.type === 'thinking') {
+      startedAt ??= now();
+      tokens = Math.max(tokens, event.estimatedTokens ?? 0);
+      update();
+      return;
+    }
+
+    if (!['thinking-end', 'tool', 'tool-result', 'text', 'turn-end', 'exit'].includes(event.type)) return;
+    if (startedAt !== null) {
+      const duration = now() - startedAt;
+      clear();
+      onFinished(durationLabelOf(duration, false));
+      if (event.type === 'thinking-end' || event.type === 'tool-result') onStatus(WORKING);
+    } else if (event.type === 'thinking-end' && event.estimatedMs != null) {
+      onFinished(durationLabelOf(event.estimatedMs, true));
+    }
+  };
+
+  return { handle, clear };
+}
 
 const FILES = [
   [/^product\.json$/, 'Liest das Produkt', 'Legt das Produkt an'],
@@ -41,13 +95,8 @@ const fileStatusOf = (path, folder, writes) => {
   return `${writes ? 'Schreibt' : 'Liest'} ${basename(inside)}`;
 };
 
-/**
- * Names what the agent does right now, from one chat event of its stream (`tool`, `thinking` or `text`).
- * `folder` is the agent's working folder: the product folder, or the design root before the product exists.
- */
 export function agentStatusOf(event, folder) {
   if (event.type === 'text') return 'Schreibt die Antwort';
-  if (event.type === 'thinking') return 'Überlegt';
   if (event.type !== 'tool') return null;
 
   switch (event.name) {

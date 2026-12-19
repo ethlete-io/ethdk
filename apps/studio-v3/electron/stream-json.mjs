@@ -28,6 +28,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
   const toolBlocks = new Map();
   const shownTools = new Set();
   let messageId = null;
+  let thinkingIndex = null;
   let authFailed = false;
 
   const toolOf = (block, path) => {
@@ -38,7 +39,10 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
 
   const blockStartOf = (event) => {
     const block = event.content_block ?? {};
-    if (block.type === 'thinking') return [{ type: 'thinking' }];
+    if (block.type === 'thinking') {
+      thinkingIndex = event.index;
+      return [{ type: 'thinking' }];
+    }
     if (block.type !== 'tool_use') return [];
     if (!['Read', 'Write', 'Edit'].includes(block.name)) return toolOf(block, null);
     toolBlocks.set(event.index, { block, json: '' });
@@ -61,13 +65,22 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     const entry = parsed(line);
     if (!entry || typeof entry !== 'object') return [];
 
+    if (entry.type === 'system' && entry.subtype === 'thinking_tokens' && Number.isFinite(entry.estimated_tokens)) {
+      return [{ type: 'thinking', estimatedTokens: entry.estimated_tokens }];
+    }
+
     if (entry.type === 'stream_event') {
       const event = entry.event ?? {};
       if (event.type === 'message_start') {
         messageId = event.message?.id ?? null;
+        thinkingIndex = null;
         toolBlocks.clear();
       }
       if (event.type === 'content_block_start') return blockStartOf(event);
+      if (event.type === 'content_block_stop' && event.index === thinkingIndex) {
+        thinkingIndex = null;
+        return [{ type: 'thinking-end' }];
+      }
       if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
         return toolInputOf(event.index, event.delta.partial_json ?? '');
       }
@@ -113,6 +126,7 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     }
 
     if (entry.type === 'result') {
+      thinkingIndex = null;
       const error = entry.is_error ? (authFailed ? notLoggedIn : String(entry.result ?? entry.subtype)) : null;
 
       return [{ type: 'turn-end', error }];

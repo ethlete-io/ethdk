@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { agentStatusOf } from './agent-status.mjs';
+import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
+import { codexParserOf } from './codex-json.mjs';
 import { chatParserOf } from './stream-json.mjs';
 
 const lines = readFileSync(new URL('./fixtures/agent-steps.jsonl', import.meta.url), 'utf8')
@@ -9,7 +10,7 @@ const lines = readFileSync(new URL('./fixtures/agent-steps.jsonl', import.meta.u
   .filter(Boolean);
 const productFolder = JSON.parse(lines[0]).cwd;
 
-test('a real run names each step the agent takes, turn by turn', () => {
+test('a real run names its tools and replies, turn by turn', () => {
   const parse = chatParserOf();
   const turns = [[]];
   for (const event of lines.flatMap(parse)) {
@@ -27,15 +28,100 @@ test('a real run names each step the agent takes, turn by turn', () => {
       'Liest die gewählte Richtung',
       'Liest das Briefing',
       'Sieht sich die Dateien an',
-      'Überlegt',
       'Schreibt Farbvorschläge',
       'Schreibt die Antwort',
     ],
     ['Liest die Farben', 'Schreibt Schriftvorschläge', 'Schreibt die Antwort'],
-    ['Liest die Schrift', 'Überlegt', 'Schreibt Abstandsvorschläge', 'Schreibt die Antwort'],
+    ['Liest die Schrift', 'Schreibt Abstandsvorschläge', 'Schreibt die Antwort'],
     ['Schreibt die Antwort'],
     [],
   ]);
+});
+
+test('a captured Claude thinking block raises its label from token estimates and leaves its duration', (t) => {
+  const progress = [
+    '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}}',
+    '{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}',
+    '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}}',
+    '{"type":"system","subtype":"thinking_tokens","estimated_tokens":250,"estimated_tokens_delta":100}',
+    '{"type":"system","subtype":"thinking_tokens","estimated_tokens":650,"estimated_tokens_delta":100}',
+  ];
+  const stop = '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}';
+  const parse = chatParserOf();
+  const finished = [];
+  let status;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const thinking = thinkingStatusOf({
+    now: Date.now,
+    onStatus: (label) => (status = label),
+    onFinished: (label) => finished.push(label),
+  });
+  const feed = (lines) => lines.flatMap(parse).forEach(thinking.handle);
+
+  feed(progress.slice(0, 3));
+  assert.equal(status, 'Überlegt');
+  feed(progress.slice(3, 4));
+  assert.equal(status, 'Überlegt weiter');
+  feed(progress.slice(4));
+  assert.equal(status, 'Überlegt gründlich');
+  t.mock.timers.tick(12_000);
+  feed([stop]);
+  assert.deepEqual(finished, ['Überlegt · 12 s']);
+  assert.equal(status, 'Arbeitet …');
+});
+
+test('Codex reasoning progresses during stream silence and only emits its label and duration', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const parse = codexParserOf({ now: Date.now });
+  const finished = [];
+  let status;
+  const thinking = thinkingStatusOf({
+    now: Date.now,
+    onStatus: (label) => (status = label),
+    onFinished: (label) => finished.push(label),
+  });
+  const feed = (line) => parse(line).forEach(thinking.handle);
+  feed('{"type":"turn.started"}');
+  feed('{"type":"item.started","item":{"type":"reasoning","id":"item_0","text":""}}');
+  assert.equal(status, 'Überlegt');
+  t.mock.timers.tick(5_000);
+  assert.equal(status, 'Überlegt weiter');
+  feed('{"type":"item.updated","item":{"type":"reasoning","id":"item_0","text":"Private summary"}}');
+  t.mock.timers.tick(10_000);
+  assert.equal(status, 'Überlegt gründlich');
+  const end = parse('{"type":"item.completed","item":{"type":"reasoning","id":"item_0","text":"Private summary"}}');
+  assert.deepEqual(end, [{ type: 'thinking-end' }]);
+  end.forEach(thinking.handle);
+  assert.deepEqual(finished, ['Überlegt · 15 s']);
+  t.mock.timers.tick(20_000);
+  assert.equal(status, 'Arbeitet …');
+
+  feed('{"type":"turn.started"}');
+  t.mock.timers.tick(7_000);
+  feed('{"type":"item.completed","item":{"type":"reasoning","id":"item_0","text":"Private summary"}}');
+  assert.deepEqual(finished, ['Überlegt · 15 s', 'Überlegt · ca. 7 s']);
+});
+
+test('a Claude token update can start thinking without a block and turn end cancels its next update', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const finished = [];
+  const statuses = [];
+  const thinking = thinkingStatusOf({
+    now: Date.now,
+    onStatus: (label) => statuses.push(label),
+    onFinished: (label) => finished.push(label),
+  });
+  const parse = chatParserOf();
+  parse('{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}').forEach(
+    thinking.handle,
+  );
+  parse('{"type":"result","is_error":false}').forEach(thinking.handle);
+  t.mock.timers.tick(20_000);
+  thinking.handle({ type: 'thinking' });
+  t.mock.timers.tick(1000);
+  thinking.handle({ type: 'exit' });
+  assert.deepEqual(statuses, ['Überlegt', 'Überlegt']);
+  assert.deepEqual(finished, ['Überlegt · < 1 s', 'Überlegt · 1 s']);
 });
 
 test('a file step shows while its content still streams, once per tool call', () => {

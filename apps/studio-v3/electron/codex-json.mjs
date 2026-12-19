@@ -6,7 +6,7 @@ import { lineSplitterOf } from './stream-json.mjs';
 
 const NOT_LOGGED_IN = /not logged in|unauthorized|\b401\b|log in again|sign in again/i;
 const UNKNOWN_THREAD = /no rollout found for thread id|thread\/resume failed/i;
-const SILENT_ITEMS = ['agent_message', 'reasoning', 'error'];
+const SILENT_ITEMS = ['agent_message', 'error'];
 
 const parsed = (line) => {
   try {
@@ -47,10 +47,15 @@ const resultsOf = (item, id) => {
 };
 
 /** Turns `codex exec --json` lines into the chat events of the Claude parser, plus `thread` with the thread id. Item ids repeat per process, so `prefix` keeps the ids of one process apart from every other. */
-export function codexParserOf({ notLoggedIn = notLoggedInOf({ cli: 'codex' }), prefix = randomUUID() } = {}) {
+export function codexParserOf({
+  notLoggedIn = notLoggedInOf({ cli: 'codex' }),
+  prefix = randomUUID(),
+  now = () => performance.now(),
+} = {}) {
   const started = new Set();
   let turn = 0;
   let failure = null;
+  let lastCompletedAt = now();
 
   const idOf = (item) => `${prefix}:${turn}:${item.id}`;
   const errorOf = (message) => (NOT_LOGGED_IN.test(message) ? notLoggedIn : message);
@@ -66,6 +71,7 @@ export function codexParserOf({ notLoggedIn = notLoggedInOf({ cli: 'codex' }), p
       turn++;
       failure = null;
       started.clear();
+      lastCompletedAt = now();
       return [];
     }
     if (entry.type === 'error') {
@@ -81,16 +87,21 @@ export function codexParserOf({ notLoggedIn = notLoggedInOf({ cli: 'codex' }), p
     if (!item || typeof item !== 'object') return [];
     const id = idOf(item);
 
-    if (entry.type === 'item.started') {
+    if (entry.type === 'item.started' || (entry.type === 'item.updated' && item.type === 'reasoning')) {
       if (started.has(id)) return [];
       started.add(id);
       return item.type === 'reasoning' ? [{ type: 'thinking' }] : toolsOf(item, id);
     }
     if (entry.type !== 'item.completed') return [];
+    const completedAt = now();
+    const elapsed = completedAt - lastCompletedAt;
+    lastCompletedAt = completedAt;
+    if (item.type === 'reasoning') {
+      return [started.has(id) ? { type: 'thinking-end' } : { type: 'thinking-end', estimatedMs: elapsed }];
+    }
     if (item.type === 'agent_message') {
       return typeof item.text === 'string' && item.text ? [{ type: 'text', id, text: item.text }] : [];
     }
-    if (item.type === 'reasoning') return started.has(id) ? [] : [{ type: 'thinking' }];
 
     return [...(started.has(id) ? [] : toolsOf(item, id)), ...resultsOf(item, id)];
   };

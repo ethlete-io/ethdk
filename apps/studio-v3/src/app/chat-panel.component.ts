@@ -65,6 +65,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
             @case ('agent') {
               <div class="mr-4 text-sm whitespace-pre-wrap">{{ item.text }}</div>
             }
+            @case ('thinking') {
+              <span class="text-xs text-et-surface-text-muted">{{ item.text }}</span>
+            }
             @case ('error') {
               <div class="rounded-lg border border-et-tone-danger-fill px-3 py-2 text-sm text-et-tone-danger-text">
                 {{ item.text }}
