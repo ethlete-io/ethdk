@@ -16,6 +16,7 @@ import { injectRenderer } from '@ethlete/core';
 import { cellColumnsOf, naturalCellWidthOf } from './board-cells';
 import {
   aspectRatioOf,
+  placeholderStyleOf,
   FreeNode,
   firstPartOf,
   freeTreeOf,
@@ -142,7 +143,8 @@ const STATE_LABELS: Record<BoardState, string> = {
           >
             <div
               [style.aspect-ratio]="ASPECT_RATIO_OF(image.aspect)"
-              class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-et-surface-border bg-et-surface-next-background"
+              [style]="imageUrls()[image.id] ? null : PLACEHOLDER_STYLE_OF(image.id)"
+              class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
             >
               @if (imageUrls()[image.id]; as url) {
                 <img [src]="url" [alt]="image.label" class="size-full object-cover" />
@@ -288,6 +290,7 @@ export class PartBoardComponent {
   private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
+  protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {

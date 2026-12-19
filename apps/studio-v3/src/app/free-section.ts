@@ -161,6 +161,23 @@ export const aspectRatioOf = (aspect: string | undefined) => {
   return match ? `${match[1]} / ${match[2]}` : null;
 };
 
+/** The hue (0-359) Studio paints the placeholder of `id` in: the same id always gets the same hue. */
+export const placeholderHueOf = (id: string) => {
+  let hash = 0x811c9dc5;
+  for (const char of id) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
+
+  return Math.floor((((hash >>> 0) * 0.618033988749895) % 1) * 360);
+};
+
+/** The inline style of a placeholder for `id`: a gradient in its own hue, so colour and material can be judged without the real file. */
+export const placeholderStyleOf = (id: string): Record<string, string> => {
+  const hue = placeholderHueOf(id);
+
+  return {
+    'background-image': `linear-gradient(145deg, oklch(0.74 0.15 ${hue}), oklch(0.46 0.16 ${(hue + 40) % 360}))`,
+  };
+};
+
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
 const childrenOf = (node: FreeNode): FreeNode[] =>

@@ -14,7 +14,14 @@ import {
 import { BUTTON_IMPORTS, ButtonSize, ButtonVariant, CARD_IMPORTS, CardVariant } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { maskOf } from './direction-site.component';
-import { aspectRatioOf, FreeNode, partStyleOf, withDataRowsOf, withPartIconsOf } from './free-section';
+import {
+  aspectRatioOf,
+  FreeNode,
+  partStyleOf,
+  placeholderStyleOf,
+  withDataRowsOf,
+  withPartIconsOf,
+} from './free-section';
 import { PartHostDirective } from './part-host.directive';
 import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
 
@@ -147,20 +154,17 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [attr.data-image]="node.asset ?? null"
                 [attr.data-image-state]="node.asset ? 'placeholder' : null"
                 [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
+                [style]="PLACEHOLDER_STYLE_OF(node.asset ?? node.label)"
+                [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
                 [class]="node.className"
-                class="relative flex flex-col items-center justify-center gap-1 rounded-(--et-radius-lg) border border-dashed border-et-surface-border bg-et-surface-next-background p-(--space-4) text-center text-sm text-et-surface-text-muted"
+                class="relative block overflow-hidden rounded-(--et-radius-lg)"
                 role="img"
               >
-                @if (node.asset) {
-                  <span
-                    class="absolute top-2 left-2 rounded-sm bg-et-surface-background px-1.5 py-0.5 text-xs text-et-surface-text-muted"
-                    >Platzhalter</span
-                  >
-                  <span class="text-et-surface-text">{{ node.label }}</span>
-                  <span class="text-xs">{{ node.purpose }} {{ node.aspect }}</span>
-                } @else {
-                  {{ node.label }}
-                }
+                <span
+                  class="absolute top-1.5 left-1.5 max-w-[calc(100%-1.2rem)] truncate rounded-sm bg-black/55 px-1 py-px font-sans text-[1rem] leading-tight text-white"
+                  data-placeholder-label
+                  >{{ node.label }}</span
+                >
               </div>
             }
           }
@@ -337,6 +341,7 @@ export class FreeSectionComponent {
   public partHosts = viewChildren(PartHostDirective);
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
+  protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected shownNodes = computed(() => {
     const parts = this.parts();
 
