@@ -145,6 +145,7 @@ an older round:
         "headline": "Kurze Überschrift für die Startseite",
         "subline": "Ein Satz darunter.",
         "button": "Jetzt entdecken",
+        "nav": ["Wort", "Wort", "Wort"],
         "cards": [
           { "title": "Titel", "text": "Ein kurzer Satz." },
           { "title": "Titel", "text": "Ein kurzer Satz." },
@@ -161,7 +162,8 @@ an older round:
 - Colours are hex `#rrggbb`: `primary` for buttons and accents, `background` and `text` for the page. Keep text
   readable on the background and on the primary colour.
 - Fonts: only `Inter`, `Jost` or `Serif`. `radius` is the corner radius in pixels; 999 makes a full pill.
-- The sample copy is real German copy for THIS product, short enough for a small sample site.
+- The sample copy is real German copy for THIS product, short enough for a small sample site. `nav` (optional) holds
+  two to four navigation words taken from the person's brief; leave it out when the brief gives none, never invent filler.
 
 The person picks a direction on the canvas. A rejection or change wish in the chat answers with the next round
 file with new directions that do what the message asks (see Chat in a step).

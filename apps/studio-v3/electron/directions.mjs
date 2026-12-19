@@ -25,6 +25,14 @@ const fontOf = (value, where) => {
   return value;
 };
 
+const navOf = (nav, where) => {
+  if (nav === undefined) return [];
+  if (!Array.isArray(nav) || nav.length < 2 || nav.length > 4)
+    throw new Error(`${where}.sample.nav braucht zwei bis vier Wörter`);
+
+  return nav.map((label, index) => textOf(label, `${where}.sample.nav[${index}]`));
+};
+
 const sampleOf = (sample, where) => {
   if (!sample || !Array.isArray(sample.cards) || sample.cards.length !== 3) {
     throw new Error(`${where}.sample braucht genau drei "cards"`);
@@ -35,6 +43,7 @@ const sampleOf = (sample, where) => {
     headline: textOf(sample.headline, `${where}.sample.headline`),
     subline: textOf(sample.subline, `${where}.sample.subline`),
     button: textOf(sample.button, `${where}.sample.button`),
+    nav: navOf(sample.nav, where),
     cards: sample.cards.map((card, index) => ({
       title: textOf(card?.title, `${where}.sample.cards[${index}].title`),
       text: textOf(card?.text, `${where}.sample.cards[${index}].text`),

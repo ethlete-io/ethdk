@@ -12,12 +12,6 @@ import { BUTTON_IMPORTS } from '@ethlete/components';
 import { fontStackOf, headingFontOf, siteStyleOf, toneStyleOf } from './direction-theme';
 import { Direction, Pairing, PaletteColors, SiteIcons, SpacingScale } from './studio-bridge';
 
-const NAV = [
-  { label: 'Angebot', icon: 'bag' },
-  { label: 'Über uns', icon: 'info' },
-  { label: 'Kontakt', icon: 'mail' },
-];
-
 export const maskOf = (svg: string | undefined): Record<string, string> | null =>
   svg
     ? {
@@ -67,13 +61,8 @@ export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: 
           >
         }
         <div class="ml-auto flex items-center gap-(--space-5)">
-          @for (item of nav(); track item.label) {
-            <span class="flex items-center gap-[0.5em] text-sm text-et-surface-text-muted">
-              @if (item.icon; as icon) {
-                <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
-              }
-              {{ item.label }}
-            </span>
+          @for (label of direction().sample.nav; track label) {
+            <span class="text-sm text-et-surface-text-muted">{{ label }}</span>
           }
         </div>
       </div>
@@ -153,9 +142,6 @@ export class DirectionSiteComponent {
       typography: this.typography(),
       spacing: this.spacing(),
     }),
-  );
-  protected nav = computed(() =>
-    NAV.map((item) => ({ label: item.label, icon: maskOf(this.icons()?.svgs[item.icon]) })),
   );
   protected logoUrl = computed(() => {
     const svg = this.logo();

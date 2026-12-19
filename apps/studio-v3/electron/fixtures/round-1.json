@@ -15,6 +15,7 @@
         "headline": "Frische, die der Natur nichts nimmt",
         "subline": "Zahnpasta aus natürlichen Zutaten, ehrlich gemacht und plastikfrei verpackt.",
         "button": "Unsere Geschichte",
+        "nav": ["Zutaten", "Verpackung", "Geschichte"],
         "cards": [
           { "title": "Natürliche Zutaten", "text": "Minze, Kräuter und nichts, was du nicht aussprechen kannst." },
           { "title": "Ohne Plastik", "text": "Unsere Verpackung kommt aus Glas und Papier." },

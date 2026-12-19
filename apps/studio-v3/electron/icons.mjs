@@ -35,8 +35,8 @@ export const ICON_NAMES = [
   'smile',
 ];
 
-/** The icons the sample site shows outside its cards: the three nav items and the button arrow. */
-export const SITE_ICONS = ['bag', 'info', 'mail', 'arrow-right'];
+/** The icons the sample site shows outside its cards: the button arrow. */
+export const SITE_ICONS = ['arrow-right'];
 
 export const ICONS_DIR = new URL('../src/icons/', import.meta.url);
 

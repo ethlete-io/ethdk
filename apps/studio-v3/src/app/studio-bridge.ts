@@ -70,6 +70,7 @@ export type Direction = {
     headline: string;
     subline: string;
     button: string;
+    nav: string[];
     cards: { title: string; text: string }[];
   };
 };

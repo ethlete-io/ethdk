@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { SITE_ICONS } from './icons.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/round-1.json', import.meta.url), 'utf8');
 
@@ -63,4 +64,28 @@ test('invalid rounds are refused with a readable reason', () => {
   );
   assert.throws(() => adoptedDirectionOf(JSON.stringify(data.directions[0])), /"round" fehlt/);
   assert.throws(() => directionRoundOf('{', 1), SyntaxError);
+});
+
+test('a sample carries its navigation words from the brief, or none', () => {
+  const round = directionRoundOf(fixture, 1);
+
+  assert.deepEqual(round.directions[0].sample.nav, ['Zutaten', 'Verpackung', 'Geschichte']);
+  assert.deepEqual(round.directions[1].sample.nav, []);
+  assert.ok(!JSON.stringify(round).includes('Angebot'));
+});
+
+test('a sample with one or five navigation words is refused', () => {
+  const data = JSON.parse(fixture);
+  const withNav = (nav) =>
+    JSON.stringify({
+      ...data,
+      directions: [{ ...data.directions[0], sample: { ...data.directions[0].sample, nav } }, data.directions[1]],
+    });
+
+  assert.throws(() => directionRoundOf(withNav(['Eins']), 1), /zwei bis vier Wörter/);
+  assert.throws(() => directionRoundOf(withNav(['a', 'b', 'c', 'd', 'e']), 1), /zwei bis vier Wörter/);
+});
+
+test('the sample site loads no icon for its navigation links', () => {
+  assert.deepEqual(SITE_ICONS, ['arrow-right']);
 });
