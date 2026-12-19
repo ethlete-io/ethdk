@@ -330,3 +330,8 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 19.12. B1868: the thinking label rises "Überlegt" → "Überlegt weiter" (5 s or 200 tokens) → "Überlegt
   gründlich" (15 s or 600 tokens); after it ends a muted line "Überlegt · 12 s" stays in the chat history; Codex
   with only a completion event shows "ca." (3ba758545b).
+- 19.12. B1881: a project switch counts as a stop: a turn or a resume fallback still starting then starts no agent
+  in either project (B1848's test changed from "stays bound to its project"); a turn belongs to the generation
+  in which its handler started (360d64dd0d).
+- 19.12. B1874: no new step in the guided start for material: the direction's material (surface alpha, blur, edge)
+  is written as foundation tokens with Farben; placeholders get a stable hue per asset and a small corner label.
