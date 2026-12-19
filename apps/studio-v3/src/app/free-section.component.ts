@@ -88,7 +88,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
           }
           @case ('logo') {
             @if (logoUrl(); as url) {
-              <img [src]="url" [alt]="brand()" [class]="node.className" class="w-auto" />
+              <img [src]="url" [alt]="brand()" [class]="node.className" class="h-full w-auto max-w-none" />
             } @else {
               <span
                 [style.font-family]="headingFont()"
