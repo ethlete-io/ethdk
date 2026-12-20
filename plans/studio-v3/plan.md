@@ -702,3 +702,10 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 20.12. Order (from fable-right-first-time.md): B1930 part 4 → part 5a (deletions) → B1931a → B1932 step 1 → r2;
   then r2's numbers decide B1931b, B1930 part 5b, B1932 step 2. r2 logs repair turns and Studio's messages; target
   0 repairs after a pick.
+- 20.12. Tom (Q20 ok): the canvas keeps every click outside operate mode; a carousel arrow works after a double
+  click on the section (B1936 closed, test canvas-operate.test.mjs).
+- 20.12. Tom (Q21): the stray card at a slider's left edge suggests the wrong element: a row of cards is not a
+  carousel. Find which SDK component carries a scrollable card row and when the agent picks `et-carousel` (B1939).
+- 20.12. Tom (Q22 ok): r2 moved the product forward. B1931b and B1930 part 5b are dropped (r2: one refusal, no
+  hand-built control); B1932 step 2 (one parallel session per variant) is built next. B1934 closes with the
+  recorder and the r1 replay; the old runs as cases fall away with B1930 part 5b.
