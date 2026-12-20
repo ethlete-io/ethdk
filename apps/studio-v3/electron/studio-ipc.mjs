@@ -80,10 +80,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const chosenBase = new Map();
   const draftSessionIds = new Map();
   let sessionIdWrites = Promise.resolve();
-  let project = fixedProject;
-  let generation = 0;
-  let closed = false;
-  const isCurrent = (at) => !closed && at === generation;
+  const run = { project: fixedProject, generation: 0, closed: false };
+  const isCurrent = (at) => !run.closed && at === run.generation;
 
   const writeSessionIds = (folder, changes) => {
     sessionIdWrites = sessionIdWrites.then(() => storeSessionIds(folder, changes)).catch(() => undefined);
@@ -113,7 +111,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const agentSettingsPath = join(app.getPath('userData'), 'studio-v3-agent.json');
   let viewWrites = Promise.resolve();
   const projectInfo = async () => {
-    const current = project;
+    const current = run.project;
     if (!current) return null;
 
     const products = await productsOf(current);
@@ -124,7 +122,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
     return { path: current, name: basename(current), products, view };
   };
-  const productFolderOf = (productId) => join(designRootOf(project), productId);
+  const productFolderOf = (productId) => join(designRootOf(run.project), productId);
 
   const reportedMarkup = new Map();
   const markupForAgent = new Map();
@@ -158,20 +156,20 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const shown = watchers.get(folder)?.shown.get(key);
       const state = shown ? JSON.parse(shown) : null;
       if (state?.page && JSON.stringify(state.page.sections) === scanned)
-        showMarkup({ productId: basename(folder), state, at: generation }, coveredText);
+        showMarkup({ productId: basename(folder), state, at: run.generation }, coveredText);
     }
   };
   const emitStart = async (key, productId) => {
-    const at = generation;
+    const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
     const state = await startStateOf(productFolderOf(productId), {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
     });
-    if (at !== generation) return;
+    if (at !== run.generation) return;
     if (state.base === 'sdk') {
-      const minDeltaE = await minDeltaEOf(designRootOf(project), productId);
+      const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
     const shown = JSON.stringify(state);
@@ -190,7 +188,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
 
   const emitHistory = async (key, target) => {
     const items = await readChatLog(chatLogPathOf(target.folder));
-    if (target.generation === generation) emit({ key, type: 'history', items });
+    if (target.generation === run.generation) emit({ key, type: 'history', items });
   };
 
   const emitOpenQuestions = async (key, target) => {
@@ -198,7 +196,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const text = await readText(join(start, 'questions.json'));
     if (text === null) return;
     const answers = (await readJson(join(start, 'answers.json'))) ?? {};
-    if (target.generation !== generation || text === (await readText(settledQuestionsPathOf(target.folder)))) return;
+    if (target.generation !== run.generation || text === (await readText(settledQuestionsPathOf(target.folder))))
+      return;
     try {
       const set = questionSetOf(text);
       if (set.questions.some((question) => question.id in answers)) return;
@@ -212,12 +211,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const watchProduct = (key, productId) => {
     if (!watchQueues.has(key)) watchQueues.set(key, queueOf());
 
-    const target = { generation, folder: productFolderOf(productId) };
+    const target = { generation: run.generation, folder: productFolderOf(productId) };
 
     return watchQueues.get(key).run(() => watchProductNow(key, productId, target));
   };
   const watchProductNow = async (key, productId, target) => {
-    const stale = () => target.generation !== generation;
+    const stale = () => target.generation !== run.generation;
     if (stale()) return;
     await emitHistory(key, target);
     await emitOpenQuestions(key, target);
@@ -276,7 +275,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
 
   const stopAll = ({ flushed = false } = {}) => {
-    generation++;
+    run.generation++;
     for (const session of sessions.values()) {
       session.thinking.clear();
       session.agent.stop();
@@ -327,7 +326,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     const active = () => sessions.get(key) === session;
     if (!active()) return;
     const info = await projectInfo();
-    if (!active() || info?.path !== project) return;
+    if (!active() || info?.path !== run.project) return;
     if (session.productId) emit({ type: 'project', project: info });
     else {
       const created = boundProductOf({
@@ -347,9 +346,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (chosenBase.has(key)) {
         const base = chosenBase.get(key);
         chosenBase.delete(key);
-        const at = generation;
-        await storeBaseReporting(designRootOf(project), created.id, base, (text) => emit({ key, type: 'error', text }));
-        if (at !== generation) return;
+        const at = run.generation;
+        await storeBaseReporting(designRootOf(run.project), created.id, base, (text) =>
+          emit({ key, type: 'error', text }),
+        );
+        if (at !== run.generation) return;
       }
       record(session, (items) => items);
       emit({ key, type: 'product', productId: created.id });
@@ -405,8 +406,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     });
   };
 
-  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = generation } = {}) => {
-    const projectPath = retry?.project ?? project;
+  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = run.generation } = {}) => {
+    const projectPath = retry?.project ?? run.project;
     if (!projectPath) throw new Error('Kein Projekt geöffnet');
     const root = designRootOf(projectPath);
     const cwd = productId ? join(root, productId) : root;
@@ -614,7 +615,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       contextSection = null,
       comments = [],
       only = null,
-      at = generation,
+      at = run.generation,
     } = {},
   ) => {
     if (productId) await writesSettled(productFolderOf(productId));
@@ -676,7 +677,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('project:open', async () => {
     const picked = await dialog.showOpenDialog(window, {
       title: 'Projekt öffnen',
-      defaultPath: dialogStartOf({ project, env: process.env, cwd: process.cwd() }),
+      defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
       properties: ['openDirectory'],
     });
     if (picked.canceled || !picked.filePaths[0]) return projectInfo();
@@ -692,8 +693,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return projectInfo();
     }
     stopAll({ flushed: true });
-    project = picked.filePaths[0];
-    await writeFile(settingsPath, JSON.stringify({ project }));
+    run.project = picked.filePaths[0];
+    await writeFile(settingsPath, JSON.stringify({ project: run.project }));
 
     return projectInfo();
   });
@@ -702,7 +703,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   );
   ipcMain.handle('agent-settings:set', (_event, settings) => writeAgentSettings(agentSettingsPath, settings));
   ipcMain.handle('view:remember', (_event, change) => {
-    const current = project;
+    const current = run.project;
     if (!current) return;
 
     viewWrites = viewWrites.then(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
@@ -753,7 +754,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       _event,
       { key, productId, step, round, id, section, partId, text, after = false, pageId: requestedPageId = null },
     ) => {
-      const at = generation;
+      const at = run.generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       const again = sessionStepOf(await stepOf(folder)) !== step;
@@ -829,7 +830,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
-      const at = generation;
+      const at = run.generation;
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
@@ -841,7 +842,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     },
   );
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
-    const at = generation;
+    const at = run.generation;
     const session = sessions.get(key);
     const id = session?.productId ?? productId;
     let step = null;
@@ -855,17 +856,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await send(key, id, text, { answers, step, at });
   });
 
-  if (!project) {
+  if (!run.project) {
     try {
-      project = JSON.parse(readFileSync(settingsPath, 'utf8')).project ?? null;
-      if (project && !existsSync(project)) project = null;
+      run.project = JSON.parse(readFileSync(settingsPath, 'utf8')).project ?? null;
+      if (run.project && !existsSync(run.project)) run.project = null;
     } catch {
-      project = null;
+      run.project = null;
     }
   }
 
   return () => {
-    closed = true;
+    run.closed = true;
     stopAll();
   };
 }
