@@ -418,8 +418,9 @@ them. Every variant holds the full page with real content from the brief. A vari
 digits and dashes):
 
 - `<id>.html`: the page's body markup, any HTML. Each top-level part of the page (header, hero, a shelf, the footer)
-  carries `data-section="<id>"` (lowercase letters, digits and dashes, unique on the page): Studio selects, comments
-  and changes the page by these parts. No `<html>`, `<head>`, `<style>` or `<script>`.
+  carries `data-section="<id>"` (lowercase letters, digits and dashes, unique on the page) and `data-name="<German
+name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and changes the page by these parts and shows the
+  name. No `<html>`, `<head>`, `<style>` or `<script>`.
 - `<id>.css`: all CSS of the page, any CSS: `@media`, `vw`, `vh` and `position: fixed` work as on a real site.
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
   exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
@@ -433,9 +434,15 @@ placeholder text; it states only facts the brief or the answers name.
 Studio renders each variant as a desktop and a phone frame, side by side, and sends you what it measures broken
 (overflow, cut text, a missing picture, content covered on the phone). Reply in at most three sentences: which layouts
 you offer and which sections you left out. Never write `pages/start/page.json` yourself: when the person picks a
-variant, Studio writes it there and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one
-sentence („Die Startseite ist fertig.“, and when `start/brief.json` lists further pages: „Die Startseite ist fertig.
-Als Nächstes: Sammlung.“ with their names) and write no round (see „Changes to the page“ below).
+variant, Studio stores its files as `pages/start/page.html` and `page.css` (with `page.json` `{ "free": true }`) and
+sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
+fertig.“) and write no round.
+
+A picked free start page cannot be changed by section or get further pages yet: Studio refuses a section round and a
+further page on it. When the person asks to change a section, answer only „Die Startseite ist eine freie Seite:
+Abschnitte einzeln ändern kommt später.“; when the person asks for a further page, answer only „Weitere Seiten auf
+einer freien Startseite kommen später.“. Write no file for either. The sections „Changes to the page“ and „Further
+pages“ below apply only to a start page stored as sections in `page.json`.
 
 ### Section format
 

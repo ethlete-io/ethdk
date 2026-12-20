@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../e2e/real-run.mjs', import.meta.url));
 
 test(
-  'real-run.mjs drives the fake agent from the brief through every guided step to fertig and writes summary.md',
+  'real-run.mjs drives the fake agent from the brief through every guided step and the start page pick to fertig and writes summary.md',
   { timeout: 400_000 },
   async (t) => {
     await mkdir(join(homedir(), '.cache'), { recursive: true });
@@ -39,13 +39,10 @@ test(
       summary,
     );
     assert.ok(
-      rows.some((row) => row.includes('Seite Sammlung bauen')),
+      rows.some((row) => /startseite Runde 1/u.test(row)),
       summary,
     );
-    assert.ok(
-      rows.some((row) => row.includes('Seite sammlung Runde 1')),
-      summary,
-    );
+    assert.ok(!rows.some((row) => row.includes('Sammlung bauen')), 'no further page on a free start page');
     assert.ok(
       rows.every((row) => /\.png/u.test(row)),
       'every step has a shot',

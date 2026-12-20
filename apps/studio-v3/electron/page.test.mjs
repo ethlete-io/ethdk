@@ -175,6 +175,8 @@ test('a page id comes from the page name and pages list the start page first', (
   assert.deepEqual(pageFilesOf('bibliothek'), {
     dir: 'pages/bibliothek',
     page: 'pages/bibliothek/page.json',
+    html: 'pages/bibliothek/page.html',
+    css: 'pages/bibliothek/page.css',
     changes: 'pages/bibliothek/changes.json',
   });
   assert.throws(() => pageFilesOf('../start'));

@@ -205,6 +205,11 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       ),
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
+    session.refused ??= new Set();
+    for (const text of state.refusals.filter((line) => !session.refused.has(line))) {
+      session.refused.add(text);
+      emit({ key, type: 'error', text });
+    }
     if (released.length) {
       releaseRoundFindings(session.productId, released);
       await emitStart(key, session.productId);

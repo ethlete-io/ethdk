@@ -100,14 +100,21 @@ const START_PAGE_NAME = 'Startseite';
 
 const PAGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
-/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`). Throws when the html is missing, has no section or an invalid or repeated section id. */
+/** The chat line for a section round, move or drop on a free start page. */
+export const FREE_SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschnitte einzeln ändern kommt später.';
+
+/** The chat line for a further page while the start page is a free page. */
+export const FREE_PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
+
+/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id). Throws when the html is missing, has no section or an invalid or repeated section id. */
 export function freePageOf({ html, css = '' }) {
   if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
   if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
   const document = new JSDOM(html).window.document;
-  const sections = [...document.querySelectorAll('[data-section]')]
-    .filter((element) => !element.parentElement?.closest('[data-section]'))
-    .map((element) => element.getAttribute('data-section').trim());
+  const elements = [...document.querySelectorAll('[data-section]')].filter(
+    (element) => !element.parentElement?.closest('[data-section]'),
+  );
+  const sections = elements.map((element) => element.getAttribute('data-section').trim());
   if (!sections.length) throw new Error('Kein Teil der Seite trägt data-section="<id>"');
   const invalid = sections.find((id) => !PAGE_ID.test(id));
   if (invalid !== undefined) {
@@ -119,7 +126,7 @@ export function freePageOf({ html, css = '' }) {
   return {
     name: START_PAGE_NAME,
     free: { html, css: typeof css === 'string' ? css : '' },
-    sections: sections.map((id) => ({ id, name: id })),
+    sections: sections.map((id, at) => ({ id, name: elements[at].getAttribute('data-name')?.trim() || id })),
     replies: [],
   };
 }
@@ -132,7 +139,13 @@ export const pageFilesOf = (id) => {
   if (!isPageId(id)) throw new Error(`"${id}" ist keine Seiten-id`);
   const dir = `pages/${id}`;
 
-  return { dir, page: `${dir}/page.json`, changes: `${dir}/changes.json` };
+  return {
+    dir,
+    page: `${dir}/page.json`,
+    html: `${dir}/page.html`,
+    css: `${dir}/page.css`,
+    changes: `${dir}/changes.json`,
+  };
 };
 
 const TRANSLITERATED = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
@@ -186,9 +199,14 @@ const PAGE_FILE_PATH = /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/page\.json$/u;
 /** The page id of a `pages/<id>/page.json` path relative to the product folder, else null. */
 export const pageIdOfFile = (file) => PAGE_FILE_PATH.exec(String(file))?.[1] ?? null;
 
-/** Parses a page's `page.json` as an ordered list of free sections, each in one layout area (`main` when it names none); a page other than the start page names itself in `"name"`. */
-export function pageOf(text, { id = START_PAGE_ID } = {}) {
+/** Parses a page's `page.json` as an ordered list of free sections, each in one layout area (`main` when it names none); a page other than the start page names itself in `"name"`. A start page stored as `{ "free": true }` is the free page of `html` and `css`, its `page.html` and `page.css`. */
+export function pageOf(text, { id = START_PAGE_ID, html, css } = {}) {
   const data = JSON.parse(text);
+  if (data?.free === true) {
+    if (id !== START_PAGE_ID) throw new Error('Nur die Startseite ist eine freie Seite');
+
+    return freePageOf({ html, css });
+  }
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
     throw new Error('"sections" braucht mindestens einen Abschnitt');
   }
@@ -418,7 +436,7 @@ const FRAME_AREAS = ['top', 'side', 'bottom', 'floating'];
 
 /** The frame of a further page: the sections of the start page outside `main` and its layout CSS, read from the parsed start page. */
 export const frameOf = (startPage) =>
-  startPage
+  startPage && !startPage.free
     ? {
         sections: startPage.sections.filter((section) => FRAME_AREAS.includes(section.area)),
         ...(startPage.layoutCss ? { layoutCss: startPage.layoutCss } : {}),
@@ -598,10 +616,12 @@ export function layoutRoundOf(files, number, { frame, pageId } = {}) {
   };
 }
 
-/** The `page.json` text of a picked layout variant from its variant file: exactly the page the agent wrote; for a further page (`further: true`) only its name and main sections, since the frame is read from the start page. */
-export const pageOfLayoutVariantOf = (text, { further = false } = {}) => {
+/** The `page.json` of a free start page: its markup lives in `page.html` and `page.css` beside it. */
+export const FREE_PAGE_JSON = `${JSON.stringify({ free: true }, null, 2)}\n`;
+
+/** The `page.json` text of a picked further page from its variant file: only its name and main sections, since the frame is read from the start page. */
+export const pageOfLayoutVariantOf = (text) => {
   const { page } = JSON.parse(text);
-  if (!further) return `${JSON.stringify(page, null, 2)}\n`;
   const { sections, replies } = mainOf(page, 'Variante');
 
   return `${JSON.stringify({ name: page.name.trim(), sections, replies }, null, 2)}\n`;

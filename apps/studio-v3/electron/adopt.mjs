@@ -8,6 +8,9 @@ import { adoptedIconsJsonOf, iconFilesOf, ICONS_DIR } from './icons.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
+  FREE_PAGE_JSON,
+  FREE_PAGES_REFUSAL,
+  FREE_SECTION_REFUSAL,
   frameOf,
   layoutVariantOf,
   pageFilesOf,
@@ -62,6 +65,22 @@ export async function adoptOption(folder, request) {
   return { replyRepeatsEvent: false };
 }
 
+const readPageOf = async (folder, id) => {
+  const files = pageFilesOf(checkedPageIdOf(id));
+  const text = await readText(join(folder, files.page));
+  if (text === null) return null;
+
+  return pageOf(text, {
+    id,
+    html: (await readText(join(folder, files.html))) ?? undefined,
+    css: (await readText(join(folder, files.css))) ?? '',
+  });
+};
+
+const refuseOnFreeStartPage = async (folder) => {
+  if ((await readPageOf(folder, START_PAGE_ID).catch(() => null))?.free) throw new Error(FREE_SECTION_REFUSAL);
+};
+
 const sectionRoundsOn = (state, pageId) => (state.pageId === pageId ? state.sectionRounds : []);
 
 export const checkedPageIdOf = (pageId) => {
@@ -83,6 +102,7 @@ async function adoptSectionAlternative(
   { section, round, id, shown: seen, after = false, pageId = START_PAGE_ID },
 ) {
   const files = pageFilesOf(checkedPageIdOf(pageId));
+  await refuseOnFreeStartPage(folder);
   const isRound = (candidate) =>
     candidate.section === section && candidate.number === round && Boolean(candidate.after) === after;
   const shown = sectionRoundsOn(state, pageId).find(isRound);
@@ -144,21 +164,27 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     if (existsSync(join(folder, files.page))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
     }
-    const text = await readFile(join(folder, files.dir, `layouts-round-${round}`, `${id}.json`), 'utf8');
+    const roundDir = join(folder, files.dir, `layouts-round-${round}`);
+    const text = await readFile(join(roundDir, `${id}.json`), 'utf8');
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
     if (pageId === START_PAGE_ID) {
-      layoutVariantOf(text, id);
+      const html = await readText(join(roundDir, `${id}.html`));
+      const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
+      layoutVariantOf(text, id, { html: html ?? undefined, css });
       const adoptedPath = join(folder, 'start', 'adopted.json');
       await writeAllAtomic([
-        [join(folder, files.page), pageOfLayoutVariantOf(text)],
+        [join(folder, files.html), html],
+        [join(folder, files.css), css],
+        [join(folder, files.page), FREE_PAGE_JSON],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ]);
 
       return;
     }
-    const startText = await readText(join(folder, pageFilesOf(START_PAGE_ID).page));
-    layoutVariantOf(text, id, { frame: frameOf(startText === null ? null : pageOf(startText)) });
-    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, { further: true }));
+    const startPage = await readPageOf(folder, START_PAGE_ID);
+    if (startPage?.free) throw new Error(FREE_PAGES_REFUSAL);
+    layoutVariantOf(text, id, { frame: frameOf(startPage) });
+    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text));
   });
 }
 
@@ -248,16 +274,11 @@ export const markAsked = (folder, pageId, ids) =>
         ],
       ]);
     };
-    const pageIn = async (id) => {
-      const pageText = await readFile(join(folder, pageFilesOf(checkedPageIdOf(id)).page), 'utf8').catch(() => null);
-
-      return pageText === null ? null : pageOf(pageText, { id });
-    };
-    const own = await pageIn(pageId);
+    const own = await readPageOf(folder, pageId).catch(() => null);
     if (own === null) return;
     await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
     if (pageId === START_PAGE_ID) return;
-    const frame = frameOf(await pageIn(START_PAGE_ID));
+    const frame = frameOf(await readPageOf(folder, START_PAGE_ID).catch(() => null));
     if (frame) await markOn(START_PAGE_ID, ids, new Set(frame.sections.map((section) => section.id)));
   });
 
@@ -266,6 +287,7 @@ export const writesSettled = (folder) => queueFor(folder).settled();
 
 const ownerPageOfSection = async (folder, section, pageId) => {
   checkedPageIdOf(pageId);
+  await refuseOnFreeStartPage(folder);
   if (pageId === START_PAGE_ID) return pageId;
   const textOf = (id) => readFile(join(folder, pageFilesOf(id).page), 'utf8').catch(() => null);
   const text = await textOf(pageId);

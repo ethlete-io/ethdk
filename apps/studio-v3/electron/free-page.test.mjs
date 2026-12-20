@@ -8,7 +8,19 @@ import {
   freePageWithAssetUrlsOf,
 } from '../src/app/free-page.ts';
 import { boardOf } from '../src/app/explorer-tree.ts';
-import { freePageOf, layoutVariantOf, pageIconsOf, partRefsOf } from './page.mjs';
+import { fileURLToPath } from 'node:url';
+import { adoptOption, dropSection, moveSection } from './adopt.mjs';
+import {
+  FREE_PAGES_REFUSAL,
+  FREE_SECTION_REFUSAL,
+  frameOf,
+  freePageOf,
+  layoutVariantOf,
+  pageIconsOf,
+  pageOf,
+  partRefsOf,
+} from './page.mjs';
+import { startStateOf } from './product-state.mjs';
 import { dataSetsOf } from './data-sets.mjs';
 import { imagesOf } from './images.mjs';
 import { usedByOf } from './parts.mjs';
@@ -128,4 +140,82 @@ test('freePageDocumentOf puts fonts, the foundations on :root, the css and the h
   assert.match(doc, /:root \{ scrollbar-width: none; --et-surface-background: rgb\(0 0 0\); \}/u);
   assert.match(doc, /<body><main data-section="a"><\/main><\/body>/u);
   assert.equal(doc.includes('</style><script>'), false);
+});
+
+const adoptedFreeProductOf = async () => {
+  const { cp, mkdtemp, readFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'studio-free-adopt-'));
+  await cp(fileURLToPath(new URL('./fixtures/cases/test-3', import.meta.url)), dir, { recursive: true });
+  const folder = join(dir, '.ethlete', 'design', 'tomflix');
+  const start = join(folder, 'pages', 'start');
+  await rm(start, { recursive: true, force: true });
+  await cp(fileURLToPath(new URL('./fixtures/tomflix-free-round', import.meta.url)), join(start, 'layouts-round-1'), {
+    recursive: true,
+  });
+  const round = (file) => readFile(join(start, 'layouts-round-1', file), 'utf8');
+  await adoptOption(folder, { step: 'startseite', round: 1, id: 'kopfleiste' });
+
+  return { dir, folder, start, round };
+};
+
+test('the pick stores a free variant byte-exact as page.html and page.css and the start page shows it', async (t) => {
+  const { readFile, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { dir, folder, start, round } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  assert.equal(await readFile(join(start, 'page.html'), 'utf8'), await round('kopfleiste.html'));
+  assert.equal(await readFile(join(start, 'page.css'), 'utf8'), await round('kopfleiste.css'));
+  assert.deepEqual(JSON.parse(await readFile(join(start, 'page.json'), 'utf8')), { free: true });
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.page.free.html, await round('kopfleiste.html'));
+  assert.deepEqual(
+    state.page.sections.map((section) => section.id),
+    ['kopf', 'buehne', 'regal', 'fuss'],
+  );
+  assert.equal(state.adoptedUpTo.startseite, 1);
+  assert.deepEqual(state.refusals, []);
+});
+
+test('a section change and a further page on a free start page refuse with a German line', async (t) => {
+  const { cp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { dir, folder, start } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  await assert.rejects(moveSection(folder, 'buehne', 1), { message: FREE_SECTION_REFUSAL });
+  await assert.rejects(dropSection(folder, 'buehne'), { message: FREE_SECTION_REFUSAL });
+  await mkdir(join(start, 'buehne-round-1'));
+  await writeFile(join(start, 'buehne-round-1', 'a.json'), '{}');
+  await cp(
+    fileURLToPath(new URL('./fixtures/tomflix-sammlung-round', import.meta.url)),
+    join(folder, 'pages', 'sammlung', 'layouts-round-1'),
+    { recursive: true },
+  );
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.refusals, [FREE_SECTION_REFUSAL, FREE_PAGES_REFUSAL]);
+  assert.deepEqual(state.sectionRounds, []);
+  assert.deepEqual(state.missingPages, []);
+  assert.deepEqual(
+    state.pages.map((entry) => entry.id),
+    ['start'],
+  );
+  assert.deepEqual(state.errors, []);
+});
+
+test('a free page names its sections by data-name and falls back to the id', () => {
+  const page = freePageOf({
+    html: '<header data-section="kopf" data-name=" Kopfzeile "></header><main data-section="regale"></main>',
+  });
+
+  assert.deepEqual(page.sections, [
+    { id: 'kopf', name: 'Kopfzeile' },
+    { id: 'regale', name: 'regale' },
+  ]);
+  assert.equal(frameOf(page), null);
+  assert.deepEqual(pageOf('{ "free": true }', { html: page.free.html }).sections, page.sections);
+  assert.throws(() => pageOf('{ "free": true }', { id: 'sammlung', html: page.free.html }), /Nur die Startseite/u);
 });
