@@ -663,3 +663,23 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   of agent-results/fable-refusals.md; (3) image always `et-picture`; (4) headless path, carousel first; (5)
   behaviour check, then delete `hand-carousel`, `bare-image`, `REBUILDS`, `drawn-button`, `sdk-host`, the hand
   branches and their prompt lines. A new family is then one data row.
+- 20.12. B1926 (3c7282b59f) and B1928 (07e5d8f301) done; B1924 split studio-ipc.mjs (a19cfada9b..0cf5f5612f, 251
+  lines left); B1925 (54891b9714); B1930 part 1 registry (7e61bf0b25, render pixel-identical).
+- 20.12. Tom (Q10 ok): B1931 one rule table replaces B1929's case list (agent-results/fable-refusals.md §4): each rule
+  has id, scope, severity (refuse / drop / hint), owner, prompt sentence, message, allowed fix; parsers call
+  `fail(ruleId)` and collect every error of a file; the prompt's rule lists are generated; about a quarter of the
+  refusals become "drop" (the bad piece goes, the round stays, the agent is told); a broken section costs only its
+  own variant. Runs after B1930 (both generate prompt text). Tom (Q11 ok): no silent repair of an adopted page;
+  variants are checked before the pick; a hint left on an adopted page shows to the person as a chip "Beheben" that
+  starts a normal round (part of B1931).
+- 20.12. Tom (Q12 ok): B1932 one session per variant (agent-results/fable-r1-time.md brake 1): a short shared turn
+  fixes data, parts and how each variant differs, then one parallel session writes each variant's file; after B1931.
+- 20.12. Tom (Q13 ok): B1933 r2 runs as a script: it takes the recommendation at each step, takes the shots, stops on
+  a refusal or error line; Tom judges the result once.
+- 20.12. Tom (Q14 ok): B1934 real runs become tests (agent-results/fable-replay.md): a recorder (`STUDIO_V3_RECORD`,
+  outside /tmp and git) before r2; replay of r1 from agent-results/r1-agent.jsonl ("what does today's Studio say
+  about this real output"; recordings are never edited, only `expected.json` with the row id of each accepted
+  change); the 9 older real-run logs (agent-results/v3-*-agent.jsonl) become must-flag cases for B1930 part 5.
+- 20.12. Tom (Q15 ok): B1935 the v3 electron suite runs in CI (today no workflow runs it); the cut-text test's fixed
+  3000 ms sleep becomes an event wait; then CI speed: the publish build gets a working cache, the decouple probe
+  its own parallel job (agent-results/fable-suite-speed.md).
