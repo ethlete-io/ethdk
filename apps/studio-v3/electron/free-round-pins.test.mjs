@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pageLayoutOf, pinsOnCanvasOf } from '../src/app/canvas-layout.ts';
+import { openPinsOf, pageLayoutOf, pinsOnCanvasOf } from '../src/app/canvas-layout.ts';
 
 const option = (id) => ({
   id,
@@ -35,4 +35,12 @@ test('a pin on a section of a free-page round frame follows that section on the 
   assert.ok(placed);
   assert.equal(placed.x, frame.x + 480);
   assert.equal(placed.y, frame.y + 73);
+});
+
+test('a pin on a free-page round frame is answered by a later step round', () => {
+  const sent = { ...pin, round: 1, afterRound: 1 };
+  const step = { step: 'startseite' };
+
+  assert.equal(openPinsOf([sent], { ...step, rounds: [{ kind: null, targetId: null, number: 1 }] }).length, 1);
+  assert.equal(openPinsOf([sent], { ...step, rounds: [{ kind: null, targetId: null, number: 2 }] }).length, 0);
 });

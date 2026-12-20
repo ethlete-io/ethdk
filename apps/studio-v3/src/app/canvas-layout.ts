@@ -575,9 +575,18 @@ export type RoundRef = { kind: RoundKind | null; targetId: string | null; number
 
 type PinTarget = { kind: RoundKind; id: string } | null;
 
-/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). */
-export const pinTargetOf = (pin: { partId?: string; sectionId?: string }): PinTarget =>
-  pin.partId ? { kind: 'part', id: pin.partId } : pin.sectionId ? { kind: 'section', id: pin.sectionId } : null;
+/** What a pin's round belongs to: its part, else its section, else nothing (the step itself). A pin placed on a step round's frame belongs to the step, whatever section it sits over. */
+export const pinTargetOf = (pin: {
+  partId?: string;
+  sectionId?: string;
+  sectionY?: number;
+  round?: number | null;
+}): PinTarget => {
+  if (pin.partId) return { kind: 'part', id: pin.partId };
+  const onStepRound = pin.round !== null && pin.round !== undefined && pin.sectionY !== undefined;
+
+  return pin.sectionId && !onStepRound ? { kind: 'section', id: pin.sectionId } : null;
+};
 
 /** The comments of `step` on page `pageId` (the start page when left out) that still show a pin: drafts, and sent comments no later round of their own target (a part, a section or the step) has answered yet. `rounds` lists the rounds of every target; without it `roundNumbers` stands for the step's rounds. */
 export const openPinsOf = <T extends FramePin>(
@@ -617,11 +626,9 @@ const frameHoldsTarget = (
   pin: FramePin,
 ) => {
   const target = pinTargetOf(pin);
-  const onStepRound = frame.kind === null && frame.targetId === null && !pin.partId && pin.sectionY !== undefined;
 
   return (
     frame.round === null ||
-    onStepRound ||
     ((frame.kind ?? null) === (target?.kind ?? null) && (frame.targetId ?? null) === (target?.id ?? null))
   );
 };
