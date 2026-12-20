@@ -1,0 +1,59 @@
+{
+  "name": "Merkliste",
+  "source": "Mediathek-Server, Merkliste je Profil",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "A Knight of the Seven Kingdoms",
+      "art": "Serie",
+      "jahr": "2026",
+      "poster": "poster-a-knight-of-the-seven-kingdoms",
+      "cover": "cover-a-knight-of-the-seven-kingdoms",
+      "titelart": "titelart-a-knight-of-the-seven-kingdoms"
+    },
+    {
+      "titel": "No Country for Old Men",
+      "art": "Film",
+      "jahr": "2007",
+      "poster": "poster-no-country-for-old-men",
+      "cover": "cover-no-country-for-old-men",
+      "titelart": "titelart-no-country-for-old-men"
+    },
+    {
+      "titel": "Soul",
+      "art": "Film",
+      "jahr": "2020",
+      "poster": "poster-soul",
+      "cover": "cover-soul",
+      "titelart": "titelart-soul"
+    },
+    {
+      "titel": "Breaking Bad",
+      "art": "Serie",
+      "jahr": "2008",
+      "poster": "poster-breaking-bad",
+      "cover": "cover-breaking-bad",
+      "titelart": "titelart-breaking-bad"
+    },
+    {
+      "titel": "Das Schloss im Himmel",
+      "art": "Film",
+      "jahr": "1986",
+      "poster": "poster-das-schloss-im-himmel",
+      "cover": "cover-das-schloss-im-himmel",
+      "titelart": "titelart-das-schloss-im-himmel"
+    }
+  ],
+  "images": [
+    "poster",
+    "cover",
+    "titelart"
+  ]
+}

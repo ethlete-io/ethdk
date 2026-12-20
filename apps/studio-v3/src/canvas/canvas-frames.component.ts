@@ -113,6 +113,13 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
         </div>
       }
     </div>
+    <div
+      [style.cursor]="hitSurfaceCursor()"
+      [class.pointer-events-none]="!hitSurfaceCursor()"
+      class="fixed inset-0"
+      data-canvas-hit-surface
+      aria-hidden="true"
+    ></div>
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [DirectionSiteComponent, FrameViewportDirective, PageSiteComponent],
@@ -129,6 +136,12 @@ export class CanvasFramesComponent {
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });
+  protected hitSurfaceCursor = computed(() => {
+    const { operating, cursor } = this.inputMode();
+
+    return cursor === 'grabbing' || (cursor === 'crosshair' && !operating) ? cursor : null;
+  });
+  private rootCursor: string | null = null;
   private scale = 1;
   private measured: ((measure: CanvasMeasure) => void) | null = null;
   private input: ((input: CanvasInput) => void) | null = null;
@@ -251,7 +264,11 @@ export class CanvasFramesComponent {
 
   private setInputMode(mode: CanvasInputMode) {
     this.inputMode.set(mode);
-    this.renderer.setStyle(this.layer().nativeElement.ownerDocument.documentElement, { cursor: mode.cursor });
+    const rootCursor = mode.operating && mode.cursor === 'crosshair' ? mode.cursor : null;
+    if (rootCursor !== this.rootCursor) {
+      this.rootCursor = rootCursor;
+      this.renderer.setStyle(this.layer().nativeElement.ownerDocument.documentElement, { cursor: rootCursor });
+    }
     this.appRef.tick();
   }
 

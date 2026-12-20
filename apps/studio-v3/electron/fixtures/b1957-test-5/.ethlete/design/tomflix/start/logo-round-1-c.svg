@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 52">
+  <title>tomflix</title>
+  <circle cx="25" cy="26" r="19" fill="#7cc4ff1f" stroke="#7cc4ff" stroke-width="4"/>
+  <circle cx="25" cy="26" r="7" fill="#7cc4ff"/>
+  <text x="56" y="39" font-family="Jost" font-size="38" font-weight="700" fill="#eef2f8">tomflix</text>
+</svg>

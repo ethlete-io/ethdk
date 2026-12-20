@@ -1,0 +1,13 @@
+{
+  "name": "Genres",
+  "source": "Mediathek-Server, Genres mit Titelanzahl",
+  "fields": { "genre": "Genre", "anzahl": "Anzahl Titel" },
+  "rows": [
+    { "genre": "Krimi", "anzahl": "42 Titel" },
+    { "genre": "Drama", "anzahl": "58 Titel" },
+    { "genre": "Komödie", "anzahl": "37 Titel" },
+    { "genre": "Familie", "anzahl": "29 Titel" },
+    { "genre": "Dokumentation", "anzahl": "24 Titel" },
+    { "genre": "Science-Fiction", "anzahl": "18 Titel" }
+  ]
+}

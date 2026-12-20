@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "user",
+    "id": "4749aa63-9930-4691-af88-5fed66449a3b",
+    "text": "lass uns nun die startseite gestalten"
+  },
+  {
+    "kind": "thinking",
+    "id": "5a9c32cf-3ae4-4f86-9757-16556ecd1a62",
+    "text": "Überlegt · 72 s"
+  },
+  {
+    "kind": "thinking",
+    "id": "89b0fdfd-d4a8-41fe-9813-995584d1c1fc",
+    "text": "Überlegt · 23 s"
+  },
+  {
+    "kind": "thinking",
+    "id": "41faabef-4bb6-490e-b764-31aecf089b20",
+    "text": "Überlegt · 39 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiDGRDDhfwDWiUHB1qD2L",
+    "text": "Die erste Variante „Kinobühne“ ist geschrieben. Jetzt folgen die Varianten mit Seitenleiste und mit Tableiste."
+  },
+  {
+    "kind": "thinking",
+    "id": "ef94f522-e71b-4a4c-aa8e-4291863cd25a",
+    "text": "Überlegt · 1 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiDGaydAsopSacZpKWX6d",
+    "text": "Ich habe drei Aufbauten angelegt: „Kinobühne“ (empfohlen) mit einem großen Titelbild über die ganze Breite, „Seitenleiste“ mit dauerhaft sichtbaren Genres und „Coverreihe mit Tableiste“ mit Genre-Kacheln und einer Navigationsleiste unten auf dem Handy. Eine Fußzeile habe ich weggelassen, weil es dafür noch keinen echten Inhalt gibt."
+  },
+  {
+    "kind": "thinking",
+    "id": "56e22a59-a004-402f-a95a-52b89b667c96",
+    "text": "Bearbeitet · 290 s"
+  }
+]
