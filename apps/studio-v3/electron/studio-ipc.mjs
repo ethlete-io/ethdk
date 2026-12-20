@@ -115,6 +115,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     agentSettingsPath,
     shownPageOf: watch.shownPage,
     afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
+    busyHeldFor: (key, productId) => [...busyHolds].some((hold) => hold.key === key && hold.productId === productId),
     recorder,
   });
   const fanOut = layoutFanOutOf({ emit, isCurrent, agentSettingsPath, watch, chat, recorder, ...layoutFanOut });
@@ -135,6 +136,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   };
 
   const lifts = new Set();
+  const busyHolds = new Set();
   const extracting = new Map();
   const openSplits = new Set();
   const extractionSettled = (productId) =>
@@ -144,7 +146,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     let statusTimer = null;
     const acquire = () => {
       const session = chat.liveSession(key);
-      if (held || session?.productId !== productId) return;
+      if (session === held || session?.productId !== productId) return;
       held = session;
       held.busyHeld = true;
       if (!held.openTurns.open) {
@@ -159,18 +161,23 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     showStatus();
     statusTimer = setInterval(showStatus, 1000);
     const hold = {
+      key,
+      productId,
       show: () => {
         acquire();
         if (held) chat.setStatus(held, EXTRACT_STATUS);
       },
       stop: () => {
         lifts.delete(hold);
+        busyHolds.delete(hold);
         clearInterval(statusTimer);
+        acquire();
         if (held) chat.releaseBusy(held);
         held = null;
       },
     };
     lifts.add(hold);
+    busyHolds.add(hold);
 
     return hold;
   };

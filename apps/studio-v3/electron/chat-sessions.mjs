@@ -46,6 +46,7 @@ export const chatSessionsOf = ({
   agentSettingsPath,
   shownPageOf,
   afterTurn,
+  busyHeldFor = () => false,
   recorder = null,
 }) => {
   const sessions = new Map();
@@ -194,6 +195,7 @@ export const chatSessionsOf = ({
       check: checkTrackerOf(),
       userTurns: 0,
       openTurns: quietTurnsOf(),
+      busyHeld: busyHeldFor(key, productId),
       saveTimer: null,
       status: null,
     };

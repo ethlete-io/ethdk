@@ -265,3 +265,44 @@ test(
     }
   },
 );
+
+test(
+  'the busy indicator stays on while the lift runs, also when the pick replaces the chat session',
+  {
+    timeout: 60_000,
+  },
+  async () => {
+    const project = await projectCopy();
+    const studio = await studioWith({ project });
+    const released = (from) =>
+      studio.events.slice(from).filter((event) => event.type === 'busy' && !event.busy && event.key === 'tomflix');
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('chat:send', { ...studio.request, text: 'Zu den Icons', step: 'icons' });
+      await until(() => released(0).length > 0, 'the icons turn');
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'startseite',
+        round: 2,
+        id: 'stoebern',
+        text: 'Gewählt.',
+      });
+      await until(async () => (await studio.turns()).some(({ role }) => role === 'lift'), 'the lift turn');
+      await until(
+        async () => (await studio.turns()).some(({ role, text }) => role === 'chat' && text.includes('Gewählt.')),
+        'the adoption turn',
+      );
+      await delay(1500);
+      const from = studio.events.findIndex(
+        (event) => event.type === 'status' && event.text.startsWith('Zerlegt die Seite in Bausteine'),
+      );
+      assert.ok(from >= 0);
+      assert.deepEqual(released(from), []);
+      await studio.open('lift');
+      await until(() => released(from).length > 0, 'busy released after the split');
+    } finally {
+      await studio.close();
+      await rm(project, { recursive: true, force: true });
+    }
+  },
+);
