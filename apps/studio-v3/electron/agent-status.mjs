@@ -2,37 +2,59 @@ import { basename, isAbsolute, relative, sep } from 'node:path';
 
 const WORKING = 'Arbeitet …';
 const THINKING = 'Überlegt';
-const THINKING_STEPS = [
-  { ms: 15_000, tokens: 600, label: 'Überlegt gründlich' },
-  { ms: 5_000, tokens: 200, label: 'Überlegt weiter' },
-];
+const TOKEN_REFRESH_MS = 250;
+const TIMER_SLACK_MS = 20;
 
-const durationLabelOf = (ms, approximate) => {
-  const seconds = Math.floor(ms / 1000);
-  if (seconds === 0) return null;
+const tokenCountOf = (tokens) => {
+  if (tokens < 1000) return String(tokens);
+  const thousands = tokens / 1000;
 
-  return `${THINKING} · ${approximate ? 'ca. ' : ''}${seconds} s`;
+  return `${thousands < 10 ? thousands.toFixed(1).replace('.', ',') : Math.round(thousands)}k`;
 };
 
-const turnLabelOf = (ms) => {
-  const seconds = Math.floor(ms / 1000);
+const stepLabelOf = (base, seconds, tokens) =>
+  [base, `${seconds} s`, tokens > 0 ? `↓ ${tokenCountOf(tokens)} Tokens` : null].filter(Boolean).join(' · ');
 
-  return `Bearbeitet · ${seconds === 0 ? '< 1 s' : `${seconds} s`}`;
+const durationLabelOf = (ms, approximate, tokens = 0) => {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds === 0) return null;
+  const label = stepLabelOf(THINKING, seconds, tokens);
+
+  return approximate ? label.replace(`${seconds} s`, `ca. ${seconds} s`) : label;
+};
+
+const turnLabelOf = (ms, tokens) => {
+  const seconds = Math.floor(ms / 1000);
+  const label = `Bearbeitet · ${seconds === 0 ? '< 1 s' : `${seconds} s`}`;
+
+  return tokens > 0 ? `${label} · ↓ ${tokenCountOf(tokens)} Tokens` : label;
 };
 
 export function turnClockOf({ emit, now = () => performance.now() }) {
-  let startedAt = null;
   let base = null;
+  let stepStartedAt = null;
+  let total = 0;
+  let stepTokens = 0;
   let timer;
+  let refresh;
+  let shownAt = -Infinity;
 
   const show = () => {
+    clearTimeout(refresh);
+    refresh = undefined;
     if (base === null) return;
-    const seconds = startedAt === null || base.startsWith(THINKING) ? 0 : Math.floor((now() - startedAt) / 1000);
-    emit(seconds === 0 ? base : `${base} · ${seconds} s`);
+    shownAt = now();
+    const elapsed = now() - stepStartedAt + TIMER_SLACK_MS;
+    emit(stepLabelOf(base, Math.floor(elapsed / 1000), total - stepTokens));
+    clearTimeout(timer);
+    timer = setTimeout(show, 1000 - (elapsed % 1000));
+    timer.unref?.();
   };
 
   const stop = () => {
-    clearInterval(timer);
+    clearTimeout(refresh);
+    refresh = undefined;
+    clearTimeout(timer);
     timer = undefined;
     base = null;
   };
@@ -40,61 +62,71 @@ export function turnClockOf({ emit, now = () => performance.now() }) {
   return {
     begin: () => {
       stop();
-      startedAt = now();
+      total = 0;
     },
     set: (text) => {
-      base = text;
-      show();
-      timer ??= setInterval(show, 1000);
-      timer.unref?.();
+      if (text !== base) {
+        base = text;
+        stepStartedAt = now();
+        stepTokens = total;
+        show();
+      }
+    },
+    tokens: (next) => {
+      total = Math.max(total, next);
+      if (base === null || refresh) return;
+      const wait = shownAt + TOKEN_REFRESH_MS - now();
+      if (wait <= 0) show();
+      else {
+        refresh = setTimeout(show, wait);
+        refresh.unref?.();
+      }
     },
     end: () => {
       stop();
-      startedAt = null;
     },
   };
 }
 
 export function thinkingStatusOf({ onStatus, onFinished, now = () => performance.now() }) {
   let startedAt = null;
-  let tokens = 0;
-  let timer;
+  let startTokens = 0;
+  let total = 0;
 
   const clear = () => {
-    clearTimeout(timer);
     startedAt = null;
-    tokens = 0;
-  };
-
-  const update = () => {
-    clearTimeout(timer);
-    const elapsed = now() - startedAt;
-    const next = THINKING_STEPS.findLast((step) => elapsed < step.ms && tokens < step.tokens);
-    const current = THINKING_STEPS.find((step) => elapsed >= step.ms || tokens >= step.tokens);
-    onStatus(current?.label ?? THINKING);
-    if (next && (!current || next.ms > current.ms)) timer = setTimeout(update, Math.ceil(next.ms - elapsed));
   };
 
   const handle = (event) => {
+    if (event.type === 'tokens') {
+      total = Math.max(total, event.total);
+      return;
+    }
+
     if (event.type === 'thinking') {
-      startedAt ??= now();
-      tokens = Math.max(tokens, event.estimatedTokens ?? 0);
-      update();
+      if (startedAt === null) {
+        startedAt = now();
+        startTokens = total;
+      }
+      onStatus(THINKING);
       return;
     }
 
     if (!['thinking-end', 'tool', 'tool-result', 'text', 'turn-end', 'exit'].includes(event.type)) return;
     if (startedAt !== null) {
       const duration = now() - startedAt;
+      const tokens = total - startTokens;
       clear();
-      const label = durationLabelOf(duration, false);
+      const label = durationLabelOf(duration, false, tokens);
       if (label) onFinished(label);
       if (event.type === 'thinking-end' || event.type === 'tool-result') onStatus(WORKING);
     } else if (event.type === 'thinking-end' && event.estimatedMs != null) {
       const label = durationLabelOf(event.estimatedMs, true);
       if (label) onFinished(label);
     }
-    if (event.type === 'turn-end' && event.durationMs != null) onFinished(turnLabelOf(event.durationMs));
+    if (event.type === 'turn-end' && event.durationMs != null)
+      onFinished(turnLabelOf(event.durationMs, event.tokens ?? 0));
+    if (event.type === 'turn-end' || event.type === 'exit') total = 0;
   };
 
   return { handle, clear };

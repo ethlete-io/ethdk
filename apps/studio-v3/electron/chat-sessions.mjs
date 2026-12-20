@@ -237,6 +237,7 @@ export const chatSessionsOf = ({
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
         session.thinking.handle(event);
+        if (event.type === 'tokens') session.clock.tokens(event.total);
         if (event.type === 'exit') {
           if (event.resumeFailed) void rememberSessionId(session, null);
           if (event.resumeFailed && !session.retried && sessions.get(key) === session) {

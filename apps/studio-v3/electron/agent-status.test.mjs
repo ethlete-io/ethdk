@@ -38,7 +38,7 @@ test('a real run names its tools and replies, turn by turn', () => {
   ]);
 });
 
-test('a captured Claude thinking block raises its label from token estimates and leaves its duration', (t) => {
+test('a captured Claude thinking block counts up seconds and tokens live and leaves its duration', (t) => {
   const progress = [
     '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}}',
     '{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}',
@@ -49,28 +49,40 @@ test('a captured Claude thinking block raises its label from token estimates and
   const stop = '{"type":"stream_event","event":{"type":"content_block_stop","index":0}}';
   const parse = chatParserOf();
   const finished = [];
-  let status;
+  const shown = [];
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const clock = turnClockOf({ emit: (text) => shown.push(text), now: Date.now });
   const thinking = thinkingStatusOf({
     now: Date.now,
-    onStatus: (label) => (status = label),
+    onStatus: (label) => clock.set(label),
     onFinished: (label) => finished.push(label),
   });
-  const feed = (lines) => lines.flatMap(parse).forEach(thinking.handle);
+  const feed = (lines) =>
+    lines.flatMap(parse).forEach((event) => {
+      thinking.handle(event);
+      if (event.type === 'tokens') clock.tokens(event.total);
+    });
 
+  clock.begin();
   feed(progress.slice(0, 3));
-  assert.equal(status, 'Überlegt');
+  t.mock.timers.tick(300);
+  assert.equal(shown.at(-1), 'Überlegt · 0 s · ↓ 50 Tokens');
+  t.mock.timers.tick(700);
   feed(progress.slice(3, 4));
-  assert.equal(status, 'Überlegt weiter');
+  t.mock.timers.tick(300);
+  assert.equal(shown.at(-1), 'Überlegt · 1 s · ↓ 250 Tokens');
+  t.mock.timers.tick(700);
   feed(progress.slice(4));
-  assert.equal(status, 'Überlegt gründlich');
-  t.mock.timers.tick(12_000);
+  t.mock.timers.tick(300);
+  assert.equal(shown.at(-1), 'Überlegt · 2 s · ↓ 650 Tokens');
+  t.mock.timers.tick(9_700);
   feed([stop]);
-  assert.deepEqual(finished, ['Überlegt · 12 s']);
-  assert.equal(status, 'Arbeitet …');
+  assert.deepEqual(finished, ['Überlegt · 12 s · ↓ 650 Tokens']);
+  assert.equal(shown.at(-1), 'Arbeitet … · 0 s');
+  clock.end();
 });
 
-test('Codex reasoning progresses during stream silence and only emits its label and duration', (t) => {
+test('Codex reasoning emits its label and duration, seconds only', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
   const parse = codexParserOf({ now: Date.now });
   const finished = [];
@@ -85,15 +97,12 @@ test('Codex reasoning progresses during stream silence and only emits its label 
   feed('{"type":"item.started","item":{"type":"reasoning","id":"item_0","text":""}}');
   assert.equal(status, 'Überlegt');
   t.mock.timers.tick(5_000);
-  assert.equal(status, 'Überlegt weiter');
   feed('{"type":"item.updated","item":{"type":"reasoning","id":"item_0","text":"Private summary"}}');
   t.mock.timers.tick(10_000);
-  assert.equal(status, 'Überlegt gründlich');
   const end = parse('{"type":"item.completed","item":{"type":"reasoning","id":"item_0","text":"Private summary"}}');
   assert.deepEqual(end, [{ type: 'thinking-end' }]);
   end.forEach(thinking.handle);
   assert.deepEqual(finished, ['Überlegt · 15 s']);
-  t.mock.timers.tick(20_000);
   assert.equal(status, 'Arbeitet …');
 
   feed('{"type":"turn.started"}');
@@ -102,7 +111,7 @@ test('Codex reasoning progresses during stream silence and only emits its label 
   assert.deepEqual(finished, ['Überlegt · 15 s', 'Überlegt · ca. 7 s']);
 });
 
-test('a Claude token update can start thinking without a block and turn end cancels its next update', (t) => {
+test('a Claude token update can start thinking without a block and the turn end keeps its total', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
   const finished = [];
   const statuses = [];
@@ -121,7 +130,7 @@ test('a Claude token update can start thinking without a block and turn end canc
   t.mock.timers.tick(1000);
   thinking.handle({ type: 'exit' });
   assert.deepEqual(statuses, ['Überlegt', 'Überlegt']);
-  assert.deepEqual(finished, ['Bearbeitet · 61 s', 'Überlegt · 1 s']);
+  assert.deepEqual(finished, ['Bearbeitet · 61 s · ↓ 50 Tokens', 'Überlegt · 1 s']);
 });
 
 test('a file step shows while its content still streams, once per tool call', () => {
@@ -174,25 +183,38 @@ test('files outside the folder and unknown tools fall back to a general status',
   assert.equal(agentStatusOf({ type: 'turn-end', error: null }, folder), null);
 });
 
-test('the turn clock adds seconds to a working label once a second, never to thinking, and stops at the end', (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 0 });
+test('every step counts its own seconds and tokens, thinking and tool steps alike', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
   const shown = [];
   const clock = turnClockOf({ emit: (text) => shown.push(text), now: Date.now });
   clock.begin();
   clock.set('Arbeitet …');
   t.mock.timers.tick(1000);
   t.mock.timers.tick(1000);
-  t.mock.timers.tick(500);
   clock.set('Überlegt');
-  clock.set('Schreibt die Antwort');
+  clock.tokens(1400);
+  t.mock.timers.tick(300);
+  t.mock.timers.tick(700);
+  clock.tokens(2900);
+  t.mock.timers.tick(300);
+  t.mock.timers.tick(700);
+  clock.set('Schreibt parts.json');
+  t.mock.timers.tick(1000);
+  clock.set('Überlegt');
   clock.end();
   t.mock.timers.tick(5000);
 
   assert.deepEqual(shown, [
-    'Arbeitet …',
+    'Arbeitet … · 0 s',
     'Arbeitet … · 1 s',
     'Arbeitet … · 2 s',
-    'Überlegt',
-    'Schreibt die Antwort · 2 s',
+    'Überlegt · 0 s',
+    'Überlegt · 0 s · ↓ 1,4k Tokens',
+    'Überlegt · 1 s · ↓ 1,4k Tokens',
+    'Überlegt · 1 s · ↓ 2,9k Tokens',
+    'Überlegt · 2 s · ↓ 2,9k Tokens',
+    'Schreibt parts.json · 0 s',
+    'Schreibt parts.json · 1 s',
+    'Überlegt · 0 s',
   ]);
 });

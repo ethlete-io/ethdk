@@ -35,6 +35,7 @@ test('a real reply turns into tool, growing text and turn-end events', () => {
     error: null,
     durationMs: 4337,
     result: 'Frischling ist angelegt, eine Zahnpasta-Website klingt toll! Sag mir kurz, was du schon mitbringst.',
+    tokens: 502,
   });
 });
 

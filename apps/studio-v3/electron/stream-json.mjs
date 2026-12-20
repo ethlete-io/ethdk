@@ -30,6 +30,18 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
   let messageId = null;
   let thinkingIndex = null;
   let authFailed = false;
+  let committed = 0;
+  let pending = 0;
+  let thinkingEstimate = 0;
+  let shown = 0;
+
+  const tokensOf = () => {
+    const total = Math.max(shown, committed + pending);
+    if (total === shown) return [];
+    shown = total;
+
+    return [{ type: 'tokens', total }];
+  };
 
   const toolOf = (block, path) => {
     shownTools.add(block.id);
@@ -70,13 +82,18 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
     if (!entry || typeof entry !== 'object') return [];
 
     if (entry.type === 'system' && entry.subtype === 'thinking_tokens' && Number.isFinite(entry.estimated_tokens)) {
-      return [{ type: 'thinking', estimatedTokens: entry.estimated_tokens }];
+      pending += Math.max(0, entry.estimated_tokens - thinkingEstimate);
+      thinkingEstimate = Math.max(thinkingEstimate, entry.estimated_tokens);
+      return [{ type: 'thinking', estimatedTokens: entry.estimated_tokens }, ...tokensOf()];
     }
 
     if (entry.type === 'stream_event') {
       const event = entry.event ?? {};
       if (event.type === 'message_start') {
         messageId = event.message?.id ?? null;
+        committed += pending;
+        pending = 0;
+        thinkingEstimate = 0;
         thinkingIndex = null;
         toolBlocks.clear();
       }
@@ -85,15 +102,24 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
         thinkingIndex = null;
         return [{ type: 'thinking-end' }];
       }
+      if (event.type === 'message_delta' && Number.isFinite(event.usage?.output_tokens)) {
+        committed += event.usage.output_tokens;
+        pending = 0;
+        thinkingEstimate = 0;
+        return tokensOf();
+      }
       if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
-        return toolInputOf(event.index, event.delta.partial_json ?? '');
+        const partial = event.delta.partial_json ?? '';
+        pending += Math.ceil(partial.length / 4);
+        return [...toolInputOf(event.index, partial), ...tokensOf()];
       }
       if (event.type !== 'content_block_delta' || event.delta?.type !== 'text_delta' || !messageId) return [];
 
+      pending += Math.ceil((event.delta.text ?? '').length / 4);
       const text = (texts.get(messageId) ?? '') + event.delta.text;
       texts.set(messageId, text);
 
-      return [{ type: 'text', id: messageId, text }];
+      return [{ type: 'text', id: messageId, text }, ...tokensOf()];
     }
 
     if (entry.type === 'assistant') {
@@ -137,7 +163,13 @@ export function chatParserOf({ notLoggedIn = notLoggedInOf({ cli: 'claude' }) } 
 
       const result = typeof entry.result === 'string' ? entry.result : null;
 
-      return [{ type: 'turn-end', error, durationMs, result }];
+      const tokens = committed + pending || null;
+      committed = 0;
+      pending = 0;
+      thinkingEstimate = 0;
+      shown = 0;
+
+      return [{ type: 'turn-end', error, durationMs, result, tokens }];
     }
 
     return [];
