@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { serialized } from './adopt.mjs';
 import { writeAllAtomic } from './atomic-write.mjs';
 import { JSDOM } from 'jsdom';
@@ -15,6 +15,7 @@ import {
   elementsOf,
   partsCssOf,
   PROP_TYPES,
+  USE_MARK,
   usesOf,
 } from './composed-page.mjs';
 import { extractPromptOf, extractRepairPromptOf } from './extract-prompt.mjs';
@@ -98,12 +99,14 @@ const read = (path) => readFile(path, 'utf8').catch(() => null);
 
 const DEVICE_NAMES = { desktop: 'Desktop', phone: 'Mobil' };
 
-/** Splits the free start page of `folder` into its elements, provided its look does not change: Studio stages the elements in `pages/start/extract/`, renders the page before and after in its desktop and phone frame (`look(before, after)` resolves `{ device, same }` per frame) and swaps them in only when every frame is the same; the original files stay as `free.html` and `free.css`. With `lift` (a function that opens an agent session `{ send(text), stop() }`, `send` resolving at the turn's end) the structures the page repeats become components in one agent turn, with one repair turn. Resolves `{ state: 'extracted' | 'refused' | 'skipped', reason?, turnMs? }`. */
+const DEVICES = ['desktop', 'phone'];
+
+/** Splits the free start page of `folder` into its elements, provided its look does not change: Studio stages the elements in `pages/start/extract/`, renders the page before and after in its desktop and phone frame (`look(before, after)` resolves `{ device, same }` per frame) and swaps them in only when every frame is the same; the original files stay as `free.html` and `free.css`. With `lift` (a function that opens an agent session `{ send(text), stop() }` working in the staging folder it is given, `send` resolving at the turn's end) the structures the page repeats become components in one agent turn, with one repair turn. Resolves `{ state: 'extracted' | 'refused' | 'skipped', reason?, turnMs? }`. */
 export async function extractElements(folder, { look, lift = null }) {
   const files = pageFilesOf(START_PAGE_ID);
   const pagePath = join(folder, files.page);
   const staging = join(folder, files.dir, 'extract');
-  await restoreUnfinishedSwap(folder, files);
+  await serialized(folder, () => restoreUnfinishedSwap(folder, files));
   const pageText = await read(pagePath);
   if (pageText === null || !isFreeJson(pageText)) return { state: 'skipped' };
   const html = await read(join(folder, files.html));
@@ -130,7 +133,8 @@ const isFreeJson = (text) => {
 
 const FREE_PAGE_JSON = `${JSON.stringify({ free: true }, null, 2)}\n`;
 
-async function restoreUnfinishedSwap(folder, files) {
+/** Puts a start page back to its free files when Studio stopped in the middle of a split's swap; call it under `serialized(folder)`. */
+export async function restoreUnfinishedSwap(folder, files = pageFilesOf(START_PAGE_ID)) {
   const pagePath = join(folder, files.page);
   const text = await read(pagePath);
   let data;
@@ -147,7 +151,57 @@ async function restoreUnfinishedSwap(folder, files) {
     [join(folder, files.css), free[1] ?? ''],
     [pagePath, FREE_PAGE_JSON],
   ]);
+  await removeParts(folder, data.parts);
 }
+
+const removeParts = async (folder, parts) => {
+  for (const [dir, ids] of [
+    [ELEMENTS_DIR, parts?.elements],
+    [COMPONENTS_DIR, parts?.components],
+  ]) {
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (typeof id === 'string' && /^[^/\\.][^/\\]*$/u.test(id))
+        await rm(join(folder, dir, id), { recursive: true, force: true });
+    }
+  }
+};
+
+const LIVE_PAGE_FILES = ['page.html', 'page.css', 'page.json', 'free.html', 'free.css'];
+
+const filesUnder = async (root, at = '') => {
+  const entries = await readdir(join(root, at), { withFileTypes: true }).catch(() => []);
+  const nested = await Promise.all(
+    entries.map((entry) => (entry.isDirectory() ? filesUnder(root, join(at, entry.name)) : [join(at, entry.name)])),
+  );
+
+  return nested.flat();
+};
+
+const liveFilesOf = async (folder, files) => {
+  const paths = [
+    ...LIVE_PAGE_FILES.map((name) => join(files.dir, name)),
+    ...(await filesUnder(folder, ELEMENTS_DIR)),
+    ...(await filesUnder(folder, COMPONENTS_DIR)),
+  ];
+
+  return new Map(await Promise.all(paths.map(async (path) => [path, await read(join(folder, path))])));
+};
+
+const changedLiveFilesOf = async (folder, files, before) => {
+  const now = await liveFilesOf(folder, files);
+
+  return [...new Set([...before.keys(), ...now.keys()])].filter(
+    (path) => (before.get(path) ?? null) !== (now.get(path) ?? null),
+  );
+};
+
+const restoreLiveFiles = async (folder, before, changed) => {
+  const back = changed.filter((path) => (before.get(path) ?? null) !== null);
+  await writeAllAtomic(back.map((path) => [join(folder, path), before.get(path)]));
+  for (const path of changed.filter((path) => (before.get(path) ?? null) === null)) {
+    await rm(join(folder, path), { force: true });
+  }
+};
 
 const COMPONENT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
@@ -214,7 +268,7 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
     const missing = group.places.filter(({ section, path }) => {
       expected.add(placeKeyOf(section, path));
 
-      return !atPath(sectionOf(section), path)?.hasAttribute('data-studio-use');
+      return !atPath(sectionOf(section), path)?.hasAttribute(USE_MARK);
     });
     if (missing.length) {
       lines.push(
@@ -222,13 +276,13 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       );
     }
   }
-  for (const root of document.querySelectorAll('[data-studio-use]')) {
+  for (const root of document.querySelectorAll(`[${USE_MARK}]`)) {
     const section = root.closest('[data-section]');
     const path = [];
     for (let at = root; at && at !== section; at = at.parentElement)
       path.unshift([...at.parentElement.children].indexOf(at));
     if (!section || !expected.has(placeKeyOf(section.getAttribute('data-section').trim(), path))) {
-      lines.push(`${root.getAttribute('data-studio-use')} sitzt an keiner Wiederholung, die Studio gefunden hat`);
+      lines.push(`${root.getAttribute(USE_MARK)} sitzt an keiner Wiederholung, die Studio gefunden hat`);
     }
   }
 
@@ -255,7 +309,8 @@ async function stagedPartsOf(staging, css) {
 const diffLinesOf = (changed) =>
   changed.map(({ device, diff }) => {
     const name = DEVICE_NAMES[device] ?? device;
-    if (!diff?.box) return `${name}: das Bild hat eine andere Größe`;
+    if (!diff) return `${name}: kein Bild`;
+    if (!diff.box) return `${name}: das Bild hat eine andere Größe`;
     const { left, top, right, bottom } = diff.box;
 
     return `${name}: ${diff.pixels} Pixel weichen ab, im Bereich x ${left}-${right}, y ${top}-${bottom}`;
@@ -281,7 +336,8 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
   for (const dir of new Set(staged.map(([path]) => dirname(path)))) await mkdir(dir, { recursive: true });
   await writeAllAtomic(staged);
   const groups = lift ? repeatGroupsOf(html) : [];
-  const turns = groups.length ? lift() : null;
+  const turns = groups.length ? lift(staging) : null;
+  const liveBefore = turns ? await liveFilesOf(folder, files) : null;
   const turnMs = [];
   const refuseTimed = async (reason) => ({ ...(await refuse(reason)), turnMs });
   const turn = async (text) => {
@@ -293,9 +349,17 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
   try {
     if (turns) {
       await mkdir(join(staging, COMPONENTS_DIR), { recursive: true });
-      await turn(extractPromptOf(groups, relative(folder, staging)));
+      await turn(extractPromptOf(groups, '.'));
     }
     for (let attempt = 0; ; attempt++) {
+      if (liveBefore) {
+        const changed = await changedLiveFilesOf(folder, files, liveBefore);
+        if (changed.length) {
+          await restoreLiveFiles(folder, liveBefore, changed);
+
+          return refuseTimed(`der Agent hat außerhalb der Bausteine geschrieben (${changed.join(', ')})`);
+        }
+      }
       parts = await stagedPartsOf(staging, css);
       let lines = groups.length ? componentFindingsOf({ groups, ...parts }) : [];
       if (!lines.length) {
@@ -305,8 +369,11 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
         } catch (error) {
           return refuseTimed(`der Vergleich vorher/nachher ging nicht (${error.message})`);
         }
-        const changed = frames.filter((frame) => !frame.same);
-        if (frames.length && !changed.length) break;
+        const shown = DEVICES.map(
+          (device) => frames.find((frame) => frame.device === device) ?? { device, same: false, diff: null },
+        );
+        const changed = shown.filter((frame) => !frame.same);
+        if (!changed.length) break;
         if (!turns || attempt >= 1 || !frames.length) {
           return refuseTimed(
             `in Bausteinen sähe sie anders aus (${changed.map((frame) => DEVICE_NAMES[frame.device] ?? frame.device).join(', ') || 'kein Bild'})`,
@@ -330,17 +397,22 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
 
       return { state: 'skipped' };
     }
+    await removeParts(folder, await stalePartsIn(folder));
     const live = [
       ...elementEntriesOf(join(folder, ELEMENTS_DIR), parts.elements, START_PAGE_ID),
       ...componentEntriesOf(join(folder, COMPONENTS_DIR), parts.components),
     ];
+    const written = {
+      elements: parts.elements.map(({ id }) => id),
+      components: parts.components.map(({ id }) => id),
+    };
     for (const dir of new Set(live.map(([path]) => dirname(path)))) await mkdir(dir, { recursive: true });
     try {
       await writeAllAtomic([
         [join(folder, files.dir, 'free.html'), html],
         [join(folder, files.dir, 'free.css'), css],
         ...live,
-        [pagePath, composedPageJsonOf(parts.order, { pending: true })],
+        [pagePath, composedPageJsonOf(parts.order, { pending: true, parts: written })],
       ]);
       await writeAllAtomic([
         [join(folder, files.html), parts.shell],
@@ -352,14 +424,23 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
         [join(folder, files.html), html],
         [join(folder, files.css), css],
         [pagePath, pageText],
-      ]).catch(() => undefined);
+      ])
+        .then(() => removeParts(folder, written))
+        .catch(() => undefined);
       throw error;
     }
-    await rm(staging, { recursive: true, force: true });
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
 
     return { state: 'extracted', components: parts.components.length, turnMs };
   });
 }
+
+const stalePartsIn = async (folder) => ({
+  elements: (await elementsIn(join(folder, ELEMENTS_DIR)))
+    .filter(({ page }) => page === START_PAGE_ID)
+    .map(({ id }) => id),
+  components: (await componentsIn(join(folder, COMPONENTS_DIR))).map(({ id }) => id),
+});
 
 /** The `look` of `extractElements` on a round render: both pages as variants of one stand-in layout round, each frame's bitmaps compared with `bitmapDiffOf`. */
 export const renderedLookOf =
@@ -386,11 +467,11 @@ export const renderedLookOf =
     const was = await shots('vorher');
     const now = await shots('nachher');
 
-    return was.map((shot) => {
-      const match = now.find((candidate) => candidate.device === shot.device);
+    return DEVICES.map((device) => {
+      const shot = was.find((candidate) => candidate.device === device);
+      const match = now.find((candidate) => candidate.device === device);
+      const diff = shot && match ? bitmapDiffOf(shot, match) : null;
 
-      const diff = match ? bitmapDiffOf(shot, match) : null;
-
-      return { device: shot.device, same: !!diff?.same, diff, before: shot, after: match };
+      return { device, same: !!diff?.same, diff, before: shot, after: match };
     });
   };

@@ -68,13 +68,18 @@ export async function adoptOption(folder, request) {
 
 const readPageOf = async (folder, id) => {
   const files = pageFilesOf(checkedPageIdOf(id));
-  const text = await readText(join(folder, files.page));
+  const {
+    html,
+    css,
+    pageText: text,
+  } = id === START_PAGE_ID
+    ? await startPageFilesIn(folder, files)
+    : {
+        pageText: await readText(join(folder, files.page)),
+        html: await readText(join(folder, files.html)),
+        css: await readText(join(folder, files.css)),
+      };
   if (text === null) return null;
-
-  const { html, css } =
-    id === START_PAGE_ID
-      ? await startPageFilesIn(folder, files)
-      : { html: await readText(join(folder, files.html)), css: await readText(join(folder, files.css)) };
 
   return pageOf(text, { id, html: html ?? undefined, css: css ?? '' });
 };

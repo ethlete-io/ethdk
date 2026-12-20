@@ -21,6 +21,7 @@ import {
   moveSection,
   dropSection,
   removePrinciple,
+  serialized,
 } from './adopt.mjs';
 import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
@@ -29,7 +30,14 @@ import { turnAfterOf } from './turn-check.mjs';
 import { agentOf, instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
-import { extractElements, extractRefusalOf, LIFT_TOOLS, liftSessionOf, renderedLookOf } from './extract.mjs';
+import {
+  extractElements,
+  extractRefusalOf,
+  LIFT_TOOLS,
+  liftSessionOf,
+  renderedLookOf,
+  restoreUnfinishedSwap,
+} from './extract.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -81,6 +89,15 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     return { path: current, name: basename(current), products, view };
   };
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
+  let recovered = Promise.resolve();
+  const recoverSplits = async (project) => {
+    for (const { id } of await productsOf(project).catch(() => [])) {
+      const folder = join(designRootOf(project), id);
+      await serialized(folder, () => restoreUnfinishedSwap(folder)).catch((error) =>
+        console.error(`Studio v3: unfinished split of ${id}: ${error.message}`),
+      );
+    }
+  };
 
   const watch = productWatchOf({
     run,
@@ -105,7 +122,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     fanOut.stop();
-    for (const lift of lifts) lift.stop();
+    for (const lift of [...lifts]) lift.stop();
     chat.stopAgents();
     try {
       if (!flushed) chat.flushChats();
@@ -116,7 +133,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   };
 
   const lifts = new Set();
-  const liftOf = (key, productId, folder) => () => {
+  const extracting = new Map();
+  const extractionSettled = (productId) =>
+    productId ? (extracting.get(productFolderOf(productId)) ?? Promise.resolve()) : Promise.resolve();
+  const busyHoldOf = (key, productId) => {
     let held = null;
     let statusTimer = null;
     const acquire = () => {
@@ -133,16 +153,30 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       acquire();
       if (held && !held.openTurns.open) chat.setStatus(held, EXTRACT_STATUS);
     };
-    const hold = () => {
-      acquire();
-      if (held) chat.setStatus(held, EXTRACT_STATUS);
-      statusTimer ??= setInterval(showStatus, 1000);
+    showStatus();
+    statusTimer = setInterval(showStatus, 1000);
+    const hold = {
+      show: () => {
+        acquire();
+        if (held) chat.setStatus(held, EXTRACT_STATUS);
+      },
+      stop: () => {
+        lifts.delete(hold);
+        clearInterval(statusTimer);
+        if (held) chat.releaseBusy(held);
+        held = null;
+      },
     };
+    lifts.add(hold);
+
+    return hold;
+  };
+  const liftOf = (hold) => (staging) => {
     const settings = readAgentSettingsSync(agentSettingsPath);
     const lift = liftSessionOf(
       (onEvent) =>
         agentOf({
-          cwd: folder,
+          cwd: staging,
           settings,
           sessionId: randomUUID(),
           resume: false,
@@ -154,15 +188,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     );
     const session = {
       send: (text) => {
-        hold();
+        hold.show();
 
         return lift.send(text);
       },
       stop: () => {
         lifts.delete(session);
-        clearInterval(statusTimer);
         lift.stop();
-        if (held) chat.releaseBusy(held);
       },
     };
     lifts.add(session);
@@ -170,9 +202,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     return session;
   };
 
-  const extractAfterPick = (key, productId, at) => {
-    if (!renderBitmaps) return;
-    const folder = productFolderOf(productId);
+  const extractAfterPick = (key, productId, at, folder) => {
+    if (!renderBitmaps || !isCurrent(at)) return;
     const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
     const refused = (reason) => {
       const text = extractRefusalOf(reason);
@@ -182,7 +213,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       chat.record(session, (items) => withAgentText(items, id, text));
       emit({ key, type: 'text', id, text });
     };
-    void extractElements(folder, { look, lift: liftOf(key, productId, folder) })
+    const hold = busyHoldOf(key, productId);
+    const done = extractElements(folder, { look, lift: liftOf(hold) })
       .then(async ({ state, reason, turnMs = [] }) => {
         if (turnMs.length)
           console.info(`Studio v3: extraction of ${productId}: ${state}, turns ${turnMs.join(' + ')} ms`);
@@ -193,7 +225,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       .catch((error) => {
         console.error(`Studio v3: extraction of ${productId}: ${error.message}`);
         if (isCurrent(at)) refused(`Studio konnte sie nicht in Bausteine zerlegen (${error.message})`);
+      })
+      .finally(() => {
+        hold.stop();
+        if (extracting.get(folder) === done) extracting.delete(folder);
       });
+    extracting.set(folder, done);
   };
 
   const actedPageIdOf = (key, productId, pageId) =>
@@ -201,7 +238,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   releaseBoardStatesOnNavigation(window.webContents);
 
   const handlers = {
-    'project:get': () => projectInfo(),
+    'project:get': () => recovered.then(projectInfo),
     'project:open': async () => {
       const picked = await dialog.showOpenDialog(window, {
         title: 'Projekt öffnen',
@@ -222,6 +259,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       }
       stopAll({ flushed: true });
       run.project = picked.filePaths[0];
+      await recoverSplits(run.project);
       await writeFile(settingsPath, JSON.stringify({ project: run.project }));
 
       return projectInfo();
@@ -283,7 +321,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       await settleQuestions(key, productId);
       await emitStart(key, productId);
       if (step === 'startseite' && !section && !partId && pageId === START_PAGE_ID)
-        extractAfterPick(key, productId, at);
+        extractAfterPick(key, productId, at, folder);
       await send(key, productId, text, {
         event: true,
         settles: true,
@@ -332,6 +370,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       return send(key, null, KICKOFF, { silent: true });
     },
     'chat:send': async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+      await extractionSettled(productId);
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
@@ -353,6 +392,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const at = run.generation;
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
+      await extractionSettled(id);
       let step = null;
       if (id) {
         const start = join(productFolderOf(id), 'start');
@@ -400,6 +440,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       run.project = null;
     }
   }
+  if (run.project) recovered = recoverSplits(run.project);
 
   return () => {
     run.closed = true;

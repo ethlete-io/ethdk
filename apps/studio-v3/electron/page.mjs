@@ -206,7 +206,7 @@ export function pageOf(text, { id = START_PAGE_ID, html, css } = {}) {
     if (id !== START_PAGE_ID) throw new Error('Nur die Startseite ist eine freie Seite');
     const page = freePageOf({ html, css });
 
-    return data.composed === true ? { ...page, composed: true } : page;
+    return data.composed === true && data.pending !== true ? { ...page, composed: true } : page;
   }
   if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
     throw new Error('"sections" braucht mindestens einen Abschnitt');

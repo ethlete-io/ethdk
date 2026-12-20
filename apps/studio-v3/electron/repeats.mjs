@@ -56,6 +56,7 @@ export function repeatGroupsOf(html) {
   const byKey = new Map();
   for (const section of sections) {
     for (const element of section.querySelectorAll('*')) {
+      if (!dom.nodeLocation(element)) continue;
       const key = skeletonOf(element);
       byKey.set(key, [...(byKey.get(key) ?? []), { element, section }]);
     }

@@ -203,8 +203,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const iconRounds = [];
   const logoRounds = [];
   const errors = [];
-  const parsed = async (path, label, parse) => {
-    const text = await readText(path);
+  const parsed = async (path, label, known, parse = known) => {
+    const text = typeof known === 'string' || known === null ? known : await readText(path);
     if (text === null) return null;
     try {
       return parse(text);
@@ -287,10 +287,11 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   let freeStart = false;
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     const files = pageFilesOf(id);
-    const { html, css } = id === START_PAGE_ID ? await startPageFilesIn(folder, files) : { html: null, css: null };
+    const { html, css, pageText } =
+      id === START_PAGE_ID ? await startPageFilesIn(folder, files) : { html: null, css: null, pageText: undefined };
     const page = shownPageOf(
       id === START_PAGE_ID ? folder : join(folder, files.dir),
-      await parsed(join(folder, files.page), files.page, (text) =>
+      await parsed(join(folder, files.page), files.page, pageText, (text) =>
         id === START_PAGE_ID
           ? pageOf(text, { id, html: html ?? undefined, css: css ?? '' })
           : furtherPageFileOf(text, { id, file: files.page }),

@@ -108,8 +108,7 @@ const reply = (text) => {
   emit({ type: 'result', subtype: 'success', is_error: false, result: text });
 };
 
-const extract = (folder) => {
-  const staging = join(folder, 'pages', 'start', 'extract');
+const extract = (staging) => {
   cpSync(fixture('b1979-components'), staging, { recursive: true });
   if (process.env.FAKE_AGENT_EXTRACT !== 'drop') return;
   const path = join(staging, 'elements', 'titelbild', 'titelbild.html');
