@@ -70,12 +70,13 @@ export class FreePageSiteComponent {
   public device = input<'desktop' | 'phone'>('desktop');
   public width = input.required<number>();
   public operating = input(false);
+  public fit = input(false);
 
   private frame = viewChild.required<ElementRef<HTMLIFrameElement>>('page');
   private fontFaces = fontFacesOf(this.document);
   private loaded = signal(0);
   protected ready = signal(false);
-  private viewportH = computed(() => FREE_PAGE_VIEWPORT_H[this.device()]);
+  private viewportH = computed(() => (this.fit() ? 0 : FREE_PAGE_VIEWPORT_H[this.device()]));
   private source = computed(() => {
     const free = this.page().free ?? { html: '', css: '' };
     const style = siteStyleOf(this.direction(), {

@@ -92,6 +92,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 [assetUrls]="content().assetUrls"
                 [device]="frame.device ?? 'desktop'"
                 [width]="frame.w"
+                [fit]="frame.fit"
                 [operating]="frame.id === inputMode().operating"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"

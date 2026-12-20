@@ -248,6 +248,32 @@ test('a section round lays out below the marked page as one desktop and phone pa
   assert.deepEqual([desktop.minH, a.minH], [FRAME_MIN_H, 0]);
 });
 
+test('a component alone fits its content: frames take the measured height with no page minimum', () => {
+  const option = { ...directionOf('page'), page };
+  const alone = pageLayoutOf({
+    option,
+    idBase: 'component-karte',
+    fit: true,
+    heights: { 'component-karte:desktop': 140, 'component-karte:phone': 220 },
+  });
+  const whole = pageLayoutOf({ option, heights: { 'page:desktop': 140, 'page:phone': 220 } });
+
+  assert.deepEqual(
+    alone.frames.map((frame) => [frame.w, frame.h, frame.minH]),
+    [
+      [1280, 140, 0],
+      [390, 220, 0],
+    ],
+  );
+  assert.deepEqual(
+    whole.frames.map((frame) => [frame.h, frame.minH]),
+    [
+      [FRAME_MIN_H, FRAME_MIN_H],
+      [FRAME_MIN_H, FRAME_MIN_H],
+    ],
+  );
+});
+
 test('a new round pans to its row only once the round count has grown', () => {
   assert.equal(newRoundPanOf({ previous: null, count: 1, rowId: 'round-1' }), null);
   assert.equal(newRoundPanOf({ previous: 1, count: 1, rowId: 'round-1' }), null);

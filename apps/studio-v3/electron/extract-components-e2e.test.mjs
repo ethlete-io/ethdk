@@ -11,6 +11,8 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { EXTRACT_DONE_TEXT } from './extract.mjs';
+import { FRAME_MIN_H } from '../src/app/canvas-layout.ts';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('../e2e/fake-agent.mjs', import.meta.url));
@@ -191,6 +193,22 @@ test(
         alone.counts.every(({ sections }) => sections === 1),
         JSON.stringify(alone.counts),
       );
+      assert.match(
+        await page.locator('[data-canvas-header]').innerText(),
+        /^tomflix \/\s*Startseite\s*\/ Weiterschauen-Karte$/u,
+      );
+      assert.equal(await page.locator('aside span[title]').first().innerText(), 'Projekt');
+      const heights = await canvas()
+        .locator('[data-frame-box]')
+        .evaluateAll((frames) => frames.map((f) => Number.parseFloat(f.style.height)));
+      assert.ok(
+        heights.every((height) => height < FRAME_MIN_H),
+        JSON.stringify(heights),
+      );
+      const said = await page.evaluate(() =>
+        window.extractEvents.filter((event) => event.type === 'text').map((event) => event.text),
+      );
+      assert.equal(said.at(-1), EXTRACT_DONE_TEXT, JSON.stringify(said));
       if (shotDir) {
         await page.setViewportSize({ width: 1440, height: 1300 });
         await page.screenshot({ path: join(shotDir, 'bausteine.png') });
@@ -214,6 +232,10 @@ test(
         'refusal line',
       );
       assert.match(refusal.text, /w1 fehlt in titelbild/u);
+      assert.equal(
+        await page.evaluate(() => window.extractEvents.filter((event) => event.type === 'text').at(-1).text),
+        refusal.text,
+      );
       const statuses = await page.evaluate(() =>
         window.extractEvents.filter((event) => event.type === 'status').map((event) => event.text),
       );

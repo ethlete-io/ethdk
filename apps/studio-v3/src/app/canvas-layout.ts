@@ -67,6 +67,7 @@ export type CanvasFrame = {
   h: number;
   minH: number;
   contentH: number;
+  fit: boolean;
 };
 
 export type FrameDevice = 'desktop' | 'phone';
@@ -186,6 +187,7 @@ const frameOf = (
     h,
     minH: FRAME_MIN_H,
     contentH: h,
+    fit: false,
   };
 };
 
@@ -296,6 +298,7 @@ type PairInput = {
   marked: string | null;
   shows: 'page' | 'section';
   capPhone?: boolean;
+  fit?: boolean;
 };
 
 const pairOf = ({
@@ -311,8 +314,9 @@ const pairOf = ({
   targetId,
   shows,
   capPhone = true,
+  fit = false,
 }: PairInput): CanvasFrame[] => {
-  const minH = round === null ? FRAME_MIN_H : 0;
+  const minH = round === null && !fit ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
     Math.max(minH, Math.ceil(heights[`${idBase}:${suffix}`] ?? FRAME_MIN_H));
   const desktopH = contentOf('desktop');
@@ -339,6 +343,7 @@ const pairOf = ({
       ...frame,
       minH,
       contentH,
+      fit,
       optionId: round === null ? suffix : option.id,
       label,
       selectLabel: round === null ? label : option.name,
@@ -370,9 +375,11 @@ export const pageLayoutOf = ({
   rounds = [],
   expanded = new Set(),
   idBase = 'page',
+  fit = false,
 }: {
   option: CanvasOption & { page: StartPage };
   idBase?: string;
+  fit?: boolean;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
   label?: string;
@@ -388,7 +395,9 @@ export const pageLayoutOf = ({
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
-  place(pairOf({ option, idBase, selectId: idBase, round: null, y, heights, marked, shows: 'page' }));
+  place(
+    pairOf({ option, idBase, selectId: idBase, round: null, y, heights, marked, shows: fit ? 'section' : 'page', fit }),
+  );
 
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {

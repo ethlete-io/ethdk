@@ -372,9 +372,9 @@ const canvasOf = (
       <div class="flex flex-col gap-2 border-b border-et-surface-border px-4 py-3">
         @if (project(); as current) {
           <div class="flex items-center gap-2">
-            <span [title]="current.path" class="min-w-0 flex-1 truncate text-xs text-et-surface-text-muted">{{
-              current.name
-            }}</span>
+            <span [title]="current.path" class="min-w-0 flex-1 truncate text-xs text-et-surface-text-muted"
+              >Projekt</span
+            >
             <button
               (click)="bridge.openProject()"
               et-button
@@ -547,6 +547,9 @@ const canvasOf = (
             <span class="font-semibold">{{ guided() ? stepName() : 'Übersicht' }}</span>
             @if (selection(); as picked) {
               <span class="truncate text-et-surface-text-muted">/ {{ picked.label }}</span>
+            }
+            @if (aloneComponent(); as alone) {
+              <span class="truncate text-et-surface-text-muted">/ {{ alone.name }}</span>
             }
           }
         </div>
@@ -961,6 +964,7 @@ export class StudioShellComponent {
         heights: this.heights(),
         label: alone.name,
         idBase: `component-${alone.id}`,
+        fit: true,
       };
 
       return (zoom: number) => pageLayoutOf({ ...options, zoom });
