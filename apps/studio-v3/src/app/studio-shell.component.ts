@@ -372,9 +372,9 @@ const canvasOf = (
       <div class="flex flex-col gap-2 border-b border-et-surface-border px-4 py-3">
         @if (project(); as current) {
           <div class="flex items-center gap-2">
-            <span [title]="current.path" class="min-w-0 flex-1 truncate text-xs text-et-surface-text-muted"
-              >Projekt</span
-            >
+            <span [title]="current.path" class="min-w-0 flex-1 truncate text-xs text-et-surface-text-muted">{{
+              current.name
+            }}</span>
             <button
               (click)="bridge.openProject()"
               et-button

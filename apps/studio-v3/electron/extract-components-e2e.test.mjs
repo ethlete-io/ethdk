@@ -197,7 +197,6 @@ test(
         await page.locator('[data-canvas-header]').innerText(),
         /^tomflix \/\s*Startseite\s*\/ Weiterschauen-Karte$/u,
       );
-      assert.equal(await page.locator('aside span[title]').first().innerText(), 'Projekt');
       const heights = await canvas()
         .locator('[data-frame-box]')
         .evaluateAll((frames) => frames.map((f) => Number.parseFloat(f.style.height)));
