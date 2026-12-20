@@ -296,6 +296,33 @@ Tom gives feedback on Studio UI/UX that bothers him; each point lands here and f
   change unasked. A further page (B1800) comes the same way as 2-3 variants; doc assumption: the frame areas of the
   start page (navigation, top, bottom) hold on every page, so a further page's variants differ in its main area.
 
+## Round quality (test-4, Tom 20.12.; B1945, B1946, B1948)
+
+Test-4 showed three layout variants a person should never see: no shared grid, broken on the phone, weak design.
+Findings are grouped into mechanisms, never single fixes (Tom 20.12.). Today `round-check.mjs` reads markup only; it
+never renders. All three rows need the same new base, so they build on it in this order:
+
+1. Rendered round check (B1946 base): after a worker writes its variant, Studio renders it headless in the canvas
+   app at the desktop frame width and the mobile frame width and measures it. Findings go back to that worker in the
+   same turn, as today's markup findings do; one repair, then the variant is shown with what remains. Never its own
+   round or question (Principles).
+2. Mobile (B1946): the rendered check reports horizontal overflow, text cut off (ellipsis, clamp, clipped box), a
+   card or a header row below its minimum width, and a fixed/floating area that covers or clips content. Measured,
+   not predicted: no Studio default for how anything looks on the phone.
+3. Shared grid (B1945): the agent states the page's content frame (max width, side margin, section gap) once per
+   variant, from the Abstände tokens; sections render inside it and may break out to the edge on purpose (a row to the
+   screen edge, B1799). The rendered check reports a section whose content edge misses the frame edge without a
+   breakout, and section gaps that are not a token. The frame values are the agent's, so brutalism stays possible;
+   Studio only checks that the page keeps its own grid. (Doc proposal Q2: Tom's row text said "Studio gives every
+   page a content frame", which would be a Studio layout default against the 19.12. principle.)
+4. Design judgement (B1948, Tom Q1 yes): the worker gets a shot of its variant, desktop and mobile, from the same
+   render, before it hands back, and may revise once. Its prompt asks it to judge the shot against the direction and
+   brief, not against a rule list.
+
+Slices: (1)+(2) one slice, proven on the test-4 recording (the mobile header and cards it reported); (3) next;
+(4) last. Each costs worker time: the report names the added seconds per round (target: under 20 s per variant for
+the render, the shot round within the worker's own turn).
+
 ## Assumptions for Tom's question round
 
 Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
