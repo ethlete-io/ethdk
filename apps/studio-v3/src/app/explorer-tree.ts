@@ -62,6 +62,14 @@ export const elementsNodeValueOf = (pageId: string | null | undefined) =>
 export const componentNodeValueOf = (pageId: string | null | undefined, id: string) =>
   `${elementsNodeValueOf(pageId)}/${id}`;
 
+/** The page and component a „Bausteine“ component row value names, else null. */
+export const componentTargetOf = (value: string) => {
+  if (!value.startsWith(ELEMENTS_VALUE_PREFIX)) return null;
+  const [pageId, id] = value.slice(ELEMENTS_VALUE_PREFIX.length).split('/');
+
+  return pageId && id ? { pageId, id } : null;
+};
+
 /** The tree value of a section (or `part:<id>`) under page `pageId`. */
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
   !pageId || pageId === START_PAGE_ID ? `${SECTION_VALUE_PREFIX}${id}` : `${PAGE_VALUE_PREFIX}${pageId}/${id}`;

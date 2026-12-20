@@ -77,6 +77,7 @@ import {
   pageNodeValueOf,
   sectionNodeValueOf,
   componentNodeValueOf,
+  componentTargetOf,
   elementsNodeValueOf,
   ELEMENTS_VALUE_PREFIX,
   ExplorerNode,
@@ -365,7 +366,7 @@ const canvasOf = (
   selector: 'et-studio-shell',
   template: `
     <aside
-      class="flex min-h-0 w-64 shrink-0 flex-col overflow-y-auto border-r border-et-surface-border bg-et-surface-background"
+      class="flex min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-r border-et-surface-border bg-et-surface-background"
       etAutoSurface
     >
       <div class="flex flex-col gap-2 border-b border-et-surface-border px-4 py-3">
@@ -788,6 +789,16 @@ export class StudioShellComponent {
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
+  private componentPick = signal<{ key: string; pageId: string; id: string } | null>(null);
+  public aloneComponent = computed(() => {
+    const chat = this.chat();
+    const picked = this.componentPick();
+    if (!chat || !picked || picked.key !== chat.key || this.markedSection()) return null;
+    if (picked.pageId !== (chat.pageId ?? START_PAGE_ID)) return null;
+    const component = chat.page?.components?.find((candidate) => candidate.id === picked.id);
+
+    return component?.alone && chat.page?.free ? { ...component, alone: component.alone } : null;
+  });
   private replacing = signal<{ key: string; section: string } | null>(null);
   private partPick = signal<{ key: string; part: string } | null>(null);
   public markedPart = computed(() => {
@@ -888,14 +899,17 @@ export class StudioShellComponent {
           node === 'startseite'
             ? (this.markedSection() ?? (this.markedPart() ? `${PART_NODE_PREFIX}${this.markedPart()}` : null))
             : null;
+        const alone = this.aloneComponent();
         const value = shown
           ? null
           : group.nodes.some((item) => item.step === node)
-            ? marked
-              ? sectionNodeValueOf(pageId, marked)
-              : node === 'startseite'
-                ? pageNodeValueOf(pageId)
-                : node
+            ? alone
+              ? componentNodeValueOf(pageId, alone.id)
+              : marked
+                ? sectionNodeValueOf(pageId, marked)
+                : node === 'startseite'
+                  ? pageNodeValueOf(pageId)
+                  : node
             : null;
 
         return {
@@ -935,6 +949,22 @@ export class StudioShellComponent {
   protected layoutAt = computed(() => {
     const current = this.canvasState().current;
     const page = current?.page;
+    const alone = this.aloneComponent();
+    if (current && page?.free && alone) {
+      const options = {
+        option: {
+          ...current,
+          id: `component:${alone.id}`,
+          name: alone.name,
+          page: { ...page, free: { ...page.free, html: alone.alone } },
+        },
+        heights: this.heights(),
+        label: alone.name,
+        idBase: `component-${alone.id}`,
+      };
+
+      return (zoom: number) => pageLayoutOf({ ...options, zoom });
+    }
     if (current && page) {
       const heights = this.heights();
 
@@ -973,7 +1003,7 @@ export class StudioShellComponent {
   });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}`,
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.id ?? ''}`,
   );
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;
@@ -1324,11 +1354,25 @@ export class StudioShellComponent {
 
       return;
     }
-    if (typeof value === 'string' && value.startsWith(ELEMENTS_VALUE_PREFIX)) return;
+    const component = typeof value === 'string' ? componentTargetOf(value) : null;
+    if (typeof value === 'string' && value.startsWith(ELEMENTS_VALUE_PREFIX) && !component) return;
     this.board.set(null);
     const chat = this.chat();
     const key = chat?.key;
     if (!key || typeof value !== 'string') return;
+    this.componentPick.set(null);
+    if (component) {
+      if (chat.pages.length && component.pageId !== (chat.pageId ?? START_PAGE_ID)) {
+        this.bridge.showPage(chat, component.pageId);
+      }
+      this.sectionPick.set(null);
+      this.partPick.set(null);
+      this.componentPick.set({ key, ...component });
+      this.nodePick.set({ key, current: this.reached(), step: 'startseite' });
+      this.selection.set(null);
+
+      return;
+    }
     const target = nodeTargetOf(value);
     if (target.pageId && chat.pages.length && target.pageId !== (chat.pageId ?? START_PAGE_ID)) {
       this.bridge.showPage(chat, target.pageId);

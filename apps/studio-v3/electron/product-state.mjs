@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -5,7 +6,16 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import { componentUsesIn, startPageFilesIn } from './composed-page.mjs';
+import {
+  COMPONENTS_DIR,
+  componentsIn,
+  componentUsesIn,
+  composedFilesOf,
+  ELEMENTS_DIR,
+  elementsIn,
+  startPageFilesIn,
+  USE_MARK,
+} from './composed-page.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
 import {
   adoptedIconsOf,
@@ -69,6 +79,41 @@ export const missingPartErrorsOf = (refs, stored) =>
   [...refs]
     .filter((ref) => !stored?.parts?.[ref])
     .map((ref) => `${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
+
+/** The html that shows component `id` alone: its first use in `marked` (a composed page with every component root marked), inside a bare copy of each ancestor so selectors that need its context still match; null when the page does not use it. */
+export const componentAloneOf = (marked, id) => {
+  const { document } = new JSDOM(marked).window;
+  const use = [...document.querySelectorAll(`[${USE_MARK}]`)].find((element) => element.getAttribute(USE_MARK) === id);
+  if (!use) return null;
+  let alone = use.cloneNode(true);
+  for (let parent = use.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    const bare = parent.cloneNode(false);
+    bare.append(alone);
+    alone = bare;
+  }
+  for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}]`)]) element.removeAttribute(USE_MARK);
+
+  return alone.outerHTML;
+};
+
+async function componentsAloneIn(folder, files) {
+  const data = await readJson(join(folder, files.page));
+  const shell = await readText(join(folder, files.html));
+  if (data?.composed !== true || data.pending === true || shell === null) return new Map();
+  const components = await componentsIn(join(folder, COMPONENTS_DIR));
+  const { html } = composedFilesOf(
+    {
+      shell,
+      css: '',
+      order: [],
+      elements: await elementsIn(join(folder, ELEMENTS_DIR)),
+      components,
+    },
+    { mark: true },
+  );
+
+  return new Map(components.map(({ id }) => [id, componentAloneOf(html, id)]));
+}
 
 export const designRootOf = (project) => join(project, '.ethlete', 'design');
 
@@ -299,7 +344,13 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     );
     if (!page) continue;
     if (page.free) freeStart = true;
-    if (page.composed) page.components = await componentUsesIn(folder);
+    if (page.composed) {
+      const alone = await componentsAloneIn(folder, files);
+      page.components = (await componentUsesIn(folder)).map((component) => ({
+        ...component,
+        alone: alone.get(component.id) ?? null,
+      }));
+    }
     const stored = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(stored);
     const asked = askedOf(stored);

@@ -161,6 +161,36 @@ test(
         listed.every(({ height }) => height <= listed[0].height + 1),
         JSON.stringify(listed.map(({ height }) => height)),
       );
+      const cut = await explorer
+        .locator('.et-tree-node-label span')
+        .evaluateAll((spans) =>
+          spans.filter((span) => span.scrollWidth > span.clientWidth).map((span) => span.textContent.trim()),
+        );
+      assert.deepEqual(cut, [], 'every explorer label fits the panel');
+
+      await explorer.locator('.et-tree-node-label').filter({ hasText: 'Weiterschauen-Karte' }).click();
+      const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+      const alone = await waitFor(async () => {
+        const boxes = await canvas()
+          .locator('[data-frame-box]')
+          .evaluateAll((frames) => frames.map((f) => f.dataset.frameBox));
+        if (!boxes.every((id) => id.startsWith('component-weiterschauen-karte:'))) return null;
+        const counts = await canvas()
+          .locator('iframe[data-free-page]')
+          .evaluateAll((frames) =>
+            frames.map((frame) => ({
+              cards: frame.contentDocument?.querySelectorAll('.tf-weiter__karte').length ?? 0,
+              sections: frame.contentDocument?.querySelectorAll('[data-section]').length ?? 0,
+            })),
+          );
+
+        return counts.length === 2 && counts.every(({ cards }) => cards === 1) ? { boxes, counts } : null;
+      }, 'the Weiterschauen-Karte alone on the canvas');
+      assert.deepEqual(alone.boxes, ['component-weiterschauen-karte:desktop', 'component-weiterschauen-karte:phone']);
+      assert.ok(
+        alone.counts.every(({ sections }) => sections === 1),
+        JSON.stringify(alone.counts),
+      );
       if (shotDir) {
         await page.setViewportSize({ width: 1440, height: 1300 });
         await page.screenshot({ path: join(shotDir, 'bausteine.png') });

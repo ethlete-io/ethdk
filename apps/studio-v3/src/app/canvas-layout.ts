@@ -369,8 +369,10 @@ export const pageLayoutOf = ({
   marked = null,
   rounds = [],
   expanded = new Set(),
+  idBase = 'page',
 }: {
   option: CanvasOption & { page: StartPage };
+  idBase?: string;
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
   label?: string;
@@ -386,7 +388,7 @@ export const pageLayoutOf = ({
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
-  place(pairOf({ option, idBase: 'page', selectId: 'page', round: null, y, heights, marked, shows: 'page' }));
+  place(pairOf({ option, idBase, selectId: idBase, round: null, y, heights, marked, shows: 'page' }));
 
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
