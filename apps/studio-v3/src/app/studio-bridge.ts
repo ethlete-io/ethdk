@@ -3,7 +3,7 @@ import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, share, Subject, tap } from 'rxjs';
-import { withoutOpenQuestions } from './chat-items';
+import { withoutActivityLines, withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
 import { SdkPartTier } from './sdk-parts';
@@ -500,9 +500,14 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
     case 'text':
       return { ...chat, items: upsert(chat.items, { kind: 'agent', id: action.id, text: action.text }) };
     case 'history':
-      return chat.items.length ? chat : { ...chat, items: action.items };
+      return chat.items.length ? chat : { ...chat, items: withoutActivityLines(action.items) };
     case 'busy':
-      return { ...chat, busy: action.busy, status: null };
+      return {
+        ...chat,
+        busy: action.busy,
+        status: null,
+        items: action.busy ? chat.items : withoutActivityLines(chat.items),
+      };
     case 'settled':
       return { ...chat, items: withoutOpenQuestions(chat.items) };
     case 'status':
