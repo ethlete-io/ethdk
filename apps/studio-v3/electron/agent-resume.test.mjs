@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { instructionsOf } from './agent-process.mjs';
 import { agentAccountOf, chatSummaryOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { writeAgentSettings } from './agent-settings.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -246,7 +247,7 @@ test('Tomflix resumes the Startseite conversation with Claude user customization
     assert.equal(launch.resume, sessionId);
     assert.ok(launch.argv.includes('--safe-mode'), 'Claude must disable user customizations');
     assert.equal(flag('--setting-sources'), 'user');
-    assert.equal(flag('--append-system-prompt'), await readFile(new URL('./agent-prompt.md', import.meta.url), 'utf8'));
+    assert.equal(flag('--append-system-prompt'), instructionsOf(false));
     assert.equal(launch.argv.includes('--system-prompt'), false);
     assert.deepEqual(JSON.parse(flag('--settings')), {
       env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },

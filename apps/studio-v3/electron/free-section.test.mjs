@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { firstPartOf, freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { instructionsOf } from './agent-process.mjs';
 import { dataRowsOf, dataSetOf } from './data-sets.mjs';
 import { pageIconsOf, pageOf } from './page.mjs';
 import { partRecordsOf, storedPartsOf } from './parts.mjs';
@@ -262,10 +263,11 @@ test('the first part node of a ref is found in document order, also inside anoth
 });
 
 test('the prompt tells the agent a section owns its gutters and a sideways row is a carousel part, never scroll-snap', () => {
-  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+  const prompt = instructionsOf(false);
 
   assert.match(prompt, /owns its gutters/);
   assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
-  assert.match(prompt, /An image is a `picture` part/);
+  assert.match(prompt, /an image a `picture` part/);
+  assert.match(prompt, /- `picture` \(`et-picture`\)/);
   assert.match(prompt, /no\s+`scroll-snap`/);
 });

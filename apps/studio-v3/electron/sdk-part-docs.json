@@ -1,0 +1,14 @@
+{
+  "button": {
+    "default": "Styles a button or link with `filled`, `outline`, `tonal` or `transparent` variants, loading and pressed states, and an optional icon."
+  },
+  "card": {
+    "default": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for."
+  },
+  "carousel": {
+    "default": "The default carousel: a scroll-snapping track of slides with labelled previous/next controls, slide dots, optional autoplay with the pause control that requires, and seamless looping."
+  },
+  "picture": {
+    "default": "A responsive image: `<figure><picture><source…><img></picture><figcaption></figure>` from a list of sources."
+  }
+}

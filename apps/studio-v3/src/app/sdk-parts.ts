@@ -1,8 +1,13 @@
 export type SdkPartShape = 'content' | 'template' | 'image';
 
-export type SdkPartInput = { readonly values: readonly string[]; readonly fallback: string };
+export type SdkPartInput = {
+  readonly values: readonly string[];
+  readonly fallback: string;
+  readonly about?: Readonly<Record<string, string>>;
+};
 
 export type SdkPartRow = {
+  readonly component: string;
   readonly shape: SdkPartShape;
   readonly host: string;
   readonly attrs: Readonly<Record<string, string>>;
@@ -20,6 +25,7 @@ export type SdkPartRow = {
  */
 export const SDK_PARTS = {
   button: {
+    component: 'ButtonComponent',
     shape: 'content',
     host: 'button',
     attrs: { 'et-button': '', type: 'button', tabindex: '-1' },
@@ -32,6 +38,7 @@ export const SDK_PARTS = {
     disables: true,
   },
   card: {
+    component: 'CardComponent',
     shape: 'content',
     host: 'et-card',
     attrs: {},
@@ -40,15 +47,23 @@ export const SDK_PARTS = {
     vars: ['--et-card-border-radius'],
   },
   carousel: {
+    component: 'CarouselComponent',
     shape: 'template',
     host: 'et-carousel',
     attrs: {},
     imports: 'CAROUSEL_IMPORTS',
-    inputs: { itemSize: { values: ['full', 'auto'], fallback: 'full' } },
+    inputs: {
+      itemSize: {
+        values: ['full', 'auto'],
+        fallback: 'full',
+        about: { full: 'one slide fills the width, a stage', auto: 'slides keep their own width, a row' },
+      },
+    },
     vars: [],
     slide: 'etCarouselSlide',
   },
   picture: {
+    component: 'PictureComponent',
     shape: 'image',
     host: 'et-picture',
     attrs: { fit: 'cover' },

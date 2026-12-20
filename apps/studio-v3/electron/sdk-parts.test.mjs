@@ -1,6 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,12 +9,23 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { APPEARANCES, APPEARANCE_VARS, appearanceOf } from './parts.mjs';
-import { COMPONENT_FILE, IMPORTS_FILE, generatedOf, sdkPartHostsOf, sdkPartImportsOf } from './sdk-part-hosts.mjs';
+import { instructionsOf } from './agent-process.mjs';
+import { filledPromptOf } from './prompt-blocks.mjs';
+import {
+  COMPONENT_FILE,
+  IMPORTS_FILE,
+  generatedOf,
+  sdkPartDocsOf,
+  sdkPartHostsOf,
+  sdkPartImportsOf,
+} from './sdk-part-hosts.mjs';
+import { SDK_PART_DOCS_FILE, sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const workspace = fileURLToPath(new URL('../../..', import.meta.url));
 
 const BADGE = {
+  component: 'BadgeComponent',
   shape: 'content',
   host: 'et-badge',
   attrs: {},
@@ -21,6 +33,8 @@ const BADGE = {
   inputs: { variant: { values: ['tonal', 'filled'], fallback: 'tonal' } },
   vars: [],
 };
+
+const readFileSyncOf = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
 
 const rowSource = (kind, row) => `  ${kind}: ${JSON.stringify(row)},\n} as const satisfies`;
 
@@ -70,6 +84,44 @@ test('the generated host branches and imports match the registry', async () => {
     generated.imports,
     'node apps/studio-v3/electron/sdk-part-hosts.mjs',
   );
+});
+
+test('the committed part docs match the JSDoc of the registry components', async () => {
+  assert.equal(await readFile(SDK_PART_DOCS_FILE, 'utf8'), (await generatedOf()).docs);
+});
+
+test('the prompt lists every registry kind with every allowed value and variable, and holds no marker', () => {
+  const prompt = instructionsOf(false);
+
+  assert.doesNotMatch(prompt, /<!-- block:/u);
+  assert.doesNotMatch(readFileSyncOf('agent-prompt.md'), /"button" \| "card"/u);
+  for (const [kind, row] of Object.entries(SDK_PARTS)) {
+    assert.match(prompt, new RegExp(`- \`${kind}\` \\(\`${row.host}\`\\)`, 'u'), kind);
+    for (const [name, input] of Object.entries(row.inputs)) {
+      assert.ok(prompt.includes(`\`${name}\``), name);
+      for (const value of input.values) assert.ok(prompt.includes(value), `${kind}.${name}=${value}`);
+    }
+    for (const name of row.vars) assert.ok(prompt.includes(`\`${name}\``), name);
+  }
+});
+
+test('a test-only row is one more list item with the first JSDoc sentence of its component', async () => {
+  const rows = { ...SDK_PARTS, badge: BADGE };
+  const docs = await sdkPartDocsOf(rows);
+  const before = sdkPartsPromptOf(SDK_PARTS, await sdkPartDocsOf(SDK_PARTS)).split('\n');
+  const after = sdkPartsPromptOf(rows, docs).split('\n');
+
+  assert.equal(after.length, before.length + 1);
+  assert.match(
+    after.find((line) => line.startsWith('- `badge`')),
+    /^- `badge` \(`et-badge`\): A small, non-interactive pill for a status word or a count - "Active", "Beta", "3 new"\./u,
+  );
+});
+
+test('a prompt marker without a block, and a block without a marker, throw', () => {
+  assert.equal(filledPromptOf('a\n<!-- block:x -->\nb', { x: () => 'X' }), 'a\nX\nb');
+  assert.throws(() => filledPromptOf('<!-- block:y -->', {}), /block:y/u);
+  assert.throws(() => filledPromptOf('text', { z: () => '' }), /without a marker: z/u);
 });
 
 test('part validation reads the registry: every row is a kind with its inputs and variables', () => {

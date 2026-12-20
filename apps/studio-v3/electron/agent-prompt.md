@@ -472,9 +472,8 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. The product's primary colour (brand fills, kicker, dots, accent text) is `var(--et-tone-fill-rest)`, text on it `var(--et-tone-on-fill-rest)`; there is no `--et-tone-primary`, and `--et-surface-text` is ink, never the brand colour. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
-- A carousel, slider or a row that scrolls sideways is a `carousel` part: `<studio-part ref="<karussell-id>">` holds the
-  slides as its children (a `<studio-repeat>` inside gives one slide per row) and Studio renders it as `et-carousel`
-  with arrows and dots. An image is a `picture` part, rendered as `et-picture`. Never build either yourself: no
+- A carousel, slider or a row that scrolls sideways is a `carousel` part, an image a `picture` part (the list under
+  Parts says what each takes). Never build either yourself: no
   `scroll-snap`, no hidden scrollbar, no bare `<studio-media kind="image">` outside a `picture` part, no `<img>`.
   A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
   the section pads its own gutters, the `carousel` part gets `margin-inline: calc(var(--space-5) * -1)` and
@@ -482,12 +481,13 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as
-  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "button" | "card" | "carousel" | "picture", "appearance": { … } } } }`. A
-  `button` has `variant` filled, outline, tonal or transparent and `size` xs, sm, md, lg or xl; a `card` has
-  `variant` elevated, outlined or filled; a `carousel` has `itemSize` full (one slide fills the width, a stage) or
-  auto (slides keep their own width, a row); a `picture` has an empty `appearance` `{}`. Reuse one record wherever the same part appears (every match card is one
+  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind and
+  appearance from the list below. Reuse one record wherever the same part appears (every match card is one
   record). Only add records or rename them; never change the `appearance` of an existing record, never write
   `settledAt`, `inherited` or `reason`: Studio keeps those. Every `ref` needs a record.
+
+<!-- block:sdk-parts -->
+
 - The copy is German sample copy for THIS product from the brief: real, short, no placeholder text, no copy from
   the examples in this prompt. Copy states only facts the brief or the answers name; never invent a product fact
   (an ingredient, a variant, a price, a certificate, a delivery time).

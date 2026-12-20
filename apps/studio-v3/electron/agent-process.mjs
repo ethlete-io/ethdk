@@ -4,6 +4,8 @@ import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { agentLaunchOf, cliMissingOf, notLoggedInOf } from './agent-settings.mjs';
 import { codexAgentOf } from './codex-json.mjs';
+import { filledPromptOf } from './prompt-blocks.mjs';
+import { PROMPT_BLOCKS } from './prompt-block-registry.mjs';
 import { SDK_PROMPT } from './sdk-rules.mjs';
 import { chatParserOf, lineSplitterOf } from './stream-json.mjs';
 
@@ -11,7 +13,9 @@ const PROMPT_PATH = fileURLToPath(new URL('./agent-prompt.md', import.meta.url))
 
 const UNKNOWN_SESSION = /no conversation found/i;
 
-const instructionsOf = (sdkBase) => readFileSync(PROMPT_PATH, 'utf8') + (sdkBase ? SDK_PROMPT : '');
+/** The agent's system prompt: `agent-prompt.md` with every block marker filled, plus the SDK rules when `sdkBase`. */
+export const instructionsOf = (sdkBase) =>
+  filledPromptOf(readFileSync(PROMPT_PATH, 'utf8'), PROMPT_BLOCKS) + (sdkBase ? SDK_PROMPT : '');
 
 /** Starts the chat agent of the chosen CLI; both runners emit the same chat events. */
 export function agentOf({ settings, sessionId, resume, sdkBase = false, onSession = () => undefined, ...rest }) {

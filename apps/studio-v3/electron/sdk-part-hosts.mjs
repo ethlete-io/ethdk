@@ -1,10 +1,15 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
+import ts from 'typescript';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_PART_DOCS_FILE } from './sdk-parts-prompt.mjs';
 
 export const COMPONENT_FILE = fileURLToPath(new URL('../src/app/free-section.component.ts', import.meta.url));
 export const IMPORTS_FILE = fileURLToPath(new URL('../src/app/sdk-part-imports.ts', import.meta.url));
+
+const COMPONENTS_DIR = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
 
 const START = '<!-- sdk-part-hosts -->';
 const END = '<!-- /sdk-part-hosts -->';
@@ -56,6 +61,42 @@ export const sdkPartImportsOf = (rows = SDK_PARTS) => {
   return `import { ${names.join(', ')} } from '@ethlete/components';\n\nexport const SDK_PART_IMPORTS = [${names.join(', ')}] as const;\n`;
 };
 
+const sourcesOf = async (dir) =>
+  (await readdir(dir, { withFileTypes: true, recursive: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts'))
+    .map((entry) => join(entry.parentPath, entry.name));
+
+const firstSentenceOf = (text) => {
+  const flat = text.replace(/\s+/gu, ' ').trim();
+
+  return flat.match(/^.*?\.(?=\s|$)/u)?.[0] ?? flat;
+};
+
+const classDocOf = async (name, files) => {
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    if (!text.includes(`export class ${name}`)) continue;
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const found = source.statements.find((node) => ts.isClassDeclaration(node) && node.name?.text === name);
+    const comment = found?.jsDoc?.at(-1)?.comment;
+    if (!comment) throw new Error(`${name} (${file}) has no JSDoc`);
+
+    return firstSentenceOf(ts.getTextOfJSDocComment(comment) ?? '');
+  }
+  throw new Error(`class ${name} not found under ${COMPONENTS_DIR}`);
+};
+
+/** `{ <kind>: { default } }`: the first JSDoc sentence of each row's `component` class under `libs/components`. */
+export const sdkPartDocsOf = async (rows = SDK_PARTS, dir = COMPONENTS_DIR) => {
+  const files = await sourcesOf(dir);
+
+  return Object.fromEntries(
+    await Promise.all(
+      Object.entries(rows).map(async ([kind, row]) => [kind, { default: await classDocOf(row.component, files) }]),
+    ),
+  );
+};
+
 const format = async (text, filepath) =>
   prettier.format(text, { ...(await prettier.resolveConfig(filepath)), filepath });
 
@@ -68,10 +109,11 @@ export const withSdkPartHostsOf = async (component, rows = SDK_PARTS, filepath =
   return format(`${component.slice(0, start + START.length)}${sdkPartHostsOf(rows)}${component.slice(end)}`, filepath);
 };
 
-/** Both generated files for `rows`, formatted: `{ component, imports }`. */
+/** The generated files for `rows`, formatted: `{ component, imports, docs }`. */
 export const generatedOf = async (rows = SDK_PARTS, component = null) => ({
   component: await withSdkPartHostsOf(component ?? (await readFile(COMPONENT_FILE, 'utf8')), rows),
   imports: await format(sdkPartImportsOf(rows), IMPORTS_FILE),
+  docs: await format(JSON.stringify(await sdkPartDocsOf(rows)), SDK_PART_DOCS_FILE),
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -81,6 +123,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [file, text] of [
     [COMPONENT_FILE, next.component],
     [IMPORTS_FILE, next.imports],
+    [SDK_PART_DOCS_FILE, next.docs],
   ]) {
     const now = await readFile(file, 'utf8').catch(() => '');
     if (now === text) continue;
