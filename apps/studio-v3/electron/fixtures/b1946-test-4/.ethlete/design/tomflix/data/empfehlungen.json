@@ -1,0 +1,12 @@
+{
+  "name": "Empfehlungen",
+  "source": "Mediathek-Server, Vorschläge nach Sehverlauf",
+  "fields": { "titel": "Titel", "art": "Art", "jahr": "Jahr", "grund": "Grund" },
+  "rows": [
+    { "titel": "Kaltes Ufer", "art": "Film", "jahr": "2022", "grund": "Weil du Die Werft schaust" },
+    { "titel": "Alpenwache", "art": "Serie", "jahr": "2021", "grund": "Beliebt in der Familie" },
+    { "titel": "Sturmflut 1962", "art": "Film", "jahr": "2021", "grund": "Weil du Das Archiv schaust" },
+    { "titel": "Der Bücherbus", "art": "Serie", "jahr": "2020", "grund": "Passt zu Kleine Riesen" },
+    { "titel": "Ostseeleuchten", "art": "Film", "jahr": "2018", "grund": "Auf deiner Merkliste ähnlich" }
+  ]
+}

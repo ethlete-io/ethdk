@@ -1,0 +1,38 @@
+{
+  "name": "Titelbild",
+  "source": "Mediathek-Server, hervorgehobene Titel",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "genre": "Genre",
+    "dauer": "Dauer",
+    "text": "Kurzbeschreibung"
+  },
+  "rows": [
+    {
+      "titel": "Nordlicht über Tromsø",
+      "art": "Film",
+      "jahr": "2024",
+      "genre": "Drama",
+      "dauer": "1 Std. 52 Min.",
+      "text": "Eine Fotografin reist in den Polarwinter und findet mehr als das perfekte Bild."
+    },
+    {
+      "titel": "Die Werft",
+      "art": "Serie",
+      "jahr": "2023",
+      "genre": "Krimi",
+      "dauer": "2 Staffeln",
+      "text": "In einer Hamburger Werft verschwindet ein Schiff über Nacht."
+    },
+    {
+      "titel": "Kleine Riesen",
+      "art": "Film",
+      "jahr": "2022",
+      "genre": "Familie",
+      "dauer": "1 Std. 34 Min.",
+      "text": "Drei Geschwister retten den Sommer auf dem Hof ihrer Großeltern."
+    }
+  ]
+}

@@ -102,7 +102,7 @@ const hashesOf = async (folder) => {
   };
 };
 
-const studioWith = async ({ bad = {}, dialog = {} } = {}) => {
+const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-fan-out-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
@@ -134,6 +134,7 @@ const studioWith = async ({ bad = {}, dialog = {} } = {}) => {
       isDestroyed: () => false,
       webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
     },
+    layoutFanOut: renderCheck ? { renderCheck } : {},
   });
   const jsonl = (name) => readFile(join(dir, name), 'utf8').then(completeJsonlLines, () => []);
   const call = (name, request) => handlers.get(name)({}, request);
@@ -342,6 +343,57 @@ test(
     } finally {
       await studio.close();
       await rm(elsewhere, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'the measured phone defects of a rendered variant go to its worker in the one repair turn and settle after it',
+  { timeout: 60_000 },
+  async () => {
+    const renders = [];
+    const squeezed = {
+      device: 'phone',
+      kind: 'squeezed',
+      sectionId: 'kopf',
+      element: 'nav.links',
+      selector: '[data-section-id="kopf"] > nav:nth-child(1)',
+      text: 'StartFilmeSerien',
+      numbers: { width: 201, contentWidth: 229 },
+    };
+    const studio = await studioWith({
+      renderCheck: async (state, round, variantId) => {
+        renders.push({ round, variantId, variants: state.layoutRounds[0].variants.map(({ id }) => id) });
+
+        return { frames: [], findings: variantId === 'pille' ? [squeezed] : [] };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1', 'pille-2'].map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      const turnsOf = async (id) => (await studio.turns()).filter(({ variant }) => variant === id);
+      const [, repair] = await turnsOf('pille');
+      assert.match(
+        repair.text,
+        /Mobil, Abschnitt „kopf“, nav\.links: schmaler als sein Inhalt \(201 px breit, Inhalt braucht 229 px\) – „StartFilmeSerien“/u,
+      );
+      assert.equal((await turnsOf('pille')).length, 2, 'one repair; the leftover finding settles');
+      assert.equal((await turnsOf('kopfleiste')).length, 1, 'a clean render sends no repair');
+      assert.equal((await turnsOf('seitenleiste')).length, 1);
+      assert.deepEqual(
+        renders.map(({ variantId }) => variantId).sort(),
+        ['kopfleiste', 'pille', 'seitenleiste'],
+        'each variant is rendered once, before its repair',
+      );
+      assert.ok(renders.every(({ round, variantId, variants }) => round === 1 && variants.includes(variantId)));
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+    } finally {
+      await studio.close();
     }
   },
 );

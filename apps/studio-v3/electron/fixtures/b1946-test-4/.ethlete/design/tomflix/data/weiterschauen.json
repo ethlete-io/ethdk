@@ -1,0 +1,12 @@
+{
+  "name": "Weiterschauen",
+  "source": "Mediathek-Server, Wiedergabestand je Profil",
+  "fields": { "titel": "Titel", "folge": "Folge", "rest": "Restzeit", "fortschritt": "Fortschritt" },
+  "rows": [
+    { "titel": "Die Werft", "folge": "S2 · F4 Ebbe", "rest": "noch 23 Min.", "fortschritt": "60" },
+    { "titel": "Nordlicht über Tromsø", "folge": "Film", "rest": "noch 41 Min.", "fortschritt": "35" },
+    { "titel": "Alpenwache", "folge": "S1 · F7 Lawinenwarnung", "rest": "noch 12 Min.", "fortschritt": "80" },
+    { "titel": "Küchenduell Ost", "folge": "S3 · F2 Soljanka", "rest": "noch 31 Min.", "fortschritt": "20" },
+    { "titel": "Das Archiv", "folge": "S1 · F1 Staub", "rest": "noch 48 Min.", "fortschritt": "10" }
+  ]
+}

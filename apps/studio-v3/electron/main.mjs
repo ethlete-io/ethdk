@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
+import { roundRenderOf } from './round-render.mjs';
 import { isPortTaken, localUrlOf, portLineOf, readPort, studioUrl, waitUntilReady } from './server-ready.mjs';
 
 if (
@@ -106,7 +107,20 @@ async function openWindow(url) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: preloadPath },
   });
 
-  stopAgents = registerStudioIpc({ ipcMain, dialog, app, window: studioWindow });
+  const roundRender = roundRenderOf({ BrowserWindow, url });
+  const stopStudio = registerStudioIpc({
+    ipcMain,
+    dialog,
+    app,
+    window: studioWindow,
+    layoutFanOut: { renderCheck: roundRender.render },
+  });
+  stopAgents = () => {
+    roundRender.stop();
+    stopStudio();
+  };
+  // The hidden render window would keep the app alive after the last visible window closes ('window-all-closed').
+  studioWindow.once('closed', () => roundRender.stop());
 
   const openExternal = (destination) => {
     if (['https:', 'http:', 'mailto:', 'tel:'].includes(destination.protocol)) {

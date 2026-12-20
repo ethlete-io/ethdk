@@ -1,0 +1,7 @@
+{
+  "products": {
+    "tomflix": {
+      "base": "@ethlete/components"
+    }
+  }
+}

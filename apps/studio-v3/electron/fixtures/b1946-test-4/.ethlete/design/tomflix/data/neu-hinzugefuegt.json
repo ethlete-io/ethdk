@@ -1,0 +1,13 @@
+{
+  "name": "Neu hinzugefügt",
+  "source": "Mediathek-Server, zuletzt importierte Titel",
+  "fields": { "titel": "Titel", "art": "Art", "jahr": "Jahr", "hinzugefuegt": "Hinzugefügt" },
+  "rows": [
+    { "titel": "Kleine Riesen", "art": "Film", "jahr": "2022", "hinzugefuegt": "heute" },
+    { "titel": "Sturmflut 1962", "art": "Film", "jahr": "2021", "hinzugefuegt": "gestern" },
+    { "titel": "Das Archiv", "art": "Serie", "jahr": "2024", "hinzugefuegt": "vor 2 Tagen" },
+    { "titel": "Funkstille", "art": "Film", "jahr": "2020", "hinzugefuegt": "vor 3 Tagen" },
+    { "titel": "Weinberg", "art": "Serie", "jahr": "2023", "hinzugefuegt": "vor 5 Tagen" },
+    { "titel": "Der letzte Zug nach Görlitz", "art": "Film", "jahr": "2019", "hinzugefuegt": "vor 1 Woche" }
+  ]
+}

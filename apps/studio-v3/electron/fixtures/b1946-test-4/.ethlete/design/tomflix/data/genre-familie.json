@@ -1,0 +1,12 @@
+{
+  "name": "Reihe Familie",
+  "source": "Mediathek-Server, Titel nach Genre",
+  "fields": { "titel": "Titel", "art": "Art", "jahr": "Jahr" },
+  "rows": [
+    { "titel": "Kleine Riesen", "art": "Film", "jahr": "2022" },
+    { "titel": "Gipfelstürmer", "art": "Film", "jahr": "2021" },
+    { "titel": "Ostseeleuchten", "art": "Film", "jahr": "2018" },
+    { "titel": "Küchenduell Ost", "art": "Serie", "jahr": "2022" },
+    { "titel": "Der Bücherbus", "art": "Serie", "jahr": "2020" }
+  ]
+}

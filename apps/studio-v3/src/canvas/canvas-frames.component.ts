@@ -29,6 +29,7 @@ import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/can
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { FrameViewportDirective } from './frame-viewport';
+import { publishRoundRender } from './round-render';
 
 const EMPTY: CanvasContent = {
   frames: [],
@@ -166,7 +167,9 @@ export class CanvasFramesComponent {
     const document = inject(DOCUMENT);
     const win = document.defaultView;
     afterNextRender(() => {
-      if (win) publishCanvasBridge(win, this.bridge);
+      if (!win) return;
+      publishRoundRender(win, this.bridge);
+      publishCanvasBridge(win, this.bridge);
     });
     if (win) {
       // eslint-disable-next-line ethlete/prefer-scroll-state -- the canvas document must never scroll: Studio's chips and pins assume its origin

@@ -1,0 +1,12 @@
+{
+  "name": "Merkliste",
+  "source": "Mediathek-Server, Merkliste je Profil",
+  "fields": { "titel": "Titel", "art": "Art", "jahr": "Jahr" },
+  "rows": [
+    { "titel": "Weinberg", "art": "Serie", "jahr": "2023" },
+    { "titel": "Funkstille", "art": "Film", "jahr": "2020" },
+    { "titel": "Ostseeleuchten", "art": "Film", "jahr": "2018" },
+    { "titel": "Die Werft", "art": "Serie", "jahr": "2023" },
+    { "titel": "Gipfelstürmer", "art": "Film", "jahr": "2021" }
+  ]
+}

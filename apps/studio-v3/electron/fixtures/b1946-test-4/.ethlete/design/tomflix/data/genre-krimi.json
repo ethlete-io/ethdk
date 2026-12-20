@@ -1,0 +1,12 @@
+{
+  "name": "Reihe Krimi",
+  "source": "Mediathek-Server, Titel nach Genre",
+  "fields": { "titel": "Titel", "art": "Art", "jahr": "Jahr" },
+  "rows": [
+    { "titel": "Die Werft", "art": "Serie", "jahr": "2023" },
+    { "titel": "Das Archiv", "art": "Serie", "jahr": "2024" },
+    { "titel": "Funkstille", "art": "Film", "jahr": "2020" },
+    { "titel": "Der letzte Zug nach Görlitz", "art": "Film", "jahr": "2019" },
+    { "titel": "Kaltes Ufer", "art": "Film", "jahr": "2022" }
+  ]
+}

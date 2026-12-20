@@ -8,6 +8,7 @@ import { withAgentText } from './chat-log.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundFindingsOf, studioEtVars } from './round-check.mjs';
+import { renderedFindingLinesOf } from './round-render.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 const MAX_WORKERS = 3;
@@ -112,6 +113,7 @@ export function layoutFanOutOf({
   recorder = null,
   spawnAgent = agentOf,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
+  renderCheck = null,
 }) {
   const rounds = new Map();
 
@@ -239,9 +241,22 @@ export function layoutFanOutOf({
     const state = await startStateOf(round.folder, { pageId: START_PAGE_ID });
     const prefix = `round:${round.dir}/${worker.id}.json:${worker.id}:`;
 
-    return roundFindingsOf({ state, knownEtVars: studioEtVars() })
-      .filter(({ key }) => key.startsWith(prefix))
-      .map(({ text }) => text);
+    return {
+      state,
+      markup: roundFindingsOf({ state, knownEtVars: studioEtVars() })
+        .filter(({ key }) => key.startsWith(prefix))
+        .map(({ text }) => text),
+    };
+  };
+
+  const renderedOf = async (round, worker, state) => {
+    if (!renderCheck) return [];
+    try {
+      return renderedFindingLinesOf((await renderCheck(state, round.number, worker.id)).findings);
+    } catch (error) {
+      console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
+      return [];
+    }
   };
 
   const replyOf = async (round, worker, event) => {
@@ -257,9 +272,11 @@ export function layoutFanOutOf({
     await writeAtomic(fileOf(round, worker), text);
     if (!live(round)) return;
     worker.published = true;
-    const findings = await findingsOf(round, worker);
+    const { state, markup } = await findingsOf(round, worker);
     if (!live(round)) return;
-    if (findings.length) return retry(round, worker, findings);
+    const rendered = worker.repairs ? [] : await renderedOf(round, worker, state);
+    if (!live(round)) return;
+    if (markup.length || rendered.length) return retry(round, worker, [...markup, ...rendered]);
     await finishWorker(round, worker, 'settled');
   };
 
