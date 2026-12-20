@@ -273,6 +273,10 @@ test(
     );
 
     await sections.filter({ hasText: 'Serien' }).first().click();
+    const input = page.locator('et-chat-panel textarea').last();
+    await input.fill('Darunter ein Abschnitt mit Top 10');
+    await input.press('Enter');
+    assert.equal(await input.inputValue(), 'Darunter ein Abschnitt mit Top 10', 'Enter while busy keeps the line');
     await say(page, 'Darunter ein Abschnitt mit Top 10');
     await waitFor(() => root.locator('[data-frame-box^="new:serien:r1:"]').count(), 'Top 10 alternatives');
     for (const id of ['liste', 'raster']) {

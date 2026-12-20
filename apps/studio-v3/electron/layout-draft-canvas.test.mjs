@@ -51,9 +51,9 @@ setInterval(() => undefined, 1000);
 `;
 
 const say = async (page, text) => {
-  const input = page.locator('et-chat-panel textarea').last();
-  await input.fill(text);
-  await input.press('Enter');
+  const chat = page.locator('et-chat-panel');
+  await chat.locator('textarea').last().fill(text);
+  await chat.getByRole('button', { name: 'Senden', exact: true }).click({ timeout: 60_000 });
 };
 
 test(
