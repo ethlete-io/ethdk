@@ -653,3 +653,13 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   `@layer`, backslash, `aria-*` on studio-part and studio-icon, `replies` on further pages)
   (agent-results/fable-prompt-vs-checks.md 1, 4). Items 2-3 (hints name SDK components the parts do not allow;
   unknown icon renders as a solid square) wait on the general SDK mechanism; item 5 is watched in r2.
+- 20.12. Tom (Q9 ok): B1930 after B1928, before the B1800 r2 run: SDK components through one registry, no hint rule
+  per component (agent-results/fable-sdk-twins.md). One data row per component family, four content shapes; the
+  renderer branches and the prompt's component list (default and headless per family) are generated from it. A look
+  far from the SDK takes the headless tier: the agent names a role, Studio hosts the headless directive with the
+  agent's markup and CSS. Every image renders as `et-picture`. One behaviour check (scroll container or
+  `cursor: pointer` outside any SDK host) gives one hint: "built by hand: take the SDK component or its headless
+  version". Parts: (1) registry and generated renderer; (2) generated prompt list, merged with the refusals table
+  of agent-results/fable-refusals.md; (3) image always `et-picture`; (4) headless path, carousel first; (5)
+  behaviour check, then delete `hand-carousel`, `bare-image`, `REBUILDS`, `drawn-button`, `sdk-host`, the hand
+  branches and their prompt lines. A new family is then one data row.
