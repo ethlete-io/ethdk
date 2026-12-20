@@ -380,6 +380,20 @@ the render, the shot round within the worker's own turn).
   Doc decision: the adopted free page stays the source of truth; the later slice extracts parts from its own markup
   and CSS (no redraw, no swap to SDK components), and a shot diff of the page before and after must show no visible
   change, else the extraction is refused.
+- 20.12. Tom on b1968-run1 beside B1961: "sieht schon deutlich besser aus", but "wie die von frei Opus, nur durch
+  die Bank weg schlechter. Überall visuelle kleinere Dinge, die im freien passen und im Studio eben nicht." Also all
+  three Studio variants lead with the same title (B1961: three). B1969 measures which remaining input (model/effort,
+  prompt, offered foundations, worker split, tools) causes the drop, by one-input ablation runs; the fix slice follows.
+- 20.12. B1969 result (agent-results/b1969-result.md): the biggest gap is the root font size. Foundations are rem on a
+  10px root; the free-page frame kept the 16px browser root, so a page with rem and no own 62.5% rule renders 1.6x too
+  big (buehne). Opus with Studio's full prompt (ablation run 1) showed no drop, so the prompt is not the brake. Doc
+  decision: a free page renders on the 10px root everywhere it is drawn or checked (B1969a). Smaller glitches (no left
+  gutter, grids ending at 2/3 width, short sidebar, kicker on title art) and the same lead title: B1969b.
+- 20.12. B1969b result (agent-results/b1969b-result.md): Studio's own share is the missing `body{margin:0}` in the
+  free-page document (8px white edge) and the layout brief carrying only a structure, so each parallel worker leads
+  with highlights row 0; one agent alone varies the lead. Doc decision (B1969c): the frame resets the body margin, and
+  the brief gives each variant its own lead title, shown to every worker in the list of the other variants. Gutter and
+  grid-width bugs are the pages' own CSS (B1961 has them too): left to the broken-things check, no prompt rule.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
