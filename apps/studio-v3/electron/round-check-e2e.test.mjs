@@ -27,7 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const fakeAgentOf = ({ start, turnsLog, fixGate }) => `#!/usr/bin/env node
-const { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 const reply = () => process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
@@ -35,22 +35,23 @@ process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     const text = JSON.parse(line).message.content;
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
-    const target = join(${JSON.stringify(start)}, 'layouts-round-1.json');
+    const target = join(${JSON.stringify(start)}, 'layouts-round-1');
     if (text.includes('Zeichne die Startseite')) {
       const product = join(${JSON.stringify(start)}, '..', '..');
       const files = JSON.parse(readFileSync(fixture('tomflix-layouts-round-files.json'), 'utf8'));
       writeFileSync(join(product, 'parts.json'), JSON.stringify(files.parts));
       mkdirSync(join(product, 'data'), { recursive: true });
       for (const [id, set] of Object.entries(files.data)) writeFileSync(join(product, 'data', id + '.json'), JSON.stringify(set));
-      const round = JSON.parse(readFileSync(fixture('tomflix-layouts-round.json'), 'utf8'));
-      round.variants[0].page.sections[0].css += '\\n.zu-breit { width: 100vw; }';
-      writeFileSync(target, JSON.stringify(round));
+      cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
+      const variant = JSON.parse(readFileSync(fixture('tomflix-layouts-round/seitenleiste.json'), 'utf8'));
+      variant.page.sections[0].css += '\\n.zu-breit { width: 100vw; }';
+      writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify(variant));
       reply();
     } else if (text.includes('Korrigiere die Runden-Datei')) {
       const wait = setInterval(() => {
         if (!existsSync(${JSON.stringify(fixGate)})) return;
         clearInterval(wait);
-        copyFileSync(fixture('tomflix-layouts-round.json'), target);
+        cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
         reply();
       }, 200);
     } else reply();
@@ -131,7 +132,11 @@ test(
       'the finding went back to the agent',
     );
     const repair = (await turns()).find((text) => text.includes('Korrigiere die Runden-Datei'));
-    assert.match(repair, /pages\/start\/layouts-round-1\.json, Variante /u, 'the finding names the round file');
+    assert.match(
+      repair,
+      /pages\/start\/layouts-round-1\/seitenleiste\.json, Variante /u,
+      'the finding names the round file',
+    );
     await pille();
     await page.waitForTimeout(500);
     assert.equal(await page.getByRole('button', { name: 'Übernehmen' }).count(), 0, 'no pick while in Arbeit');
@@ -144,13 +149,11 @@ test(
     await pille();
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
     await waitFor(async () => (await readFile(join(start, 'page.json'), 'utf8')).length > 0, 'the pick wrote the page');
-    await waitFor(
-      async () => (await turns()).some((text) => text.includes('übernommen.')),
-      'the pick went to the agent',
-    );
+    const picked = /^Startseite „.+“ übernommen\.$/u;
+    await waitFor(async () => (await turns()).some((text) => picked.test(text)), 'the pick went to the agent');
     await page.waitForTimeout(4000);
     const all = await turns();
-    const afterPick = all.slice(all.findIndex((text) => text.includes('übernommen.')) + 1);
+    const afterPick = all.slice(all.findIndex((text) => picked.test(text)) + 1);
     assert.deepEqual(afterPick, [], 'the pick of a clean round starts no repair turn');
     assert.equal(all.filter((text) => text.includes('Korrigiere die Runden-Datei')).length, 1);
   },

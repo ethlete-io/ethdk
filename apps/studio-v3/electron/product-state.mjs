@@ -21,6 +21,7 @@ import {
   furtherPageFileOf,
   layoutRoundNumberOf,
   layoutRoundOf,
+  layoutVariantIdOf,
   nextShownPageIdOf,
   pageFilesOf,
   pageIconsOf,
@@ -283,12 +284,18 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const layoutRoundsOf = async (id, options) => {
     const files = pageFilesOf(id);
     const rounds = [];
-    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
-      const number = layoutRoundNumberOf(file);
+    for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
+      const number = layoutRoundNumberOf(dir);
       if (number === null) continue;
-      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
-        layoutRoundOf(text, number, options),
-      );
+      const roundDir = `${files.dir}/${dir}`;
+      const variantFiles = [];
+      for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
+        const id = layoutVariantIdOf(file);
+        const text = id === null ? null : await readText(join(folder, roundDir, file));
+        if (text !== null) variantFiles.push({ id, text });
+      }
+      const { round, errors: variantErrors } = layoutRoundOf(variantFiles, number, options);
+      errors.push(...variantErrors.map(({ id, message }) => `${roundDir}/${id}.json ist ungültig: ${message}`));
       if (round) rounds.push(round);
     }
 

@@ -25,15 +25,30 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
     (knownEtVars || finding.rule !== 'unknown-et-var');
   const pageId = state.pageId ?? START_PAGE_ID;
   const checked = [];
+  const roundFindings = [];
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
-      const file = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}.json`;
+      const dir = `${pageFilesOf(pageId).dir}/layouts-round-${round.number}`;
+      const tag = layoutRoundTagOf(round.number);
+      if (round.files < 2 || round.files > 3) {
+        roundFindings.push({ rule: 'round-size', tag, dir, text: 'braucht zwei oder drei Varianten-Dateien' });
+      } else if (
+        round.files === round.variants.length &&
+        round.variants.filter((variant) => variant.recommended).length !== 1
+      ) {
+        roundFindings.push({
+          rule: 'round-recommended',
+          tag,
+          dir,
+          text: 'genau eine Variante braucht "recommended": true',
+        });
+      }
       for (const variant of round.variants) {
         const page =
           pageId === START_PAGE_ID
             ? variant.page
             : { sections: variant.page.sections.filter((section) => !section.area) };
-        checked.push({ tag: layoutRoundTagOf(round.number), file, variant, page, refs: true });
+        checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page, refs: true });
       }
     }
   }
@@ -58,17 +73,26 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
     return [...new Set(errors)].map((text) => ({ rule: 'ref', key: `ref:${text}`, agentText: text }));
   };
 
-  return checked.flatMap(({ tag, file, variant, page, refs }) =>
-    [...markupFindingsOf({ page, knownEtVars }).filter(shownRule), ...(refs ? refFindingsOf(page) : [])].map(
-      (finding) => ({
-        rule: finding.rule,
-        key: `round:${file}:${variant.id}:${finding.key}`,
-        round: tag,
-        variant: variant.name,
-        text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
-      }),
+  return [
+    ...roundFindings.map(({ rule, tag, dir, text }) => ({
+      rule,
+      key: `round:${dir}:${rule}`,
+      round: tag,
+      variant: null,
+      text: `${dir}/ ${text}`,
+    })),
+    ...checked.flatMap(({ tag, file, variant, page, refs }) =>
+      [...markupFindingsOf({ page, knownEtVars }).filter(shownRule), ...(refs ? refFindingsOf(page) : [])].map(
+        (finding) => ({
+          rule: finding.rule,
+          key: `round:${file}:${variant.id}:${finding.key}`,
+          round: tag,
+          variant: variant.name,
+          text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
+        }),
+      ),
     ),
-  );
+  ];
 };
 
 /** The start state with `inWork` set on each variant of a round that still has an open finding: Studio shows it marked and refuses every action on it. */

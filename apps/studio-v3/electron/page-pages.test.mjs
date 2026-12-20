@@ -164,7 +164,7 @@ test('the give-up line and the read hint name the page, not the start page', () 
 
   const hint = freshStepTurnOf(root, 'startseite', 'Hallo', { id: 'bibliotheksseite', name: 'Bibliotheksseite' });
   assert.match(hint, /Gezeigt ist die Bibliotheksseite \(Ordner pages\/bibliotheksseite\/\)/);
-  assert.match(hint, /pages\/bibliotheksseite\/page\.json, die Runden/);
+  assert.match(hint, /die Runden in pages\/bibliotheksseite\//);
   assert.doesNotMatch(hint, /walk\.json/);
   assert.doesNotMatch(hint, /pages\/start\//);
 });

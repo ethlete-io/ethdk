@@ -9,7 +9,7 @@ import { adoptedLogoJsonOf } from './logo.mjs';
 import {
   isPageId,
   frameOf,
-  layoutRoundOf,
+  layoutVariantOf,
   pageFilesOf,
   pageOf,
   pageOfLayoutVariantOf,
@@ -69,6 +69,13 @@ export const checkedPageIdOf = (pageId) => {
   return pageId;
 };
 
+const withoutInWorkMark = (option) => {
+  const copy = { ...option };
+  delete copy.inWork;
+
+  return copy;
+};
+
 async function adoptSectionAlternative(
   folder,
   state,
@@ -88,7 +95,7 @@ async function adoptSectionAlternative(
     const shownRound = freshRounds.find(isRound);
     const alternative = shownRound?.alternatives.find((candidate) => candidate.id === id);
     if (!alternative) throw new Error(`Alternative ${id} aus Runde ${round} von ${section} nicht gefunden`);
-    if (seen && JSON.stringify(seen) !== JSON.stringify(alternative)) {
+    if (seen && JSON.stringify(withoutInWorkMark(seen)) !== JSON.stringify(alternative)) {
       throw new Error(`Alternative ${id} von ${section} hat sich seit der Anzeige geändert, bitte neu ansehen`);
     }
     const pagePath = join(folder, files.page);
@@ -136,21 +143,21 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
     if (existsSync(join(folder, files.page))) {
       throw new Error(pageId === START_PAGE_ID ? 'Die Startseite steht schon' : `Die Seite ${pageId} steht schon`);
     }
-    const text = await readFile(join(folder, files.dir, `layouts-round-${round}.json`), 'utf8');
+    const text = await readFile(join(folder, files.dir, `layouts-round-${round}`, `${id}.json`), 'utf8');
     const newest = Math.max(round, ...state.layoutRounds.map((candidate) => candidate.number));
     if (pageId === START_PAGE_ID) {
-      layoutRoundOf(text, round);
+      layoutVariantOf(text, id);
       const adoptedPath = join(folder, 'start', 'adopted.json');
       await writeAllAtomic([
-        [join(folder, files.page), pageOfLayoutVariantOf(text, id)],
+        [join(folder, files.page), pageOfLayoutVariantOf(text)],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ]);
 
       return;
     }
     const startText = await readText(join(folder, pageFilesOf(START_PAGE_ID).page));
-    layoutRoundOf(text, round, { frame: frameOf(startText === null ? null : pageOf(startText)) });
-    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, id, { further: true }));
+    layoutVariantOf(text, id, { frame: frameOf(startText === null ? null : pageOf(startText)) });
+    await writeAtomic(join(folder, files.page), pageOfLayoutVariantOf(text, { further: true }));
   });
 }
 

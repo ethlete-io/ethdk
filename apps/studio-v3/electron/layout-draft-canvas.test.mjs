@@ -27,7 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
-const { appendFileSync, copyFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, cpSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 process.stdin.on('data', (chunk) => {
@@ -35,13 +35,13 @@ process.stdin.on('data', (chunk) => {
     const text = JSON.parse(line).message.content;
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     if (text.includes('Zeichne die Startseite')) {
-      copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
+      cpSync(fixture('tomflix-layouts-round'), join(${JSON.stringify(start)}, 'layouts-round-1'), { recursive: true });
     }
     if (text.includes('gleichen Bereichen')) {
-      copyFileSync(fixture('tomflix-layouts-same-areas.json'), join(${JSON.stringify(start)}, 'layouts-round-3.json'));
+      cpSync(fixture('tomflix-layouts-same-areas'), join(${JSON.stringify(start)}, 'layouts-round-3'), { recursive: true });
     }
     if (text.includes('zwei Entwürfe nur mit Hauptteil')) {
-      copyFileSync(fixture('tomflix-layouts-main-only.json'), join(${JSON.stringify(start)}, 'layouts-round-2.json'));
+      cpSync(fixture('tomflix-layouts-main-only'), join(${JSON.stringify(start)}, 'layouts-round-2'), { recursive: true });
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -117,7 +117,7 @@ test(
         : null;
     }, 'three variant pages');
     const boxes = await Promise.all(
-      ['seitenleiste', 'pille', 'kopfleiste'].map((id) =>
+      ['kopfleiste', 'pille', 'seitenleiste'].map((id) =>
         root.locator(`[data-frame-box="r1:${id}:desktop"]`).boundingBox(),
       ),
     );
@@ -192,8 +192,9 @@ test(
       'picked start page with its side area',
     );
     const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
-    const rechtsFixture = JSON.parse(await readFile(join(fixtures, 'tomflix-layouts-same-areas.json'), 'utf8'))
-      .variants[1].page;
+    const rechtsFixture = JSON.parse(
+      await readFile(join(fixtures, 'tomflix-layouts-same-areas', 'rechts.json'), 'utf8'),
+    ).page;
     assert.equal(written.layoutCss, rechtsFixture.layoutCss, 'the adopted page keeps the layout CSS of its variant');
     await page.waitForTimeout(1000);
     const adopted = await kopfIn('page:desktop');

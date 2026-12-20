@@ -174,7 +174,8 @@ setInterval(() => undefined, 1000);
     const [logo, farben] = await turns();
     assert.match(logo.text, /^Schritt Logo\./);
     assert.match(farben.text, /^Schritt Farben\./);
-    assert.match(farben.text, /foundations\/logo\/logo\.json, assets\/logo\.svg/);
+    assert.match(farben.text, /^- foundations\/logo\/logo\.json: \{/m, 'the step message carries the adopted logo');
+    assert.match(farben.text, /^- assets\/logo\.svg: <svg/m);
     assert.doesNotMatch(farben.text, /foundations\/colors/);
   } finally {
     stop();

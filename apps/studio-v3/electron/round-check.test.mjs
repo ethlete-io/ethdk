@@ -21,7 +21,7 @@ test('a layout round of an unpicked page is checked per variant and named by its
   const findings = roundFindingsOf({ state, knownEtVars: null });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].round, 'layout:2');
-  assert.match(findings[0].text, /^pages\/start\/layouts-round-2\.json, Variante „Var a“: /u);
+  assert.match(findings[0].text, /^pages\/start\/layouts-round-2\/a\.json, Variante „Var a“: /u);
 
   const marked = withRoundsInWorkOf(state, findings);
   assert.deepEqual(
@@ -115,8 +115,8 @@ test('a layout round names a part without a parts.json entry and a missing data 
   assert.deepEqual(
     roundFindingsOf({ state, knownEtVars: null }).map((finding) => finding.text),
     [
-      'pages/start/layouts-round-1.json, Variante „Var a“: parts.json braucht einen Eintrag für das Teil "main-cta"',
-      'pages/start/layouts-round-1.json, Variante „Var a“: Abschnitt "buehne" wiederholt den Datensatz "news", es fehlt data/news.json',
+      'pages/start/layouts-round-1/a.json, Variante „Var a“: parts.json braucht einen Eintrag für das Teil "main-cta"',
+      'pages/start/layouts-round-1/a.json, Variante „Var a“: Abschnitt "buehne" wiederholt den Datensatz "news", es fehlt data/news.json',
     ],
   );
 

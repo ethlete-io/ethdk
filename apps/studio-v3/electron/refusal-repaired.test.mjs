@@ -26,20 +26,19 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const fakeAgentOf = ({ start }) => `#!/usr/bin/env node
-const { copyFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { cpSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 let turnCount = 0;
 process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     turnCount += 1;
-    const target = join(${JSON.stringify(start)}, 'layouts-round-1.json');
+    const target = join(${JSON.stringify(start)}, 'layouts-round-1');
+    cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
     if (turnCount <= 2) {
-      const round = JSON.parse(readFileSync(fixture('tomflix-layouts-round.json'), 'utf8'));
-      delete round.variants[0].why;
-      writeFileSync(target, JSON.stringify(round));
-    } else {
-      copyFileSync(fixture('tomflix-layouts-round.json'), target);
+      const variant = JSON.parse(readFileSync(fixture('tomflix-layouts-round/seitenleiste.json'), 'utf8'));
+      delete variant.why;
+      writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify(variant));
     }
     const messageId = 'msg_turn_' + turnCount;
     const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
@@ -104,7 +103,7 @@ test('a refused round the agent repairs leaves no line in the chat', { skip: !so
   await input.press('Enter');
 
   await waitFor(
-    async () => JSON.parse(await readFile(join(start, 'layouts-round-1.json'), 'utf8')).variants[0].why,
+    async () => JSON.parse(await readFile(join(start, 'layouts-round-1', 'seitenleiste.json'), 'utf8')).why,
     'the agent fixed the file on its third turn',
   );
   await page.waitForTimeout(2000);

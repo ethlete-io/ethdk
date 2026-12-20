@@ -1,0 +1,26 @@
+{
+  "name": "Liste mit Filter",
+  "why": "Ein Satz, warum dieser Aufbau passt.",
+  "page": {
+    "name": "Sammlung",
+    "sections": [
+      {
+        "id": "filter",
+        "name": "Filter",
+        "purpose": "Zeigt Filter.",
+        "why": "Ein Satz, warum der Abschnitt hier steht.",
+        "html": "<section class=\"filter\"><h2 class=\"titel\">Sammlung filtern</h2><div class=\"chips\"><p>Alle</p><p>Filme</p><p>Serien</p><p>Gesehen</p></div></section>",
+        "css": ".filter{padding:var(--space-5) var(--space-7);}.titel{margin:0 0 var(--space-3);font-size:1.25rem;}.chips{display:flex;gap:var(--space-3);}.chips p{margin:0;padding:6px 14px;border-radius:999px;background:rgba(127,127,127,.2);}"
+      },
+      {
+        "id": "liste",
+        "name": "Liste",
+        "purpose": "Zeigt Liste.",
+        "why": "Ein Satz, warum der Abschnitt hier steht.",
+        "html": "<section class=\"liste\"><ul class=\"zeilen\"><li><h3>Neon Nights</h3><p>Thriller, 2019</p></li><li><h3>Nordlicht</h3><p>Drama, 2021</p></li><li><h3>Kleine Welt</h3><p>Komödie, 2018</p></li></ul></section>",
+        "css": ".liste{padding:var(--space-4) var(--space-7);}.zeilen{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3);}.zeilen li{padding:var(--space-4);border-bottom:1px solid rgba(127,127,127,.3);}.zeilen h3{margin:0;}.zeilen p{margin:4px 0 0;opacity:.7;}"
+      }
+    ],
+    "replies": ["Mehr Filter"]
+  }
+}

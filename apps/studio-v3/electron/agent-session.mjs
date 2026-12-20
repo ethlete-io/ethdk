@@ -1,7 +1,10 @@
-import { existsSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
+import { dataSetOf } from './data-sets.mjs';
+import { pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { PARTS_FILE } from './parts.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -23,6 +26,7 @@ const ADOPTED_FILES = [
   'foundations/spacing/spacing.json',
   'foundations/icons/icons.json',
 ];
+const DATA_DIR = 'data';
 
 const sessionsPathOf = (folder) => join(folder, 'start', 'agent-sessions.json');
 
@@ -113,20 +117,93 @@ export function chatSummaryOf(items) {
   ].join('\n');
 }
 
-const pageReadHintOf = ({ id, name }) =>
-  id === 'start'
-    ? 'Lies dann parts.json, pages/start/page.json, die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt.'
-    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann parts.json, pages/${id}/page.json, die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt.`;
+const textAt = (folder, file) => {
+  try {
+    return readFileSync(join(folder, file), 'utf8');
+  } catch {
+    return null;
+  }
+};
 
-/** The first message of a fresh step session: the step, the files to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */
-export function freshStepTurnOf(folder, step, text, page = { id: 'start', name: 'Startseite' }) {
+const jsonAt = (folder, file) => {
+  try {
+    return JSON.parse(textAt(folder, file));
+  } catch {
+    return null;
+  }
+};
+
+const compactOf = (file, text) => {
+  if (!file.endsWith('.json')) return text.trim();
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text.trim();
+  }
+};
+
+const sectionIdsOf = (page) =>
+  (Array.isArray(page?.sections) ? page.sections : [])
+    .filter((section) => typeof section?.id === 'string')
+    .map((section) => (section.area ? `${section.id} (${section.area})` : section.id))
+    .join(', ');
+
+/** What Studio knows of a product for a step's first message, one line per fact: the adopted files' content (with the icon names), the part ids with kind, the data sets with their fields and the section ids of the shown page (`{ id }`). */
+export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
+  const facts = [];
+  for (const file of ADOPTED_FILES) {
+    const text = textAt(folder, file);
+    if (text === null) continue;
+    facts.push(`- ${file}: ${compactOf(file, text)}`);
+  }
+  const parts = Object.entries(jsonAt(folder, PARTS_FILE)?.parts ?? {});
+  if (parts.length) {
+    facts.push(`- Teile in ${PARTS_FILE}: ${parts.map(([id, part]) => `${id} (${part?.kind ?? '?'})`).join(', ')}`);
+  }
+  let dataFiles;
+  try {
+    dataFiles = readdirSync(join(folder, DATA_DIR))
+      .filter((file) => file.endsWith('.json'))
+      .sort();
+  } catch {
+    dataFiles = [];
+  }
+  for (const file of dataFiles) {
+    try {
+      const set = dataSetOf(textAt(folder, `${DATA_DIR}/${file}`), file.slice(0, -'.json'.length));
+      facts.push(`- Datensatz ${DATA_DIR}/${file}: Felder ${Object.keys(set.fields).join(', ')}`);
+    } catch {
+      continue;
+    }
+  }
+  if (step === 'startseite') {
+    const shown = pageFilesOf(page.id).page;
+    const sections = sectionIdsOf(jsonAt(folder, shown));
+    if (sections) facts.push(`- Abschnitte in ${shown}: ${sections}`);
+    if (page.id !== START_PAGE_ID) {
+      const start = pageFilesOf(START_PAGE_ID).page;
+      const frame = sectionIdsOf({ sections: jsonAt(folder, start)?.sections?.filter((section) => section?.area) });
+      if (frame) facts.push(`- Rahmen aus ${start}: ${frame}`);
+    }
+  }
+
+  return facts;
+}
+
+const pageReadHintOf = ({ id, name }) =>
+  id === START_PAGE_ID
+    ? 'Lies dann die Runden in pages/start/ und die Kommentare in comments/, falls es sie gibt; pages/start/page.json nur, wenn du einen Abschnitt änderst.'
+    : `Gezeigt ist die ${name} (Ordner pages/${id}/). Lies dann die Runden in pages/${id}/ und die Kommentare in comments/, falls es sie gibt; pages/${id}/page.json nur, wenn du einen Abschnitt änderst.`;
+
+/** The first message of a fresh step session: the step, what Studio knows of the product (`stepFactsOf`), the files still to read (those of the shown `page`, `{ id, name }`, the start page by default), then the person's message. */
+export function freshStepTurnOf(folder, step, text, page = { id: START_PAGE_ID, name: 'Startseite' }) {
   const name = STEP_NAMES[step];
   if (!name) return text;
-  const files = ADOPTED_FILES.filter((file) => existsSync(join(folder, file)));
+  const facts = stepFactsOf(folder, step, page);
 
   return [
     `Schritt ${name}. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte.`,
-    `Lies zuerst das Briefing und die übernommenen Foundations: ${files.join(', ')}.`,
+    ...(facts.length ? ['Was Studio schon weiß (lies diese Dateien nicht noch einmal):', ...facts] : []),
     step === 'startseite'
       ? pageReadHintOf(page)
       : 'Lies dann die Runden dieses Schritts in start/ und die Kommentare in comments/, falls es welche gibt.',

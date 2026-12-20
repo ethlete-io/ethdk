@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
+import { freshStepTurnOf, resumeKeyOf, storedSessionIdsOf, storeSessionIds } from './agent-session.mjs';
 import { useTextWriter } from './atomic-write.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -158,7 +158,7 @@ setInterval(() => undefined, 1000);
     assert.equal(logo.resume, null);
     assert.ok(logo.sessionId && logo.sessionId !== richtung.sessionId);
     assert.match(logo.text, /^Schritt Logo\. Du startest in diesem Schritt neu, ohne den Chat der früheren Schritte\./);
-    assert.match(logo.text, /Foundations: start\/brief\.json, start\/direction\.json\./);
+    assert.match(logo.text, /\n- start\/brief\.json: \{"idea":"Zahnpasta"\}\n- start\/direction\.json: \{"round":1,/);
     assert.match(logo.text, /Richtung „Klar“ übernommen\.$/);
     assert.deepEqual(JSON.parse(await readFile(join(folder, 'start', 'agent-sessions.json'), 'utf8')), {
       [resumeKeyOf({ step: 'richtung', settings: { cli: 'claude' } })]: richtung.sessionId,
@@ -301,4 +301,32 @@ test('a half-done write of agent-sessions.json leaves the stored ids readable', 
   } finally {
     await rm(dir, { recursive: true });
   }
+});
+
+test('the first message of a step carries the product facts, so the agent need not read the adopted files', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-facts-'));
+  const put = async (file, value) => {
+    await mkdir(join(folder, file, '..'), { recursive: true });
+    await writeFile(join(folder, file), typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+  };
+  await put('start/brief.json', { idea: 'Zahnpasta' });
+  await put('foundations/colors/colors.json', { colors: { primary: '#123456' } });
+  await put('foundations/icons/icons.json', { set: 'lucide', icons: ['heart', 'star'] });
+  await put('assets/logo.svg', '<svg viewBox="0 0 10 10"/>');
+  await put('parts.json', { parts: { 'button-haupt': { kind: 'button' }, 'karte-tipp': { kind: 'card' } } });
+  await put('data/serien.json', { name: 'Serien', fields: { titel: 'Titel', umfang: 'Umfang' }, rows: [] });
+  await put('pages/start/page.json', { sections: [{ id: 'kopf', area: 'top' }, { id: 'hero' }] });
+
+  const message = freshStepTurnOf(folder, 'startseite', 'Zeichne die Startseite');
+
+  assert.match(message, /start\/brief\.json: \{"idea":"Zahnpasta"\}/u);
+  assert.match(message, /foundations\/colors\/colors\.json: \{"colors":\{"primary":"#123456"\}\}/u);
+  assert.match(message, /"icons":\["heart","star"\]/u);
+  assert.match(message, /assets\/logo\.svg: <svg viewBox="0 0 10 10"\/>/u);
+  assert.match(message, /Teile in parts\.json: button-haupt \(button\), karte-tipp \(card\)/u);
+  assert.match(message, /Datensatz data\/serien\.json: Felder titel, umfang/u);
+  assert.match(message, /Abschnitte in pages\/start\/page\.json: kopf \(top\), hero/u);
+  assert.doesNotMatch(message, /Lies zuerst/u);
+  assert.ok(message.endsWith('\n\nZeichne die Startseite'));
+  await rm(folder, { recursive: true, force: true });
 });

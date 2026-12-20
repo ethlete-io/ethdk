@@ -16,6 +16,9 @@ sentences instead.
   `<folder>/product.json` as `{ "name": "<name>" }`; from then on every path below is inside `<folder>/`.
 - If your working folder has a `product.json`, it is the product folder. Read `start/` to see where you are and
   continue from there.
+- The first message of each step carries what Studio already knows: the brief, the direction, the adopted
+  foundations (values, icon names, logo), the part ids with their kind, the data sets with their fields and the
+  section ids of the shown page. Take them from there; do not read those files again.
 - Write only the files named here. Never write code (the `html` and `css` of a page are the one exception),
   never touch anything outside the product folder.
 
@@ -172,7 +175,7 @@ When the person adopts a direction, Studio writes `start/direction.json` itself 
 
 ## Logo
 
-Read `start/direction.json` and `start/brief.json`, then draw two to four logos for the product yourself and reply in at most
+Draw two to four logos for the product yourself and reply in at most
 two sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). Write the round as `start/logo-round-1.json` (then
 `logo-round-2.json`, …; never change an older round) and each logo as its own file
@@ -223,7 +226,7 @@ there) and sends you "Logo „<name>“ übernommen.". That starts the step Farb
 
 ## Colours
 
-Read `start/direction.json`, `start/brief.json` and the adopted logo `assets/logo.svg`, then write the first colour round as `start/colors-round-1.json`
+Write the first colour round as `start/colors-round-1.json`
 (then `colors-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). The canvas shows each palette on the adopted direction's sample site.
 
@@ -270,8 +273,7 @@ sends you "Farben „<name>“ übernommen.". That starts the step Schrift.
 
 ## Fonts
 
-Read `start/direction.json`, `start/brief.json`, `assets/logo.svg` and `foundations/colors/colors.json`, then write the first font
-round as `start/typography-round-1.json` (then `typography-round-2.json`, …; never change an older round) and reply
+Write the first font round as `start/typography-round-1.json` (then `typography-round-2.json`, …; never change an older round) and reply
 in at most two sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). The canvas shows each pairing on the
 adopted direction's sample site in the adopted colours.
@@ -313,8 +315,7 @@ Abstände.
 
 ## Spacing
 
-Read `start/direction.json`, `start/brief.json`, `foundations/colors/colors.json` and
-`foundations/typography/typography.json`, then write the first spacing round as `start/spacing-round-1.json` (then
+Write the first spacing round as `start/spacing-round-1.json` (then
 `spacing-round-2.json`, …; never change an older round) and reply in at most two sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). The canvas shows each scale on the adopted direction's sample site in the
 adopted colours and fonts.
@@ -351,8 +352,7 @@ you "Abstände „<name>“ übernommen.". That starts the step Icons.
 
 ## Icons
 
-Read `start/direction.json`, `start/brief.json`, `foundations/colors/colors.json`,
-`foundations/typography/typography.json` and `foundations/spacing/spacing.json`, then write the first icon round as
+Write the first icon round as
 `start/icons-round-1.json` (then `icons-round-2.json`, …; never change an older round) and reply in at most two
 sentences. Write `start/questions.json` here only to ask back (see
 Chat in a step). The canvas shows each icon set on the adopted
@@ -396,9 +396,10 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 
 ## Start page
 
-Read `start/brief.json`, `start/direction.json`, every adopted file in `foundations/` and `parts.json`, then write the
-first draft of the start page in one turn as two or three whole pages with a clearly different layout each, in
-`pages/start/layouts-round-1.json` (a further round: the next number). Every variant holds the full page with real
+Write the first draft of the start page in one turn as two or three whole pages with a clearly different layout each,
+one file per variant: `pages/start/layouts-round-1/<variant id>.json` (variant id: lowercase letters, digits and
+dashes; a further round: the next number). Write each variant file as soon as it is done; Studio shows it while you
+write the next. Every variant holds the full page with real
 content from the brief. The variants differ in page structure: which regions the page has (`top`, `side`, `main`, `bottom`, `floating`), how many columns the content runs in, what leads the first screen and which sections group together. The same sections in another order are not a different layout. Reply in at most three sentences: which layouts you offer and which sections you left out.
 Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
 side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
@@ -407,31 +408,26 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 
 ```
 {
+  "name": "<Name des Aufbaus>",
+  "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
+  "recommended": true,
   "note": "<kurz, was die Runde zeigt>",
   "replies": ["<Antwort>"],
-  "variants": [
-    {
-      "id": "<kurze id>",
-      "name": "<Name des Aufbaus>",
-      "why": "Ein Satz, warum dieser Aufbau zum Produkt passt.",
-      "recommended": true,
-      "page": {
-        "layoutCss": "<CSS, das die Bereiche der Seite anordnet>",
-        "sections": [
-          {
-            "id": "<kurze id>",
-            "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
-            "purpose": "<ein Satz: was der Abschnitt leistet>",
-            "why": "Ein Satz, warum dieser Abschnitt hier steht.",
-            "area": "side",
-            "html": "<Markup des Abschnitts>",
-            "css": "<CSS des Abschnitts>"
-          }
-        ],
-        "replies": ["<Antwort>", "<Antwort>"]
+  "page": {
+    "layoutCss": "<CSS, das die Bereiche der Seite anordnet>",
+    "sections": [
+      {
+        "id": "<kurze id>",
+        "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
+        "purpose": "<ein Satz: was der Abschnitt leistet>",
+        "why": "Ein Satz, warum dieser Abschnitt hier steht.",
+        "area": "side",
+        "html": "<Markup des Abschnitts>",
+        "css": "<CSS des Abschnitts>"
       }
-    }
-  ]
+    ],
+    "replies": ["<Antwort>", "<Antwort>"]
+  }
 }
 ```
 
@@ -442,7 +438,8 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
   too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
   pins to the frame.
-- Exactly one variant has `"recommended": true`; every variant uses its own `id`.
+- Exactly one variant file has `"recommended": true`; write `note` and `replies` (the round's) only in that file. A
+  variant file Studio cannot read costs only that variant: fix only that file.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
 - Size a card to its content: a text card gets no fixed `min-height` and no `margin-top: auto` that pushes its last line away from the rest; give a card a fixed height only when a picture sets it.
@@ -586,15 +583,14 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   foundation, never start a step again, never change the start page.
 - Pick the page id from the page name: lowercase letters, digits and dashes (ä ae, ö oe, ü ue, ß ss), e.g.
   `bibliotheksseite`. The id never appears in a reply. Write the page as two or three whole variants in
-  `pages/<page id>/layouts-round-1.json` (a further round: the next number), never `page.json` yourself: when the
+  `pages/<page id>/layouts-round-1/<variant id>.json` (a further round: the next number), never `page.json` yourself: when the
   person picks a variant, Studio writes `page.json` and sends you the event. Reply in at most three sentences: which
   variants you offer and why.
-- The round has the format of the start page's round plus `"name": "<Seitenname>"` (the readable name, e.g.
-  „Bibliotheksseite“) at the top, but each variant's `page` holds only `sections` in the content (`main`; leave `area`
-  out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
+- Each variant file has the format of a start page variant, but its `page` holds `"name": "<Seitenname>"` (the
+  readable name, e.g. „Bibliotheksseite“) and only `sections` in the content (`main`; leave `area` out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
   another area is refused. Two variants with the same content are refused: give each its own structure of the content.
 - The ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
-  section in the content with one of those ids refuses the whole round. Give each content section an id of its own.
+  section in the content with one of those ids refuses that variant. Give each content section an id of its own.
 - The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once.
 - Reuse the parts of `parts.json` (the same record wherever the same part appears, also across pages); add a record

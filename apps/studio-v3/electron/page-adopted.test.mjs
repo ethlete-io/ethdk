@@ -27,7 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 };
 
 const fakeAgentOf = ({ start, turnsLog, sammlung }) => `#!/usr/bin/env node
-const { appendFileSync, copyFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, copyFileSync, cpSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const fixture = (name) => join(${JSON.stringify(fixtures)}, name);
 let turnCount = 0;
@@ -36,14 +36,15 @@ process.stdin.on('data', (chunk) => {
     const text = JSON.parse(line).message.content;
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     if (text.includes('Zeichne die Startseite')) {
-      copyFileSync(fixture('tomflix-layouts-round.json'), join(${JSON.stringify(start)}, 'layouts-round-1.json'));
+      cpSync(fixture('tomflix-layouts-round'), join(${JSON.stringify(start)}, 'layouts-round-1'), { recursive: true });
     }
     if (text.includes('Zeichne die Sammlung mit Kopf')) {
       require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
-      copyFileSync(fixture('tomflix-sammlung-frame-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-2.json'));
+      require('node:fs').mkdirSync(join(${JSON.stringify(sammlung)}, 'layouts-round-2'), { recursive: true });
+      copyFileSync(fixture('tomflix-sammlung-frame-round/kopf.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-2', 'kopf.json'));
     } else if (text.includes('Zeichne die Sammlung') || text.includes('Bau die Seite Sammlung.')) {
       require('node:fs').mkdirSync(${JSON.stringify(sammlung)}, { recursive: true });
-      copyFileSync(fixture('tomflix-sammlung-round.json'), join(${JSON.stringify(sammlung)}, 'layouts-round-1.json'));
+      cpSync(fixture('tomflix-sammlung-round'), join(${JSON.stringify(sammlung)}, 'layouts-round-1'), { recursive: true });
     }
     if (text.includes('(Abschnitt serien)')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
@@ -390,8 +391,7 @@ test(
     await waitFor(
       async () =>
         (await turns()).some(
-          (text) =>
-            text.includes('pages/sammlung/layouts-round-2.json ist ungültig') && text.includes('liegt im Bereich'),
+          (text) => text.includes('pages/sammlung/layouts-round-2/') && text.includes('liegt im Bereich'),
         ),
       'the agent hears the refusal of a frame-area section',
     );

@@ -192,7 +192,7 @@ test('the prompt lets the person ask for a further page after the start page', (
 
   assert.doesNotMatch(prompt, /files in `pages\/start\/` and, for part/);
   assert.match(prompt, /## Further pages/);
-  assert.match(prompt, /pages\/<page id>\/layouts-round-1\.json/);
+  assert.match(prompt, /pages\/<page id>\/layouts-round-1\/<variant id>\.json/);
   assert.match(prompt, /never `page\.json` yourself/);
   assert.match(prompt, /never write a\s+foundation/i);
 });
@@ -313,20 +313,19 @@ const startFrame = frameOf(
 );
 
 const furtherRound = (variants) =>
-  JSON.stringify({
-    name: 'Sammlung',
-    replies: ['Mehr Bilder'],
-    variants: variants.map(([id, sections], index) => ({
-      id,
+  variants.map(([id, sections], index) => ({
+    id,
+    text: JSON.stringify({
       name: `Aufbau ${id}`,
       why: 'Ein Satz.',
       recommended: index === 0,
-      page: { sections, replies: ['Eine Antwort.'] },
-    })),
-  });
+      ...(index === 0 ? { replies: ['Mehr Bilder'] } : {}),
+      page: { name: 'Sammlung', sections, replies: ['Eine Antwort.'] },
+    }),
+  }));
 
 test('a further page round holds only main sections and is drawn inside the start page frame', () => {
-  const round = layoutRoundOf(
+  const { round } = layoutRoundOf(
     furtherRound([
       ['raster', [section('raster', '<ul>Raster</ul>')]],
       ['liste', [section('liste', '<ol>Liste</ol>'), section('filter', '<div>Filter</div>')]],
@@ -347,21 +346,24 @@ test('a further page round holds only main sections and is drawn inside the star
   );
 });
 
-test('a further page variant with a section in a frame area is refused', () => {
+test('a further page variant with a section in a frame area is refused, the other variant still shows', () => {
   for (const area of ['top', 'side', 'bottom', 'floating']) {
-    assert.throws(
-      () =>
-        layoutRoundOf(
-          furtherRound([
-            ['raster', [section('raster', '<ul>Raster</ul>')]],
-            ['liste', [section('liste', '<ol>Liste</ol>'), { ...section('extra', '<div>x</div>'), area }]],
-          ]),
-          1,
-          { frame: startFrame },
-        ),
-      /Variante 2 \("liste"\): Abschnitt "extra" liegt im Bereich/u,
+    const { round, errors } = layoutRoundOf(
+      furtherRound([
+        ['raster', [section('raster', '<ul>Raster</ul>')]],
+        ['liste', [section('liste', '<ol>Liste</ol>'), { ...section('extra', '<div>x</div>'), area }]],
+      ]),
+      1,
+      { frame: startFrame },
+    );
+    assert.deepEqual(
+      round.variants.map((variant) => variant.id),
+      ['raster'],
       area,
     );
+    assert.equal(errors.length, 1, area);
+    assert.equal(errors[0].id, 'liste', area);
+    assert.match(errors[0].message, /Variante "liste": Abschnitt "extra" liegt im Bereich/u, area);
   }
 });
 
@@ -371,11 +373,16 @@ test('two further page variants with the same content are refused, and a round w
     ['b', [section('b', '<ul>Raster</ul>')]],
   ]);
 
-  assert.throws(
-    () => layoutRoundOf(same, 1, { frame: startFrame }),
-    /Aufbau a“ und „Aufbau b“ zeigen denselben Inhalt/u,
+  const { round, errors } = layoutRoundOf(same, 1, { frame: startFrame });
+  assert.deepEqual(
+    round.variants.map((variant) => variant.id),
+    ['a'],
   );
-  assert.throws(() => layoutRoundOf(same, 1, { frame: null }), /Startseite/u);
+  assert.equal(errors[0].id, 'b');
+  assert.match(errors[0].message, /Aufbau a“ und „Aufbau b“ zeigen denselben Inhalt/u);
+  const withoutStart = layoutRoundOf(same, 1, { frame: null });
+  assert.equal(withoutStart.round, null);
+  assert.match(withoutStart.errors[0].message, /Startseite/u);
 });
 
 test('the picked further page stores only its main sections and shows the start page frame as it is now', () => {
@@ -383,10 +390,13 @@ test('the picked further page stores only its main sections and shows the start 
     ['raster', [section('raster', '<ul>Raster</ul>')]],
     ['liste', [section('liste', '<ol>Liste</ol>')]],
   ]);
-  const stored = furtherPageFileOf(pageOfLayoutVariantOf(text, 'liste', { further: true }), {
-    id: 'sammlung',
-    file: 'pages/sammlung/page.json',
-  });
+  const stored = furtherPageFileOf(
+    pageOfLayoutVariantOf(text.find(({ id }) => id === 'liste').text, { further: true }),
+    {
+      id: 'sammlung',
+      file: 'pages/sammlung/page.json',
+    },
+  );
 
   assert.equal(stored.name, 'Sammlung');
   assert.deepEqual(

@@ -74,7 +74,7 @@ export function checkTrackerOf() {
 }
 
 const roundGaveUpLineOf = (finding) =>
-  `Die Variante „${finding.variant}“ hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
+  `${finding.variant ? `Die Variante „${finding.variant}“` : 'Die Runde'} hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
 
 const fileOfError = (error) =>
   /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? /^(assets\/.+?) fehlt$/u.exec(error)?.[1] ?? null;

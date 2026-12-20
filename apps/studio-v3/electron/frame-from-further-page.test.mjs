@@ -72,17 +72,22 @@ test('a content id equal to a frame id is refused with the taken ids named', () 
   const frame = { sections: mainOf('kopf', 'schnellwahl') };
   const variant = (id, ids) => ({
     id,
-    name: id,
-    why: 'Ein Satz.',
-    page: { sections: mainOf(...ids).map((section) => ({ ...section, area: undefined })), replies: ['Mehr zeigen'] },
+    text: JSON.stringify({
+      name: id,
+      why: 'Ein Satz.',
+      page: {
+        name: 'Bibliothek',
+        sections: mainOf(...ids).map((section) => ({ ...section, area: undefined })),
+        replies: ['Mehr zeigen'],
+      },
+    }),
   });
-  const round = JSON.stringify({
-    name: 'Bibliothek',
-    variants: [variant('a', ['hero']), variant('b', ['hero', 'kopf'])],
-  });
+  const { round, errors } = layoutRoundOf([variant('a', ['hero']), variant('b', ['hero', 'kopf'])], 1, { frame });
 
-  assert.throws(
-    () => layoutRoundOf(round, 1, { frame }),
-    /Variante 2 \("b"\).*"kopf".*dieselbe "id".*belegt sind: "kopf", "schnellwahl"/s,
+  assert.deepEqual(
+    round.variants.map((entry) => entry.id),
+    ['a'],
   );
+  assert.equal(errors[0].id, 'b');
+  assert.match(errors[0].message, /"kopf".*dieselbe "id".*belegt sind: "kopf", "schnellwahl"/su);
 });
