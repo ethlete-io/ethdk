@@ -190,8 +190,16 @@ const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !
 const announcements = (events) =>
   events.filter((event) => event.type === 'text' && /Aufbauten für die Startseite/u.test(event.text));
 const statuses = (events) => [
-  ...new Set(events.filter((event) => event.type === 'status').map(({ text }) => text.replace(/ · \d+ s$/u, ''))),
+  ...new Set(
+    events.filter((event) => event.type === 'status').map(({ text }) => text.split('\n')[0].replace(/ · \d+ s$/u, '')),
+  ),
 ];
+const variantLines = (events) =>
+  events
+    .filter((event) => event.type === 'status' && event.text.includes('\n'))
+    .map(({ text }) => text.split('\n').slice(1));
+const lineOf = ({ name, direction }, state) =>
+  new RegExp(`^${name} \\(${state} · \\d+ s\\): ${direction.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'u');
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
 
 test(
@@ -265,6 +273,17 @@ test(
         'two of three done in the status',
       );
       assert.ok(statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'));
+      const lines = variantLines(studio.events);
+      const [kopf, pille, seiten] = BRIEF.variants;
+      assert.deepEqual(
+        lines[0].map((line, index) => lineOf(BRIEF.variants[index], 'zeichnet').test(line)),
+        [true, true, true],
+        'every variant draws at first',
+      );
+      const last = lines.at(-1);
+      assert.ok(lineOf(kopf, 'fertig').test(last[0]), 'kopfleiste is done');
+      assert.ok(lineOf(pille, 'fertig').test(last[1]), 'pille is done');
+      assert.ok(lineOf(seiten, 'zeichnet').test(last[2]), 'seitenleiste still draws');
       assert.equal(busyEnds(studio.events), busyBefore, 'the chat stays busy while the round runs');
       await assert.rejects(
         studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille', text: 'Pille.' }),
@@ -384,6 +403,13 @@ test(
         () => statuses(studio.events).includes('Zeichnet 2 Aufbauten · 1 von 2 fertig'),
         'a dropped worker counts down',
       );
+      const seiten = BRIEF.variants[2];
+      const rounds = variantLines(studio.events);
+      assert.ok(
+        rounds.some((lines) => lineOf(seiten, 'prüft').test(lines[2])),
+        'a variant in its repair turn is checked',
+      );
+      assert.ok(lineOf(seiten, 'abgebrochen').test(rounds.at(-1)[2]), 'the dropped variant says so');
       assert.equal(studio.published('seitenleiste'), false);
       await until(
         () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 1,

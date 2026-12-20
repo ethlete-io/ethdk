@@ -45,7 +45,7 @@ export function turnClockOf({ emit, now = () => performance.now() }) {
     if (base === null) return;
     shownAt = now();
     const elapsed = now() - stepStartedAt + TIMER_SLACK_MS;
-    emit(stepLabelOf(base, Math.floor(elapsed / 1000), total - stepTokens));
+    emit(typeof base === 'function' ? base() : stepLabelOf(base, Math.floor(elapsed / 1000), total - stepTokens));
     clearTimeout(timer);
     timer = setTimeout(show, 1000 - (elapsed % 1000));
     timer.unref?.();

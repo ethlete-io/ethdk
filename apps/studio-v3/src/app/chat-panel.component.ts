@@ -154,7 +154,9 @@ const linesOf = (questions: Question[], answers: Answers) =>
           }
         }
         @if (chat().busy) {
-          <span class="text-xs text-et-surface-text-muted">{{ chat().status ?? 'Arbeitet …' }}</span>
+          <span class="text-xs whitespace-pre-line text-et-surface-text-muted">{{
+            chat().status ?? 'Arbeitet …'
+          }}</span>
         }
       </div>
     </div>

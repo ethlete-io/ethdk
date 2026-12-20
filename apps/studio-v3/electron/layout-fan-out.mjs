@@ -23,11 +23,19 @@ export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page roun
 {"variants": [{"id": "<variant id>", "name": "<Name der Richtung>", "recommended": true, "direction": "<who the page is for, what it feels like, what matters most>"}]}
 A direction is not a layout: no words about sections, rows, a hero, an order or the first screen. Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
-const drawingStatusOf = (workers) => {
+const WORKER_STATE_LABEL = { running: 'zeichnet', repairing: 'prüft', settled: 'fertig', dropped: 'abgebrochen' };
+
+const drawingStatusOf = (workers, startedAt, now) => () => {
   const alive = workers.filter(({ state }) => state !== 'dropped');
   const done = alive.filter(({ state }) => state === 'settled').length;
+  const seconds = (from, to) => Math.max(0, Math.floor((to - from) / 1000));
+  const header = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds(startedAt, now())} s`;
+  const lines = workers.map(
+    (worker) =>
+      `${worker.name} (${WORKER_STATE_LABEL[worker.state]} · ${seconds(worker.startedAt, worker.endedAt ?? now())} s): ${worker.variant.direction}`,
+  );
 
-  return `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''}`;
+  return [header, ...lines].join('\n');
 };
 
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -134,6 +142,7 @@ export function layoutFanOutOf({
   spawnAgent = agentOf,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
   renderCheck = null,
+  now = () => performance.now(),
 }) {
   const rounds = new Map();
 
@@ -211,7 +220,8 @@ export function layoutFanOutOf({
     await mkdir(join(folder, round.dir), { recursive: true });
     if (!live(round)) return void dropShots(round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
-    chat.setStatus(session, drawingStatusOf(round.workers));
+    round.startedAt = now();
+    chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
   };
 
   const shotDirOf = async (round) => {
@@ -238,6 +248,8 @@ export function layoutFanOutOf({
       variant,
       sessionId: randomUUID(),
       state: 'running',
+      startedAt: now(),
+      endedAt: null,
       repairs: 0,
       published: false,
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
@@ -326,6 +338,7 @@ export function layoutFanOutOf({
     if (worker.repairs >= 1) return finishWorker(round, worker, 'dropped');
     worker.repairs++;
     worker.state = 'repairing';
+    chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
     worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker) }), {
       images: shots.map(({ path }) => path),
@@ -335,6 +348,7 @@ export function layoutFanOutOf({
   const finishWorker = async (round, worker, state) => {
     if (worker.state === 'settled' || worker.state === 'dropped') return;
     worker.state = state;
+    worker.endedAt = now();
     clearTimeout(worker.timer);
     worker.agent.stop();
     if (!live(round)) return;
@@ -343,7 +357,7 @@ export function layoutFanOutOf({
       await removeFilesOf(round, worker);
     }
     if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
-    chat.setStatus(round.session, drawingStatusOf(round.workers));
+    chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
   };
 
