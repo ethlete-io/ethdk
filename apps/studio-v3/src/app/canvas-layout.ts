@@ -617,9 +617,11 @@ const frameHoldsTarget = (
   pin: FramePin,
 ) => {
   const target = pinTargetOf(pin);
+  const onStepRound = frame.kind === null && frame.targetId === null && !pin.partId && pin.sectionY !== undefined;
 
   return (
     frame.round === null ||
+    onStepRound ||
     ((frame.kind ?? null) === (target?.kind ?? null) && (frame.targetId ?? null) === (target?.id ?? null))
   );
 };
