@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { agentOf } from './agent-process.mjs';
@@ -88,8 +89,22 @@ ${siblings}
 Answer with only the variant JSON as described in „Start page“ ("name", "why", "recommended", "note", "replies", "page"), no other text.`;
 };
 
-const repairPromptOf = (lines) =>
-  `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\nAntworte nur mit der korrigierten Variante als JSON.`;
+const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
+
+const SHOT_JUDGEMENT =
+  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`) und den Brief (`start/brief.json`), nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+
+const repairPromptOf = (lines, shots = []) => {
+  const findings = lines.length
+    ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
+    : '';
+  if (!shots.length) return `${findings}Antworte nur mit der korrigierten Variante als JSON.`;
+  const listed = shots
+    .map(({ device, path, width, height }) => `- ${DEVICE_NAME[device] ?? device} (${width}×${height} px): ${path}`)
+    .join('\n');
+
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nAntworte nur mit der Variante als JSON, überarbeitet oder unverändert.`;
+};
 
 const announcementOf = (names, recommended) => {
   const listed =
@@ -188,8 +203,25 @@ export function layoutFanOutOf({
       closed: false,
     };
     rounds.set(folder, round);
+    if (renderCheck) round.shotDir = await shotDirOf(round);
+    if (!live(round)) return void dropShots(round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase }));
     chat.setStatus(session, drawingStatusOf(round.workers));
+  };
+
+  const shotDirOf = async (round) => {
+    if (recorder?.dir) {
+      const dir = join(recorder.dir, 'round-shots', `${round.session.productId}-round-${round.number}-${round.at}`);
+      await mkdir(dir, { recursive: true });
+
+      return { dir, kept: true };
+    }
+
+    return { dir: await mkdtemp(join(tmpdir(), 'studio-v3-round-shots-')), kept: false };
+  };
+
+  const dropShots = (round) => {
+    if (round.shotDir && !round.shotDir.kept) void rm(round.shotDir.dir, { recursive: true, force: true });
   };
 
   const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
@@ -212,6 +244,7 @@ export function layoutFanOutOf({
       resume: false,
       sdkBase,
       tools: WORKER_TOOLS,
+      addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
       onEvent: (event) => {
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
@@ -250,12 +283,16 @@ export function layoutFanOutOf({
   };
 
   const renderedOf = async (round, worker, state) => {
-    if (!renderCheck) return [];
+    if (!renderCheck) return { lines: [], shots: [] };
     try {
-      return renderedFindingLinesOf((await renderCheck(state, round.number, worker.id)).findings);
+      const { findings, shots = [] } = await renderCheck(state, round.number, worker.id, {
+        shotDir: round.shotDir?.dir ?? null,
+      });
+
+      return { lines: renderedFindingLinesOf(findings), shots };
     } catch (error) {
       console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
-      return [];
+      return { lines: [], shots: [] };
     }
   };
 
@@ -274,18 +311,20 @@ export function layoutFanOutOf({
     worker.published = true;
     const { state, markup } = await findingsOf(round, worker);
     if (!live(round)) return;
-    const rendered = worker.repairs ? [] : await renderedOf(round, worker, state);
+    const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
     if (!live(round)) return;
-    if (markup.length || rendered.length) return retry(round, worker, [...markup, ...rendered]);
+    if (markup.length || rendered.lines.length || rendered.shots.length) {
+      return retry(round, worker, [...markup, ...rendered.lines], rendered.shots);
+    }
     await finishWorker(round, worker, 'settled');
   };
 
-  const retry = async (round, worker, lines) => {
+  const retry = async (round, worker, lines, shots = []) => {
     if (worker.repairs >= 1) return finishWorker(round, worker, 'dropped');
     worker.repairs++;
     worker.state = 'repairing';
     await refresh(round);
-    worker.agent.send(repairPromptOf(lines));
+    worker.agent.send(repairPromptOf(lines, shots), { images: shots.map(({ path }) => path) });
   };
 
   const finishWorker = async (round, worker, state) => {
@@ -326,6 +365,7 @@ export function layoutFanOutOf({
     if (!live(round)) return;
     round.closed = true;
     rounds.delete(round.folder);
+    dropShots(round);
     await refresh(round);
     if (survivors.length >= 2) {
       const text = announcementOf(
@@ -348,6 +388,7 @@ export function layoutFanOutOf({
   const stop = () => {
     for (const round of rounds.values()) {
       round.closed = true;
+      dropShots(round);
       for (const worker of round.workers) {
         clearTimeout(worker.timer);
         worker.agent.stop();

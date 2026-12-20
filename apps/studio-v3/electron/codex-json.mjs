@@ -118,11 +118,24 @@ export function codexExitErrorOf({ stderr, code, signal, settings }) {
 const SHARED_ARGS = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"'];
 
 /** The `codex` arguments of one turn: a fresh thread rooted at `cwd`, or a resume of `thread`, which keeps its root but not its sandbox. */
-export function codexArgsOf({ cwd, thread, launchArgs }) {
-  if (thread)
-    return ['exec', 'resume', ...SHARED_ARGS, '-c', 'sandbox_mode="workspace-write"', ...launchArgs, thread, '-'];
+export function codexArgsOf({ cwd, thread, launchArgs, images = [] }) {
+  // `--image` takes several values: a flag must follow it, or it swallows the thread id and the `-` prompt.
+  const attached = images.flatMap((path) => ['--image', path]);
+  if (thread) {
+    return [
+      'exec',
+      'resume',
+      ...attached,
+      ...SHARED_ARGS,
+      '-c',
+      'sandbox_mode="workspace-write"',
+      ...launchArgs,
+      thread,
+      '-',
+    ];
+  }
 
-  return ['exec', ...SHARED_ARGS, '-C', cwd, '--sandbox', 'workspace-write', ...launchArgs, '-'];
+  return ['exec', ...attached, ...SHARED_ARGS, '-C', cwd, '--sandbox', 'workspace-write', ...launchArgs, '-'];
 }
 
 /** Runs a Studio chat on Codex: one `codex exec` per send, one at a time, resuming the thread after the first turn; a fresh thread gets `instructions` before the first message. A resume of a thread Codex no longer knows exits with `resumeFailed`. */
@@ -151,10 +164,10 @@ export function codexAgentOf({
 
   const run = () => {
     if (stopped || child || !queue.length) return;
-    const text = queue.shift();
+    const { text, images } = queue.shift();
     const resuming = thread;
     const prompt = thread ? text : `${instructions}\n\n---\n\n${text}`;
-    const current = spawn('codex', codexArgsOf({ cwd, thread, launchArgs: launch.args }), {
+    const current = spawn('codex', codexArgsOf({ cwd, thread, launchArgs: launch.args, images }), {
       cwd,
       env: launch.env,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -204,8 +217,8 @@ export function codexAgentOf({
   };
 
   return {
-    send: (text) => {
-      queue.push(text);
+    send: (text, { images = [] } = {}) => {
+      queue.push({ text, images });
       run();
     },
     stop: () => {

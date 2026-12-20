@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAgentSettings } from './agent-settings.mjs';
 import { resumeKeyOf } from './agent-session.mjs';
-import { codexExitErrorOf, codexParserOf } from './codex-json.mjs';
+import { codexArgsOf, codexExitErrorOf, codexParserOf } from './codex-json.mjs';
 import { lineSplitterOf } from './stream-json.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
@@ -204,6 +204,17 @@ test('cli codex runs codex exec with the Studio instructions, then resumes its t
   } finally {
     studio.close();
   }
+});
+
+test('a Codex turn attaches its images before a flag, so the thread id and the prompt stay positional', () => {
+  const images = ['/run/kinosaal-desktop.png', '/run/kinosaal-phone.png'];
+  const fresh = codexArgsOf({ cwd: '/p', thread: null, launchArgs: [], images });
+  const resumed = codexArgsOf({ cwd: '/p', thread: THREAD, launchArgs: [], images });
+
+  assert.deepEqual(fresh.slice(0, 6), ['exec', '--image', images[0], '--image', images[1], '--json']);
+  assert.deepEqual(resumed.slice(0, 7), ['exec', 'resume', '--image', images[0], '--image', images[1], '--json']);
+  assert.deepEqual(resumed.slice(-2), [THREAD, '-']);
+  assert.equal(fresh.at(-1), '-');
 });
 
 test('cli claude runs claude, never codex', async () => {

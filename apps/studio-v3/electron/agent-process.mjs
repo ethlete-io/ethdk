@@ -41,6 +41,7 @@ function claudeAgentOf({
   settings,
   sdkBase,
   tools = 'Read,Glob,Grep,Write,Edit',
+  addDirs = [],
 }) {
   const launch = agentLaunchOf(settings);
   const args = [
@@ -65,6 +66,7 @@ function claudeAgentOf({
     instructionsOf(sdkBase),
     resume ? '--resume' : '--session-id',
     sessionId,
+    ...addDirs.flatMap((dir) => ['--add-dir', dir]),
     ...launch.args,
   ];
   const child = spawn('claude', args, {

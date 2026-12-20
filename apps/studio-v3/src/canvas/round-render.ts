@@ -17,7 +17,14 @@ export type RenderedFinding = {
   numbers: Record<string, number>;
 };
 
-export type RenderedFrame = { id: string; device: FrameDevice; width: number; height: number; contentHeight: number };
+export type RenderedFrame = {
+  id: string;
+  device: FrameDevice;
+  width: number;
+  height: number;
+  contentHeight: number;
+  box: { x: number; y: number; width: number; height: number } | null;
+};
 
 export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[] };
 
@@ -518,13 +525,18 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
         const boxOf = (id: string) => win.document.querySelector<HTMLElement>(`[data-frame-box="${CSS.escape(id)}"]`);
 
         return {
-          frames: frames.map(({ id, device, w, h }) => ({
-            id,
-            device: device ?? 'desktop',
-            width: w,
-            height: h,
-            contentHeight: heights[id] ?? 0,
-          })),
+          frames: frames.map(({ id, device, w, h }) => {
+            const rect = boxOf(id)?.getBoundingClientRect();
+
+            return {
+              id,
+              device: device ?? 'desktop',
+              width: w,
+              height: h,
+              contentHeight: heights[id] ?? 0,
+              box: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+            };
+          }),
           findings: frames.flatMap(({ id, device }) => {
             const box = boxOf(id);
 

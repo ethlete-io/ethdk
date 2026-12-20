@@ -35,7 +35,22 @@ const argv = process.argv.slice(2);
 const worker = argv.includes('--tools') && argv[argv.indexOf('--tools') + 1] === 'Read,Glob,Grep';
 fs.appendFileSync(${JSON.stringify(join(dir, 'launches.jsonl'))}, JSON.stringify({ worker, argv }) + '\\n');
 let variant = null;
+let repliedAt = null;
+const imagesOf = (text) =>
+  [...text.matchAll(/^- (Desktop|Mobil) \\((\\d+)×(\\d+) px\\): (.+\\.png)$/gmu)].map(([, device, width, height, file]) => {
+    const bytes = fs.readFileSync(file);
+    if (${JSON.stringify(shot ?? '')}) fs.writeFileSync(path.join(${JSON.stringify(shot ?? '')}, 'review-' + path.basename(file)), bytes);
+    return {
+      device,
+      stated: [Number(width), Number(height)],
+      file,
+      bytes: bytes.length,
+      png: bytes.subarray(1, 4).toString('latin1') === 'PNG',
+      size: [bytes.readUInt32BE(16), bytes.readUInt32BE(20)],
+    };
+  });
 const reply = (text) => {
+  repliedAt = Date.now();
   process.stdout.write(JSON.stringify({ type: 'assistant', message: { id: 'm' + Math.random(), content: [{ type: 'text', text }] } }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
 };
@@ -47,7 +62,9 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
   for (const line of lines.filter(Boolean)) {
     const text = JSON.parse(line).message.content;
     if (worker && !variant) variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
-    fs.appendFileSync(${JSON.stringify(join(dir, 'turns.jsonl'))}, JSON.stringify({ worker, variant, text }) + '\\n');
+    const images = worker ? imagesOf(text) : [];
+    const waited = worker && repliedAt ? Date.now() - repliedAt : null;
+    fs.appendFileSync(${JSON.stringify(join(dir, 'turns.jsonl'))}, JSON.stringify({ worker, variant, text, images, waited }) + '\\n');
     if (!worker) reply(${JSON.stringify(JSON.stringify(BRIEF))});
     else reply(fs.readFileSync(path.join(${JSON.stringify(variants)}, variant + '.json'), 'utf8'));
   }
@@ -119,6 +136,44 @@ test(
     }, 'three repair turns');
     const repairOf = (id) => repairs.find(({ variant }) => variant === id).text;
     console.log(repairs.map(({ text }) => text).join('\n\n'));
+    console.log(
+      `render + shots before the review turn, ms per variant: ${repairs.map(({ variant, waited }) => `${variant} ${waited}`).join(', ')}`,
+    );
+
+    const workerLaunches = (await readFile(join(dir, 'launches.jsonl'), 'utf8').then(completeJsonlLines)).filter(
+      ({ worker }) => worker,
+    );
+    for (const { variant, text, images } of repairs) {
+      assert.match(
+        text,
+        /als Gestalter gegen die Richtung .* nicht gegen eine Regelliste/u,
+        `${variant}: judgement line`,
+      );
+      assert.deepEqual(
+        images.map(({ device }) => device),
+        ['Desktop', 'Mobil'],
+        `${variant}: the review turn carries a desktop and a phone shot`,
+      );
+      for (const image of images) {
+        assert.ok(image.png, `${variant} ${image.device}: a PNG`);
+        assert.ok(
+          image.bytes > 10_000,
+          `${variant} ${image.device}: a painted shot, not an empty one (${image.bytes} B)`,
+        );
+        assert.deepEqual(image.size, image.stated, `${variant} ${image.device}: the stated size`);
+        assert.ok(!image.file.startsWith(copy), `${variant} ${image.device}: not in the product folder`);
+        assert.ok(
+          workerLaunches.some(({ argv }) => argv[argv.indexOf('--add-dir') + 1] === dirname(image.file)),
+          `${variant}: the worker may read its shot folder`,
+        );
+      }
+      assert.equal(images[0].size[0], 1280, `${variant}: the desktop frame width`);
+      assert.equal(images[1].size[0], 390, `${variant}: the phone frame width`);
+      assert.ok(
+        images.every(({ size }) => size[1] >= 600),
+        `${variant}: the whole page, not a sliver`,
+      );
+    }
 
     assert.match(repairOf('kinosaal'), /Mobil, Abschnitt „[a-z-]+“, h3 \(Teil poster-card\): Text abgeschnitten/u);
     assert.match(repairOf('seitenleiste'), /Mobil, Abschnitt „seitenleiste“, [^:]+: ragt über den Rand/u);

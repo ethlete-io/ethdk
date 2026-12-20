@@ -1,6 +1,10 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 const RENDER_TIMEOUT_MS = 30_000;
 const WIDTH = 1920;
 const HEIGHT = 1200;
+const MAX_SHOT_EDGE = 8000;
 
 const KIND_TEXT = {
   overflow: ({ numbers }) =>
@@ -40,7 +44,7 @@ const withTimeout = (promise, ms, what) => {
   ]).finally(() => clearTimeout(timer));
 };
 
-/** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId)` renders the variant in its desktop and phone frame and returns the measurement. */
+/** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. */
 export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_MS }) {
   let window = null;
   let ready = null;
@@ -75,8 +79,63 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
       window.webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`),
     );
 
-  const render = (state, round, variantId) => {
-    const run = queue.then(() => withTimeout(renderNow({ state, round, variantId }), timeoutMs, 'round render'));
+  const shotsOf = async (frames, shotDir, variantId) => {
+    const placed = frames.filter(({ box }) => box && box.width >= 1 && box.height >= 1);
+    if (!placed.length) return [];
+    await mkdir(shotDir, { recursive: true });
+    const [width, height] = window.getContentSize();
+    const edgeOf = (end) => Math.min(MAX_SHOT_EDGE, Math.ceil(Math.max(...placed.map(({ box }) => end(box)))));
+    const right = Math.max(
+      width,
+      edgeOf(({ x, width: w }) => x + w),
+    );
+    const bottom = Math.max(
+      height,
+      edgeOf(({ y, height: h }) => y + h),
+    );
+    const grown = right > width || bottom > height;
+    if (grown) {
+      window.setContentSize(right, bottom);
+      await window.webContents.executeJavaScript(
+        'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+      );
+    }
+    try {
+      const shots = [];
+      for (const { device, box } of placed) {
+        const x = Math.max(0, Math.round(box.x));
+        const y = Math.max(0, Math.round(box.y));
+        const rect = {
+          x,
+          y,
+          width: Math.min(Math.round(box.width), right - x),
+          height: Math.min(Math.round(box.height), bottom - y),
+        };
+        if (rect.width < 1 || rect.height < 1) continue;
+        const image = await window.webContents.capturePage(rect, { stayHidden: true });
+        const size = image.getSize();
+        if (!size.width || !size.height) continue;
+        const path = join(shotDir, `${variantId}-${device}.png`);
+        await writeFile(path, image.toPNG());
+        shots.push({ device, path, width: size.width, height: size.height });
+      }
+
+      return shots;
+    } finally {
+      if (grown && !window.isDestroyed()) window.setContentSize(width, height);
+    }
+  };
+
+  const renderAndShoot = async (input, shotDir) => {
+    const result = await renderNow(input);
+
+    return shotDir ? { ...result, shots: await shotsOf(result.frames, shotDir, input.variantId) } : result;
+  };
+
+  const render = (state, round, variantId, { shotDir = null } = {}) => {
+    const run = queue.then(() =>
+      withTimeout(renderAndShoot({ state, round, variantId }, shotDir), timeoutMs, 'round render'),
+    );
     queue = run.catch(() => undefined);
 
     return run;

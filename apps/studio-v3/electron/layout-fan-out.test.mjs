@@ -40,7 +40,7 @@ const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const sessionId = flag('--session-id') ?? flag('--resume');
 const role = flag('--tools') === 'Read,Glob,Grep' ? 'worker' : 'parent';
-fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role, tools: flag('--tools'), fresh: argv.includes('--session-id'), cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role, tools: flag('--tools'), fresh: argv.includes('--session-id'), cwd: process.cwd(), addDir: flag('--add-dir') }) + '\\n');
 process.on('SIGTERM', () => setTimeout(() => process.exit(0), 3000));
 let variant = null;
 let n = 0;
@@ -392,6 +392,59 @@ test(
       );
       assert.ok(renders.every(({ round, variantId, variants }) => round === 1 && variants.includes(variantId)));
       assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'each worker gets the desktop and the phone shot of its rendered variant in its one review turn and may keep it',
+  { timeout: 60_000 },
+  async () => {
+    const shotDirs = new Set();
+    const studio = await studioWith({
+      renderCheck: async (state, round, variantId, { shotDir }) => {
+        shotDirs.add(shotDir);
+        const shots = [
+          { device: 'desktop', width: 1280, height: 2400 },
+          { device: 'phone', width: 390, height: 3100 },
+        ].map((shot) => ({ ...shot, path: join(shotDir, `${variantId}-${shot.device}.png`) }));
+        await Promise.all(shots.map(({ path, device }) => writeFile(path, `png ${variantId} ${device}`)));
+
+        return { frames: [], findings: [], shots };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      const ids = ['kopfleiste', 'pille', 'seitenleiste'];
+      await Promise.all(ids.flatMap((id) => [`${id}-1`, `${id}-2`]).map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      assert.equal(shotDirs.size, 1, 'one shot folder per round');
+      const [shotDir] = shotDirs;
+      assert.ok(!shotDir.startsWith(studio.folder), 'no shot goes into the product folder');
+      for (const worker of workersOf(await studio.launches())) assert.equal(worker.addDir, shotDir);
+      for (const id of ids) {
+        const turns = (await studio.turns()).filter(({ variant }) => variant === id);
+        assert.equal(turns.length, 2, `${id}: exactly one review turn`);
+        const review = turns[1].text;
+        assert.match(review, /als Gestalter gegen die Richtung/u);
+        assert.match(review, /Hierarchie, Rhythmus/u);
+        assert.match(review, /überarbeitet oder unverändert/u);
+        assert.doesNotMatch(review, /nicht übernommen/u, 'a clean variant is reviewed, not rejected');
+        for (const [device, size] of [
+          ['Desktop', '1280×2400'],
+          ['Mobil', '390×3100'],
+        ]) {
+          assert.ok(review.includes(`- ${device} (${size} px): ${join(shotDir, id)}`), `${id}: ${device} shot`);
+        }
+      }
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      await until(() => !existsSync(shotDir), 'the temporary shot folder is removed with the round');
     } finally {
       await studio.close();
     }
