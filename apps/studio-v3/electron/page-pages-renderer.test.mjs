@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { boardOf, changeRepliesOf, explorerOf, pageRepliesOf, sectionContextOf } from '../src/app/explorer-tree.ts';
-import { markupToShowOf } from './markup-rules.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-renderer-'));
@@ -98,23 +97,4 @@ test('contexts and reply keys of a further page name that page, not the start pa
   const startDone = pageRepliesOf({ key: 'p', page: (await startStateOf(folder)).page });
   const libraryDone = pageRepliesOf({ key: 'p', page: state.page });
   assert.notEqual(libraryDone.key, startDone.key);
-});
-
-test('a markup finding reported on one page is not reported again after a switch to another page and back', () => {
-  const section = { id: 'kopf', name: 'Kopf', purpose: 'p', why: 'w', html: '<div class="cta">Los</div>', css: '' };
-  const parts = [{ id: 'primary-button', kind: 'button', appearance: {}, inherited: true, planned: [], usedBy: [] }];
-  const stateOn = (pageId, sections) => ({
-    base: 'sdk',
-    pageId,
-    page: { name: pageId, sections, replies: [] },
-    parts,
-  });
-  const reported = new Set();
-  const show = (state) => markupToShowOf({ state, knownEtVars: new Set(), reported }).map((finding) => finding.key);
-
-  assert.deepEqual(show(stateOn('start', [section])), ['drawn-button:kopf:cta/div']);
-  assert.deepEqual(show(stateOn('bibliotheksseite', [section])), ['drawn-button:kopf:cta/div']);
-  assert.deepEqual(show(stateOn('start', [section])), []);
-  assert.deepEqual(show(stateOn('bibliotheksseite', [])), []);
-  assert.deepEqual(show(stateOn('start', [section])), []);
 });

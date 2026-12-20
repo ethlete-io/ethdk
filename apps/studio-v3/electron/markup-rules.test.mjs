@@ -2,68 +2,17 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { knownEtVarsOf, markupFindingsOf, markupToShowOf } from './markup-rules.mjs';
+import { knownEtVarsOf, markupFindingsOf } from './markup-rules.mjs';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
-const PARTS = {
-  parts: {
-    'primary-button': { name: 'Hauptbutton', kind: 'button' },
-    'info-card': { name: 'Infokarte', kind: 'card' },
-  },
-};
 const KNOWN = new Set(['--et-surface-background', '--et-surface-text-muted']);
 
 const check = (html, css, known = KNOWN) =>
   markupFindingsOf({
     page: { sections: [{ id: 's', name: 'Kopf', purpose: 'p', why: 'w', html, css }] },
-    parts: PARTS,
     knownEtVars: known,
   });
 const rulesOf = (...args) => check(...args).map((finding) => finding.rule);
-
-test('drawn-button: a div styled as a button hits, a button part misses', () => {
-  const hit = check('<div class="cta">Los</div>', '');
-  assert.deepEqual(rulesOf('<div class="cta">Los</div>', ''), ['drawn-button']);
-  assert.match(hit[0].agentText, /Kopf.*Button-Teil/u);
-  assert.equal(hit[0].key, 'drawn-button:s:cta/div');
-  assert.deepEqual(rulesOf('<studio-part ref="primary-button">Los</studio-part>', ''), []);
-});
-
-test('drawn-button: a wrapper holding a button part is a button row', () => {
-  assert.deepEqual(
-    rulesOf('<div class="button-row"><studio-part ref="primary-button">Los</studio-part></div>', ''),
-    [],
-  );
-});
-
-test('sdk-host: a hand-drawn card surface hits, a card part and an unstyled card class miss', () => {
-  const css = '.info-card { border: 1px solid red; }';
-  assert.deepEqual(rulesOf('<div class="info-card"><p>Text</p></div>', css), ['sdk-host']);
-  assert.deepEqual(
-    rulesOf('<studio-part ref="info-card"><div class="info-card"><p>Text</p></div></studio-part>', css),
-    [],
-  );
-  assert.deepEqual(rulesOf('<div class="info-card"><p>Text</p></div>', '.info-card { padding: 1rem; }'), []);
-});
-
-test('bare-tag-hits-sdk: a bare a rule beside a button part hits, a scoped or :not rule misses', () => {
-  const html = '<nav class="links"><a href="#">Eins</a></nav><studio-part ref="primary-button">Los</studio-part>';
-  assert.deepEqual(rulesOf(html, 'a { color: red; }'), ['bare-tag-hits-sdk']);
-  assert.deepEqual(rulesOf(html, 'nav a, p { color: red; }'), []);
-  assert.deepEqual(rulesOf(html, '.links a { color: red; }'), []);
-  assert.deepEqual(rulesOf(html, 'a:not([et-button]) { color: red; }'), []);
-  assert.deepEqual(rulesOf('<nav><a href="#">Eins</a></nav>', 'a { color: red; }'), []);
-});
-
-test('sdk-rebuild: a hand-built chip hits and names et-chip, a plain class misses', () => {
-  const hit = check('<span class="chip-live">Live</span>', '');
-  assert.deepEqual(
-    hit.map((finding) => finding.rule),
-    ['sdk-rebuild'],
-  );
-  assert.match(hit[0].agentText, /et-chip/u);
-  assert.deepEqual(rulesOf('<span class="chipper">Live</span>', ''), []);
-});
 
 test('unknown-et-var: an unknown name hits with its closest match, known and own ones miss', () => {
   const hit = check('<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }');
@@ -92,21 +41,10 @@ test('a carousel row that runs to the frame edge with --et-carousel-track-inset 
         },
       ],
     },
-    parts: PARTS,
     knownEtVars: knownEtVarsOf(ROOT),
   });
   assert.deepEqual(found, []);
   assert.ok(knownEtVarsOf(ROOT).has('--et-carousel-track-inset'));
-});
-
-test('a drawn button inside a card part is still found', () => {
-  const html = '<studio-part ref="info-card"><span class="btn-primary">Los</span></studio-part>';
-  assert.deepEqual(rulesOf(html, ''), ['drawn-button']);
-});
-
-test('findings are deduplicated by key', () => {
-  const found = check('<div class="cta">A</div><div class="cta">B</div>', '');
-  assert.equal(found.length, 1);
 });
 
 test('knownEtVarsOf reads the SDK and Studio theme names and caches per root', () => {
@@ -119,7 +57,7 @@ test('knownEtVarsOf reads the SDK and Studio theme names and caches per root', (
 test('the free-page fixture is clean', () => {
   const read = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
   const page = read('free-page.json');
-  assert.deepEqual(markupFindingsOf({ page, parts: read('free-parts.json'), knownEtVars: knownEtVarsOf(ROOT) }), []);
+  assert.deepEqual(markupFindingsOf({ page, knownEtVars: knownEtVarsOf(ROOT) }), []);
 });
 
 const TOMFLIX = JSON.parse(readFileSync(new URL('./fixtures/tomflix-start-page.json', import.meta.url), 'utf8'));
@@ -155,67 +93,22 @@ test('viewport rules: the real Tomflix start page is clean, a width @media and v
   assert.match(found[2].agentText, /100vw.*cqw/u);
 });
 
-test('a plain product shows only the viewport findings of a finished page', () => {
-  const page = {
-    sections: [{ id: 'kopf', name: 'Kopf', html: '<div class="cta">Los</div>', css: '.cta { width: 50vw; }' }],
-  };
-  const show = (base) =>
-    markupToShowOf({ state: { base, page }, knownEtVars: null, reported: new Set() }).map((finding) => finding.rule);
-  assert.deepEqual(show(undefined), ['viewport-unit']);
-  assert.deepEqual(show('sdk'), ['drawn-button', 'viewport-unit']);
-});
-
 test('every markup rule names its section in the agent text', () => {
   const page = (html, css) => ({
     sections: [{ id: 'kopf-id-7', name: 'Fuß', purpose: 'p', why: 'w', html, css }],
   });
   const cases = [
-    ['<a class="btn-more">Alle Sorten</a>', ''],
-    ['<div class="info-card"><p>Titel</p></div>', '.info-card { border: 1px solid red; }'],
-    ['<span class="chip-live">Live</span>', ''],
-    ['<p>x</p><studio-part ref="primary-button">Los</studio-part>', 'a { color: red; }'],
     ['<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }'],
     ['<div class="a">x</div>', '@media (min-width: 64rem) { .a { gap: 2rem; } }'],
     ['<div class="a">x</div>', '.a { width: 50vw; }'],
   ];
   const seen = new Set();
   for (const [html, css] of cases) {
-    const [finding] = markupFindingsOf({ page: page(html, css), parts: PARTS, knownEtVars: KNOWN });
+    const [finding] = markupFindingsOf({ page: page(html, css), knownEtVars: KNOWN });
     seen.add(finding.rule);
     assert.match(finding.agentText, /Fuß/u);
   }
-  assert.equal(seen.size, 7);
-  const [button] = markupFindingsOf({ page: page(cases[0][0], ''), parts: PARTS, knownEtVars: KNOWN });
-  assert.match(button.agentText, /btn-more.*<studio-part ref="…">/u);
-});
-
-const TEST_3_HERO = JSON.parse(readFileSync(new URL('./fixtures/test-3-hero.json', import.meta.url), 'utf8'));
-const heroFindingsOf = (section, parts = TEST_3_HERO.parts) =>
-  markupFindingsOf({ page: { sections: [section] }, parts, knownEtVars: KNOWN });
-
-test('test-3 hero: the scroll-snap carousel hits with the place and the fix, a bare image never does', () => {
-  const findings = heroFindingsOf(TEST_3_HERO.section);
-  const carousel = findings.filter(({ rule }) => rule === 'hand-carousel');
-  assert.equal(carousel.length, 1);
-  assert.match(carousel[0].agentText, /Highlights.*„\.slides“, CSS Zeile 3.*Karussell-Teil.*"carousel"/u);
-  assert.ok(!findings.some(({ rule }) => rule === 'bare-image'));
-});
-
-test('test-3 hero rebuilt with a carousel part gives no carousel hint', () => {
-  const parts = {
-    parts: {
-      ...TEST_3_HERO.parts.parts,
-      'karussell-highlights': { name: 'Highlights', kind: 'carousel', appearance: { itemSize: 'full' } },
-    },
-  };
-  const html = TEST_3_HERO.section.html
-    .replace(
-      '<studio-repeat set="highlights" class="slides">',
-      '<studio-part ref="karussell-highlights" class="slides"><studio-repeat set="highlights">',
-    )
-    .replace('</studio-repeat>', '</studio-repeat></studio-part>');
-  const rules = heroFindingsOf({ ...TEST_3_HERO.section, html }, parts).map(({ rule }) => rule);
-  assert.ok(!rules.includes('hand-carousel'), rules.join());
+  assert.equal(seen.size, 3);
 });
 
 test('an unknown tone variable names the real one with the same words first, the fill pair otherwise', () => {

@@ -427,11 +427,6 @@ test(
       'the Sammlung page shows the start page header',
     );
     await say(page, 'Prüfe die Sammlung.');
-    const covered = await waitFor(
-      async () => (await turns()).find((text) => /verdeckt \.kopf .*„Sammlung filtern“/u.test(text)) ?? null,
-      'the agent hears the floating part over the Sammlung heading',
-    );
-    console.log(`B1892 covered-text finding: ${covered}`);
     if (shots) {
       await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'v3-b1892-phone.png') });
       await page.screenshot({ path: join(shots, 'v3-b1892-check.png') });

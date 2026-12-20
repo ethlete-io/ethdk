@@ -1,9 +1,7 @@
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { withQuestions } from './chat-log.mjs';
 import { questionSetOf } from './questions.mjs';
 import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
-import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { storeBaseReporting } from './sdk-base.mjs';
 import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { designRootOf, readText, startStateOf } from './product-state.mjs';
@@ -74,8 +72,17 @@ export function checkTrackerOf() {
   };
 }
 
+const fileOfError = (error) =>
+  /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? /^(assets\/.+?) fehlt$/u.exec(error)?.[1] ?? null;
+
+const agentOwnsFileOf = (error) => {
+  const file = fileOfError(error);
+
+  return !(file && (file.startsWith('assets/') || pageIdOfFile(file)));
+};
+
 /** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. */
-export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, markup, findings, pageName }) {
+export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findings }) {
   const { fix, giveUp } = tracker.step(
     [
       ...refusals.map((error) => ({ key: error, refusal: error })),
@@ -85,15 +92,8 @@ export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, marku
   );
   const unreadable = [...questionErrors, ...fix.flatMap(({ refusal }) => (refusal ? [refusal] : []))];
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
-  const covered = markup.filter(({ rule }) => rule === 'covered-text');
-  const handDrawn = markup.filter(({ rule }) => rule !== 'covered-text');
-  const page = pageName ?? 'Startseite';
   const message = [
     unreadable.length ? `Studio kann diese Dateien nicht lesen:\n${unreadable.join('\n')}\nKorrigiere sie.` : '',
-    handDrawn.length
-      ? `Die ${page} zeichnet SDK-Teile von Hand:\n${handDrawn.map(({ agentText }) => agentText).join('\n')}\nKorrigiere sie.`
-      : '',
-    covered.length ? `Verdeckter Text auf ${page}:\n${covered.map(({ agentText }) => agentText).join('\n')}` : '',
     sdk.length
       ? `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${sdk.map(({ rule, text }) => `- ${rule}: ${text}`).join('\n')}\nKorrigiere die Dateien.`
       : '',
@@ -107,41 +107,9 @@ export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, marku
   };
 }
 
-const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-
-export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf, watch, chat }) => {
+export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat }) => {
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
-  const freshProject = () => ({ reportedMarkup: new Map(), markupForAgent: new Map() });
-  let project = freshProject();
-  const knownEtVars = () => {
-    try {
-      return knownEtVarsOf(REPO_ROOT);
-    } catch {
-      return null;
-    }
-  };
-  const showMarkup = ({ productId, state, at }, coveredText) => {
-    if (!isCurrent(at)) return;
-    if (!project.reportedMarkup.has(productId)) project.reportedMarkup.set(productId, new Set());
-    const markup = markupToShowOf({
-      state,
-      knownEtVars: knownEtVars(),
-      reported: project.reportedMarkup.get(productId),
-      coveredText,
-    });
-    for (const finding of markup) {
-      if (!project.markupForAgent.has(productId)) project.markupForAgent.set(productId, []);
-      project.markupForAgent.get(productId).push(finding);
-    }
-  };
-  const reportCoveredText = ({ sections, coveredText }) => {
-    const scanned = JSON.stringify(sections);
-    for (const [productId, state] of watch.shownStates()) {
-      if (state?.page && JSON.stringify(state.page.sections) === scanned)
-        showMarkup({ productId, state, at: run.generation }, coveredText);
-    }
-  };
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
     if (!active()) return;
@@ -192,11 +160,9 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
         }
       }
     }
-    const { errors, page } = await startStateOf(productFolderOf(session.productId), {
+    const { errors } = await startStateOf(productFolderOf(session.productId), {
       pageId: shownPageIdFor(key, session.productId),
     });
-    const markup = project.markupForAgent.get(session.productId) ?? [];
-    project.markupForAgent.delete(session.productId);
     const findings = await sdkCheckOf({
       root: session.root,
       productId: session.productId,
@@ -207,10 +173,8 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
       tracker: session.check,
       userTurn: session.userTurns,
       questionErrors,
-      refusals: errors,
-      markup,
+      refusals: errors.filter(agentOwnsFileOf),
       findings,
-      pageName: page?.name,
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
     if (!message) return;
@@ -222,9 +186,5 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
       at: session.generation,
     });
   };
-  const clear = () => {
-    project = freshProject();
-  };
-
-  return { afterTurn, showMarkup, reportCoveredText, clear };
+  return { afterTurn };
 };

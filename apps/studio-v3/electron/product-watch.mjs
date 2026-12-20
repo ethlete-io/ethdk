@@ -56,7 +56,7 @@ export async function watchRoundFolders(folder, onChange, onFail = () => undefin
   };
 }
 
-export const productWatchOf = ({ run, emit, productFolderOf, showMarkup }) => {
+export const productWatchOf = ({ run, emit, productFolderOf }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
   const shownPages = new Map();
@@ -86,7 +86,6 @@ export const productWatchOf = ({ run, emit, productFolderOf, showMarkup }) => {
     if (watcher.shown.get(key) === shown) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...state, errors: undefined });
-    showMarkup({ productId, state, at }, null);
   };
 
   const emitHistory = async (key, target) => {

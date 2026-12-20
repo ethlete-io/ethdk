@@ -1,32 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { freeTreeOf } from '../src/app/free-section.ts';
 
-const BUTTON_CLASS = /^(?:cta|btn|button)(?:-[\w-]+)?$/u;
-const CARD_CLASS = /^card(?:-[\w-]+)?$|-card$/u;
-const DRAWN_TAGS = new Set(['span', 'div', 'a', 'li']);
-const SURFACE_PROPERTY = /^(?:border(?:-[a-z-]+)?|background(?:-[a-z-]+)?|box-shadow)$/u;
-const BARE_PAINT_PROPERTY = /^(?:color|background(?:-[a-z-]+)?|border(?:-[a-z-]+)?)$/u;
 const ET_VAR = /--et-[a-z0-9-]+/gu;
 const WIDTH_MEDIA = /@media\b([^{]*)\{/gu;
 const WIDTH_FEATURE = /\b(?:min-|max-)?(?:device-)?width\b|\bwidth\s*[<>=]/u;
 const VIEWPORT_UNIT = /(?<![\w.#-])-?(?:\d+\.?\d*|\.\d+)(s|l|d)?(vw|vh|vi|vb|vmin|vmax)\b/gu;
-
-const REBUILDS = {
-  chip: 'et-chip',
-  tag: 'et-chip',
-  badge: 'et-badge',
-  tab: 'et-nav-tabs',
-  tabs: 'et-nav-tabs',
-  toggle: 'et-switch',
-  switch: 'et-switch',
-  avatar: 'et-avatar',
-  rating: 'et-rating',
-  pagination: 'et-pagination',
-  accordion: 'et-accordion',
-  progress: 'et-progress-bar',
-};
-const REBUILD_CLASS = new RegExp(`^(${Object.keys(REBUILDS).join('|')})(?:-[\\w-]+)?$`, 'u');
 
 const knownCache = new Map();
 
@@ -52,95 +30,6 @@ export const knownEtVarsOf = (repoRoot) => {
   knownCache.set(repoRoot, found);
 
   return found;
-};
-
-const rulesOf = (css) => {
-  const rules = [];
-  const visit = (source) => {
-    let at = 0;
-    while (at < source.length) {
-      const open = source.indexOf('{', at);
-      if (open === -1) break;
-      let depth = 1;
-      let close = open + 1;
-      while (close < source.length && depth > 0) {
-        if (source[close] === '{') depth++;
-        if (source[close] === '}') depth--;
-        close++;
-      }
-      const head = source
-        .slice(at, open)
-        .replace(/\/\*[\s\S]*?\*\//gu, '')
-        .split(/[;}]/u)
-        .pop()
-        .trim();
-      const body = source.slice(open + 1, close - 1);
-      if (head.startsWith('@')) visit(body);
-      else if (head) rules.push({ selectors: head.split(',').map((part) => part.trim()), body });
-      at = close;
-    }
-  };
-  visit(css);
-
-  return rules.map((rule) => ({
-    ...rule,
-    properties: [...rule.body.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/gu)].map(([, name]) => name),
-  }));
-};
-
-const classesOf = (className) => className.split(/\s+/u).filter(Boolean);
-
-const nodesOf = (tree, kinds) => {
-  const found = [];
-  const visit = (node, ancestors) => {
-    if (node.kind === 'text') return;
-    const kind = node.kind === 'part' ? (kinds[node.ref] ?? null) : null;
-    const entry = { node, ancestors, partKind: kind };
-    found.push(entry);
-    for (const child of node.children ?? []) visit(child, [...ancestors, entry]);
-  };
-  for (const node of tree) visit(node, []);
-
-  return found;
-};
-
-const partKindsOf = (parts) => {
-  const record = parts?.parts ?? parts ?? {};
-  const entries = Array.isArray(record) ? record.map((part) => [part.id, part]) : Object.entries(record);
-
-  return Object.fromEntries(entries.map(([ref, part]) => [ref, part?.kind ?? null]));
-};
-
-const holdsPart = (entry, all) => all.some((other) => other.node.kind === 'part' && other.ancestors.includes(entry));
-
-const tagOf = (node) => (node.kind === 'element' ? node.tag : node.kind === 'part' ? 'studio-part' : '');
-
-const classTokenRule = (token) => new RegExp(`\\.${token.replace(/[^\w-]/gu, '\\$&')}(?![\\w-])`, 'u');
-
-const bareTagHits = (rules, entries) => {
-  const buttons = entries.filter((entry) => entry.partKind === 'button');
-  if (!buttons.length) return [];
-  const hits = new Set();
-  for (const rule of rules) {
-    if (!rule.properties.some((name) => BARE_PAINT_PROPERTY.test(name))) continue;
-    for (const selector of rule.selectors) {
-      const last = /(?:^|[\s>+~])(a|button)$/u.exec(selector);
-      if (!last) continue;
-      const prefix = selector.slice(0, last.index).trim();
-      const required = [
-        ...(prefix.match(/\.[\w-]+/gu) ?? []).map((token) => token.slice(1)),
-        ...(prefix.match(/(?:^|[\s>+~])([a-z][\w-]*)/gu) ?? []).map((token) => token.replace(/^[\s>+~]/u, '')),
-      ];
-      const reached = buttons.some((button) => {
-        const seen = new Set(button.ancestors.flatMap(({ node }) => [...classesOf(node.className ?? ''), tagOf(node)]));
-
-        return required.every((token) => seen.has(token));
-      });
-      if (reached) hits.add(selector);
-    }
-  }
-
-  return [...hits];
 };
 
 const closestVarOf = (name, known) => {
@@ -191,15 +80,7 @@ const VIEWPORT_FIX = {
   height: 'gib die Höhe in rem an: der Frame ist so hoch wie die Seite, cqh ist keine Bildschirmhöhe',
 };
 
-const sectionFindingsOf = (section, kinds, knownEtVars) => {
-  let tree;
-  try {
-    tree = freeTreeOf(section.html);
-  } catch {
-    return [];
-  }
-  const entries = nodesOf(tree, kinds);
-  const rules = rulesOf(section.css ?? '');
+const sectionFindingsOf = (section, knownEtVars) => {
   const found = [];
   const add = (rule, detail, agentText) =>
     found.push({
@@ -210,72 +91,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
       agentText,
     });
   const name = `„${section.name}“`;
-
-  for (const entry of entries) {
-    const { node } = entry;
-    if (node.kind === 'part') continue;
-    const tag = tagOf(node);
-    for (const token of classesOf(node.className ?? '')) {
-      if (DRAWN_TAGS.has(tag) && BUTTON_CLASS.test(token) && !holdsPart(entry, entries)) {
-        add(
-          'drawn-button',
-          `${token}/${tag}`,
-          `Der Abschnitt ${name} zeichnet „${token}“ als ${tag} von Hand wie einen Button - nimm dafür ein Button-Teil <studio-part ref="…">.`,
-        );
-      }
-      if (CARD_CLASS.test(token) && !holdsPart(entry, entries)) {
-        const insideCardPart = entry.ancestors.some((ancestor) => ancestor.partKind === 'card');
-        const surface = rules.some(
-          (rule) =>
-            rule.selectors.some((selector) => classTokenRule(token).test(selector)) &&
-            rule.properties.some((property) => SURFACE_PROPERTY.test(property)),
-        );
-        if (!insideCardPart && surface) {
-          add(
-            'sdk-host',
-            token,
-            `Der Abschnitt ${name} zeichnet die Karte „${token}“ mit Rand, Fläche oder Schatten selbst, außerhalb des SDK-Hosts et-card - nimm dafür ein Karten-Teil <studio-part ref="…">.`,
-          );
-        }
-      }
-      const rebuild = REBUILD_CLASS.exec(token);
-      if (rebuild) {
-        const sdk = REBUILDS[rebuild[1]];
-        add(
-          'sdk-rebuild',
-          token,
-          `Der Abschnitt ${name} baut „${token}“ von Hand nach, das SDK hat dafür ${sdk} - nimm ${sdk} als Basis.`,
-        );
-      }
-    }
-  }
-
-  for (const rule of rules.filter(({ properties }) => properties.includes('scroll-snap-type'))) {
-    for (const selector of rule.selectors) {
-      const track = entries.find(
-        (entry) =>
-          entry.partKind !== 'carousel' &&
-          !entry.ancestors.some((ancestor) => ancestor.partKind === 'carousel') &&
-          classesOf(entry.node.className ?? '').some((token) => classTokenRule(token).test(selector)),
-      );
-      if (!track) continue;
-      const at = (section.css ?? '').indexOf(selector);
-      const line = at === -1 ? '' : `, CSS Zeile ${lineOf(section.css, at)}`;
-      add(
-        'hand-carousel',
-        selector,
-        `Der Abschnitt ${name} baut mit scroll-snap auf „${selector}“${line} ein Karussell von Hand nach - nimm dafür ein Karussell-Teil <studio-part ref="…"> (kind "carousel", itemSize "full" für eine Bühne, "auto" für eine Reihe), seine Kinder sind die Slides; et-carousel bringt Pfeile und Punkte mit, schreib kein scroll-snap.`,
-      );
-    }
-  }
-
-  for (const selector of bareTagHits(rules, entries)) {
-    add(
-      'bare-tag-hits-sdk',
-      selector,
-      `Der Abschnitt ${name} setzt Farbe, Fläche oder Rand mit „${selector}“ auch auf den SDK-Button - schreib stattdessen a:not([et-button]) oder eine Klasse.`,
-    );
-  }
 
   const declared = new Set(section.css?.match(/--et-[a-z0-9-]+(?=\s*:)/gu) ?? []);
   const used = new Set(
@@ -305,8 +120,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
 };
 
 /** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, agentText}` per hit; `agentText` is the technical instruction for the agent. */
-export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
-  const kinds = partKindsOf(parts);
+export const markupFindingsOf = ({ page, knownEtVars }) => {
   const seen = new Set();
 
   const layout = page?.layoutCss
@@ -314,63 +128,6 @@ export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
     : [];
 
   return [...(page?.sections ?? []), ...layout]
-    .flatMap((section) => sectionFindingsOf(section, kinds, knownEtVars ?? new Set()))
+    .flatMap((section) => sectionFindingsOf(section, knownEtVars ?? new Set()))
     .filter(({ key }) => !seen.has(key) && seen.add(key));
-};
-
-const coveredTextFindingsOf = (page, coveredText) => {
-  const devicesByText = new Map();
-  for (const { sectionId, device, text, cover = '', cut = false } of coveredText ?? []) {
-    const key = JSON.stringify([sectionId, cover, text, cut]);
-    if (!devicesByText.has(key)) devicesByText.set(key, { sectionId, cover, text, cut, devices: new Set() });
-    devicesByText.get(key).devices.add(device === 'phone' ? 'Mobil' : 'Desktop');
-  }
-  const grouped = new Map();
-  for (const { sectionId, cover, text, cut, devices } of devicesByText.values()) {
-    const frames = [...devices].join(' und ');
-    const key = JSON.stringify([sectionId, cover, frames, cut]);
-    if (!grouped.has(key)) grouped.set(key, { sectionId, cover, frames, cut, texts: [] });
-    grouped.get(key).texts.push(text);
-  }
-
-  return [...grouped.values()].flatMap(({ sectionId, cover, frames, cut, texts }) => {
-    const section = page.sections.find(({ id }) => id === sectionId);
-    if (!section) return [];
-    const sectionName = section.name || sectionId;
-    const excerpts = texts.map((text) => `„${text}“`).join(', ');
-    const line = cut
-      ? `In ${sectionName} (${frames}) ${texts.length === 1 ? 'ist der Text' : 'sind die Texte'} ${excerpts} am Rand abgeschnitten.`
-      : `In ${sectionName} (${frames}) verdeckt ${cover} ${texts.length === 1 ? 'den Text' : 'die Texte'} ${excerpts}.`;
-
-    return [
-      {
-        rule: 'covered-text',
-        key: `covered-text:${JSON.stringify(cut ? [sectionId, cover, frames, texts, 'cut'] : [sectionId, cover, frames, texts])}`,
-        sectionId,
-        sectionName,
-        agentText: cut
-          ? `${line} Zeige weniger Einträge pro Ansicht, lass den Text umbrechen oder gib der Reihe mehr Platz, damit alles lesbar ist.`
-          : `${line} Passe Abstand oder Stapelreihenfolge an, damit alles lesbar ist.`,
-      },
-    ];
-  });
-};
-
-/** Returns new findings for the finished page and remembers them in the product's reported set. */
-export const markupToShowOf = ({ state, knownEtVars, reported, coveredText = null }) => {
-  if (!state?.page) return [];
-  const pagePrefix = `${state.pageId ?? 'start'}|`;
-  const findings = markupFindingsOf({ page: state.page, parts: state.parts, knownEtVars }).filter(
-    (finding) =>
-      (state.base === 'sdk' || finding.rule.startsWith('viewport-')) &&
-      (knownEtVars || finding.rule !== 'unknown-et-var'),
-  );
-  findings.push(...coveredTextFindingsOf(state.page, coveredText));
-  const keys = new Set(findings.map((finding) => pagePrefix + finding.key));
-  for (const key of reported) {
-    if (coveredText === null && key.startsWith(`${pagePrefix}covered-text:`)) continue;
-    if (key.startsWith(pagePrefix) && !keys.has(key)) reported.delete(key);
-  }
-
-  return findings.filter(({ key }) => !reported.has(pagePrefix + key) && reported.add(pagePrefix + key));
 };

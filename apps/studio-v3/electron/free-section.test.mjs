@@ -262,13 +262,12 @@ test('the first part node of a ref is found in document order, also inside anoth
   assert.equal(firstPartOf(tree, 'nope'), null);
 });
 
-test('the prompt tells the agent a section owns its gutters and a sideways row is a carousel part, never scroll-snap', () => {
+test('the prompt tells the agent a section owns its gutters and a sideways row is a carousel part', () => {
   const prompt = instructionsOf(false);
 
   assert.match(prompt, /owns its gutters/);
   assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
   assert.doesNotMatch(prompt, /`picture` part/);
-  assert.match(prompt, /no\s+`scroll-snap`/);
 });
 
 test('a studio-role element stands inside a studio-part; an ARIA role stays refused', () => {

@@ -50,7 +50,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     run,
     emit,
     productFolderOf,
-    showMarkup: (shown, coveredText) => turn.showMarkup(shown, coveredText),
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
@@ -62,7 +61,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     shownPageOf: watch.shownPage,
     afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
   });
-  const turn = turnAfterOf({ run, emit, isCurrent, projectInfo, productFolderOf, watch, chat });
+  const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat });
   const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
@@ -71,7 +70,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!flushed) chat.flushChats();
     } finally {
       chat.clear();
-      turn.clear();
       watch.clear();
     }
   };
@@ -185,7 +183,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
       await emitStart(key, productId);
     },
-    'canvas:covered-text': (_event, report) => turn.reportCoveredText(report),
     'data:rows': async (_event, { key, productId, id, rows }) => {
       await writeDataRows(productFolderOf(productId), { id, rows });
       await emitStart(key, productId);

@@ -2,9 +2,9 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { copyFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -55,28 +55,13 @@ const sectionTexts = (root, section) =>
   }, section);
 
 test(
-  'the finished Tomflix page reports covered ranks and ignores placeholder lettering',
+  'the canvas scan reports covered ranks and ignores placeholder lettering',
   { skip: !process.env.STUDIO_V3_COVERED_TEXT_CASE, timeout: 120_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-covered-text-'));
-    const agentLog = join(dir, 'agent.log');
-    await writeFile(
-      join(dir, 'claude'),
-      `#!${process.execPath}
-const { appendFileSync } = require('node:fs');
-const { createInterface } = require('node:readline');
-createInterface({ input: process.stdin }).on('line', (line) => {
-  const text = JSON.parse(line).message.content;
-  const start = text.indexOf('Verdeckter Text auf ');
-  if (start >= 0) appendFileSync(${JSON.stringify(agentLog)}, text.slice(start));
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '' }));
-});`,
-      { mode: 0o755 },
-    );
     const app = spawn(process.execPath, [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
-        PATH: [dir, process.env.PATH].join(delimiter),
         XDG_CONFIG_HOME: join(dir, 'config'),
         CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
         CODEX_HOME: join(dir, 'codex-config'),
@@ -144,16 +129,6 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       measured.hits.filter(({ text }) => text === 'Serien'),
       [{ sectionId: 'serien', device: 'desktop', cover: '.abdeckung', text: 'Serien' }],
     );
-
-    await page.evaluate(() =>
-      window.studioV3.send({ key: window.coveredTextStart.key, productId: 'tomflix', text: 'Prüfe die Seite.' }),
-    );
-    const agentText = await waitFor(() => readFile(agentLog, 'utf8'), 'covered text sent to the agent', 15_000);
-    assert.match(agentText, /Lieblingsfilme \(Desktop und Mobil\).*\.karte.*„1“.*Stapelreihenfolge/u);
-    assert.doesNotMatch(agentText, /Szenenbild einer Serie|Titel-Art einer Serie/u);
-    if (process.env.STUDIO_V3_COVERED_TEXT_AGENT_LOG) {
-      await copyFile(agentLog, process.env.STUDIO_V3_COVERED_TEXT_AGENT_LOG);
-    }
   },
 );
 

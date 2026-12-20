@@ -1,11 +1,7 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import { markupFindingsOf } from './markup-rules.mjs';
-import { registerStudioIpc } from './studio-ipc.mjs';
 
 const KNOWN = new Set([
   '--et-surface-text',
@@ -18,7 +14,6 @@ const KNOWN = new Set([
 const hitsOf = (css) =>
   markupFindingsOf({
     page: { sections: [{ id: 's', name: 'Kopf', purpose: 'p', why: 'w', html: '<p class="a">x</p>', css }] },
-    parts: { parts: {} },
     knownEtVars: KNOWN,
   }).filter((finding) => finding.rule === 'unknown-et-var');
 
@@ -52,102 +47,4 @@ test('the six unknown tone variables of the r1 page each get a notice naming a r
 test('a variable with no colour meaning keeps the generic notice', () => {
   const [hit] = hitsOf('.a { gap: var(--et-gap-huge); }');
   assert.match(hit.agentText, /nimm eine bekannte --et-\* Variable/u);
-});
-
-const FAKE_AGENT = (page, stamp) => `#!/usr/bin/env node
-const { readFileSync, writeFileSync } = require('node:fs');
-let turns = 0;
-const REPAIR_REPLY = 'Das Markengrün steht wieder auf den Punkten.';
-const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
-process.stdin.on('data', (chunk) => {
-  const text = JSON.parse(chunk.toString().trim()).message.content;
-  turns += 1;
-  const id = 'msg_' + turns;
-  const repair = /zeichnet SDK-Teile von Hand/.test(text);
-  if (repair) {
-    emit({ type: 'assistant', message: { id: 'tool_' + turns, content: [{ type: 'tool_use', id: 'tu_1', name: 'Bash', input: {} }] } });
-    writeFileSync(${JSON.stringify(page)}, readFileSync(${JSON.stringify(page)}, 'utf8') + ' ');
-    emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_1', content: 'ok' }] } });
-  }
-  const reply = repair ? REPAIR_REPLY : 'Verstanden.';
-  emit({ type: 'stream_event', event: { type: 'message_start', message: { id } } });
-  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
-  emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } } });
-  emit({ type: 'assistant', message: { id, content: [{ type: 'text', text: reply }] } });
-  if (repair) writeFileSync(${JSON.stringify(stamp)}, String(Date.now()));
-  emit({ type: 'result', subtype: 'success', is_error: false, result: reply });
-});
-setInterval(() => undefined, 1000);
-`;
-
-async function repairRun() {
-  const root = mkdtempSync(join(tmpdir(), 'studio-v3-repair-'));
-  after(() => rmSync(root, { recursive: true, force: true }));
-  const design = join(root, '.ethlete', 'design');
-  const pageFile = join(design, 'sdk', 'pages', 'start', 'page.json');
-  mkdirSync(join(design, 'sdk', 'pages', 'start'), { recursive: true });
-  mkdirSync(join(design, 'sdk', 'start'), { recursive: true });
-  writeFileSync(join(design, 'sdk', 'product.json'), JSON.stringify({ name: 'sdk' }));
-  writeFileSync(join(design, 'config.json'), JSON.stringify({ products: { sdk: { base: '@ethlete/components' } } }));
-  writeFileSync(
-    pageFile,
-    JSON.stringify({
-      sections: [
-        {
-          id: 'kopf',
-          name: 'Kopf',
-          purpose: 'p',
-          why: 'w',
-          html: '<header><div class="cta">Los</div></header>',
-          css: '',
-        },
-      ],
-      replies: ['Mehr'],
-    }),
-  );
-  const bin = join(root, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'claude'), FAKE_AGENT(pageFile, join(root, 'turn-end')));
-  chmodSync(join(bin, 'claude'), 0o755);
-  const previous = { path: process.env.PATH, project: process.env.STUDIO_V3_PROJECT };
-  process.env.PATH = `${bin}:${previous.path}`;
-  process.env.STUDIO_V3_PROJECT = root;
-  const handlers = new Map();
-  const events = [];
-  const stop = registerStudioIpc({
-    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
-    dialog: {},
-    app: { getPath: () => join(root, 'user-data') },
-    window: {
-      isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_channel, event) => events.push({ ...event, at: Date.now() }) },
-    },
-  });
-  try {
-    await handlers.get('product:watch')({}, { key: 'a', productId: 'sdk' });
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    await handlers.get('chat:answer')({}, { key: 'a', productId: 'sdk', answers: {}, text: 'Hallo' });
-    const deadline = Date.now() + 15_000;
-    while (!existsSync(join(root, 'turn-end')) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    const repaired = existsSync(join(root, 'turn-end'));
-    const texts = [
-      ...new Map(events.filter((event) => event.type === 'text').map((event) => [event.id, event.text])).values(),
-    ];
-
-    return { texts, repaired };
-  } finally {
-    stop();
-    process.env.PATH = previous.path;
-    if (previous.project === undefined) delete process.env.STUDIO_V3_PROJECT;
-    else process.env.STUDIO_V3_PROJECT = previous.project;
-  }
-}
-
-test('a markup finding leads to a silent repair turn whose reply never reaches the chat', async () => {
-  const run = await repairRun();
-  assert.ok(run.repaired, 'no repair turn ran');
-  assert.deepEqual(run.texts, ['Verstanden.']);
 });

@@ -466,14 +466,13 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   layout class); it cannot hold another repeat. A row that looks different (live, sold out) comes from a field:
   `by="<feld>"` puts that field's text on each row as `data-row`, styled in `css` with `[data-row="live"] .state`. Studio renders every row. The person edits the rows in Teile under
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
-- `css` is plain CSS for the section's own classes; Studio scopes it to the section. The frame is the page's viewport:
-  widths via `@container` and `cqw`, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
+- `css` is plain CSS for the section's own classes; Studio scopes it to the section. `@container` and `cqw` measure
+  the section's own width: write breakpoints for the width the section has, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
   Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. The product's primary colour (brand fills, kicker, dots, accent text) is `var(--et-tone-fill-rest)`, text on it `var(--et-tone-on-fill-rest)`; there is no `--et-tone-primary`, and `--et-surface-text` is ink, never the brand colour. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
 - A carousel, slider or a row that scrolls sideways is a `carousel` part (the list under
-  Parts says what it takes). Never build it yourself: no
-  `scroll-snap`, no hidden scrollbar, no `<img>`.
+  Parts says what it takes). Anything that behaves like a control comes from that list, default or headless.
   A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
   the section pads its own gutters, the `carousel` part gets `margin-inline: calc(var(--space-5) * -1)` and
   `--et-carousel-track-inset: var(--space-5)` (the same step), so the row bleeds to the edge and snapping keeps the space.
@@ -505,7 +504,7 @@ every message names the section it is about in „Gezeigt in Studio: Startseite 
 change unasked and never write a round for a section the person did not name. Studio shows your round of that
 section below the page as desktop and phone.
 
-A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older round), where
+A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older round, unless Studio names it as refused), where
 `<id>` is the section's `id`:
 
 ```

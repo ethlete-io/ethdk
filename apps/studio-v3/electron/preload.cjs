@@ -20,7 +20,6 @@ contextBridge.exposeInMainWorld('studioV3', {
   setPartReason: (request) => ipcRenderer.invoke('part:reason', request),
   swapImage: (request) => ipcRenderer.invoke('image:swap', request),
   setDataRows: (request) => ipcRenderer.invoke('data:rows', request),
-  reportCoveredText: (report) => ipcRenderer.invoke('canvas:covered-text', report),
   forceBoardStates: () => ipcRenderer.invoke('board:force-states'),
   releaseBoardStates: () => ipcRenderer.invoke('board:release-states'),
   onEvent: (listener) => {

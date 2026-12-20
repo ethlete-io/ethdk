@@ -462,8 +462,7 @@ test('a failing palette of the open round goes back to the agent and then shows 
     const findings = await sdkCheckOf({ root, productId: 'shop', folder });
     assert.ok(findings.length > 0);
     assert.ok(findings.every((finding) => finding.paletteId === 'a'));
-    const check = () =>
-      turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], markup: [], findings, pageName: null });
+    const check = () => turnCheckOf({ tracker, userTurn: 1, questionErrors: [], refusals: [], findings });
     const tracker = checkTrackerOf();
     const repairs = [check(), check(), check()];
     assert.ok(repairs.every(({ giveUp }) => !giveUp.length));
