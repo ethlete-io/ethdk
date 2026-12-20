@@ -502,7 +502,12 @@ const canvasOf = (
               >
                 <ng-template let-node etTreeNodeDef>
                   <span class="flex min-w-0 items-baseline gap-2">
-                    <span class="shrink-0">{{ node.label }}</span>
+                    <span
+                      [class.shrink-0]="!!resultOfValue(node.value)"
+                      [title]="node.label"
+                      class="min-w-0 truncate"
+                      >{{ node.label }}</span
+                    >
                     @if (resultOfValue(node.value); as result) {
                       <span class="truncate text-xs opacity-70">{{ result }}</span>
                     }
