@@ -193,6 +193,46 @@ test('a chat message sent while the lift turn runs waits for the split to end', 
 });
 
 test(
+  'a chat message or answer queued behind the split does not go to the project opened meanwhile',
+  { timeout: 60_000 },
+  async () => {
+    const project = await projectCopy();
+    const elsewhere = await projectCopy();
+    const answersOf = (dir) =>
+      readFile(join(dir, '.ethlete/design/tomflix/start/answers.json'), 'utf8').catch(() => null);
+    const answersBefore = await answersOf(elsewhere);
+    const studio = await studioWith({
+      project,
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [elsewhere] }) },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'startseite',
+        round: 2,
+        id: 'stoebern',
+        text: 'Gewählt.',
+      });
+      await until(async () => (await studio.turns()).some(({ role }) => role === 'lift'), 'the lift turn');
+      const sending = studio.call('chat:send', { ...studio.request, text: 'Nur für A', step: 'startseite' });
+      const answering = studio.call('chat:answer', { ...studio.request, answers: { ton: 'A' }, text: 'Antwort für A' });
+      await delay(300);
+      await studio.call('project:open');
+      await Promise.all([sending, answering]);
+      await delay(1500);
+      const texts = (await studio.turns()).map(({ text }) => text);
+      assert.equal(texts.filter((text) => text.includes('Nur für A') || text.includes('Antwort für A')).length, 0);
+      assert.equal(await answersOf(elsewhere), answersBefore);
+    } finally {
+      await studio.close();
+      await rm(project, { recursive: true, force: true });
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   'opening a product with an adopted free start page splits it once, and a refused split is not retried',
   { timeout: 60_000 },
   async () => {

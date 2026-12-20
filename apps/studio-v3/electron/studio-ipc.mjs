@@ -413,15 +413,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       return send(key, null, KICKOFF, { silent: true });
     },
     'chat:send': async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+      const at = run.generation;
       await extractionSettled(productId);
+      if (!isCurrent(at)) return;
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       const firstRound = folder ? await fanOut.firstRoundOf(folder, step, shownId) : {};
       if (!productId || !commentIds.length) {
-        return send(key, productId, text, { step, context, contextSection, ...firstRound });
+        return send(key, productId, text, { step, context, contextSection, ...firstRound, at });
       }
-      const at = run.generation;
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
       const comments = await sendDrafts(folder, commentIds, { newestRoundOf });
@@ -436,6 +437,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const session = chat.liveSession(key);
       const id = session?.productId ?? productId;
       await extractionSettled(id);
+      if (!isCurrent(at)) return;
       let step = null;
       if (id) {
         const start = join(productFolderOf(id), 'start');
