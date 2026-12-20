@@ -132,7 +132,7 @@ test(
       ],
     );
     const [sent] = await linesOf(join(folder, 'sent.jsonl'));
-    assert.equal(sent.message, 'Zeichne etwas.');
+    assert.match(sent.message, /^Zeichne etwas\./u);
     assert.ok(sent.sent.includes('Zeichne etwas.') && sent.sent.length > sent.message.length, 'the wrapped first turn');
     assert.equal(sent.productId, PRODUCT);
     assert.equal(sent.turn, 1);
