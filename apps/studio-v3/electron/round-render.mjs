@@ -14,14 +14,6 @@ const KIND_TEXT = {
   squeezed: ({ numbers }) =>
     `schmaler als sein Inhalt (${numbers.width} px breit, Inhalt braucht ${numbers.contentWidth} px)`,
   covered: ({ numbers }) => `feste Fläche (${numbers.top}–${numbers.bottom} px) liegt über Inhalt`,
-  'grid-edge': ({ numbers }) =>
-    `Inhaltskante bei ${numbers.at} px, Rahmenkante bei ${numbers.frameEdge} px: richte ihn an var(--frame-margin) aus oder gib dem Bereich, der bis zum Rand reichen soll, class="breakout"`,
-  'grid-gap': ({ numbers }) =>
-    `Abschnittsabstand ${numbers.gap} px ist kein Abstände-Token${numbers.frameGap === undefined ? '' : ` (Rahmen: ${numbers.frameGap} px)`}: nutze var(--frame-gap)`,
-  'grid-missing': ({ numbers }) =>
-    numbers.margin === undefined
-      ? 'kein Inhaltsrahmen angegeben: setze --frame-margin und --frame-gap (Abstände-Token) auf .page-areas'
-      : `Inhaltsrahmen ist kein Abstände-Token (Rand ${numbers.margin} px, Abstand ${numbers.gap} px): setze --frame-margin und --frame-gap auf var(--space-N)`,
 };
 
 const DEVICE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };

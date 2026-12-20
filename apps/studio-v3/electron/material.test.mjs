@@ -41,7 +41,7 @@ test('a material outside its range is refused with a readable reason', () => {
 
 test('the prompt asks for the material with Farben and lets sections use it', () => {
   assert.match(prompt, /"material": \{ "alpha": [\d.]+, "blur": \d+, "edge": [\d.]+ \}/u);
-  assert.match(prompt, /backdrop-filter: blur\(var\(--material-blur\)\)/u);
+  assert.match(prompt, /`var\(--material-surface\)`, `var\(--material-blur\)`/u);
   assert.doesNotThrow(() =>
     scopedCssOf(
       '.leiste { background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge); }',

@@ -20,9 +20,9 @@ const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent writes the shared files and answers with a layout brief instead of the variant files. */
-export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write only \`parts.json\` and the data files the page needs (\`data/\`): no variant file and no other file under \`pages/\`. Then answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<what leads the first screen, which regions (top, side, main, bottom, floating), how many columns, which sections group together>"}]}
-Two or three variants with a clearly different page structure, ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
+export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write only \`parts.json\` and the data files the page needs (\`data/\`): no variant file and no other file under \`pages/\`. Then decide two or three distinct page ideas and answer with only this JSON, no other text:
+{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<the page idea: what the first screen is, how people browse the page, one element only this variant has>"}]}
+Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
 const drawingStatusOf = (workers) => {
   const alive = workers.filter(({ state }) => state !== 'dropped');
@@ -85,7 +85,7 @@ export const workerPromptOf = (variant, brief, principles = null) => {
     .join('\n');
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel and writes the file itself. The shared files are done: read \`parts.json\`, \`data/\`, \`start/brief.json\`, \`start/direction.json\` and \`foundations/\` as you need them, and write no file.
-${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Structure: ${variant.structure}
+${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Page idea: ${variant.structure}
 The other variants of this round (keep yours clearly different):
 ${siblings}
 Answer with only the variant JSON as described in „Start page“ ("name", "why", "recommended", "note", "replies", "page"), no other text.`;

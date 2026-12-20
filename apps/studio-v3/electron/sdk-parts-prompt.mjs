@@ -12,7 +12,7 @@ const SHAPE_PROMPT = {
 };
 
 const LADDER =
-  'Style a part kind in this order and stop at the first step that fits: 1. an input from its list; 2. a `--et-*` variable from its list, set on the part in `parts.json`; 3. only when the brief or a comment asks for a different anatomy than the default: `"tier": "headless"` on the part in `parts.json`, where the kind lists a headless tier.';
+  'Use these parts where they fit the composition; a layout draft may build its own anatomy in plain markup. A part takes an input from its list, a `--et-*` variable from its list set on the part in `parts.json`, or `"tier": "headless"` where the kind lists a headless tier.';
 
 const docsOfFile = () => JSON.parse(readFileSync(SDK_PART_DOCS_FILE, 'utf8'));
 

@@ -18,7 +18,6 @@ const shot = process.env['STUDIO_V3_ROUND_RENDER_SHOT'];
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const project = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.url));
 const variants = fileURLToPath(new URL('./fixtures/b1946-test-4-round-1/', import.meta.url));
-const grid = fileURLToPath(new URL('./fixtures/b1945-grid/', import.meta.url));
 const BRIEF = {
   variants: [
     { id: 'kinosaal', name: 'Kinosaal', recommended: true, structure: 'Glasleiste oben, großes Titelbild, Regale.' },
@@ -182,10 +181,7 @@ test(
       /Mobil, Abschnitt „weiterschauen“, [^:]+\(Teil continue-card\): (schmaler als sein Inhalt|Text abgeschnitten)/u,
     );
     assert.match(repairOf('zwei-spalten'), /Mobil, Abschnitt „kopfzeile“, nav\.links: schmaler als sein Inhalt/u);
-    for (const { text } of repairs) {
-      assert.match(text, /Desktop, Abschnitt „Seite“, \.page-areas: kein Inhaltsrahmen angegeben/u);
-      assert.match(text, /Mobil, Abschnitt „Seite“, \.page-areas: kein Inhaltsrahmen angegeben/u);
-    }
+    for (const { text } of repairs) assert.doesNotMatch(text, /Inhaltsrahmen|Inhaltskante|Abschnittsabstand/u);
     for (const { text } of repairs) {
       assert.doesNotMatch(
         text,
@@ -220,47 +216,6 @@ test(
     }, state);
     console.log(`render ms per variant: ${JSON.stringify(timed)}`);
 
-    const roundStateOf = async (name, from) => {
-      const root = join(dir, name);
-      await cp(project, root, { recursive: true });
-      const product = join(root, '.ethlete', 'design', 'tomflix');
-      await cp(from, join(product, 'pages', 'start', 'layouts-round-1'), { recursive: true });
-
-      return startStateOf(product, { pageId: 'start' });
-    };
-    const renderedFindingsOf = (state, variantId) =>
-      renderPage
-        .evaluate((input) => window.studioRoundRender.render(input), { state, round: 1, variantId })
-        .then(({ findings }) => findings);
-    const framed = await roundStateOf('framed', join(grid, 'framed'));
-    const kinosaal = await renderedFindingsOf(framed, 'kinosaal');
-    console.log(renderedFindingLinesOf(kinosaal).join('\n'));
-    for (const device of ['desktop', 'phone']) {
-      for (const sectionId of ['neu', 'merkliste', 'krimi', 'familie', 'empfehlungen']) {
-        assert.ok(
-          kinosaal.some(
-            (finding) => finding.device === device && finding.kind === 'grid-edge' && finding.sectionId === sectionId,
-          ),
-          `kinosaal ${device}: the ${sectionId} card row is not flush with its heading`,
-        );
-      }
-    }
-    assert.match(
-      renderedFindingLinesOf(kinosaal).join('\n'),
-      /Desktop, Abschnitt „neu“, h3 \(Teil poster-card\): Inhaltskante bei 89 px, Rahmenkante bei 64 px/u,
-    );
-    const stage = await renderedFindingsOf(framed, 'zwei-spalten');
-    assert.match(
-      renderedFindingLinesOf(stage).join('\n'),
-      /Desktop, Abschnitt „genre-reihen“, Abstand nach „neu-und-merkliste“: Abschnittsabstand 61 px ist kein Abstände-Token/u,
-    );
-    const framedClean = await roundStateOf('framed-clean', join(grid, 'clean'));
-    assert.deepEqual(
-      renderedFindingLinesOf(await renderedFindingsOf(framedClean, 'kinosaal')),
-      [],
-      'a variant on its stated frame with a deliberate breakout has no grid finding',
-    );
-
     const clean = structuredClone(state);
     const noHeader = clean.layoutRounds[0].variants.find(({ id }) => id === 'zwei-spalten');
     noHeader.page.sections = noHeader.page.sections.filter(({ id }) => id !== 'kopfzeile');
@@ -268,11 +223,7 @@ test(
       (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
       clean,
     );
-    assert.deepEqual(
-      renderedFindingLinesOf(cleanResult.findings.filter(({ kind }) => !kind.startsWith('grid-'))),
-      [],
-      'a clean variant has no rendered finding',
-    );
+    assert.deepEqual(renderedFindingLinesOf(cleanResult.findings), [], 'a clean variant has no rendered finding');
     assert.equal(cleanResult.frames.length, 2);
 
     if (shot) {
@@ -281,11 +232,7 @@ test(
       const view = await viewer.newPage({ viewport: { width: 1920, height: 1200 } });
       await view.goto(new URL('canvas.html', page.url()).href);
       await view.waitForFunction(() => !!window.studioRoundRender);
-      const shots = [
-        ...state.layoutRounds[0].variants.map(({ id }) => ({ name: id, state, id })),
-        ...framed.layoutRounds[0].variants.map(({ id }) => ({ name: `framed-${id}`, state: framed, id })),
-        { name: 'framed-clean-kinosaal', state: framedClean, id: 'kinosaal' },
-      ];
+      const shots = [...state.layoutRounds[0].variants.map(({ id }) => ({ name: id, state, id }))];
       for (const { name, state, id } of shots) {
         const result = await view.evaluate((input) => window.studioRoundRender.render(input), {
           state,

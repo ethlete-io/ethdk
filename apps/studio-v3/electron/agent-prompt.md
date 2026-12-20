@@ -413,9 +413,9 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 
 Write the first draft of the start page in one turn as two or three whole pages with a clearly different layout each,
 one file per variant: `pages/start/layouts-round-1/<variant id>.json` (variant id: lowercase letters, digits and
-dashes; a further round: the next number). Write each variant file as soon as it is done; Studio shows it while you
-write the next. Every variant holds the full page with real
-content from the brief. The variants differ in page structure: which regions the page has (`top`, `side`, `main`, `bottom`, `floating`), how many columns the content runs in, what leads the first screen and which sections group together. The same sections in another order are not a different layout. Reply in at most three sentences: which layouts you offer and which sections you left out.
+dashes; a further round: the next number). First decide three distinct page ideas (what the first screen is, how people
+browse the page, one element only this variant has), then build them. Every variant holds the full page with real content from
+the brief. Reply in at most three sentences: which layouts you offer and which sections you left out.
 Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
 side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
 and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
@@ -452,24 +452,16 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   `layoutCss` is yours: it places and sizes the areas, also in the phone frame. The
   start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
   too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
-  pins to the frame.
-- Content frame: each variant states its frame once in `layoutCss`, on `.page-areas`: `--frame-margin` (the side
-  margin, the page-margin step of Abstände), `--frame-gap` (the space between sections, a step of Abstände) and, when
-  the content stops at a width, `--frame-max`; each a `var(--space-N)` (`--frame-max` in rem); change them per width with `@container`. Every
-  section pads its content with `var(--frame-margin)` and keeps `var(--frame-gap)` to the next one, so headings, rows and cards
-  share one edge. Content reaches past the frame edge only inside an element with class `breakout` (a hero, a row or
-  a bar to the screen edge); a `breakout` with its own background keeps its content on the frame. Studio renders
-  each variant and sends you every edge off the frame and every gap that is no step of Abstände.
+  pins to the frame. Studio renders each variant and sends you every overflow, cut text, squeezed box and covered content it measures.
 - Exactly one variant file has `"recommended": true`; write `note` and `replies` (the round's) only in that file. A
   variant file Studio cannot read costs only that variant: fix only that file.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
-- Size a card to its content: a text card gets no fixed `min-height` and no `margin-top: auto` that pushes its last line away from the rest; give a card a fixed height only when a picture sets it.
 
 <!-- block:markup-elements -->
 
 Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
-for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
+for an SDK part where one fits (children allowed; your own anatomy in plain markup is fine too), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
 `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
 `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
 picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
@@ -485,9 +477,7 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   and in `"images": ["<Bildfeld>"]`, and each row holds its own image id there, e.g. `"poster": "poster-nordlicht"`;
   keep an id the data set already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
 - A title's title art (its logo lettering, a transparent picture, e.g. the field `titelart`) is never cropped: write
-  it with `fit="contain"`, e.g. `<studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art"
-aspect="3:1" label="Titel-Art des Titels">`. Where the design shows a title's name over its hero or detail picture,
-  place its title art there over the picture instead of plain text, when the data set has a title-art field.
+  it with `fit="contain"` and size its box to the artwork and the composition.
 - Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
   as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
 { "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most <!-- block:data-set-max-rows -->) for THIS
@@ -500,16 +490,8 @@ aspect="3:1" label="Titel-Art des Titels">`. Where the design shows a title's na
   the section's own width: write breakpoints for the width the section has, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
   <!-- block:theme-tokens -->
   No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
-  A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
-  A section sits flush in the frame and owns its gutters: pad its own content with `var(--frame-margin)`.
-- Use `scrollable` for a sideways row of cards people browse independently, and use `carousel` for a slideshow with
-  a current slide (the list under Parts says what each takes). Anything that behaves like a control comes from that
-  list, default or headless. A `scrollable` part spaces its cards with `--track-gap: var(--space-3)` on the part.
-  A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
-  the section pads its own gutters, the part gets `class="breakout"`, `margin-inline: calc(var(--frame-margin) * -1)`
-  and the same inset, `--track-inset: var(--frame-margin)` on a `scrollable`,
-  `--et-carousel-track-inset: var(--frame-margin)` on a `carousel`, so the row bleeds to the edge and snapping keeps
-  the space.
+  The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
+- A sideways row people scroll or a slideshow with a current slide is a `scrollable` or `carousel` part from the list under Parts.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as
