@@ -394,6 +394,15 @@ the render, the shot round within the worker's own turn).
   with highlights row 0; one agent alone varies the lead. Doc decision (B1969c): the frame resets the body margin, and
   the brief gives each variant its own lead title, shown to every worker in the list of the other variants. Gutter and
   grid-width bugs are the pages' own CSS (B1961 has them too): left to the broken-things check, no prompt rule.
+- 20.12. Tom on b1969-run1 (fixes in): "besser, aber wo ist die Kreativität hin?" B1961 c has ideas (5 highlights,
+  Merkliste fan, ranked recommendations), B1961 a a really good hero; Studio's heroes look corporate (hard edge from the
+  ambilight into the next section), then nearly only identical poster shelves. Same model and brief, so the suspects
+  are Studio's split (planning turn reduces an idea to one sentence, one worker per variant) and the shot-repair turn.
+  B1969e measures them by distinct section kinds per variant; the fix follows the measurement.
+- 20.12. Tom: in b1969-run1 buehne the hero sits pushed up under the nav. A covered-frame check for it (B1969f) was
+  stopped: "viel zu spezifisch", a single edge case (process.md rule). The general question is why the agent's own
+  eye misses it and why the ideas thin out: B1969e. The per-variant `lead` field (5801afcb97) also predicts a layout
+  (a lead title) against "Studio never predicts a layout"; it goes once B1969e names the general cause.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
