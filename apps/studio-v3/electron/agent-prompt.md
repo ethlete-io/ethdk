@@ -438,6 +438,13 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
   too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
   pins to the frame.
+- Content frame: each variant states its frame once in `layoutCss`, on `.page-areas`: `--frame-margin` (the side
+  margin, the page-margin step of Abstände), `--frame-gap` (the space between sections, a step of Abstände) and, when
+  the content stops at a width, `--frame-max`; each a `var(--space-N)` (`--frame-max` in rem); change them per width with `@container`. Every
+  section pads its content with `var(--frame-margin)` and keeps `var(--frame-gap)` to the next one, so headings, rows and cards
+  share one edge. Content reaches past the frame edge only inside an element with class `breakout` (a hero, a row or
+  a bar to the screen edge); a `breakout` with its own background keeps its content on the frame. Studio renders
+  each variant and sends you every edge off the frame and every gap that is no step of Abstände.
 - Exactly one variant file has `"recommended": true`; write `note` and `replies` (the round's) only in that file. A
   variant file Studio cannot read costs only that variant: fix only that file.
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
@@ -470,14 +477,15 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   <!-- block:theme-tokens -->
   No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
-  A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
+  A section sits flush in the frame and owns its gutters: pad its own content with `var(--frame-margin)`.
 - Use `scrollable` for a sideways row of cards people browse independently, and use `carousel` for a slideshow with
   a current slide (the list under Parts says what each takes). Anything that behaves like a control comes from that
   list, default or headless. A `scrollable` part spaces its cards with `--track-gap: var(--space-3)` on the part.
   A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
-  the section pads its own gutters, the part gets `margin-inline: calc(var(--space-5) * -1)` and the same step as its
-  inset, `--track-inset: var(--space-5)` on a `scrollable`, `--et-carousel-track-inset: var(--space-5)` on a
-  `carousel`, so the row bleeds to the edge and snapping keeps the space.
+  the section pads its own gutters, the part gets `class="breakout"`, `margin-inline: calc(var(--frame-margin) * -1)`
+  and the same inset, `--track-inset: var(--frame-margin)` on a `scrollable`,
+  `--et-carousel-track-inset: var(--frame-margin)` on a `carousel`, so the row bleeds to the edge and snapping keeps
+  the space.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as

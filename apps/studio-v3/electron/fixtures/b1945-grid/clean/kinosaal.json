@@ -1,0 +1,55 @@
+{
+  "name": "Kinosaal im Raster",
+  "why": "Das große Titelbild mit Ambilight füllt den ersten Bildschirm wie eine Leinwand. Die Glasleiste schwebt darüber und lässt es frei wirken.",
+  "recommended": true,
+  "note": "Drei Seitenaufbauten",
+  "replies": ["Ohne Karussell", "Mit Seitenleiste"],
+  "page": {
+    "layoutCss": ".page-areas{--frame-margin:var(--space-7);--frame-gap:var(--space-6)} @container (max-width: 600px){.page-areas{--frame-margin:var(--space-4)}} .page-areas{display:block;min-height:100%;background:var(--et-surface-background);color:var(--et-surface-text)} .area-top{position:sticky;top:0;z-index:20;height:0;overflow:visible} .area-main{display:block} .area-bottom{display:block}",
+    "sections": [
+      {
+        "id": "kopfleiste",
+        "name": "Glasleiste",
+        "purpose": "Führt zu Start, Filmen und Serien und öffnet das Profil, ohne das Titelbild zu verdecken.",
+        "why": "Als schwebendes Glas bleibt die Leiste immer erreichbar und lässt das Titelbild durchscheinen.",
+        "area": "top",
+        "html": "<header class=\"topbar\"><nav class=\"bar\" aria-label=\"Hauptnavigation\"><studio-logo class=\"logo\"></studio-logo><div class=\"links\"><studio-part ref=\"nav-link\" data-page=\"start\" class=\"link is-active\" aria-current=\"page\">Start</studio-part><studio-part ref=\"nav-link\" data-page=\"filme\" class=\"link\">Filme</studio-part><studio-part ref=\"nav-link\" data-page=\"serien\" class=\"link\">Serien</studio-part></div><a href=\"#\" class=\"profile\" aria-label=\"Profil\"><studio-icon name=\"user\"></studio-icon></a></nav></header>",
+        "css": ".topbar{padding:var(--space-4) var(--frame-margin) 0} .bar{display:flex;align-items:center;gap:var(--space-5);padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4);background:var(--material-surface);-webkit-backdrop-filter:blur(var(--material-blur));backdrop-filter:blur(var(--material-blur));border:1px solid var(--material-edge);border-radius:var(--et-radius-lg)} .logo{display:block;height:2.8rem} .links{display:flex;gap:var(--space-1);flex:1} .link.is-active{color:var(--et-tone-fill-rest)} .profile{display:grid;place-items:center;width:4rem;height:4rem;border-radius:999px;color:var(--et-surface-text);background:var(--et-surface-tint);font-size:2rem;text-decoration:none} @container (max-width: 600px){.topbar{padding-top:var(--space-3)} .bar{flex-wrap:wrap;gap:var(--space-2);padding:var(--space-2) var(--space-2) var(--space-1) var(--space-3)} .logo{height:2.2rem;margin-right:auto} .links{order:3;flex-basis:100%;justify-content:center}}"
+      },
+      {
+        "id": "titelbild",
+        "name": "Titelbild",
+        "purpose": "Zeigt die hervorgehobenen Titel groß mit Ambilight und startet sie direkt.",
+        "why": "Das Titelbild ist das Herz der Seite und füllt den ersten Bildschirm.",
+        "html": "<section class=\"hero breakout\" aria-label=\"Hervorgehobene Titel\"><studio-part ref=\"hero-carousel\" class=\"stage\"><studio-repeat set=\"highlights\" class=\"slides\"><div class=\"slide\"><studio-media kind=\"image\" asset=\"titelbild-highlight\" purpose=\"Titelbild\" aspect=\"16:9\" label=\"Titelbild des hervorgehobenen Titels\" class=\"glow\"></studio-media><studio-media kind=\"image\" asset=\"titelbild-highlight\" purpose=\"Titelbild\" aspect=\"16:9\" label=\"Titelbild des hervorgehobenen Titels\" class=\"cover\"></studio-media><div class=\"info\"><p class=\"kicker\"><studio-field name=\"art\"></studio-field> · <studio-field name=\"genre\"></studio-field> · <studio-field name=\"jahr\"></studio-field></p><h2 class=\"title\"><studio-field name=\"titel\"></studio-field></h2><p class=\"text\"><studio-field name=\"text\"></studio-field></p><div class=\"actions\"><studio-part ref=\"play-button\">Abspielen<studio-icon name=\"arrow-right\"></studio-icon></studio-part><studio-part ref=\"watchlist-button\">Merken<studio-icon name=\"heart\"></studio-icon></studio-part></div></div></div></studio-repeat></studio-part></section>",
+        "css": ".hero{position:relative;overflow:hidden;padding-bottom:0} .stage{display:block;--et-carousel-track-inset:0} .slide{position:relative;isolation:isolate} .glow{position:absolute;inset:10% 4% -6% 4%;z-index:-1;filter:blur(5.6rem) saturate(1.5);opacity:0.55;transform:scale(1.04)} .cover{display:block;width:100%;-webkit-mask-image:linear-gradient(to bottom,var(--et-surface-background) 50%,transparent);mask-image:linear-gradient(to bottom,var(--et-surface-background) 50%,transparent)} .info{position:absolute;inset-inline:0;bottom:var(--space-6);display:grid;justify-items:center;gap:var(--space-2);padding-inline:var(--space-7);text-align:center} .kicker{margin:0;font-size:var(--font-size-sm);color:var(--et-tone-fill-rest);letter-spacing:0.08em;text-transform:uppercase} .title{margin:0;font-size:var(--font-size-4xl);line-height:1.05;max-width:18ch} .text{margin:0;max-width:52ch;font-size:var(--font-size-md);color:var(--et-surface-text-muted)} .actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-3);margin-top:var(--space-3)} @container (max-width: 600px){.info{position:relative;bottom:auto;margin-top:calc(var(--space-6) * -1);padding-inline:var(--frame-margin)} .title{font-size:var(--font-size-2xl)} .text{font-size:var(--font-size-sm)}}"
+      },
+      {
+        "id": "neu",
+        "name": "Neu hinzugefügt",
+        "purpose": "Zeigt die Titel, die zuletzt in die Mediathek gekommen sind.",
+        "why": "Familie und Freunde sehen so sofort, was es Neues gibt.",
+        "html": "<div class=\"row-section\"><div class=\"head\"><h2>Neu hinzugefügt</h2><studio-part ref=\"more-link\" class=\"more\">Alle anzeigen<studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-part ref=\"title-row\" class=\"row breakout\"><studio-repeat set=\"neu-hinzugefuegt\" class=\"track\"><studio-part ref=\"poster-card\" class=\"poster\"><studio-media kind=\"image\" asset=\"cover-neu\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover des neuen Titels\"></studio-media><div class=\"meta\"><h3><studio-field name=\"titel\"></studio-field></h3><p><studio-field name=\"art\"></studio-field> · <studio-field name=\"jahr\"></studio-field></p><p class=\"added\"><studio-field name=\"hinzugefuegt\"></studio-field></p></div></studio-part></studio-repeat></studio-part></div>",
+        "css": ".row-section{padding:var(--frame-gap) var(--frame-margin) 0} .head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-3)} h2{margin:0;font-size:var(--font-size-xl)} .row{--track-gap:var(--space-3);--track-inset:var(--frame-margin);margin-inline:calc(var(--frame-margin) * -1)} .poster{display:block;width:16rem;padding:0} .poster studio-media{display:block;border-radius:var(--et-radius-md);overflow:hidden} .meta{padding:var(--space-2) 0 0} h3{margin:0;font-size:var(--font-size-sm);} p{margin:var(--space-1) 0 0;font-size:var(--font-size-xs);color:var(--et-surface-text-muted)} .added{color:var(--et-tone-fill-rest)} @container (max-width: 600px){.poster{width:13rem} h2{font-size:var(--font-size-lg)}}"
+      },
+      {
+        "id": "merkliste",
+        "name": "Merkliste",
+        "purpose": "Sammelt die Titel, die man sich für später gemerkt hat.",
+        "why": "Die Merkliste folgt den neuen Titeln, weil man von dort oft etwas vormerkt.",
+        "html": "<div class=\"row-section\"><div class=\"head\"><h2>Merkliste</h2><studio-part ref=\"more-link\" class=\"more\">Alle anzeigen<studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-part ref=\"title-row\" class=\"row breakout\"><studio-repeat set=\"merkliste\" class=\"track\"><studio-part ref=\"poster-card\" class=\"poster\"><studio-media kind=\"image\" asset=\"cover-merkliste\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover des gemerkten Titels\"></studio-media><div class=\"meta\"><h3><studio-field name=\"titel\"></studio-field></h3><p><studio-field name=\"art\"></studio-field> · <studio-field name=\"jahr\"></studio-field></p></div></studio-part></studio-repeat></studio-part></div>",
+        "css": ".row-section{padding:var(--frame-gap) var(--frame-margin) 0} .head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-3)} h2{margin:0;font-size:var(--font-size-xl)} .row{--track-gap:var(--space-3);--track-inset:var(--frame-margin);margin-inline:calc(var(--frame-margin) * -1)} .poster{display:block;width:16rem;padding:0} .poster studio-media{display:block;border-radius:var(--et-radius-md);overflow:hidden} .meta{padding:var(--space-2) 0 0} h3{margin:0;font-size:var(--font-size-sm);} p{margin:var(--space-1) 0 0;font-size:var(--font-size-xs);color:var(--et-surface-text-muted)} @container (max-width: 600px){.poster{width:13rem} h2{font-size:var(--font-size-lg)}}"
+      },
+      {
+        "id": "fusszeile",
+        "name": "Fußzeile",
+        "purpose": "Schließt die Seite ruhig mit dem Logo ab.",
+        "why": "Eine schmale Leiste beendet die Seite, ohne von den Reihen abzulenken.",
+        "area": "bottom",
+        "html": "<footer class=\"footer breakout\"><studio-logo class=\"logo\"></studio-logo><small>Private Mediathek für Familie und Freunde</small></footer>",
+        "css": ".footer{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:var(--space-4) var(--frame-margin);border-top:1px solid var(--et-surface-border)} .logo{display:block;height:2.2rem} small{font-size:var(--font-size-xs);color:var(--et-surface-text-muted)} @container (max-width: 600px){.footer{flex-direction:column;align-items:flex-start;padding:var(--space-4) var(--frame-margin)}}"
+      }
+    ],
+    "replies": ["Weniger Reihen", "Größeres Titelbild"]
+  }
+}
