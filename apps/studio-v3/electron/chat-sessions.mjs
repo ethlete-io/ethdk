@@ -382,7 +382,7 @@ export const chatSessionsOf = ({
       const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
       const message = instruction ? `${shown}\n\n${instruction}` : shown;
       session.openTurns.sent(quiet);
-      session.unanswered.push({ message, quiet, before, fanOut });
+      session.unanswered.push({ message, quiet, before, fanOut: fanOut && { ...fanOut, request: shown } });
       deliver(session, message, { silent, quiet, event });
     });
   };

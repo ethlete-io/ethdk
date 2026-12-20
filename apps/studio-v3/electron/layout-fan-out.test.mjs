@@ -14,17 +14,21 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 
 const BRIEF = {
   variants: [
-    { id: 'kopfleiste', name: 'Kopfleiste', structure: 'Eine Kopfleiste über voller Breite, darunter die Regale.' },
+    {
+      id: 'kopfleiste',
+      name: 'Abendkino',
+      direction: 'Für Paare am Abend, ruhig und dunkel; zählt: schnell etwas finden.',
+    },
     {
       id: 'pille',
-      name: 'Schwebende Pille',
+      name: 'Familiensofa',
       recommended: true,
-      structure: 'Die Regale laufen bis oben, Logo und Navigation schweben als Pille darüber.',
+      direction: 'Für Familien am Wochenende, warm und verspielt; zählt: was die Kinder sehen dürfen.',
     },
     {
       id: 'seitenleiste',
-      name: 'Seitenleiste',
-      structure: 'Eine feste Seitenleiste links, die Regale rechts daneben.',
+      name: 'Sammlerregal',
+      direction: 'Für Filmfans, die stöbern, sachlich wie ein Archiv; zählt: Tiefe statt Neuheit.',
     },
   ],
 };
@@ -227,6 +231,9 @@ test(
       await until(async () => (await studio.turns()).length === 4, 'three worker prompts');
       const prompts = (await studio.turns()).filter(({ role }) => role === 'worker');
       assert.deepEqual(prompts.map(({ variant }) => variant).sort(), ['kopfleiste', 'pille', 'seitenleiste']);
+      const productBrief = JSON.parse(await readFile(join(studio.folder, 'start', 'brief.json'), 'utf8'));
+      delete productBrief.principles;
+      const brief = JSON.stringify(productBrief);
       for (const prompt of prompts) {
         assert.ok(
           prompt.text.includes(
@@ -235,6 +242,17 @@ test(
           `${prompt.variant}: its two files`,
         );
         assert.match(prompt.text, /Write no other file/u);
+        const own = BRIEF.variants.find(({ id }) => id === prompt.variant);
+        assert.ok(prompt.text.includes(`Direction: ${own.direction}`), `${prompt.variant}: its own direction`);
+        for (const sibling of BRIEF.variants.filter(({ id }) => id !== prompt.variant)) {
+          assert.ok(
+            prompt.text.includes(`„${sibling.name}“: ${sibling.direction}`),
+            `${prompt.variant}: ${sibling.id}`,
+          );
+        }
+        assert.ok(prompt.text.includes(`- start/brief.json: ${brief}`), `${prompt.variant}: the whole product brief`);
+        assert.match(prompt.text, /The message that opened this round: Icons „a“ übernommen\./u);
+        assert.match(prompt.text, /Invent the whole page yourself/u);
       }
 
       await studio.open('pille-1');
@@ -291,8 +309,8 @@ test(
       );
       assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(ids));
       assert.deepEqual(files.pille, {
-        name: 'Schwebende Pille',
-        why: BRIEF.variants[1].structure,
+        name: 'Familiensofa',
+        why: BRIEF.variants[1].direction,
         recommended: true,
       });
       assert.deepEqual(
@@ -321,7 +339,7 @@ test(
       ]);
       assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave parts.json and data/ alone');
       assert.equal(announcements(studio.events).length, 1);
-      assert.match(announcements(studio.events)[0].text, /Empfohlen: „Schwebende Pille“/u);
+      assert.match(announcements(studio.events)[0].text, /Empfohlen: „Familiensofa“/u);
       assert.equal(busyEnds(studio.events), busyBefore + 1, 'one busy:false when the round closes');
       const texts = studio.events.filter((event) => event.type === 'text').map(({ text }) => text);
       assert.ok(

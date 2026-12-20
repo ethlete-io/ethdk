@@ -73,11 +73,21 @@ test('a principle question needs ja and nein, and a full list makes the agent na
   );
 });
 
-test('every layout worker gets the principles line and judges its shot against it', () => {
-  const variant = { id: 'a', name: 'Bühne', structure: 'Ein großes Bild oben.' };
-  const line = 'Grundsätze der Person (gelten für alles, was du zeichnest): 1. Immer gläsern.';
-  assert.ok(workerPromptOf(variant, [variant], line).includes(line));
-  assert.ok(!workerPromptOf(variant, [variant]).includes('Grundsätze'));
+test('every layout worker gets the principles line and judges its shot against it', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-worker-principles-'));
+  try {
+    const variant = { id: 'a', name: 'Bühne', direction: 'Für Paare am Abend.' };
+    const line = 'Grundsätze der Person (gelten für alles, was du zeichnest): 1. Immer gläsern.';
+    assert.ok(!workerPromptOf(variant, [variant], folder).includes('Grundsätze'));
+    await mkdir(join(folder, 'start'));
+    await writeFile(
+      join(folder, 'start', 'brief.json'),
+      JSON.stringify({ idea: 'Filme', principles: ['Immer gläsern.'] }),
+    );
+    assert.ok(workerPromptOf(variant, [variant], folder).includes(line));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 test('a principle the person confirmed reaches the next fresh session, one they declined never does', async () => {

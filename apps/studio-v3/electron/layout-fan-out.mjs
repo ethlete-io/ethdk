@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
-import { principlesFactOf, sessionStepFor } from './agent-session.mjs';
+import { sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf } from './agent-process.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
@@ -18,10 +18,10 @@ const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
-/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with a layout brief instead of the variant files. */
-export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write no file. Decide two or three distinct page ideas and answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<the page idea: what the first screen is, how people browse the page, one element only this variant has>"}]}
-Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
+/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with distinct directions instead of the variant files. */
+export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant; each session gets the whole brief and invents its own page. In this turn write no file and describe no page. Name two or three clearly different directions and answer with only this JSON, no other text:
+{"variants": [{"id": "<variant id>", "name": "<Name der Richtung>", "recommended": true, "direction": "<who the page is for, what it feels like, what matters most>"}]}
+A direction is not a layout: no words about sections, rows, a hero, an order or the first screen. Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
 const drawingStatusOf = (workers) => {
   const alive = workers.filter(({ state }) => state !== 'dropped');
@@ -41,7 +41,7 @@ const jsonOfReply = (text) => {
   return JSON.parse(reply.slice(start, end + 1));
 };
 
-/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a structure and exactly one recommended. Throws when the reply is no such brief. */
+/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a direction and exactly one recommended. Throws when the reply is no such brief. */
 export const layoutBriefOf = (text) => {
   const variants = jsonOfReply(text)?.variants;
   if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
@@ -50,12 +50,12 @@ export const layoutBriefOf = (text) => {
   const brief = variants.map((variant) => {
     const id = textOf(variant?.id);
     const name = textOf(variant?.name);
-    const structure = textOf(variant?.structure);
-    if (!id || !VARIANT_ID.test(id) || !name || !structure) {
-      throw new Error('Jede Variante braucht "id", "name" und "structure"');
+    const direction = textOf(variant?.direction);
+    if (!id || !VARIANT_ID.test(id) || !name || !direction) {
+      throw new Error('Jede Variante braucht "id", "name" und "direction"');
     }
 
-    return { id, name, structure, recommended: variant.recommended === true };
+    return { id, name, direction, recommended: variant.recommended === true };
   });
   if (new Set(brief.map(({ id }) => id)).size !== brief.length)
     throw new Error('Die Varianten-ids sind nicht eindeutig');
@@ -66,23 +66,24 @@ export const layoutBriefOf = (text) => {
   return brief;
 };
 
-/** The `<id>.json` text Studio writes for a worker's free page: the name and page idea of the brief and its recommendation. */
-export const variantMetaTextOf = ({ name, structure }, recommended) =>
-  `${JSON.stringify({ name, why: structure, recommended }, null, 2)}\n`;
+/** The `<id>.json` text Studio writes for a worker's free page: the name and direction of the brief and its recommendation. */
+export const variantMetaTextOf = ({ name, direction }, recommended) =>
+  `${JSON.stringify({ name, why: direction, recommended }, null, 2)}\n`;
 
-/** The first message of one variant worker: the person's principles line, its own part of the brief and its siblings, so it stays clearly different. */
-export const workerPromptOf = (variant, brief, principles = null) => {
+/** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings', so it invents a page clearly different from theirs. */
+export const workerPromptOf = (variant, brief, folder, request = null) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
-    .map(({ name, structure }) => `- „${name}“: ${structure}`)
+    .map(({ name, direction }) => `- „${name}“: ${direction}`)
     .join('\n');
-
+  const facts = stepFactsOf(folder, 'startseite');
   const dir = `${pageFilesOf(START_PAGE_ID).dir}/layouts-round-1`;
 
-  return `You draw one variant of the first start page round; Studio runs one session per variant in parallel. Read \`start/brief.json\`, \`start/direction.json\`, \`foundations/\` and \`assets/images.json\` as you need them.
-${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Page idea: ${variant.structure}
-The other variants of this round (keep yours clearly different):
+  return `You draw one variant of the first start page round; Studio runs one session per variant in parallel.
+${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
+The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
+Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
 Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file; Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
 };
 
@@ -177,7 +178,7 @@ export function layoutFanOutOf({
     chat.releaseBusy(session);
   };
 
-  const start = async (key, session, { result, text: held = null }) => {
+  const start = async (key, session, { result, text: held = null, request = null }) => {
     const folder = join(session.root, session.productId);
     const at = session.generation;
     const dir = pageFilesOf(START_PAGE_ID).dir;
@@ -209,7 +210,7 @@ export function layoutFanOutOf({
     if (!live(round)) return void dropShots(round);
     await mkdir(join(folder, round.dir), { recursive: true });
     if (!live(round)) return void dropShots(round);
-    round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase }));
+    round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
     chat.setStatus(session, drawingStatusOf(round.workers));
   };
 
@@ -230,7 +231,7 @@ export function layoutFanOutOf({
 
   const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
 
-  const workerOf = (round, variant, brief, { settings, sdkBase }) => {
+  const workerOf = (round, variant, brief, { settings, sdkBase, request }) => {
     const worker = {
       id: variant.id,
       name: variant.name,
@@ -241,7 +242,7 @@ export function layoutFanOutOf({
       published: false,
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
     };
-    const message = workerPromptOf(variant, brief, principlesFactOf(round.folder));
+    const message = workerPromptOf(variant, brief, round.folder, request);
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,
