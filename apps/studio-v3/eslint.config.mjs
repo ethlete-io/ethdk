@@ -32,5 +32,6 @@ export default [
       '@angular-eslint/no-output-on-prefix': 'error',
     },
   },
+  { ignores: ['electron/fixtures/**/*.html'] },
   ethlete.configs.recommendedTemplate,
 ];
