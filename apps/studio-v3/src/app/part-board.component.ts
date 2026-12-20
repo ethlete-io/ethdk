@@ -157,7 +157,13 @@ const STATE_LABELS: Record<BoardState, string> = {
                 class="flex w-16 shrink-0 items-center justify-center overflow-hidden rounded-md"
               >
                 @if (imageUrls()[image.id]; as url) {
-                  <img [src]="url" [alt]="image.label" class="size-full object-cover" />
+                  <img
+                    [src]="url"
+                    [alt]="image.label"
+                    [class.object-contain]="image.fit === 'contain'"
+                    [class.object-cover]="image.fit !== 'contain'"
+                    class="size-full"
+                  />
                 }
               </div>
               <div class="flex min-w-0 flex-1 flex-col gap-1">

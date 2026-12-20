@@ -1,129 +1,197 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startStateOf } from './product-state.mjs';
-import { photoUrlOf, seedImages, slugOf } from './seed-images.mjs';
+import { catalogOf, seedImages, slugOf } from './seed-images.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-seed-images-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+
+const TITLES = [
+  { title: 'Akte Nord', kind: 'series', genres: ['crime'], rating: 9, addedOn: '2024-01-01', seasonCount: 2 },
+  { title: 'Hafenmord', kind: 'movie', genres: ['thriller'], rating: 8, addedOn: '2026-05-01', runtimeMinutes: 112 },
+  { title: 'Der Fuchs', kind: 'movie', genres: ['family'], rating: 7, addedOn: '2026-06-01', runtimeMinutes: 88 },
+  { title: 'Ohne Logo', kind: 'movie', genres: ['family'], rating: 9.5, addedOn: '2024-01-01', logo: 'mock' },
+  { title: 'Sternfahrt', kind: 'movie', genres: ['drama'], rating: 6, addedOn: '2024-01-01', runtimeMinutes: 45 },
+];
+
+const catalog = (name) => {
+  const dir = join(root, name);
+  mkdirSync(join(dir, 'www', 'titles'), { recursive: true });
+  mkdirSync(join(dir, 'images'), { recursive: true });
+  writeFileSync(join(dir, 'images', 'mocklogo-l.png'), PNG);
+  const entries = TITLES.map(({ logo, ...title }) => {
+    const slug = slugOf(title.title);
+    const entry = {
+      ...title,
+      year: 2020,
+      path: `${title.kind}/${slug}/`,
+      poster: `${slug}-k.webp`,
+      logo: logo === 'mock' ? 'mocklogo-l.png' : `${slug}-l.png`,
+    };
+    writeFileSync(join(dir, 'images', `${slug}-k.webp`), WEBP);
+    writeFileSync(join(dir, 'images', `${slug}-b.webp`), WEBP);
+    writeFileSync(join(dir, 'images', `${slug}-l.png`), PNG);
+    writeFileSync(
+      join(dir, 'www', 'titles', `${title.kind}-${slug}.json`),
+      json({ ...entry, backdrop: `${slug}-b.webp`, overview: `${title.title} erzählt eine Geschichte. Und mehr.` }),
+    );
+
+    return entry;
+  });
+  writeFileSync(join(dir, 'www', 'catalog.json'), json({ generatedAt: 'heute', entries }));
+
+  return dir;
+};
 
 const project = (name) => {
   const dir = join(root, name);
   const folder = join(dir, '.ethlete', 'design', 'tomflix');
   mkdirSync(join(folder, 'data'), { recursive: true });
   writeFileSync(join(folder, 'product.json'), json({ name: 'Tomflix' }));
-  writeFileSync(
-    join(folder, 'data', 'highlights.json'),
-    json({
-      name: 'Titelbild',
-      fields: { titel: 'Titel', jahr: 'Jahr' },
-      rows: [{ titel: 'Nordlicht über Tromsø', jahr: '2024' }],
-    }),
-  );
-  writeFileSync(
-    join(folder, 'data', 'neu.json'),
-    json({
-      name: 'Neu',
-      fields: { titel: 'Titel' },
-      rows: [{ titel: 'Nordlicht über Tromsø' }, { titel: 'Der letzte Zug nach Görlitz' }],
-    }),
-  );
-  writeFileSync(
-    join(folder, 'data', 'genres.json'),
-    json({ name: 'Genres', fields: { genre: 'Genre' }, rows: [{ genre: 'Krimi' }] }),
-  );
+  const set = (id, value) => writeFileSync(join(folder, 'data', `${id}.json`), json(value));
+  set('genre-krimi', {
+    name: 'Reihe Krimi',
+    fields: { titel: 'Titel', art: 'Art', jahr: 'Jahr' },
+    rows: [
+      { titel: 'Die Werft', art: 'Serie', jahr: '2023' },
+      { titel: 'Funkstille', art: 'Film', jahr: '2019' },
+    ],
+  });
+  set('genre-familie', {
+    name: 'Reihe Familie',
+    fields: { titel: 'Titel' },
+    rows: [{ titel: 'Kleine Riesen' }],
+  });
+  set('highlights', {
+    name: 'Titelbild',
+    fields: { titel: 'Titel', genre: 'Genre', dauer: 'Dauer', text: 'Kurzbeschreibung' },
+    rows: [{ titel: 'Die Werft', genre: 'Krimi', dauer: '1 Staffel', text: 'Alt.' }],
+  });
+  set('neu-hinzugefuegt', {
+    name: 'Neu hinzugefügt',
+    fields: { titel: 'Titel', hinzugefuegt: 'Hinzugefügt' },
+    rows: [
+      { titel: 'Funkstille', hinzugefuegt: 'heute' },
+      { titel: 'Kleine Riesen', hinzugefuegt: 'gestern' },
+    ],
+  });
+  set('weiterschauen', {
+    name: 'Weiterschauen',
+    fields: { titel: 'Titel', folge: 'Folge', grund: 'Grund' },
+    rows: [
+      { titel: 'Die Werft', folge: 'S4 · F2 Ebbe', grund: 'Weil du Funkstille schaust' },
+      { titel: 'Funkstille', folge: 'Film', grund: '' },
+    ],
+  });
+  set('genres', { name: 'Genres', fields: { genre: 'Genre' }, rows: [{ genre: 'Krimi' }] });
 
   return { dir, folder };
 };
 
-const recordingFetch = () => {
-  const urls = [];
+const read = (folder, id) => JSON.parse(readFileSync(join(folder, 'data', `${id}.json`), 'utf8'));
 
-  return { urls, fetchImage: async (url) => (urls.push(url), JPEG) };
-};
+test('the catalog gives each title its poster, backdrop and real title art, a mock logo counts as none', async () => {
+  const titles = await catalogOf(catalog('catalog-read'));
 
-test('a title gives a stable image slug and a seeded picsum address per aspect', () => {
-  assert.equal(slugOf('Nordlicht über Tromsø'), 'nordlicht-ueber-tromso');
-  assert.equal(slugOf('Der letzte Zug nach Görlitz'), 'der-letzte-zug-nach-goerlitz');
-  assert.equal(photoUrlOf('poster-die-werft', 600, 900), 'https://picsum.photos/seed/poster-die-werft/600/900.jpg');
+  assert.equal(titles.length, TITLES.length);
+  const werft = titles.find((title) => title.title === 'Akte Nord');
+  assert.match(werft.images.poster, /akte-nord-k\.webp$/);
+  assert.match(werft.images.backdrop, /akte-nord-b\.webp$/);
+  assert.match(werft.images.logo, /akte-nord-l\.png$/);
+  assert.equal(titles.find((title) => title.title === 'Ohne Logo').images.logo, null);
+  await assert.rejects(catalogOf(join(root, 'nothing')), /kein tomflix-Katalog/);
 });
 
-test('every title gets its poster and cover, the hero set a wide picture, each fetched once and recorded', async () => {
+test('every title set gets real catalog titles that fit it, one pick per title, with poster, cover and title art', async () => {
+  const source = catalog('catalog-seed');
   const { dir, folder } = project('seed');
-  const cache = join(root, 'cache-seed');
-  const { urls, fetchImage } = recordingFetch();
 
-  const seeded = await seedImages({ project: dir, cache, fetchImage });
+  const seeded = await seedImages({ project: dir, catalog: source });
 
-  assert.deepEqual(seeded.tomflix.sort(), [
-    'cover-der-letzte-zug-nach-goerlitz',
-    'cover-nordlicht-ueber-tromso',
-    'hero-nordlicht-ueber-tromso',
-    'poster-der-letzte-zug-nach-goerlitz',
-    'poster-nordlicht-ueber-tromso',
-  ]);
-  assert.equal(urls.length, 5);
-  assert.ok(urls.includes('https://picsum.photos/seed/poster-nordlicht-ueber-tromso/600/900.jpg'));
-  assert.ok(urls.includes('https://picsum.photos/seed/hero-nordlicht-ueber-tromso/2100/900.jpg'));
-  const hero = JSON.parse(readFileSync(join(folder, 'data', 'highlights.json'), 'utf8'));
-  assert.deepEqual(hero.images, ['poster', 'cover', 'hero']);
-  assert.equal(hero.rows[0].poster, 'poster-nordlicht-ueber-tromso');
-  const neu = JSON.parse(readFileSync(join(folder, 'data', 'neu.json'), 'utf8'));
-  assert.deepEqual(neu.images, ['poster', 'cover']);
-  assert.equal(JSON.parse(readFileSync(join(folder, 'data', 'genres.json'), 'utf8')).images, undefined);
+  const krimi = read(folder, 'genre-krimi');
+  assert.deepEqual(
+    krimi.rows.map((row) => [row.titel, row.art]),
+    [
+      ['Akte Nord', 'Serie'],
+      ['Hafenmord', 'Film'],
+    ],
+  );
+  assert.deepEqual(krimi.images, ['poster', 'cover', 'titelart']);
+  assert.deepEqual(krimi.rows[0], {
+    titel: 'Akte Nord',
+    art: 'Serie',
+    jahr: '2020',
+    poster: 'poster-akte-nord',
+    cover: 'cover-akte-nord',
+    titelart: 'titelart-akte-nord',
+  });
+  assert.equal(read(folder, 'genre-familie').rows[0].titel, 'Der Fuchs');
+  const hero = read(folder, 'highlights').rows[0];
+  assert.deepEqual(
+    [hero.titel, hero.genre, hero.dauer, hero.text],
+    ['Akte Nord', 'Krimi', '2 Staffeln', 'Akte Nord erzählt eine Geschichte.'],
+  );
+  assert.deepEqual(
+    read(folder, 'neu-hinzugefuegt').rows.map((row) => [row.titel, row.hinzugefuegt]),
+    [
+      ['Der Fuchs', 'heute'],
+      ['Hafenmord', 'gestern'],
+    ],
+  );
+  const weiter = read(folder, 'weiterschauen').rows;
+  assert.deepEqual(
+    weiter.map((row) => [row.titel, row.folge, row.grund]),
+    [
+      ['Akte Nord', 'S2 · F2', 'Weil du Hafenmord schaust'],
+      ['Hafenmord', 'Film', ''],
+    ],
+  );
+  assert.equal(read(folder, 'genres').images, undefined);
+  assert.equal(seeded.tomflix.length, 9);
   const record = JSON.parse(readFileSync(join(folder, 'assets', 'images.json'), 'utf8')).images;
-  assert.deepEqual(record['cover-nordlicht-ueber-tromso'], { file: 'images/cover-nordlicht-ueber-tromso.jpg' });
-  assert.deepEqual(readFileSync(join(folder, 'assets', 'images', 'poster-nordlicht-ueber-tromso.jpg')), JPEG);
+  assert.deepEqual(record['cover-akte-nord'], { file: 'images/cover-akte-nord.webp' });
+  assert.deepEqual(record['titelart-akte-nord'], { file: 'images/titelart-akte-nord.png' });
+  assert.deepEqual(readFileSync(join(folder, 'assets', 'images', 'titelart-akte-nord.png')), PNG);
   assert.deepEqual((await startStateOf(folder)).errors, []);
 
-  const before = statSync(join(folder, 'data', 'neu.json')).mtimeMs;
-  const again = recordingFetch();
-  await seedImages({ project: dir, cache, fetchImage: again.fetchImage });
-  assert.equal(again.urls.length, 0);
-  assert.equal(statSync(join(folder, 'data', 'neu.json')).mtimeMs, before);
-
-  const other = project('seed-cached');
-  const cached = recordingFetch();
-  await seedImages({ project: other.dir, cache, fetchImage: cached.fetchImage });
-  assert.equal(cached.urls.length, 0);
+  const before = statSync(join(folder, 'data', 'weiterschauen.json')).mtimeMs;
+  const recordBefore = statSync(join(folder, 'assets', 'images.json')).mtimeMs;
+  await seedImages({ project: dir, catalog: source });
+  assert.equal(statSync(join(folder, 'data', 'weiterschauen.json')).mtimeMs, before);
+  assert.equal(statSync(join(folder, 'assets', 'images.json')).mtimeMs, recordBefore);
 });
 
-test('a row keeps its own image id and an image the person swapped keeps its file', async () => {
-  const { dir, folder } = project('keep');
-  const path = join(folder, 'data', 'neu.json');
-  const set = JSON.parse(readFileSync(path, 'utf8'));
-  set.fields.poster = 'Plakat';
-  set.images = ['poster'];
-  set.rows[0].poster = 'plakat-nordlicht';
-  writeFileSync(path, json(set));
-  mkdirSync(join(folder, 'assets', 'images'), { recursive: true });
-  writeFileSync(join(folder, 'assets', 'images', 'plakat-nordlicht.png'), 'own');
+test('a title without real title art gets an empty title-art field, never the mock logo', async () => {
+  const source = catalog('catalog-mock');
+  const { dir, folder } = project('mock');
   writeFileSync(
-    join(folder, 'assets', 'images.json'),
-    json({ images: { 'plakat-nordlicht': { file: 'images/plakat-nordlicht.png' } } }),
+    join(folder, 'data', 'genre-familie.json'),
+    json({ name: 'Reihe Familie', fields: { titel: 'Titel' }, rows: [{ titel: 'A' }, { titel: 'B' }] }),
   );
 
-  await seedImages({ project: dir, cache: join(root, 'cache-keep'), fetchImage: recordingFetch().fetchImage });
+  await seedImages({ project: dir, catalog: source });
 
-  const stored = JSON.parse(readFileSync(path, 'utf8'));
-  assert.equal(stored.fields.poster, 'Plakat');
-  assert.equal(stored.rows[0].poster, 'plakat-nordlicht');
-  const record = JSON.parse(readFileSync(join(folder, 'assets', 'images.json'), 'utf8')).images;
-  assert.deepEqual(record['plakat-nordlicht'], { file: 'images/plakat-nordlicht.png' });
+  const rows = read(folder, 'genre-familie').rows;
+  const without = rows.find((row) => row.titel === 'Ohne Logo');
+  assert.equal(without.titelart, '');
+  assert.equal(without.poster, 'poster-ohne-logo');
+  assert.ok(!existsSync(join(folder, 'assets', 'images', 'titelart-ohne-logo.png')));
 });
 
-test('seed-images refuses a project inside the SDK checkout and a source that sends no jpg', async () => {
+test('seed-images refuses a project inside the SDK checkout, no catalog and a catalog file that is no picture', async () => {
   const checkout = fileURLToPath(new URL('../../..', import.meta.url));
-  await assert.rejects(seedImages({ project: join(checkout, 'apps'), fetchImage: async () => JPEG }), /SDK-Checkout/);
-  const { dir } = project('not-jpeg');
-  await assert.rejects(
-    seedImages({ project: dir, cache: join(root, 'cache-bad'), fetchImage: async () => Buffer.from('<html>') }),
-    /kein jpg/,
-  );
+  const source = catalog('catalog-bad');
+  await assert.rejects(seedImages({ project: join(checkout, 'apps'), catalog: source }), /SDK-Checkout/);
+  const { dir } = project('no-catalog');
+  await assert.rejects(seedImages({ project: dir }), /--catalog/);
+  writeFileSync(join(source, 'images', 'akte-nord-b.webp'), '<html>');
+  await assert.rejects(seedImages({ project: dir, catalog: source }), /kein webp, png oder jpg/);
 });

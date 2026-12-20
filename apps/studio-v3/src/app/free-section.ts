@@ -28,6 +28,7 @@ export type FreeNode =
       field?: string;
       purpose?: string;
       aspect?: string;
+      fit?: 'contain';
     };
 
 export const FREE_TAGS = [
@@ -135,7 +136,7 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
-  'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect'],
+  'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
   'studio-repeat': ['set', 'by', 'class'],
   'studio-field': ['name'],
 };
@@ -170,8 +171,14 @@ const imageAssetOf = (open: Open) => {
   const purpose = required(open, 'purpose');
   const aspect = required(open, 'aspect');
   if (!ASPECT.test(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
+  const fit = open.attributes.get('fit')?.trim();
+  if (fit === undefined || fit === 'cover') return { ...source, purpose, aspect };
+  if (fit !== 'contain')
+    throw new Error(
+      `<studio-media>: fit "${fit}" gibt es nicht; "contain" zeigt ein Bild ganz (Titel-Art, Logo), ohne fit füllt es den Rahmen`,
+    );
 
-  return { ...source, purpose, aspect };
+  return { ...source, purpose, aspect, fit: 'contain' as const };
 };
 
 /** Whether `value` can be the asset id of an image (a-z, 0-9, -). */
@@ -253,7 +260,7 @@ const nodeOf = (open: Open): FreeNode => {
 
     const label = open.attributes.get('label')?.trim() ?? '';
     if (media === 'video') {
-      for (const name of ['asset', 'field']) {
+      for (const name of ['asset', 'field', 'fit']) {
         if (open.attributes.has(name)) throw new Error(`<studio-media>: "${name}" gibt es nur bei kind="image"`);
       }
 
@@ -453,13 +460,21 @@ export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
   return { parts: Object.fromEntries(parts), icons };
 };
 
-export type FreeImage = { asset: string; purpose: string; aspect: string; label: string };
+export type FreeImage = { asset: string; purpose: string; aspect: string; label: string; fit?: 'contain' };
 
 /** The images with an `asset` id a tree uses, in document order, one entry per use; a `studio-media field` has its id only once `withDataRowsOf` filled in its rows. */
 export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
   nodes.flatMap((node): FreeImage[] => {
     if (node.kind === 'media' && node.asset && node.purpose && node.aspect) {
-      return [{ asset: node.asset, purpose: node.purpose, aspect: node.aspect, label: node.label }];
+      return [
+        {
+          asset: node.asset,
+          purpose: node.purpose,
+          aspect: node.aspect,
+          label: node.label,
+          ...(node.fit ? { fit: node.fit } : {}),
+        },
+      ];
     }
 
     return freeImagesOf(childrenOf(node));

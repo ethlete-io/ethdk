@@ -250,6 +250,7 @@ export type ProductImage = {
   purpose: string;
   aspect: string;
   label: string;
+  fit?: 'contain';
   file: string | null;
   uses: ImageUse[];
 };

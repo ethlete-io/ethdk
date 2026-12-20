@@ -159,3 +159,24 @@ test('the agent prompt asks for a row image by field for titles, posters and cov
   assert.match(prompt, /<studio-media kind="image" field="<Bildfeld>"/);
   assert.match(prompt, /"images": \["<Bildfeld>"\]/);
 });
+
+test('title art keeps its whole picture with fit="contain", other fits are refused', () => {
+  const art =
+    '<studio-repeat set="neu"><studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art" aspect="3:1" label="Titel-Art"></studio-media><studio-field name="titel"></studio-repeat>';
+  const tree = withDataRowsOf(freeTreeOf(art), { neu: [{ titelart: 'titelart-kleine-riesen' }] });
+
+  assert.deepEqual(freeImagesOf(tree), [
+    { asset: 'titelart-kleine-riesen', purpose: 'Titel-Art', aspect: '3:1', label: 'Titel-Art', fit: 'contain' },
+  ]);
+  assert.equal(freeImagesOf(withDataRowsOf(freeTreeOf(ROW), { neu: TITLES.rows }))[0].fit, undefined);
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="image" asset="a" fit="fill" purpose="Logo" aspect="3:1"></studio-media>'),
+    /fit "fill" gibt es nicht/,
+  );
+  assert.throws(
+    () => freeTreeOf('<studio-media kind="video" fit="contain"></studio-media>'),
+    /"fit" gibt es nur bei kind="image"/,
+  );
+  const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');
+  assert.match(prompt, /field="titelart" fit="contain"/);
+});

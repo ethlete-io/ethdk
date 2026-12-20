@@ -277,8 +277,8 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [aspectRatio]="ASPECT_RATIO_OF(node.aspect)"
                 [class]="node.className"
                 [etPlaceholderLabel]="node.asset && images()[node.asset] ? null : node.label"
+                [fit]="node.fit ?? 'cover'"
                 class="block w-full overflow-hidden rounded-(--et-radius-lg)"
-                fit="cover"
               />
             } @else {
               <studio-media

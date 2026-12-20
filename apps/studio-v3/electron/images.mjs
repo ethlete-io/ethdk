@@ -55,6 +55,7 @@ export function imagesOf(pages, record = {}, data = {}) {
           purpose: use.purpose,
           aspect: use.aspect,
           label: use.label,
+          ...(use.fit ? { fit: use.fit } : {}),
           file: record[use.asset]?.file ?? null,
           uses: [],
         };

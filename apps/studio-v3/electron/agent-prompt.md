@@ -469,6 +469,10 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   instead of `asset`, e.g. `field="poster" purpose="Poster" aspect="2:3"`. The data set lists that field in `fields`
   and in `"images": ["<Bildfeld>"]`, and each row holds its own image id there, e.g. `"poster": "poster-nordlicht"`;
   keep an id the data set already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
+- A title's title art (its logo lettering, a transparent picture, e.g. the field `titelart`) is never cropped: write
+  it with `fit="contain"`, e.g. `<studio-media kind="image" field="titelart" fit="contain" purpose="Titel-Art"
+aspect="3:1" label="Titel-Art des Titels">`. Where the design shows a title's name over its hero or detail picture,
+  place its title art there over the picture instead of plain text, when the data set has a title-art field.
 - Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
   as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
 { "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most <!-- block:data-set-max-rows -->) for THIS

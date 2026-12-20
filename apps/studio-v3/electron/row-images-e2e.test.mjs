@@ -10,11 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
-import { seedImages, slugOf } from './seed-images.mjs';
+import { slugOf } from './seed-images.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const pageFixture = readFileSync(new URL('./fixtures/row-images-page.json', import.meta.url), 'utf8');
 const shot = process.env['STUDIO_V3_ROW_IMAGES_SHOT'];
+const seeded = process.env['STUDIO_V3_ROW_IMAGES_SEEDED'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4647);
 const cdpPort = port + 1000;
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -79,7 +80,7 @@ const withImageFields = (set, fields) => ({
 
 const placeImages = async (folder) => {
   const data = {
-    highlights: withImageFields(HIGHLIGHTS, ['hero']),
+    highlights: withImageFields(HIGHLIGHTS, ['cover', 'titelart']),
     'neu-hinzugefuegt': withImageFields(NEW_TITLES, ['poster']),
   };
   const record = {};
@@ -90,7 +91,7 @@ const placeImages = async (folder) => {
     for (const row of set.rows) {
       for (const field of set.images) {
         const asset = row[field];
-        const [width, height] = field === 'poster' ? [20, 30] : [42, 18];
+        const [width, height] = { poster: [20, 30], cover: [32, 18], titelart: [60, 12] }[field];
         hue += 37;
         await writeFile(
           join(folder, 'assets', 'images', `${asset}.png`),
@@ -121,10 +122,11 @@ test('a repeat with a row image renders each row with its own picture', { timeou
   await mkdir(join(folder, 'pages/start'), { recursive: true });
   await mkdir(join(folder, 'data'), { recursive: true });
   await writeFile(join(folder, 'pages/start/page.json'), pageFixture);
-  if (shot) {
-    await writeFile(join(folder, 'data', 'highlights.json'), `${JSON.stringify(HIGHLIGHTS, null, 2)}\n`);
-    await writeFile(join(folder, 'data', 'neu-hinzugefuegt.json'), `${JSON.stringify(NEW_TITLES, null, 2)}\n`);
-    await seedImages({ project, product: PRODUCT });
+  if (seeded) {
+    for (const set of ['highlights', 'neu-hinzugefuegt'])
+      await cp(join(seeded, 'data', `${set}.json`), join(folder, 'data', `${set}.json`));
+    await cp(join(seeded, 'assets', 'images'), join(folder, 'assets', 'images'), { recursive: true });
+    await cp(join(seeded, 'assets', 'images.json'), join(folder, 'assets', 'images.json'));
   } else {
     await placeImages(folder);
   }
@@ -171,8 +173,9 @@ test('a repeat with a row image renders each row with its own picture', { timeou
   }, 'page frames');
   const sectionOf = (device, id) => root.locator(`[data-frame-box="page:${device}"] [data-section-id="${id}"]`);
 
+  const newRows = JSON.parse(readFileSync(join(folder, 'data', 'neu-hinzugefuegt.json'), 'utf8')).rows;
   const posters = sectionOf('desktop', 'neu').locator('[data-image]');
-  await waitFor(async () => (await posters.count()) === NEW_TITLES.rows.length, 'one poster per row');
+  await waitFor(async () => (await posters.count()) === newRows.length, 'one poster per row');
   const shown = await waitFor(async () => {
     const all = await posters.evaluateAll((elements) =>
       elements.map((element) => ({
@@ -186,9 +189,9 @@ test('a repeat with a row image renders each row with its own picture', { timeou
   }, 'real posters');
   assert.deepEqual(
     shown.map((poster) => poster.id),
-    NEW_TITLES.rows.map((row) => `poster-${slugOf(row.titel)}`),
+    newRows.map((row) => row.poster),
   );
-  assert.equal(new Set(shown.map((poster) => poster.src)).size, NEW_TITLES.rows.length, 'every row its own picture');
+  assert.equal(new Set(shown.map((poster) => poster.src)).size, newRows.length, 'every row its own picture');
 
   const box = await posters.first().boundingBox();
   assert.ok(Math.abs(box.width / box.height - 2 / 3) < 0.03, `poster is 2:3 (${box.width}x${box.height})`);
@@ -197,6 +200,24 @@ test('a repeat with a row image renders each row with its own picture', { timeou
     .locator('img')
     .evaluate((img) => getComputedStyle(img).objectFit);
   assert.equal(fit, 'cover');
+
+  const art = sectionOf('desktop', 'hero').locator('[data-image^="titelart-"]').first();
+  await waitFor(async () => (await art.getAttribute('data-image-state')) === 'real', 'real title art');
+  const artShown = await art.locator('img').evaluate((img) => {
+    const box = img.getBoundingClientRect();
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+
+    return {
+      fit: getComputedStyle(img).objectFit,
+      drawn: [img.naturalWidth * scale, img.naturalHeight * scale],
+      box: [box.width, box.height],
+    };
+  });
+  assert.equal(artShown.fit, 'contain', 'title art is never cropped');
+  assert.ok(
+    artShown.drawn[0] <= artShown.box[0] + 0.5 && artShown.drawn[1] <= artShown.box[1] + 0.5,
+    `the whole title art fits its box (${artShown.drawn} in ${artShown.box})`,
+  );
 
   if (shot) {
     await page.setViewportSize({ width: 1440, height: 2600 });
@@ -208,9 +229,10 @@ test('a repeat with a row image renders each row with its own picture', { timeou
       mobile: false,
     });
     for (const [device, id, name] of [
-      ['desktop', 'hero', 'b1952-hero-desktop.png'],
-      ['desktop', 'neu', 'b1952-neu-desktop.png'],
-      ['phone', 'neu', 'b1952-neu-phone.png'],
+      ['desktop', 'hero', 'b1953-hero-desktop.png'],
+      ['desktop', 'neu', 'b1953-neu-desktop.png'],
+      ['phone', 'hero', 'b1953-hero-phone.png'],
+      ['phone', 'neu', 'b1953-neu-phone.png'],
     ]) {
       const target = sectionOf(device, id);
       await target.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'center' }));
