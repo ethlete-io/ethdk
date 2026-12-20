@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
-import { principlesFactOf } from './agent-session.mjs';
+import { principlesFactOf, sessionStepFor } from './agent-session.mjs';
 import { agentOf } from './agent-process.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
-import { startStateOf } from './product-state.mjs';
+import { startStateOf, stepOf } from './product-state.mjs';
 import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -18,7 +19,7 @@ const WORKER_TOOLS = 'Read,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
-/** Appended to the agent message of the icon adoption: the agent writes the shared files and answers with a layout brief instead of the variant files. */
+/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent writes the shared files and answers with a layout brief instead of the variant files. */
 export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write only \`parts.json\` and the data files the page needs (\`data/\`): no variant file and no other file under \`pages/\`. Then answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<what leads the first screen, which regions (top, side, main, bottom, floating), how many columns, which sections group together>"}]}
 Two or three variants with a clearly different page structure, ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
@@ -119,6 +120,13 @@ const announcementOf = (names, recommended) => {
   return `${names.length === 3 ? 'Drei' : 'Zwei'} Aufbauten für die Startseite: ${listed}. Empfohlen: „${recommended}“.`;
 };
 
+const hasStartPageOf = async (folder) => {
+  const { dir, page } = pageFilesOf(START_PAGE_ID);
+  if (existsSync(join(folder, page))) return true;
+
+  return (await readdir(join(folder, dir)).catch(() => [])).some((name) => layoutRoundNumberOf(name) !== null);
+};
+
 /** Runs the initial start page layout round as one fresh Claude session per variant: Studio checks each reply, writes its variant file and announces the round once it passes. */
 export function layoutFanOutOf({
   emit,
@@ -178,9 +186,7 @@ export function layoutFanOutOf({
     const folder = join(session.root, session.productId);
     const at = session.generation;
     const dir = pageFilesOf(START_PAGE_ID).dir;
-    const existing = (await readdir(join(folder, dir)).catch(() => [])).some(
-      (name) => layoutRoundNumberOf(name) !== null,
-    );
+    const existing = await hasStartPageOf(folder);
     let brief;
     try {
       brief = layoutBriefOf(result);
@@ -386,6 +392,15 @@ export function layoutFanOutOf({
     chat.releaseBusy(round.session);
   };
 
+  /** The send options that open the first start page round for a message to the `requested` step on page `pageId`: the brief instruction and the fan-out, or none once the start page has a round or a pick, a round runs, or the CLI is Codex. */
+  const firstRoundOf = async (folder, requested, pageId = START_PAGE_ID) => {
+    if (pageId !== START_PAGE_ID || rounds.has(folder)) return {};
+    if (readAgentSettingsSync(agentSettingsPath).cli === 'codex') return {};
+    if (sessionStepFor(await stepOf(folder), requested) !== 'startseite' || (await hasStartPageOf(folder))) return {};
+
+    return { instruction: LAYOUT_BRIEF_INSTRUCTION, fanOut: { pageId: START_PAGE_ID } };
+  };
+
   const stop = () => {
     for (const round of rounds.values()) {
       round.closed = true;
@@ -398,5 +413,5 @@ export function layoutFanOutOf({
     rounds.clear();
   };
 
-  return { start, activeRoundOf, owns, blocks, marked, stop };
+  return { start, firstRoundOf, activeRoundOf, owns, blocks, marked, stop };
 }

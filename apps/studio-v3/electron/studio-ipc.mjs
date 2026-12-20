@@ -28,7 +28,7 @@ import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
-import { LAYOUT_BRIEF_INSTRUCTION, layoutFanOutOf } from './layout-fan-out.mjs';
+import { layoutFanOutOf } from './layout-fan-out.mjs';
 
 const confirmedIn = async (start, answers) => {
   try {
@@ -195,13 +195,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       });
       await settleQuestions(key, productId);
       await emitStart(key, productId);
-      const briefed = step === 'icons' && readAgentSettingsSync(agentSettingsPath).cli !== 'codex';
       await send(key, productId, text, {
         event: true,
         settles: true,
         quiet: replyRepeatsEvent,
         step: again ? step : null,
-        ...(briefed ? { instruction: LAYOUT_BRIEF_INSTRUCTION, fanOut: { pageId: START_PAGE_ID } } : {}),
+        ...(await fanOut.firstRoundOf(folder, again ? step : null)),
         at,
       });
     },
@@ -247,7 +246,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
-      if (!productId || !commentIds.length) return send(key, productId, text, { step, context, contextSection });
+      const firstRound = folder ? await fanOut.firstRoundOf(folder, step, shownId) : {};
+      if (!productId || !commentIds.length) {
+        return send(key, productId, text, { step, context, contextSection, ...firstRound });
+      }
       const at = run.generation;
       const state = await startStateOf(folder, { pageId: shownPageIdFor(key, productId) });
       const newestRoundOf = (of, target) => newestRoundIn(state, of, target);
@@ -256,7 +258,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         if (comment.sectionId) await markAsked(folder, comment.pageId ?? shownId, [comment.sectionId]);
       }
       await emitStart(key, productId);
-      await send(key, productId, text, { step, context, contextSection, comments, at });
+      await send(key, productId, text, { step, context, contextSection, comments, ...firstRound, at });
     },
     'chat:answer': async (_event, { key, productId, answers, text }) => {
       const at = run.generation;

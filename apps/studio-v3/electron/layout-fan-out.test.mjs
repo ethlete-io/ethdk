@@ -2,13 +2,13 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { copyOfCase } from './fixtures/case-dir.mjs';
+import { checkedInCase, copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
@@ -102,13 +102,24 @@ const hashesOf = async (folder) => {
   };
 };
 
-const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null } = {}) => {
+const copyOfFixture = async (fixture) => {
+  const project = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-project-'));
+  await cp(fixture, project, { recursive: true });
+
+  return project;
+};
+
+const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture = null } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
-  const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-fan-out-project-');
+  const project = fixture
+    ? await copyOfFixture(fixture)
+    : copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-fan-out-project-');
   const folder = join(project, '.ethlete', 'design', 'tomflix');
-  await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
-  await rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true });
-  await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
+  if (!fixture) {
+    await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
+    await rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true });
+    await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
+  }
   const bin = join(dir, 'bin');
   await mkdir(bin);
   await mkdir(join(dir, 'gates'));
@@ -445,6 +456,65 @@ test(
       }
       assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
       await until(() => !existsSync(shotDir), 'the temporary shot folder is removed with the round');
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  "Tom's chat request for the start page on a project already at Startseite runs the fan-out, render check and shot review (test-5)",
+  { timeout: 60_000 },
+  async () => {
+    const renders = [];
+    const studio = await studioWith({
+      fixture: fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url)),
+      renderCheck: async (_state, round, variantId, { shotDir }) => {
+        renders.push(variantId);
+        const shots = [
+          { device: 'desktop', width: 1280, height: 2400 },
+          { device: 'phone', width: 390, height: 3100 },
+        ].map((shot) => ({ ...shot, path: join(shotDir, `${variantId}-${shot.device}.png`) }));
+        await Promise.all(shots.map(({ path, device }) => writeFile(path, `png ${variantId} ${device}`)));
+
+        return { frames: [], findings: [], shots };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('chat:send', {
+        ...studio.request,
+        text: 'lass uns nun die startseite gestalten',
+        step: 'startseite',
+        context: null,
+        contextSection: null,
+        commentIds: [],
+      });
+      await until(async () => (await studio.turns()).length === 1, 'the shared turn');
+      const [sharedTurn] = await studio.turns();
+      assert.equal(sharedTurn.role, 'parent');
+      assert.match(sharedTurn.text, /lass uns nun die startseite gestalten/u);
+      assert.match(sharedTurn.text, /answer with only this JSON/u, 'the shared turn writes no variant file');
+      const parent = (await studio.launches()).find(({ role }) => role === 'parent');
+      assert.notEqual(parent.tools, 'Read,Glob,Grep');
+
+      const shared = join(checkedInCase, '.ethlete', 'design', 'tomflix');
+      for (const path of ['parts.json', 'parts', 'data']) {
+        await cp(join(shared, path), join(studio.folder, path), { recursive: true });
+      }
+      await studio.open('parent-1');
+      await until(async () => workersOf(await studio.launches()).length === 3, 'one worker per variant');
+      const ids = ['kopfleiste', 'pille', 'seitenleiste'];
+      await Promise.all(ids.flatMap((id) => [`${id}-1`, `${id}-2`]).map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      assert.deepEqual(renders.sort(), ids, 'each variant is rendered once');
+      for (const id of ids) {
+        const turns = (await studio.turns()).filter(({ variant }) => variant === id);
+        assert.equal(turns.length, 2, `${id}: drawn, then judged on its desktop and phone shot`);
+        assert.match(turns[1].text, /als Gestalter gegen die Richtung/u);
+      }
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
     } finally {
       await studio.close();
     }
