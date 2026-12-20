@@ -70,6 +70,29 @@ export function imagesOf(pages, record = {}, data = {}) {
   return [...images.values()];
 }
 
+/** The images the shown layout rounds (`{ number, variants: [{ id, name, page }] }`) and section rounds (`{ section, number, alternatives: [{ id, name, section }] }`) use that `known` (the pages' images) lacks, rows of `data` included, so a round draws its real files before it is adopted. */
+export function roundImagesOf({ layoutRounds = [], sectionRounds = [] }, record = {}, data = {}, known = []) {
+  const variantPages = [
+    ...layoutRounds.flatMap((round) =>
+      round.variants.map((variant) => ({
+        id: `${round.number}:${variant.id}`,
+        name: variant.name,
+        page: variant.page,
+      })),
+    ),
+    ...sectionRounds.flatMap((round) =>
+      round.alternatives.map((alternative) => ({
+        id: `${round.section}:${round.number}:${alternative.id}`,
+        name: alternative.name,
+        page: { sections: [{ id: round.section, ...alternative.section }] },
+      })),
+    ),
+  ];
+  const knownIds = new Set(known.map((image) => image.id));
+
+  return imagesOf(variantPages, record, data).filter((image) => !knownIds.has(image.id));
+}
+
 /** The `data:` URL of each real image in `images`, read from the product's `assets/` folder; a missing file is reported in `errors` and the image stays a placeholder. */
 export async function imageUrlsOf(folder, images, errors = []) {
   const urls = {};

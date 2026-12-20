@@ -1,0 +1,76 @@
+{
+  "name": "Coverreihe mit Tableiste",
+  "why": "Mehrere Titelbilder stehen angeschnitten nebeneinander, Genre-Kacheln führen in die Sammlung und auf dem Handy liegt die Navigation unten am Daumen.",
+  "page": {
+    "layoutCss": ".page-areas { --frame-margin: var(--space-7); --frame-gap: var(--space-6); } .area-top { position: sticky; top: 0; z-index: 20; } .area-main { display: flex; flex-direction: column; gap: var(--frame-gap); padding-block: var(--space-4) var(--space-7); } @container (max-width: 700px) { .page-areas { --frame-margin: var(--space-3); --frame-gap: var(--space-5); } .area-main { padding-bottom: calc(var(--space-7) + var(--space-5)); } }",
+    "sections": [
+      {
+        "id": "kopfzeile",
+        "name": "Kopfleiste",
+        "purpose": "Zeigt Logo und Navigation als feste Glasleiste.",
+        "why": "Die Leiste bleibt beim Scrollen oben und trennt sich ruhig vom Inhalt.",
+        "area": "top",
+        "html": "<header class=\"bar breakout\"><studio-logo class=\"logo\"></studio-logo><nav class=\"nav\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link is-active\" aria-current=\"page\" data-page=\"start\">Start</a><a href=\"#\" class=\"link\" data-page=\"filme\">Filme</a><a href=\"#\" class=\"link\" data-page=\"serien\">Serien</a></nav></header>",
+        "css": ".bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); padding: var(--space-3) var(--frame-margin); background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border-bottom: 1px solid var(--material-edge); } .logo { display: block; height: 3.2rem; width: auto; } .nav { display: flex; gap: var(--space-2); } .link { padding: var(--space-1) var(--space-3); border-radius: 999px; color: var(--et-surface-text-muted); text-decoration: none; font-size: var(--font-size-md); } .link.is-active { color: var(--et-tone-on-fill-rest); background: var(--et-tone-fill-rest); font-weight: 600; } @container (max-width: 600px) { .logo { height: 2.4rem; } .nav { display: none; } }"
+      },
+      {
+        "id": "titelbild-reihe",
+        "name": "Titelbild",
+        "purpose": "Stellt hervorgehobene Titel als angeschnittene Reihe großer Cover vor.",
+        "why": "Der angeschnittene nächste Titel zeigt sofort, dass es mehr zu entdecken gibt.",
+        "html": "<section class=\"hero\"><studio-part ref=\"titelbild-reihe\" class=\"stage breakout\"><studio-repeat set=\"highlights\"><article class=\"slide\"><div class=\"glow\"><studio-media kind=\"image\" field=\"cover\" purpose=\"Cover\" aspect=\"16:9\" label=\"Cover des Titels als Ambilight\" class=\"glow-media\"></studio-media></div><div class=\"frame\"><studio-media kind=\"image\" field=\"cover\" purpose=\"Cover\" aspect=\"16:9\" label=\"Cover des Titels\" class=\"cover\"></studio-media><div class=\"shade\"></div><div class=\"info\"><studio-media kind=\"image\" field=\"titelart\" fit=\"contain\" purpose=\"Titel-Art\" aspect=\"3:1\" label=\"Titel-Art des Titels\" class=\"titleart\"></studio-media><p class=\"meta\"><studio-field name=\"art\"></studio-field> · <studio-field name=\"jahr\"></studio-field> · <studio-field name=\"genre\"></studio-field></p><div class=\"actions\"><studio-part ref=\"btn-abspielen\"><studio-icon name=\"arrow-right\"></studio-icon>Abspielen</studio-part><studio-part ref=\"btn-infos\" data-page=\"detailseite\"><studio-icon name=\"info\"></studio-icon>Mehr Infos</studio-part></div></div></div></article></studio-repeat></studio-part></section>",
+        "css": ".hero { padding-inline: var(--frame-margin); } .stage { margin-inline: calc(var(--frame-margin) * -1); --et-carousel-track-inset: var(--frame-margin); } .slide { position: relative; width: 80cqw; padding-block: var(--space-4); } .glow { position: absolute; inset: var(--space-3); z-index: 0; opacity: 0.55; filter: blur(4rem) saturate(1.5); } .glow-media { display: block; width: 100%; height: 100%; } .frame { position: relative; z-index: 1; border-radius: var(--et-radius-lg); overflow: hidden; border: 1px solid var(--material-edge); } .cover { display: block; width: 100%; } .shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--et-surface-background) 85%, transparent)); } .info { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-5); text-align: center; } .titleart { display: block; width: 32rem; max-width: 100%; } .meta { margin: 0; font-size: var(--font-size-sm); color: var(--et-surface-text-muted); } .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); } @container (max-width: 600px) { .slide { width: 88cqw; } .info { gap: var(--space-2); padding: var(--space-3); } .titleart { width: 16rem; } .meta { display: none; } }"
+      },
+      {
+        "id": "weiterschauen",
+        "name": "Weiterschauen",
+        "purpose": "Führt zurück zu angefangenen Filmen und Folgen.",
+        "why": "Weiterschauen ist der häufigste Weg in die Mediathek und steht deshalb direkt unter dem Titelbild.",
+        "html": "<section class=\"block\"><h2 class=\"title\">Weiterschauen</h2><studio-part ref=\"titel-reihe\" class=\"row breakout\"><studio-repeat set=\"weiterschauen\" by=\"fortschritt\"><studio-part ref=\"karte-weiterschauen\" class=\"item\" data-page=\"detailseite\"><div class=\"pic\"><studio-media kind=\"image\" field=\"cover\" purpose=\"Cover\" aspect=\"16:9\" label=\"Standbild des Titels\" class=\"still\"></studio-media><div class=\"track\"><span class=\"done\"></span></div></div><div class=\"body\"><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"sub\"><studio-field name=\"folge\"></studio-field> · <studio-field name=\"rest\"></studio-field></p></div></studio-part></studio-repeat></studio-part></section>",
+        "css": ".block { display: grid; gap: var(--space-3); padding-inline: var(--frame-margin); } .title { margin: 0; font-size: var(--font-size-xl); } .row { margin-inline: calc(var(--frame-margin) * -1); --track-inset: var(--frame-margin); --track-gap: var(--space-3); } .item { display: block; width: 30rem; } .pic { position: relative; border-radius: var(--et-radius-md); overflow: hidden; } .still { display: block; width: 100%; } .track { position: absolute; left: var(--space-2); right: var(--space-2); bottom: var(--space-2); height: 0.4rem; border-radius: 999px; background: var(--material-surface); overflow: hidden; } .done { display: block; height: 100%; width: 0; background: var(--et-tone-fill-rest); } [data-row=\"10\"] .done { width: 10%; } [data-row=\"20\"] .done { width: 20%; } [data-row=\"35\"] .done { width: 35%; } [data-row=\"60\"] .done { width: 60%; } [data-row=\"80\"] .done { width: 80%; } .body { display: grid; gap: var(--space-1); padding-top: var(--space-2); } .name { margin: 0; font-size: var(--font-size-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sub { margin: 0; font-size: var(--font-size-xs); color: var(--et-surface-text-muted); } @container (max-width: 600px) { .item { width: 24rem; } .title { font-size: var(--font-size-lg); } }"
+      },
+      {
+        "id": "genres",
+        "name": "Genres",
+        "purpose": "Führt über Kacheln direkt in die Genres der Mediathek.",
+        "why": "Die Kacheln ersetzen viele einzelne Reihen und zeigen, wie viel in jedem Genre liegt.",
+        "html": "<section class=\"block\"><h2 class=\"title\">Genres</h2><studio-repeat set=\"genres\" class=\"tiles\"><studio-part ref=\"karte-genre\" class=\"tile\"><h3 class=\"name\"><studio-field name=\"genre\"></studio-field></h3><p class=\"sub\"><studio-field name=\"anzahl\"></studio-field></p></studio-part></studio-repeat></section>",
+        "css": ".block { display: grid; gap: var(--space-3); padding-inline: var(--frame-margin); } .title { margin: 0; font-size: var(--font-size-xl); } .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); } .tile { display: grid; gap: var(--space-1); } .name { margin: 0; font-size: var(--font-size-md); font-weight: 600; } .sub { margin: 0; font-size: var(--font-size-xs); color: var(--et-surface-text-muted); } @container (max-width: 900px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @container (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); } .title { font-size: var(--font-size-lg); } }"
+      },
+      {
+        "id": "neu-hinzugefuegt",
+        "name": "Neu hinzugefügt",
+        "purpose": "Zeigt die zuletzt in die Mediathek gelegten Titel.",
+        "why": "Familie und Freunde sehen hier sofort, was neu dazugekommen ist.",
+        "html": "<section class=\"block\"><h2 class=\"title\">Neu hinzugefügt</h2><studio-part ref=\"titel-reihe\" class=\"row breakout\"><studio-repeat set=\"neu-hinzugefuegt\"><studio-part ref=\"karte-poster\" class=\"item\" data-page=\"detailseite\"><studio-media kind=\"image\" field=\"poster\" purpose=\"Poster\" aspect=\"2:3\" label=\"Poster des Titels\" class=\"poster\"></studio-media><div class=\"body\"><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"sub\"><studio-field name=\"hinzugefuegt\"></studio-field></p></div></studio-part></studio-repeat></studio-part></section>",
+        "css": ".block { display: grid; gap: var(--space-3); padding-inline: var(--frame-margin); } .title { margin: 0; font-size: var(--font-size-xl); } .row { margin-inline: calc(var(--frame-margin) * -1); --track-inset: var(--frame-margin); --track-gap: var(--space-3); } .item { display: block; width: 16rem; } .poster { display: block; width: 100%; border-radius: var(--et-radius-md); overflow: hidden; } .body { display: grid; gap: var(--space-1); padding-top: var(--space-2); } .name { margin: 0; font-size: var(--font-size-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sub { margin: 0; font-size: var(--font-size-xs); color: var(--et-surface-text-muted); } @container (max-width: 600px) { .item { width: 12rem; } .title { font-size: var(--font-size-lg); } }"
+      },
+      {
+        "id": "merkliste",
+        "name": "Merkliste",
+        "purpose": "Sammelt die Titel, die noch geschaut werden sollen.",
+        "why": "Die Merkliste gehört laut Brief zu den ersten Reihen.",
+        "html": "<section class=\"block\"><h2 class=\"title\">Merkliste</h2><studio-part ref=\"titel-reihe\" class=\"row breakout\"><studio-repeat set=\"merkliste\"><studio-part ref=\"karte-poster\" class=\"item\" data-page=\"detailseite\"><studio-media kind=\"image\" field=\"poster\" purpose=\"Poster\" aspect=\"2:3\" label=\"Poster des Titels\" class=\"poster\"></studio-media><div class=\"body\"><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"sub\"><studio-field name=\"art\"></studio-field> · <studio-field name=\"jahr\"></studio-field></p></div></studio-part></studio-repeat></studio-part></section>",
+        "css": ".block { display: grid; gap: var(--space-3); padding-inline: var(--frame-margin); } .title { margin: 0; font-size: var(--font-size-xl); } .row { margin-inline: calc(var(--frame-margin) * -1); --track-inset: var(--frame-margin); --track-gap: var(--space-3); } .item { display: block; width: 16rem; } .poster { display: block; width: 100%; border-radius: var(--et-radius-md); overflow: hidden; } .body { display: grid; gap: var(--space-1); padding-top: var(--space-2); } .name { margin: 0; font-size: var(--font-size-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sub { margin: 0; font-size: var(--font-size-xs); color: var(--et-surface-text-muted); } @container (max-width: 600px) { .item { width: 12rem; } .title { font-size: var(--font-size-lg); } }"
+      },
+      {
+        "id": "empfehlungen",
+        "name": "Empfehlungen",
+        "purpose": "Schlägt Titel passend zum bisherigen Sehverlauf als Raster vor.",
+        "why": "Breite Cover mit dem Grund daneben machen jede Empfehlung nachvollziehbar.",
+        "html": "<section class=\"block\"><h2 class=\"title\">Empfehlungen</h2><studio-repeat set=\"empfehlungen\" class=\"grid\"><studio-part ref=\"karte-empfehlung\" class=\"item\" data-page=\"detailseite\"><studio-media kind=\"image\" field=\"cover\" purpose=\"Cover\" aspect=\"16:9\" label=\"Cover des Titels\" class=\"still\"></studio-media><div class=\"body\"><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"reason\"><studio-field name=\"grund\"></studio-field></p></div></studio-part></studio-repeat></section>",
+        "css": ".block { display: grid; gap: var(--space-3); padding-inline: var(--frame-margin); } .title { margin: 0; font-size: var(--font-size-xl); } .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); } .item { display: block; min-width: 0; } .item:nth-child(n+7) { display: none; } .still { display: block; width: 100%; border-radius: var(--et-radius-md); overflow: hidden; } .body { display: grid; gap: var(--space-1); padding-top: var(--space-2); } .name { margin: 0; font-size: var(--font-size-sm); font-weight: 600; } .reason { margin: 0; font-size: var(--font-size-xs); color: var(--et-tone-fill-rest); } @container (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); } .item:nth-child(n+5) { display: none; } .title { font-size: var(--font-size-lg); } }"
+      },
+      {
+        "id": "tableiste",
+        "name": "Tableiste",
+        "purpose": "Legt die Navigation auf dem Handy als Glasleiste an den unteren Rand.",
+        "why": "Auf dem Handy erreicht der Daumen Start, Filme und Serien unten am schnellsten.",
+        "area": "floating",
+        "html": "<nav class=\"tabs\" aria-label=\"Navigation unten\"><a href=\"#\" class=\"tab is-active\" aria-current=\"page\" data-page=\"start\"><studio-icon name=\"home\" class=\"icon\"></studio-icon><span>Start</span></a><a href=\"#\" class=\"tab\" data-page=\"filme\"><studio-icon name=\"star\" class=\"icon\"></studio-icon><span>Filme</span></a><a href=\"#\" class=\"tab\" data-page=\"serien\"><studio-icon name=\"sparkle\" class=\"icon\"></studio-icon><span>Serien</span></a></nav>",
+        "css": ".tabs { position: fixed; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); z-index: 20; display: none; justify-content: space-around; padding: var(--space-1); border-radius: var(--et-radius-lg); background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge); } .tab { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); border-radius: var(--et-radius-md); color: var(--et-surface-text-muted); text-decoration: none; font-size: var(--font-size-xs); } .tab.is-active { color: var(--et-tone-fill-rest); font-weight: 600; } .icon { width: 2.4rem; height: 2.4rem; } @container (max-width: 600px) { .tabs { display: flex; } }"
+      }
+    ],
+    "replies": ["Genres weiter unten", "Ohne Tableiste"]
+  }
+}

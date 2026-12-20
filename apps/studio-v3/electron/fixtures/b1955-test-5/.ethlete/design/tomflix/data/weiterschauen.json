@@ -1,0 +1,61 @@
+{
+  "name": "Weiterschauen",
+  "source": "Mediathek-Server, Wiedergabestand je Profil",
+  "fields": {
+    "titel": "Titel",
+    "folge": "Folge",
+    "rest": "Restzeit",
+    "fortschritt": "Fortschritt",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "Breaking Bad",
+      "folge": "S2 · F4",
+      "rest": "noch 23 Min.",
+      "fortschritt": "60",
+      "poster": "poster-breaking-bad",
+      "cover": "cover-breaking-bad",
+      "titelart": "titelart-breaking-bad"
+    },
+    {
+      "titel": "Die Verurteilten",
+      "folge": "Film",
+      "rest": "noch 41 Min.",
+      "fortschritt": "35",
+      "poster": "poster-die-verurteilten",
+      "cover": "cover-die-verurteilten",
+      "titelart": "titelart-die-verurteilten"
+    },
+    {
+      "titel": "Arcane",
+      "folge": "S1 · F7",
+      "rest": "noch 12 Min.",
+      "fortschritt": "80",
+      "poster": "poster-arcane",
+      "cover": "cover-arcane",
+      "titelart": "titelart-arcane"
+    },
+    {
+      "titel": "Das zehnte Königreich",
+      "folge": "S1 · F2",
+      "rest": "noch 31 Min.",
+      "fortschritt": "20",
+      "poster": "poster-das-zehnte-koenigreich",
+      "cover": "cover-das-zehnte-koenigreich",
+      "titelart": "titelart-das-zehnte-koenigreich"
+    },
+    {
+      "titel": "Parasite",
+      "folge": "Film",
+      "rest": "noch 48 Min.",
+      "fortschritt": "10",
+      "poster": "poster-parasite",
+      "cover": "cover-parasite",
+      "titelart": "titelart-parasite"
+    }
+  ],
+  "images": ["poster", "cover", "titelart"]
+}

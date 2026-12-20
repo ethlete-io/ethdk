@@ -264,6 +264,8 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             </span>
           }
           @case ('media') {
+            <!-- The section's CSS styles its own plain class names (.block) on every descendant: Studio's utilities on
+                 these hosts take a data-attribute variant, which no section class can match. -->
             @if (node.media === 'image') {
               <et-picture
                 [attr.data-image]="node.asset ?? null"
@@ -278,7 +280,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [class]="node.className"
                 [etPlaceholderLabel]="node.asset && images()[node.asset] ? null : node.label"
                 [fit]="node.fit ?? 'cover'"
-                class="block w-full overflow-hidden rounded-(--et-radius-lg)"
+                class="rounded-(--et-radius-lg) data-image-state:block data-image-state:w-full data-image-state:overflow-hidden"
               />
             } @else {
               <studio-media
@@ -289,11 +291,11 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [attr.title]="node.label"
                 [class]="node.className"
                 [class.aspect-video]="node.media === 'video' && !node.aspect"
-                class="relative block overflow-hidden rounded-(--et-radius-lg)"
+                class="rounded-(--et-radius-lg) data-media:relative data-media:block data-media:overflow-hidden"
                 role="img"
               >
                 <span
-                  class="absolute top-1.5 left-1.5 max-w-[calc(100%-1.2rem)] truncate rounded-sm bg-black/55 px-1 py-px font-sans text-[1rem] leading-tight text-white"
+                  class="top-1.5 left-1.5 max-w-[calc(100%-1.2rem)] rounded-sm bg-black/55 px-1 py-px font-sans text-[1rem] leading-tight text-white data-placeholder-label:absolute data-placeholder-label:truncate"
                   data-placeholder-label
                   >{{ node.label }}</span
                 >

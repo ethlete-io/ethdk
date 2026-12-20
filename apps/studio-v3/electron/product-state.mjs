@@ -5,7 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf } from './images.mjs';
+import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
 import {
   adoptedIconsOf,
   iconFileOf,
@@ -416,7 +416,13 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(pages, imageRecord ?? {}, dataRowsOf(dataSets));
-  const imageUrls = await imageUrlsOf(folder, images, errors);
+  const roundImages = roundImagesOf(
+    { layoutRounds: pendingShown ? pendingShown.rounds : startRounds, sectionRounds },
+    imageRecord ?? {},
+    dataRowsOf(dataSets),
+    images,
+  );
+  const imageUrls = await imageUrlsOf(folder, [...images, ...roundImages], errors);
 
   return {
     step: icons

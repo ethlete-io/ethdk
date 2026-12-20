@@ -1,0 +1,27 @@
+{
+  "round": 1,
+  "id": "a",
+  "set": "phosphor-light",
+  "name": "Phosphor Light",
+  "style": "feine Kontur",
+  "licence": "MIT",
+  "cardIcons": ["clock", "sparkle", "heart"],
+  "icons": [
+    "arrow-right",
+    "bag",
+    "info",
+    "mail",
+    "check",
+    "heart",
+    "star",
+    "leaf",
+    "shield",
+    "sparkle",
+    "clock",
+    "map-pin",
+    "user",
+    "phone",
+    "home",
+    "smile"
+  ]
+}

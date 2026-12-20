@@ -1,0 +1,55 @@
+{
+  "name": "Reihe Krimi",
+  "source": "Mediathek-Server, Titel nach Genre",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "Breaking Bad",
+      "art": "Serie",
+      "jahr": "2008",
+      "poster": "poster-breaking-bad",
+      "cover": "cover-breaking-bad",
+      "titelart": "titelart-breaking-bad"
+    },
+    {
+      "titel": "Parasite",
+      "art": "Film",
+      "jahr": "2019",
+      "poster": "poster-parasite",
+      "cover": "cover-parasite",
+      "titelart": "titelart-parasite"
+    },
+    {
+      "titel": "No Country for Old Men",
+      "art": "Film",
+      "jahr": "2007",
+      "poster": "poster-no-country-for-old-men",
+      "cover": "cover-no-country-for-old-men",
+      "titelart": "titelart-no-country-for-old-men"
+    },
+    {
+      "titel": "Mulholland Drive - Straße der Finsternis",
+      "art": "Film",
+      "jahr": "2001",
+      "poster": "poster-mulholland-drive-strasse-der-finsternis",
+      "cover": "cover-mulholland-drive-strasse-der-finsternis",
+      "titelart": "titelart-mulholland-drive-strasse-der-finsternis"
+    },
+    {
+      "titel": "Der Pate",
+      "art": "Film",
+      "jahr": "1972",
+      "poster": "poster-der-pate",
+      "cover": "cover-der-pate",
+      "titelart": "titelart-der-pate"
+    }
+  ],
+  "images": ["poster", "cover", "titelart"]
+}

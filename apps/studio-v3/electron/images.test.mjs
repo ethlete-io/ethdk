@@ -183,3 +183,53 @@ test('replacing a png with a jpeg keeps the png until the new record stands, and
   assert.deepEqual(readFileSync(join(folder, 'assets', 'images', 'poster-nordlicht.png')), PNG);
   assert.equal(existsSync(join(folder, 'assets', 'images', 'poster-nordlicht.jpg')), false);
 });
+
+test('a layout round and a section round of rows bring their real images, an image a page already lists stays there', async () => {
+  const { roundImagesOf } = await import('./images.mjs');
+  const repeat = (media) =>
+    `<studio-repeat set="neu"><studio-media kind="image" field="poster" purpose="Poster" aspect="2:3" label="Poster" class="${media}"></studio-media><h3><studio-field name="titel"></studio-field></h3></studio-repeat>`;
+  const record = { 'poster-a': { file: 'images/poster-a.webp' }, 'poster-b': { file: 'images/poster-b.webp' } };
+  const data = {
+    neu: [
+      { titel: 'A', poster: 'poster-a' },
+      { titel: 'B', poster: 'poster-b' },
+    ],
+  };
+  const found = roundImagesOf(
+    {
+      layoutRounds: [
+        { number: 1, variants: [{ id: 'kino', name: 'Kino', page: { sections: [{ id: 'neu', html: repeat('a') }] } }] },
+      ],
+      sectionRounds: [
+        {
+          section: 'tipp',
+          number: 1,
+          alternatives: [{ id: 'a', name: 'A', section: { html: poster('poster-c', 'C') } }],
+        },
+      ],
+    },
+    record,
+    data,
+    [{ id: 'poster-b' }],
+  );
+
+  assert.deepEqual(
+    found.map(({ id, file }) => [id, file]),
+    [
+      ['poster-a', 'images/poster-a.webp'],
+      ['poster-c', null],
+    ],
+  );
+});
+
+test('the start state of test-5 carries the real files of the rows its layout round 1 draws', async () => {
+  const folder = new URL('./fixtures/b1955-test-5/.ethlete/design/tomflix/', import.meta.url).pathname;
+  const state = await startStateOf(folder);
+  const rows = (set) => JSON.parse(readFileSync(join(folder, 'data', `${set}.json`), 'utf8')).rows;
+
+  assert.equal(state.layoutRounds[0].variants.length, 3);
+  for (const id of [rows('highlights')[0].cover, rows('highlights')[0].titelart, rows('neu-hinzugefuegt')[0].poster]) {
+    assert.match(state.imageUrls[id] ?? '', /^data:image\/(webp|png);base64,/u, id);
+  }
+  assert.deepEqual(state.errors, []);
+});

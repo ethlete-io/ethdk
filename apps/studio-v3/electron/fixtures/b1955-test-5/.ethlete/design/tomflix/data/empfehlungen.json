@@ -1,0 +1,61 @@
+{
+  "name": "Empfehlungen",
+  "source": "Mediathek-Server, Vorschläge nach Sehverlauf",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "grund": "Grund",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "Der Pate",
+      "art": "Film",
+      "jahr": "1972",
+      "grund": "Weil du Breaking Bad schaust",
+      "poster": "poster-der-pate",
+      "cover": "cover-der-pate",
+      "titelart": "titelart-der-pate"
+    },
+    {
+      "titel": "Arcane",
+      "art": "Serie",
+      "jahr": "2021",
+      "grund": "Beliebt in der Familie",
+      "poster": "poster-arcane",
+      "cover": "cover-arcane",
+      "titelart": "titelart-arcane"
+    },
+    {
+      "titel": "Die sieben Samurai",
+      "art": "Film",
+      "jahr": "1954",
+      "grund": "Weil du Parasite schaust",
+      "poster": "poster-die-sieben-samurai",
+      "cover": "cover-die-sieben-samurai",
+      "titelart": "titelart-die-sieben-samurai"
+    },
+    {
+      "titel": "Avatar - Der Herr der Elemente",
+      "art": "Serie",
+      "jahr": "2005",
+      "grund": "Passt zu Chihiros Reise ins Zauberland",
+      "poster": "poster-avatar-der-herr-der-elemente",
+      "cover": "cover-avatar-der-herr-der-elemente",
+      "titelart": "titelart-avatar-der-herr-der-elemente"
+    },
+    {
+      "titel": "Soul",
+      "art": "Film",
+      "jahr": "2020",
+      "grund": "Auf deiner Merkliste ähnlich",
+      "poster": "poster-soul",
+      "cover": "cover-soul",
+      "titelart": "titelart-soul"
+    }
+  ],
+  "images": ["poster", "cover", "titelart"]
+}
