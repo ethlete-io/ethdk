@@ -56,6 +56,14 @@ runs:
     # Nx keeps every entry it ever wrote, so an entry that rolls forward for ever grows until saving
     # it costs more than the tasks it skips. The week number caps that: each job starts one cold run
     # a week and reuses the rest.
+    # Nx 24 keeps its artifacts and database in ~/.nx/<workspace id>/ unless one of these is set
+    # (nx/dist/src/utils/cache-directory.js), so the paths cached below stayed empty and every
+    # restore missed.
+    - shell: bash
+      run: |
+        echo "NX_CACHE_DIRECTORY=$GITHUB_WORKSPACE/.nx/cache" >> "$GITHUB_ENV"
+        echo "NX_WORKSPACE_DATA_DIRECTORY=$GITHUB_WORKSPACE/.nx/workspace-data" >> "$GITHUB_ENV"
+
     - if: inputs.nx-cache-key != ''
       id: nx-cache-epoch
       shell: bash
