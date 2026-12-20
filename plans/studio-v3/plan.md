@@ -641,3 +641,9 @@ date, row, the assumption. Tom goes through them in one question round; a confir
   shown on the page in view); the prompt names the frame's taken section ids (agent-results/fable-b1800-defects.md 1-4;
   item 5 checked by the slice first).
 - 19.12. Tom (Q6 ok): B1927 after B1924: a project switch clears every finding and queue of the old project.
+- 20.12. Tom (Q7 ok): B1928 after B1926, before the B1800 r2 run: scroll, zoom and pan are kept per page, not per
+  step; "Teile" stays in the explorer while a new page shows only its variants (agent-results/fable-b1800-canvas.md
+  1-3; item 4 is watched in r2, no row).
+- 20.12. Tom: no hint rule per SDK component (hand-carousel, bare-image style). Wanted: one general mechanism; "use an
+  SDK component" is not always right, a look far from the SDK takes the headless tier. Design scan running
+  (agent-results/fable-sdk-twins.md), decision to Tom.
