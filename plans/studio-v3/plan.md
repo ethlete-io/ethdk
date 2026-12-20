@@ -338,6 +338,19 @@ the render, the shot round within the worker's own turn).
   Tom 20.12. ~17:55: "totaler uninspirierter müll, 0 kreativität" (test-5 round 1).
   Tom 20.12. ~17:40: fix all of B1954-B1958 first, in any order; no retest before that.
 
+- 20.12. Tom (Q1 B1961, "ja absolut. das was opus da gebaut hat ist kreativ."): the plain Opus baseline is the bar
+  for a layout round (agent-results/b1961/variant-{a,b,c}.png: three different page ideas, real hierarchy, real
+  images). Studio removes what stops the agent from reaching it; its checks stay for broken things (overflow,
+  clipping, missing images), never for taste. Slices from the B1960 analysis, in order:
+  (a) B1963 prompt cuts: agent-prompt.md, the brief-writing step, sdk-parts-prompt and layout-fan-out lose the rules
+      that turn a round into a wireframe (fixed section list in the brief, "SDK parts for every button and card",
+      "write each variant as soon as done", one-gutter alignment rule, the 3:1 title-art box, workers inheriting
+      shared parts). Net effect: the prompt gets shorter. Proven by a real round on a copy of test-6, shots beside B1961.
+  (b) B1964 renderer allowlists: @keyframes, inline SVG, <picture>, video in sections.
+  (c) B1965 format: grouped data and a distinct lead item in a repeat; sibling variants compared rendered side by
+      side (focal point, grouping, browsing pattern) instead of by JSON equality.
+  B1959 (Studio loses the sidebar the agent wrote) after (a), re-measured on the new round.
+
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
 A new session knows the brief, the adopted direction and the foundations; what the person says later in a chat
