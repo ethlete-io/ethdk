@@ -499,7 +499,7 @@ test(
       assert.notEqual(parent.tools, 'Read,Glob,Grep');
 
       const shared = join(checkedInCase, '.ethlete', 'design', 'tomflix');
-      for (const path of ['parts.json', 'parts', 'data']) {
+      for (const path of ['parts.json', 'data']) {
         await cp(join(shared, path), join(studio.folder, path), { recursive: true });
       }
       await studio.open('parent-1');
