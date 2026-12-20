@@ -1,0 +1,334 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { copyOfCase } from './fixtures/case-dir.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const VARIANTS = fileURLToPath(new URL('./fixtures/tomflix-layouts-round/', import.meta.url));
+const BRIEF = {
+  variants: [
+    { id: 'kopfleiste', name: 'Kopfleiste', structure: 'Eine Kopfleiste über voller Breite, darunter die Regale.' },
+    {
+      id: 'pille',
+      name: 'Schwebende Pille',
+      recommended: true,
+      structure: 'Die Regale laufen bis oben, Logo und Navigation schweben als Pille darüber.',
+    },
+    {
+      id: 'seitenleiste',
+      name: 'Seitenleiste',
+      structure: 'Eine feste Seitenleiste links, die Regale rechts daneben.',
+    },
+  ],
+};
+
+const FAKE_CLAUDE = (dir) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = ${JSON.stringify(dir)};
+const variants = ${JSON.stringify(VARIANTS)};
+const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
+const argv = process.argv.slice(2);
+const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+const sessionId = flag('--session-id') ?? flag('--resume');
+const role = flag('--tools') === 'Read,Glob,Grep' ? 'worker' : 'parent';
+fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role, tools: flag('--tools'), fresh: argv.includes('--session-id'), cwd: process.cwd() }) + '\\n');
+process.on('SIGTERM', () => setTimeout(() => process.exit(0), 3000));
+let variant = null;
+let n = 0;
+let buffer = '';
+let queue = Promise.resolve();
+const gate = (name) => new Promise((resolve) => {
+  const check = () => (fs.existsSync(path.join(dir, 'gates', name)) ? resolve() : setTimeout(check, 20));
+  check();
+});
+const reply = (text) => {
+  const id = 'msg-' + sessionId + '-' + n;
+  process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
+};
+const variantReply = () => {
+  const data = JSON.parse(fs.readFileSync(path.join(variants, variant + '.json'), 'utf8'));
+  const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
+  if (n <= bad) data.page.sections[0].css += '\\n.breit { width: 100vw; }';
+  return 'Hier ist die Variante:\\n' + JSON.stringify(data);
+};
+const answer = async (text) => {
+  n++;
+  if (role === 'worker' && !variant) variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+  fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
+  if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
+  await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
+  reply(role === 'parent' ? brief : variantReply());
+};
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split('\\n');
+  buffer = lines.pop();
+  for (const line of lines.filter(Boolean)) {
+    const text = JSON.parse(line).message.content;
+    queue = queue.then(() => answer(text));
+  }
+});
+setInterval(() => undefined, 1000);
+`;
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 600; tries++) {
+    if (await check()) return;
+    await delay(25);
+  }
+  assert.fail(`timed out: ${what}`);
+};
+
+const hashesOf = async (folder) => {
+  const hash = async (path) =>
+    createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex');
+  const data = (await readdir(join(folder, 'data'))).sort();
+
+  return {
+    'parts.json': await hash(join(folder, 'parts.json')),
+    ...Object.fromEntries(await Promise.all(data.map(async (name) => [name, await hash(join(folder, 'data', name))]))),
+  };
+};
+
+const studioWith = async ({ bad = {}, dialog = {} } = {}) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
+  const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-fan-out-project-');
+  const folder = join(project, '.ethlete', 'design', 'tomflix');
+  await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
+  await rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true });
+  await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
+  const bin = join(dir, 'bin');
+  await mkdir(bin);
+  await mkdir(join(dir, 'gates'));
+  await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));
+  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_RECORD: '',
+    STUDIO_V3_AGENT_LOG: '',
+    CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+    CODEX_HOME: join(dir, 'codex-config'),
+  });
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog,
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+  });
+  const jsonl = (name) => readFile(join(dir, name), 'utf8').then(completeJsonlLines, () => []);
+  const call = (name, request) => handlers.get(name)({}, request);
+  const roundDir = join(folder, 'pages', 'start', 'layouts-round-1');
+
+  return {
+    dir,
+    folder,
+    events,
+    call,
+    roundDir,
+    request: { key: 'tomflix', productId: 'tomflix' },
+    launches: () => jsonl('launches.jsonl'),
+    turns: () => jsonl('turns.jsonl'),
+    open: (name) => writeFile(join(dir, 'gates', name), ''),
+    published: (id) => existsSync(join(roundDir, `${id}.json`)),
+    close: async () => {
+      stop();
+      process.env = previous;
+      await rm(dir, { recursive: true, force: true });
+      await rm(project, { recursive: true, force: true });
+    },
+  };
+};
+
+const workersOf = (launches) => launches.filter(({ role }) => role === 'worker');
+const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
+const announcements = (events) =>
+  events.filter((event) => event.type === 'text' && /Aufbauten für die Startseite/u.test(event.text));
+const lastStart = (events) => events.findLast((event) => event.type === 'start');
+
+test(
+  'the first start page layout round runs one read-only session per variant and announces it once',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({ bad: { seitenleiste: 1 } });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'icons',
+        round: 1,
+        id: 'a',
+        text: 'Icons „a“ übernommen.',
+      });
+      await until(async () => (await studio.turns()).length === 1, 'the shared turn');
+      const [shared] = await studio.turns();
+      assert.equal(shared.role, 'parent');
+      assert.match(shared.text, /answer with only this JSON/u);
+      await delay(300);
+      assert.deepEqual(workersOf(await studio.launches()), [], 'no worker before the shared turn ends');
+      const hashes = await hashesOf(studio.folder);
+      const busyBefore = busyEnds(studio.events);
+
+      await studio.open('parent-1');
+      await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
+      const workers = workersOf(await studio.launches());
+      const parent = (await studio.launches()).find(({ role }) => role === 'parent');
+      assert.equal(new Set([parent.sessionId, ...workers.map(({ sessionId }) => sessionId)]).size, 4);
+      for (const worker of workers) {
+        assert.equal(worker.fresh, true);
+        assert.equal(worker.tools, 'Read,Glob,Grep');
+        assert.equal(worker.cwd, studio.folder);
+      }
+      await until(async () => (await studio.turns()).length === 4, 'three worker prompts');
+      const prompts = (await studio.turns()).filter(({ role }) => role === 'worker');
+      assert.deepEqual(prompts.map(({ variant }) => variant).sort(), ['kopfleiste', 'pille', 'seitenleiste']);
+      for (const prompt of prompts) assert.match(prompt.text, /write no file/u);
+
+      await studio.open('pille-1');
+      await until(() => studio.published('pille'), 'pille published');
+      assert.equal(studio.published('kopfleiste'), false, 'pille is published before kopfleiste');
+      await studio.open('kopfleiste-1');
+      await until(() => studio.published('kopfleiste'), 'kopfleiste published');
+      assert.equal(busyEnds(studio.events), busyBefore, 'the chat stays busy while the round runs');
+      await assert.rejects(
+        studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille', text: 'Pille.' }),
+        /Die Runde ist noch in Arbeit/u,
+      );
+
+      await studio.open('seitenleiste-1');
+      await until(
+        async () => (await studio.turns()).some(({ variant, n }) => variant === 'seitenleiste' && n === 2),
+        'the seitenleiste repair',
+      );
+      const repair = (await studio.turns()).find(({ variant, n }) => variant === 'seitenleiste' && n === 2);
+      const seitenleiste = prompts.find(({ variant }) => variant === 'seitenleiste');
+      assert.equal(repair.sessionId, seitenleiste.sessionId, 'the repair goes to the same worker session');
+      assert.match(repair.text, /100vw/u);
+      assert.match(repair.text, /seitenleiste\.json/u);
+      assert.doesNotMatch(repair.text, /kopfleiste|pille/u);
+      await until(() => {
+        const variants = lastStart(studio.events)?.layoutRounds?.[0]?.variants ?? [];
+
+        return variants.length === 3 && variants.find(({ id }) => id === 'seitenleiste')?.inWork === true;
+      }, 'seitenleiste in work');
+      const inWork = lastStart(studio.events).layoutRounds[0].variants;
+      assert.deepEqual(
+        inWork.filter(({ inWork: marked }) => marked).map(({ id }) => id),
+        ['seitenleiste'],
+        'only the repairing variant is in work',
+      );
+      assert.equal(busyEnds(studio.events), busyBefore);
+
+      await studio.open('seitenleiste-2');
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+      await delay(300);
+      const files = Object.fromEntries(
+        await Promise.all(
+          ['kopfleiste', 'pille', 'seitenleiste'].map(async (id) => [
+            id,
+            JSON.parse(await readFile(join(studio.roundDir, `${id}.json`), 'utf8')),
+          ]),
+        ),
+      );
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      assert.deepEqual(
+        Object.entries(files)
+          .filter(([, file]) => file.recommended)
+          .map(([id]) => id),
+        ['pille'],
+      );
+      assert.doesNotMatch(files.seitenleiste.page.sections[0].css, /100vw/u);
+      assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave parts.json and data/ alone');
+      assert.equal(announcements(studio.events).length, 1);
+      assert.match(announcements(studio.events)[0].text, /Empfohlen: „Schwebende Pille“/u);
+      assert.equal(busyEnds(studio.events), busyBefore + 1, 'one busy:false when the round closes');
+      const texts = studio.events.filter((event) => event.type === 'text').map(({ text }) => text);
+      assert.ok(
+        texts.every((text) => !text.includes('"variants"') && !text.includes('"page"')),
+        'no JSON in the chat',
+      );
+      const chat = await readFile(join(studio.folder, 'start', 'chat.json'), 'utf8');
+      assert.doesNotMatch(chat, /layoutCss|"variants"/u);
+      assert.ok(
+        lastStart(studio.events).layoutRounds[0].variants.every(({ inWork: marked }) => !marked),
+        'every variant is ready',
+      );
+
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'startseite',
+        round: 1,
+        id: 'pille',
+        text: 'Aufbau „Schwebende Pille“ übernommen.',
+      });
+      assert.ok(existsSync(join(studio.folder, 'pages', 'start', 'page.json')));
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'a worker that fails twice is dropped and a project switch discards a late reply',
+  { timeout: 60_000 },
+  async () => {
+    const elsewhere = copyOfCase('STUDIO_V3_FAN_OUT_OTHER', 'studio-v3-fan-out-other-');
+    const studio = await studioWith({
+      bad: { seitenleiste: 2 },
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [elsewhere] }) },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      await studio.open('kopfleiste-1');
+      await studio.open('seitenleiste-1');
+      await until(
+        async () => (await studio.turns()).some(({ variant, n }) => variant === 'seitenleiste' && n === 2),
+        'the seitenleiste repair',
+      );
+      await studio.open('seitenleiste-2');
+      await until(() => studio.published('kopfleiste'), 'kopfleiste published');
+      await until(
+        () => !studio.published('seitenleiste') && lastStart(studio.events)?.layoutRounds?.[0]?.variants?.length === 1,
+        'seitenleiste dropped',
+      );
+      assert.equal(
+        (await studio.turns()).filter(({ variant }) => variant === 'seitenleiste').length,
+        2,
+        'one repair only',
+      );
+
+      await studio.call('project:open');
+      await studio.open('pille-1');
+      await delay(800);
+      assert.equal(studio.published('pille'), false, 'a reply after the switch publishes nothing');
+      assert.deepEqual(await readdir(studio.roundDir), ['kopfleiste.json']);
+      assert.equal(announcements(studio.events).length, 0);
+      assert.equal(workersOf(await studio.launches()).length, 3, 'no worker is started again');
+    } finally {
+      await studio.close();
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  },
+);

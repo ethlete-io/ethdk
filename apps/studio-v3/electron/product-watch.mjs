@@ -57,7 +57,7 @@ export async function watchRoundFolders(folder, onChange, onFail = () => undefin
   };
 }
 
-export const productWatchOf = ({ run, emit, productFolderOf }) => {
+export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => null }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
   const shownPages = new Map();
@@ -77,8 +77,12 @@ export const productWatchOf = ({ run, emit, productFolderOf }) => {
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
     const released = releasedFindings.get(productFolderOf(productId)) ?? new Set();
-    const open = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(({ key }) => !released.has(key));
-    const checked = withRoundsInWorkOf(state, open);
+    const folder = productFolderOf(productId);
+    const fanOut = fanOutOf();
+    const open = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
+      ({ key, round }) => !released.has(key) && !fanOut?.owns(folder, round),
+    );
+    const checked = fanOut ? fanOut.marked(folder, withRoundsInWorkOf(state, open)) : withRoundsInWorkOf(state, open);
     const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;

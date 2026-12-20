@@ -18,11 +18,12 @@ import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
+import { LAYOUT_BRIEF_INSTRUCTION, layoutFanOutOf } from './layout-fan-out.mjs';
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
-export function registerStudioIpc({ ipcMain, dialog, app, window }) {
+export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {} }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const run = { project: fixedProject, generation: 0, closed: false };
@@ -62,6 +63,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     run,
     emit,
     productFolderOf,
+    fanOutOf: () => fanOut,
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
@@ -74,10 +76,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
     recorder,
   });
-  const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat });
+  const fanOut = layoutFanOutOf({ emit, isCurrent, agentSettingsPath, watch, chat, recorder, ...layoutFanOut });
+  const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut });
   const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
+    fanOut.stop();
     chat.stopAgents();
     try {
       if (!flushed) chat.flushChats();
@@ -151,6 +155,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const at = run.generation;
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
+      if (fanOut.blocks(folder, { pageId, round, section })) throw new Error('Die Runde ist noch in Arbeit.');
       const again = sessionStepOf(await stepOf(folder)) !== step;
       const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
@@ -172,11 +177,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       });
       await settleQuestions(key, productId);
       await emitStart(key, productId);
+      const briefed = step === 'icons' && readAgentSettingsSync(agentSettingsPath).cli !== 'codex';
       await send(key, productId, text, {
         event: true,
         settles: true,
         quiet: replyRepeatsEvent,
         step: again ? step : null,
+        ...(briefed ? { instruction: LAYOUT_BRIEF_INSTRUCTION, fanOut: { pageId: START_PAGE_ID } } : {}),
         at,
       });
     },

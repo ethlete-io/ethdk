@@ -1,0 +1,334 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { readAgentSettingsSync } from './agent-settings.mjs';
+import { agentOf } from './agent-process.mjs';
+import { writeAtomic } from './atomic-write.mjs';
+import { withAgentText } from './chat-log.mjs';
+import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { startStateOf } from './product-state.mjs';
+import { roundFindingsOf, studioEtVars } from './round-check.mjs';
+import { baseOf } from './sdk-base.mjs';
+
+const MAX_WORKERS = 3;
+const WORKER_TOOLS = 'Read,Glob,Grep';
+const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
+const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
+
+/** Appended to the agent message of the icon adoption: the agent writes the shared files and answers with a layout brief instead of the variant files. */
+export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write only \`parts.json\` and the data files the page needs (\`data/\`): no variant file and no other file under \`pages/\`. Then answer with only this JSON, no other text:
+{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<what leads the first screen, which regions (top, side, main, bottom, floating), how many columns, which sections group together>"}]}
+Two or three variants with a clearly different page structure, ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
+
+const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+const jsonOfReply = (text) => {
+  const reply = String(text ?? '');
+  const start = reply.indexOf('{');
+  const end = reply.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('Die Antwort enthält kein JSON');
+
+  return JSON.parse(reply.slice(start, end + 1));
+};
+
+/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a structure and exactly one recommended. Throws when the reply is no such brief. */
+export const layoutBriefOf = (text) => {
+  const variants = jsonOfReply(text)?.variants;
+  if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
+    throw new Error('Der Brief braucht zwei oder drei Varianten');
+  }
+  const brief = variants.map((variant) => {
+    const id = textOf(variant?.id);
+    const name = textOf(variant?.name);
+    const structure = textOf(variant?.structure);
+    if (!id || !VARIANT_ID.test(id) || !name || !structure) {
+      throw new Error('Jede Variante braucht "id", "name" und "structure"');
+    }
+
+    return { id, name, structure, recommended: variant.recommended === true };
+  });
+  if (new Set(brief.map(({ id }) => id)).size !== brief.length)
+    throw new Error('Die Varianten-ids sind nicht eindeutig');
+  if (brief.filter(({ recommended }) => recommended).length !== 1) {
+    throw new Error('Genau eine Variante braucht "recommended": true');
+  }
+
+  return brief;
+};
+
+/** The variant file text Studio publishes for one worker reply, with the recommendation of the brief. Throws when the reply is no valid start page variant. */
+export const variantTextOf = (reply, id, recommended) => {
+  const data = jsonOfReply(reply);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Die Variante ist kein JSON-Objekt');
+  const text = `${JSON.stringify({ ...data, recommended }, null, 2)}\n`;
+  layoutVariantOf(text, id);
+
+  return text;
+};
+
+/** The first message of one variant worker: its own part of the brief and its siblings, so it stays clearly different. */
+export const workerPromptOf = (variant, brief) => {
+  const siblings = brief
+    .filter(({ id }) => id !== variant.id)
+    .map(({ name, structure }) => `- „${name}“: ${structure}`)
+    .join('\n');
+
+  return `You draw one variant of the first start page round; Studio runs one session per variant in parallel and writes the file itself. The shared files are done: read \`parts.json\`, \`data/\`, \`start/brief.json\`, \`start/direction.json\` and \`foundations/\` as you need them, and write no file.
+Your variant: id \`${variant.id}\`, name „${variant.name}“. Structure: ${variant.structure}
+The other variants of this round (keep yours clearly different):
+${siblings}
+Answer with only the variant JSON as described in „Start page“ ("name", "why", "recommended", "note", "replies", "page"), no other text.`;
+};
+
+const repairPromptOf = (lines) =>
+  `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\nAntworte nur mit der korrigierten Variante als JSON.`;
+
+const announcementOf = (names, recommended) => {
+  const listed =
+    names.length > 1
+      ? `${names
+          .slice(0, -1)
+          .map((name) => `„${name}“`)
+          .join(', ')} und „${names.at(-1)}“`
+      : `„${names[0]}“`;
+
+  return `${names.length === 3 ? 'Drei' : 'Zwei'} Aufbauten für die Startseite: ${listed}. Empfohlen: „${recommended}“.`;
+};
+
+/** Runs the initial start page layout round as one fresh Claude session per variant: Studio checks each reply, writes its variant file and announces the round once it passes. */
+export function layoutFanOutOf({
+  emit,
+  isCurrent,
+  agentSettingsPath,
+  watch,
+  chat,
+  recorder = null,
+  spawnAgent = agentOf,
+  workerTimeoutMs = WORKER_TIMEOUT_MS,
+}) {
+  const rounds = new Map();
+
+  const activeRoundOf = (folder) => {
+    const round = rounds.get(folder);
+    if (!round) return null;
+    const inWork = new Set(round.workers.filter((worker) => worker.state === 'repairing').map(({ id }) => id));
+
+    return { tag: `layout:${round.number}`, number: round.number, pageId: START_PAGE_ID, inWork };
+  };
+
+  const owns = (folder, tag) => activeRoundOf(folder)?.tag === tag;
+
+  const blocks = (folder, { pageId, round, section = null }) => {
+    const active = activeRoundOf(folder);
+
+    return !!active && !section && (pageId ?? START_PAGE_ID) === active.pageId && round === active.number;
+  };
+
+  const marked = (folder, state) => {
+    const active = activeRoundOf(folder);
+    if (!active || state.page || (state.pageId ?? START_PAGE_ID) !== active.pageId) return state;
+
+    return {
+      ...state,
+      layoutRounds: (state.layoutRounds ?? []).map((round) =>
+        round.number === active.number
+          ? {
+              ...round,
+              variants: round.variants.map((variant) => ({ ...variant, inWork: active.inWork.has(variant.id) })),
+            }
+          : round,
+      ),
+    };
+  };
+
+  const fallBack = (key, session, held) => {
+    if (held?.text) {
+      chat.record(session, (items) => withAgentText(items, held.id, held.text));
+      emit({ key, type: 'text', id: held.id, text: held.text });
+    }
+    chat.releaseBusy(session);
+  };
+
+  const start = async (key, session, { result, text: held = null }) => {
+    const folder = join(session.root, session.productId);
+    const at = session.generation;
+    const dir = pageFilesOf(START_PAGE_ID).dir;
+    const existing = (await readdir(join(folder, dir)).catch(() => [])).some(
+      (name) => layoutRoundNumberOf(name) !== null,
+    );
+    let brief;
+    try {
+      brief = layoutBriefOf(result);
+    } catch {
+      brief = null;
+    }
+    if (!brief || existing || rounds.has(folder) || !isCurrent(at)) return fallBack(key, session, held);
+
+    const settings = readAgentSettingsSync(agentSettingsPath);
+    const sdkBase = (await baseOf(session.root, session.productId)) === 'sdk';
+    if (!isCurrent(at)) return;
+    const round = {
+      key,
+      session,
+      folder,
+      at,
+      number: 1,
+      dir: `${dir}/layouts-round-1`,
+      recommended: brief.find(({ recommended }) => recommended).id,
+      workers: [],
+      closed: false,
+    };
+    rounds.set(folder, round);
+    round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase }));
+  };
+
+  const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
+
+  const workerOf = (round, variant, brief, { settings, sdkBase }) => {
+    const worker = {
+      id: variant.id,
+      name: variant.name,
+      sessionId: randomUUID(),
+      state: 'running',
+      repairs: 0,
+      published: false,
+      key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
+    };
+    const message = workerPromptOf(variant, brief);
+    worker.agent = spawnAgent({
+      cwd: round.folder,
+      settings,
+      sessionId: worker.sessionId,
+      resume: false,
+      sdkBase,
+      tools: WORKER_TOOLS,
+      onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
+      onEvent: (event) => {
+        if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
+        if (event.type === 'turn-end') void replyOf(round, worker, event);
+      },
+    });
+    worker.timer = setTimeout(() => void finishWorker(round, worker, 'dropped'), workerTimeoutMs);
+    recorder?.sent({
+      key: worker.key,
+      parent: round.key,
+      productId: round.session.productId,
+      step: round.session.step,
+      sessionId: worker.sessionId,
+      round: round.number,
+      variant: variant.id,
+      message,
+      sent: message,
+    });
+    worker.agent.send(message);
+
+    return worker;
+  };
+
+  const fileOf = (round, worker) => join(round.folder, round.dir, `${worker.id}.json`);
+
+  const findingsOf = async (round, worker) => {
+    const state = await startStateOf(round.folder, { pageId: START_PAGE_ID });
+    const prefix = `round:${round.dir}/${worker.id}.json:${worker.id}:`;
+
+    return roundFindingsOf({ state, knownEtVars: studioEtVars() })
+      .filter(({ key }) => key.startsWith(prefix))
+      .map(({ text }) => text);
+  };
+
+  const replyOf = async (round, worker, event) => {
+    if (!live(round) || worker.state === 'settled' || worker.state === 'dropped') return;
+    if (event.error) return finishWorker(round, worker, 'dropped');
+    let text;
+    try {
+      text = variantTextOf(event.result, worker.id, worker.id === round.recommended);
+    } catch (error) {
+      return retry(round, worker, [`${round.dir}/${worker.id}.json ist ungültig: ${error.message}`]);
+    }
+    await mkdir(dirname(fileOf(round, worker)), { recursive: true });
+    await writeAtomic(fileOf(round, worker), text);
+    if (!live(round)) return;
+    worker.published = true;
+    const findings = await findingsOf(round, worker);
+    if (!live(round)) return;
+    if (findings.length) return retry(round, worker, findings);
+    await finishWorker(round, worker, 'settled');
+  };
+
+  const retry = async (round, worker, lines) => {
+    if (worker.repairs >= 1) return finishWorker(round, worker, 'dropped');
+    worker.repairs++;
+    worker.state = 'repairing';
+    await refresh(round);
+    worker.agent.send(repairPromptOf(lines));
+  };
+
+  const finishWorker = async (round, worker, state) => {
+    if (worker.state === 'settled' || worker.state === 'dropped') return;
+    worker.state = state;
+    clearTimeout(worker.timer);
+    worker.agent.stop();
+    if (!live(round)) return;
+    if (state === 'dropped' && worker.published) {
+      worker.published = false;
+      await rm(fileOf(round, worker), { force: true });
+    }
+    if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
+    await refresh(round);
+  };
+
+  const refresh = (round) => watch.emitStart(round.key, round.session.productId);
+
+  const closeRound = async (round) => {
+    const survivors = [];
+    for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
+      const { page, name } = JSON.parse(await readFile(fileOf(round, worker), 'utf8'));
+      const twin = survivors.find((survivor) => JSON.stringify(survivor.page) === JSON.stringify(page));
+      if (twin) await rm(fileOf(round, worker), { force: true });
+      else survivors.push({ worker, page, name });
+    }
+    if (!live(round)) return;
+    const recommended =
+      survivors.find(({ worker }) => worker.id === round.recommended) ?? (survivors.length > 1 ? survivors[0] : null);
+    if (recommended && recommended.worker.id !== round.recommended) {
+      const path = fileOf(round, recommended.worker);
+      await writeAtomic(
+        path,
+        `${JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), recommended: true }, null, 2)}\n`,
+      );
+    }
+    if (!live(round)) return;
+    round.closed = true;
+    rounds.delete(round.folder);
+    await refresh(round);
+    if (survivors.length >= 2) {
+      const text = announcementOf(
+        survivors.map(({ name }) => name),
+        recommended.name,
+      );
+      const id = randomUUID();
+      chat.record(round.session, (items) => withAgentText(items, id, text));
+      emit({ key: round.key, type: 'text', id, text });
+    } else {
+      emit({
+        key: round.key,
+        type: 'error',
+        text: 'Studio hat die Entwürfe der Startseite nicht übernommen: weniger als zwei Varianten haben die Prüfung bestanden.',
+      });
+    }
+    chat.releaseBusy(round.session);
+  };
+
+  const stop = () => {
+    for (const round of rounds.values()) {
+      round.closed = true;
+      for (const worker of round.workers) {
+        clearTimeout(worker.timer);
+        worker.agent.stop();
+      }
+    }
+    rounds.clear();
+  };
+
+  return { start, activeRoundOf, owns, blocks, marked, stop };
+}

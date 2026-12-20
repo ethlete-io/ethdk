@@ -129,7 +129,7 @@ export function turnCheckOf({
   };
 }
 
-export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat }) => {
+export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut = null }) => {
   const { emitStart, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
   const afterTurn = async (key, session, bound) => {
@@ -198,14 +198,21 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       refusals: state.errors.filter(agentOwnsFileOf),
       quietRefusals: state.quietErrors,
       findings,
-      roundFindings: roundFindingsOf({ state, knownEtVars: studioEtVars() }),
+      roundFindings: roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(
+        (finding) => !fanOut?.owns(productFolderOf(session.productId), finding.round),
+      ),
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
     if (released.length) {
       releaseRoundFindings(session.productId, released);
       await emitStart(key, session.productId);
     }
-    if (!message) return;
+    if (!message) {
+      const brief = session.layoutBrief;
+      session.layoutBrief = null;
+      if (brief) await fanOut.start(key, session, brief);
+      return;
+    }
     await send(key, session.productId, message, {
       silent: true,
       quiet: true,

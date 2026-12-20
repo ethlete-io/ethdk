@@ -279,15 +279,22 @@ export const chatSessionsOf = ({
         if (status) setStatus(status);
         if (event.type === 'turn-end') {
           session.turns++;
-          session.unanswered.shift();
+          const answered = session.unanswered.shift();
+          if (answered?.fanOut && !event.error) {
+            session.layoutBrief = { ...answered.fanOut, result: event.result, text: session.heldText };
+            session.busyHeld = true;
+          }
+          session.heldText = null;
           session.status = null;
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
-          if (!session.openTurns.open) {
+          if (!session.openTurns.open && !session.busyHeld) {
             const saved = session.idSaved;
             if (saved) {
               void saved.then(() => {
-                if (sessions.get(key) === session && !session.openTurns.open) emit({ key, type: 'busy', busy: false });
+                if (sessions.get(key) === session && !session.openTurns.open && !session.busyHeld) {
+                  emit({ key, type: 'busy', busy: false });
+                }
               });
             } else emit({ key, type: 'busy', busy: false });
           }
@@ -296,6 +303,10 @@ export const chatSessionsOf = ({
             void afterTurn(key, session, resolve).finally(resolve);
           });
           idle();
+          return;
+        }
+        if (event.type === 'text' && session.unanswered[0]?.fanOut) {
+          session.heldText = { id: event.id, text: event.text };
           return;
         }
         if (event.type === 'text' && !session.openTurns.quiet) {
@@ -336,6 +347,8 @@ export const chatSessionsOf = ({
       contextSection = null,
       comments = [],
       only = null,
+      instruction = null,
+      fanOut = null,
       at = run.generation,
     } = {},
   ) => {
@@ -354,9 +367,10 @@ export const chatSessionsOf = ({
       if (!silent) record(session, recorded);
       session.status = null;
       emit({ key, type: 'busy', busy: true });
-      const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      const message = instruction ? `${shown}\n\n${instruction}` : shown;
       session.openTurns.sent(quiet);
-      session.unanswered.push({ message, quiet, before });
+      session.unanswered.push({ message, quiet, before, fanOut });
       deliver(session, message, { silent, quiet, event });
     });
   };
@@ -398,9 +412,9 @@ export const chatSessionsOf = ({
       });
       if (!session) return;
       session.userTurns = failed.userTurns;
-      for (const { message, quiet, before } of failed.unanswered) {
+      for (const { message, quiet, before, fanOut } of failed.unanswered) {
         session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before });
+        session.unanswered.push({ message, quiet, before, fanOut });
         deliver(session, message, { quiet, retried: true });
       }
     } catch (error) {
@@ -422,6 +436,12 @@ export const chatSessionsOf = ({
     sessions.clear();
     draftSessionIds.clear();
     chosenBase.clear();
+  };
+  const releaseBusy = (session) => {
+    session.busyHeld = false;
+    if (sessions.get(session.key) === session && !session.openTurns.open && isCurrent(session.generation)) {
+      emit({ key: session.key, type: 'busy', busy: false });
+    }
   };
   const liveSession = (key) => sessions.get(key);
   const sessionList = () => [...sessions.values()];
@@ -449,6 +469,7 @@ export const chatSessionsOf = ({
     stopAgents,
     clear,
     liveSession,
+    releaseBusy,
     sessionList,
     sessionEntries,
     adoptDraftIds,

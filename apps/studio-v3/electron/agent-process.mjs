@@ -32,7 +32,16 @@ export function agentOf({ settings, sessionId, resume, sdkBase = false, onSessio
   return claudeAgentOf({ ...rest, settings, sessionId, resume, sdkBase });
 }
 
-function claudeAgentOf({ cwd, onEvent, onChunk, sessionId, resume, settings, sdkBase }) {
+function claudeAgentOf({
+  cwd,
+  onEvent,
+  onChunk,
+  sessionId,
+  resume,
+  settings,
+  sdkBase,
+  tools = 'Read,Glob,Grep,Write,Edit',
+}) {
   const launch = agentLaunchOf(settings);
   const args = [
     '-p',
@@ -50,7 +59,7 @@ function claudeAgentOf({ cwd, onEvent, onChunk, sessionId, resume, settings, sdk
     '--permission-mode',
     'acceptEdits',
     '--tools',
-    'Read,Glob,Grep,Write,Edit',
+    tools,
     '--strict-mcp-config',
     '--append-system-prompt',
     instructionsOf(sdkBase),
