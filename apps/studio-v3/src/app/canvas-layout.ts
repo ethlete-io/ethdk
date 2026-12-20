@@ -294,6 +294,7 @@ type PairInput = {
   x?: number;
   heights: Readonly<Record<string, number>>;
   marked: string | null;
+  shows: 'page' | 'section';
 };
 
 const pairOf = ({
@@ -307,6 +308,7 @@ const pairOf = ({
   marked,
   kind,
   targetId,
+  shows,
 }: PairInput): CanvasFrame[] => {
   const minH = round === null ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
@@ -328,7 +330,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: suffix === 'phone' && round === null ? Math.min(contentH, desktopH) : contentH,
+      h: suffix === 'phone' && shows === 'page' ? Math.min(contentH, desktopH) : contentH,
     });
 
     return {
@@ -382,7 +384,7 @@ export const pageLayoutOf = ({
     frames.push(...pair);
     y += Math.max(...pair.map((frame) => frame.h));
   };
-  place(pairOf({ option, idBase: 'page', selectId: 'page', round: null, y, heights, marked }));
+  place(pairOf({ option, idBase: 'page', selectId: 'page', round: null, y, heights, marked, shows: 'page' }));
 
   const newest = rounds.at(-1);
   for (const round of [...rounds].reverse()) {
@@ -415,6 +417,7 @@ export const pageLayoutOf = ({
           y,
           heights,
           marked: null,
+          shows: 'section',
         }),
       );
     });
@@ -470,6 +473,7 @@ export const pageVariantsLayoutOf = ({
         y,
         heights,
         marked: null,
+        shows: 'page',
       }),
     );
     frames.push(...pairs.flat());

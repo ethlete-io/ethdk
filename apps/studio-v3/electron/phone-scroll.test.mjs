@@ -5,6 +5,7 @@ import {
   draftAtOf,
   editDraftAtOf,
   pageLayoutOf,
+  pageVariantsLayoutOf,
   pinsOnCanvasOf,
   scrollMaxOf,
   scrollStoreWith,
@@ -65,6 +66,42 @@ test('a round pair is as tall as its own content, the phone is not capped to the
   const [, , desktop, phone] = layout.frames;
 
   assert.deepEqual([desktop.h, phone.h], [300, 700]);
+});
+
+const TEST4_LAYOUTS_MEASURED = {
+  'r1:kinosaal:desktop': 3131,
+  'r1:kinosaal:phone': 2548,
+  'r1:seitenleiste:desktop': 3419,
+  'r1:seitenleiste:phone': 3237,
+  'r1:zwei-spalten:desktop': 3437,
+  'r1:zwei-spalten:phone': 5808,
+};
+
+test('on the test-4 start-page layouts every phone frame is at most as tall as its desktop and scrolls the rest', () => {
+  const layout = pageVariantsLayoutOf({
+    rounds: [
+      {
+        number: 1,
+        note: '',
+        title: 'Startseite',
+        plural: 'Seitenaufbauten',
+        replies: [],
+        options: ['kinosaal', 'seitenleiste', 'zwei-spalten'].map(optionOf),
+      },
+    ],
+    heights: TEST4_LAYOUTS_MEASURED,
+  });
+  const frameOf = (id) => layout.frames.find((frame) => frame.id === id);
+
+  for (const id of ['kinosaal', 'seitenleiste', 'zwei-spalten']) {
+    const desktop = frameOf(`r1:${id}:desktop`);
+    const phone = frameOf(`r1:${id}:phone`);
+    assert.ok(phone.h <= desktop.h, `${id}: phone ${phone.h} is taller than desktop ${desktop.h}`);
+  }
+  const phone = frameOf('r1:zwei-spalten:phone');
+  assert.equal(phone.h, 3437);
+  assert.equal(scrollMaxOf(phone), 5808 - 3437);
+  assert.equal(frameOf('r1:kinosaal:phone').h, 2548);
 });
 
 test('jumping to a section scrolls the phone frame to it and never past its end', () => {
