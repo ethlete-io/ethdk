@@ -126,8 +126,8 @@ process.stdin.on('data', (chunk) => {
   const text = JSON.parse(chunk.toString().trim()).message.content;
   appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
   if (text.startsWith('Schritt Logo.')) {
-    copyFileSync(fixture('logo-round-1.json'), join(start, 'logo-round-1.json'));
     for (const id of ['a', 'b', 'c']) copyFileSync(fixture('logo-round-1-a.svg'), join(start, 'logo-round-1-' + id + '.svg'));
+    copyFileSync(fixture('logo-round-1.json'), join(start, 'logo-round-1.json'));
   }
   if (text.startsWith('Schritt Farben.')) copyFileSync(fixture('colors-round-1.json'), join(start, 'colors-round-1.json'));
   process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
