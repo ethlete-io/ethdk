@@ -20,6 +20,41 @@ const turnLabelOf = (ms) => {
   return `Bearbeitet · ${seconds === 0 ? '< 1 s' : `${seconds} s`}`;
 };
 
+export function turnClockOf({ emit, now = () => performance.now() }) {
+  let startedAt = null;
+  let base = null;
+  let timer;
+
+  const show = () => {
+    if (base === null) return;
+    const seconds = startedAt === null || base.startsWith(THINKING) ? 0 : Math.floor((now() - startedAt) / 1000);
+    emit(seconds === 0 ? base : `${base} · ${seconds} s`);
+  };
+
+  const stop = () => {
+    clearInterval(timer);
+    timer = undefined;
+    base = null;
+  };
+
+  return {
+    begin: () => {
+      stop();
+      startedAt = now();
+    },
+    set: (text) => {
+      base = text;
+      show();
+      timer ??= setInterval(show, 1000);
+      timer.unref?.();
+    },
+    end: () => {
+      stop();
+      startedAt = null;
+    },
+  };
+}
+
 export function thinkingStatusOf({ onStatus, onFinished, now = () => performance.now() }) {
   let startedAt = null;
   let tokens = 0;

@@ -116,6 +116,9 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
       continue;
     }
     const id = 'msg_' + process.pid + '_' + ++n;
+    if (process.env.FAKE_TOOL) {
+      process.stdout.write(JSON.stringify({ type: 'assistant', message: { id: id + '_tool', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_' + id, name: 'WebFetch', input: {} }] } }) + '\\n');
+    }
     setTimeout(() => {
       process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: 'Claude antwortet.' }] } }) + '\\n');
       process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok' }) + '\\n');
@@ -217,6 +220,22 @@ const studioWith = async ({ product = true, dialog = {} } = {}) => {
 };
 
 const product = { key: 'frischling', productId: 'frischling' };
+
+test('a running tool step counts its seconds in the status line before the step ends', async () => {
+  const studio = await studioWith();
+  process.env.FAKE_TOOL = '1';
+  process.env.FAKE_DELAY = '2600';
+  try {
+    await studio.sendAndWait({ ...product, text: 'Los.' });
+    const statuses = studio.events.filter((event) => event.type === 'status').map((event) => event.text);
+
+    assert.deepEqual(statuses.slice(0, 3), ['Arbeitet …', 'Arbeitet … · 1 s', 'Arbeitet … · 2 s']);
+  } finally {
+    delete process.env.FAKE_TOOL;
+    delete process.env.FAKE_DELAY;
+    await studio.close();
+  }
+});
 const claudeKey = (settings = {}) => resumeKeyOf({ step: 'fragen', settings: { cli: 'claude', ...settings }, env: {} });
 const codexKey = resumeKeyOf({ step: 'fragen', settings: { cli: 'codex' }, env: {} });
 

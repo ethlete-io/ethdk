@@ -19,7 +19,7 @@ import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductO
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
 import { checkTrackerOf } from './turn-check.mjs';
-import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
+import { agentStatusOf, thinkingStatusOf, turnClockOf } from './agent-status.mjs';
 import {
   chatSummaryOf,
   freshStepTurnOf,
@@ -146,6 +146,7 @@ export const chatSessionsOf = ({
     }
     if (running) {
       running.thinking.clear();
+      running.clock.end();
       running.agent.stop();
       record(running, (items) => items);
       sessions.delete(key);
@@ -194,11 +195,13 @@ export const chatSessionsOf = ({
       saveTimer: null,
       status: null,
     };
-    const setStatus = (text) => {
+    const showStatus = (text) => {
       if (text === session.status) return;
       session.status = text;
       emit({ key, type: 'status', text });
     };
+    session.clock = turnClockOf({ emit: showStatus });
+    const setStatus = (text) => session.clock.set(text);
     session.thinking = thinkingStatusOf({
       onStatus: setStatus,
       onFinished: (text) => {
@@ -239,6 +242,7 @@ export const chatSessionsOf = ({
             void resumeFresh(key, session);
             return;
           }
+          session.clock.end();
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -285,6 +289,7 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
+          session.clock.end();
           session.status = null;
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
@@ -365,6 +370,7 @@ export const chatSessionsOf = ({
           ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
           : (items) => withUserText(items, text, comments);
       if (!silent) record(session, recorded);
+      session.clock.begin();
       session.status = null;
       emit({ key, type: 'busy', busy: true });
       const shown = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
@@ -428,6 +434,7 @@ export const chatSessionsOf = ({
   const stopAgents = () => {
     for (const session of sessions.values()) {
       session.thinking.clear();
+      session.clock.end();
       session.agent.stop();
       for (const resolve of session.idleWaiters.splice(0)) resolve();
     }

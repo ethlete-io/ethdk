@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
+import { agentStatusOf, thinkingStatusOf, turnClockOf } from './agent-status.mjs';
 import { codexParserOf } from './codex-json.mjs';
 import { chatParserOf } from './stream-json.mjs';
 
@@ -172,4 +172,27 @@ test('files outside the folder and unknown tools fall back to a general status',
   assert.equal(agentStatusOf({ type: 'tool', name: 'Write', path: null }, folder), 'Schreibt eine Datei');
   assert.equal(agentStatusOf({ type: 'tool', name: 'WebFetch', path: null }, folder), 'Arbeitet …');
   assert.equal(agentStatusOf({ type: 'turn-end', error: null }, folder), null);
+});
+
+test('the turn clock adds seconds to a working label once a second, never to thinking, and stops at the end', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 0 });
+  const shown = [];
+  const clock = turnClockOf({ emit: (text) => shown.push(text), now: Date.now });
+  clock.begin();
+  clock.set('Arbeitet …');
+  t.mock.timers.tick(1000);
+  t.mock.timers.tick(1000);
+  t.mock.timers.tick(500);
+  clock.set('Überlegt');
+  clock.set('Schreibt die Antwort');
+  clock.end();
+  t.mock.timers.tick(5000);
+
+  assert.deepEqual(shown, [
+    'Arbeitet …',
+    'Arbeitet … · 1 s',
+    'Arbeitet … · 2 s',
+    'Überlegt',
+    'Schreibt die Antwort · 2 s',
+  ]);
 });
