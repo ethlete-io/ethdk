@@ -20,6 +20,13 @@ export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page roun
 {"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<what leads the first screen, which regions (top, side, main, bottom, floating), how many columns, which sections group together>"}]}
 Two or three variants with a clearly different page structure, ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
+const drawingStatusOf = (workers) => {
+  const alive = workers.filter(({ state }) => state !== 'dropped');
+  const done = alive.filter(({ state }) => state === 'settled').length;
+
+  return `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''}`;
+};
+
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 const jsonOfReply = (text) => {
@@ -180,6 +187,7 @@ export function layoutFanOutOf({
     };
     rounds.set(folder, round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase }));
+    chat.setStatus(session, drawingStatusOf(round.workers));
   };
 
   const live = (round) => !round.closed && rounds.get(round.folder) === round && isCurrent(round.at);
@@ -274,6 +282,7 @@ export function layoutFanOutOf({
       await rm(fileOf(round, worker), { force: true });
     }
     if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
+    chat.setStatus(round.session, drawingStatusOf(round.workers));
     await refresh(round);
   };
 

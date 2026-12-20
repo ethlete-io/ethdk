@@ -163,6 +163,9 @@ const workersOf = (launches) => launches.filter(({ role }) => role === 'worker')
 const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
 const announcements = (events) =>
   events.filter((event) => event.type === 'text' && /Aufbauten für die Startseite/u.test(event.text));
+const statuses = (events) => [
+  ...new Set(events.filter((event) => event.type === 'status').map(({ text }) => text.replace(/ · \d+ s$/u, ''))),
+];
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
 
 test(
@@ -190,6 +193,7 @@ test(
 
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
+      assert.deepEqual(statuses(studio.events).slice(-2), ['Plant die Startseite', 'Zeichnet 3 Aufbauten']);
       const workers = workersOf(await studio.launches());
       const parent = (await studio.launches()).find(({ role }) => role === 'parent');
       assert.equal(new Set([parent.sessionId, ...workers.map(({ sessionId }) => sessionId)]).size, 4);
@@ -208,6 +212,11 @@ test(
       assert.equal(studio.published('kopfleiste'), false, 'pille is published before kopfleiste');
       await studio.open('kopfleiste-1');
       await until(() => studio.published('kopfleiste'), 'kopfleiste published');
+      await until(
+        () => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 2 von 3 fertig'),
+        'two of three done in the status',
+      );
+      assert.ok(statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'));
       assert.equal(busyEnds(studio.events), busyBefore, 'the chat stays busy while the round runs');
       await assert.rejects(
         studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille', text: 'Pille.' }),
@@ -317,6 +326,10 @@ test(
         (await studio.turns()).filter(({ variant }) => variant === 'seitenleiste').length,
         2,
         'one repair only',
+      );
+      assert.ok(
+        statuses(studio.events).includes('Zeichnet 2 Aufbauten · 1 von 2 fertig'),
+        'a dropped worker counts down',
       );
 
       await studio.call('project:open');

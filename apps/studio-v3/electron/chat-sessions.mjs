@@ -36,6 +36,8 @@ import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs'
 import { writesSettled } from './adopt.mjs';
 import { agentOf } from './agent-process.mjs';
 
+const PLANNING_STATUS = 'Plant die Startseite';
+
 export const chatSessionsOf = ({
   run,
   emit,
@@ -279,7 +281,8 @@ export const chatSessionsOf = ({
             }
           }
         }
-        const status = agentStatusOf(event, cwd);
+        const status =
+          event.type === 'text' && session.unanswered[0]?.fanOut ? PLANNING_STATUS : agentStatusOf(event, cwd);
         if (status) setStatus(status);
         if (event.type === 'turn-end') {
           session.turns++;
@@ -289,8 +292,10 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
-          session.clock.end();
-          session.status = null;
+          if (!session.busyHeld) {
+            session.clock.end();
+            session.status = null;
+          }
           session.openTurns.ended();
           recordInBackground(session, (items) => items);
           if (!session.openTurns.open && !session.busyHeld) {
@@ -444,8 +449,15 @@ export const chatSessionsOf = ({
     draftSessionIds.clear();
     chosenBase.clear();
   };
+  const setSessionStatus = (session, text) => {
+    if (sessions.get(session.key) === session) session.clock.set(text);
+  };
   const releaseBusy = (session) => {
     session.busyHeld = false;
+    if (!session.openTurns.open) {
+      session.clock.end();
+      session.status = null;
+    }
     if (sessions.get(session.key) === session && !session.openTurns.open && isCurrent(session.generation)) {
       emit({ key: session.key, type: 'busy', busy: false });
     }
@@ -477,6 +489,7 @@ export const chatSessionsOf = ({
     clear,
     liveSession,
     releaseBusy,
+    setStatus: setSessionStatus,
     sessionList,
     sessionEntries,
     adoptDraftIds,
