@@ -470,6 +470,17 @@ the render, the shot round within the worker's own turn).
   draws SVGs in the direction's style) beside libraries, and a layout variant may draw an icon the set lacks.
   (B1966; inline SVG in sections comes with B1964.)
 
+### Creativity scan 2 (Fable 21.12., agent-results/fable-creativity-2.md; Tom 21.12.)
+
+- Q2 ok: a comment round may hold one variant when the comment asks for exactly one change; two or three only when
+  the comment leaves a real choice.
+- Q3 ok: the agent writes its own copy in the product's voice; hard facts (prices, names) stay from the brief only.
+- Q4: model and effort stay the CLI default; Tom sets them in Studio's agent settings.
+- Doc decisions (technical): first-screen shot at full size plus up to 3 re-render passes instead of one full-page
+  look; the planner varies page ideas, not audience or feel; workers get a slim prompt, not the guided-start prompt;
+  picture placeholders without image files. One row after B1979, not one row per finding.
+- Q1 open: behaviour on a page (tabs, rotating highlights).
+
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
 A new session knows the brief, the adopted direction and the foundations; what the person says later in a chat
