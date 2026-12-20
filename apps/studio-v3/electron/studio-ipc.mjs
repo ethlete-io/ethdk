@@ -79,64 +79,64 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
 
-  ipcMain.handle('project:get', () => projectInfo());
-  ipcMain.handle('project:open', async () => {
-    const picked = await dialog.showOpenDialog(window, {
-      title: 'Projekt öffnen',
-      defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
-      properties: ['openDirectory'],
-    });
-    if (picked.canceled || !picked.filePaths[0]) return projectInfo();
-
-    try {
-      chat.flushChats();
-    } catch (error) {
-      for (const [key, session] of chat.sessionEntries()) {
-        if (session.productId)
-          emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
-      }
-
-      return projectInfo();
-    }
-    stopAll({ flushed: true });
-    run.project = picked.filePaths[0];
-    await writeFile(settingsPath, JSON.stringify({ project: run.project }));
-
-    return projectInfo();
-  });
-  ipcMain.handle('agent-settings:get', (_event, claudeConfigDir) =>
-    agentSettingsViewOf(readAgentSettingsSync(agentSettingsPath), { claudeConfigDir }),
-  );
-  ipcMain.handle('agent-settings:set', (_event, settings) => writeAgentSettings(agentSettingsPath, settings));
-  ipcMain.handle('view:remember', (_event, change) => {
-    const current = run.project;
-    if (!current) return;
-
-    viewWrites = viewWrites.then(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
-
-    return viewWrites;
-  });
-  ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
-  ipcMain.handle('page:show', async (_event, { key, productId, pageId }) => {
-    const id = checkedPageIdOf(pageId);
-    watch.showPage(key, productId, id);
-    await emitStart(key, productId);
-  });
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
-  ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text, pageId = null }) => {
-    await moveSection(productFolderOf(productId), section, delta, actedPageIdOf(key, productId, pageId));
-    await recordEvent(key, productId, text);
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('section:drop', async (_event, { key, productId, section, text, pageId = null }) => {
-    await dropSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
-    await recordEvent(key, productId, text);
-    await emitStart(key, productId);
-  });
-  ipcMain.handle(
-    'option:adopt',
-    async (
+  releaseBoardStatesOnNavigation(window.webContents);
+
+  const handlers = {
+    'project:get': () => projectInfo(),
+    'project:open': async () => {
+      const picked = await dialog.showOpenDialog(window, {
+        title: 'Projekt öffnen',
+        defaultPath: dialogStartOf({ project: run.project, env: process.env, cwd: process.cwd() }),
+        properties: ['openDirectory'],
+      });
+      if (picked.canceled || !picked.filePaths[0]) return projectInfo();
+
+      try {
+        chat.flushChats();
+      } catch (error) {
+        for (const [key, session] of chat.sessionEntries()) {
+          if (session.productId)
+            emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+        }
+
+        return projectInfo();
+      }
+      stopAll({ flushed: true });
+      run.project = picked.filePaths[0];
+      await writeFile(settingsPath, JSON.stringify({ project: run.project }));
+
+      return projectInfo();
+    },
+    'agent-settings:get': (_event, claudeConfigDir) =>
+      agentSettingsViewOf(readAgentSettingsSync(agentSettingsPath), { claudeConfigDir }),
+    'agent-settings:set': (_event, settings) => writeAgentSettings(agentSettingsPath, settings),
+    'view:remember': (_event, change) => {
+      const current = run.project;
+      if (!current) return;
+
+      viewWrites = viewWrites.then(() => writeViewState(viewPath, { project: current, change })).catch(() => undefined);
+
+      return viewWrites;
+    },
+    'product:watch': (_event, { key, productId }) => watchProduct(key, productId),
+    'page:show': async (_event, { key, productId, pageId }) => {
+      const id = checkedPageIdOf(pageId);
+      watch.showPage(key, productId, id);
+      await emitStart(key, productId);
+    },
+    'section:move': async (_event, { key, productId, section, delta, text, pageId = null }) => {
+      await moveSection(productFolderOf(productId), section, delta, actedPageIdOf(key, productId, pageId));
+      await recordEvent(key, productId, text);
+      await emitStart(key, productId);
+    },
+    'section:drop': async (_event, { key, productId, section, text, pageId = null }) => {
+      await dropSection(productFolderOf(productId), section, actedPageIdOf(key, productId, pageId));
+      await recordEvent(key, productId, text);
+      await emitStart(key, productId);
+    },
+    'option:adopt': async (
       _event,
       { key, productId, step, round, id, section, partId, text, after = false, pageId: requestedPageId = null },
     ) => {
@@ -172,45 +172,41 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
         at,
       });
     },
-  );
-  ipcMain.handle('comment:add', async (_event, { key, productId, comment }) => {
-    await addComment(productFolderOf(productId), comment);
-    await emitStart(key, productId);
-  });
-  releaseBoardStatesOnNavigation(window.webContents);
-  ipcMain.handle('board:force-states', () => forceBoardStates(window.webContents.debugger).catch(() => undefined));
-  ipcMain.handle('board:release-states', () => releaseBoardStates(window.webContents.debugger).catch(() => undefined));
-  ipcMain.handle('part:reason', async (_event, { key, productId, partId, reason }) => {
-    await setPartReason(productFolderOf(productId), { partId, reason });
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('image:swap', async (_event, { key, productId, id, name, bytes }) => {
-    const folder = productFolderOf(productId);
-    const { pages } = await startStateOf(folder);
-    await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('canvas:covered-text', (_event, report) => turn.reportCoveredText(report));
-  ipcMain.handle('data:rows', async (_event, { key, productId, id, rows }) => {
-    await writeDataRows(productFolderOf(productId), { id, rows });
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('comment:update', async (_event, { key, productId, id, text }) => {
-    await updateDraft(productFolderOf(productId), { id, text });
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('comment:delete', async (_event, { key, productId, id }) => {
-    await deleteDraft(productFolderOf(productId), id);
-    await emitStart(key, productId);
-  });
-  ipcMain.handle('chat:start', (_event, { key, base = null }) => {
-    chat.setBase(key, base === 'sdk' ? 'sdk' : null);
+    'comment:add': async (_event, { key, productId, comment }) => {
+      await addComment(productFolderOf(productId), comment);
+      await emitStart(key, productId);
+    },
+    'board:force-states': () => forceBoardStates(window.webContents.debugger).catch(() => undefined),
+    'board:release-states': () => releaseBoardStates(window.webContents.debugger).catch(() => undefined),
+    'part:reason': async (_event, { key, productId, partId, reason }) => {
+      await setPartReason(productFolderOf(productId), { partId, reason });
+      await emitStart(key, productId);
+    },
+    'image:swap': async (_event, { key, productId, id, name, bytes }) => {
+      const folder = productFolderOf(productId);
+      const { pages } = await startStateOf(folder);
+      await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
+      await emitStart(key, productId);
+    },
+    'canvas:covered-text': (_event, report) => turn.reportCoveredText(report),
+    'data:rows': async (_event, { key, productId, id, rows }) => {
+      await writeDataRows(productFolderOf(productId), { id, rows });
+      await emitStart(key, productId);
+    },
+    'comment:update': async (_event, { key, productId, id, text }) => {
+      await updateDraft(productFolderOf(productId), { id, text });
+      await emitStart(key, productId);
+    },
+    'comment:delete': async (_event, { key, productId, id }) => {
+      await deleteDraft(productFolderOf(productId), id);
+      await emitStart(key, productId);
+    },
+    'chat:start': (_event, { key, base = null }) => {
+      chat.setBase(key, base === 'sdk' ? 'sdk' : null);
 
-    return send(key, null, KICKOFF, { silent: true });
-  });
-  ipcMain.handle(
-    'chat:send',
-    async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
+      return send(key, null, KICKOFF, { silent: true });
+    },
+    'chat:send': async (_event, { key, productId, text, step, context, contextSection = null, commentIds = [] }) => {
       const folder = productId ? productFolderOf(productId) : null;
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
@@ -225,21 +221,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await emitStart(key, productId);
       await send(key, productId, text, { step, context, contextSection, comments, at });
     },
-  );
-  ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
-    const at = run.generation;
-    const session = chat.liveSession(key);
-    const id = session?.productId ?? productId;
-    let step = null;
-    if (id) {
-      const start = join(productFolderOf(id), 'start');
-      const path = join(start, 'answers.json');
-      await mkdir(start, { recursive: true });
-      await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
-      step = (await readJson(join(start, 'questions.json')))?.step ?? null;
-    }
-    await send(key, id, text, { answers, step, at });
-  });
+    'chat:answer': async (_event, { key, productId, answers, text }) => {
+      const at = run.generation;
+      const session = chat.liveSession(key);
+      const id = session?.productId ?? productId;
+      let step = null;
+      if (id) {
+        const start = join(productFolderOf(id), 'start');
+        const path = join(start, 'answers.json');
+        await mkdir(start, { recursive: true });
+        await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
+        step = (await readJson(join(start, 'questions.json')))?.step ?? null;
+      }
+      await send(key, id, text, { answers, step, at });
+    },
+  };
+  for (const [channel, handler] of Object.entries(handlers)) ipcMain.handle(channel, handler);
 
   if (!run.project) {
     try {
