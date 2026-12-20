@@ -6,6 +6,7 @@ import { PAGE_DIR } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { queueOf } from './queue.mjs';
+import { roundFindingsOf, studioEtVars, withRoundsInWorkOf } from './round-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
 const isDirectory = (path) => {
@@ -75,7 +76,10 @@ export const productWatchOf = ({ run, emit, productFolderOf }) => {
       const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
-    const shown = JSON.stringify(state);
+    const released = releasedFindings.get(productFolderOf(productId)) ?? new Set();
+    const open = roundFindingsOf({ state, knownEtVars: studioEtVars() }).filter(({ key }) => !released.has(key));
+    const checked = withRoundsInWorkOf(state, open);
+    const shown = JSON.stringify(checked);
     const watcher = watchers.get(productFolderOf(productId));
     if (!watcher?.shown.has(key)) return;
     shownPages.set(shownKey, {
@@ -85,7 +89,13 @@ export const productWatchOf = ({ run, emit, productFolderOf }) => {
     });
     if (watcher.shown.get(key) === shown) return;
     watcher.shown.set(key, shown);
-    emit({ key, type: 'start', ...state, errors: undefined });
+    emit({ key, type: 'start', ...checked, errors: undefined });
+  };
+  const releasedFindings = new Map();
+  const releaseRoundFindings = (productId, keys) => {
+    const folder = productFolderOf(productId);
+    if (!releasedFindings.has(folder)) releasedFindings.set(folder, new Set());
+    for (const key of keys) releasedFindings.get(folder).add(key);
   };
 
   const emitHistory = async (key, target) => {
@@ -183,11 +193,22 @@ export const productWatchOf = ({ run, emit, productFolderOf }) => {
   const shownStates = () => [...watchedFolders].map(([key, folder]) => [basename(folder), shownState(key, folder)]);
   const clear = () => {
     shownPages.clear();
+    releasedFindings.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
     watchQueues.clear();
   };
 
-  return { emitStart, watchProduct, shownPage, showPage, shownPageIdFor, shownState, shownStates, clear };
+  return {
+    emitStart,
+    releaseRoundFindings,
+    watchProduct,
+    shownPage,
+    showPage,
+    shownPageIdFor,
+    shownState,
+    shownStates,
+    clear,
+  };
 };

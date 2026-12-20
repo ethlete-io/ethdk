@@ -29,7 +29,7 @@ import { debounceTime, Subject, switchMap, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
 import { CanvasBridge, canvasBridgeOf$, CanvasInput, canvasPointOf, studioRectOf } from './canvas-bridge';
-import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
+import { GuideStep, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
 import { zoomKeyOf } from './view-key';
 import {
   CHIP_H,
@@ -190,14 +190,21 @@ const COMMENT_BOX_W = 320;
               [class.text-et-tone-brand-on-fill]="isFrameSelected(chip.frame)"
               [class.text-et-surface-text-muted]="!isFrameSelected(chip.frame)"
               [class.bg-et-surface-next-background]="!isFrameSelected(chip.frame)"
+              [class.cursor-pointer]="!chip.frame.inWork"
+              [attr.aria-disabled]="chip.frame.inWork || null"
+              [attr.tabindex]="chip.frame.inWork ? -1 : 0"
               (click)="chooseFrame(chip.frame)"
               (keydown.enter)="chooseFrame(chip.frame)"
-              class="pointer-events-auto min-w-0 cursor-pointer truncate rounded-sm px-1.5 text-base leading-7"
+              class="pointer-events-auto min-w-0 truncate rounded-sm px-1.5 text-base leading-7"
               role="button"
-              tabindex="0"
             >
               {{ chip.frame.label }}
             </span>
+            @if (chip.frame.inWork) {
+              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work
+                >in Arbeit</span
+              >
+            }
             @if (chip.frame.recommended) {
               <span
                 class="shrink-0 rounded-sm bg-et-tone-brand-fill px-1.5 text-base leading-7 font-semibold whitespace-nowrap text-et-tone-brand-on-fill"
@@ -327,7 +334,9 @@ const COMMENT_BOX_W = 320;
       </button>
       @if (selection()?.variant) {
         <span class="mx-1 h-5 w-px bg-et-surface-border"></span>
-        <button [disabled]="busy()" (click)="adopt.emit()" et-button type="button" size="xs">Übernehmen</button>
+        <button [disabled]="busy() || selectionInWork()" (click)="adopt.emit()" et-button type="button" size="xs">
+          Übernehmen
+        </button>
       }
     </div>
     @if (!selection()?.variant && sectionTools(); as tools) {
@@ -421,7 +430,6 @@ const COMMENT_BOX_W = 320;
   host: { class: 'relative block min-h-0 min-w-0 flex-1' },
 })
 export class CanvasComponent {
-  private studio = injectStudioBridge();
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
@@ -496,6 +504,11 @@ export class CanvasComponent {
     const id = this.operating();
 
     return id && this.layout().frames.some((frame) => frame.id === id) ? id : null;
+  });
+  protected selectionInWork = computed(() => {
+    const id = this.selection()?.id;
+
+    return !!id && this.layout().frames.some((frame) => frame.selectId === id && frame.inWork);
   });
   private markedSection = computed(() => this.layout().frames.find((frame) => frame.marked)?.marked ?? null);
   private labelScale = computed(() => labelScaleOf(this.scale()));
@@ -682,7 +695,6 @@ export class CanvasComponent {
         switchMap((win) => canvasBridgeOf$(win)),
         tap((bridge) => {
           bridge.onInput((input) => this.canvasInput(input));
-          bridge.onCoveredText((report) => this.studio.reportCoveredText(report));
           bridge.onMeasure(({ heights, sectionTops }) => {
             this.sectionTops.set(sectionTops);
             if (heights) this.heights.emit(heights);
@@ -768,7 +780,7 @@ export class CanvasComponent {
     if (this.tool() !== 'move') return;
 
     const hit = this.canvasHitOf(event);
-    if (hit) this.operating.set(hit.frame.id);
+    if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
   }
 
   protected isFrameSelected(frame: CanvasFrame) {
@@ -858,7 +870,7 @@ export class CanvasComponent {
   }
 
   protected chooseFrame(frame: CanvasFrame, event?: MouseEvent) {
-    if (this.tool() === 'comment') return;
+    if (this.tool() === 'comment' || frame.inWork) return;
 
     const pick = framePickOf({
       changeMode: this.changeMode(),
@@ -1104,7 +1116,7 @@ export class CanvasComponent {
 
   private openComment(event: PointerEvent) {
     const hit = this.canvasHitOf(event);
-    if (!hit) return;
+    if (!hit || hit.frame.inWork) return;
 
     this.commentText.set('');
     const bridge = this.bridge();

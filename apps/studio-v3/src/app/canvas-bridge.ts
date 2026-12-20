@@ -1,6 +1,6 @@
 import { filter, fromEvent, map, Observable, of, take } from 'rxjs';
 import { CanvasFrame } from './canvas-layout';
-import { PageSection, PartRecord, ProductDataSet } from './studio-bridge';
+import { PartRecord, ProductDataSet } from './studio-bridge';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -20,18 +20,6 @@ export type CanvasContent = {
 export type CanvasMeasure = {
   heights: Record<string, number> | null;
   sectionTops: Record<string, Record<string, number>>;
-};
-
-export type CoveredText = {
-  sectionId: string;
-  device: 'desktop' | 'phone';
-  text: string;
-} & ({ cover: string; cut?: never } | { cover?: never; cut: true });
-
-/** Covered text of the mounted page with these sections. */
-export type CoveredTextReport = {
-  sections: readonly PageSection[];
-  coveredText: CoveredText[];
 };
 
 export type CanvasPointerInput = {
@@ -64,8 +52,6 @@ export type CanvasBridge = {
   partIdAt(frameId: string, point: CanvasPoint): string | null;
   sectionTopOf(frameId: string, sectionId: string): number | null;
   sectionRectsOf(sectionId: string): CanvasRect[];
-  coveredTextOf(sections: readonly PageSection[]): CoveredText[] | null;
-  onCoveredText(callback: (report: CoveredTextReport) => void): void;
 };
 
 export const CANVAS_BRIDGE_KEY = 'studioCanvas';

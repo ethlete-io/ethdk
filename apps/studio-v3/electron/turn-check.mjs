@@ -6,6 +6,7 @@ import { storeBaseReporting } from './sdk-base.mjs';
 import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
 import { designRootOf, readText, startStateOf } from './product-state.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
+import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 
 const MAX_ASKS = 3;
 const MAX_REPAIRS = 6;
@@ -72,6 +73,9 @@ export function checkTrackerOf() {
   };
 }
 
+const roundGaveUpLineOf = (finding) =>
+  `Die Variante „${finding.variant}“ hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
+
 const fileOfError = (error) =>
   /^(.+?) ist ungültig: /su.exec(error)?.[1] ?? /^(assets\/.+?) fehlt$/u.exec(error)?.[1] ?? null;
 
@@ -82,20 +86,25 @@ const agentOwnsFileOf = (error) => {
 };
 
 /** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. */
-export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findings }) {
+export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findings, roundFindings = [] }) {
   const { fix, giveUp } = tracker.step(
     [
       ...refusals.map((error) => ({ key: error, refusal: error })),
       ...findings.map((finding) => ({ key: finding.key, finding })),
+      ...roundFindings.map((finding) => ({ key: finding.key, roundFinding: finding })),
     ],
     userTurn,
   );
   const unreadable = [...questionErrors, ...fix.flatMap(({ refusal }) => (refusal ? [refusal] : []))];
   const sdk = fix.flatMap(({ finding }) => (finding ? [finding] : []));
+  const rounds = fix.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding] : []));
   const message = [
     unreadable.length ? `Studio kann diese Dateien nicht lesen:\n${unreadable.join('\n')}\nKorrigiere sie.` : '',
     sdk.length
       ? `Studio hat bei der Prüfung der SDK-Regeln gefunden:\n${sdk.map(({ rule, text }) => `- ${rule}: ${text}`).join('\n')}\nKorrigiere die Dateien.`
+      : '',
+    rounds.length
+      ? `Studio zeigt diese Runden erst, wenn ihre Prüfung durch ist:\n${rounds.map(({ text }) => `- ${text}`).join('\n')}\nKorrigiere die Runden-Dateien.`
       : '',
   ]
     .filter(Boolean)
@@ -103,12 +112,15 @@ export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findi
 
   return {
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
-    giveUp: giveUp.map(({ refusal, finding }) => (refusal ? gaveUpLineOf(refusal) : shownLineOf(finding))),
+    giveUp: giveUp.map(({ refusal, finding, roundFinding }) =>
+      refusal ? gaveUpLineOf(refusal) : roundFinding ? roundGaveUpLineOf(roundFinding) : shownLineOf(finding),
+    ),
+    released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };
 }
 
 export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, chat }) => {
-  const { emitStart, watchProduct, shownPageIdFor } = watch;
+  const { emitStart, releaseRoundFindings, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
   const afterTurn = async (key, session, bound) => {
     const active = () => chat.liveSession(key) === session;
@@ -160,7 +172,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
         }
       }
     }
-    const { errors } = await startStateOf(productFolderOf(session.productId), {
+    const state = await startStateOf(productFolderOf(session.productId), {
       pageId: shownPageIdFor(key, session.productId),
     });
     const findings = await sdkCheckOf({
@@ -169,14 +181,19 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       folder: productFolderOf(session.productId),
     }).catch(() => []);
     if (chat.liveSession(key) !== session) return;
-    const { message, giveUp } = turnCheckOf({
+    const { message, giveUp, released } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
       questionErrors,
-      refusals: errors.filter(agentOwnsFileOf),
+      refusals: state.errors.filter(agentOwnsFileOf),
       findings,
+      roundFindings: roundFindingsOf({ state, knownEtVars: studioEtVars() }),
     });
     for (const text of giveUp) emit({ key, type: 'error', text });
+    if (released.length) {
+      releaseRoundFindings(session.productId, released);
+      await emitStart(key, session.productId);
+    }
     if (!message) return;
     await send(key, session.productId, message, {
       silent: true,

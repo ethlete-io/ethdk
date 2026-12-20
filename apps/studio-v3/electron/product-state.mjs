@@ -58,6 +58,12 @@ export const readJson = (path) =>
     () => null,
   );
 
+/** The errors for each part ref that has no entry in `parts.json` (`stored.parts`). */
+export const missingPartErrorsOf = (refs, stored) =>
+  [...refs]
+    .filter((ref) => !stored?.parts?.[ref])
+    .map((ref) => `${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
+
 export const designRootOf = (project) => join(project, '.ethlete', 'design');
 
 export const readText = (path) => readFile(path, 'utf8').catch(() => null);
@@ -327,9 +333,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const dataSets = await readDataSets(folder, errors);
   const parts = partRecordsOf(storedParts, page, pages, dataRowsOf(dataSets));
   const refs = new Set(pages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
-  for (const ref of refs) {
-    if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
-  }
+  errors.push(...missingPartErrorsOf(refs, storedParts));
   errors.push(
     ...new Set(pages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, candidate.sectionRounds, storedParts))),
   );

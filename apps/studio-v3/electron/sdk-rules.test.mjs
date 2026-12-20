@@ -470,7 +470,7 @@ test('a failing palette of the open round goes back to the agent and then shows 
     const last = check();
     assert.equal(last.message, null);
     assert.equal(last.giveUp.length, findings.length);
-    assert.deepEqual(check(), { message: null, giveUp: [] });
+    assert.deepEqual(check(), { message: null, giveUp: [], released: [] });
   } finally {
     await rm(root, { recursive: true });
   }
