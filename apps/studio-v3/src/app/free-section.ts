@@ -126,7 +126,11 @@ const DATETIME_FORMS = [
 ];
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
-const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
+/** The attributes every plain element of `FREE_TAGS` takes. */
+export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'datetime', 'href', 'studio-role'];
+
+/** The attributes each Studio element takes. */
+export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
@@ -198,7 +202,7 @@ const fieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'field' ? [node.name] : fieldsIn(childrenOf(node))));
 
 const nodeOf = (open: Open): FreeNode => {
-  const allowed = ALLOWED_ATTRIBUTES[open.name] ?? ['class', 'aria-label', 'datetime', 'href', 'studio-role'];
+  const allowed = ALLOWED_ATTRIBUTES[open.name] ?? PLAIN_ATTRIBUTES;
   for (const name of open.attributes.keys()) {
     if (!allowed.includes(name)) throw new Error(`<${open.name}>: Attribut "${name}" ist nicht erlaubt`);
   }
@@ -434,7 +438,8 @@ export const firstPartOf = (nodes: readonly FreeNode[], ref: string): Extract<Fr
   return null;
 };
 
-const ALLOWED_AT_RULES = ['media', 'container', 'supports'];
+/** The CSS at-rules a section may use. */
+export const ALLOWED_AT_RULES = ['media', 'container', 'supports'];
 
 export type FreeHeading = { font: string | null; weight: number | null };
 

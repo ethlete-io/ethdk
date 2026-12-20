@@ -113,7 +113,7 @@ The person can go back to an adopted step while a later step runs; Studio then s
 step's session. "<Schritt> „<Name>“ erneut übernommen." gets one sentence that the change is
 saved: it starts no next step and writes no file.
 
-Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, at most 20 characters each, all
+Every round file of these steps holds `"replies"`: one to three very short answers (one or two words, at most 20 characters each and never over <!-- block:reply-max-length -->, all
 different, so they fit on one line with Studio's own button) the person might send to exactly this round. Studio shows them as buttons above the chat input, after its
 own fixed button "Nichts davon" (never write that one yourself); a click sends the text to you as the person's message. Each reply
 is a change wish about the dimension of the current step only (Farben: "Wärmer", "Kräftiger"; Schrift: about the
@@ -384,8 +384,7 @@ three cards.
   - `phosphor-fill`: gefüllt, weich; MIT.
   - `material-sharp`: Kontur, eckig; Apache-2.0.
   - `material-rounded-fill`: gefüllt, rund; Apache-2.0.
-- Every set holds these icons: `arrow-right`, `bag`, `info`, `mail`, `check`, `heart`, `star`, `leaf`, `shield`,
-  `sparkle`, `clock`, `map-pin`, `user`, `phone`, `home`, `smile`.
+<!-- block:icon-names -->
 - `cardIcons` holds three names from this list, one for each card of the sample site in order; choose them for the
   card titles of this product.
 - A rejection or change wish in the chat in this step answers with a new icon round.
@@ -434,10 +433,9 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 }
 ```
 
-- Layout areas: a section's `area` names the region of the page the person can pick it in: `top`, `side`, `main` (the
-  content; leave `area` out), `bottom` or `floating`. Every page needs at least one `main` section. Studio only names
-  the areas: it renders each used area as one wrapper, `.area-top`, `.area-side`, `.area-main`, `.area-bottom`,
-  `.area-floating`, in that order inside `.page-areas`, with no layout of its own (without CSS they stack). The page's
+- Layout areas: a section's `area` names the region of the page the person can pick it in: <!-- block:page-areas --> (`main` is the
+  content; leave `area` out). Every page needs at least one `main` section. Studio only names
+  the areas: it renders each used area as one wrapper, one `.area-<name>` class per area, in the order above, inside `.page-areas`, with no layout of its own (without CSS they stack). The page's
   `layoutCss` is yours: it places and sizes the areas, also in the phone frame. The
   start page's `layoutCss` stays for every further page. How a section looks and behaves, also on a phone, is yours
   too. Frame = Viewport: size with `@container` and `cqw`, never `vw`, `vh` or a width `@media`; `position: fixed`
@@ -446,9 +444,8 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
 - Size a card to its content: a text card gets no fixed `min-height` and no `margin-top: auto` that pushes its last line away from the rest; give a card a fixed height only when a picture sets it.
-- `html` uses only these elements: div, section, header, footer, nav, main, article, aside, ul, ol, li, h1-h4, p,
-  span, strong, em, small, figure, figcaption, blockquote, br, hr, `<a href="#">` and `<time datetime="2026-01-10T18:30">`;
-  attributes only `class` and `aria-label`. Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
+<!-- block:markup-elements -->
+  Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
   `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
@@ -460,7 +457,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
 - Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
   as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
-{ "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows for THIS
+{ "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most <!-- block:data-set-max-rows -->) for THIS
   product. A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
   once, and `<studio-field name="<feld>">` stands for the row's text. The repeat is the list container (give it the
   layout class); it cannot hold another repeat. A row that looks different (live, sold out) comes from a field:
@@ -468,7 +465,8 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   „Daten“, so every use updates. Reuse one data set wherever the same list appears.
 - `css` is plain CSS for the section's own classes; Studio scopes it to the section. `@container` and `cqw` measure
   the section's own width: write breakpoints for the width the section has, never a width `@media`, `vw` or `vh` (heights in rem); `position: fixed` pins to the frame.
-  Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. The product's primary colour (brand fills, kicker, dots, accent text) is `var(--et-tone-fill-rest)`, text on it `var(--et-tone-on-fill-rest)`; there is no `--et-tone-primary`, and `--et-surface-text` is ink, never the brand colour. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
+  <!-- block:theme-tokens -->
+  No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
 - A carousel, slider or a row that scrolls sideways is a `carousel` part (the list under

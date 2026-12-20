@@ -1,7 +1,7 @@
-const MARKER = /^<!-- block:([\w:-]+) -->$/gmu;
+const MARKER = /<!-- block:([\w:-]+) -->/gu;
 
 /**
- * `text` with every `<!-- block:<name> -->` line replaced by `blocks[name]()`. A marker without a block, or a
+ * `text` with every `<!-- block:<name> -->` marker replaced by `blocks[name]()`. A marker without a block, or a
  * block without a marker, throws.
  */
 export const filledPromptOf = (text, blocks) => {

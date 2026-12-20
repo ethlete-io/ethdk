@@ -134,7 +134,6 @@ test('the Schrift step writes a rising text size scale in rem of the 10px root, 
     { palette: null, typography: adopted, spacing: null },
   );
   for (const [name, rem] of Object.entries(scale)) assert.equal(style[name], `${rem}rem`, name);
-  assert.match(prompt, /--font-size-xs` … `--font-size-4xl`/u);
   assert.equal(TYPE_SCALE.at(-1)[0], '4xl');
 });
 

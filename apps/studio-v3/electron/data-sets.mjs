@@ -9,7 +9,8 @@ const SET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
-const MAX_ROWS = 100;
+/** The most rows one data set may hold. */
+export const MAX_ROWS = 100;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
