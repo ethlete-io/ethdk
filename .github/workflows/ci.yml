@@ -74,9 +74,6 @@ jobs:
       # The install above runs the root `postinstall` (husky), so this fails when that stops generating .husky/_.
       - run: yarn hooks:check
 
-      - name: Verify SDK without Studio and Timetrack
-        run: node tools/scripts/sdk-decouple-probe.mjs
-
       - run: node tools/scripts/check-migration-entries.mjs
       # yarn test:tools without the ESLint rule specs of the frozen old Studio, which CI does not check.
       - run: node --import ./tools/scripts/spec-tmp-hook.mjs --test --test-skip-pattern='^two Studios started at the same moment get different ports$' tools/scripts/*.spec.mjs tools/scripts/clean-slate-run/*.spec.mjs
@@ -104,6 +101,23 @@ jobs:
 
       - if: inputs.projects != ''
         run: yarn nx run-many -t lint -p "$SDK_PROJECTS"
+
+  decouple-probe:
+    name: Decouple probe
+    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
+    # node:24.22.1-bookworm
+    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup
+
+      - name: Verify SDK without Studio and Timetrack
+        run: node tools/scripts/sdk-decouple-probe.mjs
 
   test:
     name: Unit tests
@@ -422,6 +436,7 @@ jobs:
     needs:
       [
         checks,
+        decouple-probe,
         test,
         studio-v3-electron,
         query-clock-edges,
@@ -442,7 +457,7 @@ jobs:
   deploy:
     name: Deploy
     if: ${{ !cancelled() && inputs.deploy && !contains(needs.*.result, 'failure') }}
-    needs: [checks, test, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
+    needs: [checks, decouple-probe, test, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
