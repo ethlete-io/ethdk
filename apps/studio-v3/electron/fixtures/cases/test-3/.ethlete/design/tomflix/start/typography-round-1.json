@@ -1,0 +1,38 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Kräftiger", "Feiner", "Mehr Charakter"],
+  "pairings": [
+    {
+      "id": "a",
+      "name": "Modern kompakt",
+      "why": "Die kompakte, moderne Schrift wirkt wie bei einem Streamingdienst und lässt den Covern den Vortritt.",
+      "recommended": true,
+      "heading": { "font": "DM Sans", "weight": 700 },
+      "body": { "font": "DM Sans" }
+    },
+    {
+      "id": "b",
+      "name": "Ruhig neutral",
+      "why": "Eine durchgehend neutrale Schrift bleibt ganz im Hintergrund und passt zum schlichten Graphitgrund.",
+      "recommended": false,
+      "heading": { "font": "Inter", "weight": 600 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "c",
+      "name": "Geometrisch klar",
+      "why": "Die geometrischen Überschriften wirken kühl und gläsern und bleiben mit gut lesbarem Text darunter ruhig.",
+      "recommended": false,
+      "heading": { "font": "Jost", "weight": 500 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "d",
+      "name": "Kinoabend",
+      "why": "Eine warme Serifenschrift in den Überschriften erinnert an Filmplakate und steht neben schlichtem Text.",
+      "recommended": false,
+      "heading": { "font": "Fraunces", "weight": 600 },
+      "body": { "font": "Inter" }
+    }
+  ]
+}

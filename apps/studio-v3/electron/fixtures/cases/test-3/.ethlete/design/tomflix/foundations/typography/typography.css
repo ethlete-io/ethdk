@@ -1,0 +1,25 @@
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url('../../assets/fonts/dm-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  --et-font-family: 'DM Sans', sans-serif;
+  --et-font-family-heading: 'DM Sans', sans-serif;
+  --et-font-weight-heading: 700;
+}
+
+body {
+  font-family: var(--et-font-family);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--et-font-family-heading);
+  font-weight: var(--et-font-weight-heading);
+}

@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_LAYOUTS_CASE'];
+const source = caseDir('STUDIO_V3_LAYOUTS_CASE');
 const shots = process.env['STUDIO_V3_LAYOUTS_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4681);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -51,7 +52,7 @@ setInterval(() => undefined, 1000);
 
 test(
   'a broken variant file costs only itself: the other two frames show and one can be picked',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-broken-variant-'));
     const project = join(dir, 'project');

@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_AREAS_CASE'];
+const source = caseDir('STUDIO_V3_AREAS_CASE');
 const shots = process.env['STUDIO_V3_AREAS_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4633);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -96,7 +97,7 @@ const rectsOf = (frame) =>
 
 test(
   'the layout CSS puts the side area next to main, pins a floating pill in the frame, both can be selected',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStartPage(t, {
       appPort: port,
@@ -177,7 +178,7 @@ test(
 
 test(
   'a page without areas renders every section in main, full width, top to bottom',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStartPage(t, { appPort: port + 2 });
     for (const id of ['page:desktop', 'page:phone']) {
@@ -199,7 +200,7 @@ test(
 
 test(
   'a page with areas but no layout CSS stacks the areas in source order, each full width',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const { root } = await openStartPage(t, {
       appPort: port + 4,

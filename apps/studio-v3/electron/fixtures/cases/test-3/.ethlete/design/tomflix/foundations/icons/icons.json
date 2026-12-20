@@ -1,0 +1,27 @@
+{
+  "round": 1,
+  "id": "a",
+  "set": "lucide",
+  "name": "Lucide",
+  "style": "Kontur 2 px, runde Enden",
+  "licence": "ISC",
+  "cardIcons": ["sparkle", "star", "clock"],
+  "icons": [
+    "arrow-right",
+    "bag",
+    "info",
+    "mail",
+    "check",
+    "heart",
+    "star",
+    "leaf",
+    "shield",
+    "sparkle",
+    "clock",
+    "map-pin",
+    "user",
+    "phone",
+    "home",
+    "smile"
+  ]
+}

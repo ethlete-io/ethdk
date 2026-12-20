@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_CAROUSEL_EDGE_CASE'];
+const source = caseDir('STUDIO_V3_CAROUSEL_EDGE_CASE');
 const shot = process.env['STUDIO_V3_CAROUSEL_EDGE_SHOT'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4627);
 const cdpPort = port + 1000;
@@ -62,7 +63,7 @@ const withEdgeRow = async (product) => {
 
 test(
   'a carousel row with --et-carousel-track-inset and a negative margin runs to the frame edge, first item under the heading',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-carousel-edge-'));
     const project = join(dir, 'project');

@@ -1,0 +1,41 @@
+{
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Szene mit Titel-Art",
+      "why": "Große Szenenbilder mit Titel-Art wirken wie bei einem Streamingdienst und passen zu den Highlights oben.",
+      "recommended": true,
+      "section": {
+        "name": "Serien",
+        "purpose": "Zeigt die Serien der Sammlung als breite Szenenbilder mit Titel.",
+        "html": "<section class=\"reihe\" aria-label=\"Serien\"><div class=\"zeile\"><h2 class=\"titel\">Serien</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-repeat set=\"serien\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-serie\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"serie-szenenbild\" purpose=\"Szenenbild\" aspect=\"16:9\" label=\"Szenenbild einer Serie\"></studio-media><div class=\"schleier\"><p class=\"umfang\"><studio-field name=\"umfang\"></studio-field></p><div class=\"titelart\"><studio-media kind=\"image\" asset=\"serie-titel-art\" purpose=\"Titel-Art\" aspect=\"8:3\" label=\"Titel-Art einer Serie\"></studio-media></div></div></div><h3 class=\"verdeckt\"><studio-field name=\"titel\"></studio-field></h3></studio-part></article></studio-repeat></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 400px; gap: var(--space-3); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { position: relative; scroll-snap-align: start; }\n.bild { position: relative; border-radius: var(--et-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }\n.schleier { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: var(--space-3); background: linear-gradient(0deg, color-mix(in srgb, var(--et-surface-background) 85%, transparent), transparent 55%); }\n.umfang { align-self: flex-end; margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--et-radius-full); font-size: 0.75rem; font-weight: 500; color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-background) 70%, transparent); backdrop-filter: blur(8px); }\n.titelart { width: 55%; }\n.verdeckt { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }\n@container (max-width: 640px) {\n  .zeile, .liste { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 280px; scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Text unter dem Bild",
+      "why": "Titel und Umfang unter dem Bild lassen das Szenenbild frei und lesen sich am ruhigsten.",
+      "recommended": false,
+      "section": {
+        "name": "Serien",
+        "purpose": "Zeigt die Serien der Sammlung als breite Szenenbilder mit Titel.",
+        "html": "<section class=\"reihe\" aria-label=\"Serien\"><div class=\"zeile\"><h2 class=\"titel\">Serien</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-repeat set=\"serien\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-serie\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"serie-szenenbild\" purpose=\"Szenenbild\" aspect=\"16:9\" label=\"Szenenbild einer Serie\"></studio-media></div><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"umfang\"><studio-field name=\"umfang\"></studio-field></p></studio-part></article></studio-repeat></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 280px; gap: var(--space-4); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { scroll-snap-align: start; }\n.bild { border-radius: var(--et-radius-md); overflow: hidden; }\n.name { margin: var(--space-3) 0 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.umfang { margin: var(--space-1) 0 0; font-size: 0.8125rem; color: var(--et-surface-text-muted); }\n@container (max-width: 640px) {\n  .zeile, .liste { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 232px; gap: var(--space-3); scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Glas-Etikett",
+      "why": "Ein gläsernes Etikett auf dem Bild greift den gläsernen Look der Kopfzeile auf.",
+      "recommended": false,
+      "section": {
+        "name": "Serien",
+        "purpose": "Zeigt die Serien der Sammlung als breite Szenenbilder mit Titel.",
+        "html": "<section class=\"reihe\" aria-label=\"Serien\"><div class=\"zeile\"><h2 class=\"titel\">Serien</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-repeat set=\"serien\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-serie\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"serie-szenenbild\" purpose=\"Szenenbild\" aspect=\"16:9\" label=\"Szenenbild einer Serie\"></studio-media><div class=\"etikett\"><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"umfang\"><studio-field name=\"umfang\"></studio-field></p></div></div></studio-part></article></studio-repeat></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 320px; gap: var(--space-3); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { scroll-snap-align: start; }\n.bild { position: relative; border-radius: var(--et-radius-md); overflow: hidden; }\n.etikett { position: absolute; left: var(--space-2); right: var(--space-2); bottom: var(--space-2); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--et-surface-text) 14%, transparent); border-radius: var(--et-radius-md); background: color-mix(in srgb, var(--et-surface-background) 72%, transparent); backdrop-filter: blur(14px) saturate(1.3); }\n.name { margin: 0; font-size: 0.9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.umfang { flex: none; margin: 0; font-size: 0.75rem; color: var(--et-surface-text-muted); }\n@container (max-width: 640px) {\n  .zeile, .liste { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 264px; scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    }
+  ],
+  "replies": ["Hochformat", "Mit Jahr", "Ohne Button"]
+}

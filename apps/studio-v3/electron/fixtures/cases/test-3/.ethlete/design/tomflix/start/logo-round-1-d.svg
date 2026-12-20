@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 162 40">
+  <title>Tomflix</title>
+  <rect x="4" y="4" width="32" height="32" rx="9" fill="#eceef21a" stroke="#eceef24d" stroke-width="1"/>
+  <text x="20" y="28" font-family="DM Sans" font-size="22" font-weight="700" text-anchor="middle" fill="#85a5f8">T</text>
+  <text x="46" y="31" font-family="DM Sans" font-size="32" font-weight="700" letter-spacing="-0.5" fill="#eceef2">Tomflix</text>
+</svg>

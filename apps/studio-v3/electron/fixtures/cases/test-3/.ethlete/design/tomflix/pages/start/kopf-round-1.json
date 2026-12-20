@@ -1,0 +1,41 @@
+{
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Gläserne Pille",
+      "why": "Die Links in einer leicht gläsernen Pille greifen den gläsernen Look der Richtung auf.",
+      "recommended": true,
+      "section": {
+        "name": "Kopfzeile",
+        "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+        "html": "<header class=\"kopf\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><nav class=\"pille\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"link\">Sammlung</a></nav></header>",
+        "css": ".kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) var(--space-7); }\n.marke { display: inline-flex; align-items: center; height: 32px; }\n.pille { display: flex; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--et-surface-border); border-radius: var(--et-radius-full); background: color-mix(in srgb, var(--et-surface-text) 6%, transparent); backdrop-filter: blur(12px); }\n.link { padding: var(--space-2) var(--space-4); border-radius: var(--et-radius-full); color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; font-size: 0.9375rem; }\n.ist-aktiv { color: var(--et-surface-text); background: color-mix(in srgb, var(--et-surface-text) 12%, transparent); }\n@container (max-width: 640px) {\n  .kopf { padding: var(--space-3) var(--space-4); }\n  .link { padding: var(--space-2) var(--space-3); }\n}"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Logo in der Mitte",
+      "why": "Mit nur zwei Links steht das Logo ruhig in der Mitte.",
+      "recommended": false,
+      "section": {
+        "name": "Kopfzeile",
+        "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+        "html": "<header class=\"kopf\"><nav class=\"raster\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><a href=\"#\" class=\"link rechts\">Sammlung</a></nav></header>",
+        "css": ".kopf { padding: var(--space-4) var(--space-7); }\n.raster { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-5); }\n.marke { display: inline-flex; align-items: center; height: 32px; }\n.link { justify-self: start; padding-block: var(--space-1); border-bottom: 2px solid transparent; color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; font-size: 0.9375rem; }\n.rechts { justify-self: end; }\n.ist-aktiv { color: var(--et-surface-text); border-bottom-color: var(--et-surface-text); }\n@container (max-width: 640px) {\n  .kopf { padding: var(--space-3) var(--space-4); }\n  .marke { height: 28px; }\n}"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Mit Unterzeile",
+      "why": "Die kurze Unterzeile zeigt Gästen gleich, dass es um eine private Sammlung geht.",
+      "recommended": false,
+      "section": {
+        "name": "Kopfzeile",
+        "purpose": "Zeigt das Logo und führt zu Start und Sammlung.",
+        "html": "<header class=\"kopf\"><div class=\"marke-block\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a><span class=\"unterzeile\">Private Sammlung</span></div><nav class=\"nav\" aria-label=\"Hauptnavigation\"><a href=\"#\" class=\"link ist-aktiv\">Start</a><a href=\"#\" class=\"link\">Sammlung</a></nav></header>",
+        "css": ".kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-3) var(--space-7); border-bottom: 1px solid var(--et-surface-border); background: color-mix(in srgb, var(--et-surface-text) 4%, transparent); backdrop-filter: blur(16px); }\n.marke-block { display: flex; align-items: center; gap: var(--space-3); }\n.marke { display: inline-flex; align-items: center; height: 32px; }\n.unterzeile { padding-left: var(--space-3); border-left: 1px solid var(--et-surface-border); font-size: 0.8125rem; color: var(--et-surface-text-muted); }\n.nav { display: flex; gap: var(--space-5); }\n.link { color: var(--et-surface-text-muted); text-decoration: none; font-weight: 500; font-size: 0.9375rem; }\n.ist-aktiv { color: var(--et-surface-text); }\n@container (max-width: 640px) {\n  .kopf { padding: var(--space-3) var(--space-4); }\n  .unterzeile { display: none; }\n  .nav { gap: var(--space-4); }\n}"
+      }
+    }
+  ],
+  "replies": ["Größeres Logo", "Mehr Abstand", "Mit Icons"]
+}

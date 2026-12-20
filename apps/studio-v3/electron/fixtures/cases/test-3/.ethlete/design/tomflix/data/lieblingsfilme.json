@@ -1,0 +1,19 @@
+{
+  "name": "Lieblingsfilme",
+  "source": "Sammlung, eigene Rangliste",
+  "fields": {
+    "platz": "Platz",
+    "titel": "Titel",
+    "jahr": "Jahr"
+  },
+  "rows": [
+    { "platz": "1", "titel": "Der Herr der Ringe: Die Gefährten", "jahr": "2001" },
+    { "platz": "2", "titel": "Interstellar", "jahr": "2014" },
+    { "platz": "3", "titel": "Heat", "jahr": "1995" },
+    { "platz": "4", "titel": "Chihiros Reise ins Zauberland", "jahr": "2001" },
+    { "platz": "5", "titel": "Mad Max: Fury Road", "jahr": "2015" },
+    { "platz": "6", "titel": "Das Boot", "jahr": "1981" },
+    { "platz": "7", "titel": "Whiplash", "jahr": "2014" },
+    { "platz": "8", "titel": "Alien", "jahr": "1979" }
+  ]
+}

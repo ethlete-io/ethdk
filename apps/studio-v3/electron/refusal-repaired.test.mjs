@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_ADOPTED_CASE'];
+const source = caseDir('STUDIO_V3_ADOPTED_CASE');
 const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4663);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -52,7 +53,7 @@ process.stdin.on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-test('a refused round the agent repairs leaves no line in the chat', { skip: !source, timeout: 240_000 }, async (t) => {
+test('a refused round the agent repairs leaves no line in the chat', { timeout: 240_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-refusal-'));
   const project = join(dir, 'project');
   const bin = join(dir, 'bin');

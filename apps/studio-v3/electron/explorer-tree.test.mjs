@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { caseDir } from './fixtures/case-dir.mjs';
 import {
   boardGroupsOf,
   boardOf,
@@ -220,32 +221,28 @@ test('a board tree value round-trips to its view and item, other values are no b
   assert.equal(boardTargetOf('board:unbekannt'), null);
 });
 
-test(
-  'the real case lists its parts, images and data sets in the tree groups',
-  { skip: !process.env['STUDIO_V3_EXPLORER_CASE'] },
-  async () => {
-    const state = await startStateOf(join(process.env['STUDIO_V3_EXPLORER_CASE'], '.ethlete', 'design', 'tomflix'));
-    const entries = boardOf({
-      parts: state.parts,
-      partRounds: state.partRounds,
-      page: state.page,
-      base: state.base,
-      pageId: state.pageId,
-      pages: state.pages,
-    });
-    const groups = boardGroupsOf({ entries, images: state.images, dataSets: state.dataSets });
+test('the real case lists its parts, images and data sets in the tree groups', async () => {
+  const state = await startStateOf(join(caseDir('STUDIO_V3_EXPLORER_CASE'), '.ethlete', 'design', 'tomflix'));
+  const entries = boardOf({
+    parts: state.parts,
+    partRounds: state.partRounds,
+    page: state.page,
+    base: state.base,
+    pageId: state.pageId,
+    pages: state.pages,
+  });
+  const groups = boardGroupsOf({ entries, images: state.images, dataSets: state.dataSets });
 
-    assert.deepEqual(
-      groups.map((group) => [group.id, group.items.length]),
-      [
-        ['teile', 5],
-        ['bilder', 7],
-        ['daten', 5],
-      ],
-    );
-    assert.deepEqual(
-      groups[2].items.map((item) => item.id),
-      ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
-    );
-  },
-);
+  assert.deepEqual(
+    groups.map((group) => [group.id, group.items.length]),
+    [
+      ['teile', 5],
+      ['bilder', 7],
+      ['daten', 5],
+    ],
+  );
+  assert.deepEqual(
+    groups[2].items.map((item) => item.id),
+    ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
+  );
+});

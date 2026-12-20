@@ -1,0 +1,19 @@
+{
+  "name": "Neu im Regal",
+  "source": "Sammlung, zuletzt hinzugefügt",
+  "fields": {
+    "titel": "Titel",
+    "jahr": "Jahr",
+    "seit": "Im Regal seit"
+  },
+  "rows": [
+    { "titel": "Oppenheimer", "jahr": "2023", "seit": "18. Dez." },
+    { "titel": "Civil War", "jahr": "2024", "seit": "15. Dez." },
+    { "titel": "Poor Things", "jahr": "2023", "seit": "11. Dez." },
+    { "titel": "Anatomie eines Falls", "jahr": "2023", "seit": "7. Dez." },
+    { "titel": "Furiosa: A Mad Max Saga", "jahr": "2024", "seit": "2. Dez." },
+    { "titel": "Perfect Days", "jahr": "2023", "seit": "28. Nov." },
+    { "titel": "Past Lives", "jahr": "2023", "seit": "21. Nov." },
+    { "titel": "The Zone of Interest", "jahr": "2023", "seit": "14. Nov." }
+  ]
+}

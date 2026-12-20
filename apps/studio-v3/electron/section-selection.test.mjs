@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_SELECTION_CASE'];
+const source = caseDir('STUDIO_V3_SELECTION_CASE');
 const shots = process.env['STUDIO_V3_SELECTION_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4623);
 const cdpPort = port + 1000;
@@ -27,7 +28,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 
 test(
   'selecting a section changes neither its size nor its position, and only the selected one shows the data line',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-operate-'));
     const project = join(dir, 'project');

@@ -1,0 +1,41 @@
+{
+  "name": "Highlights",
+  "source": "Sammlung, ausgewählte Titel",
+  "fields": {
+    "titel": "Titel",
+    "jahr": "Jahr",
+    "genre": "Genre",
+    "laenge": "Länge",
+    "kurz": "Kurzinhalt"
+  },
+  "rows": [
+    {
+      "titel": "Blade Runner 2049",
+      "jahr": "2017",
+      "genre": "Science-Fiction",
+      "laenge": "164 Min.",
+      "kurz": "Ein Blade Runner deckt ein lange gehütetes Geheimnis auf, das die Gesellschaft ins Chaos stürzen könnte."
+    },
+    {
+      "titel": "Dune: Part Two",
+      "jahr": "2024",
+      "genre": "Science-Fiction",
+      "laenge": "166 Min.",
+      "kurz": "Paul Atreides schließt sich den Fremen an und sinnt auf Rache an denen, die seine Familie zerstört haben."
+    },
+    {
+      "titel": "La La Land",
+      "jahr": "2016",
+      "genre": "Musical",
+      "laenge": "128 Min.",
+      "kurz": "Eine angehende Schauspielerin und ein Jazzpianist verlieben sich in Los Angeles und jagen ihren Träumen nach."
+    },
+    {
+      "titel": "Parasite",
+      "jahr": "2019",
+      "genre": "Thriller",
+      "laenge": "132 Min.",
+      "kurz": "Eine arme Familie schleicht sich nach und nach in den Haushalt einer reichen Familie ein."
+    }
+  ]
+}

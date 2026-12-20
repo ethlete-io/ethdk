@@ -1,0 +1,17 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Modern kompakt",
+  "why": "Die kompakte, moderne Schrift wirkt wie bei einem Streamingdienst und lässt den Covern den Vortritt.",
+  "recommended": true,
+  "heading": {
+    "font": "DM Sans",
+    "fallback": "sans-serif",
+    "weight": 700
+  },
+  "body": {
+    "font": "DM Sans",
+    "fallback": "sans-serif",
+    "weight": 400
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Stilles Glas",
+  "why": "Ein ruhiger Graphitgrund mit einem kühlen Blau lässt die Cover leuchten und wirkt modern und schlicht.",
+  "recommended": true,
+  "colors": {
+    "primary": "#3f6fe8",
+    "background": "#0b0c0f",
+    "text": "#eceef2"
+  },
+  "fonts": {
+    "heading": "Inter",
+    "body": "Inter"
+  },
+  "radius": 14,
+  "sample": {
+    "brand": "Tomflix",
+    "headline": "Heute Abend aus der Sammlung",
+    "subline": "Filme und Serien aus dem Regal, auf einen Blick.",
+    "button": "Sammlung ansehen",
+    "cards": [
+      {
+        "title": "Neu im Regal",
+        "text": "Die zuletzt dazugekommenen Blu-rays."
+      },
+      {
+        "title": "Serien",
+        "text": "Alle Staffeln an einem Ort."
+      },
+      {
+        "title": "Filmabend",
+        "text": "Vorschläge für den nächsten Abend."
+      }
+    ]
+  }
+}

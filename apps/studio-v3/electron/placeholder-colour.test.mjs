@@ -1,12 +1,15 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { test } from 'node:test';
+import { rmSync } from 'node:fs';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 
-const project = process.env['STUDIO_V3_PLACEHOLDER_CASE'];
+const project = copyOfCase('STUDIO_V3_PLACEHOLDER_CASE', 'studio-v3-placeholder-colour-');
+after(() => rmSync(project, { recursive: true, force: true }));
 const shot = process.env['STUDIO_V3_PLACEHOLDER_SHOT'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4611);
 const cdpPort = port + 1000;
@@ -24,7 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 
 test(
   'the real Tomflix start page draws each placeholder asset in its own colour, in its format, label in a corner',
-  { skip: !project, timeout: 240_000 },
+  { timeout: 240_000 },
   async () => {
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: { ...process.env, STUDIO_V3_PROJECT: project, STUDIO_V3_PORT: String(port) },

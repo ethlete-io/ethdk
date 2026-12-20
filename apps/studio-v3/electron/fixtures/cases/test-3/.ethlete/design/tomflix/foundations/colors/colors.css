@@ -1,0 +1,23 @@
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root {
+  --surface: #0b0c0f;
+  --surface-elevated: #1e2128;
+  --surface-border: #2f333d;
+  --text: #eceef2;
+  --text-muted: #9aa1ad;
+  --primary: #85a5f8;
+  --on-primary: #000000;
+  --accent: #6fd3e8;
+  --on-accent: #000000;
+  --success: #3fbf7f;
+  --on-success: #000000;
+  --warning: #e0a43a;
+  --on-warning: #000000;
+  --danger: #ef5a5a;
+  --on-danger: #000000;
+}

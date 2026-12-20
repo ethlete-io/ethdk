@@ -1,0 +1,19 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Graphit und Blau",
+  "why": "Der fast neutrale Graphitgrund lässt die Cover leuchten und das ruhige Blau aus der Richtung führt durch die Seite.",
+  "recommended": true,
+  "colors": {
+    "primary": "#85a5f8",
+    "accent": "#6fd3e8",
+    "background": "#0b0c0f",
+    "surface": "#1e2128",
+    "border": "#2f333d",
+    "text": "#eceef2",
+    "textMuted": "#9aa1ad",
+    "success": "#3fbf7f",
+    "warning": "#e0a43a",
+    "danger": "#ef5a5a"
+  }
+}

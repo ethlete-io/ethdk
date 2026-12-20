@@ -1,0 +1,60 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Wärmer", "Mehr Kontrast", "Dunkler"],
+  "palettes": [
+    {
+      "id": "a",
+      "name": "Graphit und Blau",
+      "why": "Der fast neutrale Graphitgrund lässt die Cover leuchten und das ruhige Blau aus der Richtung führt durch die Seite.",
+      "recommended": true,
+      "colors": {
+        "primary": "#85a5f8",
+        "accent": "#6fd3e8",
+        "background": "#0b0c0f",
+        "surface": "#1e2128",
+        "border": "#2f333d",
+        "text": "#eceef2",
+        "textMuted": "#9aa1ad",
+        "success": "#3fbf7f",
+        "warning": "#e0a43a",
+        "danger": "#ef5a5a"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Mitternachtsblau",
+      "why": "Ein tiefblauer Grund mit hellerem Blau und einem violetten Schimmer wirkt wie ein abgedunkeltes Heimkino.",
+      "recommended": false,
+      "colors": {
+        "primary": "#8cadff",
+        "accent": "#b49cff",
+        "background": "#0a0d16",
+        "surface": "#1a2337",
+        "border": "#2a3550",
+        "text": "#e8ecf5",
+        "textMuted": "#98a3bb",
+        "success": "#44c28a",
+        "warning": "#f0b44c",
+        "danger": "#ff6b6b"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Neutrales Grau",
+      "why": "Reines Grau mit hellen Buttons nimmt sich ganz zurück und überlässt die Farbe vollständig den Covern.",
+      "recommended": false,
+      "colors": {
+        "primary": "#e6e9ef",
+        "accent": "#4f86f7",
+        "background": "#111214",
+        "surface": "#25272c",
+        "border": "#383b42",
+        "text": "#f1f2f4",
+        "textMuted": "#a2a6ae",
+        "success": "#4cc38a",
+        "warning": "#e8a945",
+        "danger": "#f06464"
+      }
+    }
+  ]
+}

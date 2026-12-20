@@ -1,0 +1,320 @@
+[
+  {
+    "kind": "agent",
+    "id": "msg_011CiA3iVFK5gKWTknqkRv39",
+    "text": "Was möchtest du gestalten?"
+  },
+  {
+    "kind": "user",
+    "id": "bf365198-f94b-4f3f-9700-88259e19d230",
+    "text": "tomflix, meine website für meine bluray sammlung an filmen und serien. modern, 2 pages. carousel im hero auf der startseite, ein paar recoomendation netlflix like slider drunter mit ein paar verschienenen looks. hero gerne cover art und title art nutzen,leichtes ambilight, sclicht, leicht glassy"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA3ri7go3rdLHCTaCgQ7",
+    "text": "Ich habe das Produkt Tomflix angelegt. Sag mir unten, was du dafür schon hast."
+  },
+  {
+    "kind": "questions",
+    "id": "17909875-435f-480f-bd3d-ea02ce64427c",
+    "set": {
+      "step": "start",
+      "questions": [
+        {
+          "id": "bestand",
+          "text": "Was hast du für Tomflix schon?",
+          "options": [
+            {
+              "id": "nichts",
+              "label": "Noch nichts"
+            },
+            {
+              "id": "logo",
+              "label": "Ein Logo"
+            },
+            {
+              "id": "figma",
+              "label": "Eine Figma-Datei"
+            },
+            {
+              "id": "website",
+              "label": "Eine bestehende Website"
+            }
+          ],
+          "recommended": [],
+          "why": "",
+          "choice": "single",
+          "freeText": true
+        }
+      ]
+    },
+    "answered": {
+      "bestand": ["nichts"]
+    }
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA3t9aQmewihgaNFprZX",
+    "text": "Ich habe drei Fragen zu Nutzung und Wirkung der Seite."
+  },
+  {
+    "kind": "questions",
+    "id": "ca44733a-e99f-4356-830f-d4b995938ebb",
+    "set": {
+      "step": "fragen",
+      "questions": [
+        {
+          "id": "nutzer",
+          "text": "Wer soll Tomflix nutzen?",
+          "options": [
+            {
+              "id": "ich",
+              "label": "Ich selbst"
+            },
+            {
+              "id": "familie-freunde",
+              "label": "Familie und Freunde"
+            },
+            {
+              "id": "oeffentlich",
+              "label": "Alle im Internet"
+            }
+          ],
+          "recommended": [],
+          "why": "",
+          "choice": "multiple",
+          "freeText": true
+        },
+        {
+          "id": "modus",
+          "text": "Soll die Seite hell oder dunkel sein?",
+          "options": [
+            {
+              "id": "hell",
+              "label": "Hell"
+            },
+            {
+              "id": "dunkel",
+              "label": "Dunkel"
+            },
+            {
+              "id": "beides",
+              "label": "Beides mit Umschalter"
+            }
+          ],
+          "recommended": ["dunkel"],
+          "why": "Auf dunklem Grund leuchten Cover und Ambilight am stärksten.",
+          "choice": "single",
+          "freeText": true
+        },
+        {
+          "id": "temperatur",
+          "text": "Welche Grundstimmung soll die Seite haben?",
+          "options": [
+            {
+              "id": "kuehl",
+              "label": "Kühl und technisch"
+            },
+            {
+              "id": "warm",
+              "label": "Warm wie im Kinosaal"
+            },
+            {
+              "id": "neutral",
+              "label": "Neutral, die Cover bringen die Farbe"
+            }
+          ],
+          "recommended": ["neutral"],
+          "why": "Ein neutraler Grund lässt die Farben der Cover und das Ambilight wirken.",
+          "choice": "single",
+          "freeText": true
+        }
+      ]
+    },
+    "answered": {
+      "nutzer": ["familie-freunde", "ich"],
+      "modus": ["dunkel"],
+      "temperatur": ["neutral"]
+    }
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA3wxpcXuHVNXYgzHbJk",
+    "text": "Ich habe deine Antworten in der Kurzbeschreibung festgehalten. Auf der Leinwand stehen jetzt drei dunkle Richtungen zur Wahl."
+  },
+  {
+    "kind": "event",
+    "id": "04e55496-357f-42d4-bf40-b940f887c620",
+    "text": "Richtung „Stilles Glas“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA44qm9nCL8xUtZGiWG8",
+    "text": "Drei dunkle Paletten liegen jetzt auf der Musterseite. Ich empfehle „Graphit und Blau“ als Palette nah an deiner Richtung."
+  },
+  {
+    "kind": "event",
+    "id": "c077ddaf-5f75-4ccd-b822-7baacd25cd25",
+    "text": "Farben „Graphit und Blau“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4ABtG5hRa1LrwxLvBt",
+    "text": "Auf der Beispielseite stehen jetzt vier Schriftpaare zur Auswahl. Ich empfehle „Modern kompakt“ für einen ruhigen Look wie bei einem Streamingdienst."
+  },
+  {
+    "kind": "event",
+    "id": "279c047e-d629-4fe9-95cf-9ea3042030c7",
+    "text": "Schrift „Modern kompakt“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4D9VjBeg4EKdnSUgPb",
+    "text": "Auf der Fläche siehst du jetzt drei Abstandsskalen von dicht bis luftig. Ich empfehle die mittlere Skala „Ausgewogen“."
+  },
+  {
+    "kind": "event",
+    "id": "7b149f08-28b8-4bef-b78e-d25e830cc9df",
+    "text": "Abstände „Dichte Reihen“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4FnN4uDUs2oV4K8ArE",
+    "text": "Ich zeige dir drei Iconsets auf der Beispielseite. Ich empfehle die klare Kontur von Lucide."
+  },
+  {
+    "kind": "event",
+    "id": "73b8e6e0-c676-489e-aa7e-70086c17db0c",
+    "text": "Icons „Lucide“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4N6MiEmAjdMQxshrp7",
+    "text": "Ich habe vier Logos für Tomflix gezeichnet. Ich empfehle die Scheibe mit dem leichten Glanz."
+  },
+  {
+    "kind": "event",
+    "id": "3149b624-b54e-4595-814c-9f68a7ba72e8",
+    "text": "Logo „Scheibe“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4S4UTmXrWPUzYPQwDW",
+    "text": "Ich baue jetzt den Entwurf der Startseite."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA4sz5mRrLPcdk8ZVz2c",
+    "text": "Die Startseite hat oben ein Karussell aus Cover und Titel-Art mit Ambilight, darunter folgen vier Slider in eigenen Looks bis zur Fußzeile. Einen Bereich zum Weiterschauen habe ich ohne passende Daten weggelassen. Für die Kopfzeile stehen jetzt drei Varianten zur Wahl."
+  },
+  {
+    "kind": "event",
+    "id": "8cb53e76-e90a-4ebf-a301-d1b51910afa8",
+    "text": "Kopfzeile „Gläserne Pille“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6WZ23EQrk35XK7Sja9",
+    "text": "Für die Highlights stehen jetzt drei Karussells vom vollen Ambilight bis zur gläsernen Tafel zur Wahl."
+  },
+  {
+    "kind": "event",
+    "id": "7e5edcbd-065e-4d9c-989d-a221b55f8650",
+    "text": "Highlights „Volles Licht“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6axs6yzePSM1Z1v3ov",
+    "text": "Für „Neu im Regal“ stehen jetzt drei Cover-Reihen zur Wahl: nur Cover, mit Datum oder auf einem gläsernen Band."
+  },
+  {
+    "kind": "event",
+    "id": "8768782b-ec8e-4156-87ec-14f9daf82dd5",
+    "text": "Neu im Regal „Nur Cover“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6g9Ygmti9hPbPXJ8Be",
+    "text": "Für die Serien stehen jetzt drei breite Reihen zur Wahl: mit Titel-Art, mit Text unter dem Bild oder mit gläsernem Etikett."
+  },
+  {
+    "kind": "event",
+    "id": "3c03decc-c002-451d-a8ea-95082ec32846",
+    "text": "Serien „Szene mit Titel-Art“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6mqWQBxVoiqSdDGR67",
+    "text": "Für die Lieblingsfilme stehen jetzt drei Ranglisten zur Wahl: große Zahlen, gläserne Marke oder Podest."
+  },
+  {
+    "kind": "event",
+    "id": "8210ceed-1a6c-48cc-9890-833345953399",
+    "text": "Lieblingsfilme „Große Zahlen“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6quY6wLHmUhqy6odjp",
+    "text": "Für den Filmabend stehen jetzt drei Varianten zur Wahl: leuchtende Karten, Szenenbild oben oder zwei Spalten ohne Slider."
+  },
+  {
+    "kind": "event",
+    "id": "b0fad8fd-b492-4969-afa8-91c6e7e0795e",
+    "text": "Für den Filmabend „Leuchtende Karten“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6tXtC2f2o3oU6eU2bF",
+    "text": "Für die Fußzeile stehen jetzt drei Varianten zur Wahl: leise in der Mitte, als gläserne Leiste oder in einer Zeile."
+  },
+  {
+    "kind": "event",
+    "id": "da3c4ebd-7595-44b1-baf0-7c52f66d5f32",
+    "text": "Fußzeile „Leise in der Mitte“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiA6u8dEZe1sFCsJi7ze4",
+    "text": "Die Startseite ist fertig."
+  },
+  {
+    "kind": "event",
+    "id": "d138242a-9db8-4444-9011-ecf1ea33172b",
+    "text": "Für den Filmabend nach oben verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "b067ad2d-a19e-4550-bf4e-d43cfece7c0f",
+    "text": "Für den Filmabend nach unten verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "7edfbce2-0fd9-422f-995c-799f26383eed",
+    "text": "Für den Filmabend nach oben verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "fa473ff6-1d76-475f-bb18-bb3edd254d57",
+    "text": "Für den Filmabend nach unten verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "87b83791-c870-42c2-bc4f-bcb2e153c5e1",
+    "text": "Für den Filmabend nach oben verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "7d7dfe7b-4765-4cb4-be76-fd34d4b660ec",
+    "text": "Für den Filmabend nach unten verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "da92de64-4a2f-4e7f-bda4-080d857e1c60",
+    "text": "Für den Filmabend nach unten verschoben."
+  },
+  {
+    "kind": "event",
+    "id": "6f9a82f1-1b35-48ed-bcfb-e46ac65527bb",
+    "text": "Für den Filmabend nach oben verschoben."
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "name": "Serien",
+  "source": "Sammlung, Serien",
+  "fields": {
+    "titel": "Titel",
+    "umfang": "Umfang"
+  },
+  "rows": [
+    { "titel": "Babylon Berlin", "umfang": "4 Staffeln" },
+    { "titel": "Chernobyl", "umfang": "Miniserie" },
+    { "titel": "Breaking Bad", "umfang": "5 Staffeln" },
+    { "titel": "Band of Brothers", "umfang": "Miniserie" },
+    { "titel": "The Wire", "umfang": "5 Staffeln" },
+    { "titel": "Game of Thrones", "umfang": "8 Staffeln" }
+  ]
+}

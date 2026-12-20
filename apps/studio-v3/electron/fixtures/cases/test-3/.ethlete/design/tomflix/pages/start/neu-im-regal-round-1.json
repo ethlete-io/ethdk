@@ -1,0 +1,41 @@
+{
+  "alternatives": [
+    {
+      "id": "a",
+      "name": "Nur Cover",
+      "why": "Große Cover ohne Text wirken am ruhigsten und lassen die Farben der Cover sprechen.",
+      "recommended": true,
+      "section": {
+        "name": "Neu im Regal",
+        "purpose": "Zeigt die zuletzt dazugekommenen Blu-rays als Reihe aus Covern.",
+        "html": "<section class=\"reihe\" aria-label=\"Neu im Regal\"><div class=\"zeile\"><h2 class=\"titel\">Neu im Regal</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-repeat set=\"neu-im-regal\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-cover\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"neu-cover\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover eines neuen Titels\"></studio-media></div><h3 class=\"verdeckt\"><studio-field name=\"titel\"></studio-field></h3></studio-part></article></studio-repeat></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 184px; gap: var(--space-2); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { position: relative; scroll-snap-align: start; }\n.bild { border-radius: var(--et-radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }\n.verdeckt { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }\n@container (max-width: 640px) {\n  .zeile, .liste { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 132px; scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    },
+    {
+      "id": "b",
+      "name": "Mit Datum",
+      "why": "Das Datum unter jedem Cover zeigt Familie und Freunden sofort, was zuletzt dazukam.",
+      "recommended": false,
+      "section": {
+        "name": "Neu im Regal",
+        "purpose": "Zeigt die zuletzt dazugekommenen Blu-rays als Reihe aus Covern.",
+        "html": "<section class=\"reihe\" aria-label=\"Neu im Regal\"><div class=\"zeile\"><h2 class=\"titel\">Neu im Regal</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><studio-repeat set=\"neu-im-regal\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-cover\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"neu-cover\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover eines neuen Titels\"></studio-media></div><p class=\"seit\"><studio-icon name=\"clock\"></studio-icon><span>Seit <studio-field name=\"seit\"></studio-field></span></p><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3></studio-part></article></studio-repeat></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 160px; gap: var(--space-3); overflow-x: auto; padding-inline: var(--space-7); padding-bottom: var(--space-2); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { scroll-snap-align: start; }\n.bild { border-radius: var(--et-radius-md); overflow: hidden; }\n.seit { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: 0.75rem; font-weight: 500; color: var(--et-surface-text-muted); }\n.name { margin: var(--space-1) 0 0; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n@container (max-width: 640px) {\n  .zeile, .liste { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 124px; scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    },
+    {
+      "id": "c",
+      "name": "Glasband",
+      "why": "Ein leicht gläsernes Band trägt die Cover wie ein Regalbrett.",
+      "recommended": false,
+      "section": {
+        "name": "Neu im Regal",
+        "purpose": "Zeigt die zuletzt dazugekommenen Blu-rays als Reihe aus Covern.",
+        "html": "<section class=\"reihe\" aria-label=\"Neu im Regal\"><div class=\"zeile\"><h2 class=\"titel\">Neu im Regal</h2><studio-part ref=\"button-alle\">Alle anzeigen <studio-icon name=\"arrow-right\"></studio-icon></studio-part></div><div class=\"band\"><studio-repeat set=\"neu-im-regal\" class=\"liste\"><article class=\"eintrag\"><studio-part ref=\"karte-cover\"><div class=\"bild\"><studio-media kind=\"image\" asset=\"neu-cover\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover eines neuen Titels\"></studio-media></div><h3 class=\"name\"><studio-field name=\"titel\"></studio-field></h3><p class=\"jahr\"><studio-field name=\"jahr\"></studio-field></p></studio-part></article></studio-repeat></div></section>",
+        "css": ".reihe { padding-block: var(--space-5); }\n.zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); padding-inline: var(--space-7); }\n.titel { margin: 0; font-size: 1.375rem; }\n.band { border-block: 1px solid var(--et-surface-border); background: color-mix(in srgb, var(--et-surface-text) 4%, transparent); backdrop-filter: blur(16px); }\n.liste { display: grid; grid-auto-flow: column; grid-auto-columns: 152px; gap: var(--space-4); overflow-x: auto; padding: var(--space-5) var(--space-7); scroll-padding-inline: var(--space-7); scroll-snap-type: x proximity; scrollbar-width: none; }\n.eintrag { scroll-snap-align: start; }\n.bild { border-radius: var(--et-radius-sm); overflow: hidden; box-shadow: 0 0 0 1px var(--et-surface-border); }\n.name { margin: var(--space-2) 0 0; font-size: 0.875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.jahr { margin: var(--space-1) 0 0; font-size: 0.75rem; color: var(--et-surface-text-muted); }\n@container (max-width: 640px) {\n  .zeile { padding-inline: var(--space-4); }\n  .liste { grid-auto-columns: 120px; gap: var(--space-3); padding: var(--space-4); scroll-padding-inline: var(--space-4); }\n  .titel { font-size: 1.125rem; }\n}"
+      }
+    }
+  ],
+  "replies": ["Kleinere Cover", "Ohne Button", "Mit Genre"]
+}

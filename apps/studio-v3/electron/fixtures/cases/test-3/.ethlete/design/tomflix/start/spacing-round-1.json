@@ -1,0 +1,33 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Luftiger", "Enger", "Rundere Ecken"],
+  "scales": [
+    {
+      "id": "a",
+      "name": "Dichte Reihen",
+      "why": "Knappe Abstände zeigen viele Cover auf einmal und wirken wie die Oberfläche eines Players.",
+      "recommended": false,
+      "base": 4,
+      "steps": [1, 2, 3, 4, 6, 10, 12],
+      "radius": { "sm": 4, "md": 8, "lg": 10 }
+    },
+    {
+      "id": "b",
+      "name": "Ausgewogen",
+      "why": "Die Cover-Reihen bleiben dicht, während Hero und Abschnitte genug Raum für den ruhigen, gläsernen Eindruck bekommen.",
+      "recommended": true,
+      "base": 4,
+      "steps": [2, 3, 4, 6, 8, 14, 16],
+      "radius": { "sm": 6, "md": 10, "lg": 14 }
+    },
+    {
+      "id": "c",
+      "name": "Viel Luft",
+      "why": "Große Abstände stellen jedes Cover einzeln aus und machen die Seite besonders schlicht.",
+      "recommended": false,
+      "base": 8,
+      "steps": [1, 2, 3, 4, 6, 12, 14],
+      "radius": { "sm": 8, "md": 999, "lg": 20 }
+    }
+  ]
+}

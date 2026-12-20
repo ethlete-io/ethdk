@@ -9,8 +9,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const project = process.env['STUDIO_V3_CANVAS_CASE'];
+const project = caseDir('STUDIO_V3_CANVAS_CASE');
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4597);
 const cdpPort = port + 1000;
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -56,7 +57,7 @@ const sectionTexts = (root, section) =>
 
 test(
   'the real page: section text keeps its own line-height, a frame is the viewport, zoom, section pick and pin hit the section',
-  { skip: !project, timeout: 240_000 },
+  { timeout: 240_000 },
   async () => {
     const copy = await mkdtemp(join(tmpdir(), 'studio-v3-canvas-frame-'));
     await cp(project, copy, { recursive: true });

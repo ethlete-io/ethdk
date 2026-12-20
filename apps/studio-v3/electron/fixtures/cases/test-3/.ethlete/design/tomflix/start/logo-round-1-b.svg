@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40">
+  <title>Tomflix</title>
+  <circle cx="20" cy="20" r="11" fill="none" stroke="#85a5f8" stroke-width="10"/>
+  <path d="M9.66 16.24 A11 11 0 0 1 16.24 9.66" fill="none" stroke="#eceef28c" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="44" y="31" font-family="DM Sans" font-size="32" font-weight="700" letter-spacing="-0.5" fill="#eceef2">Tomflix</text>
+</svg>

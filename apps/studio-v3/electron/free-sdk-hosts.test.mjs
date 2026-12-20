@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_SDK_HOSTS_CASE'];
+const source = caseDir('STUDIO_V3_SDK_HOSTS_CASE');
 const shot = process.env['STUDIO_V3_SDK_HOSTS_SHOT'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4617);
 const cdpPort = port + 1000;
@@ -118,7 +119,7 @@ const openStart = async (t, mutate) => {
 
 test(
   'a carousel part renders et-carousel with arrows and dots, every bare image renders et-picture',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStart(t, withSdkHosts);
     for (const device of ['desktop', 'phone']) {
@@ -182,7 +183,7 @@ const withHeadlessCarousel = async (product) => {
 
 test(
   'a headless carousel part renders the agent anatomy: its own arrows carry the SDK carousel directives',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const { page, root, errors } = await openStart(t, withHeadlessCarousel);
 

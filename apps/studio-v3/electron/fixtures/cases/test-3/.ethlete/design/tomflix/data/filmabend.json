@@ -1,0 +1,41 @@
+{
+  "name": "Für den Filmabend",
+  "source": "Sammlung, Vorschläge für den Filmabend",
+  "fields": {
+    "titel": "Titel",
+    "jahr": "Jahr",
+    "genre": "Genre",
+    "laenge": "Länge",
+    "kurz": "Kurzinhalt"
+  },
+  "rows": [
+    {
+      "titel": "Die fabelhafte Welt der Amélie",
+      "jahr": "2001",
+      "genre": "Komödie",
+      "laenge": "122 Min.",
+      "kurz": "Eine junge Kellnerin in Paris beschließt, heimlich das Glück anderer Menschen zu lenken."
+    },
+    {
+      "titel": "Zurück in die Zukunft",
+      "jahr": "1985",
+      "genre": "Abenteuer",
+      "laenge": "116 Min.",
+      "kurz": "Ein Schüler reist mit einer Zeitmaschine ins Jahr 1955 und muss dafür sorgen, dass sich seine Eltern verlieben."
+    },
+    {
+      "titel": "Die Verurteilten",
+      "jahr": "1994",
+      "genre": "Drama",
+      "laenge": "142 Min.",
+      "kurz": "Ein unschuldig verurteilter Banker findet im Gefängnis einen Freund und gibt die Hoffnung nie auf."
+    },
+    {
+      "titel": "Knives Out",
+      "jahr": "2019",
+      "genre": "Krimi",
+      "laenge": "130 Min.",
+      "kurz": "Ein Privatdetektiv ermittelt nach dem Tod eines reichen Krimiautors in dessen zerstrittener Familie."
+    }
+  ]
+}

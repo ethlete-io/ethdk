@@ -1,0 +1,42 @@
+{
+  "parts": {
+    "button-haupt": {
+      "name": "Hauptbutton",
+      "kind": "button",
+      "appearance": {
+        "variant": "filled",
+        "size": "md"
+      }
+    },
+    "button-alle": {
+      "name": "Alle anzeigen",
+      "kind": "button",
+      "appearance": {
+        "variant": "transparent",
+        "size": "sm"
+      }
+    },
+    "karte-cover": {
+      "name": "Cover-Karte",
+      "kind": "card",
+      "appearance": {
+        "variant": "filled"
+      }
+    },
+    "karte-serie": {
+      "name": "Serien-Karte",
+      "kind": "card",
+      "appearance": {
+        "variant": "elevated"
+      }
+    },
+    "karte-tipp": {
+      "name": "Tipp-Karte",
+      "kind": "card",
+      "appearance": {
+        "variant": "outlined"
+      }
+    }
+  },
+  "settledAt": {}
+}

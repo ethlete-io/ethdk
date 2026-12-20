@@ -1,0 +1,25 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Feiner", "Gefüllt", "Eckiger"],
+  "cardIcons": ["sparkle", "star", "clock"],
+  "sets": [
+    {
+      "id": "a",
+      "set": "lucide",
+      "why": "Die klare Kontur mit runden Enden passt zur kompakten Schrift und wirkt wie die Bedienung eines modernen Players.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "set": "phosphor-light",
+      "why": "Die feine Kontur wirkt leicht und gläsern und tritt hinter die Cover zurück.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "set": "material-rounded-fill",
+      "why": "Gefüllte runde Formen sind auf dem dunklen Grund gut zu erkennen und erinnern an Streamingdienste.",
+      "recommended": false
+    }
+  ]
+}

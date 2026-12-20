@@ -1,0 +1,14 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Dichte Reihen",
+  "why": "Knappe Abstände zeigen viele Cover auf einmal und wirken wie die Oberfläche eines Players.",
+  "recommended": false,
+  "base": 4,
+  "steps": [1, 2, 3, 4, 6, 10, 12],
+  "radius": {
+    "sm": 4,
+    "md": 8,
+    "lg": 10
+  }
+}

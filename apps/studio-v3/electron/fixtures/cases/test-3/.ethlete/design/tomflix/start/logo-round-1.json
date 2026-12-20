@@ -1,0 +1,30 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Schlichter", "Mehr Farbe", "Kleinbuchstaben"],
+  "logos": [
+    {
+      "id": "a",
+      "name": "Reine Wortmarke",
+      "why": "Der Name allein in der kräftigen Überschriftenschrift bleibt ruhig und überlässt den Covern die Farbe.",
+      "recommended": false
+    },
+    {
+      "id": "b",
+      "name": "Scheibe",
+      "why": "Die Scheibe mit leichtem Glanz erinnert an die Blu-ray-Sammlung und setzt nur einen kleinen blauen Akzent.",
+      "recommended": true
+    },
+    {
+      "id": "c",
+      "name": "Zweiklang",
+      "why": "Das blaue „flix“ erinnert an Streamingdienste und hält den Namen trotzdem schlicht.",
+      "recommended": false
+    },
+    {
+      "id": "d",
+      "name": "Glaskachel",
+      "why": "Die halb durchsichtige Kachel greift das Gläserne der Richtung auf und taugt auch allein als kleines Zeichen.",
+      "recommended": false
+    }
+  ]
+}

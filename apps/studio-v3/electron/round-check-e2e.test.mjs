@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_ROUND_CHECK_CASE'];
+const source = caseDir('STUDIO_V3_ROUND_CHECK_CASE');
 const shots = process.env['STUDIO_V3_ROUND_CHECK_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4671);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -62,7 +63,7 @@ setInterval(() => undefined, 1000);
 
 test(
   'a round with a markup finding shows "in Arbeit" with every action off until the agent fixes its round file; the pick starts no repair turn',
-  { skip: !source, timeout: 300_000 },
+  { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-round-check-'));
     const project = join(dir, 'project');

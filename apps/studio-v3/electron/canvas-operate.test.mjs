@@ -8,8 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_OPERATE_CASE'];
+const source = caseDir('STUDIO_V3_OPERATE_CASE');
 const shots = process.env['STUDIO_V3_OPERATE_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4613);
 const cdpPort = port + 1000;
@@ -33,7 +34,7 @@ const centerOf = async (locator) => {
 
 test(
   'the canvas hovers always, a double click lets a frame scroll and click, Esc ends it',
-  { skip: !source, timeout: 240_000 },
+  { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-operate-'));
     const project = join(dir, 'project');

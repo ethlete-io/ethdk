@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { caseDir } from './fixtures/case-dir.mjs';
 
-const source = process.env['STUDIO_V3_ADOPTED_CASE'];
+const source = caseDir('STUDIO_V3_ADOPTED_CASE');
 const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4641);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
@@ -97,7 +98,7 @@ const say = async (page, text) => {
 
 test(
   'the picked start page is done without a section walk; a section the person names gets its own round',
-  { skip: !source, timeout: 420_000 },
+  { timeout: 420_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-adopted-'));
     const project = join(dir, 'project');
