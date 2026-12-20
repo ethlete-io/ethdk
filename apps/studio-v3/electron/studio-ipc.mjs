@@ -1,67 +1,27 @@
-import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
-import {
-  chatLogPathOf,
-  readChatLog,
-  settledQuestionsPathOf,
-  withAgentText,
-  withAnswers,
-  withEventText,
-  withoutOpenQuestions,
-  withQuestions,
-  withUserText,
-  writeChatLog,
-} from './chat-log.mjs';
+import { withQuestions } from './chat-log.mjs';
 import { writeAtomic } from './atomic-write.mjs';
-import { addComment, deleteDraft, messageWithCommentsOf, sendDrafts, updateDraft } from './comments.mjs';
+import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
 import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { questionSetOf } from './questions.mjs';
-import {
-  claimedByOthersOf,
-  boundProductOf,
-  reservedByOthersOf,
-  reservedWriteOf,
-  writtenProductOf,
-} from './product-claim.mjs';
+import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
 import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
-import { baseOf, storeBaseReporting } from './sdk-base.mjs';
+import { storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
-import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
 import { sdkCheckOf } from './sdk-rules.mjs';
-import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
-import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
-import {
-  chatSummaryOf,
-  freshStepTurnOf,
-  hadSessionInStepOf,
-  resumeKeyOf,
-  sessionStepFor,
-  sessionStepOf,
-  storedSessionIdsOf,
-  storeSessionIds,
-  withShownContextOf,
-  withSummaryOf,
-} from './agent-session.mjs';
-import { queueOf } from './queue.mjs';
+import { turnCheckOf } from './turn-check.mjs';
+import { sessionStepOf } from './agent-session.mjs';
 import { readJson, designRootOf, readText, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
-import {
-  adoptOption,
-  checkedPageIdOf,
-  setPartReason,
-  markAsked,
-  writesSettled,
-  moveSection,
-  dropSection,
-} from './adopt.mjs';
-import { agentOf } from './agent-process.mjs';
+import { adoptOption, checkedPageIdOf, setPartReason, markAsked, moveSection, dropSection } from './adopt.mjs';
+import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 export { adoptOption, markAsked, dropSection, moveSection, setPartReason } from './adopt.mjs';
 export { startStateOf, stepOf, productsOf, newestRoundIn } from './product-state.mjs';
@@ -74,33 +34,8 @@ const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
-  const sessions = new Map();
-  const chosenBase = new Map();
-  const draftSessionIds = new Map();
-  let sessionIdWrites = Promise.resolve();
   const run = { project: fixedProject, generation: 0, closed: false };
   const isCurrent = (at) => !run.closed && at === run.generation;
-
-  const writeSessionIds = (folder, changes) => {
-    sessionIdWrites = sessionIdWrites.then(() => storeSessionIds(folder, changes)).catch(() => undefined);
-
-    return sessionIdWrites;
-  };
-  const rememberSessionId = (session, id) => {
-    if (session.productId) return writeSessionIds(join(session.root, session.productId), { [session.resumeKey]: id });
-    const ids = { ...draftSessionIds.get(session.key) };
-    if (id) ids[session.resumeKey] = id;
-    else delete ids[session.resumeKey];
-    draftSessionIds.set(session.key, ids);
-
-    return sessionIdWrites;
-  };
-  const sessionIdsOf = async (key, productId, cwd) => {
-    if (!productId) return { ...draftSessionIds.get(key) };
-    await sessionIdWrites;
-
-    return storedSessionIdsOf(cwd);
-  };
 
   const emit = (event) => {
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
@@ -147,6 +82,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
   const watch = productWatchOf({ run, emit, productFolderOf, showMarkup });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
+  const chat = chatSessionsOf({
+    run,
+    emit,
+    isCurrent,
+    productFolderOf,
+    agentSettingsPath,
+    shownPageOf: watch.shownPage,
+    afterTurn: (key, session, bound) => afterTurn(key, session, bound),
+  });
+  const { send, record, recordEvent, settleQuestions } = chat;
   const reportCoveredText = ({ sections, coveredText }) => {
     const scanned = JSON.stringify(sections);
     for (const [productId, state] of watch.shownStates()) {
@@ -155,57 +100,20 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     }
   };
 
-  const flushChats = () => {
-    for (const session of sessions.values()) record(session, (items) => items);
-  };
-
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
-    for (const session of sessions.values()) {
-      session.thinking.clear();
-      session.agent.stop();
-      for (const resolve of session.idleWaiters.splice(0)) resolve();
-    }
+    chat.stopAgents();
     try {
-      if (!flushed) flushChats();
+      if (!flushed) chat.flushChats();
     } finally {
-      sessions.clear();
-      draftSessionIds.clear();
+      chat.clear();
       reportedMarkup.clear();
       watch.clear();
     }
   };
 
-  const recordInBackground = (session, change) => {
-    try {
-      record(session, change);
-    } catch (error) {
-      reportSaveFailure(session, error);
-    }
-  };
-
-  const reportSaveFailure = (session, error) =>
-    emit({ key: session.key, type: 'error', text: error instanceof Error ? error.message : String(error) });
-
-  const saveInBackground = (session, save) => {
-    try {
-      save();
-    } catch (error) {
-      reportSaveFailure(session, error);
-    }
-  };
-
-  const record = (session, change, { now = true } = {}) => {
-    session.items = change(session.items);
-    if (!session.productId) return;
-    clearTimeout(session.saveTimer);
-    const save = () => writeChatLog(chatLogPathOf(join(session.root, session.productId)), session.items);
-    if (now) save();
-    else session.saveTimer = setTimeout(() => saveInBackground(session, save), 400);
-  };
-
   const afterTurn = async (key, session, bound) => {
-    const active = () => sessions.get(key) === session;
+    const active = () => chat.liveSession(key) === session;
     if (!active()) return;
     const info = await projectInfo();
     if (!active() || info?.path !== run.project) return;
@@ -214,7 +122,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const created = boundProductOf({
         products: info?.products ?? [],
         writes: [...session.writes],
-        claimedByOthers: reservedByOthersOf([...sessions.values()], session),
+        claimedByOthers: reservedByOthersOf(chat.sessionList(), session),
       });
       if (!created) {
         emit({ type: 'project', project: info });
@@ -222,12 +130,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       }
       session.productId = created.id;
       session.written = created.id;
-      const draftIds = draftSessionIds.get(key);
-      draftSessionIds.delete(key);
-      if (draftIds) await writeSessionIds(join(session.root, created.id), draftIds);
-      if (chosenBase.has(key)) {
-        const base = chosenBase.get(key);
-        chosenBase.delete(key);
+      await chat.adoptDraftIds(key, join(session.root, created.id));
+      if (chat.hasBase(key)) {
+        const base = chat.takeBase(key);
         const at = run.generation;
         await storeBaseReporting(designRootOf(run.project), created.id, base, (text) =>
           emit({ key, type: 'error', text }),
@@ -267,7 +172,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       productId: session.productId,
       folder: productFolderOf(session.productId),
     }).catch(() => []);
-    if (sessions.get(key) !== session) return;
+    if (chat.liveSession(key) !== session) return;
     const { message, giveUp } = turnCheckOf({
       tracker: session.check,
       userTurn: session.userTurns,
@@ -288,273 +193,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     });
   };
 
-  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = run.generation } = {}) => {
-    const projectPath = retry?.project ?? run.project;
-    if (!projectPath) throw new Error('Kein Projekt geöffnet');
-    const root = designRootOf(projectPath);
-    const cwd = productId ? join(root, productId) : root;
-    const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
-    if (!isCurrent(at)) return null;
-    const running = sessions.get(key);
-    const settings = readAgentSettingsSync(agentSettingsPath);
-    const settingsKey = JSON.stringify(settings);
-    const reuse = sessionReuseOf({ running, step, only });
-    if (reuse === 'skip') return null;
-    const settingsChanged = !!running && running.settingsKey !== settingsKey;
-    if (reuse === 'reuse' && (only || !settingsChanged)) return running;
-    if (running?.openTurns.open && settingsChanged) {
-      await new Promise((resolve) => running.idleWaiters.push(resolve));
-      await running.binding;
-      return sessionOf(key, running.productId ?? productId, requested, only, { at });
-    }
-    if (running) {
-      running.thinking.clear();
-      running.agent.stop();
-      record(running, (items) => items);
-      sessions.delete(key);
-    }
-
-    await mkdir(cwd, { recursive: true });
-    const known = new Set((await productsOf(projectPath)).map((product) => product.id));
-    const codex = settings.cli === 'codex';
-    const resumeKey = resumeKeyOf({ step, settings });
-    const ids = await sessionIdsOf(key, productId, cwd);
-    const carried = running?.resumeKey === resumeKey && running.turns ? running.sessionId : null;
-    const storedId = retry ? null : (ids[resumeKey] ?? null);
-    const resumedId = retry ? null : (storedId ?? carried);
-    const sessionId = resumedId ?? (codex ? null : randomUUID());
-    const items = retry?.items ?? running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []);
-    const replaces = !!retry || running?.step === step || hadSessionInStepOf(ids, step);
-    const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
-    const session = {
-      key,
-      generation: at,
-      productId,
-      project: projectPath,
-      root,
-      cwd,
-      step,
-      fresh: !resumedId,
-      summary,
-      retried: !!retry,
-      unanswered: [],
-      turns: 0,
-      resumeKey,
-      settingsKey,
-      sessionId,
-      idleWaiters: [],
-      known,
-      written: null,
-      writes: new Set(),
-      pendingWrites: new Map(),
-      questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
-      settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
-      items,
-      check: checkTrackerOf(),
-      userTurns: 0,
-      openTurns: quietTurnsOf(),
-      saveTimer: null,
-      status: null,
-    };
-    const setStatus = (text) => {
-      if (text === session.status) return;
-      session.status = text;
-      emit({ key, type: 'status', text });
-    };
-    session.thinking = thinkingStatusOf({
-      onStatus: setStatus,
-      onFinished: (text) => {
-        const id = randomUUID();
-        record(session, (items) => [...items, { kind: 'thinking', id, text }], { now: false });
-        emit({ key, type: 'thinking-finished', id, text });
-      },
-    });
-    const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
-    if (!isCurrent(at)) return null;
-    if (!storedId && sessionId) await rememberSessionId(session, sessionId);
-    if (!isCurrent(at)) return null;
-    const idle = () => {
-      if (session.openTurns.open) return;
-      for (const resolve of session.idleWaiters.splice(0)) resolve();
-    };
-    session.agent = agentOf({
-      cwd,
-      settings,
-      sessionId,
-      resume: !!resumedId,
-      onSession: (id) => {
-        session.sessionId = id;
-        const saved = rememberSessionId(session, id);
-        session.idSaved = saved;
-        void saved.then(() => {
-          if (session.idSaved === saved) session.idSaved = null;
-        });
-      },
-      sdkBase,
-      onEvent: (event) => {
-        session.thinking.handle(event);
-        if (event.type === 'exit') {
-          if (event.resumeFailed) void rememberSessionId(session, null);
-          if (event.resumeFailed && !session.retried && sessions.get(key) === session) {
-            sessions.delete(key);
-            void resumeFresh(key, session);
-            return;
-          }
-          recordInBackground(session, (items) => items);
-          if (sessions.get(key) === session) sessions.delete(key);
-          for (const resolve of session.idleWaiters.splice(0)) resolve();
-          emit({ key, type: 'error', text: event.error });
-          emit({ key, type: 'busy', busy: false });
-          return;
-        }
-        const written = session.productId
-          ? null
-          : writtenProductOf(
-              event,
-              root,
-              new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
-            );
-        if (written && event.id) session.pendingWrites.set(event.id, written);
-        if (event.type === 'tool-result') {
-          const pending = session.pendingWrites.get(event.id);
-          if (pending && !event.error && !reservedByOthersOf([...sessions.values()], session).has(pending)) {
-            session.writes.add(pending);
-          }
-          const wrote = reservedWriteOf({
-            wrote: session.pendingWrites.get(event.id),
-            error: event.error,
-            session,
-            sessions: [...sessions.values()],
-          });
-          session.pendingWrites.delete(event.id);
-          if (wrote) {
-            session.written = wrote;
-            if (chosenBase.has(key)) {
-              void storeBaseReporting(root, wrote, chosenBase.get(key) ?? null, (text) =>
-                emit({ key, type: 'error', text }),
-              );
-            }
-          }
-        }
-        const status = agentStatusOf(event, cwd);
-        if (status) setStatus(status);
-        if (event.type === 'turn-end') {
-          session.turns++;
-          session.unanswered.shift();
-          session.status = null;
-          session.openTurns.ended();
-          recordInBackground(session, (items) => items);
-          if (!session.openTurns.open) {
-            const saved = session.idSaved;
-            if (saved) {
-              void saved.then(() => {
-                if (sessions.get(key) === session && !session.openTurns.open) emit({ key, type: 'busy', busy: false });
-              });
-            } else emit({ key, type: 'busy', busy: false });
-          }
-          if (event.error) emit({ key, type: 'error', text: event.error });
-          session.binding = new Promise((resolve) => {
-            void afterTurn(key, session, resolve).finally(resolve);
-          });
-          idle();
-          return;
-        }
-        if (event.type === 'text' && !session.openTurns.quiet) {
-          record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
-          emit({ key, ...event });
-        }
-      },
-    });
-    sessions.set(key, session);
-
-    return session;
-  };
-
-  const sendQueues = new Map();
-  const inSendQueue = (key, work) => {
-    const run = (sendQueues.get(key) ?? Promise.resolve()).then(work);
-    const tail = run.catch(() => undefined);
-    sendQueues.set(key, tail);
-    void tail.then(() => {
-      if (sendQueues.get(key) === tail) sendQueues.delete(key);
-    });
-
-    return run;
-  };
-
-  const send = async (
-    key,
-    productId,
-    text,
-    {
-      answers = null,
-      silent = false,
-      quiet = false,
-      event = false,
-      settles = false,
-      step = null,
-      context = null,
-      contextSection = null,
-      comments = [],
-      only = null,
-      at = run.generation,
-    } = {},
-  ) => {
-    if (productId) await writesSettled(productFolderOf(productId));
-    await eventQueue.settled();
-    await inSendQueue(key, async () => {
-      const session = await sessionOf(key, productId, step, only, { at });
-      if (!session) return;
-      const before = session.items.length;
-      if (!silent) session.userTurns++;
-      const recorded = answers
-        ? (items) => withAnswers(items, answers)
-        : event
-          ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
-          : (items) => withUserText(items, text, comments);
-      if (!silent) record(session, recorded);
-      session.status = null;
-      emit({ key, type: 'busy', busy: true });
-      const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
-      session.openTurns.sent(quiet);
-      session.unanswered.push({ message, quiet, before });
-      session.agent.send(firstTurnOf(session, message));
-    });
-  };
-
-  const firstTurnOf = (session, message) => {
-    if (!session.fresh) return message;
-    session.fresh = false;
-
-    const shownPage = session.productId ? watch.shownPage(session.key, session.productId) : null;
-
-    return withSummaryOf(
-      freshStepTurnOf(session.cwd, session.step, message, shownPage?.id ? shownPage : undefined),
-      session.summary,
-    );
-  };
-
-  const resumeFresh = async (key, failed) => {
-    try {
-      const session = await sessionOf(key, failed.productId, failed.step, null, {
-        retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before },
-        at: failed.generation,
-      });
-      if (!session) return;
-      session.userTurns = failed.userTurns;
-      for (const { message, quiet, before } of failed.unanswered) {
-        session.openTurns.sent(quiet);
-        session.unanswered.push({ message, quiet, before });
-        session.agent.send(firstTurnOf(session, message));
-      }
-    } catch (error) {
-      emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
-      emit({ key, type: 'busy', busy: false });
-    } finally {
-      for (const resolve of failed.idleWaiters.splice(0)) resolve();
-    }
-  };
-
   ipcMain.handle('project:get', () => projectInfo());
   ipcMain.handle('project:open', async () => {
     const picked = await dialog.showOpenDialog(window, {
@@ -565,9 +203,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (picked.canceled || !picked.filePaths[0]) return projectInfo();
 
     try {
-      flushChats();
+      chat.flushChats();
     } catch (error) {
-      for (const [key, session] of sessions) {
+      for (const [key, session] of chat.sessionEntries()) {
         if (session.productId)
           emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
       }
@@ -600,14 +238,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   });
   const actedPageIdOf = (key, productId, pageId) =>
     checkedPageIdOf(pageId ?? shownPageIdFor(key, productId) ?? START_PAGE_ID);
-  const eventQueue = queueOf();
-  const recordEvent = (key, productId, text) =>
-    eventQueue.run(async () => {
-      const session = sessions.get(key);
-      if (session) return record(session, (items) => withEventText(items, text));
-      const path = chatLogPathOf(productFolderOf(productId));
-      writeChatLog(path, withEventText(await readChatLog(path), text));
-    });
   ipcMain.handle('section:move', async (_event, { key, productId, section, delta, text, pageId = null }) => {
     await moveSection(productFolderOf(productId), section, delta, actedPageIdOf(key, productId, pageId));
     await recordEvent(key, productId, text);
@@ -618,17 +248,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await recordEvent(key, productId, text);
     await emitStart(key, productId);
   });
-  const settleQuestions = async (key, productId) => {
-    const folder = productFolderOf(productId);
-    const text = await readText(join(folder, 'start', 'questions.json'));
-    const session = sessions.get(key);
-    if (session && text !== null) {
-      session.settledQuestions = text;
-      record(session, withoutOpenQuestions);
-    }
-    if (text !== null) await writeAtomic(settledQuestionsPathOf(folder), text);
-    emit({ key, type: 'settled' });
-  };
   ipcMain.handle(
     'option:adopt',
     async (
@@ -699,7 +318,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await emitStart(key, productId);
   });
   ipcMain.handle('chat:start', (_event, { key, base = null }) => {
-    chosenBase.set(key, base === 'sdk' ? 'sdk' : null);
+    chat.setBase(key, base === 'sdk' ? 'sdk' : null);
 
     return send(key, null, KICKOFF, { silent: true });
   });
@@ -723,7 +342,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   );
   ipcMain.handle('chat:answer', async (_event, { key, productId, answers, text }) => {
     const at = run.generation;
-    const session = sessions.get(key);
+    const session = chat.liveSession(key);
     const id = session?.productId ?? productId;
     let step = null;
     if (id) {

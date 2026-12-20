@@ -1,0 +1,438 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { readAgentSettingsSync } from './agent-settings.mjs';
+import {
+  chatLogPathOf,
+  readChatLog,
+  settledQuestionsPathOf,
+  withAgentText,
+  withAnswers,
+  withEventText,
+  withoutOpenQuestions,
+  withUserText,
+  writeChatLog,
+} from './chat-log.mjs';
+import { writeAtomic } from './atomic-write.mjs';
+import { messageWithCommentsOf } from './comments.mjs';
+import { claimedByOthersOf, reservedByOthersOf, reservedWriteOf, writtenProductOf } from './product-claim.mjs';
+import { baseOf, storeBaseReporting } from './sdk-base.mjs';
+import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
+import { checkTrackerOf } from './turn-check.mjs';
+import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
+import {
+  chatSummaryOf,
+  freshStepTurnOf,
+  hadSessionInStepOf,
+  resumeKeyOf,
+  sessionStepFor,
+  storedSessionIdsOf,
+  storeSessionIds,
+  withShownContextOf,
+  withSummaryOf,
+} from './agent-session.mjs';
+import { queueOf } from './queue.mjs';
+import { designRootOf, readText, productsOf, stepOf } from './product-state.mjs';
+import { writesSettled } from './adopt.mjs';
+import { agentOf } from './agent-process.mjs';
+
+export const chatSessionsOf = ({
+  run,
+  emit,
+  isCurrent,
+  productFolderOf,
+  agentSettingsPath,
+  shownPageOf,
+  afterTurn,
+}) => {
+  const sessions = new Map();
+  const chosenBase = new Map();
+  const draftSessionIds = new Map();
+  let sessionIdWrites = Promise.resolve();
+
+  const writeSessionIds = (folder, changes) => {
+    sessionIdWrites = sessionIdWrites.then(() => storeSessionIds(folder, changes)).catch(() => undefined);
+
+    return sessionIdWrites;
+  };
+  const rememberSessionId = (session, id) => {
+    if (session.productId) return writeSessionIds(join(session.root, session.productId), { [session.resumeKey]: id });
+    const ids = { ...draftSessionIds.get(session.key) };
+    if (id) ids[session.resumeKey] = id;
+    else delete ids[session.resumeKey];
+    draftSessionIds.set(session.key, ids);
+
+    return sessionIdWrites;
+  };
+  const sessionIdsOf = async (key, productId, cwd) => {
+    if (!productId) return { ...draftSessionIds.get(key) };
+    await sessionIdWrites;
+
+    return storedSessionIdsOf(cwd);
+  };
+
+  const flushChats = () => {
+    for (const session of sessions.values()) record(session, (items) => items);
+  };
+
+  const recordInBackground = (session, change) => {
+    try {
+      record(session, change);
+    } catch (error) {
+      reportSaveFailure(session, error);
+    }
+  };
+
+  const reportSaveFailure = (session, error) =>
+    emit({ key: session.key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+
+  const saveInBackground = (session, save) => {
+    try {
+      save();
+    } catch (error) {
+      reportSaveFailure(session, error);
+    }
+  };
+
+  const record = (session, change, { now = true } = {}) => {
+    session.items = change(session.items);
+    if (!session.productId) return;
+    clearTimeout(session.saveTimer);
+    const save = () => writeChatLog(chatLogPathOf(join(session.root, session.productId)), session.items);
+    if (now) save();
+    else session.saveTimer = setTimeout(() => saveInBackground(session, save), 400);
+  };
+
+  const eventQueue = queueOf();
+  const recordEvent = (key, productId, text) =>
+    eventQueue.run(async () => {
+      const session = sessions.get(key);
+      if (session) return record(session, (items) => withEventText(items, text));
+      const path = chatLogPathOf(productFolderOf(productId));
+      writeChatLog(path, withEventText(await readChatLog(path), text));
+    });
+
+  const settleQuestions = async (key, productId) => {
+    const folder = productFolderOf(productId);
+    const text = await readText(join(folder, 'start', 'questions.json'));
+    const session = sessions.get(key);
+    if (session && text !== null) {
+      session.settledQuestions = text;
+      record(session, withoutOpenQuestions);
+    }
+    if (text !== null) await writeAtomic(settledQuestionsPathOf(folder), text);
+    emit({ key, type: 'settled' });
+  };
+
+  const sessionOf = async (key, productId, requested, only = null, { retry = null, at = run.generation } = {}) => {
+    const projectPath = retry?.project ?? run.project;
+    if (!projectPath) throw new Error('Kein Projekt geöffnet');
+    const root = designRootOf(projectPath);
+    const cwd = productId ? join(root, productId) : root;
+    const step = sessionStepFor(productId ? await stepOf(cwd) : null, requested);
+    if (!isCurrent(at)) return null;
+    const running = sessions.get(key);
+    const settings = readAgentSettingsSync(agentSettingsPath);
+    const settingsKey = JSON.stringify(settings);
+    const reuse = sessionReuseOf({ running, step, only });
+    if (reuse === 'skip') return null;
+    const settingsChanged = !!running && running.settingsKey !== settingsKey;
+    if (reuse === 'reuse' && (only || !settingsChanged)) return running;
+    if (running?.openTurns.open && settingsChanged) {
+      await new Promise((resolve) => running.idleWaiters.push(resolve));
+      await running.binding;
+      return sessionOf(key, running.productId ?? productId, requested, only, { at });
+    }
+    if (running) {
+      running.thinking.clear();
+      running.agent.stop();
+      record(running, (items) => items);
+      sessions.delete(key);
+    }
+
+    await mkdir(cwd, { recursive: true });
+    const known = new Set((await productsOf(projectPath)).map((product) => product.id));
+    const codex = settings.cli === 'codex';
+    const resumeKey = resumeKeyOf({ step, settings });
+    const ids = await sessionIdsOf(key, productId, cwd);
+    const carried = running?.resumeKey === resumeKey && running.turns ? running.sessionId : null;
+    const storedId = retry ? null : (ids[resumeKey] ?? null);
+    const resumedId = retry ? null : (storedId ?? carried);
+    const sessionId = resumedId ?? (codex ? null : randomUUID());
+    const items = retry?.items ?? running?.items ?? (productId ? await readChatLog(chatLogPathOf(cwd)) : []);
+    const replaces = !!retry || running?.step === step || hadSessionInStepOf(ids, step);
+    const summary = resumedId || !replaces ? null : chatSummaryOf(items.slice(0, retry?.before ?? items.length));
+    const session = {
+      key,
+      generation: at,
+      productId,
+      project: projectPath,
+      root,
+      cwd,
+      step,
+      fresh: !resumedId,
+      summary,
+      retried: !!retry,
+      unanswered: [],
+      turns: 0,
+      resumeKey,
+      settingsKey,
+      sessionId,
+      idleWaiters: [],
+      known,
+      written: null,
+      writes: new Set(),
+      pendingWrites: new Map(),
+      questions: productId ? await readText(join(cwd, 'start', 'questions.json')) : null,
+      settledQuestions: productId ? await readText(settledQuestionsPathOf(cwd)) : null,
+      items,
+      check: checkTrackerOf(),
+      userTurns: 0,
+      openTurns: quietTurnsOf(),
+      saveTimer: null,
+      status: null,
+    };
+    const setStatus = (text) => {
+      if (text === session.status) return;
+      session.status = text;
+      emit({ key, type: 'status', text });
+    };
+    session.thinking = thinkingStatusOf({
+      onStatus: setStatus,
+      onFinished: (text) => {
+        const id = randomUUID();
+        record(session, (items) => [...items, { kind: 'thinking', id, text }], { now: false });
+        emit({ key, type: 'thinking-finished', id, text });
+      },
+    });
+    const sdkBase = productId ? (await baseOf(root, productId)) === 'sdk' : chosenBase.get(key) === 'sdk';
+    if (!isCurrent(at)) return null;
+    if (!storedId && sessionId) await rememberSessionId(session, sessionId);
+    if (!isCurrent(at)) return null;
+    const idle = () => {
+      if (session.openTurns.open) return;
+      for (const resolve of session.idleWaiters.splice(0)) resolve();
+    };
+    session.agent = agentOf({
+      cwd,
+      settings,
+      sessionId,
+      resume: !!resumedId,
+      onSession: (id) => {
+        session.sessionId = id;
+        const saved = rememberSessionId(session, id);
+        session.idSaved = saved;
+        void saved.then(() => {
+          if (session.idSaved === saved) session.idSaved = null;
+        });
+      },
+      sdkBase,
+      onEvent: (event) => {
+        session.thinking.handle(event);
+        if (event.type === 'exit') {
+          if (event.resumeFailed) void rememberSessionId(session, null);
+          if (event.resumeFailed && !session.retried && sessions.get(key) === session) {
+            sessions.delete(key);
+            void resumeFresh(key, session);
+            return;
+          }
+          recordInBackground(session, (items) => items);
+          if (sessions.get(key) === session) sessions.delete(key);
+          for (const resolve of session.idleWaiters.splice(0)) resolve();
+          emit({ key, type: 'error', text: event.error });
+          emit({ key, type: 'busy', busy: false });
+          return;
+        }
+        const written = session.productId
+          ? null
+          : writtenProductOf(
+              event,
+              root,
+              new Set([...session.known, ...claimedByOthersOf([...sessions.values()], session)]),
+            );
+        if (written && event.id) session.pendingWrites.set(event.id, written);
+        if (event.type === 'tool-result') {
+          const pending = session.pendingWrites.get(event.id);
+          if (pending && !event.error && !reservedByOthersOf([...sessions.values()], session).has(pending)) {
+            session.writes.add(pending);
+          }
+          const wrote = reservedWriteOf({
+            wrote: session.pendingWrites.get(event.id),
+            error: event.error,
+            session,
+            sessions: [...sessions.values()],
+          });
+          session.pendingWrites.delete(event.id);
+          if (wrote) {
+            session.written = wrote;
+            if (chosenBase.has(key)) {
+              void storeBaseReporting(root, wrote, chosenBase.get(key) ?? null, (text) =>
+                emit({ key, type: 'error', text }),
+              );
+            }
+          }
+        }
+        const status = agentStatusOf(event, cwd);
+        if (status) setStatus(status);
+        if (event.type === 'turn-end') {
+          session.turns++;
+          session.unanswered.shift();
+          session.status = null;
+          session.openTurns.ended();
+          recordInBackground(session, (items) => items);
+          if (!session.openTurns.open) {
+            const saved = session.idSaved;
+            if (saved) {
+              void saved.then(() => {
+                if (sessions.get(key) === session && !session.openTurns.open) emit({ key, type: 'busy', busy: false });
+              });
+            } else emit({ key, type: 'busy', busy: false });
+          }
+          if (event.error) emit({ key, type: 'error', text: event.error });
+          session.binding = new Promise((resolve) => {
+            void afterTurn(key, session, resolve).finally(resolve);
+          });
+          idle();
+          return;
+        }
+        if (event.type === 'text' && !session.openTurns.quiet) {
+          record(session, (items) => withAgentText(items, event.id, event.text), { now: false });
+          emit({ key, ...event });
+        }
+      },
+    });
+    sessions.set(key, session);
+
+    return session;
+  };
+
+  const sendQueues = new Map();
+  const inSendQueue = (key, work) => {
+    const run = (sendQueues.get(key) ?? Promise.resolve()).then(work);
+    const tail = run.catch(() => undefined);
+    sendQueues.set(key, tail);
+    void tail.then(() => {
+      if (sendQueues.get(key) === tail) sendQueues.delete(key);
+    });
+
+    return run;
+  };
+
+  const send = async (
+    key,
+    productId,
+    text,
+    {
+      answers = null,
+      silent = false,
+      quiet = false,
+      event = false,
+      settles = false,
+      step = null,
+      context = null,
+      contextSection = null,
+      comments = [],
+      only = null,
+      at = run.generation,
+    } = {},
+  ) => {
+    if (productId) await writesSettled(productFolderOf(productId));
+    await eventQueue.settled();
+    await inSendQueue(key, async () => {
+      const session = await sessionOf(key, productId, step, only, { at });
+      if (!session) return;
+      const before = session.items.length;
+      if (!silent) session.userTurns++;
+      const recorded = answers
+        ? (items) => withAnswers(items, answers)
+        : event
+          ? (items) => withEventText(settles ? withoutOpenQuestions(items) : items, text)
+          : (items) => withUserText(items, text, comments);
+      if (!silent) record(session, recorded);
+      session.status = null;
+      emit({ key, type: 'busy', busy: true });
+      const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
+      session.openTurns.sent(quiet);
+      session.unanswered.push({ message, quiet, before });
+      session.agent.send(firstTurnOf(session, message));
+    });
+  };
+
+  const firstTurnOf = (session, message) => {
+    if (!session.fresh) return message;
+    session.fresh = false;
+
+    const shownPage = session.productId ? shownPageOf(session.key, session.productId) : null;
+
+    return withSummaryOf(
+      freshStepTurnOf(session.cwd, session.step, message, shownPage?.id ? shownPage : undefined),
+      session.summary,
+    );
+  };
+
+  const resumeFresh = async (key, failed) => {
+    try {
+      const session = await sessionOf(key, failed.productId, failed.step, null, {
+        retry: { project: failed.project, items: failed.items, before: failed.unanswered[0]?.before },
+        at: failed.generation,
+      });
+      if (!session) return;
+      session.userTurns = failed.userTurns;
+      for (const { message, quiet, before } of failed.unanswered) {
+        session.openTurns.sent(quiet);
+        session.unanswered.push({ message, quiet, before });
+        session.agent.send(firstTurnOf(session, message));
+      }
+    } catch (error) {
+      emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });
+      emit({ key, type: 'busy', busy: false });
+    } finally {
+      for (const resolve of failed.idleWaiters.splice(0)) resolve();
+    }
+  };
+
+  const stopAgents = () => {
+    for (const session of sessions.values()) {
+      session.thinking.clear();
+      session.agent.stop();
+      for (const resolve of session.idleWaiters.splice(0)) resolve();
+    }
+  };
+  const clear = () => {
+    sessions.clear();
+    draftSessionIds.clear();
+  };
+  const liveSession = (key) => sessions.get(key);
+  const sessionList = () => [...sessions.values()];
+  const sessionEntries = () => [...sessions];
+  const adoptDraftIds = async (key, folder) => {
+    const draftIds = draftSessionIds.get(key);
+    draftSessionIds.delete(key);
+    if (draftIds) await writeSessionIds(folder, draftIds);
+  };
+  const hasBase = (key) => chosenBase.has(key);
+  const takeBase = (key) => {
+    const base = chosenBase.get(key);
+    chosenBase.delete(key);
+
+    return base;
+  };
+  const setBase = (key, base) => chosenBase.set(key, base);
+
+  return {
+    send,
+    record,
+    recordEvent,
+    settleQuestions,
+    flushChats,
+    stopAgents,
+    clear,
+    liveSession,
+    sessionList,
+    sessionEntries,
+    adoptDraftIds,
+    hasBase,
+    takeBase,
+    setBase,
+  };
+};
