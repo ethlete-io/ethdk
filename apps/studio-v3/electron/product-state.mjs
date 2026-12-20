@@ -225,7 +225,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       }
       const html = await readText(join(folder, roundDir, `${id}.html`));
       const css = await readText(join(folder, roundDir, `${id}.css`));
-      roundFiles.push({ id, text, html, css: css ?? '' });
+      if (html === null || css === null) continue;
+      roundFiles.push({ id, text, html, css });
     }
 
     return roundFiles;

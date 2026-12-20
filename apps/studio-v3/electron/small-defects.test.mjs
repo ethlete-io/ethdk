@@ -35,3 +35,34 @@ test('a layout round of free pages before any pick shows and keeps the adopted c
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('a free-page variant shows only once its html, css and json are all written; an empty css counts as written (B1977)', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'b1977-'));
+  try {
+    const folder = join(root, '.ethlete', 'design', 'tomflix');
+    const round = join(folder, 'pages', 'start', 'layouts-round-1');
+    await mkdir(round, { recursive: true });
+    await writeFile(join(folder, 'product.json'), JSON.stringify({ name: 'Tomflix' }));
+    const json = (name) => JSON.stringify({ name, why: 'warum' });
+    const html = (id) => `<main data-section="${id}"><p>${id}</p></main>`;
+    await writeFile(join(round, 'fertig.json'), json('Fertig'));
+    await writeFile(join(round, 'fertig.html'), html('fertig'));
+    await writeFile(join(round, 'fertig.css'), '');
+    await writeFile(join(round, 'ohne-css.json'), json('Ohne CSS'));
+    await writeFile(join(round, 'ohne-css.html'), html('ohne-css'));
+    await writeFile(join(round, 'ohne-html.json'), json('Ohne HTML'));
+    await writeFile(join(round, 'ohne-html.css'), 'p { color: red; }');
+    await writeFile(join(round, 'ohne-json.html'), html('ohne-json'));
+    await writeFile(join(round, 'ohne-json.css'), '');
+
+    const state = await startStateOf(folder);
+
+    assert.deepEqual(
+      state.layoutRounds[0].variants.map((variant) => variant.id),
+      ['fertig'],
+    );
+    assert.deepEqual(state.errors, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

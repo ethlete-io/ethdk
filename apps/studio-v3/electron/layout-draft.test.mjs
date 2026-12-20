@@ -95,7 +95,6 @@ test('a broken variant costs only itself: the other variants of the round show',
   );
   assert.deepEqual(state.errors, [
     'pages/start/layouts-round-1/kopfleiste.json ist ungültig: kopfleiste.html: Kein Teil der Seite trägt data-section="<id>"',
-    'pages/start/layouts-round-1/pille.json ist ungültig: pille.html: Die HTML-Datei fehlt',
   ]);
 });
 
