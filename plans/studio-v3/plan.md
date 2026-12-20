@@ -647,3 +647,9 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 20.12. Tom: no hint rule per SDK component (hand-carousel, bare-image style). Wanted: one general mechanism; "use an
   SDK component" is not always right, a look far from the SDK takes the headless tier. Design scan running
   (agent-results/fable-sdk-twins.md), decision to Tom.
+- 20.12. Tom (Q8 ok): B1929 before the B1800 r2 run: markup hints also check the variants of a layout round, so the
+  agent fixes them in the same round (today they fire only on the adopted page.json, and the repair message asks
+  for a write the prompt forbids); the prompt names every refusal Studio makes (`@keyframes`, `@font-face`,
+  `@layer`, backslash, `aria-*` on studio-part and studio-icon, `replies` on further pages)
+  (agent-results/fable-prompt-vs-checks.md 1, 4). Items 2-3 (hints name SDK components the parts do not allow;
+  unknown icon renders as a solid square) wait on the general SDK mechanism; item 5 is watched in r2.
