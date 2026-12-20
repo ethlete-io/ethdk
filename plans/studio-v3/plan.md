@@ -377,9 +377,15 @@ the render, the shot round within the worker's own turn).
   the layout round on Tom's real chat path makes 2-3 free pages, the canvas renders them desktop + phone, the pick
   adopts the page. This replaces B1964 and B1965 (format loosening); B1959 is re-measured on B1968's round.
   Tom 20.12.: breaking the picked page into parts must not change it visibly; no other components come out of it.
-  Doc decision: the adopted free page stays the source of truth; the later slice extracts parts from its own markup
-  and CSS (no redraw, no swap to SDK components), and a shot diff of the page before and after must show no visible
-  change, else the extraction is refused.
+  The adopted free page stays the source of truth; the later slice extracts parts from its own markup and CSS (no
+  redraw), and a shot diff of the page before and after must show no visible change, else the extraction is refused.
+  Tom 20.12. (correction): the SDK is always the foundation. Where the SDK has the behaviour (button, carousel,
+  picture, menu, field ...), the extracted part is built on its tier-2 headless component carrying the page's own
+  CSS; only the tier-3 default look is never enforced. The no-visible-change shot diff holds for that swap too.
+  Tom 20.12. (Q1-Q3 ok): extraction runs automatically right after the pick, without a question; every section
+  becomes an element, every structure repeated at least twice on the page becomes a component, single buttons or
+  texts are not lifted out; the explorer gets one list "Bausteine" under the page (name and where used, no extra
+  text), each opens on its own, and a comment on a part counts for every place it is used.
 - 20.12. Tom on b1968-run1 beside B1961: "sieht schon deutlich besser aus", but "wie die von frei Opus, nur durch
   die Bank weg schlechter. Überall visuelle kleinere Dinge, die im freien passen und im Studio eben nicht." Also all
   three Studio variants lead with the same title (B1961: three). B1969 measures which remaining input (model/effort,
