@@ -187,6 +187,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, showMarkup }) => {
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
     watchedFolders.clear();
+    watchQueues.clear();
   };
 
   return { emitStart, watchProduct, shownPage, showPage, shownPageIdFor, shownState, shownStates, clear };

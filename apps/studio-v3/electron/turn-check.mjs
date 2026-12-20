@@ -112,8 +112,8 @@ const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf, watch, chat }) => {
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const { send, record } = chat;
-  const reportedMarkup = new Map();
-  const markupForAgent = new Map();
+  const freshProject = () => ({ reportedMarkup: new Map(), markupForAgent: new Map() });
+  let project = freshProject();
   const knownEtVars = () => {
     try {
       return knownEtVarsOf(REPO_ROOT);
@@ -123,16 +123,16 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
   };
   const showMarkup = ({ productId, state, at }, coveredText) => {
     if (!isCurrent(at)) return;
-    if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
+    if (!project.reportedMarkup.has(productId)) project.reportedMarkup.set(productId, new Set());
     const markup = markupToShowOf({
       state,
       knownEtVars: knownEtVars(),
-      reported: reportedMarkup.get(productId),
+      reported: project.reportedMarkup.get(productId),
       coveredText,
     });
     for (const finding of markup) {
-      if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
-      markupForAgent.get(productId).push(finding);
+      if (!project.markupForAgent.has(productId)) project.markupForAgent.set(productId, []);
+      project.markupForAgent.get(productId).push(finding);
     }
   };
   const reportCoveredText = ({ sections, coveredText }) => {
@@ -195,8 +195,8 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
     const { errors, page } = await startStateOf(productFolderOf(session.productId), {
       pageId: shownPageIdFor(key, session.productId),
     });
-    const markup = markupForAgent.get(session.productId) ?? [];
-    markupForAgent.delete(session.productId);
+    const markup = project.markupForAgent.get(session.productId) ?? [];
+    project.markupForAgent.delete(session.productId);
     const findings = await sdkCheckOf({
       root: session.root,
       productId: session.productId,
@@ -222,7 +222,9 @@ export const turnAfterOf = ({ run, emit, isCurrent, projectInfo, productFolderOf
       at: session.generation,
     });
   };
-  const clear = () => reportedMarkup.clear();
+  const clear = () => {
+    project = freshProject();
+  };
 
   return { afterTurn, showMarkup, reportCoveredText, clear };
 };

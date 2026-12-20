@@ -401,6 +401,7 @@ export const chatSessionsOf = ({
   const clear = () => {
     sessions.clear();
     draftSessionIds.clear();
+    chosenBase.clear();
   };
   const liveSession = (key) => sessions.get(key);
   const sessionList = () => [...sessions.values()];

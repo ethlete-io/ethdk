@@ -111,3 +111,62 @@ setInterval(() => undefined, 1000);
     await setup.restore();
   }
 });
+
+test('a project switch drops the markup findings of the old project, also for a product of the same name', async () => {
+  const setup = await setUp(
+    'old-findings',
+    `#!/usr/bin/env node
+const { appendFileSync } = require('node:fs');
+const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
+process.stdin.on('data', (chunk) => {
+  const text = JSON.parse(chunk.toString().trim()).message.content;
+  appendFileSync('heard.log', JSON.stringify(text) + '\\n');
+  emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok' });
+});
+setInterval(() => undefined, 1000);
+`,
+  );
+  const { dir, a, b } = setup;
+  const page = {
+    sections: [
+      {
+        id: 'kopf',
+        name: 'Kopf',
+        purpose: 'p',
+        why: 'w',
+        html: '<header><div class="cta">Los</div></header>',
+        css: '',
+      },
+    ],
+    replies: ['Mehr'],
+  };
+  const sdkProductOf = async (project, withFinding) => {
+    const folder = await productOf(project, 'sdk', 'sdk');
+    await mkdir(join(folder, 'pages', 'start'), { recursive: true });
+    const clean = { sections: [{ ...page.sections[0], html: '<header><p>Los</p></header>' }], replies: ['Mehr'] };
+    await writeFile(join(folder, 'pages', 'start', 'page.json'), JSON.stringify(withFinding ? page : clean));
+    await writeFile(
+      join(project, '.ethlete', 'design', 'config.json'),
+      JSON.stringify({ products: { sdk: { base: '@ethlete/components' } } }),
+    );
+
+    return folder;
+  };
+  await sdkProductOf(a, true);
+  const inB = await sdkProductOf(b, false);
+  const studio = openStudio(dir, b);
+  try {
+    await studio.call('product:watch', { key: 'sdk', productId: 'sdk' });
+    await wait(800);
+    await studio.call('project:open');
+    await studio.call('product:watch', { key: 'sdk', productId: 'sdk' });
+    await wait(800);
+    await studio.call('chat:send', { key: 'sdk', productId: 'sdk', text: 'Hallo' });
+    await until(() => existsSync(join(inB, 'heard.log')));
+    const heard = await readFile(join(inB, 'heard.log'), 'utf8');
+    assert.doesNotMatch(heard, /zeichnet SDK-Teile von Hand/u);
+  } finally {
+    studio.stop();
+    await setup.restore();
+  }
+});
