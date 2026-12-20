@@ -14,6 +14,7 @@ const KIND_TEXT = {
   squeezed: ({ numbers }) =>
     `schmaler als sein Inhalt (${numbers.width} px breit, Inhalt braucht ${numbers.contentWidth} px)`,
   covered: ({ numbers }) => `feste Fläche (${numbers.top}–${numbers.bottom} px) liegt über Inhalt`,
+  'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
 };
 
 const DEVICE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };

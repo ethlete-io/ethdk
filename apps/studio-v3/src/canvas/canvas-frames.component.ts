@@ -29,6 +29,7 @@ import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/can
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
 import { FrameViewportDirective } from './frame-viewport';
+import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
 
 const EMPTY: CanvasContent = {
@@ -37,6 +38,7 @@ const EMPTY: CanvasContent = {
   scrolls: {},
   parts: [],
   images: {},
+  assetUrls: {},
   dataSets: [],
 };
 const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
@@ -78,7 +80,24 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
             (scroll)="frameScrolled(frame.id, $event)"
             class="h-full"
           >
-            @if (frame.page; as page) {
+            @if (frame.page?.free && frame.page; as page) {
+              <et-free-page-site
+                #site
+                [page]="page"
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
+                [marked]="frame.marked"
+                [assetUrls]="content().assetUrls"
+                [device]="frame.device ?? 'desktop'"
+                [width]="frame.w"
+                [operating]="frame.id === inputMode().operating"
+                [style.min-height.px]="frame.minH"
+                [attr.data-frame-id]="frame.id"
+                [attr.data-scroll]="content().scrolls[frame.id] ?? 0"
+              />
+            } @else if (frame.page; as page) {
               <et-page-site
                 #site
                 [page]="page"
@@ -122,7 +141,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
     ></div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionSiteComponent, FrameViewportDirective, PageSiteComponent],
+  imports: [DirectionSiteComponent, FrameViewportDirective, FreePageSiteComponent, PageSiteComponent],
   host: { class: 'block' },
 })
 export class CanvasFramesComponent {
@@ -132,7 +151,7 @@ export class CanvasFramesComponent {
   private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
-  private sites = viewChildren<DirectionSiteComponent | PageSiteComponent>('site');
+  private sites = viewChildren<DirectionSiteComponent | PageSiteComponent | FreePageSiteComponent>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });
@@ -152,7 +171,9 @@ export class CanvasFramesComponent {
     return this.sites().flatMap((site, index) => {
       const element = elements[index]?.nativeElement;
 
-      return site instanceof PageSiteComponent && element ? [{ site, element }] : [];
+      return (site instanceof PageSiteComponent || site instanceof FreePageSiteComponent) && element
+        ? [{ site, element }]
+        : [];
     });
   });
 
@@ -225,7 +246,9 @@ export class CanvasFramesComponent {
 
     effect((onCleanup) => {
       const elements = this.siteElements().map((ref) => ref.nativeElement);
-      const sections = this.pageSites().flatMap(({ site }) => site.sectionElements());
+      const sections = this.pageSites().flatMap(({ site }) =>
+        site instanceof PageSiteComponent ? site.sectionElements() : [],
+      );
       onCleanup(
         observeBorderBoxes([...elements, ...sections], () =>
           this.measured?.({
@@ -312,7 +335,7 @@ export class CanvasFramesComponent {
   private pageSiteOf(frameId: string) {
     const site = this.siteOf(frameId);
 
-    return site instanceof PageSiteComponent ? site : null;
+    return site instanceof PageSiteComponent || site instanceof FreePageSiteComponent ? site : null;
   }
 
   private sectionTops() {

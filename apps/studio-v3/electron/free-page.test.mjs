@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeAssetPathOf, freeAssetPathsOf, freePageWithAssetUrlsOf } from '../src/app/free-page.ts';
+import {
+  freeAssetPathOf,
+  freeAssetPathsOf,
+  freePageAtViewportOf,
+  freePageDocumentOf,
+  freePageWithAssetUrlsOf,
+} from '../src/app/free-page.ts';
 import { boardOf } from '../src/app/explorer-tree.ts';
 import { freePageOf, layoutVariantOf, pageIconsOf, partRefsOf } from './page.mjs';
 import { dataSetsOf } from './data-sets.mjs';
@@ -95,4 +101,31 @@ test('the render swaps every known asset for its data URL and leaves the stored 
     css: `.x { background: url("data:image/webp;base64,Qg=="); } .y { background: url(assets/fehlt.png); }`,
   });
   assert.deepEqual(files, before);
+});
+
+test('freePageAtViewportOf turns viewport heights in css and style attributes into px of the nominal screen', () => {
+  const page = {
+    html: '<section data-section="held" style="min-height: 50svh">100vh im Text</section>',
+    css: '.held { min-height: 100vh; margin-top: -10dvh; width: 50vmin; } .x-2 { height: .5lvh; width: 100vw; }',
+  };
+  const out = freePageAtViewportOf(page, { width: 390, height: 844 });
+
+  assert.equal(out.html, '<section data-section="held" style="min-height: 422px">100vh im Text</section>');
+  assert.equal(
+    out.css,
+    '.held { min-height: 844px; margin-top: -84.4px; width: 195px; } .x-2 { height: 4.22px; width: 100vw; }',
+  );
+  assert.equal(page.css.includes('100vh'), true);
+});
+
+test('freePageDocumentOf puts fonts, the foundations on :root, the css and the html into one document', () => {
+  const doc = freePageDocumentOf(
+    { html: '<main data-section="a"></main>', css: 'main { color: red; } </style><script>' },
+    { rootStyle: { '--et-surface-background': 'rgb(0 0 0)' }, fontFaces: '@font-face { font-family: X; }' },
+  );
+
+  assert.match(doc, /^<!doctype html>/u);
+  assert.match(doc, /:root \{ scrollbar-width: none; --et-surface-background: rgb\(0 0 0\); \}/u);
+  assert.match(doc, /<body><main data-section="a"><\/main><\/body>/u);
+  assert.equal(doc.includes('</style><script>'), false);
 });

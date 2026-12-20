@@ -4,7 +4,7 @@ import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-la
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 
-export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered';
+export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered' | 'broken-image';
 
 export type RenderedFinding = {
   device: FrameDevice;
@@ -30,7 +30,16 @@ export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFindi
 export type RoundRenderInput = {
   state: Pick<
     Chat,
-    'layoutRounds' | 'logoSvgs' | 'colors' | 'typography' | 'spacing' | 'icons' | 'iconSvgs' | 'parts' | 'imageUrls'
+    | 'layoutRounds'
+    | 'logoSvgs'
+    | 'colors'
+    | 'typography'
+    | 'spacing'
+    | 'icons'
+    | 'iconSvgs'
+    | 'parts'
+    | 'imageUrls'
+    | 'assetUrls'
   > & { adopted: AdoptedDirection; dataSets: CanvasContent['dataSets'] };
   round: number;
   variantId: string;
@@ -55,13 +64,23 @@ const selectorOf = (element: Element, site: Element) => {
   for (let at: Element | null = element; at && at !== site; at = at.parentElement) {
     const section = at.getAttribute('data-section-id');
     if (section) return [`[data-section-id="${section}"]`, ...steps].join(' > ');
+    const free = at.getAttribute('data-section');
+    if (free) return [`[data-section="${free}"]`, ...steps].join(' > ');
     steps.unshift(`${at.tagName.toLowerCase()}:nth-child(${[...(at.parentElement?.children ?? [])].indexOf(at) + 1})`);
   }
 
   return steps.join(' > ');
 };
 
-const sectionOf = (element: Element) => element.closest<HTMLElement>('[data-section-id]')?.dataset['sectionId'] ?? null;
+const sectionOf = (element: Element) => {
+  const legacy = element.closest<HTMLElement>('[data-section-id]')?.dataset['sectionId'];
+  if (legacy) return legacy;
+  let outermost: string | null = null;
+  for (let at: Element | null = element; at; at = at.parentElement)
+    outermost = at.getAttribute('data-section') ?? outermost;
+
+  return outermost;
+};
 
 const isShown = (element: Element, site: Element) => {
   for (let at: Element | null = element; at && at !== site; at = at.parentElement) {
@@ -110,10 +129,38 @@ const snippetOf = (text: string | null | undefined) => {
 };
 
 /** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content. */
-export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): RenderedFinding[] => {
+const siteOf = (box: HTMLElement) => {
+  const doc = box.querySelector<HTMLIFrameElement>('iframe[data-free-page]')?.contentDocument;
+  if (doc?.body) {
+    const width = doc.documentElement.clientWidth;
+
+    return { site: doc.body, free: true, frame: { left: 0, top: 0, right: width, width } };
+  }
   const site = box.querySelector('et-page-site');
-  if (!site) return [];
-  const frame = box.getBoundingClientRect();
+
+  return site ? { site, free: false, frame: box.getBoundingClientRect() } : null;
+};
+
+const CSS_URL = /url\(\s*["']?(.*?)["']?\s*\)/gu;
+
+const brokenImageRefOf = (element: Element) => {
+  if (element instanceof HTMLImageElement || element.tagName === 'IMG') {
+    const image = element as HTMLImageElement;
+
+    return image.complete && image.naturalWidth === 0 ? image.getAttribute('src') || '(ohne src)' : null;
+  }
+  const background = getComputedStyle(element).backgroundImage;
+
+  return (
+    [...background.matchAll(CSS_URL)].map((match) => match[1] ?? '').find((url) => !url.startsWith('data:')) ?? null
+  );
+};
+
+/** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content; on a free page also broken pictures and no "squeezed". */
+export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): RenderedFinding[] => {
+  const placed = siteOf(box);
+  if (!placed) return [];
+  const { site, frame, free } = placed;
   const findings = new Map<string, RenderedFinding>();
   const add = (finding: Omit<RenderedFinding, 'device'>, element: Element) => {
     const key = `${finding.kind}:${finding.sectionId}:${finding.element}`;
@@ -189,7 +236,26 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
     }
   }
 
+  if (free) {
+    for (const element of elements) {
+      const ref = brokenImageRefOf(element);
+      if (!ref) continue;
+      add(
+        {
+          kind: 'broken-image',
+          sectionId: sectionOf(element),
+          element: elementNameOf(element),
+          selector: '',
+          text: snippetOf(ref),
+          numbers: {},
+        },
+        element,
+      );
+    }
+  }
+
   const spilling = elements.filter((element) => {
+    if (free) return false;
     if (!(element instanceof HTMLElement) || getComputedStyle(element).overflowX !== 'visible') return false;
     if (!element.clientWidth || element.scrollWidth <= element.clientWidth + SLACK) return false;
     const box = element.getBoundingClientRect();
@@ -258,9 +324,32 @@ const imageLoaded = (win: Window, image: HTMLImageElement) => {
   ]);
 };
 
+const FREE_PAGE_WAIT_MS = 10_000;
+
+const freePagesReady = (win: Window) => {
+  const end = Date.now() + FREE_PAGE_WAIT_MS;
+
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      const waiting = win.document.querySelector('et-free-page-site:not([data-ready])');
+      if (!waiting || Date.now() > end) resolve();
+      else win.setTimeout(check, 30);
+    };
+    check();
+  });
+};
+
+const imagesOf = (doc: Document) => [
+  ...doc.images,
+  ...[...doc.querySelectorAll<HTMLIFrameElement>('iframe[data-free-page]')].flatMap((frame) => [
+    ...(frame.contentDocument?.images ?? []),
+  ]),
+];
+
 const settled = (win: Window) =>
-  win.document.fonts.ready
-    .then(() => Promise.all([...win.document.images].map((image) => imageLoaded(win, image))))
+  freePagesReady(win)
+    .then(() => win.document.fonts.ready)
+    .then(() => Promise.all(imagesOf(win.document).map((image) => imageLoaded(win, image))))
     .then(() => new Promise<void>((resolve) => win.setTimeout(resolve, 30)));
 
 const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, number>>): CanvasFrame[] => {
@@ -277,6 +366,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     scrolls: {},
     parts: input.state.parts,
     images: input.state.imageUrls,
+    assetUrls: input.state.assetUrls ?? {},
     dataSets: input.state.dataSets,
   });
   const render = (input: RoundRenderInput) => {
@@ -285,7 +375,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     return settled(win)
       .then(() => {
         const heights = Object.fromEntries(
-          [...win.document.querySelectorAll<HTMLElement>('et-page-site[data-frame-id]')].map((site) => [
+          [...win.document.querySelectorAll<HTMLElement>('[data-frame-box] [data-frame-id]')].map((site) => [
             site.dataset['frameId'] ?? '',
             site.offsetHeight,
           ]),

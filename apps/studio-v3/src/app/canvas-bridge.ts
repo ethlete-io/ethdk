@@ -14,6 +14,8 @@ export type CanvasContent = {
   scrolls: Readonly<Record<string, number>>;
   parts: readonly PartRecord[];
   images: Readonly<Record<string, string>>;
+  /** A free page's asset paths with their `data:` URLs. */
+  assetUrls: Readonly<Record<string, string>>;
   dataSets: readonly ProductDataSet[];
 };
 

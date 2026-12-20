@@ -1,0 +1,14 @@
+body { margin: 0; font-family: sans-serif; background: #101014; color: #f4f4f6; }
+.kopf { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; }
+.logo { height: 32px; }
+.links { display: flex; gap: 16px; }
+.links a { color: inherit; }
+.buehne { min-height: 70vh; padding: 48px 24px; background: linear-gradient(160deg, #3a1d5c, #101014); }
+.regal { padding: 24px; }
+.reihe { display: flex; gap: 12px; overflow-x: auto; padding: 0; list-style: none; }
+.reihe .karte { flex: 0 0 200px; }
+.raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 0; list-style: none; }
+.raster .titel { white-space: nowrap; overflow: hidden; }
+.karte { aspect-ratio: 2 / 3; background: #26262e; border-radius: 8px; padding: 8px; }
+.titel { margin: 0; font-size: 16px; }
+.fuss { padding: 32px 24px; }

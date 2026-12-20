@@ -1,0 +1,9 @@
+body { margin: 0; font-family: sans-serif; background: #0d0f14; color: #f4f4f6; }
+.leiste { width: 480px; padding: 24px; background: #181b24; }
+.logo { height: 32px; }
+.links { display: flex; gap: 16px; }
+.links a { color: inherit; }
+.inhalt { padding: 24px; }
+.reihe { display: grid; gap: 12px; padding: 0; list-style: none; }
+.karte { min-height: 220px; background: #262a36; border-radius: 8px; padding: 12px; }
+.titel { margin: 0; font-size: 18px; }

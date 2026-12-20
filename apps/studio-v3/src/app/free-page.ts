@@ -72,3 +72,47 @@ export const freePageWithAssetUrlsOf = (
   { html, css }: FreePageFiles,
   urls: Readonly<Record<string, string>>,
 ): FreePageFiles => ({ html: withUrlsOf(html, { urls, markup: true }), css: withUrlsOf(css, { urls, markup: false }) });
+
+/** The viewport a free page is laid out against in a frame: the frame's width and the nominal screen height of its device. */
+export type FreePageViewport = { width: number; height: number };
+
+const VIEWPORT_UNIT = /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(s?vh|dvh|lvh|vmin|vmax)(?![\w-])/giu;
+const STYLE_ATTRIBUTE = /(\sstyle\s*=\s*)(["'])(.*?)\2/giu;
+
+const pxOf = (value: number) => `${Math.round(value * 100) / 100}px`;
+
+const withViewportPxOf = (text: string, { width, height }: FreePageViewport) =>
+  text.replace(VIEWPORT_UNIT, (...[, number, unit]: string[]) => {
+    const per = { vmin: Math.min(width, height), vmax: Math.max(width, height) }[(unit ?? '').toLowerCase()] ?? height;
+
+    return pxOf((Number(number) * per) / 100);
+  });
+
+/** The free page with every viewport-height length (`vh`, `svh`, `dvh`, `lvh`, `vmin`, `vmax`) in its css and `style` attributes turned into px of `viewport`: a content-tall frame would otherwise grow with its own content. */
+export const freePageAtViewportOf = ({ html, css }: FreePageFiles, viewport: FreePageViewport): FreePageFiles => ({
+  html: html.replace(
+    STYLE_ATTRIBUTE,
+    (...[, name, quote, value]: string[]) => `${name}${quote}${withViewportPxOf(value ?? '', viewport)}${quote}`,
+  ),
+  css: withViewportPxOf(css, viewport),
+});
+
+const styleTextOf = (text: string) => text.replace(/<\/style/giu, '<\\/style');
+
+/** The whole document a frame shows a free page in: Studio's fonts, the foundations as `:root` variables, the page's css, then its html. */
+export const freePageDocumentOf = (
+  { html, css }: FreePageFiles,
+  { rootStyle, fontFaces }: { rootStyle: Readonly<Record<string, string>>; fontFaces: string },
+) => {
+  const root = Object.entries(rootStyle)
+    .map(([name, value]) => `${name}: ${value};`)
+    .join(' ');
+
+  return [
+    '<!doctype html><html lang="de"><head><meta charset="utf-8">',
+    `<style>${styleTextOf(fontFaces)}</style>`,
+    `<style>:root { scrollbar-width: none; ${styleTextOf(root)} }</style>`,
+    `<style>${styleTextOf(css)}</style>`,
+    `</head><body>${html}</body></html>`,
+  ].join('');
+};

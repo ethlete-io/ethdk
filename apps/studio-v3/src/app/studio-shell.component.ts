@@ -578,6 +578,7 @@ const canvasOf = (
             [pins]="openComments()"
             [parts]="current.parts"
             [images]="current.imageUrls"
+            [assetUrls]="current.assetUrls"
             [dataSets]="current.dataSets"
             [busy]="current.busy"
             [changeMode]="changeMode()"

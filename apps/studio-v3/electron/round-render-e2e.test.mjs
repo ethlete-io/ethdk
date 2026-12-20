@@ -17,7 +17,7 @@ const port = Number(process.env['STUDIO_V3_PORT'] ?? 4713);
 const shot = process.env['STUDIO_V3_ROUND_RENDER_SHOT'];
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const project = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.url));
-const variants = fileURLToPath(new URL('./fixtures/b1946-test-4-round-1/', import.meta.url));
+const variants = fileURLToPath(new URL('./fixtures/b1968-free-round-1/', import.meta.url));
 const BRIEF = {
   variants: [
     { id: 'kinosaal', name: 'Kinosaal', recommended: true, structure: 'Glasleiste oben, großes Titelbild, Regale.' },
@@ -31,7 +31,7 @@ const fakeClaudeOf = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const argv = process.argv.slice(2);
-const worker = argv.includes('--tools') && argv[argv.indexOf('--tools') + 1] === 'Read,Glob,Grep';
+const worker = argv.includes('--tools') && argv[argv.indexOf('--tools') + 1] === 'Read,Write,Edit,Glob,Grep';
 fs.appendFileSync(${JSON.stringify(join(dir, 'launches.jsonl'))}, JSON.stringify({ worker, argv }) + '\\n');
 let variant = null;
 let repliedAt = null;
@@ -60,12 +60,18 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
   buffer = lines.pop();
   for (const line of lines.filter(Boolean)) {
     const text = JSON.parse(line).message.content;
-    if (worker && !variant) variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+    if (worker && !variant) {
+      variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+      for (const ext of ['html', 'css']) {
+        const file = new RegExp('\`([^\`]+\\\\.' + ext + ')\`').exec(text)[1];
+        fs.writeFileSync(path.join(process.cwd(), file), fs.readFileSync(path.join(${JSON.stringify(variants)}, variant + '.' + ext)));
+      }
+    }
     const images = worker ? imagesOf(text) : [];
     const waited = worker && repliedAt ? Date.now() - repliedAt : null;
     fs.appendFileSync(${JSON.stringify(join(dir, 'turns.jsonl'))}, JSON.stringify({ worker, variant, text, images, waited }) + '\\n');
     if (!worker) reply(${JSON.stringify(JSON.stringify(BRIEF))});
-    else reply(fs.readFileSync(path.join(${JSON.stringify(variants)}, variant + '.json'), 'utf8'));
+    else reply('Die Seite steht.');
   }
 });
 setInterval(() => undefined, 1000);
@@ -82,7 +88,7 @@ const waitFor = async (check, what, ms = 120_000) => {
 };
 
 test(
-  'the rendered round check sends the measured phone defects of test-4 round 1 to each worker in its one repair turn',
+  'the rendered round check sends the measured phone defects of three free pages to each worker in its one repair turn',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-round-render-'));
@@ -174,20 +180,15 @@ test(
       );
     }
 
-    assert.match(repairOf('kinosaal'), /Mobil, Abschnitt „[a-z-]+“, h3 \(Teil poster-card\): Text abgeschnitten/u);
-    assert.match(repairOf('seitenleiste'), /Mobil, Abschnitt „seitenleiste“, [^:]+: ragt über den Rand/u);
+    assert.match(repairOf('kinosaal'), /Mobil, Abschnitt „beliebt“, h3\.titel: Text abgeschnitten/u);
+    assert.match(repairOf('seitenleiste'), /Mobil, Abschnitt „leiste“, aside\.leiste: ragt über den Rand/u);
     assert.match(
-      repairOf('seitenleiste'),
-      /Mobil, Abschnitt „weiterschauen“, [^:]+\(Teil continue-card\): (schmaler als sein Inhalt|Text abgeschnitten)/u,
+      repairOf('zwei-spalten'),
+      /Mobil, Abschnitt „buehne“, img\.poster: Bild fehlt oder lädt nicht .* – „assets\/images\/fehlt\.png“/u,
     );
-    assert.match(repairOf('zwei-spalten'), /Mobil, Abschnitt „kopfzeile“, nav\.links: schmaler als sein Inhalt/u);
-    for (const { text } of repairs) assert.doesNotMatch(text, /Inhaltsrahmen|Inhaltskante|Abschnittsabstand/u);
     for (const { text } of repairs) {
-      assert.doesNotMatch(
-        text,
-        /div\.slide|div\.stage|„genre-reihen“, (?!Abstand nach)/u,
-        'a scroll row or a carousel slide is no finding',
-      );
+      assert.doesNotMatch(text, /Abschnitt „neu“|ul\.reihe/u, 'a scroll row is no finding');
+      assert.doesNotMatch(text, /img\.logo/u, 'a product asset loads');
     }
 
     const folder = join(copy, '.ethlete', 'design', 'tomflix');
@@ -216,9 +217,45 @@ test(
     }, state);
     console.log(`render ms per variant: ${JSON.stringify(timed)}`);
 
+    const rendered = await renderPage.evaluate(async (state) => {
+      const result = await window.studioRoundRender.render({ state, round: 1, variantId: 'kinosaal' });
+      const pageOf = (device) => {
+        const frame = document.querySelector(`[data-frame-box$=":${device}"] iframe[data-free-page]`);
+        const doc = frame?.contentDocument;
+        return {
+          frameHeight: frame?.offsetHeight ?? 0,
+          contentHeight: doc?.documentElement.scrollHeight ?? 0,
+          sections: [...(doc?.querySelectorAll('[data-section]') ?? [])].map((element) => [
+            element.dataset.section,
+            Math.round(element.getBoundingClientRect().height),
+          ]),
+          logo: doc?.querySelector('img.logo')?.naturalWidth ?? 0,
+        };
+      };
+      return { frames: result.frames, phone: pageOf('phone'), desktop: pageOf('desktop') };
+    }, state);
+    console.log(`kinosaal rendered: ${JSON.stringify(rendered)}`);
+    for (const device of ['phone', 'desktop']) {
+      const { frameHeight, contentHeight, sections, logo } = rendered[device];
+      assert.deepEqual(
+        sections.map(([id]) => id),
+        ['kopf', 'buehne', 'neu', 'beliebt', 'fuss'],
+        `${device}: the free page renders its sections`,
+      );
+      assert.ok(
+        sections.every(([, height]) => height > 0),
+        `${device}: every section has a height`,
+      );
+      assert.ok(logo > 0, `${device}: the product logo loads in the frame`);
+      assert.ok(frameHeight >= contentHeight, `${device}: the frame grows to its content (${frameHeight} px)`);
+      const frame = rendered.frames.find((candidate) => candidate.device === device);
+      assert.equal(frame.contentHeight, frameHeight, `${device}: the round render measures the grown frame`);
+    }
+    assert.ok(rendered.phone.frameHeight > 844, `phone: taller than one screen (${rendered.phone.frameHeight} px)`);
+
     const clean = structuredClone(state);
-    const noHeader = clean.layoutRounds[0].variants.find(({ id }) => id === 'zwei-spalten');
-    noHeader.page.sections = noHeader.page.sections.filter(({ id }) => id !== 'kopfzeile');
+    const noPoster = clean.layoutRounds[0].variants.find(({ id }) => id === 'zwei-spalten');
+    noPoster.page.free.html = noPoster.page.free.html.replace(/<img class="poster"[^>]*>/u, '');
     const cleanResult = await renderPage.evaluate(
       (state) => window.studioRoundRender.render({ state, round: 1, variantId: 'zwei-spalten' }),
       clean,
@@ -241,7 +278,10 @@ test(
         });
         await view.evaluate((findings) => {
           for (const { selector, device } of findings) {
-            for (const element of document.querySelectorAll(`[data-frame-box$=":${device}"] ${selector}`)) {
+            const doc = document.querySelector(
+              `[data-frame-box$=":${device}"] iframe[data-free-page]`,
+            )?.contentDocument;
+            for (const element of doc?.querySelectorAll(selector) ?? []) {
               element.style.outline = '3px solid #ff2d55';
               element.style.outlineOffset = '-2px';
             }
