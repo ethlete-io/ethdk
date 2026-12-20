@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeTreeOf } from '../src/app/free-section.ts';
-import { startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-images-'));
 after(() => rmSync(root, { recursive: true, force: true }));

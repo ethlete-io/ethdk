@@ -13,7 +13,7 @@ import {
   selectionHeldBy,
 } from '../src/app/canvas-layout.ts';
 import { partRoundNumberOf, usedByOf } from './parts.mjs';
-import { newestRoundIn, startStateOf } from './studio-ipc.mjs';
+import { newestRoundIn, startStateOf } from './product-state.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'studio-v3-identity-'));
 

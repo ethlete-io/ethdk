@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { productsOf } from './studio-ipc.mjs';
+import { productsOf } from './product-state.mjs';
 import {
   chooseNewProductBase,
   newProductFormAfterSwitch,

@@ -7,7 +7,8 @@ import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
-import { adoptOption, dropSection, setPartReason, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, dropSection, setPartReason } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));

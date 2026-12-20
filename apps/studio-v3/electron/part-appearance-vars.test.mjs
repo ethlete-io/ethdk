@@ -6,7 +6,8 @@ import { after, test } from 'node:test';
 import { freeTreeOf, partStyleOf, withPartIconsOf } from '../src/app/free-section.ts';
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
-import { adoptOption, startStateOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-b1840-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);

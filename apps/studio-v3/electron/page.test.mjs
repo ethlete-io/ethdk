@@ -20,7 +20,7 @@ import {
   shownPageIdOf,
   missingPagesOf,
 } from './page.mjs';
-import { startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const section = (id, html, css = '') => ({
   id,

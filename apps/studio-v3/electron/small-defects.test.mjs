@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 
 test('a layout round shows the icons of its variants before any page is adopted', async () => {
   const root = await mkdtemp(join(tmpdir(), 'b1899-icons-'));

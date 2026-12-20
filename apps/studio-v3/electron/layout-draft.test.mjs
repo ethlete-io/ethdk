@@ -7,7 +7,8 @@ import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
 import { frameOf, layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
-import { adoptOption, startStateOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-layout-draft-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);

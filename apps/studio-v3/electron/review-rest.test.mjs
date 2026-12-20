@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
-import { adoptOption } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
 import { revealShiftOf } from '../src/app/canvas-layout.ts';
 import { askAbout } from './fixtures/ask.mjs';
 

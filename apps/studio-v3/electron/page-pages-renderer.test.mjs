@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { boardOf, changeRepliesOf, explorerOf, pageRepliesOf, sectionContextOf } from '../src/app/explorer-tree.ts';
 import { markupToShowOf } from './markup-rules.mjs';
-import { startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-renderer-'));
 after(() => rmSync(root, { recursive: true, force: true }));

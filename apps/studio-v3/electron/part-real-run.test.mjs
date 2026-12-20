@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageOf } from './page.mjs';
 import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
-import { adoptOption, startStateOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c4-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);

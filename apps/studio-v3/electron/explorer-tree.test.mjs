@@ -11,7 +11,8 @@ import {
   explorerOf,
   selectedNodeOf,
 } from '../src/app/explorer-tree.ts';
-import { adoptOption, startStateOf, stepOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { startStateOf, stepOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-explorer-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);

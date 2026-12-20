@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { freshStepTurnOf } from './agent-session.mjs';
-import { adoptOption, dropSection, moveSection, registerStudioIpc, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, dropSection, moveSection } from './adopt.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 

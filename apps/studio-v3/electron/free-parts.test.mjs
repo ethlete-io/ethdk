@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { boardOf, partNameOf } from '../src/app/explorer-tree.ts';
 import { innermostPartOf, pinPlaceOf, pinTargetOf } from '../src/app/canvas-layout.ts';
 import { partRecordsOf, partsWithAlternativeOf } from './parts.mjs';
-import { startStateOf } from './studio-ipc.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-parts-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);

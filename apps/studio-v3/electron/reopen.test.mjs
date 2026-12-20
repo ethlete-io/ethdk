@@ -3,7 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { adoptOption, productsOf, startStateOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { productsOf, startStateOf } from './product-state.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-reopen-'));
 const folder = join(project, '.ethlete', 'design', 'produkt');

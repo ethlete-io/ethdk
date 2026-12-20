@@ -10,7 +10,9 @@ import { explorerOf } from '../src/app/explorer-tree.ts';
 import { logoCanvasOf } from '../src/app/logo-canvas.ts';
 import { sessionStepFor } from './agent-session.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
-import { adoptOption, registerStudioIpc, startStateOf, stepOf } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+import { startStateOf, stepOf } from './product-state.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-logo-step-'));

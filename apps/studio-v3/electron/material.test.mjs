@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { materialVarsOf, siteStyleOf } from '../src/app/direction-theme.ts';
 import { scopedCssOf } from '../src/app/free-section.ts';
 import { adoptedPaletteOf, colorsCssOf, paletteRoundOf } from './colors.mjs';
-import { adoptOption } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
 
 const glassRound = readFileSync(new URL('./fixtures/colors-round-glass.json', import.meta.url), 'utf8');
 const prompt = readFileSync(new URL('./agent-prompt.md', import.meta.url), 'utf8');

@@ -6,7 +6,9 @@ import { after, test } from 'node:test';
 import { explorerOf } from '../src/app/explorer-tree.ts';
 import { pageOf, sectionRoundFileOf, sectionRoundOf } from './page.mjs';
 import { chatLogPathOf, readChatLog, withEventText, writeChatLog } from './chat-log.mjs';
-import { adoptOption, dropSection, moveSection, queueOf, startStateOf } from './studio-ipc.mjs';
+import { adoptOption, dropSection, moveSection } from './adopt.mjs';
+import { queueOf } from './queue.mjs';
+import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-walk-'));

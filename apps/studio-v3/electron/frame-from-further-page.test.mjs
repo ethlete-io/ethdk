@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { layoutRoundOf } from './page.mjs';
-import { dropSection, markAsked, moveSection, startStateOf } from './studio-ipc.mjs';
+import { dropSection, markAsked, moveSection } from './adopt.mjs';
+import { startStateOf } from './product-state.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-frame-further-'));
 after(() => rmSync(root, { recursive: true, force: true }));

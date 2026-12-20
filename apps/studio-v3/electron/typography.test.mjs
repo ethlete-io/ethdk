@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { FONTS, fontFileOf, fontLicenseOf, FONTS_DIR } from './fonts.mjs';
 import { siteStyleOf, TYPE_SCALE } from '../src/app/direction-theme.ts';
 import { laterStepOf } from './questions.mjs';
-import { adoptOption } from './studio-ipc.mjs';
+import { adoptOption } from './adopt.mjs';
 import {
   adoptedPairingOf,
   fontFilesOf,
