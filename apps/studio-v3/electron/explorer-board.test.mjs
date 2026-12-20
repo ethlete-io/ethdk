@@ -35,6 +35,7 @@ test(
       detached: true,
     });
     const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    const errors = [];
     try {
       const page = await waitFor(
         async () =>
@@ -44,6 +45,8 @@ test(
             .find((candidate) => candidate.url().startsWith('http')),
         'Studio window',
       );
+      page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+      page.on('pageerror', (error) => errors.push(error.message));
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('et-select').first().click({ timeout: 90_000 });
       await page
@@ -90,6 +93,7 @@ test(
 
       await explorer.locator('[data-board-group="daten"]').click();
       await page.locator('[data-data-list]').waitFor();
+      await page.locator('[data-data-cell]').first().waitFor();
       assert.equal(await page.locator('[data-image-list]').count(), 0);
       await explorer.getByRole('tree', { name: 'Daten' }).getByText('Highlights', { exact: true }).click();
       await page.locator('[data-data-entry="highlights"][aria-current="true"]').waitFor();
@@ -104,6 +108,12 @@ test(
       await explorer.getByText('Startseite', { exact: true }).first().click();
       await page.locator('[data-part-board]').waitFor({ state: 'detached' });
       assert.match(await header(), /^Tomflix \/ Startseite/);
+
+      await page.getByRole('button', { name: 'Neues Produkt' }).click();
+      await page.getByRole('textbox', { name: 'Nachricht an den Agent' }).fill('Hallo');
+      await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.deepEqual(errors, [], 'a full flow logs no console error');
     } finally {
       await browser.close().catch(() => null);
       await stopApp(app);

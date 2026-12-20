@@ -247,7 +247,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                           <et-form-field size="sm">
                             <et-input
                               [value]="row[field.key] ?? ''"
-                              [attr.aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
+                              [aria-label]="field.label + ', Zeile ' + (rowIndex + 1)"
                               [attr.data-data-cell]="rowIndex + ':' + field.key"
                               (valueChange)="cellEdited({ rowIndex, key: field.key, value: $event })"
                               (focusout)="cellCommitted(set, { rowIndex, key: field.key })"
