@@ -35,7 +35,7 @@ import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
 import { baseOf, storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { quietTurnsOf, sessionReuseOf } from './quiet-turns.mjs';
-import { minDeltaEOf, sdkCheckOf, shownColorRoundsOf } from './sdk-rules.mjs';
+import { sdkCheckOf } from './sdk-rules.mjs';
 import { checkTrackerOf, turnCheckOf } from './turn-check.mjs';
 import { agentStatusOf, thinkingStatusOf } from './agent-status.mjs';
 import {
@@ -62,7 +62,7 @@ import {
   dropSection,
 } from './adopt.mjs';
 import { agentOf } from './agent-process.mjs';
-import { WATCH_DEBOUNCE, watchRoundFolders } from './product-watch.mjs';
+import { productWatchOf } from './product-watch.mjs';
 export { adoptOption, markAsked, dropSection, moveSection, setPartReason } from './adopt.mjs';
 export { startStateOf, stepOf, productsOf, newestRoundIn } from './product-state.mjs';
 export { queueOf } from './queue.mjs';
@@ -75,8 +75,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const sessions = new Map();
-  const watchers = new Map();
-  const watchedFolders = new Map();
   const chosenBase = new Map();
   const draftSessionIds = new Map();
   let sessionIdWrites = Promise.resolve();
@@ -133,9 +131,6 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       return null;
     }
   };
-  const shownPages = new Map();
-  const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
-  const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const showMarkup = ({ productId, state, at }, coveredText) => {
     if (!isCurrent(at)) return;
     if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
@@ -150,124 +145,14 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       markupForAgent.get(productId).push(finding);
     }
   };
+  const watch = productWatchOf({ run, emit, productFolderOf, showMarkup });
+  const { emitStart, watchProduct, shownPageIdFor } = watch;
   const reportCoveredText = ({ sections, coveredText }) => {
     const scanned = JSON.stringify(sections);
-    for (const [key, folder] of watchedFolders) {
-      const shown = watchers.get(folder)?.shown.get(key);
-      const state = shown ? JSON.parse(shown) : null;
+    for (const [productId, state] of watch.shownStates()) {
       if (state?.page && JSON.stringify(state.page.sections) === scanned)
-        showMarkup({ productId: basename(folder), state, at: run.generation }, coveredText);
+        showMarkup({ productId, state, at: run.generation }, coveredText);
     }
-  };
-  const emitStart = async (key, productId) => {
-    const at = run.generation;
-    const shownKey = shownPageKeyOf(key, productId);
-    const shownBefore = shownPages.get(shownKey);
-    const state = await startStateOf(productFolderOf(productId), {
-      pageId: shownBefore?.id ?? null,
-      knownPageIds: shownBefore?.known ?? null,
-    });
-    if (at !== run.generation) return;
-    if (state.base === 'sdk') {
-      const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
-      state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
-    }
-    const shown = JSON.stringify(state);
-    const watcher = watchers.get(productFolderOf(productId));
-    if (!watcher?.shown.has(key)) return;
-    shownPages.set(shownKey, {
-      id: state.pageId,
-      name: state.page?.name ?? null,
-      known: state.pages.map((candidate) => candidate.id),
-    });
-    if (watcher.shown.get(key) === shown) return;
-    watcher.shown.set(key, shown);
-    emit({ key, type: 'start', ...state, errors: undefined });
-    showMarkup({ productId, state, at }, null);
-  };
-
-  const emitHistory = async (key, target) => {
-    const items = await readChatLog(chatLogPathOf(target.folder));
-    if (target.generation === run.generation) emit({ key, type: 'history', items });
-  };
-
-  const emitOpenQuestions = async (key, target) => {
-    const start = join(target.folder, 'start');
-    const text = await readText(join(start, 'questions.json'));
-    if (text === null) return;
-    const answers = (await readJson(join(start, 'answers.json'))) ?? {};
-    if (target.generation !== run.generation || text === (await readText(settledQuestionsPathOf(target.folder))))
-      return;
-    try {
-      const set = questionSetOf(text);
-      if (set.questions.some((question) => question.id in answers)) return;
-      emit({ key, type: 'questions', set });
-    } catch (error) {
-      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
-    }
-  };
-
-  const watchQueues = new Map();
-  const watchProduct = (key, productId) => {
-    if (!watchQueues.has(key)) watchQueues.set(key, queueOf());
-
-    const target = { generation: run.generation, folder: productFolderOf(productId) };
-
-    return watchQueues.get(key).run(() => watchProductNow(key, productId, target));
-  };
-  const watchProductNow = async (key, productId, target) => {
-    const stale = () => target.generation !== run.generation;
-    if (stale()) return;
-    await emitHistory(key, target);
-    await emitOpenQuestions(key, target);
-    if (stale()) return;
-    const { folder } = target;
-    if (watchedFolders.get(key) === folder && watchers.get(folder)?.active) {
-      watchers.get(folder).shown.set(key, null);
-      await emitStart(key, productId);
-      return;
-    }
-    unwatch(key);
-    if (!watchers.get(folder)?.active) {
-      let timer = null;
-      const fsWatcher = await watchRoundFolders(
-        folder,
-        () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) void emitStart(watcherKey, productId);
-          }, WATCH_DEBOUNCE);
-        },
-        () => {
-          const failed = watchers.get(folder);
-          if (!failed) return;
-          failed.close();
-          failed.active = false;
-        },
-      );
-      const close = () => {
-        clearTimeout(timer);
-        fsWatcher.close();
-      };
-      const current = watchers.get(folder);
-      if (stale() || current?.active) close();
-      else if (current) Object.assign(current, { close, active: true });
-      else watchers.set(folder, { shown: new Map(), close, active: true });
-    }
-    if (stale() || !watchers.has(folder)) return;
-    watchers.get(folder).shown.set(key, null);
-    watchedFolders.set(key, folder);
-    await emitStart(key, productId);
-  };
-  const unwatch = (key) => {
-    const folder = watchedFolders.get(key);
-    watchedFolders.delete(key);
-    const watcher = folder ? watchers.get(folder) : null;
-    if (!watcher) return;
-    watcher.shown.delete(key);
-    if (watcher.shown.size) return;
-    watcher.close();
-    watchers.delete(folder);
   };
 
   const flushChats = () => {
@@ -285,12 +170,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!flushed) flushChats();
     } finally {
       sessions.clear();
-      shownPages.clear();
       draftSessionIds.clear();
       reportedMarkup.clear();
-      for (const watcher of watchers.values()) watcher.close();
-      watchers.clear();
-      watchedFolders.clear();
+      watch.clear();
     }
   };
 
@@ -644,7 +526,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     if (!session.fresh) return message;
     session.fresh = false;
 
-    const shownPage = session.productId ? shownPages.get(shownPageKeyOf(session.key, session.productId)) : null;
+    const shownPage = session.productId ? watch.shownPage(session.key, session.productId) : null;
 
     return withSummaryOf(
       freshStepTurnOf(session.cwd, session.step, message, shownPage?.id ? shownPage : undefined),
@@ -713,8 +595,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   ipcMain.handle('product:watch', (_event, { key, productId }) => watchProduct(key, productId));
   ipcMain.handle('page:show', async (_event, { key, productId, pageId }) => {
     const id = checkedPageIdOf(pageId);
-    const entry = shownPages.get(shownPageKeyOf(key, productId));
-    shownPages.set(shownPageKeyOf(key, productId), { ...entry, id });
+    watch.showPage(key, productId, id);
     await emitStart(key, productId);
   });
   const actedPageIdOf = (key, productId, pageId) =>
@@ -758,8 +639,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       const folder = productFolderOf(productId);
       const pageId = actedPageIdOf(key, productId, requestedPageId);
       const again = sessionStepOf(await stepOf(folder)) !== step;
-      const emitted = watchers.get(folder)?.shown.get(key);
-      const seen = emitted ? JSON.parse(emitted) : null;
+      const seen = watch.shownState(key, folder);
       const seenRounds = seen && (seen.pageId ?? START_PAGE_ID) === pageId ? seen.sectionRounds : [];
       const shown = seenRounds
         ?.find(

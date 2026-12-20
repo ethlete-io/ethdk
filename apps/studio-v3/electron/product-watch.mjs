@@ -1,7 +1,12 @@
 import { statSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { chatLogPathOf, readChatLog, settledQuestionsPathOf } from './chat-log.mjs';
 import { PAGE_DIR } from './page.mjs';
+import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
+import { questionSetOf } from './questions.mjs';
+import { queueOf } from './queue.mjs';
+import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
 const isDirectory = (path) => {
   try {
@@ -11,7 +16,7 @@ const isDirectory = (path) => {
   }
 };
 
-export const WATCH_DEBOUNCE = 150;
+const WATCH_DEBOUNCE = 150;
 
 /** Watches the folders the agent writes rounds into (`start`, `pages/start`, every `parts/<part>`), creating them first, with one recursive watch on the product folder that reports every changed file; a folder that appears or moves re-opens the watch once per burst, so a replaced subfolder stays watched, and a re-open that fails calls `onFail`. Returns a closer. */
 export async function watchRoundFolders(folder, onChange, onFail = () => undefined) {
@@ -50,3 +55,139 @@ export async function watchRoundFolders(folder, onChange, onFail = () => undefin
     },
   };
 }
+
+export const productWatchOf = ({ run, emit, productFolderOf, showMarkup }) => {
+  const watchers = new Map();
+  const watchedFolders = new Map();
+  const shownPages = new Map();
+  const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
+  const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
+  const emitStart = async (key, productId) => {
+    const at = run.generation;
+    const shownKey = shownPageKeyOf(key, productId);
+    const shownBefore = shownPages.get(shownKey);
+    const state = await startStateOf(productFolderOf(productId), {
+      pageId: shownBefore?.id ?? null,
+      knownPageIds: shownBefore?.known ?? null,
+    });
+    if (at !== run.generation) return;
+    if (state.base === 'sdk') {
+      const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
+      state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
+    }
+    const shown = JSON.stringify(state);
+    const watcher = watchers.get(productFolderOf(productId));
+    if (!watcher?.shown.has(key)) return;
+    shownPages.set(shownKey, {
+      id: state.pageId,
+      name: state.page?.name ?? null,
+      known: state.pages.map((candidate) => candidate.id),
+    });
+    if (watcher.shown.get(key) === shown) return;
+    watcher.shown.set(key, shown);
+    emit({ key, type: 'start', ...state, errors: undefined });
+    showMarkup({ productId, state, at }, null);
+  };
+
+  const emitHistory = async (key, target) => {
+    const items = await readChatLog(chatLogPathOf(target.folder));
+    if (target.generation === run.generation) emit({ key, type: 'history', items });
+  };
+
+  const emitOpenQuestions = async (key, target) => {
+    const start = join(target.folder, 'start');
+    const text = await readText(join(start, 'questions.json'));
+    if (text === null) return;
+    const answers = (await readJson(join(start, 'answers.json'))) ?? {};
+    if (target.generation !== run.generation || text === (await readText(settledQuestionsPathOf(target.folder))))
+      return;
+    try {
+      const set = questionSetOf(text);
+      if (set.questions.some((question) => question.id in answers)) return;
+      emit({ key, type: 'questions', set });
+    } catch (error) {
+      emit({ key, type: 'error', text: `start/questions.json ist ungültig: ${error.message}` });
+    }
+  };
+
+  const watchQueues = new Map();
+  const watchProduct = (key, productId) => {
+    if (!watchQueues.has(key)) watchQueues.set(key, queueOf());
+
+    const target = { generation: run.generation, folder: productFolderOf(productId) };
+
+    return watchQueues.get(key).run(() => watchProductNow(key, productId, target));
+  };
+  const watchProductNow = async (key, productId, target) => {
+    const stale = () => target.generation !== run.generation;
+    if (stale()) return;
+    await emitHistory(key, target);
+    await emitOpenQuestions(key, target);
+    if (stale()) return;
+    const { folder } = target;
+    if (watchedFolders.get(key) === folder && watchers.get(folder)?.active) {
+      watchers.get(folder).shown.set(key, null);
+      await emitStart(key, productId);
+      return;
+    }
+    unwatch(key);
+    if (!watchers.get(folder)?.active) {
+      let timer = null;
+      const fsWatcher = await watchRoundFolders(
+        folder,
+        () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) void emitStart(watcherKey, productId);
+          }, WATCH_DEBOUNCE);
+        },
+        () => {
+          const failed = watchers.get(folder);
+          if (!failed) return;
+          failed.close();
+          failed.active = false;
+        },
+      );
+      const close = () => {
+        clearTimeout(timer);
+        fsWatcher.close();
+      };
+      const current = watchers.get(folder);
+      if (stale() || current?.active) close();
+      else if (current) Object.assign(current, { close, active: true });
+      else watchers.set(folder, { shown: new Map(), close, active: true });
+    }
+    if (stale() || !watchers.has(folder)) return;
+    watchers.get(folder).shown.set(key, null);
+    watchedFolders.set(key, folder);
+    await emitStart(key, productId);
+  };
+  const unwatch = (key) => {
+    const folder = watchedFolders.get(key);
+    watchedFolders.delete(key);
+    const watcher = folder ? watchers.get(folder) : null;
+    if (!watcher) return;
+    watcher.shown.delete(key);
+    if (watcher.shown.size) return;
+    watcher.close();
+    watchers.delete(folder);
+  };
+
+  const shownPage = (key, productId) => shownPages.get(shownPageKeyOf(key, productId));
+  const showPage = (key, productId, id) =>
+    shownPages.set(shownPageKeyOf(key, productId), { ...shownPage(key, productId), id });
+  const shownState = (key, folder) => {
+    const emitted = watchers.get(folder)?.shown.get(key);
+
+    return emitted ? JSON.parse(emitted) : null;
+  };
+  const shownStates = () => [...watchedFolders].map(([key, folder]) => [basename(folder), shownState(key, folder)]);
+  const clear = () => {
+    shownPages.clear();
+    for (const watcher of watchers.values()) watcher.close();
+    watchers.clear();
+    watchedFolders.clear();
+  };
+
+  return { emitStart, watchProduct, shownPage, showPage, shownPageIdFor, shownState, shownStates, clear };
+};
