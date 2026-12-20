@@ -126,7 +126,15 @@ export function codexArgsOf({ cwd, thread, launchArgs }) {
 }
 
 /** Runs a Studio chat on Codex: one `codex exec` per send, one at a time, resuming the thread after the first turn; a fresh thread gets `instructions` before the first message. A resume of a thread Codex no longer knows exits with `resumeFailed`. */
-export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, settings, onThread = () => undefined }) {
+export function codexAgentOf({
+  cwd,
+  onEvent,
+  onChunk,
+  threadId = null,
+  instructions,
+  settings,
+  onThread = () => undefined,
+}) {
   const launch = agentLaunchOf(settings);
   const notLoggedIn = notLoggedInOf(settings);
   const log = process.env.STUDIO_V3_AGENT_LOG;
@@ -180,6 +188,7 @@ export function codexAgentOf({ cwd, onEvent, threadId = null, instructions, sett
     current.stdout.setEncoding('utf8').on('data', (chunk) => {
       if (stopped) return;
       if (log) void appendFile(log, chunk);
+      onChunk?.(chunk);
       for (const line of split(chunk)) handle(line);
     });
     current.stderr.setEncoding('utf8').on('data', (chunk) => {

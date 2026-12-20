@@ -44,6 +44,7 @@ export const chatSessionsOf = ({
   agentSettingsPath,
   shownPageOf,
   afterTurn,
+  recorder = null,
 }) => {
   const sessions = new Map();
   const chosenBase = new Map();
@@ -171,6 +172,7 @@ export const chatSessionsOf = ({
       cwd,
       step,
       fresh: !resumedId,
+      resumed: !!resumedId,
       summary,
       retried: !!retry,
       unanswered: [],
@@ -227,6 +229,7 @@ export const chatSessionsOf = ({
         });
       },
       sdkBase,
+      onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
         session.thinking.handle(event);
         if (event.type === 'exit') {
@@ -354,8 +357,25 @@ export const chatSessionsOf = ({
       const message = withShownContextOf(messageWithCommentsOf(text, comments), context, contextSection);
       session.openTurns.sent(quiet);
       session.unanswered.push({ message, quiet, before });
-      session.agent.send(firstTurnOf(session, message));
+      deliver(session, message, { silent, quiet, event });
     });
+  };
+
+  const deliver = (session, message, flags) => {
+    const sent = firstTurnOf(session, message);
+    recorder?.sent({
+      key: session.key,
+      folder: session.productId ? join(session.root, session.productId) : null,
+      productId: session.productId,
+      step: session.step,
+      sessionId: session.sessionId,
+      resume: session.resumed,
+      settings: JSON.parse(session.settingsKey),
+      ...flags,
+      message,
+      sent,
+    });
+    session.agent.send(sent);
   };
 
   const firstTurnOf = (session, message) => {
@@ -381,7 +401,7 @@ export const chatSessionsOf = ({
       for (const { message, quiet, before } of failed.unanswered) {
         session.openTurns.sent(quiet);
         session.unanswered.push({ message, quiet, before });
-        session.agent.send(firstTurnOf(session, message));
+        deliver(session, message, { quiet, retried: true });
       }
     } catch (error) {
       emit({ key, type: 'error', text: error instanceof Error ? error.message : String(error) });

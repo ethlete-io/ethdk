@@ -32,7 +32,7 @@ export function agentOf({ settings, sessionId, resume, sdkBase = false, onSessio
   return claudeAgentOf({ ...rest, settings, sessionId, resume, sdkBase });
 }
 
-function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
+function claudeAgentOf({ cwd, onEvent, onChunk, sessionId, resume, settings, sdkBase }) {
   const launch = agentLaunchOf(settings);
   const args = [
     '-p',
@@ -74,6 +74,7 @@ function claudeAgentOf({ cwd, onEvent, sessionId, resume, settings, sdkBase }) {
     if (stopped) return;
     output = true;
     if (log) void appendFile(log, chunk);
+    onChunk?.(chunk);
     for (const line of split(chunk)) for (const event of parse(line)) onEvent(event);
   });
   child.stderr.setEncoding('utf8').on('data', (chunk) => {

@@ -16,6 +16,8 @@ import { adoptOption, checkedPageIdOf, setPartReason, markAsked, moveSection, dr
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
+import { instructionsOf } from './agent-process.mjs';
+import { runRecorderFromEnv } from './run-recorder.mjs';
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
@@ -26,7 +28,17 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   const run = { project: fixedProject, generation: 0, closed: false };
   const isCurrent = (at) => !run.closed && at === run.generation;
 
+  const recorder = runRecorderFromEnv();
+  const recordedKinds = new Set(['text', 'status', 'thinking', 'thinking-end']);
   const emit = (event) => {
+    if (recorder && !recordedKinds.has(event.type)) {
+      recorder.verdict(event);
+      if (event.type === 'busy' && !event.busy) {
+        const session = chat.liveSession(event.key);
+        const productId = session?.productId ?? session?.written;
+        if (productId) recorder.snapshot('after-turn', productFolderOf(productId));
+      }
+    }
     if (!window.isDestroyed()) window.webContents.send('studio:event', event);
   };
   const viewPath = join(app.getPath('userData'), 'studio-v3-view.json');
@@ -60,6 +72,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     agentSettingsPath,
     shownPageOf: watch.shownPage,
     afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
+    recorder,
   });
   const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat });
   const { send, recordEvent, settleQuestions } = chat;
@@ -230,7 +243,30 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       await send(key, id, text, { answers, step, at });
     },
   };
-  for (const [channel, handler] of Object.entries(handlers)) ipcMain.handle(channel, handler);
+  const unrecorded = new Set([
+    'project:get',
+    'agent-settings:get',
+    'view:remember',
+    'board:force-states',
+    'board:release-states',
+  ]);
+  for (const [channel, handler] of Object.entries(handlers)) {
+    if (!recorder || unrecorded.has(channel)) {
+      ipcMain.handle(channel, handler);
+      continue;
+    }
+    ipcMain.handle(channel, async (event, ...args) => {
+      recorder.action(channel, args[0]);
+      const result = await handler(event, ...args);
+      if (channel === 'project:open') recorder.action('project:opened', { project: run.project });
+
+      return result;
+    });
+  }
+  void recorder?.meta({
+    settings: readAgentSettingsSync(agentSettingsPath),
+    prompts: { agent: instructionsOf(false), sdk: instructionsOf(true) },
+  });
 
   if (!run.project) {
     try {
