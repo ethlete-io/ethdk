@@ -783,7 +783,7 @@ export class StudioShellComponent {
     const picked = this.sectionPick();
 
     return markedSectionOf({
-      page: chat?.pages.find((entry) => entry.id === chat.pageId)?.page ?? chat?.page,
+      page: chat?.page,
       picked: picked && picked.key === chat?.key ? picked.section : null,
     });
   });
@@ -1276,10 +1276,12 @@ export class StudioShellComponent {
 
   protected jumpToSection(use: string) {
     const chat = this.chat();
-    const target = nodeTargetOf(use.includes(':') ? use : sectionNodeValueOf(START_PAGE_ID, use));
+    const target = nodeTargetOf(use.includes(':') ? use : sectionNodeValueOf(chat?.pageId ?? START_PAGE_ID, use));
     const section = target.section;
-    const entry = chat?.pages.find((candidate) => candidate.id === target.pageId);
-    const page = entry ? entry.page : chat?.page;
+    const page =
+      target.pageId === (chat?.pageId ?? START_PAGE_ID)
+        ? chat?.page
+        : chat?.pages.find((candidate) => candidate.id === target.pageId)?.page;
     if (!section || !sectionPickableOf({ page, id: section })) return;
 
     this.board.set(null);

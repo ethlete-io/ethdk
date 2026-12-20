@@ -391,6 +391,13 @@ export const frameOf = (startPage) =>
 const furtherPageOf = (name, { sections: mainSections, replies }, frame) => {
   const top = frame.sections.filter((section) => section.area === 'top');
   const rest = frame.sections.filter((section) => section.area !== 'top');
+  const taken = frame.sections.map((section) => section.id);
+  const clash = mainSections.find((section) => taken.includes(section.id));
+  if (clash) {
+    throw new Error(
+      `Der Abschnitt "${clash.id}" im Inhalt trägt dieselbe "id" wie ein Abschnitt des Rahmens der Startseite; belegt sind: ${taken.map((id) => `"${id}"`).join(', ')}. Wähle für den Inhalt eine andere "id"`,
+    );
+  }
 
   return pageOf(
     JSON.stringify({

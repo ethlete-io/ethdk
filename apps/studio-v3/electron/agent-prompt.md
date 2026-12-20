@@ -592,6 +592,8 @@ A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, �
   „Bibliotheksseite“) at the top, but each variant's `page` holds only `sections` in the content (`main`; leave `area`
   out). Studio draws the frame of the start page (top, side, bottom and floating sections and its `layoutCss`) around them; a section in
   another area is refused. Two variants with the same content are refused: give each its own structure of the content.
+- The ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
+  section in the content with one of those ids refuses the whole round. Give each content section an id of its own.
 - The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
   section (e.g. the header) is a round in `pages/start/` that shows on every page at once.
 - Reuse the parts of `parts.json` (the same record wherever the same part appears, also across pages); add a record

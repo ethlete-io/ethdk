@@ -49,7 +49,8 @@ process.stdin.on('data', (chunk) => {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
     }
     if (text.includes('(Abschnitt kopf)')) {
-      copyFileSync(fixture('tomflix-kopf-round.json'), join(${JSON.stringify(start)}, 'kopf-round-1.json'));
+      const kopfRound = text.includes('Kopfzeile schmaler') ? 2 : 1;
+      copyFileSync(fixture('tomflix-kopf-round.json'), join(${JSON.stringify(start)}, 'kopf-round-' + kopfRound + '.json'));
     }
     if (text.includes('Schreibe unaufgefordert')) {
       copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
@@ -487,5 +488,22 @@ test(
     );
     await page.waitForTimeout(1500);
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-4a2-shared.png') });
+
+    await root.locator('[data-frame-id="page:desktop"] [data-section-id="kopf"]').first().click();
+    await say(page, 'Mach die Kopfzeile schmaler.');
+    await waitFor(
+      () => root.locator('[data-frame-box="section:kopf:r2:balken:desktop"]').count(),
+      'the header round written for the start page shows on the Sammlung page',
+    );
+    assert.equal(
+      await root.locator('[data-frame-id="page:desktop"] [data-section-id="liste"]').count(),
+      1,
+      'the Sammlung page stays shown',
+    );
+    assert.ok(
+      JSON.parse(await readFile(join(start, 'changes.json'), 'utf8')).asked.includes('kopf'),
+      'the header is asked on the start page',
+    );
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1926-frame-round.png') });
   },
 );

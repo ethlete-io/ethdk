@@ -382,8 +382,21 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
   const page = shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame) : (shownPage?.page ?? null);
-  const sectionRounds = shownPage?.sectionRounds ?? [];
-  const settled = [...(shownPage?.settled ?? [])];
+  const frameSectionIds = new Set((frame?.sections ?? []).map((section) => section.id));
+  const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
+  const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
+  const sectionRounds = [
+    ...(shownPage?.sectionRounds ?? []),
+    ...fromFrame.filter((round) => frameSectionIds.has(round.section)),
+  ];
+  const settled = [
+    ...(shownPage?.settled ?? []),
+    ...(pageId === START_PAGE_ID
+      ? []
+      : (startPageEntry?.settled ?? []).filter(
+          (entry) => entry.kind !== 'part' && frameSectionIds.has(entry.targetId),
+        )),
+  ];
   const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
   const dataSets = await readDataSets(folder, errors);
   const parts = partRecordsOf(storedParts, page, pages, dataRowsOf(dataSets));
@@ -659,41 +672,64 @@ const queueFor = (folder) => {
 /** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
 
-/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id the page does not hold is dropped. */
+/** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id of the start page's frame named from a further page goes to the start page's list, any other id the page does not hold is dropped. */
 export const markAsked = (folder, pageId, ids) =>
   serialized(folder, async () => {
-    const files = pageFilesOf(checkedPageIdOf(pageId));
-    const pageText = await readFile(join(folder, files.page), 'utf8').catch(() => null);
-    if (pageText === null) return;
-    const known = new Set(pageOf(pageText, { id: pageId }).sections.map((section) => section.id));
-    const path = join(folder, files.changes);
-    const stored = await readJson(path);
-    const asked = askedOf(stored);
-    const added = [...new Set(ids)].filter((id) => known.has(id) && !asked.includes(id));
-    if (!added.length) return;
-    await writeAllAtomic([
-      [
-        path,
-        `${JSON.stringify({ ...stored, settledAt: settledAtOf(stored), asked: [...asked, ...added] }, null, 2)}\n`,
-      ],
-    ]);
+    const markOn = async (id, wanted, known) => {
+      const path = join(folder, pageFilesOf(id).changes);
+      const stored = await readJson(path);
+      const asked = askedOf(stored);
+      const added = [...new Set(wanted)].filter((section) => known.has(section) && !asked.includes(section));
+      if (!added.length) return;
+      await writeAllAtomic([
+        [
+          path,
+          `${JSON.stringify({ ...stored, settledAt: settledAtOf(stored), asked: [...asked, ...added] }, null, 2)}\n`,
+        ],
+      ]);
+    };
+    const pageIn = async (id) => {
+      const pageText = await readFile(join(folder, pageFilesOf(checkedPageIdOf(id)).page), 'utf8').catch(() => null);
+
+      return pageText === null ? null : pageOf(pageText, { id });
+    };
+    const own = await pageIn(pageId);
+    if (own === null) return;
+    await markOn(pageId, ids, new Set(own.sections.map((section) => section.id)));
+    if (pageId === START_PAGE_ID) return;
+    const frame = frameOf(await pageIn(START_PAGE_ID));
+    if (frame) await markOn(START_PAGE_ID, ids, new Set(frame.sections.map((section) => section.id)));
   });
 
 /** Resolves once every queued page write of `folder` has landed. */
 export const writesSettled = (folder) => queueFor(folder).settled();
 
-/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`. */
+const ownerPageOfSection = async (folder, section, pageId) => {
+  checkedPageIdOf(pageId);
+  if (pageId === START_PAGE_ID) return pageId;
+  const textOf = (id) => readFile(join(folder, pageFilesOf(id).page), 'utf8').catch(() => null);
+  const text = await textOf(pageId);
+  if (text !== null && pageOf(text, { id: pageId }).sections.some((candidate) => candidate.id === section)) {
+    return pageId;
+  }
+  const startText = await textOf(START_PAGE_ID);
+  const frame = frameOf(startText === null ? null : pageOf(startText, { id: START_PAGE_ID }));
+
+  return frame?.sections.some((candidate) => candidate.id === section) ? START_PAGE_ID : pageId;
+};
+
+/** Moves a section of page `pageId` (the start page by default) one place up (`delta` -1) or down (1) in its `page.json`; a section the further page does not hold is one of the start page's frame and moves there. */
 export const moveSection = (folder, section, delta, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    const file = pageFilesOf(checkedPageIdOf(pageId)).page;
+    const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
     const path = join(folder, file);
     await writeAtomic(path, pageWithMoveOf(await readFile(path, 'utf8'), section, delta, file));
   });
 
-/** Removes a section from the `page.json` of page `pageId` (the start page by default); its leftover round files are ignored from then on. */
+/** Removes a section from the `page.json` of page `pageId` (the start page by default), or from the start page's when it is one of its frame; its leftover round files are ignored from then on. */
 export const dropSection = (folder, section, pageId = START_PAGE_ID) =>
   serialized(folder, async () => {
-    const file = pageFilesOf(checkedPageIdOf(pageId)).page;
+    const file = pageFilesOf(await ownerPageOfSection(folder, section, pageId)).page;
     const path = join(folder, file);
     await writeAtomic(path, pageWithoutSectionOf(await readFile(path, 'utf8'), section, file));
   });
