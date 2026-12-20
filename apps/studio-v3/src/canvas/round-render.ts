@@ -3,6 +3,7 @@ import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
 import { layoutCanvasOf } from '../app/logo-canvas';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
+import { freeSectionIdOf } from './free-page-frame';
 
 export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered' | 'broken-image';
 
@@ -76,8 +77,7 @@ const sectionOf = (element: Element) => {
   const legacy = element.closest<HTMLElement>('[data-section-id]')?.dataset['sectionId'];
   if (legacy) return legacy;
   let outermost: string | null = null;
-  for (let at: Element | null = element; at; at = at.parentElement)
-    outermost = at.getAttribute('data-section') ?? outermost;
+  for (let at: Element | null = element; at; at = at.parentElement) outermost = freeSectionIdOf(at) ?? outermost;
 
   return outermost;
 };

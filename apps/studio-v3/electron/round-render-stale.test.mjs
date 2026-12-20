@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { roundRenderOf } from './round-render.mjs';
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a timed-out capture never resizes or shifts the window while the next render captures', async () => {
+  const events = [];
+  let windows = 0;
+  let renders = 0;
+  let captures = 0;
+  class FakeWindow {
+    id = ++windows;
+    destroyed = false;
+    webContents = {
+      setWindowOpenHandler: () => undefined,
+      on: () => undefined,
+      executeJavaScript: async (code) => {
+        if (code.includes('studioRoundRender.render')) {
+          renders++;
+
+          return {
+            frames: [{ device: 'desktop', box: { x: 0, y: 0, width: 100, height: renders === 1 ? 3000 : 100 } }],
+          };
+        }
+        const shift = /translate = '0 (-?\d+)px'/u.exec(code);
+        if (shift) events.push(`window${this.id} shift${shift[1]}`);
+
+        return true;
+      },
+      capturePage: async () => {
+        const capture = ++captures;
+        if (capture === 1) await delay(300);
+        if (capture === 2) {
+          events.push('b capture start');
+          await delay(150);
+          events.push('b capture end');
+        }
+
+        return { getSize: () => ({ width: 100, height: 100 }), toBitmap: () => Buffer.alloc(4) };
+      },
+    };
+    loadURL = async () => undefined;
+    isDestroyed = () => this.destroyed;
+    getContentSize = () => [1920, 1200];
+    setContentSize = (width, height) => {
+      if (this.destroyed) throw new Error('Object has been destroyed');
+      events.push(`window${this.id} resize ${width}x${height}`);
+    };
+    destroy = () => {
+      this.destroyed = true;
+    };
+  }
+  const renderer = roundRenderOf({ BrowserWindow: FakeWindow, url: 'file:///x/', timeoutMs: 200, staleGraceMs: 10 });
+
+  await assert.rejects(renderer.renderBitmaps({}, 1, 'a'), /timed out/);
+  await renderer.renderBitmaps({}, 1, 'b');
+  await delay(300);
+
+  const during = events.slice(events.indexOf('b capture start') + 1, events.indexOf('b capture end'));
+  assert.deepEqual(during, []);
+});

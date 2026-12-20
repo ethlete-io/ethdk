@@ -8,6 +8,8 @@ export const FORWARDED_EVENTS = [
   'keydown',
 ] as const;
 
+export const freeSectionIdOf = (element: Element) => element.getAttribute('data-section')?.trim() || null;
+
 export type LocalRect = { left: number; top: number; width: number; height: number };
 
 /** Every `@font-face` rule of `document`, as css text with absolute urls, for a frame document that has none of Studio's fonts. */

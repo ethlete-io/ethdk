@@ -7,9 +7,13 @@ const HEIGHT = 1200;
 const MAX_SHOT_EDGE = 8000;
 const STALE_GRACE_MS = 5000;
 
-const checked = (job) => {
-  if (job.stopped) throw new Error('round render stopped');
+const owned = (job) => {
+  if (job.stopped || !job.window || job.window.isDestroyed()) throw new Error('round render stopped');
+
+  return job.window;
 };
+
+const owns = (job) => !job.stopped && !!job.window && !job.window.isDestroyed();
 
 const KIND_TEXT = {
   overflow: ({ numbers }) =>
@@ -50,41 +54,46 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
 
   const windowReady = () => {
     if (ready && window && !window.isDestroyed()) return ready;
-    window = new BrowserWindow({
+    const opened = new BrowserWindow({
       show: false,
       width: WIDTH,
       height: HEIGHT,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
     });
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    window.webContents.on('will-navigate', (event) => event.preventDefault());
-    ready = window
+    window = opened;
+    opened.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    opened.webContents.on('will-navigate', (event) => event.preventDefault());
+    const loading = opened
       .loadURL(new URL('canvas.html', url).href)
       .then(() =>
-        window.webContents.executeJavaScript(
+        opened.webContents.executeJavaScript(
           `new Promise((resolve) => { const check = () => (window.studioRoundRender ? resolve(true) : setTimeout(check, 20)); check(); })`,
         ),
-      );
-    ready.catch(() => {
-      ready = null;
+      )
+      .then(() => opened);
+    ready = loading;
+    loading.catch(() => {
+      if (ready === loading) ready = null;
     });
 
-    return ready;
+    return loading;
   };
 
-  const renderNow = (input) =>
-    windowReady().then(() =>
-      window.webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`),
-    );
+  const renderNow = (input, job) =>
+    windowReady().then((opened) => {
+      job.window = opened;
 
-  const nextFrame = () =>
-    window.webContents.executeJavaScript(
+      return owned(job).webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`);
+    });
+
+  const nextFrame = (job) =>
+    owned(job).webContents.executeJavaScript(
       'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
     );
 
-  const shiftTo = async (offset) => {
-    await window.webContents.executeJavaScript(`document.documentElement.style.translate = '0 ${-offset}px'; true`);
-    await nextFrame();
+  const shiftTo = async (offset, job) => {
+    await owned(job).webContents.executeJavaScript(`document.documentElement.style.translate = '0 ${-offset}px'; true`);
+    await nextFrame(job);
   };
 
   const wholeBitmapOf = async (rect, windowHeight, job) => {
@@ -93,17 +102,15 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
       for (let top = rect.y; top < rect.y + rect.height; top += windowHeight) {
         const height = Math.min(windowHeight, rect.y + rect.height - top);
         const offset = Math.max(0, top + height - windowHeight);
-        checked(job);
-        if (offset) await shiftTo(offset);
-        checked(job);
-        const image = await window.webContents.capturePage(
+        if (offset) await shiftTo(offset, job);
+        const image = await owned(job).webContents.capturePage(
           { x: rect.x, y: top - offset, width: rect.width, height },
           { stayHidden: true },
         );
         tiles.push(image);
       }
     } finally {
-      await shiftTo(0);
+      if (owns(job)) await shiftTo(0, job);
     }
     const sizes = tiles.map((image) => image.getSize());
 
@@ -117,7 +124,7 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
   const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
     const placed = frames.filter(({ box }) => box && box.width >= 1 && box.height >= 1);
     if (!placed.length) return [];
-    const [width, height] = window.getContentSize();
+    const [width, height] = owned(job).getContentSize();
     const edgeOf = (end) => Math.min(MAX_SHOT_EDGE, Math.ceil(Math.max(...placed.map(({ box }) => end(box)))));
     const right = Math.max(
       width,
@@ -129,14 +136,13 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     );
     const grown = right > width || bottom > height;
     if (grown) {
-      checked(job);
-      window.setContentSize(right, bottom);
-      await nextFrame();
+      owned(job).setContentSize(right, bottom);
+      await nextFrame(job);
     }
     try {
       const shots = [];
       for (const { device, box } of placed) {
-        checked(job);
+        owned(job);
         const x = Math.max(0, Math.round(box.x));
         const y = Math.max(0, Math.round(box.y));
         const rect = {
@@ -151,16 +157,16 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
           if (shot.width && shot.height) shots.push({ device, ...shot });
           continue;
         }
-        checked(job);
-        const image = await window.webContents.capturePage(rect, { stayHidden: true });
+        const image = await owned(job).webContents.capturePage(rect, { stayHidden: true });
         const size = image.getSize();
         if (!size.width || !size.height) continue;
+        owned(job);
         shots.push({ device, width: size.width, height: size.height, ...(await keep(device, image)) });
       }
 
       return shots;
     } finally {
-      if (grown && !window.isDestroyed()) window.setContentSize(width, height);
+      if (grown && owns(job)) job.window.setContentSize(width, height);
     }
   };
 
@@ -173,14 +179,14 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
   };
 
   const renderAndShoot = async (input, keep, job, options) => {
-    const result = await renderNow(input);
-    checked(job);
+    const result = await renderNow(input, job);
+    owned(job);
 
     return keep ? { ...result, shots: await shotsOf(result.frames, keep, job, options) } : result;
   };
 
   const queued = (input, keep, options) => {
-    const job = { stopped: false };
+    const job = { stopped: false, window: null };
     let work = Promise.resolve();
     const run = queue.then(() => {
       work = renderAndShoot(input, keep, job, options);
@@ -191,6 +197,7 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
       () => undefined,
       () => {
         job.stopped = true;
+        stop();
 
         return Promise.race([
           work.then(

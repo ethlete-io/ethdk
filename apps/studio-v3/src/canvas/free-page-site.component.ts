@@ -19,7 +19,14 @@ import { siteStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import { freePageAtViewportOf, freePageDocumentOf, freePageWithAssetUrlsOf } from '../app/free-page';
 import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
-import { eventCopyOf, FORWARDED_EVENTS, fontFacesOf, isMouseEvent, LocalRect } from './free-page-frame';
+import {
+  eventCopyOf,
+  FORWARDED_EVENTS,
+  fontFacesOf,
+  freeSectionIdOf,
+  isMouseEvent,
+  LocalRect,
+} from './free-page-frame';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
@@ -88,7 +95,7 @@ export class FreePageSiteComponent {
   protected markedRect = computed((): LocalRect | null => {
     this.loaded();
     const id = this.marked();
-    const element = id ? this.sectionElementsOf().find((section) => section.dataset['section'] === id) : null;
+    const element = id ? this.sectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
     if (!element) return null;
     const { left, top, width, height } = element.getBoundingClientRect();
 
@@ -132,15 +139,12 @@ export class FreePageSiteComponent {
     const ids = new Set(this.page().sections.map(({ id }) => id));
     const local = { x: (point.x - rect.left) / scale, y: (point.y - rect.top) / scale };
     for (let at = doc.elementFromPoint(local.x, local.y); at; at = at.parentElement) {
-      const id = at.getAttribute('data-section');
+      const id = freeSectionIdOf(at);
       if (id && ids.has(id)) return id;
     }
+    const hit = this.sectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), local));
 
-    return (
-      this.sectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), local))?.dataset[
-        'section'
-      ] ?? null
-    );
+    return hit ? freeSectionIdOf(hit) : null;
   }
 
   public partIdAt(): string | null {
@@ -149,14 +153,14 @@ export class FreePageSiteComponent {
 
   public sectionRectOf(id: string) {
     return this.sectionElementsOf()
-      .filter((element) => element.dataset['section'] === id)
+      .filter((element) => freeSectionIdOf(element) === id)
       .map((element) => this.canvasRectOf(element.getBoundingClientRect()));
   }
 
   public sectionTopsOf() {
     return Object.fromEntries(
       this.sectionElementsOf().map((element): [string, number] => [
-        element.dataset['section'] ?? '',
+        freeSectionIdOf(element) ?? '',
         this.canvasRectOf(element.getBoundingClientRect()).top,
       ]),
     );
@@ -169,7 +173,7 @@ export class FreePageSiteComponent {
     const ids = new Set(this.page().sections.map(({ id }) => id));
 
     return [...doc.querySelectorAll<HTMLElement>('[data-section]')].filter(
-      (element) => ids.has(element.dataset['section'] ?? '') && !element.parentElement?.closest('[data-section]'),
+      (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
     );
   }
 
