@@ -4,9 +4,11 @@ import { roundRenderOf } from './round-render.mjs';
 
 const pixelOf = (x, y) => [x % 256, Math.floor(x / 256), y % 256, Math.floor(y / 256)];
 
-const fakeWindowOf = (frames, events) =>
+const fakeWindowOf = (frames, events, { lagging = false } = {}) =>
   class FakeWindow {
     shift = [0, 0];
+    painting = [0, 0];
+    shown = [0, 0];
     paints = new Set();
     webContents = {
       setFrameRate: () => undefined,
@@ -15,24 +17,34 @@ const fakeWindowOf = (frames, events) =>
         if (name === 'paint') this.paints.add(listener);
       },
       removeListener: (name, listener) => this.paints.delete(listener),
-      invalidate: () => setTimeout(() => [...this.paints].forEach((listener) => listener()), 1),
+      invalidate: () =>
+        setTimeout(() => {
+          this.shown = lagging ? this.painting : this.shift;
+          this.painting = this.shift;
+          [...this.paints].forEach((listener) => listener());
+        }, 1),
       executeJavaScript: async (code) => {
         if (code.includes('studioRoundRender.render')) return { frames };
         const shift = /translate = '(-?\d+)px (-?\d+)px'/u.exec(code);
         if (shift) {
-          this.shift = [-Number(shift[1]), -Number(shift[2])];
-          events.push(`shift ${this.shift.join(' ')}`);
+          const mark = /rgb\((\d+) (\d+) (\d+)\)/u.exec(code);
+          this.shift = [-Number(shift[1]), -Number(shift[2]), mark ? mark.slice(1).map(Number) : null];
+          events.push(`shift ${this.shift.slice(0, 2).join(' ')}`);
         }
 
         return true;
       },
       capturePage: async (rect) => {
         events.push(`capture ${rect.x} ${rect.y} ${rect.width}x${rect.height}`);
-        const [left, top] = this.shift;
+        const [left, top, mark] = this.shown;
         const bitmap = Buffer.alloc(rect.width * rect.height * 4);
         for (let y = 0; y < rect.height; y++) {
           for (let x = 0; x < rect.width; x++) {
-            bitmap.set(pixelOf(left + rect.x + x, top + rect.y + y), (y * rect.width + x) * 4);
+            const marked = mark && rect.x + x >= 1916 && rect.y + y < 4;
+            bitmap.set(
+              marked ? [mark[2], mark[1], mark[0], 255] : pixelOf(left + rect.x + x, top + rect.y + y),
+              (y * rect.width + x) * 4,
+            );
           }
         }
 
@@ -62,10 +74,10 @@ test('a frame right of and taller than the hidden window is captured in shifted 
   );
   const captures = events.filter((event) => event.startsWith('capture'));
   assert.deepEqual(captures, [
-    'capture 0 0 1280x1200',
-    'capture 0 0 1280x1200',
-    'capture 0 0 1280x1200',
-    'capture 0 0 1280x163',
+    'capture 0 0 1920x1200',
+    'capture 0 0 1920x1200',
+    'capture 0 0 1920x1200',
+    'capture 0 0 1920x163',
   ]);
   for (const [index, capture] of events.entries()) {
     if (capture.startsWith('capture')) assert.match(events[index - 1], /^shift 2230 /u);
@@ -97,14 +109,34 @@ test('a frame wider than the hidden window is stitched from tiles side by side',
 
   assert.deepEqual(
     events.filter((event) => event.startsWith('capture')),
-    ['capture 0 0 1920x1200', 'capture 0 0 580x1200', 'capture 0 0 1920x100', 'capture 0 0 580x100'],
+    ['capture 0 0 1920x1200', 'capture 0 0 1920x1200', 'capture 0 0 1920x100', 'capture 0 0 1920x100'],
   );
   assert.deepEqual([shot.width, shot.height], [2500, 1300]);
   for (const [x, y] of [
-    [1919, 0],
-    [1920, 0],
+    [1915, 0],
+    [1916, 0],
     [2499, 1299],
     [1925, 1250],
+  ]) {
+    const at = (y * shot.width + x) * 4;
+    assert.deepEqual([...shot.bitmap.subarray(at, at + 4)], pixelOf(box.x + x, box.y + y), `pixel ${x},${y}`);
+  }
+});
+
+test('a capture that still shows the frame before the shift is retaken until it shows the shift', async () => {
+  const box = { x: 0, y: 68, width: 1280, height: 3763 };
+  const renderer = roundRenderOf({
+    BrowserWindow: fakeWindowOf([{ device: 'desktop', box }], [], { lagging: true }),
+    url: 'file:///x/',
+  });
+
+  const [shot] = (await renderer.renderBitmaps({}, 1, 'a')).shots;
+
+  for (const [x, y] of [
+    [0, 0],
+    [17, 1200],
+    [640, 2500],
+    [1279, 3762],
   ]) {
     const at = (y * shot.width + x) * 4;
     assert.deepEqual([...shot.bitmap.subarray(at, at + 4)], pixelOf(box.x + x, box.y + y), `pixel ${x},${y}`);

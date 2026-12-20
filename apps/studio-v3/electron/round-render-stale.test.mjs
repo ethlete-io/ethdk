@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { roundRenderOf } from './round-render.mjs';
 
+const markedImageOf = (mark, { width, height }) => {
+  const bitmap = Buffer.alloc(width * height * 4);
+  for (let at = 0; at < bitmap.length; at += 4) bitmap.set([mark[2], mark[1], mark[0], 255], at);
+
+  return { getSize: () => ({ width, height }), toBitmap: () => bitmap };
+};
+
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('a timed-out capture never resizes or shifts the window while the next render captures', async () => {
@@ -27,11 +34,12 @@ test('a timed-out capture never resizes or shifts the window while the next rend
           };
         }
         const shift = /translate = '-?\d+px (-?\d+)px'/u.exec(code);
+        this.mark = /rgb\((\d+) (\d+) (\d+)\)/u.exec(code)?.slice(1).map(Number) ?? this.mark;
         if (shift) events.push(`window${this.id} shift${shift[1]}`);
 
         return true;
       },
-      capturePage: async () => {
+      capturePage: async (rect) => {
         const capture = ++captures;
         if (capture === 1) await delay(300);
         if (capture === 2) {
@@ -40,7 +48,7 @@ test('a timed-out capture never resizes or shifts the window while the next rend
           events.push('b capture end');
         }
 
-        return { getSize: () => ({ width: 100, height: 100 }), toBitmap: () => Buffer.alloc(100 * 100 * 4) };
+        return markedImageOf(this.mark, rect);
       },
     };
     loadURL = async () => undefined;

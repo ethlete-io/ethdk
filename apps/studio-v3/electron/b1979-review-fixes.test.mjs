@@ -11,6 +11,13 @@ import { extractElements } from './extract.mjs';
 import { pageFilesOf } from './page.mjs';
 import { roundRenderOf } from './round-render.mjs';
 
+const markedImageOf = (mark, { width, height }) => {
+  const bitmap = Buffer.alloc(width * height * 4);
+  for (let at = 0; at < bitmap.length; at += 4) bitmap.set([mark[2], mark[1], mark[0], 255], at);
+
+  return { getSize: () => ({ width, height }), toBitmap: () => bitmap };
+};
+
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8/.ethlete/design/tomflix', import.meta.url));
 const same = async () => [
   { device: 'desktop', same: true },
@@ -128,14 +135,15 @@ test('a timed-out capture stops before it shifts the window for a later round', 
           };
         }
         const shift = /translate = '-?\d+px (-?\d+)px'/u.exec(code);
+        this.mark = /rgb\((\d+) (\d+) (\d+)\)/u.exec(code)?.slice(1).map(Number) ?? this.mark;
         if (shift) events.push(`shift${shift[1]}`);
 
         return true;
       },
-      capturePage: async () => {
+      capturePage: async (rect) => {
         if (++captures === 1) await delay(150);
 
-        return { getSize: () => ({ width: 100, height: 100 }), toBitmap: () => Buffer.alloc(100 * 100 * 4) };
+        return markedImageOf(this.mark, rect);
       },
     };
     loadURL = async () => undefined;

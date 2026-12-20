@@ -7,6 +7,18 @@ const HEIGHT = 1200;
 const MAX_SHOT_EDGE = 8000;
 const STALE_GRACE_MS = 5000;
 const PAINT_WAIT_MS = 1000;
+const MAX_CAPTURES = 30;
+const MARK = 4;
+const MARK_ID = 'studio-round-render-mark';
+const MARK_TOLERANCE = 24;
+const MARK_COLORS = [
+  [255, 0, 255],
+  [0, 255, 0],
+  [0, 0, 255],
+  [255, 255, 0],
+  [0, 255, 255],
+  [255, 0, 0],
+];
 
 const owned = (job) => {
   if (job.stopped || !job.window || job.window.isDestroyed()) throw new Error('round render stopped');
@@ -59,6 +71,7 @@ export function roundRenderOf({
   let window = null;
   let ready = null;
   let queue = Promise.resolve();
+  let tileCount = 0;
 
   const windowReady = () => {
     if (ready && window && !window.isDestroyed()) return ready;
@@ -108,7 +121,6 @@ export function roundRenderOf({
       'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
     );
 
-  // An offscreen capture returns the last delivered frame, which can still predate the shift: wait for a fresh paint.
   const nextPaint = (job) => {
     const contents = owned(job).webContents;
 
@@ -124,53 +136,82 @@ export function roundRenderOf({
     });
   };
 
-  const shiftTo = async (x, y, job) => {
+  const shiftTo = async (x, y, job, mark = null) => {
+    const marking = mark
+      ? `{ const mark = document.getElementById('${MARK_ID}') ?? document.documentElement.appendChild(document.createElement('div'));
+         mark.id = '${MARK_ID}';
+         mark.style.cssText = 'position: absolute; z-index: 2147483647; pointer-events: none; width: ${MARK}px; height: ${MARK}px; left: ${mark.left}px; top: ${y}px; background: rgb(${mark.color.join(' ')})'; }`
+      : `document.getElementById('${MARK_ID}')?.remove();`;
     await owned(job).webContents.executeJavaScript(
-      `document.documentElement.style.translate = '${-x}px ${-y}px'; true`,
+      `document.documentElement.style.translate = '${-x}px ${-y}px'; ${marking} true`,
     );
     await nextFrame(job);
-    await nextPaint(job);
+  };
+
+  const markedOf = (image, windowWidth, color) => {
+    const { width, height } = image.getSize();
+    const scale = width / windowWidth;
+    const at = (Math.floor((MARK * scale) / 2) * width + Math.floor((windowWidth - MARK / 2) * scale)) * 4;
+    if (Math.floor((MARK * scale) / 2) >= height) return false;
+    const bgra = image.toBitmap().subarray(at, at + 3);
+
+    return [bgra[2], bgra[1], bgra[0]].every((channel, index) => Math.abs(channel - color[index]) <= MARK_TOLERANCE);
+  };
+
+  // An offscreen capture returns the last frame delivered to it, and under load that is still a frame from before
+  // the shift, also after a paint. Each tile is shifted together with a mark of its own colour beside the tile, and
+  // only a capture that shows that mark is taken.
+  const tileAt = async (left, top, width, height, job) => {
+    const [windowWidth] = owned(job).getContentSize();
+    const color = MARK_COLORS[tileCount++ % MARK_COLORS.length];
+    await shiftTo(left, top, job, { left: left + windowWidth - MARK, color });
+    for (let attempt = 0; attempt < MAX_CAPTURES; attempt++) {
+      await nextPaint(job);
+      const image = await owned(job).webContents.capturePage(
+        { x: 0, y: 0, width: windowWidth, height: Math.max(height, MARK) },
+        { stayHidden: true },
+      );
+      const size = image.getSize();
+      if (!size.width || !size.height) return null;
+      if (markedOf(image, windowWidth, color)) return { image, width, height };
+    }
+
+    throw new Error(`round render: no fresh frame after ${MAX_CAPTURES} captures`);
   };
 
   const stitched = (rows) => {
-    const widths = rows[0].map((image) => image.getSize().width);
-    const heights = rows.map((row) => row[0].getSize().height);
-    const width = widths.reduce((sum, w) => sum + w, 0);
-    const height = heights.reduce((sum, h) => sum + h, 0);
+    const width = rows[0].reduce((sum, tile) => sum + tile.width, 0);
+    const height = rows.reduce((sum, row) => sum + row[0].height, 0);
     const bitmap = Buffer.alloc(width * height * 4);
     let top = 0;
-    rows.forEach((row, r) => {
+    for (const row of rows) {
       let left = 0;
-      row.forEach((image, c) => {
-        const tile = image.toBitmap();
-        const tileWidth = Math.min(widths[c], image.getSize().width);
-        const tileHeight = Math.min(heights[r], image.getSize().height);
+      for (const { image, width: tileWidth, height: tileHeight } of row) {
+        const source = image.toBitmap();
+        const lineBytes = image.getSize().width * 4;
         for (let line = 0; line < tileHeight; line++) {
-          const from = line * image.getSize().width * 4;
-          tile.copy(bitmap, ((top + line) * width + left) * 4, from, from + tileWidth * 4);
+          source.copy(bitmap, ((top + line) * width + left) * 4, line * lineBytes, line * lineBytes + tileWidth * 4);
         }
-        left += widths[c];
-      });
-      top += heights[r];
-    });
+        left += tileWidth;
+      }
+      top += row[0].height;
+    }
 
     return { bitmap, width, height };
   };
 
   const tilesOf = async (rect, job) => {
     const [windowWidth, windowHeight] = owned(job).getContentSize();
+    const tileWidth = windowWidth - MARK;
     const rows = [];
     try {
       for (let top = rect.y; top < rect.y + rect.height; top += windowHeight) {
         const height = Math.min(windowHeight, rect.y + rect.height - top);
         const row = [];
-        for (let left = rect.x; left < rect.x + rect.width; left += windowWidth) {
-          const width = Math.min(windowWidth, rect.x + rect.width - left);
-          await shiftTo(left, top, job);
-          const image = await owned(job).webContents.capturePage({ x: 0, y: 0, width, height }, { stayHidden: true });
-          const size = image.getSize();
-          if (!size.width || !size.height) return null;
-          row.push(image);
+        for (let left = rect.x; left < rect.x + rect.width; left += tileWidth) {
+          const tile = await tileAt(left, top, Math.min(tileWidth, rect.x + rect.width - left), height, job);
+          if (!tile) return null;
+          row.push(tile);
         }
         rows.push(row);
       }
