@@ -326,6 +326,13 @@ the render, the shot round within the worker's own turn).
 - 20.12. Tom: the r2 run is not judged; Tom tests on fresh sessions (test-4 on). B1797 and B1800 close with their
   built parts; what a fresh run finds becomes new rows (test-4: B1945-B1949).
 
+- 20.12. test-5 round 1 (Tom: "absolutes desaster", "unabhängig von den Bildern ging das gar nicht"): the three
+  variants were one page three times (same sections, same order, hero = title-art box on a cover box), "Seitenleiste"
+  without a sidebar, broken boxes on desktop and phone. Suspect (recording 2026-12-20T16-02-16Z-b5e9d79b): the main
+  session wrote all three layout files itself, so steps 1-4 above never ran on Tom's path (B1958). A mechanism counts
+  only once it runs on the person's real chat path, proven on a recording of it.
+  Tom 20.12. ~17:40: fix all of B1954-B1958 first, in any order; no retest before that.
+
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
 A new session knows the brief, the adopted direction and the foundations; what the person says later in a chat
