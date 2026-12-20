@@ -417,6 +417,16 @@ the render, the shot round within the worker's own turn).
   (a) one agent draws all variants, no planning turn (18 measured; slower, no parallel drawing); (b) keep parallel
   workers, drop the planning turn: each worker gets the full brief and invents its own page, the planner only names
   distinct directions without layout words (unmeasured). Recommendation: (a), measured, and it removes code.
+- 20.12. Tom: both fix the problem and both make sense; (b) matters for later multi-model design (one model per
+  variant, e.g. Opus a, another model b). Decision: build (b) now (B1972), after B1971; accept it when a proof round
+  reaches the one-agent level (~18 distinct section kinds over 3 variants). The worker contract stays model-neutral so
+  a later slice can hand each variant to another model.
+- 20.12. B1971 3091275957 (lead revert, no skeleton, free pages skip section rules) and B1972 e603df5b46 in. B1972 proof
+  ~/dev/studio-3-tests/b1972-run1: 16 distinct section kinds (B1961 19, old planner 12); first screens now differ.
+  Remaining gap (suspect): parallel workers do not see each other's section forms, so the brief's groups become the
+  same poster shelf in every variant; all three heroes also pick the same title. Awaiting Tom's verdict before a
+  further slice. Tool row: the studio-v3 e2e tests default to port 4713, which a running Studio holds; they must take
+  a free port (B1973).
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
