@@ -640,7 +640,8 @@ const previewOf = (
   uses: readonly { pageId: string; sectionId: string }[],
 ): BoardPreview | null => {
   for (const { pageId, sectionId } of uses) {
-    const section = pages.find((entry) => entry.id === pageId)?.page.sections.find((item) => item.id === sectionId);
+    const page = pages.find((entry) => entry.id === pageId)?.page;
+    const section = page?.free ? undefined : page?.sections.find((item) => item.id === sectionId);
     if (section) return { sectionId, html: section.html, css: section.css };
   }
 

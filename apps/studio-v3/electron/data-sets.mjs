@@ -93,7 +93,7 @@ export async function readDataSets(folder, errors = []) {
 export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
-    for (const section of page?.sections ?? []) {
+    for (const section of page?.free ? [] : (page?.sections ?? [])) {
       let found;
       try {
         found = freeDataUsesOf(freeTreeOf(section.html));

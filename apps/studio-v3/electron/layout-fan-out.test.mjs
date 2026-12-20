@@ -8,11 +8,10 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { checkedInCase, copyOfCase } from './fixtures/case-dir.mjs';
+import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
-const VARIANTS = fileURLToPath(new URL('./fixtures/tomflix-layouts-round/', import.meta.url));
 const BRIEF = {
   variants: [
     { id: 'kopfleiste', name: 'Kopfleiste', structure: 'Eine Kopfleiste über voller Breite, darunter die Regale.' },
@@ -30,16 +29,22 @@ const BRIEF = {
   ],
 };
 
+const freeHtmlOf = (variant, valid) =>
+  `<header ${valid ? 'data-section="kopf"' : 'class="kopf"'}><nav class="links"><a href="#">Start</a></nav></header>\n<main ${valid ? 'data-section="regal"' : 'class="regal"'}><h1>${variant}</h1><img src="./assets/images/poster.png" alt=""></main>\n`;
+const freeCssOf = (variant) =>
+  `.${variant} { display: grid; }\nmain { background: url('assets/images/poster.png'); }\n`;
+
 const FAKE_CLAUDE = (dir) => `#!${process.execPath}
 const fs = require('node:fs');
 const path = require('node:path');
 const dir = ${JSON.stringify(dir)};
-const variants = ${JSON.stringify(VARIANTS)};
+const freeHtmlOf = ${freeHtmlOf.toString()};
+const freeCssOf = ${freeCssOf.toString()};
 const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const sessionId = flag('--session-id') ?? flag('--resume');
-const role = flag('--tools') === 'Read,Glob,Grep' ? 'worker' : 'parent';
+const role = flag('--tools') === 'Read,Write,Edit,Glob,Grep' ? 'worker' : 'parent';
 fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role, tools: flag('--tools'), fresh: argv.includes('--session-id'), cwd: process.cwd(), addDir: flag('--add-dir') }) + '\\n');
 process.on('SIGTERM', () => setTimeout(() => process.exit(0), 3000));
 let variant = null;
@@ -55,15 +60,19 @@ const reply = (text) => {
   process.stdout.write(JSON.stringify({ type: 'assistant', message: { id, content: [{ type: 'text', text }] } }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
 };
+let files = null;
 const variantReply = () => {
-  const data = JSON.parse(fs.readFileSync(path.join(variants, variant + '.json'), 'utf8'));
   const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
-  if (n <= bad) data.page.sections[0].css += '\\n.breit { width: 100vw; }';
-  return 'Hier ist die Variante:\\n' + JSON.stringify(data);
+  fs.writeFileSync(path.join(process.cwd(), files.html), freeHtmlOf(variant, n > bad));
+  fs.writeFileSync(path.join(process.cwd(), files.css), freeCssOf(variant));
+  return 'Die Seite steht.';
 };
 const answer = async (text) => {
   n++;
-  if (role === 'worker' && !variant) variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+  if (role === 'worker' && !variant) {
+    variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1] };
+  }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
   if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
@@ -171,6 +180,7 @@ const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture =
   };
 };
 
+const roundFilesOf = (ids) => ids.flatMap((id) => [`${id}.css`, `${id}.html`, `${id}.json`]).sort();
 const workersOf = (launches) => launches.filter(({ role }) => role === 'worker');
 const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
 const announcements = (events) =>
@@ -211,13 +221,21 @@ test(
       assert.equal(new Set([parent.sessionId, ...workers.map(({ sessionId }) => sessionId)]).size, 4);
       for (const worker of workers) {
         assert.equal(worker.fresh, true);
-        assert.equal(worker.tools, 'Read,Glob,Grep');
+        assert.equal(worker.tools, 'Read,Write,Edit,Glob,Grep');
         assert.equal(worker.cwd, studio.folder);
       }
       await until(async () => (await studio.turns()).length === 4, 'three worker prompts');
       const prompts = (await studio.turns()).filter(({ role }) => role === 'worker');
       assert.deepEqual(prompts.map(({ variant }) => variant).sort(), ['kopfleiste', 'pille', 'seitenleiste']);
-      for (const prompt of prompts) assert.match(prompt.text, /write no file/u);
+      for (const prompt of prompts) {
+        assert.ok(
+          prompt.text.includes(
+            `\`pages/start/layouts-round-1/${prompt.variant}.html\` and \`pages/start/layouts-round-1/${prompt.variant}.css\``,
+          ),
+          `${prompt.variant}: its two files`,
+        );
+        assert.match(prompt.text, /Write no other file/u);
+      }
 
       await studio.open('pille-1');
       await until(() => studio.published('pille'), 'pille published');
@@ -243,41 +261,56 @@ test(
       const repair = (await studio.turns()).find(({ variant, n }) => variant === 'seitenleiste' && n === 2);
       const seitenleiste = prompts.find(({ variant }) => variant === 'seitenleiste');
       assert.equal(repair.sessionId, seitenleiste.sessionId, 'the repair goes to the same worker session');
-      assert.match(repair.text, /100vw/u);
-      assert.match(repair.text, /seitenleiste\.json/u);
+      assert.match(repair.text, /seitenleiste\.html: Kein Teil der Seite trägt data-section/u);
+      assert.match(repair.text, /Korrigiere `pages\/start\/layouts-round-1\/seitenleiste\.html` und/u);
       assert.doesNotMatch(repair.text, /kopfleiste|pille/u);
-      await until(() => {
-        const variants = lastStart(studio.events)?.layoutRounds?.[0]?.variants ?? [];
-
-        return variants.length === 3 && variants.find(({ id }) => id === 'seitenleiste')?.inWork === true;
-      }, 'seitenleiste in work');
-      const inWork = lastStart(studio.events).layoutRounds[0].variants;
+      assert.equal(studio.published('seitenleiste'), false, 'a page without data-section is not published');
       assert.deepEqual(
-        inWork.filter(({ inWork: marked }) => marked).map(({ id }) => id),
-        ['seitenleiste'],
-        'only the repairing variant is in work',
+        lastStart(studio.events)
+          .layoutRounds[0].variants.map(({ id, inWork: marked }) => [id, marked])
+          .sort(),
+        [
+          ['kopfleiste', false],
+          ['pille', false],
+        ],
       );
       assert.equal(busyEnds(studio.events), busyBefore);
 
       await studio.open('seitenleiste-2');
       await until(() => announcements(studio.events).length === 1, 'the announcement');
       await delay(300);
+      const ids = ['kopfleiste', 'pille', 'seitenleiste'];
       const files = Object.fromEntries(
         await Promise.all(
-          ['kopfleiste', 'pille', 'seitenleiste'].map(async (id) => [
-            id,
-            JSON.parse(await readFile(join(studio.roundDir, `${id}.json`), 'utf8')),
-          ]),
+          ids.map(async (id) => [id, JSON.parse(await readFile(join(studio.roundDir, `${id}.json`), 'utf8'))]),
         ),
       );
-      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(ids));
+      assert.deepEqual(files.pille, {
+        name: 'Schwebende Pille',
+        why: BRIEF.variants[1].structure,
+        recommended: true,
+      });
       assert.deepEqual(
         Object.entries(files)
           .filter(([, file]) => file.recommended)
           .map(([id]) => id),
         ['pille'],
       );
-      assert.doesNotMatch(files.seitenleiste.page.sections[0].css, /100vw/u);
+      for (const id of ids) {
+        assert.equal(await readFile(join(studio.roundDir, `${id}.html`), 'utf8'), freeHtmlOf(id, true), `${id}.html`);
+        assert.equal(await readFile(join(studio.roundDir, `${id}.css`), 'utf8'), freeCssOf(id), `${id}.css`);
+      }
+      const shown = lastStart(studio.events).layoutRounds[0].variants;
+      assert.deepEqual(
+        shown.find(({ id }) => id === 'seitenleiste').page.free,
+        { html: freeHtmlOf('seitenleiste', true), css: freeCssOf('seitenleiste') },
+        'the state carries the free page as written',
+      );
+      assert.deepEqual(shown.find(({ id }) => id === 'pille').page.sections, [
+        { id: 'kopf', name: 'kopf' },
+        { id: 'regal', name: 'regal' },
+      ]);
       assert.deepEqual(await hashesOf(studio.folder), hashes, 'workers leave parts.json and data/ alone');
       assert.equal(announcements(studio.events).length, 1);
       assert.match(announcements(studio.events)[0].text, /Empfohlen: „Schwebende Pille“/u);
@@ -293,15 +326,6 @@ test(
         lastStart(studio.events).layoutRounds[0].variants.every(({ inWork: marked }) => !marked),
         'every variant is ready',
       );
-
-      await studio.call('option:adopt', {
-        ...studio.request,
-        step: 'startseite',
-        round: 1,
-        id: 'pille',
-        text: 'Aufbau „Schwebende Pille“ übernommen.',
-      });
-      assert.ok(existsSync(join(studio.folder, 'pages', 'start', 'page.json')));
     } finally {
       await studio.close();
     }
@@ -331,24 +355,25 @@ test(
       await studio.open('seitenleiste-2');
       await until(() => studio.published('kopfleiste'), 'kopfleiste published');
       await until(
-        () => !studio.published('seitenleiste') && lastStart(studio.events)?.layoutRounds?.[0]?.variants?.length === 1,
-        'seitenleiste dropped',
+        () => statuses(studio.events).includes('Zeichnet 2 Aufbauten · 1 von 2 fertig'),
+        'a dropped worker counts down',
       );
+      assert.equal(studio.published('seitenleiste'), false);
+      assert.equal(lastStart(studio.events).layoutRounds[0].variants.length, 1);
       assert.equal(
         (await studio.turns()).filter(({ variant }) => variant === 'seitenleiste').length,
         2,
         'one repair only',
-      );
-      assert.ok(
-        statuses(studio.events).includes('Zeichnet 2 Aufbauten · 1 von 2 fertig'),
-        'a dropped worker counts down',
       );
 
       await studio.call('project:open');
       await studio.open('pille-1');
       await delay(800);
       assert.equal(studio.published('pille'), false, 'a reply after the switch publishes nothing');
-      assert.deepEqual(await readdir(studio.roundDir), ['kopfleiste.json']);
+      assert.deepEqual(
+        (await readdir(studio.roundDir)).filter((name) => name.endsWith('.json')),
+        ['kopfleiste.json'],
+      );
       assert.equal(announcements(studio.events).length, 0);
       assert.equal(workersOf(await studio.launches()).length, 3, 'no worker is started again');
     } finally {
@@ -402,7 +427,7 @@ test(
         'each variant is rendered once, before its repair',
       );
       assert.ok(renders.every(({ round, variantId, variants }) => round === 1 && variants.includes(variantId)));
-      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
     } finally {
       await studio.close();
     }
@@ -445,7 +470,7 @@ test(
         const review = turns[1].text;
         assert.match(review, /als Gestalter gegen die Richtung/u);
         assert.match(review, /Hierarchie, Rhythmus/u);
-        assert.match(review, /überarbeitet oder unverändert/u);
+        assert.match(review, /mit Edit, oder lass sie unverändert/u);
         assert.doesNotMatch(review, /nicht übernommen/u, 'a clean variant is reviewed, not rejected');
         for (const [device, size] of [
           ['Desktop', '1280×2400'],
@@ -454,7 +479,7 @@ test(
           assert.ok(review.includes(`- ${device} (${size} px): ${join(shotDir, id)}`), `${id}: ${device} shot`);
         }
       }
-      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
       await until(() => !existsSync(shotDir), 'the temporary shot folder is removed with the round');
     } finally {
       await studio.close();
@@ -496,12 +521,8 @@ test(
       assert.match(sharedTurn.text, /lass uns nun die startseite gestalten/u);
       assert.match(sharedTurn.text, /answer with only this JSON/u, 'the shared turn writes no variant file');
       const parent = (await studio.launches()).find(({ role }) => role === 'parent');
-      assert.notEqual(parent.tools, 'Read,Glob,Grep');
+      assert.notEqual(parent.tools, 'Read,Write,Edit,Glob,Grep');
 
-      const shared = join(checkedInCase, '.ethlete', 'design', 'tomflix');
-      for (const path of ['parts.json', 'data']) {
-        await cp(join(shared, path), join(studio.folder, path), { recursive: true });
-      }
       await studio.open('parent-1');
       await until(async () => workersOf(await studio.launches()).length === 3, 'one worker per variant');
       const ids = ['kopfleiste', 'pille', 'seitenleiste'];
@@ -514,7 +535,7 @@ test(
         assert.equal(turns.length, 2, `${id}: drawn, then judged on its desktop and phone shot`);
         assert.match(turns[1].text, /als Gestalter gegen die Richtung/u);
       }
-      assert.deepEqual((await readdir(studio.roundDir)).sort(), ['kopfleiste.json', 'pille.json', 'seitenleiste.json']);
+      assert.deepEqual((await readdir(studio.roundDir)).sort(), roundFilesOf(['kopfleiste', 'pille', 'seitenleiste']));
     } finally {
       await studio.close();
     }

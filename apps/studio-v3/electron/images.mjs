@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
+import { freeAssetPathsOf } from '../src/app/free-page.ts';
 import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
 
 export const IMAGES_FILE = 'assets/images.json';
@@ -16,6 +17,8 @@ const TYPES = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
 };
+
+const FREE_TYPES = { ...TYPES, '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 
 const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
@@ -42,7 +45,7 @@ export function imageRecordOf(text) {
 export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
-    for (const section of page?.sections ?? []) {
+    for (const section of page?.free ? [] : (page?.sections ?? [])) {
       let found;
       try {
         found = freeImagesOf(withDataRowsOf(freeTreeOf(section.html), data));
@@ -104,6 +107,22 @@ export async function imageUrlsOf(folder, images, errors = []) {
       continue;
     }
     urls[image.id] = `data:${TYPES[extname(image.file)]};base64,${bytes.toString('base64')}`;
+  }
+
+  return urls;
+}
+
+/** The `data:` URL of every product asset the free pages among `pages` refer to, keyed by its path under the product folder (`assets/...`); a missing, unknown or oversized file is left out, so the page shows it broken. */
+export async function freeAssetUrlsOf(folder, pages) {
+  const urls = {};
+  for (const page of pages) {
+    if (!page?.free) continue;
+    for (const path of freeAssetPathsOf(page.free)) {
+      const type = FREE_TYPES[extname(path).toLowerCase()];
+      if (!type || path in urls) continue;
+      const bytes = await readFile(join(folder, path)).catch(() => null);
+      if (bytes && bytes.length <= MAX_BYTES) urls[path] = `data:${type};base64,${bytes.toString('base64')}`;
+    }
   }
 
   return urls;

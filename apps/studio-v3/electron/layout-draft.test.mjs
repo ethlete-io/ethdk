@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pageVariantsLayoutOf } from '../src/app/canvas-layout.ts';
 import { explorerOf } from '../src/app/explorer-tree.ts';
-import { frameOf, layoutRoundOf, pageLayoutKeyOf, pageOf } from './page.mjs';
+import { frameOf, layoutRoundOf, pageOf } from './page.mjs';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
-import { layoutRoundFilesOf, layoutRoundFixture, layoutRoundFixtureData } from './fixtures/layout-round.mjs';
+import { freeRoundFixture, layoutRoundFilesOf } from './fixtures/layout-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-layout-draft-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -28,64 +28,31 @@ const productWith = (name, files) => {
   return folder;
 };
 
-test('a layout round holds whole pages, each named by its areas', () => {
-  const { round, errors } = layoutRoundOf(layoutRoundFixture('tomflix-layouts-round'), 1);
+test('a start layout round holds free pages as written, with the outermost data-section elements as sections', () => {
+  const files = freeRoundFixture('tomflix-free-round');
+  const { round, errors } = layoutRoundOf(files, 1);
 
   assert.deepEqual(errors, []);
   assert.deepEqual(
-    round.variants.map((variant) => [variant.id, variant.layout]),
+    round.variants.map((variant) => [variant.id, variant.name, variant.layout, variant.recommended]),
     [
-      ['kopfleiste', 'bottom + top'],
-      ['pille', 'bottom + floating'],
-      ['seitenleiste', 'bottom + side'],
+      ['kopfleiste', 'Kopfleiste', 'free', false],
+      ['pille', 'Schwebende Pille', 'free', true],
+      ['seitenleiste', 'Seitenleiste', 'free', false],
     ],
   );
-  for (const variant of round.variants) assert.equal(variant.page.sections.length, 7);
-  assert.equal(pageLayoutKeyOf(pageOf(read('tomflix-start-page.json'))), 'main');
-});
-
-const mainOnlyVariant = (variant, id, css) => {
-  const copy = structuredClone(variant);
-  copy.name = id;
-  copy.recommended = id === 'eins';
-  delete copy.page.layoutCss;
-  copy.page.sections = copy.page.sections.slice(0, 1).map((section) => {
-    delete section.area;
-    section.css = css;
-
-    return section;
-  });
-
-  return { id, data: copy };
-};
-
-test('a start round with two variants that only use main is accepted', () => {
-  const [first] = layoutRoundFixtureData('tomflix-layouts-round');
-  const { round: parsed } = layoutRoundOf(
-    layoutRoundFilesOf([
-      mainOnlyVariant(first.data, 'eins', '.kopf { display: grid; }'),
-      mainOnlyVariant(first.data, 'zwei', '.kopf { display: flex; gap: var(--space-4); }'),
-    ]),
-    1,
-  );
-
   assert.deepEqual(
-    parsed.variants.map((variant) => [variant.id, variant.layout]),
+    round.variants.map((variant) => variant.page.sections.map(({ id }) => id)),
     [
-      ['eins', 'main'],
-      ['zwei', 'main'],
+      ['kopf', 'buehne', 'regal', 'fuss'],
+      ['pille', 'regale', 'fuss'],
+      ['leiste', 'inhalt'],
     ],
   );
-});
-
-test('a start round with the same areas but its own layout CSS per variant is accepted, each keeps its CSS', () => {
-  const { round } = layoutRoundOf(layoutRoundFixture('tomflix-layouts-same-areas'), 1);
-
-  assert.deepEqual(
-    round.variants.map((variant) => variant.layout),
-    ['bottom + side', 'bottom + side'],
-  );
-  assert.notEqual(round.variants[0].page.layoutCss, round.variants[1].page.layoutCss);
+  for (const [index, variant] of round.variants.entries()) {
+    assert.equal(variant.page.free.html, files[index].html);
+    assert.equal(variant.page.free.css, files[index].css);
+  }
 });
 
 test('a further page keeps the layout CSS of the start page', () => {
@@ -113,63 +80,59 @@ test('a further page keeps the layout CSS of the start page', () => {
   for (const variant of further.variants) assert.equal(variant.page.layoutCss, start.layoutCss);
 });
 
-test('a broken variant file costs only itself: the other variants of the round show and can be picked', async () => {
-  const folder = productWith('kaputt', [['tomflix-layouts-round', 'layouts-round-1']]);
+test('a broken variant costs only itself: the other variants of the round show', async () => {
+  const folder = productWith('kaputt', [['tomflix-free-round', 'layouts-round-1']]);
   writeFileSync(
-    join(folder, 'pages', 'start', 'layouts-round-1', 'kopfleiste.json'),
-    '{ "name": "Kopfleiste", "page": ',
+    join(folder, 'pages', 'start', 'layouts-round-1', 'kopfleiste.html'),
+    '<header>ohne Abschnitt</header>',
   );
+  rmSync(join(folder, 'pages', 'start', 'layouts-round-1', 'pille.html'));
   const state = await startStateOf(folder);
 
   assert.deepEqual(
     state.layoutRounds[0].variants.map((variant) => variant.id),
-    ['pille', 'seitenleiste'],
+    ['seitenleiste'],
   );
-  assert.equal(state.errors.length, 1);
-  assert.match(state.errors[0], /^pages\/start\/layouts-round-1\/kopfleiste\.json ist ungültig: /u);
-
-  await adoptOption(folder, { step: 'startseite', round: 1, id: 'seitenleiste' });
-  assert.deepEqual(
-    JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')),
-    JSON.parse(read('tomflix-layouts-round/seitenleiste.json')).page,
-  );
+  assert.deepEqual(state.errors, [
+    'pages/start/layouts-round-1/kopfleiste.json ist ungültig: kopfleiste.html: Kein Teil der Seite trägt data-section="<id>"',
+    'pages/start/layouts-round-1/pille.json ist ungültig: pille.html: Die HTML-Datei fehlt',
+  ]);
 });
 
-test('Studio shows the round, and a pick makes that page the start page', async () => {
-  const folder = productWith('tomflix', [['tomflix-layouts-round', 'layouts-round-1']]);
+test('Studio shows the round of free pages with a data URL for each product asset they name', async () => {
+  const folder = productWith('tomflix', [['tomflix-free-round', 'layouts-round-1']]);
+  mkdirSync(join(folder, 'assets', 'images'), { recursive: true });
+  writeFileSync(join(folder, 'assets', 'images', 'logo.png'), 'logo');
+  writeFileSync(join(folder, 'assets', 'images', 'buehne.jpg'), 'buehne');
   const state = await startStateOf(folder);
 
   assert.equal(state.page, null);
+  assert.deepEqual(state.errors, []);
   assert.deepEqual(
     state.layoutRounds.map((round) => round.number),
     [1],
   );
-  assert.deepEqual(state.errors, []);
-
-  await adoptOption(folder, { step: 'startseite', round: 1, id: 'pille' });
-  const picked = await startStateOf(folder);
-  const kopf = picked.page.sections.find((section) => section.id === 'kopf');
-  assert.equal(kopf.area, 'floating');
-  assert.match(picked.page.layoutCss, /\.area-floating/);
-  assert.equal(picked.page.sections.find((section) => section.id === 'fuss').area, 'bottom');
-  assert.equal(explorerOf('startseite', picked)[2].nodes[0].result, 'Fertig');
-  assert.deepEqual(picked.sectionRounds, []);
-  assert.equal(picked.adoptedUpTo.startseite, 1);
-  assert.deepEqual(
-    JSON.parse(readFileSync(join(folder, 'pages', 'start', 'page.json'), 'utf8')),
-    JSON.parse(read('tomflix-layouts-round/pille.json')).page,
+  assert.deepEqual(state.assetUrls, {
+    'assets/images/logo.png': `data:image/png;base64,${Buffer.from('logo').toString('base64')}`,
+    'assets/images/buehne.jpg': `data:image/jpeg;base64,${Buffer.from('buehne').toString('base64')}`,
+  });
+  assert.deepEqual(state.images, [], 'a free page adds no image placeholder');
+  assert.equal(
+    state.layoutRounds[0].variants[0].page.free.html,
+    read('tomflix-free-round/kopfleiste.html'),
+    'the stored html reaches the state byte for byte',
   );
-  await assert.rejects(adoptOption(folder, { step: 'startseite', round: 1, id: 'kopfleiste' }), /steht schon/u);
+  assert.ok(explorerOf('startseite', state));
 });
 
 test('a pick of an unknown variant writes no page', async () => {
-  const folder = productWith('unbekannt', [['tomflix-layouts-round', 'layouts-round-1']]);
+  const folder = productWith('unbekannt', [['tomflix-free-round', 'layouts-round-1']]);
   await assert.rejects(adoptOption(folder, { step: 'startseite', round: 1, id: 'nichts' }), /nicht gefunden/u);
   assert.equal(existsSync(join(folder, 'pages', 'start', 'page.json')), false);
 });
 
 test('the variants of a round sit side by side, each as a desktop and a phone frame', () => {
-  const { round } = layoutRoundOf(layoutRoundFixture('tomflix-layouts-round'), 1);
+  const { round } = layoutRoundOf(freeRoundFixture('tomflix-free-round'), 1);
   const layout = pageVariantsLayoutOf({
     rounds: [
       {

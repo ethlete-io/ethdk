@@ -43,11 +43,9 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
           text: 'genau eine Variante braucht "recommended": true',
         });
       }
+      if (pageId === START_PAGE_ID) continue;
       for (const variant of round.variants) {
-        const page =
-          pageId === START_PAGE_ID
-            ? variant.page
-            : { sections: variant.page.sections.filter((section) => !section.area) };
+        const page = { sections: variant.page.sections.filter((section) => !section.area) };
         checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page, refs: true });
       }
     }

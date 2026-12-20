@@ -8,20 +8,48 @@ const section = (id, css, area) => ({ id, name: id, purpose: 'p', why: 'w', html
 const variant = (id, sections) => ({ id, name: `Var ${id}`, why: 'w', recommended: id === 'a', page: { sections } });
 const WIDE = '.a { width: 100vw; }';
 
-test('a layout round of an unpicked page is checked per variant and named by its own file', () => {
+test('a start page layout round of free pages gets no markup finding: only its rendered check judges it', () => {
+  const free = (id) => ({
+    id,
+    name: `Var ${id}`,
+    why: 'w',
+    recommended: id === 'a',
+    page: {
+      free: { html: '<main data-section="kopf"><p style="width: 100vw">x</p></main>', css: WIDE },
+      sections: [{ id: 'kopf', name: 'kopf' }],
+    },
+  });
   const state = {
-    base: 'none',
+    base: 'sdk',
     pageId: 'start',
     page: null,
+    layoutRounds: [{ number: 1, files: 2, variants: [free('a'), free('b')] }],
+    sectionRounds: [],
+  };
+  assert.deepEqual(roundFindingsOf({ state, knownEtVars: null }), []);
+  assert.deepEqual(
+    roundFindingsOf({
+      state: { ...state, layoutRounds: [{ number: 1, files: 1, variants: [free('a')] }] },
+      knownEtVars: null,
+    }).map(({ rule }) => rule),
+    ['round-size'],
+  );
+});
+
+test('a layout round of an unpicked further page is checked per variant and named by its own file', () => {
+  const state = {
+    base: 'none',
+    pageId: 'spiele',
+    page: null,
     layoutRounds: [
-      { number: 2, variants: [variant('a', [section('kopf', WIDE)]), variant('b', [section('kopf', '')])] },
+      { number: 2, variants: [variant('a', [section('liste', WIDE)]), variant('b', [section('liste', '')])] },
     ],
     sectionRounds: [],
   };
   const findings = roundFindingsOf({ state, knownEtVars: null });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].round, 'layout:2');
-  assert.match(findings[0].text, /^pages\/start\/layouts-round-2\/a\.json, Variante „Var a“: /u);
+  assert.match(findings[0].text, /^pages\/spiele\/layouts-round-2\/a\.json, Variante „Var a“: /u);
 
   const marked = withRoundsInWorkOf(state, findings);
   assert.deepEqual(
@@ -96,7 +124,7 @@ test('a round finding goes back to the agent, and after the asks run out it is r
   assert.match(last.giveUp[0], /„Var a“/u);
 });
 
-test('a layout round names a part without a parts.json entry and a missing data set before the pick', () => {
+test('a further page layout round names a part without a parts.json entry and a missing data set before the pick', () => {
   const body = {
     id: 'buehne',
     name: 'Bühne',
@@ -107,7 +135,7 @@ test('a layout round names a part without a parts.json entry and a missing data 
   };
   const state = {
     base: 'none',
-    pageId: 'start',
+    pageId: 'spiele',
     page: null,
     layoutRounds: [{ number: 1, variants: [variant('a', [body])] }],
     sectionRounds: [],
@@ -115,8 +143,8 @@ test('a layout round names a part without a parts.json entry and a missing data 
   assert.deepEqual(
     roundFindingsOf({ state, knownEtVars: null }).map((finding) => finding.text),
     [
-      'pages/start/layouts-round-1/a.json, Variante „Var a“: parts.json braucht einen Eintrag für das Teil "main-cta"',
-      'pages/start/layouts-round-1/a.json, Variante „Var a“: Abschnitt "buehne" wiederholt den Datensatz "news", es fehlt data/news.json',
+      'pages/spiele/layouts-round-1/a.json, Variante „Var a“: parts.json braucht einen Eintrag für das Teil "main-cta"',
+      'pages/spiele/layouts-round-1/a.json, Variante „Var a“: Abschnitt "buehne" wiederholt den Datensatz "news", es fehlt data/news.json',
     ],
   );
 

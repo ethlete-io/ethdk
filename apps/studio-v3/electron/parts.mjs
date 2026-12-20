@@ -27,7 +27,7 @@ const refsOf = (section, data) =>
 
 /** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
 export const usedByOf = (page, partId, data) =>
-  (page?.sections ?? []).flatMap((section) =>
+  (page?.free ? [] : (page?.sections ?? [])).flatMap((section) =>
     refsOf(section, data)
       .filter((ref) => ref === partId)
       .map(() => ({ sectionId: section.id })),

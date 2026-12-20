@@ -2,25 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { principlesFactOf, sessionStepFor } from './agent-session.mjs';
 import { agentOf } from './agent-process.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
-import { startStateOf, stepOf } from './product-state.mjs';
-import { roundFindingsOf, studioEtVars } from './round-check.mjs';
+import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 const MAX_WORKERS = 3;
-const WORKER_TOOLS = 'Read,Glob,Grep';
+const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
-/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent writes the shared files and answers with a layout brief instead of the variant files. */
-export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write only \`parts.json\` and the data files the page needs (\`data/\`): no variant file and no other file under \`pages/\`. Then decide two or three distinct page ideas and answer with only this JSON, no other text:
+/** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with a layout brief instead of the variant files. */
+export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write no file. Decide two or three distinct page ideas and answer with only this JSON, no other text:
 {"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<the page idea: what the first screen is, how people browse the page, one element only this variant has>"}]}
 Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
@@ -67,15 +66,9 @@ export const layoutBriefOf = (text) => {
   return brief;
 };
 
-/** The variant file text Studio publishes for one worker reply, with the recommendation of the brief. Throws when the reply is no valid start page variant. */
-export const variantTextOf = (reply, id, recommended) => {
-  const data = jsonOfReply(reply);
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Die Variante ist kein JSON-Objekt');
-  const text = `${JSON.stringify({ ...data, recommended }, null, 2)}\n`;
-  layoutVariantOf(text, id);
-
-  return text;
-};
+/** The `<id>.json` text Studio writes for a worker's free page: the name and page idea of the brief and its recommendation. */
+export const variantMetaTextOf = ({ name, structure }, recommended) =>
+  `${JSON.stringify({ name, why: structure, recommended }, null, 2)}\n`;
 
 /** The first message of one variant worker: the person's principles line, its own part of the brief and its siblings, so it stays clearly different. */
 export const workerPromptOf = (variant, brief, principles = null) => {
@@ -84,11 +77,13 @@ export const workerPromptOf = (variant, brief, principles = null) => {
     .map(({ name, structure }) => `- „${name}“: ${structure}`)
     .join('\n');
 
-  return `You draw one variant of the first start page round; Studio runs one session per variant in parallel and writes the file itself. The shared files are done: read \`parts.json\`, \`data/\`, \`start/brief.json\`, \`start/direction.json\` and \`foundations/\` as you need them, and write no file.
+  const dir = `${pageFilesOf(START_PAGE_ID).dir}/layouts-round-1`;
+
+  return `You draw one variant of the first start page round; Studio runs one session per variant in parallel. Read \`start/brief.json\`, \`start/direction.json\`, \`foundations/\` and \`assets/images.json\` as you need them.
 ${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Page idea: ${variant.structure}
 The other variants of this round (keep yours clearly different):
 ${siblings}
-Answer with only the variant JSON as described in „Start page“ ("name", "why", "recommended", "note", "replies", "page"), no other text.`;
+Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file; Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -96,16 +91,16 @@ const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
 const SHOT_JUDGEMENT =
   'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
-const repairPromptOf = (lines, shots = []) => {
+const repairPromptOf = (lines, { shots = [], files }) => {
   const findings = lines.length
     ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
-  if (!shots.length) return `${findings}Antworte nur mit der korrigierten Variante als JSON.`;
+  if (!shots.length) return `${findings}Korrigiere ${files} mit Edit und beende dann den Zug.`;
   const listed = shots
     .map(({ device, path, width, height }) => `- ${DEVICE_NAME[device] ?? device} (${width}×${height} px): ${path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nAntworte nur mit der Variante als JSON, überarbeitet oder unverändert.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {
@@ -212,6 +207,8 @@ export function layoutFanOutOf({
     rounds.set(folder, round);
     if (renderCheck) round.shotDir = await shotDirOf(round);
     if (!live(round)) return void dropShots(round);
+    await mkdir(join(folder, round.dir), { recursive: true });
+    if (!live(round)) return void dropShots(round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase }));
     chat.setStatus(session, drawingStatusOf(round.workers));
   };
@@ -237,6 +234,7 @@ export function layoutFanOutOf({
     const worker = {
       id: variant.id,
       name: variant.name,
+      variant,
       sessionId: randomUUID(),
       state: 'running',
       repairs: 0,
@@ -275,19 +273,17 @@ export function layoutFanOutOf({
     return worker;
   };
 
-  const fileOf = (round, worker) => join(round.folder, round.dir, `${worker.id}.json`);
+  const fileOf = (round, worker, ext = 'json') => join(round.folder, round.dir, `${worker.id}.${ext}`);
 
-  const findingsOf = async (round, worker) => {
-    const state = await startStateOf(round.folder, { pageId: START_PAGE_ID });
-    const prefix = `round:${round.dir}/${worker.id}.json:${worker.id}:`;
+  const removeFilesOf = (round, worker) =>
+    Promise.all(['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })));
 
-    return {
-      state,
-      markup: roundFindingsOf({ state, knownEtVars: studioEtVars() })
-        .filter(({ key }) => key.startsWith(prefix))
-        .map(({ text }) => text),
-    };
-  };
+  const filesNamedOf = (round, worker) => `\`${round.dir}/${worker.id}.html\` und \`${round.dir}/${worker.id}.css\``;
+
+  const freeFilesOf = async (round, worker) => ({
+    html: await readText(fileOf(round, worker, 'html')),
+    css: (await readText(fileOf(round, worker, 'css'))) ?? '',
+  });
 
   const renderedOf = async (round, worker, state) => {
     if (!renderCheck) return { lines: [], shots: [] };
@@ -306,23 +302,21 @@ export function layoutFanOutOf({
   const replyOf = async (round, worker, event) => {
     if (!live(round) || worker.state === 'settled' || worker.state === 'dropped') return;
     if (event.error) return finishWorker(round, worker, 'dropped');
-    let text;
+    const text = variantMetaTextOf(worker.variant, worker.id === round.recommended);
     try {
-      text = variantTextOf(event.result, worker.id, worker.id === round.recommended);
+      layoutVariantOf(text, worker.id, await freeFilesOf(round, worker));
     } catch (error) {
-      return retry(round, worker, [`${round.dir}/${worker.id}.json ist ungültig: ${error.message}`]);
+      return retry(round, worker, [`${round.dir}/${error.message}`]);
     }
-    await mkdir(dirname(fileOf(round, worker)), { recursive: true });
+    if (!live(round)) return;
     await writeAtomic(fileOf(round, worker), text);
     if (!live(round)) return;
     worker.published = true;
-    const { state, markup } = await findingsOf(round, worker);
+    const state = await startStateOf(round.folder, { pageId: START_PAGE_ID });
     if (!live(round)) return;
     const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
     if (!live(round)) return;
-    if (markup.length || rendered.lines.length || rendered.shots.length) {
-      return retry(round, worker, [...markup, ...rendered.lines], rendered.shots);
-    }
+    if (rendered.lines.length || rendered.shots.length) return retry(round, worker, rendered.lines, rendered.shots);
     await finishWorker(round, worker, 'settled');
   };
 
@@ -331,7 +325,9 @@ export function layoutFanOutOf({
     worker.repairs++;
     worker.state = 'repairing';
     await refresh(round);
-    worker.agent.send(repairPromptOf(lines, shots), { images: shots.map(({ path }) => path) });
+    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker) }), {
+      images: shots.map(({ path }) => path),
+    });
   };
 
   const finishWorker = async (round, worker, state) => {
@@ -340,9 +336,9 @@ export function layoutFanOutOf({
     clearTimeout(worker.timer);
     worker.agent.stop();
     if (!live(round)) return;
-    if (state === 'dropped' && worker.published) {
+    if (state === 'dropped') {
       worker.published = false;
-      await rm(fileOf(round, worker), { force: true });
+      await removeFilesOf(round, worker);
     }
     if (round.workers.every(({ state: done }) => done === 'settled' || done === 'dropped')) return closeRound(round);
     chat.setStatus(round.session, drawingStatusOf(round.workers));
@@ -354,10 +350,11 @@ export function layoutFanOutOf({
   const closeRound = async (round) => {
     const survivors = [];
     for (const worker of round.workers.filter(({ state }) => state === 'settled')) {
-      const { page, name } = JSON.parse(await readFile(fileOf(round, worker), 'utf8'));
-      const twin = survivors.find((survivor) => JSON.stringify(survivor.page) === JSON.stringify(page));
-      if (twin) await rm(fileOf(round, worker), { force: true });
-      else survivors.push({ worker, page, name });
+      const { html, css } = await freeFilesOf(round, worker);
+      const page = JSON.stringify([html, css]);
+      const twin = survivors.find((survivor) => survivor.page === page);
+      if (twin) await removeFilesOf(round, worker);
+      else survivors.push({ worker, page, name: worker.name });
     }
     if (!live(round)) return;
     const recommended =

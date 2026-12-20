@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,23 +64,20 @@ const NEXT = [
     ready: (folder) => existsSync(join(folder, 'foundations', 'icons', 'icons.json')),
     done: (folder) => existsSync(join(folder, 'pages', 'start', 'layouts-round-1')),
     run: (folder) => {
-      write(folder, 'parts.json', 'page-parts.json');
-      const page = JSON.parse(readFileSync(fixture('page.json'), 'utf8'));
       const dir = join(folder, 'pages', 'start', 'layouts-round-1');
       mkdirSync(dir, { recursive: true });
-      ['Ruhig', 'Dicht', 'Bühne'].forEach((name, index) =>
+      ['Ruhig', 'Dicht', 'Bühne'].forEach((name, index) => {
+        const id = name.toLowerCase().replace('ü', 'ue');
         writeFileSync(
-          join(dir, `${name.toLowerCase().replace('ü', 'ue')}.json`),
-          JSON.stringify({
-            name,
-            why: `Aufbau ${name}.`,
-            recommended: index === 0,
-            note: 'Drei Aufbauten',
-            replies: ['Andere Aufbauten zeigen'],
-            page,
-          }),
-        ),
-      );
+          join(dir, `${id}.json`),
+          JSON.stringify({ name, why: `Aufbau ${name}.`, recommended: index === 0 }),
+        );
+        writeFileSync(
+          join(dir, `${id}.html`),
+          `<header class="kopf" data-section="kopf"><a href="#">Start</a></header>\n<main class="${id}" data-section="inhalt"><h1>${name}</h1></main>\n`,
+        );
+        writeFileSync(join(dir, `${id}.css`), `.${id} { display: grid; gap: ${16 * (index + 1)}px; }\n`);
+      });
     },
     say: 'Drei Aufbauten für die Startseite gezeichnet.',
   },

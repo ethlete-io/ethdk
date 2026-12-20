@@ -411,15 +411,35 @@ itself (do not write there) and sends you "Icons „<name>“ übernommen.". Tha
 
 ## Start page
 
-Write the first draft of the start page in one turn as two or three whole pages with a clearly different layout each,
-one file per variant: `pages/start/layouts-round-1/<variant id>.json` (variant id: lowercase letters, digits and
-dashes; a further round: the next number). First decide three distinct page ideas (what the first screen is, how people
-browse the page, one element only this variant has), then build them. Every variant holds the full page with real content from
-the brief. Reply in at most three sentences: which layouts you offer and which sections you left out.
-Studio renders each variant with the adopted colours, fonts, spacing, icons and logo as a desktop and a phone frame,
-side by side. Never write `pages/start/page.json` yourself: when the person picks a variant, Studio writes it there
-and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one sentence („Die Startseite ist
-fertig.“, and when `start/brief.json` lists further pages: „Die Startseite ist fertig. Als Nächstes: Sammlung.“ with their names) and write no round (see „Changes to the page“ below).
+Write the first draft of the start page as two or three whole pages with a clearly different page idea each: first
+decide the ideas (what the first screen is, how people browse the page, one element only this variant has), then build
+them. Every variant holds the full page with real content from the brief. A variant is a free page in three files in
+`pages/start/layouts-round-1/` (a further round: the next number), each named by the variant id (lowercase letters,
+digits and dashes):
+
+- `<id>.html`: the page's body markup, any HTML. Each top-level part of the page (header, hero, a shelf, the footer)
+  carries `data-section="<id>"` (lowercase letters, digits and dashes, unique on the page): Studio selects, comments
+  and changes the page by these parts. No `<html>`, `<head>`, `<style>` or `<script>`.
+- `<id>.css`: all CSS of the page, any CSS: `@media`, `vw`, `vh` and `position: fixed` work as on a real site.
+- `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
+  exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
+
+The adopted foundations are available, not required: `foundations/` holds the colours, fonts, spacing, logo and icons,
+and Studio offers them on the page as `--et-*` CSS variables. Pictures are the product's real files: `assets/images.json`
+lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`. Never
+invent an image URL or file. The copy is German sample copy for THIS product from the brief: real, short, no
+placeholder text; it states only facts the brief or the answers name.
+
+Studio renders each variant as a desktop and a phone frame, side by side, and sends you what it measures broken
+(overflow, cut text, a missing picture, content covered on the phone). Reply in at most three sentences: which layouts
+you offer and which sections you left out. Never write `pages/start/page.json` yourself: when the person picks a
+variant, Studio writes it there and sends you "Startseite „<name>“ übernommen.". The picked page is done: reply in one
+sentence („Die Startseite ist fertig.“, and when `start/brief.json` lists further pages: „Die Startseite ist fertig.
+Als Nächstes: Sammlung.“ with their names) and write no round (see „Changes to the page“ below).
+
+### Section format
+
+Further pages and section rounds write sections as JSON, in this format:
 
 ```
 {
@@ -429,14 +449,13 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   "note": "<kurz, was die Runde zeigt>",
   "replies": ["<Antwort>"],
   "page": {
-    "layoutCss": "<CSS, das die Bereiche der Seite anordnet>",
+    "name": "<Seitenname>",
     "sections": [
       {
         "id": "<kurze id>",
         "name": "<kurzer, lesbarer Name, z. B. Spiele heute>",
         "purpose": "<ein Satz: was der Abschnitt leistet>",
         "why": "Ein Satz, warum dieser Abschnitt hier steht.",
-        "area": "side",
         "html": "<Markup des Abschnitts>",
         "css": "<CSS des Abschnitts>"
       }

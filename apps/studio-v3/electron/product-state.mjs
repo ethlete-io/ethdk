@@ -5,7 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
+import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
 import {
   adoptedIconsOf,
   iconFileOf,
@@ -211,12 +211,19 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     }
   };
   const quietErrors = [];
-  const roundFilesOf = async (roundDir) => {
+  const roundFilesOf = async (roundDir, { free = false } = {}) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
       const id = roundFileIdOf(file);
       const text = id === null ? null : await readText(join(folder, roundDir, file));
-      if (text !== null) roundFiles.push({ id, text });
+      if (text === null) continue;
+      if (!free) {
+        roundFiles.push({ id, text });
+        continue;
+      }
+      const html = await readText(join(folder, roundDir, `${id}.html`));
+      const css = await readText(join(folder, roundDir, `${id}.css`));
+      roundFiles.push({ id, text, html, css: css ?? '' });
     }
 
     return roundFiles;
@@ -326,7 +333,10 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const number = layoutRoundNumberOf(dir);
       if (number === null) continue;
       const roundDir = `${files.dir}/${dir}`;
-      const read = layoutRoundOf(await roundFilesOf(roundDir), number, { ...options, pageId: id });
+      const read = layoutRoundOf(await roundFilesOf(roundDir, { free: id === START_PAGE_ID }), number, {
+        ...options,
+        pageId: id,
+      });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(read.round);
     }
@@ -423,6 +433,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     images,
   );
   const imageUrls = await imageUrlsOf(folder, [...images, ...roundImages], errors);
+  const assetUrls = await freeAssetUrlsOf(folder, [
+    ...pages.map((candidate) => candidate.page),
+    ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
+      round.variants.map((variant) => variant.page),
+    ),
+  ]);
 
   return {
     step: icons
@@ -469,6 +485,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
     images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
     imageUrls,
+    assetUrls,
     dataSets: dataSetsOf(pages, dataSets, errors),
     dataRows: dataRowsOf(dataSets),
     settled,

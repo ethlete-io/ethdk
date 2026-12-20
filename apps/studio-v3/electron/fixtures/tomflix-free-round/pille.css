@@ -1,0 +1,2 @@
+.pille { position: fixed; top: 16px; left: 50%; translate: -50%; display: flex; gap: 16px; border-radius: 999px; }
+.regale { display: grid; gap: 32px; padding-top: 96px; }

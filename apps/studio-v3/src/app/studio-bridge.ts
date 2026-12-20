@@ -1,3 +1,4 @@
+import { FreePageFiles } from './free-page';
 import { DOCUMENT, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
@@ -176,7 +177,14 @@ export type PageSection = FreeSectionBody & {
   area?: Exclude<PageArea, 'main'>;
 };
 
-export type StartPage = { name?: string; sections: PageSection[]; layoutCss?: string; replies: string[] };
+export type StartPage = {
+  name?: string;
+  sections: PageSection[];
+  layoutCss?: string;
+  replies: string[];
+  /** Set on a free page: its html and css as written; its `sections` then hold only `id` and `name`. */
+  free?: FreePageFiles;
+};
 
 export type LayoutVariant = {
   id: string;
@@ -298,6 +306,7 @@ export type StartState = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
+  assetUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
@@ -379,6 +388,7 @@ export type Chat = {
   partRounds: PartRound[];
   images: ProductImage[];
   imageUrls: Record<string, string>;
+  assetUrls: Record<string, string>;
   dataSets: ProductDataSet[];
   dataRows: Record<string, DataRow[]>;
   settled: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
@@ -545,6 +555,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         partRounds: action.partRounds ?? [],
         images: action.images ?? [],
         imageUrls: action.imageUrls ?? {},
+        assetUrls: action.assetUrls ?? {},
         dataSets: action.dataSets ?? [],
         dataRows: action.dataRows ?? {},
         settled: action.settled ?? [],
@@ -622,6 +633,7 @@ const reduce = (state: State, action: Action): State => {
       partRounds: [],
       images: [],
       imageUrls: {},
+      assetUrls: {},
       dataSets: [],
       dataRows: {},
       settled: [],

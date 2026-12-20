@@ -1,0 +1,4 @@
+.kopf { display: flex; align-items: center; gap: 24px; padding: 16px 32px; background: var(--et-surface-1, #111); }
+.buehne { min-height: 60vh; background: url("assets/images/buehne.jpg") center / cover; }
+.regal__reihe { display: flex; gap: 12px; overflow-x: auto; }
+.fuss { padding: 32px; }

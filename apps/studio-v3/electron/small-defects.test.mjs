@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { startStateOf } from './product-state.mjs';
-import { layoutRoundFixture } from './fixtures/layout-round.mjs';
+import { freeRoundFixture } from './fixtures/layout-round.mjs';
 
-test('a layout round shows the icons of its variants before any page is adopted', async () => {
+test('a layout round of free pages before any pick shows and keeps the adopted card icons loaded', async () => {
   const root = await mkdtemp(join(tmpdir(), 'b1899-icons-'));
   try {
     const folder = join(root, '.ethlete', 'design', 'tomflix');
@@ -19,17 +19,18 @@ test('a layout round shows the icons of its variants before any page is adopted'
       JSON.stringify({ round: 1, id: 'a', set: 'phosphor-light', cardIcons: ['leaf', 'heart', 'shield'] }),
     );
     await mkdir(join(folder, 'pages', 'start', 'layouts-round-1'));
-    for (const { id, text } of layoutRoundFixture('tomflix-layouts-round')) {
-      await writeFile(
-        join(folder, 'pages', 'start', 'layouts-round-1', `${id}.json`),
-        text.replaceAll('arrow-right', 'sparkle'),
-      );
+    for (const { id, text, html, css } of freeRoundFixture('tomflix-free-round')) {
+      const file = (ext) => join(folder, 'pages', 'start', 'layouts-round-1', `${id}.${ext}`);
+      await writeFile(file('json'), text);
+      await writeFile(file('html'), html);
+      await writeFile(file('css'), css);
     }
 
     const state = await startStateOf(folder);
 
-    assert.ok(state.layoutRounds.length > 0);
-    assert.ok(state.iconSvgs['phosphor-light']?.sparkle, 'sparkle svg is loaded for the layout round');
+    assert.equal(state.layoutRounds[0].variants.length, 3);
+    assert.deepEqual(state.errors, []);
+    for (const name of ['leaf', 'heart', 'shield']) assert.ok(state.iconSvgs['phosphor-light']?.[name], name);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

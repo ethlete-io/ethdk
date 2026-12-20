@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { freeTreeOf } from '../src/app/free-section.ts';
 import { startStateOf } from './product-state.mjs';
@@ -222,14 +222,31 @@ test('a layout round and a section round of rows bring their real images, an ima
   );
 });
 
-test('the start state of test-5 carries the real files of the rows its layout round 1 draws', async () => {
-  const folder = new URL('./fixtures/b1955-test-5/.ethlete/design/tomflix/', import.meta.url).pathname;
-  const state = await startStateOf(folder);
-  const rows = (set) => JSON.parse(readFileSync(join(folder, 'data', `${set}.json`), 'utf8')).rows;
-
-  assert.equal(state.layoutRounds[0].variants.length, 3);
-  for (const id of [rows('highlights')[0].cover, rows('highlights')[0].titelart, rows('neu-hinzugefuegt')[0].poster]) {
-    assert.match(state.imageUrls[id] ?? '', /^data:image\/(webp|png);base64,/u, id);
+test('a free start round of test-5 gets a data URL for each real asset it names, a missing one stays out', () => {
+  const folder = join(mkdtempSync(join(tmpdir(), 'studio-v3-free-assets-')), 'tomflix');
+  cpSync(new URL('./fixtures/b1955-test-5/.ethlete/design/tomflix/', import.meta.url), folder, { recursive: true });
+  after(() => rmSync(dirname(folder), { recursive: true, force: true }));
+  const round = join(folder, 'pages', 'start', 'layouts-round-1');
+  rmSync(round, { recursive: true });
+  mkdirSync(round);
+  for (const id of ['eins', 'zwei']) {
+    writeFileSync(join(round, `${id}.json`), JSON.stringify({ name: id, why: 'w', recommended: id === 'eins' }));
+    writeFileSync(
+      join(round, `${id}.html`),
+      `<header data-section="kopf"><img src="assets/logo.svg" alt=""></header><main data-section="reihe"><img src="./assets/images/cover-arcane.webp" alt=""><img src="assets/images/fehlt.webp" alt=""></main>`,
+    );
+    writeFileSync(join(round, `${id}.css`), `main { background: url('/assets/images/cover-arcane.webp'); }`);
   }
-  assert.deepEqual(state.errors, []);
+
+  return startStateOf(folder).then((state) => {
+    assert.deepEqual(state.errors, []);
+    assert.equal(state.layoutRounds[0].variants.length, 2);
+    assert.deepEqual(Object.keys(state.assetUrls).sort(), ['assets/images/cover-arcane.webp', 'assets/logo.svg']);
+    assert.equal(
+      state.assetUrls['assets/images/cover-arcane.webp'],
+      `data:image/webp;base64,${readFileSync(join(folder, 'assets', 'images', 'cover-arcane.webp')).toString('base64')}`,
+    );
+    assert.match(state.assetUrls['assets/logo.svg'], /^data:image\/svg\+xml;base64,/u);
+    assert.match(readFileSync(join(round, 'eins.html'), 'utf8'), /src="\.\/assets\/images\/cover-arcane\.webp"/u);
+  });
 });

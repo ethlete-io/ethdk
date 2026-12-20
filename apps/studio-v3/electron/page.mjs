@@ -63,14 +63,17 @@ const layoutCssOf = (layoutCss) => {
 
 const refsOfBodies = (bodies) => bodies.map((body) => freeRefsOf(freeTreeOf(body.html)));
 
+/** The sections of a parsed page that carry their own markup: none for a free page, whose markup is one file. */
+export const sectionBodiesOf = (page) => (page?.free ? [] : (page?.sections ?? []));
+
 /** The icon names the sections of a parsed page use. */
-export const pageIconsOf = (page) => refsOfBodies(page?.sections ?? []).flatMap((refs) => refs.icons);
+export const pageIconsOf = (page) => refsOfBodies(sectionBodiesOf(page)).flatMap((refs) => refs.icons);
 
 /** The part refs a parsed page and its shown section rounds use, each once. */
 export const partRefsOf = (page, rounds = []) => [
   ...new Set(
     refsOfBodies([
-      ...(page?.sections ?? []),
+      ...sectionBodiesOf(page),
       ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
     ]).flatMap((refs) => Object.keys(refs.parts)),
   ),
@@ -84,7 +87,7 @@ export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
     return part ? { kind: part.kind, headless: headlessOf(part.kind, part.tier) } : undefined;
   };
   const bodies = [
-    ...(page?.sections ?? []),
+    ...sectionBodiesOf(page),
     ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
   ];
 
@@ -96,6 +99,30 @@ export const START_PAGE_ID = 'start';
 const START_PAGE_NAME = 'Startseite';
 
 const PAGE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`). Throws when the html is missing, has no section or an invalid or repeated section id. */
+export function freePageOf({ html, css = '' }) {
+  if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
+  if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
+  const document = new JSDOM(html).window.document;
+  const sections = [...document.querySelectorAll('[data-section]')]
+    .filter((element) => !element.parentElement?.closest('[data-section]'))
+    .map((element) => element.getAttribute('data-section').trim());
+  if (!sections.length) throw new Error('Kein Teil der Seite trägt data-section="<id>"');
+  const invalid = sections.find((id) => !PAGE_ID.test(id));
+  if (invalid !== undefined) {
+    throw new Error(`data-section="${invalid}" ist keine id: Kleinbuchstaben, Ziffern und Bindestriche`);
+  }
+  const twin = sections.find((id, at) => sections.indexOf(id) !== at);
+  if (twin) throw new Error(`data-section="${twin}" steht mehrmals: jeder Abschnitt braucht eine eigene id`);
+
+  return {
+    name: START_PAGE_NAME,
+    free: { html, css: typeof css === 'string' ? css : '' },
+    sections: sections.map((id) => ({ id, name: id })),
+    replies: [],
+  };
+}
 
 /** Whether `id` can name a page folder under `pages/`. */
 export const isPageId = (id) => typeof id === 'string' && PAGE_ID.test(id);
@@ -387,10 +414,6 @@ const ROUND_FILE = /^([a-z0-9][a-z0-9-]*)\.json$/u;
 /** The variant or alternative id of a file in a round folder such as `seitenleiste.json`, else null. */
 export const roundFileIdOf = (file) => ROUND_FILE.exec(file)?.[1] ?? null;
 
-/** The areas of a parsed page besides `main`, e.g. `bottom + side`; `main` alone when it has none. */
-export const pageLayoutKeyOf = (page) =>
-  [...new Set(page.sections.flatMap((section) => (section.area ? [section.area] : [])))].sort().join(' + ') || 'main';
-
 const FRAME_AREAS = ['top', 'side', 'bottom', 'floating'];
 
 /** The frame of a further page: the sections of the start page outside `main` and its layout CSS, read from the parsed start page. */
@@ -499,8 +522,8 @@ export const pageInFrameOf = (page, frame, pageId) => (frame ? furtherPageOf(pag
 
 const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
 
-/** Parses one variant file of a layout round. The start page's holds a whole page; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) holds the page's `name` and only main sections, which Studio draws inside that frame. */
-export function layoutVariantOf(text, id, { frame, pageId } = {}) {
+/** Parses one variant of a layout round. The start page's is a free page: `text` is its `<id>.json` (`name`, `why`, `recommended`) and `html`/`css` its two files. A further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) holds the page's `name` and only main sections, which Studio draws inside that frame. */
+export function layoutVariantOf(text, id, { frame, pageId, html, css } = {}) {
   const further = frame !== undefined;
   const data = JSON.parse(text);
   if (!data || !isText(data.name)) throw new Error('Die Variante braucht "name"');
@@ -514,7 +537,11 @@ export function layoutVariantOf(text, id, { frame, pageId } = {}) {
     page = furtherPageOf(data.page.name.trim(), pageId, main, frame);
     key = contentKeyOf(main.sections);
   } else {
-    page = pageOf(JSON.stringify(data.page ?? null));
+    try {
+      page = freePageOf({ html, css });
+    } catch (error) {
+      throw new Error(`${id}.html: ${error.message}`, { cause: error });
+    }
   }
 
   return {
@@ -524,19 +551,19 @@ export function layoutVariantOf(text, id, { frame, pageId } = {}) {
     recommended: data.recommended === true,
     note: isText(data.note) ? data.note.trim() : '',
     replies: data.replies === undefined ? [] : repliesOf(data.replies),
-    layout: further ? 'main' : pageLayoutKeyOf(page),
+    layout: further ? 'main' : 'free',
     key,
     page,
   };
 }
 
-/** Parses one layout round from its variant files (`[{ id, text }]`, one per variant). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. `round` is null while no variant is valid; `files` counts the variant files. */
+/** Parses one layout round from its variant files (`[{ id, text, html, css }]`, one per variant; `html`/`css` only for the start page). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. `round` is null while no variant is valid; `files` counts the variant files. */
 export function layoutRoundOf(files, number, { frame, pageId } = {}) {
   const errors = [];
   const variants = [];
-  for (const { id, text } of files) {
+  for (const { id, text, html, css } of files) {
     try {
-      const variant = layoutVariantOf(text, id, { frame, pageId });
+      const variant = layoutVariantOf(text, id, { frame, pageId, html, css });
       const twin = variant.key === undefined ? null : variants.find((candidate) => candidate.key === variant.key);
       if (twin) {
         throw new Error(

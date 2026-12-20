@@ -141,6 +141,7 @@ const kopfAlternative = (link) => ({
 const previewHtmlOf = async (name, alternative) => {
   const folder = join(root, name);
   cpSync(r2, folder, { recursive: true });
+  rmSync(join(folder, 'pages', 'start', 'layouts-round-1'), { recursive: true });
   const round = join(folder, 'pages', 'start', 'kopf-round-1');
   mkdirSync(round, { recursive: true });
   writeFileSync(join(round, 'a.json'), JSON.stringify(alternative));
