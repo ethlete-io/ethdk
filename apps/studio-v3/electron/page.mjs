@@ -401,10 +401,41 @@ export const frameOf = (startPage) =>
       }
     : null;
 
-/** A further page: the variant's main sections between the frame's top sections and the rest of the frame. */
+const NAV_BLOCK = /<nav\b[^>]*>[\s\S]*?<\/nav>/giu;
+const NAV_LINK = /<a\b([^>]*)>([\s\S]*?)<\/a>/giu;
+const CURRENT_CLASS = /(?<![\w-])(?:is-|ist-)?(?:active|current|aktiv|selected)(?![\w-])/iu;
+const textOfLink = (html) =>
+  html
+    .replace(/<[^>]*>/gu, '')
+    .trim()
+    .toLowerCase();
+
+/** The nav links of `html` with the "current" class moved to the link whose text is `name`; a nav without a marked link or without a link of that name stays as it is. */
+export const currentLinkMovedIn = (html, name) => {
+  const wanted = name.trim().toLowerCase();
+
+  return html.replace(NAV_BLOCK, (nav) => {
+    const links = [...nav.matchAll(NAV_LINK)];
+    const marker = links.map((link) => CURRENT_CLASS.exec(link[1])?.[0]).find(Boolean);
+    if (!marker || !links.some((link) => textOfLink(link[2]) === wanted)) return nav;
+
+    return nav.replace(NAV_LINK, (link, attributes, inner) => {
+      const classes = (/\sclass="([^"]*)"/iu.exec(attributes)?.[1] ?? '')
+        .split(/\s+/u)
+        .filter((className) => className && className !== marker);
+      if (textOfLink(inner) === wanted) classes.push(marker);
+      const rest = attributes.replace(/\sclass="[^"]*"/iu, '');
+
+      return `<a${classes.length ? ` class="${classes.join(' ')}"` : ''}${rest}>${inner}</a>`;
+    });
+  });
+};
+
+/** A further page: the variant's main sections between the frame's top sections and the rest of the frame, the frame's nav marking this page as the current one. */
 const furtherPageOf = (name, { sections: mainSections, replies }, frame) => {
-  const top = frame.sections.filter((section) => section.area === 'top');
-  const rest = frame.sections.filter((section) => section.area !== 'top');
+  const framed = frame.sections.map((section) => ({ ...section, html: currentLinkMovedIn(section.html, name) }));
+  const top = framed.filter((section) => section.area === 'top');
+  const rest = framed.filter((section) => section.area !== 'top');
   const taken = frame.sections.map((section) => section.id);
   const clash = mainSections.find((section) => taken.includes(section.id));
   if (clash) {

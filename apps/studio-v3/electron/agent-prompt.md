@@ -589,7 +589,9 @@ alternative file as soon as it is done; Studio shows it while you write the next
 - The ids of the start page's frame sections (every section of `pages/start/page.json` with an `area`) are taken: a
   section in the content with one of those ids refuses that variant. Give each content section an id of its own.
 - The frame belongs to the start page: the picked page's `page.json` holds only its content, and a change to a frame
-  section (e.g. the header) is a round in `pages/start/` that shows on every page at once.
+  section (e.g. the header) is a round in `pages/start/` that shows on every page at once. In the frame's `nav`,
+  mark the start page's link with a class such as `is-active` and give each link the readable page name as text:
+  Studio moves that class to the link of the page shown, so never write a per-page active link.
 - Reuse the parts of `parts.json` (the same record wherever the same part appears, also across pages); add a record
   only for a part the product does not have yet.
 - The rounds of that page work as under „Changes to the page“, with `pages/<page id>/` in place of `pages/start/`:
