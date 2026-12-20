@@ -1,9 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { agentSettingsViewOf, readAgentSettingsSync, writeAgentSettings } from './agent-settings.mjs';
-import { withQuestions } from './chat-log.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { addComment, deleteDraft, sendDrafts, updateDraft } from './comments.mjs';
 import { writeDataRows } from './data-sets.mjs';
@@ -11,23 +9,17 @@ import { swapImage } from './images.mjs';
 import { dialogStartOf } from './project-dialog.mjs';
 import { readViewState, writeViewState } from './view-state.mjs';
 import { START_PAGE_ID } from './page.mjs';
-import { questionSetOf } from './questions.mjs';
-import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
-import { knownEtVarsOf, markupToShowOf } from './markup-rules.mjs';
-import { storeBaseReporting } from './sdk-base.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
-import { sdkCheckOf } from './sdk-rules.mjs';
-import { turnCheckOf } from './turn-check.mjs';
 import { sessionStepOf } from './agent-session.mjs';
-import { readJson, designRootOf, readText, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
+import { readJson, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
 import { adoptOption, checkedPageIdOf, setPartReason, markAsked, moveSection, dropSection } from './adopt.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
+import { turnAfterOf } from './turn-check.mjs';
 export { adoptOption, markAsked, dropSection, moveSection, setPartReason } from './adopt.mjs';
 export { startStateOf, stepOf, productsOf, newestRoundIn } from './product-state.mjs';
 export { queueOf } from './queue.mjs';
 
-const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
@@ -57,30 +49,12 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
   };
   const productFolderOf = (productId) => join(designRootOf(run.project), productId);
 
-  const reportedMarkup = new Map();
-  const markupForAgent = new Map();
-  const knownEtVars = () => {
-    try {
-      return knownEtVarsOf(REPO_ROOT);
-    } catch {
-      return null;
-    }
-  };
-  const showMarkup = ({ productId, state, at }, coveredText) => {
-    if (!isCurrent(at)) return;
-    if (!reportedMarkup.has(productId)) reportedMarkup.set(productId, new Set());
-    const markup = markupToShowOf({
-      state,
-      knownEtVars: knownEtVars(),
-      reported: reportedMarkup.get(productId),
-      coveredText,
-    });
-    for (const finding of markup) {
-      if (!markupForAgent.has(productId)) markupForAgent.set(productId, []);
-      markupForAgent.get(productId).push(finding);
-    }
-  };
-  const watch = productWatchOf({ run, emit, productFolderOf, showMarkup });
+  const watch = productWatchOf({
+    run,
+    emit,
+    productFolderOf,
+    showMarkup: (shown, coveredText) => turn.showMarkup(shown, coveredText),
+  });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
     run,
@@ -89,17 +63,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     productFolderOf,
     agentSettingsPath,
     shownPageOf: watch.shownPage,
-    afterTurn: (key, session, bound) => afterTurn(key, session, bound),
+    afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
   });
-  const { send, record, recordEvent, settleQuestions } = chat;
-  const reportCoveredText = ({ sections, coveredText }) => {
-    const scanned = JSON.stringify(sections);
-    for (const [productId, state] of watch.shownStates()) {
-      if (state?.page && JSON.stringify(state.page.sections) === scanned)
-        showMarkup({ productId, state, at: run.generation }, coveredText);
-    }
-  };
-
+  const turn = turnAfterOf({ run, emit, isCurrent, projectInfo, productFolderOf, watch, chat });
+  const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     chat.stopAgents();
@@ -107,90 +74,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
       if (!flushed) chat.flushChats();
     } finally {
       chat.clear();
-      reportedMarkup.clear();
+      turn.clear();
       watch.clear();
     }
-  };
-
-  const afterTurn = async (key, session, bound) => {
-    const active = () => chat.liveSession(key) === session;
-    if (!active()) return;
-    const info = await projectInfo();
-    if (!active() || info?.path !== run.project) return;
-    if (session.productId) emit({ type: 'project', project: info });
-    else {
-      const created = boundProductOf({
-        products: info?.products ?? [],
-        writes: [...session.writes],
-        claimedByOthers: reservedByOthersOf(chat.sessionList(), session),
-      });
-      if (!created) {
-        emit({ type: 'project', project: info });
-        return;
-      }
-      session.productId = created.id;
-      session.written = created.id;
-      await chat.adoptDraftIds(key, join(session.root, created.id));
-      if (chat.hasBase(key)) {
-        const base = chat.takeBase(key);
-        const at = run.generation;
-        await storeBaseReporting(designRootOf(run.project), created.id, base, (text) =>
-          emit({ key, type: 'error', text }),
-        );
-        if (at !== run.generation) return;
-      }
-      record(session, (items) => items);
-      emit({ key, type: 'product', productId: created.id });
-      emit({ type: 'project', project: info });
-      await watchProduct(key, created.id);
-    }
-
-    bound();
-    await emitStart(key, session.productId);
-    const text = await readText(join(productFolderOf(session.productId), 'start', 'questions.json'));
-    const questionErrors = [];
-    if (text !== null && text !== session.questions) {
-      session.questions = text;
-      if (text !== session.settledQuestions) {
-        try {
-          const set = questionSetOf(text);
-          record(session, (items) => withQuestions(items, set));
-          emit({ key, type: 'questions', set });
-        } catch (error) {
-          questionErrors.push(`start/questions.json ist ungültig: ${error.message}`);
-          emit({ key, type: 'error', text: questionErrors[0] });
-        }
-      }
-    }
-    const { errors, page } = await startStateOf(productFolderOf(session.productId), {
-      pageId: shownPageIdFor(key, session.productId),
-    });
-    const markup = markupForAgent.get(session.productId) ?? [];
-    markupForAgent.delete(session.productId);
-    const findings = await sdkCheckOf({
-      root: session.root,
-      productId: session.productId,
-      folder: productFolderOf(session.productId),
-    }).catch(() => []);
-    if (chat.liveSession(key) !== session) return;
-    const { message, giveUp } = turnCheckOf({
-      tracker: session.check,
-      userTurn: session.userTurns,
-      questionErrors,
-      refusals: errors,
-      markup,
-      findings,
-      pageName: page?.name,
-    });
-    for (const text of giveUp) emit({ key, type: 'error', text });
-    if (!message) return;
-    await send(key, session.productId, message, {
-      silent: true,
-      quiet: true,
-      step: session.step,
-      only: session,
-      at: session.generation,
-    });
   };
 
   ipcMain.handle('project:get', () => projectInfo());
@@ -304,7 +190,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window }) {
     await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
     await emitStart(key, productId);
   });
-  ipcMain.handle('canvas:covered-text', (_event, report) => reportCoveredText(report));
+  ipcMain.handle('canvas:covered-text', (_event, report) => turn.reportCoveredText(report));
   ipcMain.handle('data:rows', async (_event, { key, productId, id, rows }) => {
     await writeDataRows(productFolderOf(productId), { id, rows });
     await emitStart(key, productId);
