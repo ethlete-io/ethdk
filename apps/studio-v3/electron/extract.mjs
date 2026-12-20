@@ -397,7 +397,8 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
 
       return { state: 'skipped' };
     }
-    await removeParts(folder, await stalePartsIn(folder));
+    const stale = await stalePartsIn(folder);
+    const before = await liveFilesOf(folder, files);
     const live = [
       ...elementEntriesOf(join(folder, ELEMENTS_DIR), parts.elements, START_PAGE_ID),
       ...componentEntriesOf(join(folder, COMPONENTS_DIR), parts.components),
@@ -420,20 +421,23 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
       ]);
       await writeAllAtomic([[pagePath, composedPageJsonOf(parts.order)]]);
     } catch (error) {
-      await writeAllAtomic([
-        [join(folder, files.html), html],
-        [join(folder, files.css), css],
-        [pagePath, pageText],
-      ])
-        .then(() => removeParts(folder, written))
+      await changedLiveFilesOf(folder, files, before)
+        .then((changed) => restoreLiveFiles(folder, before, changed))
+        .then(() => removeParts(folder, partsNotIn(written, stale)))
         .catch(() => undefined);
       throw error;
     }
+    await removeParts(folder, partsNotIn(stale, written)).catch(() => undefined);
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
 
     return { state: 'extracted', components: parts.components.length, turnMs };
   });
 }
+
+const partsNotIn = (parts, other) => ({
+  elements: parts.elements.filter((id) => !other.elements.includes(id)),
+  components: parts.components.filter((id) => !other.components.includes(id)),
+});
 
 const stalePartsIn = async (folder) => ({
   elements: (await elementsIn(join(folder, ELEMENTS_DIR)))

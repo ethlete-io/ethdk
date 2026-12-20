@@ -100,7 +100,18 @@ test('composing ignores the css of parts the page does not place', () => {
   assert.equal(composed.css, '.a { color: red; }');
 });
 
-test('a split removes stale parts and a failed swap takes back the parts it wrote', async (t) => {
+test('a split removes stale parts', async (t) => {
+  const dir = await freeProductOf(t);
+  await mkdir(join(dir, 'components/alt'), { recursive: true });
+  await writeFile(join(dir, 'components/alt/alt.html'), '<p>alt</p>');
+
+  const result = await extractElements(dir, { look: same });
+
+  assert.equal(result.state, 'extracted');
+  assert.equal(existsSync(join(dir, 'components/alt')), false);
+});
+
+test('a failed swap takes back the parts it wrote and keeps the components that were there', async (t) => {
   const dir = await freeProductOf(t);
   const free = await text(dir, files.html);
   await mkdir(join(dir, 'components/alt'), { recursive: true });
@@ -119,7 +130,8 @@ test('a split removes stale parts and a failed swap takes back the parts it wrot
   assert.equal(result.state, 'refused');
   assert.equal(await text(dir, files.html), free);
   assert.deepEqual(JSON.parse(await text(dir, files.page)), { free: true });
-  assert.equal(existsSync(join(dir, 'components/alt')), false);
+  assert.equal(await text(dir, 'components/alt/alt.html'), '<p>alt</p>');
+  assert.equal(await text(dir, 'components/alt/alt.css'), 'p { color: red; }');
   assert.equal(existsSync(join(dir, 'elements/titelbild')), false);
 });
 
