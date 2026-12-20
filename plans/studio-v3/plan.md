@@ -323,6 +323,9 @@ Slices (Tom 20.12., Q3 ok: start now): (1)+(2) one slice, proven on the test-4 r
 (4) last. Each costs worker time: the report names the added seconds per round (target: under 20 s per variant for
 the render, the shot round within the worker's own turn).
 
+- 20.12. Tom: the r2 run is not judged; Tom tests on fresh sessions (test-4 on). B1797 and B1800 close with their
+  built parts; what a fresh run finds becomes new rows (test-4: B1945-B1949).
+
 ## Assumptions for Tom's question round
 
 Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
