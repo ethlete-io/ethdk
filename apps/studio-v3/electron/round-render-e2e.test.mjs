@@ -12,8 +12,10 @@ import { completeJsonlLines } from './jsonl-lines.mjs';
 import { startStateOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4713);
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const shot = process.env['STUDIO_V3_ROUND_RENDER_SHOT'];
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const project = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.url));
@@ -97,7 +99,7 @@ test(
     await cp(project, copy, { recursive: true });
     await mkdir(bin);
     await writeFile(join(bin, 'claude'), fakeClaudeOf(dir), { mode: 0o755 });
-    const app = spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
         PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
@@ -117,7 +119,7 @@ test(
       if (passed) await rm(dir, { recursive: true, force: true });
       else console.log(`kept ${dir}`);
     });
-    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
     const page = await waitFor(
       async () =>
         browser

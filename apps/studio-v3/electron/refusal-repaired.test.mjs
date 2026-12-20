@@ -8,11 +8,13 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
 
 const source = caseDir('STUDIO_V3_ADOPTED_CASE');
 const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4663);
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
@@ -64,7 +66,7 @@ test('a refused round the agent repairs leaves no line in the chat', { timeout: 
   await mkdir(bin);
   await writeFile(join(bin, 'claude'), fakeAgentOf({ start }));
   await chmod(join(bin, 'claude'), 0o755);
-  const app = spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
+  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
       PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
@@ -81,7 +83,7 @@ test('a refused round the agent repairs leaves no line in the chat', { timeout: 
     await stopApp(app);
     await rm(dir, { recursive: true, force: true });
   });
-  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');
+  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
   t.after(() => browser.close().catch(() => undefined));
   const page = await waitFor(
     async () =>

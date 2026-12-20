@@ -8,10 +8,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 import { seedTest } from './seed-test.mjs';
 
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4723);
-const cdpPort = port + 1000;
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const shot = process.env['STUDIO_V3_SEED_TEST_SHOT'];
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const finished = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.url));

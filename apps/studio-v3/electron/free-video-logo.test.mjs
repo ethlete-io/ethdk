@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const shot = process.env['STUDIO_V3_VIDEO_LOGO_SHOT'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4643);
-const cdpPort = port + 1000;
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 
 const waitFor = async (check, what, ms = 90_000) => {

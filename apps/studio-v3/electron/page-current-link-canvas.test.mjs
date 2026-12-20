@@ -6,14 +6,15 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 
 const r2Case = fileURLToPath(new URL('./fixtures/cases/r2-tomflix', import.meta.url));
 const project = copyOfCase('STUDIO_V3_NAV_CASE', 'studio-v3-current-link-', r2Case);
 after(() => rmSync(project, { recursive: true, force: true }));
 const shotDir = process.env['STUDIO_V3_NAV_SHOT_DIR'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4699);
-const cdpPort = port + 1000;
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 
 const waitFor = async (check, what, ms = 90_000) => {

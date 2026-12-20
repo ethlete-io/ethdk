@@ -8,11 +8,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/b1955-test-5/', import.meta.url));
 const shotDir = process.env['STUDIO_V3_ELLIPSIS_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4783);
-const cdpPort = port + 1000;
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const LONG = 'Jede Seite zeigt zuerst das Titelbild und erst danach alle Reihen darunter, ohne Ausnahme.';
 

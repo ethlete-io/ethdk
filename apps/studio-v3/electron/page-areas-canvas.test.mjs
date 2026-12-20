@@ -8,11 +8,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
 
 const source = caseDir('STUDIO_V3_AREAS_CASE');
 const shots = process.env['STUDIO_V3_AREAS_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4633);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const areasPage = fileURLToPath(new URL('./fixtures/tomflix-areas-page.json', import.meta.url));
 
@@ -32,19 +32,21 @@ const centerOf = async (locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-const openStartPage = async (t, { appPort, prepare }) => {
+const openStartPage = async (t, { prepare } = {}) => {
+  const port = await freePort();
+  const cdpPort = await freePort();
   const dir = await mkdtemp(join(tmpdir(), 'studio-areas-'));
   const project = join(dir, 'project');
   await cp(source, project, { recursive: true });
   await prepare?.(join(project, '.ethlete', 'design', 'tomflix', 'pages', 'start'));
-  const app = spawn('node', [headless, `--remote-debugging-port=${appPort + 1000}`], {
+  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
       XDG_CONFIG_HOME: join(dir, 'config'),
       CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
       CODEX_HOME: join(dir, 'codex-config'),
       STUDIO_V3_PROJECT: project,
-      STUDIO_V3_PORT: String(appPort),
+      STUDIO_V3_PORT: String(port),
     },
     stdio: 'ignore',
     detached: true,
@@ -53,7 +55,7 @@ const openStartPage = async (t, { appPort, prepare }) => {
     await stopApp(app);
     await rm(dir, { recursive: true, force: true });
   });
-  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${appPort + 1000}`), 'CDP');
+  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
   t.after(() => browser.close().catch(() => undefined));
   const page = await waitFor(
     async () =>
@@ -100,7 +102,6 @@ test(
   { timeout: 240_000 },
   async (t) => {
     const { page, root } = await openStartPage(t, {
-      appPort: port,
       prepare: async (dir) => {
         await copyFile(areasPage, join(dir, 'page.json'));
       },
@@ -180,7 +181,7 @@ test(
   'a page without areas renders every section in main, full width, top to bottom',
   { timeout: 240_000 },
   async (t) => {
-    const { page, root } = await openStartPage(t, { appPort: port + 2 });
+    const { page, root } = await openStartPage(t);
     for (const id of ['page:desktop', 'page:phone']) {
       const frame = root.locator(`[data-frame-id="${id}"]`);
       const { width, rects } = await rectsOf(frame);
@@ -203,7 +204,6 @@ test(
   { timeout: 240_000 },
   async (t) => {
     const { root } = await openStartPage(t, {
-      appPort: port + 4,
       prepare: async (dir) => {
         const { layoutCss, ...page } = JSON.parse(await readFile(areasPage, 'utf8'));
         assert.ok(layoutCss, 'the fixture has layout CSS to drop');

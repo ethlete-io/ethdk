@@ -10,14 +10,15 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 import { slugOf } from './seed-images.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/video-logo-project', import.meta.url));
 const pageFixture = readFileSync(new URL('./fixtures/row-images-page.json', import.meta.url), 'utf8');
 const shot = process.env['STUDIO_V3_ROW_IMAGES_SHOT'];
 const seeded = process.env['STUDIO_V3_ROW_IMAGES_SEEDED'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4647);
-const cdpPort = port + 1000;
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const PRODUCT = 'product-a';
 

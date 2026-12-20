@@ -9,11 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
 
 const source = caseDir('STUDIO_V3_ADOPTED_CASE');
 const shots = process.env['STUDIO_V3_ADOPTED_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4641);
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
@@ -69,7 +71,7 @@ const SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschnitte einzeln
 const PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
 
 const appOf = ({ dir, project, bin }) =>
-  spawn('node', [headless, `--remote-debugging-port=${port + 1000}`], {
+  spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
     env: {
       ...process.env,
       PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
@@ -84,7 +86,7 @@ const appOf = ({ dir, project, bin }) =>
   });
 
 const studioPageOf = async () => {
-  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port + 1000}`), 'CDP');
+  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
   const page = await waitFor(
     async () =>
       browser
