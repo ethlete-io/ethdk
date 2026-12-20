@@ -1,0 +1,25 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Feiner", "Gefüllter", "Eckiger"],
+  "cardIcons": ["clock", "sparkle", "heart"],
+  "sets": [
+    {
+      "id": "a",
+      "set": "phosphor-light",
+      "why": "Die feine Kontur wirkt auf dunklem Glas ruhig und lässt Cover und Titelbild vorne stehen.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "set": "lucide",
+      "why": "Die runden Enden greifen den Ring des Logos auf und bleiben auch klein gut erkennbar.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "set": "phosphor-fill",
+      "why": "Gefüllte, weiche Formen leuchten im kühlen Blau wie kleine Lichtpunkte über dem Bild.",
+      "recommended": false
+    }
+  ]
+}

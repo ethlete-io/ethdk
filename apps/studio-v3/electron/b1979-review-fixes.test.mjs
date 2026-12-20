@@ -114,8 +114,11 @@ test('a timed-out capture stops before it shifts the window for a later round', 
   let captures = 0;
   class FakeWindow {
     webContents = {
+      setFrameRate: () => undefined,
       setWindowOpenHandler: () => undefined,
       on: () => undefined,
+      removeListener: () => undefined,
+      invalidate: () => undefined,
       executeJavaScript: async (code) => {
         if (code.includes('studioRoundRender.render')) {
           events.push(`render${++renders}`);
@@ -124,7 +127,7 @@ test('a timed-out capture stops before it shifts the window for a later round', 
             frames: [{ device: 'desktop', box: { x: 0, y: 0, width: 100, height: renders === 1 ? 20000 : 100 } }],
           };
         }
-        const shift = /translate = '0 (-?\d+)px'/u.exec(code);
+        const shift = /translate = '-?\d+px (-?\d+)px'/u.exec(code);
         if (shift) events.push(`shift${shift[1]}`);
 
         return true;
@@ -132,7 +135,7 @@ test('a timed-out capture stops before it shifts the window for a later round', 
       capturePage: async () => {
         if (++captures === 1) await delay(150);
 
-        return { getSize: () => ({ width: 100, height: 100 }), toBitmap: () => Buffer.alloc(4) };
+        return { getSize: () => ({ width: 100, height: 100 }), toBitmap: () => Buffer.alloc(100 * 100 * 4) };
       },
     };
     loadURL = async () => undefined;
@@ -141,7 +144,13 @@ test('a timed-out capture stops before it shifts the window for a later round', 
     setContentSize = () => undefined;
     destroy = () => undefined;
   }
-  const renderer = roundRenderOf({ BrowserWindow: FakeWindow, url: 'file:///x/', timeoutMs: 50, staleGraceMs: 1000 });
+  const renderer = roundRenderOf({
+    BrowserWindow: FakeWindow,
+    url: 'file:///x/',
+    timeoutMs: 50,
+    staleGraceMs: 1000,
+    paintWaitMs: 1,
+  });
 
   await assert.rejects(renderer.renderBitmaps({}, 1, 'a'), /timed out/);
   await renderer.renderBitmaps({}, 1, 'b');

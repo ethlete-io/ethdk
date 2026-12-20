@@ -6,6 +6,7 @@ const WIDTH = 1920;
 const HEIGHT = 1200;
 const MAX_SHOT_EDGE = 8000;
 const STALE_GRACE_MS = 5000;
+const PAINT_WAIT_MS = 1000;
 
 const owned = (job) => {
   if (job.stopped || !job.window || job.window.isDestroyed()) throw new Error('round render stopped');
@@ -46,21 +47,37 @@ const withTimeout = (promise, ms, what) => {
   ]).finally(() => clearTimeout(timer));
 };
 
-/** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead, captured in tiles when the frame is taller than a shot. */
-export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_MS, staleGraceMs = STALE_GRACE_MS }) {
+/** One hidden offscreen canvas window of a fixed size, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead. Frames larger than the window, or outside it, are captured in window-sized tiles. */
+export function roundRenderOf({
+  BrowserWindow,
+  nativeImage,
+  url,
+  timeoutMs = RENDER_TIMEOUT_MS,
+  staleGraceMs = STALE_GRACE_MS,
+  paintWaitMs = PAINT_WAIT_MS,
+}) {
   let window = null;
   let ready = null;
   let queue = Promise.resolve();
 
   const windowReady = () => {
     if (ready && window && !window.isDestroyed()) return ready;
+    // Offscreen and never resized: on native Wayland a hidden window stops producing frames once it is resized or
+    // captured, so requestAnimationFrame and capturePage never resolve.
     const opened = new BrowserWindow({
       show: false,
       width: WIDTH,
       height: HEIGHT,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+        offscreen: true,
+      },
     });
     window = opened;
+    opened.webContents.setFrameRate(60);
     opened.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     opened.webContents.on('will-navigate', (event) => event.preventDefault());
     const loading = opened
@@ -91,89 +108,106 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
       'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
     );
 
-  const shiftTo = async (offset, job) => {
-    await owned(job).webContents.executeJavaScript(`document.documentElement.style.translate = '0 ${-offset}px'; true`);
-    await nextFrame(job);
+  // An offscreen capture returns the last delivered frame, which can still predate the shift: wait for a fresh paint.
+  const nextPaint = (job) => {
+    const contents = owned(job).webContents;
+
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        contents.removeListener('paint', done);
+        resolve();
+      };
+      const timer = setTimeout(done, paintWaitMs);
+      contents.on('paint', done);
+      contents.invalidate();
+    });
   };
 
-  const wholeBitmapOf = async (rect, windowHeight, job) => {
-    const tiles = [];
+  const shiftTo = async (x, y, job) => {
+    await owned(job).webContents.executeJavaScript(
+      `document.documentElement.style.translate = '${-x}px ${-y}px'; true`,
+    );
+    await nextFrame(job);
+    await nextPaint(job);
+  };
+
+  const stitched = (rows) => {
+    const widths = rows[0].map((image) => image.getSize().width);
+    const heights = rows.map((row) => row[0].getSize().height);
+    const width = widths.reduce((sum, w) => sum + w, 0);
+    const height = heights.reduce((sum, h) => sum + h, 0);
+    const bitmap = Buffer.alloc(width * height * 4);
+    let top = 0;
+    rows.forEach((row, r) => {
+      let left = 0;
+      row.forEach((image, c) => {
+        const tile = image.toBitmap();
+        const tileWidth = Math.min(widths[c], image.getSize().width);
+        const tileHeight = Math.min(heights[r], image.getSize().height);
+        for (let line = 0; line < tileHeight; line++) {
+          const from = line * image.getSize().width * 4;
+          tile.copy(bitmap, ((top + line) * width + left) * 4, from, from + tileWidth * 4);
+        }
+        left += widths[c];
+      });
+      top += heights[r];
+    });
+
+    return { bitmap, width, height };
+  };
+
+  const tilesOf = async (rect, job) => {
+    const [windowWidth, windowHeight] = owned(job).getContentSize();
+    const rows = [];
     try {
       for (let top = rect.y; top < rect.y + rect.height; top += windowHeight) {
         const height = Math.min(windowHeight, rect.y + rect.height - top);
-        const offset = Math.max(0, top + height - windowHeight);
-        if (offset) await shiftTo(offset, job);
-        const image = await owned(job).webContents.capturePage(
-          { x: rect.x, y: top - offset, width: rect.width, height },
-          { stayHidden: true },
-        );
-        tiles.push(image);
+        const row = [];
+        for (let left = rect.x; left < rect.x + rect.width; left += windowWidth) {
+          const width = Math.min(windowWidth, rect.x + rect.width - left);
+          await shiftTo(left, top, job);
+          const image = await owned(job).webContents.capturePage({ x: 0, y: 0, width, height }, { stayHidden: true });
+          const size = image.getSize();
+          if (!size.width || !size.height) return null;
+          row.push(image);
+        }
+        rows.push(row);
       }
     } finally {
-      if (owns(job)) await shiftTo(0, job);
+      if (owns(job)) await shiftTo(0, 0, job);
     }
-    const sizes = tiles.map((image) => image.getSize());
 
-    return {
-      bitmap: Buffer.concat(tiles.map((image) => image.toBitmap())),
-      width: sizes[0]?.width ?? 0,
-      height: sizes.reduce((sum, size) => sum + size.height, 0),
-    };
+    return rows.length ? stitched(rows) : null;
   };
 
   const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
-    const placed = frames.filter(({ box }) => box && box.width >= 1 && box.height >= 1);
-    if (!placed.length) return [];
-    const [width, height] = owned(job).getContentSize();
-    const edgeOf = (end) => Math.min(MAX_SHOT_EDGE, Math.ceil(Math.max(...placed.map(({ box }) => end(box)))));
-    const right = Math.max(
-      width,
-      edgeOf(({ x, width: w }) => x + w),
-    );
-    const bottom = Math.max(
-      height,
-      edgeOf(({ y, height: h }) => y + h),
-    );
-    const grown = right > width || bottom > height;
-    if (grown) {
-      owned(job).setContentSize(right, bottom);
-      await nextFrame(job);
+    const shots = [];
+    for (const { device, box } of frames) {
+      if (!box || box.width < 1 || box.height < 1) continue;
+      const x = Math.max(0, Math.round(box.x));
+      const y = Math.max(0, Math.round(box.y));
+      const width = Math.round(box.x + box.width) - x;
+      const height = Math.round(box.y + box.height) - y;
+      if (width < 1 || height < 1) continue;
+      const shot = await tilesOf({ x, y, width, height: whole ? height : Math.min(height, MAX_SHOT_EDGE) }, job);
+      if (!shot) continue;
+      owned(job);
+      shots.push(
+        whole ? { device, ...shot } : { device, width: shot.width, height: shot.height, ...(await keep(device, shot)) },
+      );
     }
-    try {
-      const shots = [];
-      for (const { device, box } of placed) {
-        owned(job);
-        const x = Math.max(0, Math.round(box.x));
-        const y = Math.max(0, Math.round(box.y));
-        const rect = {
-          x,
-          y,
-          width: Math.min(Math.round(box.width), right - x),
-          height: Math.min(Math.round(box.height), bottom - y),
-        };
-        if (rect.width < 1 || rect.height < 1) continue;
-        if (whole) {
-          const shot = await wholeBitmapOf({ ...rect, height: Math.round(box.y + box.height) - y }, bottom, job);
-          if (shot.width && shot.height) shots.push({ device, ...shot });
-          continue;
-        }
-        const image = await owned(job).webContents.capturePage(rect, { stayHidden: true });
-        const size = image.getSize();
-        if (!size.width || !size.height) continue;
-        owned(job);
-        shots.push({ device, width: size.width, height: size.height, ...(await keep(device, image)) });
-      }
 
-      return shots;
-    } finally {
-      if (grown && owns(job)) job.window.setContentSize(width, height);
-    }
+    return shots;
   };
 
   const pngTo = (shotDir, variantId) => async (device, image) => {
     await mkdir(shotDir, { recursive: true });
     const path = join(shotDir, `${variantId}-${device}.png`);
-    await writeFile(path, image.toPNG());
+    await writeFile(
+      path,
+      nativeImage.createFromBitmap(image.bitmap, { width: image.width, height: image.height }).toPNG(),
+    );
 
     return { path };
   };

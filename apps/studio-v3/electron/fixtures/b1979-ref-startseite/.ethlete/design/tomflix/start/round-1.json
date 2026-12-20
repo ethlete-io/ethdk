@@ -1,0 +1,69 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Mehr Glas", "Wärmer", "Kräftigere Farbe"],
+  "directions": [
+    {
+      "id": "a",
+      "name": "Nachtglas",
+      "why": "Tiefes Blauschwarz mit kühlem Akzent lässt Cover und Ambilight leuchten, das Glas bleibt ruhig darüber.",
+      "recommended": true,
+      "colors": { "primary": "#7cc4ff", "background": "#0b0f17", "text": "#eef2f8" },
+      "fonts": { "heading": "Jost", "body": "Inter" },
+      "radius": 16,
+      "sample": {
+        "brand": "tomflix",
+        "headline": "Heute Abend bei tomflix",
+        "subline": "Deine Filme und Serien an einem Ort.",
+        "button": "Jetzt abspielen",
+        "nav": ["Start", "Filme", "Serien"],
+        "cards": [
+          { "title": "Weiterschauen", "text": "Mach dort weiter, wo du aufgehört hast." },
+          { "title": "Neu hinzugefügt", "text": "Frisch in der Mediathek." },
+          { "title": "Merkliste", "text": "Alles, was du noch sehen willst." }
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "name": "Kinosaal",
+      "why": "Warmes Schwarz mit Bernstein erinnert an gedimmtes Licht vor dem Film.",
+      "recommended": false,
+      "colors": { "primary": "#f0b44c", "background": "#120e0c", "text": "#f6efe6" },
+      "fonts": { "heading": "Serif", "body": "Inter" },
+      "radius": 10,
+      "sample": {
+        "brand": "tomflix",
+        "headline": "Vorhang auf für heute Abend",
+        "subline": "Filme und Serien für dich und deine Leute.",
+        "button": "Abspielen",
+        "nav": ["Start", "Filme", "Serien"],
+        "cards": [
+          { "title": "Weiterschauen", "text": "Die nächste Folge wartet schon." },
+          { "title": "Empfehlungen", "text": "Ausgewählt nach deinem Geschmack." },
+          { "title": "Genres", "text": "Von Krimi bis Komödie." }
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "name": "Neonlicht",
+      "why": "Ein kräftiges Violett auf fast schwarzem Grund wirkt modern und verspielt zugleich.",
+      "recommended": false,
+      "colors": { "primary": "#b78cff", "background": "#0d0a14", "text": "#f2eefa" },
+      "fonts": { "heading": "Inter", "body": "Inter" },
+      "radius": 999,
+      "sample": {
+        "brand": "tomflix",
+        "headline": "Was schauen wir heute",
+        "subline": "Deine Mediathek für Filme und Serien.",
+        "button": "Los geht's",
+        "nav": ["Start", "Filme", "Serien"],
+        "cards": [
+          { "title": "Neu hinzugefügt", "text": "Die neuesten Titel zuerst." },
+          { "title": "Merkliste", "text": "Für den nächsten Filmabend." },
+          { "title": "Empfehlungen", "text": "Passend zu dem, was du magst." }
+        ]
+      }
+    }
+  ]
+}

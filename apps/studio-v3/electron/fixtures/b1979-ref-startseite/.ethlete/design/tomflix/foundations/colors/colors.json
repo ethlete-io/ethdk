@@ -1,0 +1,24 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Nachtglas",
+  "why": "Bleibt nah am Logo und an der Richtung: Blauschwarz mit kühlem Blau und mattem Glas über den Covern.",
+  "recommended": true,
+  "colors": {
+    "primary": "#7cc4ff",
+    "accent": "#b9a3ff",
+    "background": "#0b0f17",
+    "surface": "#181f2c",
+    "border": "#2c3648",
+    "text": "#eef2f8",
+    "textMuted": "#a6b2c5",
+    "success": "#4fd1a1",
+    "warning": "#f2b84b",
+    "danger": "#ff6b7a",
+    "material": {
+      "alpha": 0.6,
+      "blur": 24,
+      "edge": 0.14
+    }
+  }
+}

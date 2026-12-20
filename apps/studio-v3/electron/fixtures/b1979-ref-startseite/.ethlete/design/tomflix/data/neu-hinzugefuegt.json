@@ -1,0 +1,74 @@
+{
+  "name": "Neu hinzugefügt",
+  "source": "Mediathek-Server, zuletzt importierte Titel",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "hinzugefuegt": "Hinzugefügt",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "A Knight of the Seven Kingdoms",
+      "art": "Serie",
+      "jahr": "2026",
+      "hinzugefuegt": "heute",
+      "poster": "poster-a-knight-of-the-seven-kingdoms",
+      "cover": "cover-a-knight-of-the-seven-kingdoms",
+      "titelart": "titelart-a-knight-of-the-seven-kingdoms"
+    },
+    {
+      "titel": "No Country for Old Men",
+      "art": "Film",
+      "jahr": "2007",
+      "hinzugefuegt": "gestern",
+      "poster": "poster-no-country-for-old-men",
+      "cover": "cover-no-country-for-old-men",
+      "titelart": "titelart-no-country-for-old-men"
+    },
+    {
+      "titel": "Die sieben Samurai",
+      "art": "Film",
+      "jahr": "1954",
+      "hinzugefuegt": "vor 2 Tagen",
+      "poster": "poster-die-sieben-samurai",
+      "cover": "cover-die-sieben-samurai",
+      "titelart": "titelart-die-sieben-samurai"
+    },
+    {
+      "titel": "Parasite",
+      "art": "Film",
+      "jahr": "2019",
+      "hinzugefuegt": "vor 3 Tagen",
+      "poster": "poster-parasite",
+      "cover": "cover-parasite",
+      "titelart": "titelart-parasite"
+    },
+    {
+      "titel": "Mulholland Drive - Straße der Finsternis",
+      "art": "Film",
+      "jahr": "2001",
+      "hinzugefuegt": "vor 5 Tagen",
+      "poster": "poster-mulholland-drive-strasse-der-finsternis",
+      "cover": "cover-mulholland-drive-strasse-der-finsternis",
+      "titelart": "titelart-mulholland-drive-strasse-der-finsternis"
+    },
+    {
+      "titel": "Chihiros Reise ins Zauberland",
+      "art": "Film",
+      "jahr": "2001",
+      "hinzugefuegt": "vor 1 Woche",
+      "poster": "poster-chihiros-reise-ins-zauberland",
+      "cover": "cover-chihiros-reise-ins-zauberland",
+      "titelart": "titelart-chihiros-reise-ins-zauberland"
+    }
+  ],
+  "images": [
+    "poster",
+    "cover",
+    "titelart"
+  ]
+}

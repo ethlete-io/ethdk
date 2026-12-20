@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
@@ -107,7 +107,7 @@ async function openWindow(url) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: preloadPath },
   });
 
-  const roundRender = roundRenderOf({ BrowserWindow, url });
+  const roundRender = roundRenderOf({ BrowserWindow, nativeImage, url });
   const stopStudio = registerStudioIpc({
     ipcMain,
     dialog,

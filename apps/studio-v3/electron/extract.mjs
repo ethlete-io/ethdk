@@ -442,7 +442,7 @@ const stalePartsIn = async (folder) => ({
   components: (await componentsIn(join(folder, COMPONENTS_DIR))).map(({ id }) => id),
 });
 
-/** The `look` of `extractElements` on a round render: both pages as variants of one stand-in layout round, each frame's bitmaps compared with `bitmapDiffOf`. */
+/** The `look` of `extractElements` on a round render: each page as the one variant of its own stand-in layout round, so both frames sit at the same canvas position, each frame's bitmaps compared with `bitmapDiffOf`. */
 export const renderedLookOf =
   ({ renderBitmaps, stateOf }) =>
   async (before, after) => {
@@ -455,17 +455,13 @@ export const renderedLookOf =
       layout: 'free',
       page: freePageOf(freeFiles),
     });
-    const round = {
-      number: 1,
-      files: 2,
-      note: '',
-      replies: [],
-      variants: [variantOf('vorher', before), variantOf('nachher', after)],
+    const shots = async (id, freeFiles) => {
+      const round = { number: 1, files: 1, note: '', replies: [], variants: [variantOf(id, freeFiles)] };
+
+      return (await renderBitmaps({ ...state, layoutRounds: [round] }, 1, id)).shots ?? [];
     };
-    const shown = { ...state, layoutRounds: [round] };
-    const shots = async (id) => (await renderBitmaps(shown, 1, id)).shots ?? [];
-    const was = await shots('vorher');
-    const now = await shots('nachher');
+    const was = await shots('vorher', before);
+    const now = await shots('nachher', after);
 
     return DEVICES.map((device) => {
       const shot = was.find((candidate) => candidate.device === device);

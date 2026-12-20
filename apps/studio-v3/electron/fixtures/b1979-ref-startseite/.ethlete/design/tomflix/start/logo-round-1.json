@@ -1,0 +1,24 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Ohne Zeichen", "Kräftiger", "Mehr Blau"],
+  "logos": [
+    {
+      "id": "a",
+      "name": "Glas-Play",
+      "why": "Ein gläsernes Feld mit Abspielzeichen passt zur Mediathek und zur Nachtglas-Richtung.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "name": "Leise Linie",
+      "why": "Ein feiner Schriftzug mit blauer Linie bleibt ruhig über großen Titelbildern.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "name": "Linse",
+      "why": "Ein Ring mit leuchtendem Kern erinnert an Objektiv und Ambilight.",
+      "recommended": false
+    }
+  ]
+}

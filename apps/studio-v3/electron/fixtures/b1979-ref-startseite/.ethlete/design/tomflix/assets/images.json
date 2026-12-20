@@ -1,0 +1,130 @@
+{
+  "images": {
+    "poster-der-pate": {
+      "file": "images/poster-der-pate.webp"
+    },
+    "cover-der-pate": {
+      "file": "images/cover-der-pate.webp"
+    },
+    "titelart-der-pate": {
+      "file": "images/titelart-der-pate.png"
+    },
+    "poster-arcane": {
+      "file": "images/poster-arcane.webp"
+    },
+    "cover-arcane": {
+      "file": "images/cover-arcane.webp"
+    },
+    "titelart-arcane": {
+      "file": "images/titelart-arcane.png"
+    },
+    "poster-die-sieben-samurai": {
+      "file": "images/poster-die-sieben-samurai.webp"
+    },
+    "cover-die-sieben-samurai": {
+      "file": "images/cover-die-sieben-samurai.webp"
+    },
+    "titelart-die-sieben-samurai": {
+      "file": "images/titelart-die-sieben-samurai.png"
+    },
+    "poster-avatar-der-herr-der-elemente": {
+      "file": "images/poster-avatar-der-herr-der-elemente.webp"
+    },
+    "cover-avatar-der-herr-der-elemente": {
+      "file": "images/cover-avatar-der-herr-der-elemente.webp"
+    },
+    "titelart-avatar-der-herr-der-elemente": {
+      "file": "images/titelart-avatar-der-herr-der-elemente.png"
+    },
+    "poster-soul": {
+      "file": "images/poster-soul.webp"
+    },
+    "cover-soul": {
+      "file": "images/cover-soul.webp"
+    },
+    "titelart-soul": {
+      "file": "images/titelart-soul.png"
+    },
+    "poster-chihiros-reise-ins-zauberland": {
+      "file": "images/poster-chihiros-reise-ins-zauberland.webp"
+    },
+    "cover-chihiros-reise-ins-zauberland": {
+      "file": "images/cover-chihiros-reise-ins-zauberland.webp"
+    },
+    "titelart-chihiros-reise-ins-zauberland": {
+      "file": "images/titelart-chihiros-reise-ins-zauberland.png"
+    },
+    "poster-das-schloss-im-himmel": {
+      "file": "images/poster-das-schloss-im-himmel.webp"
+    },
+    "cover-das-schloss-im-himmel": {
+      "file": "images/cover-das-schloss-im-himmel.webp"
+    },
+    "titelart-das-schloss-im-himmel": {
+      "file": "images/titelart-das-schloss-im-himmel.png"
+    },
+    "poster-das-zehnte-koenigreich": {
+      "file": "images/poster-das-zehnte-koenigreich.webp"
+    },
+    "cover-das-zehnte-koenigreich": {
+      "file": "images/cover-das-zehnte-koenigreich.webp"
+    },
+    "titelart-das-zehnte-koenigreich": {
+      "file": "images/titelart-das-zehnte-koenigreich.png"
+    },
+    "poster-breaking-bad": {
+      "file": "images/poster-breaking-bad.webp"
+    },
+    "cover-breaking-bad": {
+      "file": "images/cover-breaking-bad.webp"
+    },
+    "titelart-breaking-bad": {
+      "file": "images/titelart-breaking-bad.png"
+    },
+    "poster-parasite": {
+      "file": "images/poster-parasite.webp"
+    },
+    "cover-parasite": {
+      "file": "images/cover-parasite.webp"
+    },
+    "titelart-parasite": {
+      "file": "images/titelart-parasite.png"
+    },
+    "poster-no-country-for-old-men": {
+      "file": "images/poster-no-country-for-old-men.webp"
+    },
+    "cover-no-country-for-old-men": {
+      "file": "images/cover-no-country-for-old-men.webp"
+    },
+    "titelart-no-country-for-old-men": {
+      "file": "images/titelart-no-country-for-old-men.png"
+    },
+    "poster-mulholland-drive-strasse-der-finsternis": {
+      "file": "images/poster-mulholland-drive-strasse-der-finsternis.webp"
+    },
+    "cover-mulholland-drive-strasse-der-finsternis": {
+      "file": "images/cover-mulholland-drive-strasse-der-finsternis.webp"
+    },
+    "titelart-mulholland-drive-strasse-der-finsternis": {
+      "file": "images/titelart-mulholland-drive-strasse-der-finsternis.png"
+    },
+    "poster-die-verurteilten": {
+      "file": "images/poster-die-verurteilten.webp"
+    },
+    "cover-die-verurteilten": {
+      "file": "images/cover-die-verurteilten.webp"
+    },
+    "titelart-die-verurteilten": {
+      "file": "images/titelart-die-verurteilten.png"
+    },
+    "poster-a-knight-of-the-seven-kingdoms": {
+      "file": "images/poster-a-knight-of-the-seven-kingdoms.webp"
+    },
+    "cover-a-knight-of-the-seven-kingdoms": {
+      "file": "images/cover-a-knight-of-the-seven-kingdoms.webp"
+    },
+    "titelart-a-knight-of-the-seven-kingdoms": {
+      "file": "images/titelart-a-knight-of-the-seven-kingdoms.png"
+    }
+  }
+}

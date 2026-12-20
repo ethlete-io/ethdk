@@ -490,6 +490,38 @@ test(
 );
 
 test(
+  'a failed round render shows in the status line of its variant, which settles without a repair',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      renderCheck: async (_state, _round, variantId) => {
+        if (variantId === 'pille') throw new Error('round render timed out after 30000 ms');
+
+        return { frames: [], findings: [] };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1'].map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      const failed = variantLines(studio.events)
+        .flat()
+        .filter((line) => line.includes('Bildprüfung ging nicht'));
+      assert.ok(failed.length > 0, 'the failure is in the status line');
+      assert.ok(failed.every((line) => line.endsWith('Bildprüfung ging nicht: round render timed out after 30000 ms')));
+      assert.ok(failed.every((line) => !/^(Kopfleiste|Seitenleiste)/u.test(line)));
+      assert.equal((await studio.turns()).filter(({ variant }) => variant === 'pille').length, 1);
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
   'each worker gets the desktop and the phone shot of its rendered variant in its one review turn and may keep it',
   { timeout: 60_000 },
   async () => {

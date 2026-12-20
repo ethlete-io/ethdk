@@ -1,0 +1,16 @@
+:root {
+  --et-spacing: 4px;
+  --space-1: calc(var(--et-spacing) * 2);
+  --space-2: calc(var(--et-spacing) * 3);
+  --space-3: calc(var(--et-spacing) * 4);
+  --space-4: calc(var(--et-spacing) * 6);
+  --space-5: calc(var(--et-spacing) * 8);
+  --space-6: calc(var(--et-spacing) * 12);
+  --space-7: calc(var(--et-spacing) * 16);
+  --et-radius-xs: 8px;
+  --et-radius-sm: 8px;
+  --et-radius-md: 12px;
+  --et-radius-lg: 16px;
+  --et-radius-xl: 16px;
+  --et-radius-full: 9999px;
+}

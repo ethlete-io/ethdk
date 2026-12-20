@@ -32,7 +32,7 @@ const drawingStatusOf = (workers, startedAt, now) => () => {
   const header = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds(startedAt, now())} s`;
   const lines = workers.map(
     (worker) =>
-      `${worker.name} (${WORKER_STATE_LABEL[worker.state]} · ${seconds(worker.startedAt, worker.endedAt ?? now())} s): ${worker.variant.direction}`,
+      `${worker.name} (${WORKER_STATE_LABEL[worker.state]} · ${seconds(worker.startedAt, worker.endedAt ?? now())} s): ${worker.variant.direction}${worker.renderError ? ` · Bildprüfung ging nicht: ${worker.renderError}` : ''}`,
   );
 
   return [header, ...lines].join('\n');
@@ -309,6 +309,10 @@ export function layoutFanOutOf({
       return { lines: renderedFindingLinesOf(findings), shots };
     } catch (error) {
       console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
+      worker.renderError = error.message;
+      recorder?.verdict({ key: worker.key, type: 'round-render-failed', variant: worker.id, text: error.message });
+      chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
+
       return { lines: [], shots: [] };
     }
   };

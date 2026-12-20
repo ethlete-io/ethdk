@@ -1,0 +1,55 @@
+{
+  "name": "Titelbild",
+  "source": "Mediathek-Server, hervorgehobene Titel",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "genre": "Genre",
+    "dauer": "Dauer",
+    "text": "Kurzbeschreibung",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "Die Verurteilten",
+      "art": "Film",
+      "jahr": "1994",
+      "genre": "Drama",
+      "dauer": "2 Std. 23 Min.",
+      "text": "Das Shawshank Gefängnis in den 30ern: der wegen Mordes an seiner Frau verurteilte Andy Dufresne kommt als Neuling lebenslänglich hinter Gittern.",
+      "poster": "poster-die-verurteilten",
+      "cover": "cover-die-verurteilten",
+      "titelart": "titelart-die-verurteilten"
+    },
+    {
+      "titel": "Breaking Bad",
+      "art": "Serie",
+      "jahr": "2008",
+      "genre": "Drama",
+      "dauer": "5 Staffeln",
+      "text": "Walter White ist ein schlafwandelnd durchs Leben gehender Highschool Chemielehrer.",
+      "poster": "poster-breaking-bad",
+      "cover": "cover-breaking-bad",
+      "titelart": "titelart-breaking-bad"
+    },
+    {
+      "titel": "Chihiros Reise ins Zauberland",
+      "art": "Film",
+      "jahr": "2001",
+      "genre": "Animation",
+      "dauer": "2 Std. 5 Min.",
+      "text": "Als die kleine Chihiro mit ihren Eltern während eines Ausflugs einen dunklen Tunnel durchquert, ahnt sie noch nicht, was sie auf der anderen Seite erwarten …",
+      "poster": "poster-chihiros-reise-ins-zauberland",
+      "cover": "cover-chihiros-reise-ins-zauberland",
+      "titelart": "titelart-chihiros-reise-ins-zauberland"
+    }
+  ],
+  "images": [
+    "poster",
+    "cover",
+    "titelart"
+  ]
+}
