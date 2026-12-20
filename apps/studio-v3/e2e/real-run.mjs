@@ -1,0 +1,366 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const { values: args } = parseArgs({
+  options: {
+    brief: { type: 'string' },
+    project: { type: 'string' },
+    out: { type: 'string' },
+    agent: { type: 'string', default: 'fake' },
+    'turn-timeout-min': { type: 'string', default: '15' },
+    record: { type: 'string' },
+  },
+});
+
+if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent)) {
+  console.error(
+    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>]',
+  );
+  process.exit(2);
+}
+
+if (args.agent === 'fake') await import('../electron/fixtures/agent-free-path.mjs');
+const { chromium } = await import('playwright');
+const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
+
+const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
+const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
+const out = resolve(args.out);
+const turnTimeoutMs = Number(args['turn-timeout-min']) * 60_000;
+const record = resolve(args.record ?? join(homedir(), '.cache', 'studio-runs', `${basename(out)}-${Date.now()}`));
+const work = join(homedir(), '.cache', 'studio-run-work', `${basename(out)}-${Date.now()}`);
+const project = join(work, 'project');
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const freePort = () =>
+  new Promise((done, fail) => {
+    const server = createServer();
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+
+const steps = [];
+const clock = (ms) => `${(ms / 1000).toFixed(1)}s`;
+let stopReason = null;
+let app = null;
+let browser = null;
+
+const stop = (reason) => {
+  stopReason ??= reason;
+};
+
+const SET_KEYS = {
+  richtung: ['rounds', 'directions'],
+  logo: ['logoRounds', 'logos'],
+  farben: ['colorRounds', 'palettes'],
+  schrift: ['typographyRounds', 'pairings'],
+  abstaende: ['spacingRounds', 'scales'],
+  icons: ['iconRounds', 'sets'],
+  startseite: ['layoutRounds', 'variants'],
+};
+
+const pickOf = (items) => items.find((item) => item.recommended) ?? items[0];
+
+const answersOf = (set) => {
+  const answers = {};
+  const labels = [];
+  for (const question of set.questions) {
+    const chosen = question.recommended.length
+      ? question.choice === 'single'
+        ? question.recommended.slice(0, 1)
+        : question.recommended
+      : [question.options[0].id];
+    answers[question.id] = chosen;
+    labels.push(
+      `${question.text} ${chosen.map((id) => question.options.find((option) => option.id === id)?.label).join(', ')}`,
+    );
+  }
+
+  return { answers, text: `Antworten übernommen. ${labels.join(' ')}` };
+};
+
+const nextActionOf = (state, questions, answered) => {
+  if (questions && !answered.has(JSON.stringify(questions))) {
+    const { answers, text } = answersOf(questions);
+
+    return {
+      name: `Fragen (${questions.step})`,
+      mark: JSON.stringify(questions),
+      channel: 'chat:answer',
+      request: { answers, text },
+    };
+  }
+  if (!state) return null;
+  for (const round of state.sectionRounds ?? []) {
+    const alternative = pickOf(round.alternatives);
+    const after = round.after === true;
+
+    return {
+      name: `Abschnitt ${round.section} Runde ${round.number}`,
+      channel: 'option:adopt',
+      request: {
+        step: 'startseite',
+        round: round.number,
+        id: alternative.id,
+        section: round.section,
+        ...(after ? { after } : {}),
+        text: `${round.section} „${alternative.name}“ übernommen.`,
+      },
+    };
+  }
+  for (const [step, keys] of Object.entries(SET_KEYS)) {
+    const newest = (state[keys[0]] ?? []).at(-1);
+    if (!newest || newest.number <= (state.adoptedUpTo?.[step] ?? 0)) continue;
+    const alternative = pickOf(newest[keys[1]]);
+
+    return {
+      name: `${step} Runde ${newest.number}`,
+      channel: 'option:adopt',
+      request: {
+        step,
+        round: newest.number,
+        id: alternative.id,
+        text: `„${alternative.name ?? alternative.id}“ übernommen.`,
+      },
+    };
+  }
+
+  return null;
+};
+
+const isFinished = (state) => {
+  const newest = state?.layoutRounds?.at(-1);
+
+  return (
+    Boolean(newest) && (state.adoptedUpTo?.startseite ?? 0) >= newest.number && !(state.sectionRounds ?? []).length
+  );
+};
+
+const shoot = async (page, prefix) => {
+  const paths = [];
+  try {
+    const window = `${prefix}-window.png`;
+    await page.screenshot({ path: window });
+    paths.push(window);
+    const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
+    if (!canvas) return paths;
+    await page.setViewportSize({ width: 3000, height: 2200 });
+    await sleep(800);
+    await page
+      .locator('button[aria-label*="Einpassen"], button:has(i[etIcon*="fit"])')
+      .first()
+      .click({ timeout: 3000 })
+      .catch(() => undefined);
+    await sleep(1000);
+    const boxes = await canvas.evaluate(() =>
+      [...document.querySelectorAll('[data-frame-box]')].map((element) => [
+        element.getAttribute('data-frame-box'),
+        element.getBoundingClientRect().toJSON(),
+      ]),
+    );
+    const offset = await page.locator('iframe').first().boundingBox();
+    const groups = {};
+    for (const [id, rect] of boxes.filter(([, box]) => box.width > 0 && box.height > 0))
+      (groups[id.split(':').slice(0, -1).join(':') || id] ??= []).push(rect);
+    for (const [key, rects] of Object.entries(groups)) {
+      const x = Math.max(0, Math.min(...rects.map((rect) => rect.x)) + offset.x - 4);
+      const y = Math.max(0, Math.min(...rects.map((rect) => rect.y)) + offset.y - 4);
+      const width = Math.max(...rects.map((rect) => rect.x + rect.width)) + offset.x - x + 4;
+      const height = Math.max(...rects.map((rect) => rect.y + rect.height)) + offset.y - y + 4;
+      const path = `${prefix}-${key.replace(/[^a-z0-9]+/giu, '-')}.png`;
+      const clip = { x, y, width: Math.min(width, 3000 - x), height: Math.min(height, 2200 - y) };
+      if (clip.width > 0 && clip.height > 0) {
+        await page.screenshot({ path, clip });
+        paths.push(path);
+      }
+    }
+  } catch (error) {
+    paths.push(`shot failed: ${error.message.split('\n')[0]}`);
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 }).catch(() => undefined);
+  }
+
+  return paths;
+};
+
+const summaryOf = (recordDir) =>
+  [
+    '# Real run summary',
+    '',
+    `- stop reason: ${stopReason}`,
+    `- agent: ${args.agent}`,
+    `- recorder dir: ${recordDir}`,
+    `- output dir: ${out}`,
+    '',
+    '| # | step | duration | shots |',
+    '| - | ---- | -------- | ----- |',
+    ...steps.map((step, index) => `| ${index + 1} | ${step.name} | ${clock(step.ms)} | ${step.shots.join('<br>')} |`),
+    '',
+  ].join('\n');
+
+try {
+  await mkdir(out, { recursive: true });
+  await mkdir(project, { recursive: true });
+  if (args.project) await cp(resolve(args.project), project, { recursive: true });
+  const brief = (await readFile(resolve(args.brief), 'utf8')).trim();
+  const bin = join(work, 'bin');
+  const cdp = await freePort();
+  const port = await freePort();
+  const env = {
+    ...process.env,
+    XDG_CONFIG_HOME: join(work, 'config'),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_PORT: String(port),
+    STUDIO_V3_RECORD: record,
+  };
+  delete env.WAYLAND_DISPLAY;
+  if (args.agent === 'fake') {
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${fakeAgent}" "$@"\n`);
+    await chmod(join(bin, 'claude'), 0o755);
+    env.PATH = `${bin}:${dirname(process.execPath)}:${process.env.PATH}`;
+    env.FAKE_AGENT_PROJECT = project;
+    env.CLAUDE_CONFIG_DIR = join(work, 'claude-config');
+    env.CODEX_HOME = join(work, 'codex-config');
+  }
+  app = spawn('node', [headless, `--remote-debugging-port=${cdp}`], { env, stdio: 'ignore', detached: true });
+  const waitFor = async (check, what, ms = 90_000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const value = await check().catch(() => null);
+      if (value) return value;
+      if (Date.now() > end) throw new Error(`timed out: ${what}`);
+      await sleep(300);
+    }
+  };
+  browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdp}`), 'CDP');
+  const page = await waitFor(
+    async () =>
+      browser
+        .contexts()
+        .flatMap((context) => context.pages())
+        .find((candidate) => candidate.url().startsWith('http')),
+    'Studio window',
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    window.__run = { start: null, questions: null, errors: [], busy: false, ended: 0, key: null, product: null };
+    window.studioV3.onEvent((event) => {
+      const run = window.__run;
+      if (event.type === 'start') run.start = event;
+      if (event.type === 'questions') run.questions = event.set;
+      if (event.type === 'error') run.errors.push(event.text);
+      if (event.type === 'product') run.product = event.productId;
+      if (event.type === 'busy') {
+        run.busy = event.busy;
+        run.key ??= event.key;
+        if (!event.busy) run.ended++;
+      }
+    });
+  });
+  if (args.agent === 'codex') await page.evaluate(() => window.studioV3.setAgentSettings({ cli: 'codex' }));
+  const read = () => page.evaluate(() => window.__run);
+
+  const turnEnd = async (endedBefore, what) => {
+    const begin = Date.now();
+    for (;;) {
+      const run = await read();
+      if (run.errors.length) {
+        stop(`${/ungültig|abgelehnt|refus/iu.test(run.errors[0]) ? 'refusal' : 'error line'}: ${run.errors[0]}`);
+
+        return Date.now() - begin;
+      }
+      if (!run.busy && run.ended > endedBefore) {
+        await sleep(2500);
+        const again = await read();
+        if (!again.busy && !again.errors.length) return Date.now() - begin;
+      }
+      if (Date.now() - begin > turnTimeoutMs) {
+        stop(`timeout: ${what} over ${args['turn-timeout-min']} min`);
+
+        return Date.now() - begin;
+      }
+      await sleep(400);
+    }
+  };
+
+  let index = 0;
+  const finishStep = async (name, ms) => {
+    index++;
+    const shots = await shoot(
+      page,
+      join(out, `${String(index).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/giu, '-')}`),
+    );
+    steps.push({ name, ms, shots });
+    console.log(`step ${index}: ${name} ${clock(ms)}`);
+  };
+
+  await page.getByRole('button', { name: 'Neues Produkt' }).click();
+  await page.getByRole('button', { name: 'Anlegen' }).click();
+  await waitFor(async () => (await read()).key, 'chat key');
+  let ended = 0;
+  let ms = await turnEnd(ended, 'kickoff');
+  await finishStep('Start', ms);
+
+  if (!stopReason) {
+    ended = (await read()).ended;
+    const input = page.locator('et-chat-panel textarea').last();
+    await input.fill(brief);
+    await input.press('Enter');
+    ms = await turnEnd(ended, 'brief');
+    await finishStep('Brief', ms);
+  }
+
+  const answered = new Set();
+  while (!stopReason) {
+    const run = await read();
+    if (isFinished(run.start)) {
+      stop('fertig');
+      break;
+    }
+    const action = nextActionOf(run.start, run.questions, answered);
+    if (!action) {
+      console.log(
+        JSON.stringify({
+          rounds: Object.fromEntries(Object.values(SET_KEYS).map(([k]) => [k, run.start?.[k]?.length])),
+          up: run.start?.adoptedUpTo,
+          errors: run.start?.errors,
+        }),
+      );
+      stop(`stuck: no open option at step ${run.start?.step ?? 'none'}`);
+      break;
+    }
+    if (action.mark) answered.add(action.mark);
+    ended = run.ended;
+    await page.evaluate(
+      ([channel, request, key, productId]) => {
+        const api = window.studioV3;
+        const full = { key, productId, ...request };
+
+        return channel === 'chat:answer' ? api.answer(full) : api.adopt(full);
+      },
+      [action.channel, action.request, run.key, run.product ?? run.start?.productId ?? null],
+    );
+    ms = await turnEnd(ended, action.name);
+    await finishStep(action.name, ms);
+  }
+} catch (error) {
+  stop(`script error: ${error.message}`);
+} finally {
+  await browser?.close().catch(() => undefined);
+  if (app) await stopApp(app).catch((error) => console.error(error.message));
+  const runDirs = await readdir(record).catch(() => []);
+  await writeFile(join(out, 'summary.md'), summaryOf(runDirs.length ? join(record, runDirs[0]) : record));
+  await rm(work, { recursive: true, force: true });
+  console.log(`stop: ${stopReason}`);
+}
+process.exit(stopReason === 'fertig' ? 0 : 1);
