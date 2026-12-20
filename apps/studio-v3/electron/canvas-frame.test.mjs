@@ -14,6 +14,7 @@ import { caseDir } from './fixtures/case-dir.mjs';
 const project = caseDir('STUDIO_V3_CANVAS_CASE');
 const port = Number(process.env['STUDIO_V3_PORT'] ?? 4597);
 const cdpPort = port + 1000;
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const canvasCss = readFileSync(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
@@ -95,7 +96,7 @@ test(
       const filmabend = Object.entries(sections).find(([name]) => /Filmabend/.test(name))?.[1];
       assert.ok(filmabend, `section Für den Filmabend in ${JSON.stringify(sections)}`);
 
-      const viewport = await root.evaluate(async () => {
+      const viewport = await root.evaluate(async (repoRoot) => {
         const box = document.querySelector('[data-frame-box="page:phone"]');
         const site = box.querySelector('[data-frame-id="page:phone"]');
         const fixed = document.createElement('div');
@@ -104,9 +105,13 @@ test(
         const frame = box.getBoundingClientRect();
         const pinned = fixed.getBoundingClientRect();
         fixed.remove();
-        const urls = performance.getEntriesByType('resource').map((entry) => entry.name);
-        const coreUrl = urls.find((url) => /libs\/core\/src\/index\.ts/u.test(url));
-        const angularUrl = urls.find((url) => /deps\/@angular_core\.js/u.test(url));
+        const sdkRoot = `${location.origin}/@fs${repoRoot}/libs/core/src`;
+        const coreUrl = `${sdkRoot}/index.ts`;
+        const observerSource = await (await fetch(`${sdkRoot}/lib/providers/breakpoint-observer.ts`)).text();
+        const angularUrl = new URL(
+          /["']([^"']*deps\/@angular_core\.js[^"']*)["']/u.exec(observerSource)[1],
+          location.origin,
+        ).href;
         const [sdk, angular] = await Promise.all([import(coreUrl), import(angularUrl)]);
         const observer = angular.runInInjectionContext(window.ng.getInjector(site), () =>
           sdk.injectBreakpointObserver(),
@@ -124,7 +129,7 @@ test(
           xs: observer.isBreakpointMatched({ max: 'xs' }),
           lg: observer.observeBreakpoint({ min: 'lg' })(),
         };
-      });
+      }, repoRoot);
       console.log(JSON.stringify(viewport));
       assert.ok(viewport.inside, 'a position: fixed element pins to the phone frame corner');
       assert.ok(viewport.windowWidth >= 768, `the canvas window is wider than a phone: ${viewport.windowWidth}`);
