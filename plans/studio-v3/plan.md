@@ -479,7 +479,19 @@ the render, the shot round within the worker's own turn).
 - Doc decisions (technical): first-screen shot at full size plus up to 3 re-render passes instead of one full-page
   look; the planner varies page ideas, not audience or feel; workers get a slim prompt, not the guided-start prompt;
   picture placeholders without image files. One row after B1979, not one row per finding.
-- Q1 open: behaviour on a page (tabs, rotating highlights).
+- Q1 ok (Tom 21.12.): behaviour on a page comes from live SDK components, never the agent's own JS. Free pages
+  (also composed ones after a split) render in the canvas Angular app like free sections, not as HTML in a nested
+  sandboxed iframe (free-page-site.component.ts, free-page.ts), so `<studio-part>` works on a page. B1983, the next
+  B1979 step before Tom's test.
+- Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
+  B1983. First a rebuild with the 4 existing rows: inputs and allowed values read from the SDK components by a
+  script, one file per family with a short index, the prompt lists only name plus one sentence per family and the
+  check names wrong values. Then tabs, accordion, chip, badge, avatar, divider, breadcrumb, pagination; more as
+  runs need them. B1984.
+- Tom 21.12.: the gate for B1984/B1985 is Tom's test-10: the split of a real page must yield sensible Bausteine
+  (sections as elements, real repeats as components with fitting names). If it does not, that is the next work.
+- Tom 21.12. (Q3 ok): acceptance criteria for Bausteine plus the tomflix Startseite reference list in
+  `bausteine-acceptance.md`; every split result is compared against both.
 
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
