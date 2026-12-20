@@ -26,7 +26,7 @@ import {
 } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
-import { BoardAppearance, BoardEntry, BoardState, BoardView, statesOf } from './explorer-tree';
+import { BoardAppearance, BoardEntry, BoardState, BoardView, principleIdOf, statesOf } from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
 
@@ -285,6 +285,29 @@ const STATE_LABELS: Record<BoardState, string> = {
           }
         </section>
       }
+      @if (view() === 'grundsaetze') {
+        <section class="flex flex-col gap-3" data-principle-list>
+          <h2 class="m-0 text-xl font-semibold">Grundsätze</h2>
+          <span class="text-sm text-et-surface-text-muted"
+            >Was du für das ganze Produkt festgelegt hast. Jede neue Sitzung des Agents bekommt diese Liste.</span
+          >
+          @for (principle of principles(); track principle; let index = $index) {
+            <div
+              #item
+              [attr.data-principle-entry]="PRINCIPLE_ID_OF(index)"
+              [attr.aria-current]="selected() === PRINCIPLE_ID_OF(index) ? 'true' : null"
+              class="flex items-center gap-4 border-b border-et-surface-border pb-3"
+            >
+              <span class="min-w-0 flex-1">{{ principle }}</span>
+              <button (click)="principleRemove.emit(principle)" et-button type="button" size="xs" variant="transparent">
+                Entfernen
+              </button>
+            </div>
+          } @empty {
+            <span class="text-sm text-et-surface-text-muted">Noch kein Grundsatz.</span>
+          }
+        </section>
+      }
     </div>
   `,
   encapsulation: ViewEncapsulation.None,
@@ -310,7 +333,9 @@ export class PartBoardComponent {
   public images = input<readonly ProductImage[]>([]);
   public imageUrls = input<Readonly<Record<string, string>>>({});
   public dataSets = input<readonly ProductDataSet[]>([]);
+  public principles = input<readonly string[]>([]);
   public jump = output<string>();
+  public principleRemove = output<string>();
   public swap = output<ImageSwap>();
   public rows = output<DataRowsEdit>();
   private cells = viewChildren('cell', { read: ElementRef<HTMLElement> });
@@ -319,6 +344,7 @@ export class PartBoardComponent {
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
+  protected readonly PRINCIPLE_ID_OF = principleIdOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {
     const previews = new Map<string, CellPreview>();

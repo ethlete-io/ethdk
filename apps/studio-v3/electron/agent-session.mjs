@@ -5,6 +5,7 @@ import { writeAtomic } from './atomic-write.mjs';
 import { dataSetOf } from './data-sets.mjs';
 import { pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { PARTS_FILE } from './parts.mjs';
+import { principlesLineOf, principlesOf } from './principles.mjs';
 
 const STEP_NAMES = {
   richtung: 'Richtung',
@@ -142,6 +143,22 @@ const compactOf = (file, text) => {
   }
 };
 
+const BRIEF_FILE = 'start/brief.json';
+
+const briefWithoutPrinciplesOf = (text) => {
+  try {
+    const brief = JSON.parse(text);
+    delete brief.principles;
+
+    return JSON.stringify(brief);
+  } catch {
+    return text.trim();
+  }
+};
+
+/** The prompt line of the person's principles in `start/brief.json`; null when there is none. */
+export const principlesFactOf = (folder) => principlesLineOf(principlesOf(jsonAt(folder, BRIEF_FILE)));
+
 const sectionIdsOf = (page) =>
   (Array.isArray(page?.sections) ? page.sections : [])
     .filter((section) => typeof section?.id === 'string')
@@ -154,8 +171,10 @@ export function stepFactsOf(folder, step, page = { id: START_PAGE_ID }) {
   for (const file of ADOPTED_FILES) {
     const text = textAt(folder, file);
     if (text === null) continue;
-    facts.push(`- ${file}: ${compactOf(file, text)}`);
+    facts.push(`- ${file}: ${file === BRIEF_FILE ? briefWithoutPrinciplesOf(text) : compactOf(file, text)}`);
   }
+  const principles = principlesFactOf(folder);
+  if (principles) facts.push(`- ${principles}`);
   const parts = Object.entries(jsonAt(folder, PARTS_FILE)?.parts ?? {});
   if (parts.length) {
     facts.push(`- Teile in ${PARTS_FILE}: ${parts.map(([id, part]) => `${id} (${part?.kind ?? '?'})`).join(', ')}`);

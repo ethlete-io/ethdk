@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
+import { principlesFactOf } from './agent-session.mjs';
 import { agentOf } from './agent-process.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
@@ -75,15 +76,15 @@ export const variantTextOf = (reply, id, recommended) => {
   return text;
 };
 
-/** The first message of one variant worker: its own part of the brief and its siblings, so it stays clearly different. */
-export const workerPromptOf = (variant, brief) => {
+/** The first message of one variant worker: the person's principles line, its own part of the brief and its siblings, so it stays clearly different. */
+export const workerPromptOf = (variant, brief, principles = null) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
     .map(({ name, structure }) => `- „${name}“: ${structure}`)
     .join('\n');
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel and writes the file itself. The shared files are done: read \`parts.json\`, \`data/\`, \`start/brief.json\`, \`start/direction.json\` and \`foundations/\` as you need them, and write no file.
-Your variant: id \`${variant.id}\`, name „${variant.name}“. Structure: ${variant.structure}
+${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Structure: ${variant.structure}
 The other variants of this round (keep yours clearly different):
 ${siblings}
 Answer with only the variant JSON as described in „Start page“ ("name", "why", "recommended", "note", "replies", "page"), no other text.`;
@@ -92,7 +93,7 @@ Answer with only the variant JSON as described in „Start page“ ("name", "why
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
 
 const SHOT_JUDGEMENT =
-  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`) und den Brief (`start/brief.json`), nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
+  'Lies beide Bilder und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
 const repairPromptOf = (lines, shots = []) => {
   const findings = lines.length
@@ -236,7 +237,7 @@ export function layoutFanOutOf({
       published: false,
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
     };
-    const message = workerPromptOf(variant, brief);
+    const message = workerPromptOf(variant, brief, principlesFactOf(round.folder));
     worker.agent = spawnAgent({
       cwd: round.folder,
       settings,

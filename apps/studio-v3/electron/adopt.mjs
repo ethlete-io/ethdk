@@ -27,6 +27,7 @@ import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { spacingCssOf } from './spacing.mjs';
 import { fontFilesOf, typographyCssOf } from './typography.mjs';
 import { queueOf } from './queue.mjs';
+import { principlesOf, withPrincipleOf } from './principles.mjs';
 import {
   readJson,
   readText,
@@ -207,6 +208,29 @@ const queueFor = (folder) => {
 
 /** Runs `task` after every earlier task of the same product folder: page and changes files never see two writers. */
 export const serialized = (folder, task) => queueFor(folder).run(task);
+
+const briefPathOf = (folder) => join(folder, 'start', 'brief.json');
+
+const writePrinciples = async (folder, change) => {
+  const path = briefPathOf(folder);
+  const brief = await readJson(path);
+  if (!brief) throw new Error('start/brief.json fehlt: Grundsätze gibt es erst nach dem Briefing');
+  await writeAtomic(path, `${JSON.stringify({ ...brief, principles: change(principlesOf(brief)) }, null, 2)}\n`);
+};
+
+/** Writes a principle the person confirmed into `start/brief.json` (`{ text, replaces }`, see `checkedProposalOf`); refuses an ill-formed item and an 8th. */
+export const adoptPrinciple = (folder, proposal) =>
+  serialized(folder, () => writePrinciples(folder, (list) => withPrincipleOf(list, proposal)));
+
+/** Removes the principle `text` from `start/brief.json`. */
+export const removePrinciple = (folder, text) =>
+  serialized(folder, () =>
+    writePrinciples(folder, (list) => {
+      if (!list.includes(text)) throw new Error(`Den Grundsatz „${text}“ gibt es nicht`);
+
+      return list.filter((item) => item !== text);
+    }),
+  );
 
 /** Adds the section ids `ids` of page `pageId` to the `asked` list of its `changes.json`; an id of the start page's frame named from a further page goes to the start page's list, any other id the page does not hold is dropped. */
 export const markAsked = (folder, pageId, ids) =>

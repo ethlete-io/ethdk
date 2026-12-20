@@ -4,7 +4,8 @@ import { questionSetOf } from './questions.mjs';
 import { boundProductOf, reservedByOthersOf } from './product-claim.mjs';
 import { storeBaseReporting } from './sdk-base.mjs';
 import { sdkCheckOf, shownLineOf } from './sdk-rules.mjs';
-import { designRootOf, readText, startStateOf } from './product-state.mjs';
+import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
+import { principlesOf } from './principles.mjs';
 import { pageIdOfFile, START_PAGE_ID } from './page.mjs';
 import { roundFindingsOf, studioEtVars } from './round-check.mjs';
 
@@ -173,7 +174,8 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       session.questions = text;
       if (text !== session.settledQuestions) {
         try {
-          const set = questionSetOf(text);
+          const brief = await readJson(join(productFolderOf(session.productId), 'start', 'brief.json'));
+          const set = questionSetOf(text, { principles: principlesOf(brief) });
           record(session, (items) => withQuestions(items, set));
           emit({ key, type: 'questions', set });
         } catch (error) {

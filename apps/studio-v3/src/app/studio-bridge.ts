@@ -291,6 +291,7 @@ export type StartState = {
   pageId: string | null;
   pages: PageEntry[];
   missingPages: string[];
+  principles: string[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -371,6 +372,7 @@ export type Chat = {
   pageId: string | null;
   pages: PageEntry[];
   missingPages: string[];
+  principles: string[];
   sectionRounds: SectionRound[];
   parts: PartRecord[];
   base: 'sdk' | null;
@@ -454,6 +456,7 @@ type StudioApi = {
     bytes: Uint8Array;
   }) => Promise<void>;
   setDataRows: (request: { key: string; productId: string; id: string; rows: DataRow[] }) => Promise<void>;
+  removePrinciple: (request: { key: string; productId: string; text: string }) => Promise<void>;
   forceBoardStates: () => Promise<void>;
   releaseBoardStates: () => Promise<void>;
   onEvent: (listener: (event: StudioEvent) => void) => () => void;
@@ -535,6 +538,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         pageId: action.pageId ?? null,
         pages: action.pages ?? [],
         missingPages: action.missingPages ?? [],
+        principles: action.principles ?? [],
         sectionRounds: action.sectionRounds ?? [],
         parts: action.parts ?? [],
         base: action.base ?? null,
@@ -611,6 +615,7 @@ const reduce = (state: State, action: Action): State => {
       pageId: null,
       pages: [],
       missingPages: [],
+      principles: [],
       sectionRounds: [],
       parts: [],
       base: null,
@@ -780,6 +785,15 @@ export class StudioBridge {
   public setDataRows(chat: Chat, request: { id: string; rows: DataRow[] }) {
     const productId = chat.productId;
     if (productId) this.call(chat.key, (api) => api.setDataRows({ key: chat.key, productId, ...request }));
+  }
+
+  /** Removes the principle `text` from the brief; new sessions no longer get it. */
+  public removePrinciple(chat: Chat, text: string) {
+    const productId = chat.productId;
+    if (!productId) return;
+
+    this.local$.next({ key: chat.key, type: 'noted', text: `Grundsatz entfernt: „${text}“` });
+    this.call(chat.key, (api) => api.removePrinciple({ key: chat.key, productId, text }));
   }
 
   public updateComment(chat: Chat, draft: { id: string; text: string }) {

@@ -550,9 +550,11 @@ const canvasOf = (
               [images]="chat()?.images ?? []"
               [imageUrls]="chat()?.imageUrls ?? {}"
               [dataSets]="chat()?.dataSets ?? []"
+              [principles]="chat()?.principles ?? []"
               (jump)="jumpToSection($event)"
               (swap)="swapImage($event)"
               (rows)="setDataRows($event)"
+              (principleRemove)="removePrinciple($event)"
               class="absolute inset-0 z-10"
             />
           }
@@ -694,9 +696,12 @@ export class StudioShellComponent {
     const shown = this.board();
     const chat = this.chat();
     if (!shown?.id || !chat) return null;
-    const group = boardGroupsOf({ entries: this.boardEntries(), images: chat.images, dataSets: chat.dataSets }).find(
-      (candidate) => candidate.id === shown.view,
-    );
+    const group = boardGroupsOf({
+      entries: this.boardEntries(),
+      images: chat.images,
+      dataSets: chat.dataSets,
+      principles: chat.principles,
+    }).find((candidate) => candidate.id === shown.view);
 
     return group?.items.find((item) => item.id === shown.id)?.name ?? null;
   });
@@ -804,7 +809,12 @@ export class StudioShellComponent {
       const shown = this.board();
       const chat = this.chat();
       const boardSources = chat
-        ? boardGroupsOf({ entries: this.boardEntries(), images: chat.images, dataSets: chat.dataSets }).map((group) => {
+        ? boardGroupsOf({
+            entries: this.boardEntries(),
+            images: chat.images,
+            dataSets: chat.dataSets,
+            principles: chat.principles,
+          }).map((group) => {
             const nodes: TreeNode<string>[] = group.items.map((item) => ({
               value: boardValueOf({ view: group.id, id: item.id }),
               label: item.name,
@@ -1480,6 +1490,11 @@ export class StudioShellComponent {
   protected swapImage(swap: ImageSwap) {
     const chat = this.chat();
     if (chat) this.bridge.swapImage(chat, swap);
+  }
+
+  protected removePrinciple(text: string) {
+    const chat = this.chat();
+    if (chat) this.bridge.removePrinciple(chat, text);
   }
 
   protected setDataRows(request: DataRowsEdit) {

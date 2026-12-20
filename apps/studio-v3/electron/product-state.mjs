@@ -50,6 +50,7 @@ import {
   storedPartsOf,
 } from './parts.mjs';
 import { laterStepOf } from './questions.mjs';
+import { principlesOf } from './principles.mjs';
 import { baseOf } from './sdk-base.mjs';
 import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
 import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
@@ -412,6 +413,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   }
   if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
 
+  const brief = await readJson(join(start, 'brief.json'));
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
   const images = imagesOf(pages, imageRecord ?? {}, dataRowsOf(dataSets));
   const imageUrls = await imageUrlsOf(folder, images, errors);
@@ -453,7 +455,8 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     page,
     pageId,
     pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
-    missingPages: missingPagesOf(await readJson(join(start, 'brief.json')), await pageFolderNamesOf(folder)),
+    missingPages: missingPagesOf(brief, await pageFolderNamesOf(folder)),
+    principles: principlesOf(brief),
     sectionRounds,
     parts,
     base: await baseOf(dirname(folder), basename(folder)),

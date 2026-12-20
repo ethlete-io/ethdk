@@ -11,14 +11,32 @@ import { readViewState, writeViewState } from './view-state.mjs';
 import { START_PAGE_ID } from './page.mjs';
 import { forceBoardStates, releaseBoardStates, releaseBoardStatesOnNavigation } from './pseudo-states.mjs';
 import { sessionStepOf } from './agent-session.mjs';
-import { readJson, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
-import { adoptOption, checkedPageIdOf, setPartReason, markAsked, moveSection, dropSection } from './adopt.mjs';
+import { readJson, readText, designRootOf, productsOf, stepOf, newestRoundIn, startStateOf } from './product-state.mjs';
+import {
+  adoptOption,
+  adoptPrinciple,
+  checkedPageIdOf,
+  setPartReason,
+  markAsked,
+  moveSection,
+  dropSection,
+  removePrinciple,
+} from './adopt.mjs';
+import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { LAYOUT_BRIEF_INSTRUCTION, layoutFanOutOf } from './layout-fan-out.mjs';
+
+const confirmedIn = async (start, answers) => {
+  try {
+    return confirmedPrinciplesOf(questionSetOf(await readText(join(start, 'questions.json'))), answers);
+  } catch {
+    return [];
+  }
+};
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
@@ -187,6 +205,11 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         at,
       });
     },
+    'principle:remove': async (_event, { key, productId, text }) => {
+      await removePrinciple(productFolderOf(productId), text);
+      await recordEvent(key, productId, `Grundsatz entfernt: „${text}“`);
+      await emitStart(key, productId);
+    },
     'comment:add': async (_event, { key, productId, comment }) => {
       await addComment(productFolderOf(productId), comment);
       await emitStart(key, productId);
@@ -246,6 +269,9 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         await mkdir(start, { recursive: true });
         await writeAtomic(path, `${JSON.stringify({ ...(await readJson(path)), ...answers }, null, 2)}\n`);
         step = (await readJson(join(start, 'questions.json')))?.step ?? null;
+        for (const principle of await confirmedIn(start, answers)) {
+          await adoptPrinciple(productFolderOf(id), principle);
+        }
       }
       await send(key, id, text, { answers, step, at });
     },

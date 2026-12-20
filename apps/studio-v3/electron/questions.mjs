@@ -1,3 +1,5 @@
+import { checkedPrincipleOf, checkedProposalOf } from './principles.mjs';
+
 export const GUIDE_STEPS = [
   'start',
   'fragen',
@@ -49,6 +51,8 @@ const questionOf = (question, index) => {
     );
   }
 
+  if (question.principle !== undefined) return principleQuestionOf(question, options);
+
   return {
     id: question.id,
     text: question.text,
@@ -60,12 +64,46 @@ const questionOf = (question, index) => {
   };
 };
 
-/** Parses `start/questions.json`, the agent's current step and question round. */
-export function questionSetOf(text) {
+const PRINCIPLE_ANSWERS = ['ja', 'nein'];
+
+const principleQuestionOf = (question, options) => {
+  const ids = options.map(({ id }) => id);
+  if (question.choice !== 'single' || ids.length !== 2 || !PRINCIPLE_ANSWERS.every((id) => ids.includes(id))) {
+    throw new Error(`Frage "${question.id}" schlägt einen Grundsatz vor: "choice": "single" mit genau "ja" und "nein"`);
+  }
+  const principle = { text: checkedPrincipleOf(question.principle?.text) };
+  if (question.principle.replaces !== undefined) principle.replaces = question.principle.replaces;
+
+  return {
+    id: question.id,
+    text: question.text,
+    options,
+    recommended: [],
+    why: '',
+    choice: 'single',
+    freeText: false,
+    principle,
+  };
+};
+
+/** The principles the person confirmed with „ja“ in `answers` to the principle questions of `set`, in question order. */
+export const confirmedPrinciplesOf = (set, answers) =>
+  set.questions
+    .filter((question) => question.principle && answers?.[question.id]?.[0] === 'ja')
+    .map((question) => question.principle);
+
+/** Parses `start/questions.json`, the agent's current step and question round; with the current `principles` it also checks each proposed one against the list. */
+export function questionSetOf(text, { principles = null } = {}) {
   const data = JSON.parse(text);
   if (!data || !GUIDE_STEPS.includes(data.step)) {
     throw new Error(`"step" muss ${GUIDE_STEPS.join(', ')} sein`);
   }
+  const questions = (Array.isArray(data.questions) ? data.questions : []).map(questionOf);
+  if (principles) {
+    for (const question of questions) {
+      if (question.principle) checkedProposalOf(question.principle, principles);
+    }
+  }
 
-  return { step: data.step, questions: (Array.isArray(data.questions) ? data.questions : []).map(questionOf) };
+  return { step: data.step, questions };
 }

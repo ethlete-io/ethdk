@@ -108,7 +108,7 @@ const GROUPS: { id: string; name: string | null; nodes: { step: GuideStep; name:
   { id: 'pages', name: 'Seiten', nodes: [{ step: 'startseite', name: 'Startseite' }] },
 ];
 
-export type BoardView = 'teile' | 'bilder' | 'daten';
+export type BoardView = 'teile' | 'bilder' | 'daten' | 'grundsaetze';
 
 export type BoardGroup = { id: BoardView; name: string; items: { id: string; name: string }[] };
 
@@ -116,9 +116,14 @@ export type BoardSelection = { view: BoardView; id: string | null };
 
 const BOARD_VALUE_PREFIX = 'board:';
 
-const BOARD_VIEWS: Record<BoardView, string> = { teile: 'Teile', bilder: 'Bilder', daten: 'Daten' };
+const BOARD_VIEWS: Record<BoardView, string> = {
+  teile: 'Teile',
+  bilder: 'Bilder',
+  daten: 'Daten',
+  grundsaetze: 'Grundsätze',
+};
 
-/** The name of a board view: „Teile“, „Bilder“ or „Daten“. */
+/** The name of a board view: „Teile“, „Bilder“, „Daten“ or „Grundsätze“. */
 export const boardViewNameOf = (view: BoardView) => BOARD_VIEWS[view];
 
 /** The tree value of a board group (`board:<view>`) or of one of its items (`board:<view>/<id>`). */
@@ -134,21 +139,31 @@ export const boardTargetOf = (value: string): BoardSelection | null => {
   return { view: view as BoardView, id: rest.join('/') || null };
 };
 
-/** The groups „Teile“, „Bilder“ and „Daten“ of a product: its parts a page uses, its images and its data sets, each with its items; a group without an item is left out. */
+/** The id of principle number `index` (0-based) on the board: its 1-based number. */
+export const principleIdOf = (index: number) => String(index + 1);
+
+/** The groups „Teile“, „Bilder“, „Daten“ and „Grundsätze“ of a product: its parts a page uses, its images, its data sets and the person's principles, each with its items; a group without an item is left out. */
 export const boardGroupsOf = ({
   entries,
   images,
   dataSets,
+  principles = [],
 }: {
   entries: readonly Pick<BoardEntry, 'id' | 'name'>[];
   images: readonly Pick<ProductImage, 'id' | 'label'>[];
   dataSets: readonly Pick<ProductDataSet, 'id' | 'name'>[];
+  principles?: readonly string[];
 }): BoardGroup[] =>
   (
     [
       { id: 'teile', name: BOARD_VIEWS.teile, items: entries.map(({ id, name }) => ({ id, name })) },
       { id: 'bilder', name: BOARD_VIEWS.bilder, items: images.map(({ id, label }) => ({ id, name: label || id })) },
       { id: 'daten', name: BOARD_VIEWS.daten, items: dataSets.map(({ id, name }) => ({ id, name })) },
+      {
+        id: 'grundsaetze',
+        name: BOARD_VIEWS.grundsaetze,
+        items: principles.map((name, index) => ({ id: principleIdOf(index), name })),
+      },
     ] satisfies BoardGroup[]
   ).filter((group) => group.items.length);
 
