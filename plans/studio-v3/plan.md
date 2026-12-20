@@ -362,6 +362,12 @@ the render, the shot round within the worker's own turn).
   Write/Edit, Studio converts it to today's JSON (picking, data binding, tokens, checks stay); (5) B1965 reduced to
   lead item + list; (6) variant-own parts, then B1964 reduced to @keyframes. The rendered sibling comparison is a taste
   gate and goes away. Success of each: a round Tom opens in Studio on a test-6 copy, with 0 byte-identical sections.
+- 20.12. B1967 result (agent-results/b1967-result.md, shots b1967/run-{1,2}): Opus with B1961's tools (Read, Write,
+  Edit, Glob) writing Studio variant JSON gives the same tame round with only the format section (run 1) and with the
+  full prompt (run 2): all six variants open with the same Shawshank hero over stacked shelves; B1961's free HTML had
+  three heroes and three page ideas. B1963's real round (80a99b4aac, 0 of 22 identical sections) looks the same. So the
+  prompt rules and the worker loop are not the main brake; the variant format is. Step (4) as written (scratch file,
+  converted to today's JSON) would not help on its own. Open for Tom: what the format gives up (Q in the doc session).
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
