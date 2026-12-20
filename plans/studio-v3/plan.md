@@ -343,12 +343,12 @@ the render, the shot round within the worker's own turn).
   images). Studio removes what stops the agent from reaching it; its checks stay for broken things (overflow,
   clipping, missing images), never for taste. Slices from the B1960 analysis, in order:
   (a) B1963 prompt cuts: agent-prompt.md, the brief-writing step, sdk-parts-prompt and layout-fan-out lose the rules
-      that turn a round into a wireframe (fixed section list in the brief, "SDK parts for every button and card",
-      "write each variant as soon as done", one-gutter alignment rule, the 3:1 title-art box, workers inheriting
-      shared parts). Net effect: the prompt gets shorter. Proven by a real round on a copy of test-6, shots beside B1961.
+  that turn a round into a wireframe (fixed section list in the brief, "SDK parts for every button and card",
+  "write each variant as soon as done", one-gutter alignment rule, the 3:1 title-art box, workers inheriting
+  shared parts). Net effect: the prompt gets shorter. Proven by a real round on a copy of test-6, shots beside B1961.
   (b) B1964 renderer allowlists: @keyframes, inline SVG, <picture>, video in sections.
   (c) B1965 format: grouped data and a distinct lead item in a repeat; sibling variants compared rendered side by
-      side (focal point, grouping, browsing pattern) instead of by JSON equality.
+  side (focal point, grouping, browsing pattern) instead of by JSON equality.
   B1959 (Studio loses the sidebar the agent wrote) after (a), re-measured on the new round.
 - 20.12. Fable review (Tom: "gleich die sachen bitte mit fable ab"; agent-results/fable-b1963-review.md) corrects
   the order: the brief is not the brake (Opus got the identical brief; the section list is Tom's own answer). The
