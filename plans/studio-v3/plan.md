@@ -313,13 +313,13 @@ never renders. All three rows need the same new base, so they build on it in thi
    variant, from the Abstände tokens; sections render inside it and may break out to the edge on purpose (a row to the
    screen edge, B1799). The rendered check reports a section whose content edge misses the frame edge without a
    breakout, and section gaps that are not a token. The frame values are the agent's, so brutalism stays possible;
-   Studio only checks that the page keeps its own grid. (Doc proposal Q2: Tom's row text said "Studio gives every
-   page a content frame", which would be a Studio layout default against the 19.12. principle.)
+   Studio only checks that the page keeps its own grid (Tom 20.12., Q2 ok: the agent states the frame, Studio checks
+   it; no Studio content frame).
 4. Design judgement (B1948, Tom Q1 yes): the worker gets a shot of its variant, desktop and mobile, from the same
    render, before it hands back, and may revise once. Its prompt asks it to judge the shot against the direction and
    brief, not against a rule list.
 
-Slices: (1)+(2) one slice, proven on the test-4 recording (the mobile header and cards it reported); (3) next;
+Slices (Tom 20.12., Q3 ok: start now): (1)+(2) one slice, proven on the test-4 recording (the mobile header and cards it reported); (3) next;
 (4) last. Each costs worker time: the report names the added seconds per round (target: under 20 s per variant for
 the render, the shot round within the worker's own turn).
 
