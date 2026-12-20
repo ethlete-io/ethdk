@@ -393,7 +393,8 @@ the render, the shot round within the worker's own turn).
   text), each opens on its own, and a comment on a part counts for every place it is used.
   B1979 plan: agent-results/b1979-plan.md (5 slices). Tom 20.12. (Q1, Q2 ok): hero slides beyond the drawn one are
   filled from the product's data (checked for broken things only, no shot diff); a refused extraction is one short
-  chat line and the page stays free.
+  chat line and the page stays free. Tom 20.12. (Q1 ok): a Bausteine row shows the place only when the part is
+  used on another page too; components show their use count ("Titelbild 3×"); rows stay single-line.
 - 20.12. Tom on b1968-run1 beside B1961: "sieht schon deutlich besser aus", but "wie die von frei Opus, nur durch
   die Bank weg schlechter. Überall visuelle kleinere Dinge, die im freien passen und im Studio eben nicht." Also all
   three Studio variants lead with the same title (B1961: three). B1969 measures which remaining input (model/effort,
