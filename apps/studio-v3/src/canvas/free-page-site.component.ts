@@ -19,7 +19,7 @@ import { siteStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import { freePageAtViewportOf, freePageDocumentOf, freePageWithAssetUrlsOf } from '../app/free-page';
 import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
-import { eventCopyOf, FORWARDED_EVENTS, fontFacesOf, isMouseEvent, LocalRect, rootStyleOf } from './free-page-frame';
+import { eventCopyOf, FORWARDED_EVENTS, fontFacesOf, isMouseEvent, LocalRect } from './free-page-frame';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
@@ -82,7 +82,7 @@ export class FreePageSiteComponent {
         width: this.width(),
         height: this.viewportH(),
       }),
-      { rootStyle: rootStyleOf(style), fontFaces: this.fontFaces },
+      { rootStyle: style, fontFaces: this.fontFaces },
     );
   });
   protected markedRect = computed((): LocalRect | null => {

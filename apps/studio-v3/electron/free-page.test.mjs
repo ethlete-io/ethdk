@@ -142,6 +142,35 @@ test('freePageDocumentOf puts fonts, the foundations on :root, the css and the h
   assert.equal(doc.includes('</style><script>'), false);
 });
 
+test('freePageDocumentOf gives the page a 10px root that its own root rule may override', () => {
+  const doc = freePageDocumentOf(
+    { html: '<p></p>', css: 'html { font-size: 100%; }' },
+    { rootStyle: {}, fontFaces: '' },
+  );
+
+  assert.ok(doc.indexOf('html { font-size: 62.5%; }') < doc.indexOf('html { font-size: 100%; }'));
+});
+
+test('a free page renders rem on a 10px root unless it sets its own root size', async (t) => {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const sizeOf = async (css) => {
+    await page.setContent(
+      freePageDocumentOf(
+        { html: '<p>x</p>', css: `p { font-size: 1.4rem; } ${css}` },
+        { rootStyle: {}, fontFaces: '' },
+      ),
+    );
+
+    return page.evaluate(() => getComputedStyle(document.querySelector('p')).fontSize);
+  };
+
+  assert.equal(await sizeOf(''), '14px');
+  assert.equal(await sizeOf('html { font-size: 100%; }'), '22.4px');
+});
+
 const adoptedFreeProductOf = async () => {
   const { cp, mkdtemp, readFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

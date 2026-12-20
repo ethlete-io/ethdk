@@ -99,7 +99,7 @@ export const freePageAtViewportOf = ({ html, css }: FreePageFiles, viewport: Fre
 
 const styleTextOf = (text: string) => text.replace(/<\/style/giu, '<\\/style');
 
-/** The whole document a frame shows a free page in: Studio's fonts, the foundations as `:root` variables, the page's css, then its html. */
+/** The whole document a frame shows a free page in: Studio's fonts, the 10px root, the foundations as `:root` variables, the page's css, then its html. */
 export const freePageDocumentOf = (
   { html, css }: FreePageFiles,
   { rootStyle, fontFaces }: { rootStyle: Readonly<Record<string, string>>; fontFaces: string },
@@ -111,6 +111,7 @@ export const freePageDocumentOf = (
   return [
     '<!doctype html><html lang="de"><head><meta charset="utf-8">',
     `<style>${styleTextOf(fontFaces)}</style>`,
+    '<style>html { font-size: 62.5%; }</style>',
     `<style>:root { scrollbar-width: none; ${styleTextOf(root)} }</style>`,
     `<style>${styleTextOf(css)}</style>`,
     `</head><body>${html}</body></html>`,

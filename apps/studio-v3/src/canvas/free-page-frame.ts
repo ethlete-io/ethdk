@@ -1,4 +1,3 @@
-const ROOT_PX = 10;
 export const FORWARDED_EVENTS = [
   'pointerdown',
   'pointermove',
@@ -30,16 +29,6 @@ export const fontFacesOf = (document: Document) =>
       ),
     )
     .join('\n');
-
-/** Theme variables with rem lengths (of Studio's 10px root) as px, so a free page keeps the browser's own root size. */
-export const rootStyleOf = (style: Record<string, string>) =>
-  Object.fromEntries(
-    Object.entries(style).map(([name, value]) => {
-      const rem = /^(\d*\.?\d+)rem$/u.exec(value);
-
-      return [name, rem ? `${Number(rem[1]) * ROOT_PX}px` : value];
-    }),
-  );
 
 /** Whether an event of any realm carries a pointer position. */
 export const isMouseEvent = (event: Event): event is MouseEvent => 'clientX' in event;
