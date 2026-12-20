@@ -26,7 +26,15 @@ import { PartHostDirective } from './part-host.directive';
 import { placeholderSrcOf } from './picture-placeholder';
 import { PICTURE_IMPORTS } from '@ethlete/components';
 import { SDK_PART_IMPORTS } from './sdk-part-imports';
-import { FALLBACK_SDK_PART, SDK_PARTS, SdkPartKind, sdkPartRowOf } from './sdk-parts';
+import {
+  FALLBACK_SDK_PART,
+  headlessOf,
+  SDK_PARTS,
+  SdkPartHeadless,
+  SdkPartKind,
+  sdkPartRowOf,
+  SdkPartTier,
+} from './sdk-parts';
 import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
 
 type SdkPartInputsOf<TKind extends SdkPartKind> = {
@@ -38,7 +46,13 @@ type SdkPartInputsOf<TKind extends SdkPartKind> = {
 };
 
 export type FreePart = {
-  [TKind in SdkPartKind]: { id: string; kind: TKind; inputs: SdkPartInputsOf<TKind>; style: Record<string, string> };
+  [TKind in SdkPartKind]: {
+    id: string;
+    kind: TKind;
+    tier?: SdkPartTier;
+    inputs: SdkPartInputsOf<TKind>;
+    style: Record<string, string>;
+  };
 }[SdkPartKind];
 
 /** The slides of a `carousel` part: its children, each row of a `studio-repeat` its own slide, blank text dropped. */
@@ -66,13 +80,15 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     }),
   );
 
-  return { id: ref, kind, inputs, style: partStyleOf(appearance) } as FreePart;
+  const tier = headlessOf(kind, part?.tier) ? { tier: 'headless' as const } : {};
+
+  return { id: ref, kind, ...tier, inputs, style: partStyleOf(appearance) } as FreePart;
 };
 
 @Component({
   selector: 'et-free-section',
   template: `
-    <ng-template #nodesTpl let-nodes>
+    <ng-template #nodesTpl let-nodes let-inj="injector">
       @for (node of nodes; track $index) {
         @switch (node.kind) {
           @case ('text') {
@@ -95,7 +111,9 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     type="button"
                     tabindex="-1"
                   >
-                    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
                   </button>
                 }
                 @case ('card') {
@@ -106,21 +124,73 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     [class]="node.className"
                     etPart
                   >
-                    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
                   </et-card>
                 }
                 @case ('carousel') {
-                  <et-carousel
-                    [attr.data-part-id]="part.id"
-                    [itemSize]="part.inputs.itemSize"
-                    [style]="part.style"
-                    [class]="node.className"
-                    etPart
-                  >
-                    <ng-template [etCarouselSlide]="node.children" let-slide>
-                      <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: [slide] }" />
-                    </ng-template>
-                  </et-carousel>
+                  @if (part.tier === 'headless') {
+                    <div
+                      #partHost="etPart"
+                      [attr.data-part-id]="part.id"
+                      [style]="part.style"
+                      [class]="node.className"
+                      etCarousel
+                      data-part-tier="headless"
+                      etPart
+                    >
+                      @for (child of node.children; track $index) {
+                        @switch (child.roleKey) {
+                          @case ('carousel.track') {
+                            <et-scrollable
+                              [itemSize]="part.inputs.itemSize"
+                              [class]="child.className"
+                              etScrollableSnap
+                              etScrollableDrag
+                              renderMasks="false"
+                              scrollMode="element"
+                            >
+                              @for (item of child.children; track $index) {
+                                <div etCarouselItem>
+                                  <ng-container
+                                    *ngTemplateOutlet="
+                                      nodesTpl;
+                                      context: { $implicit: [item], injector: partHost.injector };
+                                      injector: partHost.injector
+                                    "
+                                  />
+                                </div>
+                              }
+                            </et-scrollable>
+                          }
+                          @default {
+                            <ng-container
+                              *ngTemplateOutlet="
+                                nodesTpl;
+                                context: { $implicit: [child], injector: partHost.injector };
+                                injector: partHost.injector
+                              "
+                            />
+                          }
+                        }
+                      }
+                    </div>
+                  } @else {
+                    <et-carousel
+                      [attr.data-part-id]="part.id"
+                      [itemSize]="part.inputs.itemSize"
+                      [style]="part.style"
+                      [class]="node.className"
+                      etPart
+                    >
+                      <ng-template [etCarouselSlide]="node.children" let-slide>
+                        <ng-container
+                          *ngTemplateOutlet="nodesTpl; context: { $implicit: [slide], injector: inj }; injector: inj"
+                        />
+                      </ng-template>
+                    </et-carousel>
+                  }
                 }
               }
               <!-- /sdk-part-hosts -->
@@ -163,12 +233,16 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               [attr.data-set-rows]="node.rows ?? 0"
               class="outline-offset-4 outline-et-tone-brand-fill"
             >
-              <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+              <ng-container
+                *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+              />
             </div>
           }
           @case ('row') {
             <span [attr.data-row]="node.value" class="contents">
-              <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+              <ng-container
+                *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+              />
             </span>
           }
           @case ('media') {
@@ -207,121 +281,187 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
               </studio-media>
             }
           }
+          @case ('role') {
+            <!-- sdk-part-roles -->
+            @switch (node.roleKey) {
+              @case ('carousel.previous') {
+                <button [class]="node.className" etCarouselPrevious>
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
+                </button>
+              }
+              @case ('carousel.next') {
+                <button [class]="node.className" etCarouselNext>
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
+                </button>
+              }
+            }
+            <!-- /sdk-part-roles -->
+          }
           @case ('element') {
             @switch (node.tag) {
               @case ('div') {
                 <div [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </div>
               }
               @case ('section') {
                 <section [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </section>
               }
               @case ('header') {
                 <header [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </header>
               }
               @case ('footer') {
                 <footer [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </footer>
               }
               @case ('nav') {
                 <nav [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </nav>
               }
               @case ('main') {
                 <main [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </main>
               }
               @case ('article') {
                 <article [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </article>
               }
               @case ('aside') {
                 <aside [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </aside>
               }
               @case ('ul') {
                 <ul [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </ul>
               }
               @case ('ol') {
                 <ol [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </ol>
               }
               @case ('li') {
                 <li [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </li>
               }
               @case ('h1') {
                 <h1 [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </h1>
               }
               @case ('h2') {
                 <h2 [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </h2>
               }
               @case ('h3') {
                 <h3 [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </h3>
               }
               @case ('h4') {
                 <h4 [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </h4>
               }
               @case ('p') {
                 <p [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </p>
               }
               @case ('span') {
                 <span [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </span>
               }
               @case ('strong') {
                 <strong [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </strong>
               }
               @case ('em') {
                 <em [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </em>
               }
               @case ('small') {
                 <small [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </small>
               }
               @case ('figure') {
                 <figure [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </figure>
               }
               @case ('figcaption') {
                 <figcaption [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </figcaption>
               }
               @case ('blockquote') {
                 <blockquote [class]="node.className" [attr.aria-label]="node.label || null">
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </blockquote>
               }
               @case ('time') {
@@ -330,7 +470,9 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   [attr.aria-label]="node.label || null"
                   [attr.datetime]="node.datetime ?? null"
                 >
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </time>
               }
               @case ('a') {
@@ -341,7 +483,9 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                   (click)="$event.preventDefault()"
                   tabindex="-1"
                 >
-                  <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children }" />
+                  <ng-container
+                    *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                  />
                 </a>
               }
               @case ('br') {
@@ -355,7 +499,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
         }
       }
     </ng-template>
-    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes() }" />
+    <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes(), injector: null }" />
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [SDK_PART_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective],
@@ -388,19 +532,38 @@ export class FreeSectionComponent {
 
     const rows = Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows]));
 
-    const withSlides = (node: FreeNode): FreeNode => {
+    const withSlides = (
+      node: FreeNode,
+      headless?: { kind: string; block: SdkPartHeadless; direct: boolean },
+    ): FreeNode => {
       if (!('children' in node)) return node;
-      const children = node.children.map(withSlides);
-      const kind = node.kind === 'part' ? parts.find((part) => part.id === node.ref)?.kind : undefined;
-      const slides = kind !== undefined && sdkPartRowOf(kind)?.shape === 'template';
+      const record = node.kind === 'part' ? parts.find((part) => part.id === node.ref) : undefined;
+      const block = record ? headlessOf(record.kind, record.tier) : undefined;
+      const inside =
+        node.kind === 'part' ? (record && block ? { kind: record.kind, block, direct: true } : undefined) : headless;
+      const childScope = inside && node.kind !== 'part' ? { ...inside, direct: false } : inside;
+      const role = node.kind === 'element' && node.role && headless ? headless.block.roles[node.role] : undefined;
+      const placed = role && (role.place === 'anywhere' || headless?.direct);
+      const children = node.children.map((child) => withSlides(child, childScope));
+      if (node.kind === 'element' && role && placed && headless) {
+        return {
+          kind: 'role',
+          roleKey: `${headless.kind}.${node.role}`,
+          tag: node.tag,
+          className: node.className,
+          label: node.label,
+          children: role.each ? carouselSlidesOf(children) : children,
+        };
+      }
+      const slides = record !== undefined && !block && sdkPartRowOf(record.kind)?.shape === 'template';
 
-      return { ...node, children: slides ? carouselSlidesOf(children) : children };
+      return { ...node, children: slides ? carouselSlidesOf(children) : children } as FreeNode;
     };
 
     return withDataRowsOf(
       withPartIconsOf(this.nodes(), (ref) => parts.find((part) => part.id === ref)?.appearance['icon']),
       rows,
-    ).map(withSlides);
+    ).map((node) => withSlides(node));
   });
   private partsById = computed(() => {
     const parts = this.parts();

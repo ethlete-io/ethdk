@@ -6,6 +6,7 @@
     "default": "A generic content container - the padded, bordered or shadowed box every dashboard reaches for."
   },
   "carousel": {
-    "default": "The default carousel: a scroll-snapping track of slides with labelled previous/next controls, slide dots, optional autoplay with the pause control that requires, and seamless looping."
+    "default": "The default carousel: a scroll-snapping track of slides with labelled previous/next controls, slide dots, optional autoplay with the pause control that requires, and seamless looping.",
+    "headless": "Turns a `[etScrollable]` into a carousel: which slide is current, moving between them, seamless looping, and the landmark semantics a carousel needs."
   }
 }

@@ -11,11 +11,15 @@ export const IMPORTS_FILE = fileURLToPath(new URL('../src/app/sdk-part-imports.t
 
 const COMPONENTS_DIR = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
 
-const START = '<!-- sdk-part-hosts -->';
-const END = '<!-- /sdk-part-hosts -->';
+const REGIONS = {
+  hosts: ['<!-- sdk-part-hosts -->', '<!-- /sdk-part-hosts -->'],
+  roles: ['<!-- sdk-part-roles -->', '<!-- /sdk-part-roles -->'],
+};
 
-const staticAttrsOf = (row) =>
-  Object.entries(row.attrs).map(([name, value]) => (value === '' ? name : `${name}="${value}"`));
+const attrsOf = (attrs = {}) =>
+  Object.entries(attrs).map(([name, value]) => (value === '' ? name : `${name}="${value}"`));
+
+const staticAttrsOf = (row) => attrsOf(row.attrs);
 
 const bindingsOf = (row) => [
   '[attr.data-part-id]="part.id"',
@@ -26,7 +30,43 @@ const bindingsOf = (row) => [
   'etPart',
 ];
 
-const children = (list) => `<ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: ${list} }" />`;
+const children = (list, injector = 'inj') =>
+  `<ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: ${list}, injector: ${injector} }; injector: ${injector}" />`;
+
+const roleTagOf = (role, bindings) =>
+  [role.tag, ...(role.directive ? [role.directive] : []), ...bindings, ...attrsOf(role.attrs)].join(' ');
+
+const inlineRoleOf = (role) => {
+  const tag = roleTagOf(role, [
+    ...(role.inputs ?? []).map((name) => `[${name}]="part.inputs.${name}"`),
+    '[class]="child.className"',
+  ]);
+  const body = role.each
+    ? `@for (item of child.children; track $index) {<${role.each.tag} ${role.each.directive}>\n${children('[item]', 'partHost.injector')}\n</${role.each.tag}>}`
+    : children('child.children', 'partHost.injector');
+
+  return `<${tag}>\n${body}\n</${role.tag}>`;
+};
+
+const headlessHostOf = (kind, row) => {
+  const { host, roles } = row.headless;
+  const inline = Object.entries(roles).filter(([, role]) => role.place === 'host');
+  const cases = inline.map(([name, role]) => `@case ('${kind}.${name}') {${inlineRoleOf(role)}}`).join('');
+  const bindings = [
+    '[attr.data-part-id]="part.id"',
+    '[style]="part.style"',
+    '[class]="node.className"',
+    'data-part-tier="headless"',
+    'etPart',
+    '#partHost="etPart"',
+  ];
+
+  return (
+    `<${host.tag} ${host.directive} ${bindings.join(' ')}>\n` +
+    `@for (child of node.children; track $index) {@switch (child.roleKey) {${cases}@default {${children('[child]', 'partHost.injector')}}}}\n` +
+    `</${host.tag}>`
+  );
+};
 
 const SHAPES = {
   content: (row) =>
@@ -40,12 +80,34 @@ const SHAPES = {
 /** The `@switch` over every registry row, one branch per family written by its row's shape. */
 export const sdkPartHostsOf = (rows = SDK_PARTS) =>
   `@switch (part.kind) {${Object.entries(rows)
-    .map(([kind, row]) => `@case ('${kind}') {${SHAPES[row.shape](row)}}`)
+    .map(
+      ([kind, row]) =>
+        `@case ('${kind}') {${
+          row.headless
+            ? `@if (part.tier === 'headless') {${headlessHostOf(kind, row)}} @else {${SHAPES[row.shape](row)}}`
+            : SHAPES[row.shape](row)
+        }}`,
+    )
+    .join('')}}`;
+
+/** The `@switch` over every `place: 'anywhere'` role of every headless row, one branch per `<kind>.<role>`. */
+export const sdkPartRolesOf = (rows = SDK_PARTS) =>
+  `@switch (node.roleKey) {${Object.entries(rows)
+    .flatMap(([kind, row]) =>
+      Object.entries(row.headless?.roles ?? {})
+        .filter(([, role]) => role.place === 'anywhere')
+        .map(
+          ([name, role]) =>
+            `@case ('${kind}.${name}') {<${roleTagOf(role, ['[class]="node.className"'])}>\n${children('node.children')}\n</${role.tag}>}`,
+        ),
+    )
     .join('')}}`;
 
 /** The source of `sdk-part-imports.ts`: every row's SDK import, as one array the component imports. */
 export const sdkPartImportsOf = (rows = SDK_PARTS) => {
-  const names = [...new Set(Object.values(rows).map((row) => row.imports))].sort();
+  const names = [
+    ...new Set(Object.values(rows).flatMap((row) => [row.imports, ...(row.headless?.imports ?? [])])),
+  ].sort();
 
   return `import { ${names.join(', ')} } from '@ethlete/components';\n\nexport const SDK_PART_IMPORTS = [${names.join(', ')}] as const;\n`;
 };
@@ -81,7 +143,13 @@ export const sdkPartDocsOf = async (rows = SDK_PARTS, dir = COMPONENTS_DIR) => {
 
   return Object.fromEntries(
     await Promise.all(
-      Object.entries(rows).map(async ([kind, row]) => [kind, { default: await classDocOf(row.component, files) }]),
+      Object.entries(rows).map(async ([kind, row]) => [
+        kind,
+        {
+          default: await classDocOf(row.component, files),
+          ...(row.headless ? { headless: await classDocOf(row.headless.component, files) } : {}),
+        },
+      ]),
     ),
   );
 };
@@ -91,11 +159,19 @@ const format = async (text, filepath) =>
 
 /** `component` (the source of `free-section.component.ts`) with its generated region rewritten from `rows`. */
 export const withSdkPartHostsOf = async (component, rows = SDK_PARTS, filepath = COMPONENT_FILE) => {
-  const start = component.indexOf(START);
-  const end = component.indexOf(END);
-  if (start < 0 || end < start) throw new Error(`${filepath}: ${START} … ${END} fehlt`);
+  let text = component;
+  for (const [name, generate] of [
+    ['hosts', sdkPartHostsOf],
+    ['roles', sdkPartRolesOf],
+  ]) {
+    const [startMark, endMark] = REGIONS[name];
+    const start = text.indexOf(startMark);
+    const end = text.indexOf(endMark);
+    if (start < 0 || end < start) throw new Error(`${filepath}: ${startMark} … ${endMark} fehlt`);
+    text = `${text.slice(0, start + startMark.length)}${generate(rows)}${text.slice(end)}`;
+  }
 
-  return format(`${component.slice(0, start + START.length)}${sdkPartHostsOf(rows)}${component.slice(end)}`, filepath);
+  return format(text, filepath);
 };
 
 /** The generated files for `rows`, formatted: `{ component, imports, docs }`. */

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
-import { APPEARANCES, APPEARANCE_VARS, appearanceOf } from './parts.mjs';
+import { APPEARANCES, APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
 import {
@@ -18,6 +18,7 @@ import {
   sdkPartDocsOf,
   sdkPartHostsOf,
   sdkPartImportsOf,
+  sdkPartRolesOf,
 } from './sdk-part-hosts.mjs';
 import { SDK_PART_DOCS_FILE, sdkPartsPromptOf } from './sdk-parts-prompt.mjs';
 
@@ -145,7 +146,7 @@ test('a new family is one registry row: one more branch, one more import, nothin
   );
   assert.match(
     branch,
-    /etPart>\n<ng-container \*ngTemplateOutlet="nodesTpl; context: \{ \$implicit: node\.children \}" \/>\n<\/et-badge>\}$/u,
+    /etPart>\n<ng-container \*ngTemplateOutlet="nodesTpl; context: \{ \$implicit: node\.children, injector: inj \}; injector: inj" \/>\n<\/et-badge>\}$/u,
   );
   assert.match(sdkPartImportsOf({ ...SDK_PARTS, badge: BADGE }), /BADGE_IMPORTS, BUTTON_IMPORTS/u);
 });
@@ -162,5 +163,51 @@ test(
     });
     assert.equal(bad.ok, false);
     assert.match(bad.out, /sparkly/u);
+  },
+);
+
+const SLIDER = { ...SDK_PARTS.carousel, component: 'CarouselComponent' };
+
+test('a test-only row with a headless block adds one host branch and one role case per anywhere role', () => {
+  const before = sdkPartHostsOf(SDK_PARTS);
+  const after = sdkPartHostsOf({ ...SDK_PARTS, slider: SLIDER });
+  const branch = after.slice(before.length - 1, -1);
+  assert.equal(branch.match(/@if \(part\.tier === 'headless'\)/gu)?.length, 1);
+  assert.match(branch, /<div etCarousel [^>]*data-part-tier="headless" etPart #partHost="etPart">/u);
+  assert.match(branch, /@case \('slider\.track'\) \{<et-scrollable \[itemSize\]="part\.inputs\.itemSize"/u);
+  assert.match(branch, /<div etCarouselItem>/u);
+  assert.match(branch, /\} @else \{<et-carousel /u);
+  const roles = sdkPartRolesOf({ ...SDK_PARTS, slider: SLIDER });
+  assert.deepEqual(roles.match(/@case \('slider\.[a-z]+'\)/gu), ["@case ('slider.previous')", "@case ('slider.next')"]);
+  assert.equal(sdkPartRolesOf({ button: SDK_PARTS.button }), '@switch (node.roleKey) {}');
+  assert.match(sdkPartImportsOf(SDK_PARTS), /SCROLLABLE_DRAG_IMPORTS, SCROLLABLE_IMPORTS/u);
+});
+
+test('a part record takes "tier": "headless" only for a kind whose row has a headless block', () => {
+  const [record] = partRecordsOf(
+    { parts: { k: { kind: 'carousel', tier: 'headless', appearance: { itemSize: 'full' } } } },
+    null,
+  );
+  assert.equal(record.tier, 'headless');
+  assert.throws(
+    () =>
+      partRecordsOf(
+        { parts: { b: { kind: 'button', tier: 'headless', appearance: { variant: 'filled', size: 'md' } } } },
+        null,
+      ),
+    /"tier" ist "headless" und nur bei carousel erlaubt/u,
+  );
+  assert.equal(
+    partRecordsOf({ parts: { b: { kind: 'button', appearance: { variant: 'filled', size: 'md' } } } }, null)[0].tier,
+    undefined,
+  );
+});
+
+test(
+  'a test-only row with a headless block compiles against the real SDK directives',
+  { timeout: 180_000 },
+  async () => {
+    const result = await compiles('slider', SLIDER);
+    assert.equal(result.ok, true, result.out);
   },
 );

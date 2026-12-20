@@ -9,8 +9,10 @@ export type FreeNode =
       label: string;
       href?: string;
       datetime?: string;
+      role?: string;
       children: FreeNode[];
     }
+  | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
   | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
@@ -180,14 +182,23 @@ export const placeholderStyleOf = (id: string): Record<string, string> => {
 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
-const childrenOf = (node: FreeNode): FreeNode[] =>
-  node.kind === 'part' || node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row' ? node.children : [];
+const STUDIO_ROLE = /^[a-z][a-z-]*$/u;
+
+/** The child nodes of `node`; empty for a node that holds none. */
+export const childrenOf = (node: FreeNode): FreeNode[] =>
+  node.kind === 'part' ||
+  node.kind === 'element' ||
+  node.kind === 'role' ||
+  node.kind === 'repeat' ||
+  node.kind === 'row'
+    ? node.children
+    : [];
 
 const fieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'field' ? [node.name] : fieldsIn(childrenOf(node))));
 
 const nodeOf = (open: Open): FreeNode => {
-  const allowed = ALLOWED_ATTRIBUTES[open.name] ?? ['class', 'aria-label', 'datetime', 'href'];
+  const allowed = ALLOWED_ATTRIBUTES[open.name] ?? ['class', 'aria-label', 'datetime', 'href', 'studio-role'];
   for (const name of open.attributes.keys()) {
     if (!allowed.includes(name)) throw new Error(`<${open.name}>: Attribut "${name}" ist nicht erlaubt`);
   }
@@ -241,6 +252,9 @@ const nodeOf = (open: Open): FreeNode => {
 
   const href = open.attributes.get('href');
   const datetime = open.attributes.get('datetime');
+  const role = open.attributes.get('studio-role')?.trim();
+  if (role !== undefined && !STUDIO_ROLE.test(role))
+    throw new Error(`<${open.name}>: studio-role "${role}" ist kein Rollenname (a-z, -)`);
   if (datetime !== undefined && open.name !== 'time') throw new Error(`<${open.name}>: "datetime" gehört an <time>`);
   if (datetime !== undefined && !DATETIME.test(datetime.trim())) {
     throw new Error(
@@ -255,6 +269,7 @@ const nodeOf = (open: Open): FreeNode => {
     label: open.attributes.get('aria-label') ?? '',
     ...(href === undefined ? {} : { href }),
     ...(datetime === undefined ? {} : { datetime: datetime.trim() }),
+    ...(role === undefined ? {} : { role }),
     children: open.children,
   };
 };
@@ -313,8 +328,18 @@ export const freeTreeOf = (html: string): FreeNode[] => {
   }
   if (stack.length > 1) throw new Error(`<${top().name}> ist nicht geschlossen`);
   checkedRepeats(root.children, false);
+  checkedRoles(root.children, false);
 
   return root.children;
+};
+
+const checkedRoles = (nodes: readonly FreeNode[], inPart: boolean) => {
+  for (const node of nodes) {
+    if (node.kind === 'element' && node.role && !inPart) {
+      throw new Error(`<${node.tag} studio-role="${node.role}"> steht nur in einem <studio-part>`);
+    }
+    checkedRoles(childrenOf(node), inPart || node.kind === 'part');
+  }
 };
 
 const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
@@ -523,4 +548,60 @@ export const withPartIconsOf = (
   };
 
   return nodes.map(walk);
+};
+
+type HeadlessRoles = {
+  readonly roles: Readonly<Record<string, { readonly place: 'host' | 'anywhere'; readonly required?: boolean }>>;
+};
+
+/** The errors of the `studio-role` elements under every part of `nodes`; `partOf` gives a ref's kind and tier. */
+export const headlessRoleErrorsOf = (
+  nodes: readonly FreeNode[],
+  partOf: (ref: string) => { kind: string; headless?: HeadlessRoles } | undefined,
+): string[] => {
+  const errors: string[] = [];
+  const rolesUnder = (children: readonly FreeNode[], depth: number): { role: string; tag: string; depth: number }[] =>
+    children.flatMap((child) => {
+      if (child.kind === 'part') return [];
+      const own = child.kind === 'element' && child.role ? [{ role: child.role, tag: child.tag, depth }] : [];
+
+      return [...own, ...rolesUnder(childrenOf(child), depth + 1)];
+    });
+  const walk = (list: readonly FreeNode[]) => {
+    for (const node of list) {
+      if (node.kind === 'part') {
+        const part = partOf(node.ref);
+        const found = rolesUnder(node.children, 0);
+        const headless = part?.headless;
+        if (part && !headless && found.length) {
+          errors.push(
+            `Teil "${node.ref}": studio-role "${found[0]?.role}" gibt es nur in einem Teil mit "tier": "headless"`,
+          );
+        }
+        if (part && headless) {
+          const names = Object.keys(headless.roles);
+          const list = `Rollen von ${part.kind}: ${names.join(', ')}`;
+          for (const { role, depth } of found) {
+            const row = headless.roles[role];
+            if (!row) errors.push(`Teil "${node.ref}": studio-role "${role}" gibt es nicht; ${list}`);
+            else if (row.place === 'host' && depth > 0) {
+              errors.push(`Teil "${node.ref}": studio-role "${role}" steht direkt im <studio-part>; ${list}`);
+            }
+          }
+          for (const [name, row] of Object.entries(headless.roles)) {
+            const count = found.filter(({ role }) => role === name).length;
+            if (row.required && count !== 1) {
+              errors.push(
+                `Teil "${node.ref}": studio-role "${name}" steht genau einmal im Teil, nicht ${count}; ${list}`,
+              );
+            }
+          }
+        }
+      }
+      walk(childrenOf(node));
+    }
+  };
+  walk(nodes);
+
+  return errors;
 };

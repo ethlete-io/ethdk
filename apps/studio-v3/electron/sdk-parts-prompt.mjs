@@ -11,7 +11,7 @@ const SHAPE_PROMPT = {
 };
 
 const LADDER =
-  'Style a part kind in this order and stop at the first step that fits: 1. an input from its list; 2. a `--et-*` variable from its list, set on the part in `parts.json`.';
+  'Style a part kind in this order and stop at the first step that fits: 1. an input from its list; 2. a `--et-*` variable from its list, set on the part in `parts.json`; 3. only when the brief or a comment asks for a different anatomy than the default: `"tier": "headless"` on the part in `parts.json`, where the kind lists a headless tier.';
 
 const docsOfFile = () => JSON.parse(readFileSync(SDK_PART_DOCS_FILE, 'utf8'));
 
@@ -32,9 +32,20 @@ const itemOf = (kind, row, docs) => {
     `Inputs: ${inputs.length ? inputs.join('; ') : 'none (an empty `appearance` `{}`)'}.`,
   ];
   if (row.vars.length) parts.push(`Variables: ${row.vars.map((name) => `\`${name}\``).join(', ')}.`);
+  if (row.headless) parts.push(headlessOf(row.headless));
 
   return parts.join(' ');
 };
+
+const roleOf = (name, role) =>
+  `\`${name}\` (renders as \`${role.tag}\`, ${role.place === 'host' ? 'a direct child of the part' : 'anywhere in the part'}${role.required ? ', exactly once' : ''}: ${role.about})`;
+
+const headlessOf = (headless) =>
+  `Headless tier: your own anatomy inside the part, each piece marked with \`studio-role\`: ${Object.entries(
+    headless.roles,
+  )
+    .map(([name, role]) => roleOf(name, role))
+    .join(', ')}. A role element renders as the tag named, so select it by class, never by tag.`;
 
 /** The prompt list of the SDK part kinds: one item per registry row, written from the row and its JSDoc purpose. */
 export const sdkPartsPromptOf = (rows = SDK_PARTS, docs = docsOfFile()) =>

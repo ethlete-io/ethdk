@@ -27,6 +27,7 @@ import {
   pageIdsOf,
   pageOf,
   pageInFrameOf,
+  pageRoleErrorsOf,
   partRefsOf,
   askedOf,
   settledAtOf,
@@ -329,6 +330,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   for (const ref of refs) {
     if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
   }
+  errors.push(
+    ...new Set(pages.flatMap((candidate) => pageRoleErrorsOf(candidate.page, candidate.sectionRounds, storedParts))),
+  );
   const partRounds = [];
   for (const record of parts) {
     const settledNumber = storedParts?.settledAt[record.id] ?? 0;

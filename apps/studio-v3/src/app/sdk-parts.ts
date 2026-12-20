@@ -6,6 +6,24 @@ export type SdkPartInput = {
   readonly about?: Readonly<Record<string, string>>;
 };
 
+export type SdkPartRole = {
+  readonly tag: string;
+  readonly directive?: string;
+  readonly attrs?: Readonly<Record<string, string>>;
+  readonly inputs?: readonly string[];
+  readonly place: 'host' | 'anywhere';
+  readonly each?: { readonly tag: string; readonly directive: string };
+  readonly required?: boolean;
+  readonly about: string;
+};
+
+export type SdkPartHeadless = {
+  readonly host: { readonly tag: string; readonly directive: string };
+  readonly component: string;
+  readonly imports: readonly string[];
+  readonly roles: Readonly<Record<string, SdkPartRole>>;
+};
+
 export type SdkPartRow = {
   readonly component: string;
   readonly shape: SdkPartShape;
@@ -16,6 +34,7 @@ export type SdkPartRow = {
   readonly vars: readonly string[];
   readonly disables?: boolean;
   readonly slide?: string;
+  readonly headless?: SdkPartHeadless;
 };
 
 /**
@@ -61,6 +80,29 @@ export const SDK_PARTS = {
     },
     vars: [],
     slide: 'etCarouselSlide',
+    headless: {
+      host: { tag: 'div', directive: 'etCarousel' },
+      component: 'CarouselDirective',
+      imports: ['CAROUSEL_IMPORTS', 'SCROLLABLE_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS'],
+      roles: {
+        track: {
+          tag: 'et-scrollable',
+          attrs: { etScrollableSnap: '', etScrollableDrag: '', renderMasks: 'false', scrollMode: 'element' },
+          inputs: ['itemSize'],
+          place: 'host',
+          each: { tag: 'div', directive: 'etCarouselItem' },
+          required: true,
+          about: 'the sliding track; each child is one slide',
+        },
+        previous: {
+          tag: 'button',
+          directive: 'etCarouselPrevious',
+          place: 'anywhere',
+          about: 'goes one slide back',
+        },
+        next: { tag: 'button', directive: 'etCarouselNext', place: 'anywhere', about: 'goes one slide on' },
+      },
+    },
   },
 } as const satisfies Record<string, SdkPartRow>;
 
@@ -71,3 +113,9 @@ export const FALLBACK_SDK_PART: SdkPartKind = 'button';
 
 export const sdkPartRowOf = (kind: string): SdkPartRow | undefined =>
   Object.hasOwn(SDK_PARTS, kind) ? SDK_PARTS[kind as SdkPartKind] : undefined;
+
+export type SdkPartTier = 'headless';
+
+/** The headless block of `kind`'s row when `tier` asks for it, else `undefined` (the default tier). */
+export const headlessOf = (kind: string, tier: string | undefined): SdkPartHeadless | undefined =>
+  tier === 'headless' ? sdkPartRowOf(kind)?.headless : undefined;

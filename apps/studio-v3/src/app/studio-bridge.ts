@@ -6,6 +6,7 @@ import { CoveredTextReport } from './canvas-bridge';
 import { withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
 import { zoomKeyOf } from './view-key';
+import { SdkPartTier } from './sdk-parts';
 
 export type GuideStep =
   'start' | 'fragen' | 'richtung' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
@@ -195,6 +196,7 @@ export type PartRecord = {
   id: string;
   name?: string;
   kind: PartKind;
+  tier?: SdkPartTier;
   appearance: Record<string, string>;
   inherited: boolean;
   reason?: string;

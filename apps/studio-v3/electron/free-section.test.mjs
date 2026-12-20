@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { firstPartOf, freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { firstPartOf, freeRefsOf, freeTreeOf, headlessRoleErrorsOf, scopedCssOf } from '../src/app/free-section.ts';
+import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
 import { dataRowsOf, dataSetOf } from './data-sets.mjs';
 import { pageIconsOf, pageOf } from './page.mjs';
@@ -268,4 +269,51 @@ test('the prompt tells the agent a section owns its gutters and a sideways row i
   assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
   assert.doesNotMatch(prompt, /`picture` part/);
   assert.match(prompt, /no\s+`scroll-snap`/);
+});
+
+test('a studio-role element stands inside a studio-part; an ARIA role stays refused', () => {
+  const [part] = freeTreeOf('<studio-part ref="k"><div class="go" studio-role="next">Weiter</div></studio-part>');
+  assert.equal(part.children[0].role, 'next');
+  assert.equal(part.children[0].tag, 'div');
+  assert.throws(
+    () => freeTreeOf('<div studio-role="next">x</div>'),
+    /studio-role="next"> steht nur in einem <studio-part>/u,
+  );
+  assert.throws(() => freeTreeOf('<studio-part ref="k"><div studio-role="Next">x</div></studio-part>'), /Rollenname/u);
+  assert.throws(
+    () => freeTreeOf('<studio-part ref="k"><div role="button">x</div></studio-part>'),
+    /"role" ist nicht erlaubt/u,
+  );
+});
+
+test('the roles under a part are checked against its headless registry row', () => {
+  const tiers = { stage: 'headless', plain: undefined };
+  const partOf = (ref) =>
+    ref in tiers ? { kind: 'carousel', headless: headlessOf('carousel', tiers[ref]) } : undefined;
+  const errorsOf = (html) => headlessRoleErrorsOf(freeTreeOf(html), partOf);
+  const track = '<div studio-role="track"><div>a</div><div>b</div></div>';
+
+  assert.deepEqual(
+    errorsOf(
+      `<studio-part ref="stage">${track}<div class="nav"><div studio-role="previous"></div><div studio-role="next"></div></div></studio-part>`,
+    ),
+    [],
+  );
+  assert.match(errorsOf(`<studio-part ref="plain">${track}</studio-part>`)[0], /"tier": "headless"/u);
+  assert.match(
+    errorsOf(`<studio-part ref="stage">${track}<div studio-role="dots"></div></studio-part>`)[0],
+    /"dots" gibt es nicht; Rollen von carousel: track, previous, next/u,
+  );
+  assert.match(
+    errorsOf('<studio-part ref="stage"><div studio-role="next"></div></studio-part>')[0],
+    /"track" steht genau einmal/u,
+  );
+  assert.match(
+    errorsOf(`<studio-part ref="stage"><div>${track}</div></studio-part>`)[0],
+    /"track" steht direkt im <studio-part>; Rollen von carousel/u,
+  );
+  assert.match(
+    errorsOf(`<studio-part ref="stage">${track}${track}</studio-part>`)[0],
+    /"track" steht genau einmal im Teil, nicht 2/u,
+  );
 });

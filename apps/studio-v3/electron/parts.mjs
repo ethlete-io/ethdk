@@ -73,10 +73,21 @@ export function appearanceOf(kind, value, where = 'appearance') {
   return appearance;
 }
 
+const tierOf = (kind, tier, where) => {
+  if (tier === undefined) return {};
+  if (tier !== 'headless' || !SDK_PARTS[kind]?.headless) {
+    const kinds = Object.keys(SDK_PARTS).filter((name) => SDK_PARTS[name].headless);
+    throw new Error(`${where}: "tier" ist "headless" und nur bei ${kinds.join(', ')} erlaubt`);
+  }
+
+  return { tier };
+};
+
 const recordOf = (value) => ({
   id: value.id,
   ...(isText(value.name) ? { name: value.name.trim() } : {}),
   kind: value.kind,
+  ...tierOf(value.kind, value.tier, `Teil "${value.id}"`),
   appearance: appearanceOf(value.kind, value.appearance, `Teil "${value.id}"`),
   inherited: typeof value.inherited === 'boolean' ? value.inherited : true,
   ...(isText(value.reason) ? { reason: value.reason.trim() } : {}),

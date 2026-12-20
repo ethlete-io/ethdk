@@ -1,4 +1,5 @@
-import { freeRefsOf, freeTreeOf, scopedCssOf } from '../src/app/free-section.ts';
+import { freeRefsOf, freeTreeOf, headlessRoleErrorsOf, scopedCssOf } from '../src/app/free-section.ts';
+import { headlessOf } from '../src/app/sdk-parts.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
@@ -73,6 +74,21 @@ export const partRefsOf = (page, rounds = []) => [
     ]).flatMap((refs) => Object.keys(refs.parts)),
   ),
 ];
+
+/** The `studio-role` errors of a parsed page and its shown section rounds against the parts of `parts.json` (`stored.parts`). */
+export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
+  const partOf = (ref) => {
+    const part = stored?.parts?.[ref];
+
+    return part ? { kind: part.kind, headless: headlessOf(part.kind, part.tier) } : undefined;
+  };
+  const bodies = [
+    ...(page?.sections ?? []),
+    ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
+  ];
+
+  return [...new Set(bodies.flatMap((body) => headlessRoleErrorsOf(freeTreeOf(body.html), partOf)))];
+};
 
 export const START_PAGE_ID = 'start';
 
