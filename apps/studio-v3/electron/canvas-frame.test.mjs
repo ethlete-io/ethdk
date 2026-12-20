@@ -78,7 +78,7 @@ test(
             .find((candidate) => candidate.url().startsWith('http')),
         'Studio window',
       );
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize({ width: 1504, height: 900 });
       await page.locator('et-select').first().click({ timeout: 90_000 });
       await page
         .locator('et-select-option')
