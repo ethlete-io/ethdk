@@ -57,17 +57,20 @@ export async function watchRoundFolders(folder, onChange, onFail = () => undefin
   };
 }
 
-export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => null }) => {
+export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => null, stateOf = startStateOf }) => {
   const watchers = new Map();
   const watchedFolders = new Map();
   const shownPages = new Map();
+  const latestEmits = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
   const emitStart = async (key, productId) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
+    const ticket = (latestEmits.get(shownKey) ?? 0) + 1;
+    latestEmits.set(shownKey, ticket);
     const shownBefore = shownPages.get(shownKey);
-    const state = await startStateOf(productFolderOf(productId), {
+    const state = await stateOf(productFolderOf(productId), {
       pageId: shownBefore?.id ?? null,
       knownPageIds: shownBefore?.known ?? null,
     });
@@ -76,6 +79,8 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
       const minDeltaE = await minDeltaEOf(designRootOf(run.project), productId);
       state.colorRounds = shownColorRoundsOf(state.colorRounds, state.colors?.round ?? 0, minDeltaE);
     }
+    // A newer call read the shown page later: this state may be of the page the person just left (page:show).
+    if (latestEmits.get(shownKey) !== ticket) return;
     const released = releasedFindings.get(productFolderOf(productId)) ?? new Set();
     const folder = productFolderOf(productId);
     const fanOut = fanOutOf();
@@ -197,6 +202,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
   const shownStates = () => [...watchedFolders].map(([key, folder]) => [basename(folder), shownState(key, folder)]);
   const clear = () => {
     shownPages.clear();
+    latestEmits.clear();
     releasedFindings.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
