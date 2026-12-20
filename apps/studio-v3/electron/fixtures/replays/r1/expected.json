@@ -1,0 +1,25 @@
+{
+  "10": {
+    "toolRefusals": ["Claude requested permissions to read from <PROJECT_ROOT>, but you haven't granted it yet."],
+    "emptyRepairReplies": 3,
+    "giveUp": [
+      "Die Variante „Bühne für den Stream“ hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.",
+      "Die Variante „Ticker an der Seite“ hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.",
+      "Die Variante „Stadionabend“ hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll."
+    ]
+  },
+  "11": {
+    "notices": [
+      "Live-Pille: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Kurz gemeldet: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Kurz gemeldet: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Wettbewerbe: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Latest News: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Twitch-Stream: Farb- oder Maßangabe, die es im SDK nicht gibt",
+      "Kurz gemeldet: Chip selbst nachgebaut"
+    ]
+  },
+  "12": {
+    "silent": true
+  }
+}

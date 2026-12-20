@@ -1,0 +1,138 @@
+[
+  {
+    "turn": 1,
+    "channel": "chat:start",
+    "payload": {
+      "key": "r1",
+      "base": "sdk"
+    }
+  },
+  {
+    "turn": 2,
+    "channel": "chat:send",
+    "payload": {
+      "key": "r1",
+      "productId": null,
+      "text": "Gestalte eine Startseite für fifa.gg mit Live-Matches, Kurznews, Wettbewerben, Latest News und einem Twitch-Stream."
+    }
+  },
+  {
+    "turn": 3,
+    "channel": "chat:answer",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "answers": {
+        "vorhanden": ["nichts"]
+      },
+      "text": "Noch nichts."
+    }
+  },
+  {
+    "turn": 4,
+    "channel": "chat:answer",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "answers": {
+        "zielgruppe": ["fans"],
+        "gefuehl": ["stadion"],
+        "modus": ["dunkel"]
+      },
+      "text": "Fans, die Matches verfolgen. Laut wie ein Stadionabend. Dunkel."
+    }
+  },
+  {
+    "turn": 5,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "richtung",
+      "round": 1,
+      "id": "a",
+      "text": "Flutlicht übernommen."
+    }
+  },
+  {
+    "turn": 6,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "logo",
+      "round": 1,
+      "id": "c",
+      "text": "Grüne Pille übernommen."
+    }
+  },
+  {
+    "turn": 7,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "farben",
+      "round": 1,
+      "id": "a",
+      "text": "Flutlicht übernommen."
+    }
+  },
+  {
+    "turn": 8,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "schrift",
+      "round": 1,
+      "id": "a",
+      "text": "Anstoß übernommen."
+    }
+  },
+  {
+    "turn": 9,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "abstaende",
+      "round": 1,
+      "id": "a",
+      "text": "Spieltag übernommen."
+    }
+  },
+  {
+    "turn": 10,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "icons",
+      "round": 1,
+      "id": "a",
+      "text": "Phosphor Bold übernommen."
+    }
+  },
+  {
+    "turn": 11,
+    "channel": "option:adopt",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "step": "startseite",
+      "round": 1,
+      "id": "stadionabend",
+      "text": "Stadionabend übernommen."
+    }
+  },
+  {
+    "turn": 12,
+    "channel": "chat:send",
+    "payload": {
+      "key": "r1",
+      "productId": "fifa-gg",
+      "text": "Prüfe die Hinweise zur übernommenen Startseite. Korrigiere die Farb- oder Maßangaben und den nachgebauten Chip.\n\nAntworte nicht darauf."
+    }
+  }
+]
