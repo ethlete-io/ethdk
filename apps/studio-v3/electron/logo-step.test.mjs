@@ -1,13 +1,14 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { explorerOf } from '../src/app/explorer-tree.ts';
-import { logoCanvasOf } from '../src/app/logo-canvas.ts';
+import { roundsLayoutOf } from '../src/app/canvas-layout.ts';
+import { layoutCanvasOf, logoCanvasOf } from '../src/app/logo-canvas.ts';
 import { sessionStepFor } from './agent-session.mjs';
 import { GUIDE_STEPS } from './questions.mjs';
 import { adoptOption } from './adopt.mjs';
@@ -183,4 +184,19 @@ setInterval(() => undefined, 1000);
     else process.env.STUDIO_V3_PROJECT = previous.project;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('the Startseite before its first round shows no board as "Aktuell"', async () => {
+  const folder = join(project, 'startseite-before-round');
+  cpSync(fixture('b1943-startseite-before-round'), folder, { recursive: true });
+
+  const state = await startStateOf(folder);
+  assert.equal(await stepOf(folder), 'startseite');
+  assert.deepEqual(state.layoutRounds, []);
+
+  const canvas = layoutCanvasOf(state, state.adopted);
+  assert.deepEqual(canvas.rounds, []);
+  assert.equal(canvas.current, null);
+  assert.equal(canvas.adoptedRound, null);
+  assert.equal(roundsLayoutOf({ ...canvas, expanded: new Set() }).rows.length, 0);
 });

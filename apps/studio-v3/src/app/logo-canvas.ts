@@ -42,3 +42,32 @@ export const logoCanvasOf = (
     adoptedRound: logo?.round ?? null,
   };
 };
+
+/** The Startseite step's canvas before the page exists: the layout rounds, and nothing else while there are none. */
+export const layoutCanvasOf = (
+  chat: SiteChat & Pick<Chat, 'layoutRounds' | 'logoSvgs'>,
+  direction: AdoptedDirection,
+): { rounds: CanvasRound[]; current: null; adoptedRound: null } => {
+  const site = adoptedSiteOf(chat, direction);
+
+  return {
+    rounds: chat.layoutRounds.map((round) => ({
+      number: round.number,
+      note: round.note,
+      replies: round.replies,
+      title: round.name ?? 'Startseite',
+      plural: 'Seiten',
+      options: round.variants.map((variant) => ({
+        id: variant.id,
+        name: variant.name,
+        recommended: variant.recommended,
+        inWork: variant.inWork,
+        ...site,
+        logo: chat.logoSvgs['adopted'] ?? null,
+        page: variant.page,
+      })),
+    })),
+    current: null,
+    adoptedRound: null,
+  };
+};

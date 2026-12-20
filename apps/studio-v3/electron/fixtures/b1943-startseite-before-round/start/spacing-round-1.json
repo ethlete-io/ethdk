@@ -1,0 +1,33 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Mehr Luft", "Kompakter", "Rundere Ecken"],
+  "scales": [
+    {
+      "id": "a",
+      "name": "Kinoabend",
+      "why": "Ausgewogene Abstände lassen das große Titelbild wirken und zeigen trotzdem viele Cover pro Reihe.",
+      "recommended": true,
+      "base": 4,
+      "steps": [2, 3, 4, 6, 8, 12, 16],
+      "radius": { "sm": 8, "md": 12, "lg": 16 }
+    },
+    {
+      "id": "b",
+      "name": "Dichtes Regal",
+      "why": "Enge Abstände bringen mehr Cover auf einen Blick, wenn die Mediathek groß ist.",
+      "recommended": false,
+      "base": 4,
+      "steps": [1, 2, 3, 4, 6, 8, 10],
+      "radius": { "sm": 6, "md": 8, "lg": 12 }
+    },
+    {
+      "id": "c",
+      "name": "Weite Leinwand",
+      "why": "Viel Raum und weiche Glasecken geben jedem Titel eine ruhige Bühne.",
+      "recommended": false,
+      "base": 8,
+      "steps": [1, 2, 3, 4, 6, 9, 12],
+      "radius": { "sm": 12, "md": 999, "lg": 24 }
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import {
 } from '@ethlete/components';
 import { AutoSurfaceDirective } from '@ethlete/core';
 import { headingStyleOfChat, siteStyleOfChat } from './direction-theme';
-import { adoptedSiteOf, logoCanvasOf } from './logo-canvas';
+import { adoptedSiteOf, layoutCanvasOf, logoCanvasOf } from './logo-canvas';
 import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.component';
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
@@ -184,28 +184,7 @@ const canvasOf = (
       };
     }
 
-    if (step === 'startseite' && chat.layoutRounds.length) {
-      return {
-        rounds: chat.layoutRounds.map((round) => ({
-          number: round.number,
-          note: round.note,
-          replies: round.replies,
-          title: round.name ?? 'Startseite',
-          plural: 'Seiten',
-          options: round.variants.map((variant) => ({
-            id: variant.id,
-            name: variant.name,
-            recommended: variant.recommended,
-            inWork: variant.inWork,
-            ...site,
-            logo: chat.logoSvgs['adopted'] ?? null,
-            page: variant.page,
-          })),
-        })),
-        current: null,
-        adoptedRound: null,
-      };
-    }
+    if (step === 'startseite') return layoutCanvasOf(chat, adopted);
 
     return logoCanvasOf(chat, adopted);
   }

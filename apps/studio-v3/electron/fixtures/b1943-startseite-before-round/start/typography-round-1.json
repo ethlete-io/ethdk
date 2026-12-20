@@ -1,0 +1,38 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Runder", "Technischer", "Mit Serifen"],
+  "pairings": [
+    {
+      "id": "a",
+      "name": "Geometrisch klar",
+      "why": "Jost greift die runden, geometrischen Formen des Logos auf und Inter bleibt auf dunklem Glas gut lesbar.",
+      "recommended": true,
+      "heading": { "font": "Jost", "weight": 600 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "b",
+      "name": "Modern kompakt",
+      "why": "DM Sans wirkt zeitgemäß und knapp, gut für viele Titel in Reihen.",
+      "recommended": false,
+      "heading": { "font": "DM Sans", "weight": 700 },
+      "body": { "font": "DM Sans" }
+    },
+    {
+      "id": "c",
+      "name": "Technisch kühl",
+      "why": "Space Grotesk passt zum kühlen Blau und gibt Titeln einen eigenen Charakter.",
+      "recommended": false,
+      "heading": { "font": "Space Grotesk", "weight": 600 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "d",
+      "name": "Kinoabend",
+      "why": "Playfair Display bringt Filmplakat-Eleganz in die Überschriften, Source Sans 3 hält den Text ruhig.",
+      "recommended": false,
+      "heading": { "font": "Playfair Display", "weight": 700 },
+      "body": { "font": "Source Sans 3" }
+    }
+  ]
+}

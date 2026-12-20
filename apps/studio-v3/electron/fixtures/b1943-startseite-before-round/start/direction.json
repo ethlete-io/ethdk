@@ -1,0 +1,38 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Nachtglas",
+  "why": "Tiefes Blauschwarz mit kühlem Akzent lässt Cover und Ambilight leuchten, das Glas bleibt ruhig darüber.",
+  "recommended": true,
+  "colors": {
+    "primary": "#7cc4ff",
+    "background": "#0b0f17",
+    "text": "#eef2f8"
+  },
+  "fonts": {
+    "heading": "Jost",
+    "body": "Inter"
+  },
+  "radius": 16,
+  "sample": {
+    "brand": "tomflix",
+    "headline": "Heute Abend bei tomflix",
+    "subline": "Deine Filme und Serien an einem Ort.",
+    "button": "Jetzt abspielen",
+    "nav": ["Start", "Filme", "Serien"],
+    "cards": [
+      {
+        "title": "Weiterschauen",
+        "text": "Mach dort weiter, wo du aufgehört hast."
+      },
+      {
+        "title": "Neu hinzugefügt",
+        "text": "Frisch in der Mediathek."
+      },
+      {
+        "title": "Merkliste",
+        "text": "Alles, was du noch sehen willst."
+      }
+    ]
+  }
+}
