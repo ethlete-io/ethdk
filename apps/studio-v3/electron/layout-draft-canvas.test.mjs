@@ -13,7 +13,7 @@ import { caseDir } from './fixtures/case-dir.mjs';
 
 const source = caseDir('STUDIO_V3_LAYOUTS_CASE');
 const shots = process.env['STUDIO_V3_LAYOUTS_SHOTS'];
-const port = Number(process.env['STUDIO_V3_PORT'] ?? 4637);
+const port = Number(process.env['STUDIO_V3_PORT'] ?? 4707);
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
