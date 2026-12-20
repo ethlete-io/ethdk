@@ -199,8 +199,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     },
     'image:swap': async (_event, { key, productId, id, name, bytes }) => {
       const folder = productFolderOf(productId);
-      const { pages } = await startStateOf(folder);
-      await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page) });
+      const { pages, dataRows } = await startStateOf(folder);
+      await swapImage(folder, { id, name, bytes, pages: pages.filter((candidate) => candidate.page), data: dataRows });
       await emitStart(key, productId);
     },
     'data:rows': async (_event, { key, productId, id, rows }) => {

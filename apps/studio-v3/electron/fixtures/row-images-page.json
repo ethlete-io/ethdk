@@ -1,0 +1,21 @@
+{
+  "sections": [
+    {
+      "id": "hero",
+      "name": "Titelbild",
+      "purpose": "Hervorgehobene Titel groß zeigen.",
+      "why": "Der erste Blick fällt auf einen Titel.",
+      "html": "<section class=\"hero breakout\"><studio-repeat set=\"highlights\" class=\"slides\"><article class=\"slide\"><studio-media kind=\"image\" field=\"hero\" purpose=\"Titelbild\" aspect=\"21:9\" label=\"Titelbild des Titels\" class=\"art\"></studio-media><div class=\"copy\"><h2><studio-field name=\"titel\"></h2><p><studio-field name=\"text\"></p></div></article></studio-repeat></section>",
+      "css": ".hero{padding:0 var(--frame-margin)}.slides{display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:var(--space-4);overflow-x:auto}.slide{position:relative}.copy{position:absolute;left:var(--space-5);bottom:var(--space-5);max-width:40rem;padding:var(--space-4);border-radius:var(--et-radius-lg);background:var(--material-surface);backdrop-filter:blur(var(--material-blur));border:1px solid var(--material-edge)}.copy h2{margin:0}.copy p{margin:var(--space-1) 0 0}"
+    },
+    {
+      "id": "neu",
+      "name": "Neu hinzugefügt",
+      "purpose": "Neue Titel mit Poster.",
+      "why": "Wer kommt, sucht Neues.",
+      "html": "<section class=\"neu\"><h2>Neu hinzugefügt</h2><ul class=\"cards\"><studio-repeat set=\"neu-hinzugefuegt\" class=\"track\"><li class=\"card\"><studio-media kind=\"image\" field=\"poster\" purpose=\"Poster\" aspect=\"2:3\" label=\"Poster des Titels\" class=\"poster\"></studio-media><h3><studio-field name=\"titel\"></h3><p><studio-field name=\"jahr\"> · <studio-field name=\"art\"></p></li></studio-repeat></ul></section>",
+      "css": ".neu{padding:0 var(--frame-margin)}.cards{list-style:none;margin:0;padding:0}.track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4)}@container (min-width: 760px){.track{grid-template-columns:repeat(6,minmax(0,1fr))}}.card h3{margin:var(--space-2) 0 0;font-size:var(--font-size-sm)}.card p{margin:0;color:var(--et-surface-text-muted);font-size:var(--font-size-xs)}"
+    }
+  ],
+  "replies": ["Mehr Titel"]
+}

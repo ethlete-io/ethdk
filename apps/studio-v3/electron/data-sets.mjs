@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeDataUsesOf, freeTreeOf } from '../src/app/free-section.ts';
+import { freeDataUsesOf, freeTreeOf, isAssetId } from '../src/app/free-section.ts';
 
 export const DATA_DIR = 'data';
 
@@ -14,7 +14,7 @@ export const MAX_ROWS = 100;
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
-const rowsOf = (rows, fields, where) => {
+const rowsOf = (rows, fields, where, images = []) => {
   if (!Array.isArray(rows)) throw new Error(`${where}: "rows" braucht eine Liste`);
   if (rows.length > MAX_ROWS) throw new Error(`${where}: höchstens ${MAX_ROWS} Zeilen`);
 
@@ -32,13 +32,18 @@ const rowsOf = (rows, fields, where) => {
           throw new Error(`${where}: Zeile ${index + 1}, Feld "${key}" braucht Text`);
         }
 
-        return [key, String(value)];
+        const text = String(value);
+        if (images.includes(key) && text.trim() !== '' && !isAssetId(text.trim())) {
+          throw new Error(`${where}: Zeile ${index + 1}, Bildfeld "${key}" braucht eine Bild-id (a-z, 0-9, -)`);
+        }
+
+        return [key, text];
       }),
     );
   });
 };
 
-/** Parses `data/<id>.json`, a data set of dummy server data: `{ name, source?, fields: { <name>: <label> }, rows: [{ <name>: <text> }] }`. */
+/** Parses `data/<id>.json`, a data set of dummy server data: `{ name, source?, fields: { <name>: <label> }, images?: [<name>], rows: [{ <name>: <text> }] }`; a field listed in `images` holds each row's image id. */
 export function dataSetOf(text, id) {
   if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
   const data = JSON.parse(text);
@@ -52,13 +57,19 @@ export function dataSetOf(text, id) {
     if (!isText(label)) throw new Error(`Feld "${key}" braucht eine Bezeichnung`);
   }
   if (data.source !== undefined && typeof data.source !== 'string') throw new Error('"source" braucht Text');
+  const images = data.images ?? [];
+  if (!Array.isArray(images)) throw new Error('"images" braucht eine Liste der Bildfelder');
+  for (const key of images) {
+    if (typeof key !== 'string' || !(key in fields)) throw new Error(`Bildfeld "${key}" fehlt in "fields"`);
+  }
 
   return {
     id,
     name: data.name.trim(),
     source: data.source?.trim() ?? '',
     fields: Object.fromEntries(Object.entries(fields).map(([key, label]) => [key, label.trim()])),
-    rows: rowsOf(data.rows, fields, 'rows'),
+    images: [...new Set(images)],
+    rows: rowsOf(data.rows, fields, 'rows', images),
   };
 }
 
@@ -102,6 +113,10 @@ export function dataSetsOf(pages, sets, errors = []) {
             errors.push(
               `Abschnitt "${section.id}" liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`,
             );
+          } else if (use.imageFields.includes(field) && !set.images.includes(field)) {
+            errors.push(
+              `Abschnitt "${section.id}" zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
+            );
           }
         }
         const at = uses[use.set].find((entry) => entry.pageId === pageId && entry.sectionId === section.id);
@@ -121,8 +136,14 @@ export async function writeDataRows(folder, { id, rows }) {
   if (!SET_ID.test(id)) throw new Error(`"${id}" ist keine Datensatz-id`);
   const path = join(folder, DATA_DIR, `${id}.json`);
   const set = dataSetOf(await readFile(path, 'utf8'), id);
-  const next = rowsOf(rows, set.fields, 'rows');
-  const record = { name: set.name, ...(set.source ? { source: set.source } : {}), fields: set.fields, rows: next };
+  const next = rowsOf(rows, set.fields, 'rows', set.images);
+  const record = {
+    name: set.name,
+    ...(set.source ? { source: set.source } : {}),
+    fields: set.fields,
+    ...(set.images.length ? { images: set.images } : {}),
+    rows: next,
+  };
   await writeAtomic(path, `${JSON.stringify(record, null, 2)}\n`);
 
   return next;

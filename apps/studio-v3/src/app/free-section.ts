@@ -25,6 +25,7 @@ export type FreeNode =
       label: string;
       className: string;
       asset?: string;
+      field?: string;
       purpose?: string;
       aspect?: string;
     };
@@ -134,7 +135,7 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
-  'studio-media': ['kind', 'label', 'class', 'asset', 'purpose', 'aspect'],
+  'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect'],
   'studio-repeat': ['set', 'by', 'class'],
   'studio-field': ['name'],
 };
@@ -150,15 +151,31 @@ const ASSET_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const ASPECT = /^([1-9]\d?):([1-9]\d?)$/u;
 
+const imageSourceOf = (open: Open): { asset: string } | { field: string } => {
+  if (!open.attributes.has('field')) {
+    const asset = required(open, 'asset');
+    if (!ASSET_ID.test(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
+
+    return { asset };
+  }
+  if (open.attributes.has('asset')) throw new Error('<studio-media>: ein Bild hat "asset" oder "field", nicht beides');
+  const field = required(open, 'field');
+  if (!FIELD_NAME.test(field)) throw new Error(`<studio-media>: field "${field}" ist kein Feldname (a-z, A-Z, 0-9)`);
+
+  return { field };
+};
+
 const imageAssetOf = (open: Open) => {
-  const asset = required(open, 'asset');
-  if (!ASSET_ID.test(asset)) throw new Error(`<studio-media>: asset "${asset}" ist keine id (a-z, 0-9, -)`);
+  const source = imageSourceOf(open);
   const purpose = required(open, 'purpose');
   const aspect = required(open, 'aspect');
   if (!ASPECT.test(aspect)) throw new Error(`<studio-media>: aspect "${aspect}" ist kein Seitenverhältnis wie 2:3`);
 
-  return { asset, purpose, aspect };
+  return { ...source, purpose, aspect };
 };
+
+/** Whether `value` can be the asset id of an image (a-z, 0-9, -). */
+export const isAssetId = (value: string) => ASSET_ID.test(value);
 
 /** The CSS `aspect-ratio` of an `aspect` such as `2:3`, null for none. */
 export const aspectRatioOf = (aspect: string | undefined) => {
@@ -236,7 +253,9 @@ const nodeOf = (open: Open): FreeNode => {
 
     const label = open.attributes.get('label')?.trim() ?? '';
     if (media === 'video') {
-      if (open.attributes.has('asset')) throw new Error('<studio-media>: "asset" gibt es nur bei kind="image"');
+      for (const name of ['asset', 'field']) {
+        if (open.attributes.has(name)) throw new Error(`<studio-media>: "${name}" gibt es nur bei kind="image"`);
+      }
 
       const aspect = open.attributes.get('aspect')?.trim();
       if (aspect === undefined) return { kind: 'media', media, label, className };
@@ -245,9 +264,9 @@ const nodeOf = (open: Open): FreeNode => {
 
       return { kind: 'media', media, label, className, aspect };
     }
-    if (!open.attributes.has('asset')) {
+    if (!open.attributes.has('asset') && !open.attributes.has('field')) {
       throw new Error(
-        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="poster-a" purpose="Poster" aspect="2:3"',
+        '<studio-media>: ein Bild braucht "asset", "purpose" und "aspect", z. B. asset="poster-a" purpose="Poster" aspect="2:3"; in einem <studio-repeat> field="<Bildfeld>" statt "asset"',
       );
     }
 
@@ -351,6 +370,9 @@ const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
     if (node.kind === 'field' && !inRepeat) {
       throw new Error(`<studio-field name="${node.name}"> steht nur in einem <studio-repeat>`);
     }
+    if (node.kind === 'media' && node.field && !inRepeat) {
+      throw new Error(`<studio-media field="${node.field}"> steht nur in einem <studio-repeat>`);
+    }
     if (node.kind === 'repeat' && inRepeat)
       throw new Error('<studio-repeat> darf nicht in einem <studio-repeat> stehen');
     checkedRepeats(childrenOf(node), inRepeat || node.kind === 'repeat');
@@ -360,23 +382,39 @@ const checkedRepeats = (nodes: readonly FreeNode[], inRepeat: boolean) => {
 /** The row count of a data set as text: `1 Zeile`, `4 Zeilen`. */
 export const rowCountLabelOf = (count: number) => `${count} ${count === 1 ? 'Zeile' : 'Zeilen'}`;
 
-export type FreeDataUse = { set: string; fields: string[] };
+export type FreeDataUse = { set: string; fields: string[]; imageFields: string[] };
 
-/** The data sets a tree repeats over, in document order, one entry per `studio-repeat` with the field names it reads. */
+const imageFieldsIn = (nodes: readonly FreeNode[]): string[] =>
+  nodes.flatMap((node) => (node.kind === 'media' && node.field ? [node.field] : imageFieldsIn(childrenOf(node))));
+
+/** The data sets a tree repeats over, in document order, one entry per `studio-repeat` with the field names it reads; `imageFields` are those a `studio-media field` reads as a row's image id. */
 export const freeDataUsesOf = (nodes: readonly FreeNode[]): FreeDataUse[] =>
-  nodes.flatMap((node): FreeDataUse[] =>
-    node.kind === 'repeat'
-      ? [{ set: node.set, fields: [...new Set([...fieldsIn(node.children), ...(node.by ? [node.by] : [])])] }]
-      : freeDataUsesOf(childrenOf(node)),
-  );
+  nodes.flatMap((node): FreeDataUse[] => {
+    if (node.kind !== 'repeat') return freeDataUsesOf(childrenOf(node));
+    const imageFields = [...new Set(imageFieldsIn(node.children))];
+
+    return [
+      {
+        set: node.set,
+        fields: [...new Set([...fieldsIn(node.children), ...(node.by ? [node.by] : []), ...imageFields])],
+        imageFields,
+      },
+    ];
+  });
 
 export type FreeDataRows = Readonly<Record<string, readonly Readonly<Record<string, string>>[]>>;
 
-/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. */
+/** `nodes` with each `studio-repeat` holding its children once per row of its data set, every `studio-field` replaced by the row's text and every `studio-media field` given the row's image id as `asset`; a set without rows repeats nothing. A repeat with `by` wraps each row in a `row` node carrying that field's text. */
 export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): FreeNode[] => {
   const filled = (children: readonly FreeNode[], row: Readonly<Record<string, string>>): FreeNode[] =>
     children.map((node): FreeNode => {
       if (node.kind === 'field') return { kind: 'text', text: row[node.name] ?? '' };
+      if (node.kind === 'media' && node.field) {
+        const { field, ...media } = node;
+        const asset = row[field]?.trim() ?? '';
+
+        return ASSET_ID.test(asset) ? { ...media, asset } : media;
+      }
       if (node.kind === 'part' || node.kind === 'element') return { ...node, children: filled(node.children, row) };
 
       return node;
@@ -417,7 +455,7 @@ export const freeRefsOf = (nodes: readonly FreeNode[], data?: FreeDataRows) => {
 
 export type FreeImage = { asset: string; purpose: string; aspect: string; label: string };
 
-/** The images with an `asset` id a tree uses, in document order, one entry per use. */
+/** The images with an `asset` id a tree uses, in document order, one entry per use; a `studio-media field` has its id only once `withDataRowsOf` filled in its rows. */
 export const freeImagesOf = (nodes: readonly FreeNode[]): FreeImage[] =>
   nodes.flatMap((node): FreeImage[] => {
     if (node.kind === 'media' && node.asset && node.purpose && node.aspect) {

@@ -413,7 +413,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
 
   const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
-  const images = imagesOf(pages, imageRecord ?? {});
+  const images = imagesOf(pages, imageRecord ?? {}, dataRowsOf(dataSets));
   const imageUrls = await imageUrlsOf(folder, images, errors);
 
   return {

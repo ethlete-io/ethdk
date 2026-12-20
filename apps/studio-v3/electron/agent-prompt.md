@@ -464,6 +464,11 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
   marked placeholder of its aspect; an image without `asset` is refused. Never invent an image URL or file. One picture shown in several places keeps the
   same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
+- A picture of a data-set row (a title's poster, cover or still, a player's photo) belongs to that row: inside the
+  `studio-repeat` write `<studio-media kind="image" field="<Bildfeld>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">`
+  instead of `asset`, e.g. `field="poster" purpose="Poster" aspect="2:3"`. The data set lists that field in `fields`
+  and in `"images": ["<Bildfeld>"]`, and each row holds its own image id there, e.g. `"poster": "poster-nordlicht"`;
+  keep an id the data set already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
 - Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
   as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
 { "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most <!-- block:data-set-max-rows -->) for THIS

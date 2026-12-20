@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
-import { freeImagesOf, freeTreeOf } from '../src/app/free-section.ts';
+import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
 
 export const IMAGES_FILE = 'assets/images.json';
 
@@ -38,14 +38,14 @@ export function imageRecordOf(text) {
   return record;
 }
 
-/** Every image with an asset id the pages use (each `{ id, name, page }`), one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
-export function imagesOf(pages, record = {}) {
+/** Every image with an asset id the pages use (each `{ id, name, page }`), an image of a repeated row with the row's id from `data` (rows by data set id), one entry per id in first-use order: its purpose, aspect and label from the first use, its uses per section and its real file from `record` (null while it is a placeholder). */
+export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
     for (const section of page?.sections ?? []) {
       let found;
       try {
-        found = freeImagesOf(freeTreeOf(section.html));
+        found = freeImagesOf(withDataRowsOf(freeTreeOf(section.html), data));
       } catch {
         continue;
       }
@@ -85,9 +85,10 @@ export async function imageUrlsOf(folder, images, errors = []) {
   return urls;
 }
 
-/** Replaces the placeholder `id` (an image some page uses) with the real file `name` (`bytes`): writes `assets/images/<id>.<ext>`, drops an older file of that id and records it in `assets/images.json`. */
-export async function swapImage(folder, { id, name, bytes, pages }) {
-  if (!imagesOf(pages).some((image) => image.id === id)) throw new Error(`Keine Seite verwendet das Bild "${id}"`);
+/** Replaces the placeholder `id` (an image some page uses, rows of `data` included) with the real file `name` (`bytes`): writes `assets/images/<id>.<ext>`, drops an older file of that id and records it in `assets/images.json`. */
+export async function swapImage(folder, { id, name, bytes, pages, data: rows = {} }) {
+  if (!imagesOf(pages, {}, rows).some((image) => image.id === id))
+    throw new Error(`Keine Seite verwendet das Bild "${id}"`);
   const ext = extname(String(name)).toLowerCase();
   if (!TYPES[ext]) throw new Error(`"${name}" ist kein Bild (png, jpg, webp, gif)`);
   const data = Buffer.from(bytes);
