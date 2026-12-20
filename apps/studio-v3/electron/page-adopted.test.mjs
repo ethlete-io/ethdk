@@ -79,21 +79,28 @@ process.stdin.on('data', (chunk) => {
       });
     }
     const messageId = 'msg_turn_' + (turnCount += 1);
+    const turn = turnCount;
     const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
-    emit({ type: 'stream_event', event: { type: 'message_start', message: { id: messageId } } });
-    emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
-    emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Erledigt, Zug ' + turnCount + '.' } } });
-    emit({ type: 'assistant', message: { id: messageId, content: [{ type: 'text', text: 'Erledigt, Zug ' + turnCount + '.' }] } });
-    emit({ type: 'result', subtype: 'success', is_error: false, result: 'Erledigt' });
+    const reply = () => {
+      emit({ type: 'stream_event', event: { type: 'message_start', message: { id: messageId } } });
+      emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
+      emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Erledigt, Zug ' + turn + '.' } } });
+      emit({ type: 'assistant', message: { id: messageId, content: [{ type: 'text', text: 'Erledigt, Zug ' + turn + '.' }] } });
+      emit({ type: 'result', subtype: 'success', is_error: false, result: 'Erledigt' });
+    };
+    if (/Serien „[^“]+“ übernommen\\./u.test(text)) setTimeout(reply, ${ADOPT_REPLY_MS});
+    else reply();
   }
 });
 setInterval(() => undefined, 1000);
 `;
 
+const ADOPT_REPLY_MS = 3000;
+
 const say = async (page, text) => {
-  const input = page.locator('et-chat-panel textarea').last();
-  await input.fill(text);
-  await input.press('Enter');
+  const chat = page.locator('et-chat-panel');
+  await chat.locator('textarea').last().fill(text);
+  await chat.getByRole('button', { name: 'Senden', exact: true }).click({ timeout: 60_000 });
 };
 
 test(
