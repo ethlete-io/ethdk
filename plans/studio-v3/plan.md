@@ -376,6 +376,10 @@ the render, the shot round within the worker's own turn).
   enforced. Breaking that page into parts and data happens only after the pick, in a later slice. Slice 1 (B1968):
   the layout round on Tom's real chat path makes 2-3 free pages, the canvas renders them desktop + phone, the pick
   adopts the page. This replaces B1964 and B1965 (format loosening); B1959 is re-measured on B1968's round.
+  Tom 20.12.: breaking the picked page into parts must not change it visibly; no other components come out of it.
+  Doc decision: the adopted free page stays the source of truth; the later slice extracts parts from its own markup
+  and CSS (no redraw, no swap to SDK components), and a shot diff of the page before and after must show no visible
+  change, else the extraction is refused.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
