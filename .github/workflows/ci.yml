@@ -177,6 +177,41 @@ jobs:
 
       - run: yarn test:e2e-helpers
 
+  studio-v3-electron:
+    name: Studio v3 electron suite
+    if: contains(format(',{0},', inputs.projects), ',studio-v3,')
+    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
+    # playwright:v1.64.1-noble
+    container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'mcr.microsoft.com/playwright@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: ./.github/actions/setup
+        with:
+          nx-cache-key: studio-v3-electron
+
+      - uses: ./.github/actions/playwright
+
+      - name: Test the Studio v3 electron suite
+        shell: bash
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! ldconfig -p | grep -F 'libgtk-3.so.0' >/dev/null; then
+            as_root=(sudo)
+            if [ "$(id -u)" -eq 0 ]; then as_root=(); fi
+            bash tools/scripts/ci-apt-retry.sh "${as_root[@]}" apt-get install -y xvfb xauth libgtk-3-0t64
+          fi
+          yarn install-electron
+          electron_dir=$(mktemp -d)
+          trap 'rm -rf "$electron_dir"' EXIT
+          cat > "$electron_dir/electron" <<'EOF'
+          #!/bin/sh
+          exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
+          EOF
+          chmod +x "$electron_dir/electron"
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node --test apps/studio-v3/electron/*.test.mjs
+
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}
     if: contains(format(',{0},', inputs.projects), ',query,')
@@ -385,7 +420,18 @@ jobs:
     # that leaves out Storybook on purpose is still a green run.
     if: always()
     needs:
-      [checks, test, query-clock-edges, build, storybook, storybook-test, storybook-e2e, csp-e2e, docs-examples-e2e]
+      [
+        checks,
+        test,
+        studio-v3-electron,
+        query-clock-edges,
+        build,
+        storybook,
+        storybook-test,
+        storybook-e2e,
+        csp-e2e,
+        docs-examples-e2e,
+      ]
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","ethdk"]') || 'ubuntu-latest' }}
     # node:24.22.1-bookworm
     container: ${{ vars.CI_SELF_HOSTED == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && 'node@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a' || '' }}
