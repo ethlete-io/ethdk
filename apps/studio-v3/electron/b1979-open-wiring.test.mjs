@@ -1,0 +1,227 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { completeJsonlLines } from './jsonl-lines.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8', import.meta.url));
+
+const FAKE_CLAUDE = (dir) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = ${JSON.stringify(dir)};
+const argv = process.argv.slice(2);
+const tools = argv.includes('--tools') ? argv[argv.indexOf('--tools') + 1] : null;
+const role = tools === 'Read,Write,Edit,Glob' ? 'lift' : 'chat';
+let n = 0;
+let buffer = '';
+let queue = Promise.resolve();
+const gate = (name) => new Promise((resolve) => {
+  const check = () => (fs.existsSync(path.join(dir, 'gates', name)) ? resolve() : setTimeout(check, 20));
+  check();
+});
+const reply = (text) => {
+  process.stdout.write(JSON.stringify({ type: 'assistant', message: { id: role + '-' + process.pid + '-' + n, content: [{ type: 'text', text }] } }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
+};
+const answer = async (text) => {
+  n++;
+  fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ role, n, text }) + '\\n');
+  if (role === 'lift') await gate('lift');
+  reply('Ok.');
+};
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split('\\n');
+  buffer = lines.pop();
+  for (const line of lines.filter(Boolean)) queue = queue.then(() => answer(JSON.parse(line).message.content));
+});
+setInterval(() => undefined, 1000);
+`;
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 800; tries++) {
+    if (await check()) return;
+    await delay(25);
+  }
+  assert.fail(`timed out: ${what}`);
+};
+
+const projectCopy = async ({ adopted = false } = {}) => {
+  const project = await mkdtemp(join(tmpdir(), 'studio-v3-open-wiring-project-'));
+  await cp(fixture, project, { recursive: true });
+  if (adopted) {
+    const product = join(project, '.ethlete/design/tomflix');
+    const start = join(product, 'pages/start');
+    await copyFile(join(start, 'layouts-round-2/stoebern.html'), join(start, 'page.html'));
+    await copyFile(join(start, 'layouts-round-2/stoebern.css'), join(start, 'page.css'));
+    await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
+    const path = join(product, 'start/adopted.json');
+    await writeFile(path, JSON.stringify({ ...JSON.parse(await readFile(path, 'utf8')), startseite: 2 }));
+  }
+
+  return project;
+};
+
+const studioWith = async ({ project, dialog = {} }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-open-wiring-'));
+  const bin = join(dir, 'bin');
+  await mkdir(bin);
+  await mkdir(join(dir, 'gates'));
+  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_RECORD: '',
+    STUDIO_V3_AGENT_LOG: '',
+    CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+    CODEX_HOME: join(dir, 'codex-config'),
+  });
+  const handlers = new Map();
+  const events = [];
+  const renders = [];
+  const shot = (device) => ({ device, width: 1, height: 1, bitmap: Buffer.alloc(4) });
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog,
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+    renderBitmaps: async (...args) => {
+      renders.push(args);
+
+      return { shots: [shot('desktop'), shot('phone')] };
+    },
+  });
+
+  return {
+    events,
+    renders,
+    request: { key: 'tomflix', productId: 'tomflix' },
+    call: (name, request) => handlers.get(name)({}, request),
+    turns: () => readFile(join(dir, 'turns.jsonl'), 'utf8').then(completeJsonlLines, () => []),
+    open: (name) => writeFile(join(dir, 'gates', name), ''),
+    close: async () => {
+      stop();
+      process.env = previous;
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+};
+
+const refusals = (events) =>
+  events.filter((event) => event.type === 'text' && event.text.startsWith('Die Seite bleibt eine freie Seite'));
+const pageJsonOf = async (project) =>
+  JSON.parse(await readFile(join(project, '.ethlete/design/tomflix/pages/start/page.json'), 'utf8'));
+
+test('a project switch during the start page pick splits no page in the new project', { timeout: 60_000 }, async () => {
+  const project = await projectCopy();
+  const elsewhere = await projectCopy({ adopted: true });
+  const studio = await studioWith({
+    project,
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [elsewhere] }) },
+  });
+  try {
+    await studio.open('lift');
+    const picked = studio
+      .call('option:adopt', { ...studio.request, step: 'startseite', round: 2, id: 'stoebern', text: 'Gewählt.' })
+      .catch(() => undefined);
+    await studio.call('project:open');
+    await picked;
+    await delay(1500);
+    assert.deepEqual(
+      (await studio.turns()).filter(({ role }) => role === 'lift'),
+      [],
+    );
+    assert.equal(studio.renders.length, 0);
+    assert.deepEqual(await pageJsonOf(elsewhere), { free: true });
+    assert.equal(existsSync(join(elsewhere, '.ethlete/design/tomflix/pages/start/extract')), false);
+  } finally {
+    await studio.close();
+    await rm(project, { recursive: true, force: true });
+    await rm(elsewhere, { recursive: true, force: true });
+  }
+});
+
+test('a chat message sent while the lift turn runs waits for the split to end', { timeout: 60_000 }, async () => {
+  const project = await projectCopy();
+  const studio = await studioWith({ project });
+  try {
+    await studio.call('product:watch', studio.request);
+    await studio.call('option:adopt', {
+      ...studio.request,
+      step: 'startseite',
+      round: 2,
+      id: 'stoebern',
+      text: 'Gewählt.',
+    });
+    await until(async () => (await studio.turns()).some(({ role }) => role === 'lift'), 'the lift turn');
+    let sent = false;
+    const sending = studio
+      .call('chat:send', { ...studio.request, text: 'Nach dem Zerlegen', step: 'startseite' })
+      .then(() => (sent = true));
+    await delay(500);
+    assert.equal(sent, false);
+    assert.equal((await studio.turns()).filter(({ text }) => text.includes('Nach dem Zerlegen')).length, 0);
+    await studio.open('lift');
+    await sending;
+    await until(
+      async () => (await studio.turns()).some(({ text }) => text.includes('Nach dem Zerlegen')),
+      'the chat turn',
+    );
+    const turns = await studio.turns();
+    const asked = turns.findIndex(({ text }) => text.includes('Nach dem Zerlegen'));
+    assert.ok(
+      turns.slice(asked).every(({ role }) => role !== 'lift'),
+      JSON.stringify(turns.map(({ role, n }) => [role, n])),
+    );
+    assert.equal(refusals(studio.events).length, 1);
+  } finally {
+    await studio.close();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test(
+  'opening a product with an adopted free start page splits it once, and a refused split is not retried',
+  { timeout: 60_000 },
+  async () => {
+    const project = await projectCopy({ adopted: true });
+    const studio = await studioWith({ project });
+    try {
+      await studio.open('lift');
+      await studio.call('product:watch', studio.request);
+      await until(() => refusals(studio.events).length === 1, 'the refusal line');
+      assert.ok(
+        studio.events.some(
+          (event) => event.type === 'status' && event.text.startsWith('Zerlegt die Seite in Bausteine'),
+        ),
+      );
+      await until(
+        () => studio.events.some((event) => event.type === 'busy' && !event.busy && event.key === studio.request.key),
+        'busy released',
+      );
+      const lifted = (await studio.turns()).filter(({ role }) => role === 'lift').length;
+      assert.ok(lifted >= 1);
+      await studio.call('product:watch', studio.request);
+      await studio.call('product:watch', { ...studio.request, key: 'other' });
+      await delay(1000);
+      assert.equal((await studio.turns()).filter(({ role }) => role === 'lift').length, lifted);
+      assert.equal(refusals(studio.events).length, 1);
+      assert.deepEqual(await pageJsonOf(project), { free: true });
+    } finally {
+      await studio.close();
+      await rm(project, { recursive: true, force: true });
+    }
+  },
+);

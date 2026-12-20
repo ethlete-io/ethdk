@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -33,9 +33,19 @@ const waitFor = async (check, what, ms = 90_000) => {
   }
 };
 
-const withPickedPage = async ({ extract = '' }, check) => {
+const adoptedByHand = async (product) => {
+  const start = join(product, 'pages/start');
+  await copyFile(join(start, 'layouts-round-2/stoebern.html'), join(start, 'page.html'));
+  await copyFile(join(start, 'layouts-round-2/stoebern.css'), join(start, 'page.css'));
+  await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
+  const adopted = join(product, 'start/adopted.json');
+  await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
+};
+
+const withPickedPage = async ({ extract = '', picked = true }, check) => {
   const project = copyOfCase('STUDIO_V3_EXTRACT_CASE', 'studio-v3-extract-', fixture);
   const product = join(project, '.ethlete/design/tomflix');
+  if (!picked) await adoptedByHand(product);
   const port = await appPort('STUDIO_V3_PORT');
   const cdpPort = await freePort();
   const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
@@ -79,23 +89,30 @@ const withPickedPage = async ({ extract = '' }, check) => {
       window.studioV3.onEvent((event) => window.extractEvents.push(event));
       window.studioV3.watchProduct(request);
     }, request);
-    await page.evaluate(
-      (request) =>
-        window.studioV3.adopt({
-          ...request,
-          step: 'startseite',
-          round: 2,
-          id: 'stoebern',
-          text: 'Startseite „Stöbern“ übernommen.',
-        }),
-      request,
-    );
+    if (picked)
+      await page.evaluate(
+        (request) =>
+          window.studioV3.adopt({
+            ...request,
+            step: 'startseite',
+            round: 2,
+            id: 'stoebern',
+            text: 'Startseite „Stöbern“ übernommen.',
+          }),
+        request,
+      );
     await check({ page, explorer, product, project });
   } finally {
     await browser.close().catch(() => undefined);
     await stopApp(app);
     rmSync(project, { recursive: true, force: true });
   }
+};
+
+const composedOf = async (product) => {
+  const json = JSON.parse(await readFile(join(product, 'pages/start/page.json'), 'utf8'));
+
+  return json.composed && !json.pending ? json : null;
 };
 
 const rowsOf = (explorer) =>
@@ -177,6 +194,28 @@ test(
       assert.deepEqual(JSON.parse(await readFile(join(product, 'pages/start/page.json'), 'utf8')), { free: true });
       await assert.rejects(readdir(join(product, 'components')));
       await assert.rejects(readdir(join(product, 'pages/start/extract')));
+    });
+  },
+);
+
+test(
+  'opening a product whose start page is an adopted free page splits it into Bausteine without a pick',
+  { timeout: 240_000 },
+  async () => {
+    await withPickedPage({ picked: false }, async ({ page, explorer, product }) => {
+      await waitFor(() => composedOf(product), 'composed page.json');
+      const folders = async (dir) =>
+        (await readdir(join(product, dir), { withFileTypes: true })).filter((entry) => entry.isDirectory()).length;
+      assert.equal(await folders('elements'), 10);
+      assert.equal(await folders('components'), 8);
+      const statuses = await page.evaluate(() =>
+        window.extractEvents.filter((event) => event.type === 'status').map((event) => event.text),
+      );
+      assert.ok(
+        statuses.some((text) => text.startsWith('Zerlegt die Seite in Bausteine')),
+        JSON.stringify(statuses),
+      );
+      await waitFor(async () => (await rowsOf(explorer)).some(({ name }) => name === 'Bausteine'), 'Bausteine rows');
     });
   },
 );

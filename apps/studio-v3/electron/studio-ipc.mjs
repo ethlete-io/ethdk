@@ -28,6 +28,7 @@ import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
 import { agentOf, instructionsOf } from './agent-process.mjs';
+import { turnClockOf } from './agent-status.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import {
@@ -121,6 +122,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
+    openSplits.clear();
     fanOut.stop();
     for (const lift of [...lifts]) lift.stop();
     chat.stopAgents();
@@ -134,6 +136,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
   const lifts = new Set();
   const extracting = new Map();
+  const openSplits = new Set();
   const extractionSettled = (productId) =>
     productId ? (extracting.get(productFolderOf(productId)) ?? Promise.resolve()) : Promise.resolve();
   const busyHoldOf = (key, productId) => {
@@ -171,6 +174,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
     return hold;
   };
+  const detachedHoldOf = (key) => {
+    const clock = turnClockOf({ emit: (text) => emit({ key, type: 'status', text }) });
+    emit({ key, type: 'busy', busy: true });
+    clock.set(EXTRACT_STATUS);
+    const hold = {
+      show: () => clock.set(EXTRACT_STATUS),
+      stop: () => {
+        lifts.delete(hold);
+        clock.end();
+        emit({ key, type: 'busy', busy: false });
+      },
+    };
+    lifts.add(hold);
+
+    return hold;
+  };
   const liftOf = (hold) => (staging) => {
     const settings = readAgentSettingsSync(agentSettingsPath);
     const lift = liftSessionOf(
@@ -202,18 +221,22 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     return session;
   };
 
-  const extractAfterPick = (key, productId, at, folder) => {
+  const extractAfterPick = (key, productId, at, folder, { detached = false } = {}) => {
     if (!renderBitmaps || !isCurrent(at)) return;
     const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
     const refused = (reason) => {
       const text = extractRefusalOf(reason);
       const session = chat.liveSession(key);
-      if (session?.productId !== productId) return recordEvent(key, productId, text);
       const id = randomUUID();
+      if (session?.productId !== productId) {
+        emit({ key, type: 'text', id, text });
+
+        return recordEvent(key, productId, text);
+      }
       chat.record(session, (items) => withAgentText(items, id, text));
       emit({ key, type: 'text', id, text });
     };
-    const hold = busyHoldOf(key, productId);
+    const hold = detached ? detachedHoldOf(key) : busyHoldOf(key, productId);
     const done = extractElements(folder, { look, lift: liftOf(hold) })
       .then(async ({ state, reason, turnMs = [] }) => {
         if (turnMs.length)
@@ -231,6 +254,20 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
         if (extracting.get(folder) === done) extracting.delete(folder);
       });
     extracting.set(folder, done);
+  };
+
+  const extractOnOpen = async (key, productId) => {
+    const at = run.generation;
+    if (!renderBitmaps || !productId || !run.project) return;
+    const folder = productFolderOf(productId);
+    if (openSplits.has(folder) || extracting.has(folder)) return;
+    openSplits.add(folder);
+    await recovered;
+    const page = await readJson(join(folder, 'pages', START_PAGE_ID, 'page.json'));
+    const adopted = (await readJson(join(folder, 'start', 'adopted.json')))?.startseite;
+    if (page?.free !== true || adopted === undefined || !isCurrent(at) || extracting.has(folder)) return;
+    const session = chat.liveSession(key);
+    extractAfterPick(key, productId, at, folder, { detached: session?.productId !== productId });
   };
 
   const actedPageIdOf = (key, productId, pageId) =>
@@ -275,7 +312,13 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
 
       return viewWrites;
     },
-    'product:watch': (_event, { key, productId }) => watchProduct(key, productId),
+    'product:watch': (_event, { key, productId }) => {
+      void extractOnOpen(key, productId).catch((error) =>
+        console.error(`Studio v3: split on open of ${productId}: ${error.message}`),
+      );
+
+      return watchProduct(key, productId);
+    },
     'page:show': async (_event, { key, productId, pageId }) => {
       const id = checkedPageIdOf(pageId);
       watch.showPage(key, productId, id);
