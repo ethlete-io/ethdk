@@ -403,6 +403,20 @@ the render, the shot round within the worker's own turn).
   stopped: "viel zu spezifisch", a single edge case (process.md rule). The general question is why the agent's own
   eye misses it and why the ideas thin out: B1969e. The per-variant `lead` field (5801afcb97) also predicts a layout
   (a lead title) against "Studio never predicts a layout"; it goes once B1969e names the general cause.
+- 20.12. B1970 audit of the day's 77 commits (agent-results/b1970-result.md, verified against HEAD): two layout
+  predictions remain, the `lead` field and agent-prompt.md's example skeleton "(header, hero, a shelf, the footer)"
+  (matches the identical poster shelves); variant sessions still get the old section rules (no img/svg/style/vw/@media,
+  sideways rows must be `carousel`/`scrollable`), contradicting free pages; the shot-repair prompt brings its own taste
+  criteria. Proposed: revert `lead`, drop the skeleton example, drop the old section rules from free-page sessions;
+  the split and repair turn wait for B1969e. Awaiting Tom's OK.
+- 20.12. B1969e result (agent-results/b1969e-result.md, verified): distinct section kinds over 3 variants: B1961 19,
+  one agent + Studio prompt 18, Studio 12, B1961 + planning turn and one worker per variant 11, plus repair turn 11.
+  Cause: the planning turn (LAYOUT_BRIEF_INSTRUCTION) squeezes each idea into one `structure` sentence; the planner
+  spends the variety on the first screen and writes "waagerechte Reihen in der Reihenfolge aus dem Brief" for the
+  rest, which workers draw literally. The repair turn only polishes; it stays. Fix options for Tom (speed vs ideas):
+  (a) one agent draws all variants, no planning turn (18 measured; slower, no parallel drawing); (b) keep parallel
+  workers, drop the planning turn: each worker gets the full brief and invents its own page, the planner only names
+  distinct directions without layout words (unmeasured). Recommendation: (a), measured, and it removes code.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
