@@ -74,7 +74,7 @@ test('a principle question needs ja and nein, and a full list makes the agent na
 });
 
 test('every layout worker gets the principles line and judges its shot against it', () => {
-  const variant = { id: 'a', name: 'Bühne', lead: 'Titel 1', structure: 'Ein großes Bild oben.' };
+  const variant = { id: 'a', name: 'Bühne', structure: 'Ein großes Bild oben.' };
   const line = 'Grundsätze der Person (gelten für alles, was du zeichnest): 1. Immer gläsern.';
   assert.ok(workerPromptOf(variant, [variant], line).includes(line));
   assert.ok(!workerPromptOf(variant, [variant]).includes('Grundsätze'));

@@ -417,7 +417,7 @@ them. Every variant holds the full page with real content from the brief. A vari
 `pages/start/layouts-round-1/` (a further round: the next number), each named by the variant id (lowercase letters,
 digits and dashes):
 
-- `<id>.html`: the page's body markup, any HTML. Each top-level part of the page (header, hero, a shelf, the footer)
+- `<id>.html`: the page's body markup, any HTML. Each top-level part of the page
   carries `data-section="<id>"` (lowercase letters, digits and dashes, unique on the page) and `data-name="<German
 name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and changes the page by these parts and shows the
   name. No `<html>`, `<head>`, `<style>` or `<script>`.

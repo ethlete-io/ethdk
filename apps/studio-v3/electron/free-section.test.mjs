@@ -319,3 +319,12 @@ test('the roles under a part are checked against its headless registry row', () 
     /"track" steht genau einmal im Teil, nicht 2/u,
   );
 });
+
+test('a free page session prompt leaves out the section format rules', () => {
+  const prompt = instructionsOf(false, { freePage: true });
+
+  assert.doesNotMatch(prompt, /### Section format/);
+  assert.doesNotMatch(prompt, /`scrollable` or `carousel` part/);
+  assert.match(prompt, /### Changes to the page/);
+  assert.match(prompt, /## Start page/);
+});
