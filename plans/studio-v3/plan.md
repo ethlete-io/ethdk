@@ -326,6 +326,15 @@ the render, the shot round within the worker's own turn).
 - 20.12. Tom: the r2 run is not judged; Tom tests on fresh sessions (test-4 on). B1797 and B1800 close with their
   built parts; what a fresh run finds becomes new rows (test-4: B1945-B1949).
 
+## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
+
+A new session knows the brief, the adopted direction and the foundations; what the person says later in a chat
+dies with that session. The brief gets a short list "Grundsätze": at most 7 one-sentence items, shown to the
+person in Studio, each removable by the person. A session proposes an item only when the person states a lasting
+preference, and it joins only after the person says yes; a one-off correction of a variant never does. A full
+list takes a new item only after an old one goes. Every session gets the list like the brief. No free-form memory
+file.
+
 ## Assumptions for Tom's question round
 
 Tom 19.12. (Q4): Tom is asked only about assumptions he sees in Studio; the technical ones count as decided.
