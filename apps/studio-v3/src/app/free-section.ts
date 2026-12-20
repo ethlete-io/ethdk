@@ -14,6 +14,7 @@ export type FreeNode =
     }
   | { kind: 'role'; roleKey: string; tag: FreeTag; className: string; label: string; children: FreeNode[] }
   | { kind: 'part'; ref: string; className: string; children: FreeNode[] }
+  | { kind: 'raw'; tag: string; namespace: 'svg' | 'math' | null; attributes: [string, string][]; children: FreeNode[] }
   | { kind: 'logo'; className: string }
   | { kind: 'icon'; name: string; className: string }
   | { kind: 'repeat'; set: string; by?: string; className: string; children: FreeNode[]; rows?: number }
@@ -216,6 +217,7 @@ const STUDIO_ROLE = /^[a-z][a-z-]*$/u;
 export const childrenOf = (node: FreeNode): FreeNode[] =>
   node.kind === 'part' ||
   node.kind === 'element' ||
+  node.kind === 'raw' ||
   node.kind === 'role' ||
   node.kind === 'repeat' ||
   node.kind === 'row'
@@ -422,7 +424,8 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
 
         return ASSET_ID.test(asset) ? { ...media, asset } : media;
       }
-      if (node.kind === 'part' || node.kind === 'element') return { ...node, children: filled(node.children, row) };
+      if (node.kind === 'part' || node.kind === 'element' || node.kind === 'raw')
+        return { ...node, children: filled(node.children, row) };
 
       return node;
     });
@@ -437,7 +440,8 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
 
       return { ...node, rows: rows.length, children: rows.flatMap((row) => rowOf(node, row)) };
     }
-    if (node.kind === 'part' || node.kind === 'element') return { ...node, children: node.children.map(walk) };
+    if (node.kind === 'part' || node.kind === 'element' || node.kind === 'raw')
+      return { ...node, children: node.children.map(walk) };
 
     return node;
   };
@@ -591,13 +595,13 @@ export const withPartIconsOf = (
   const swap = (children: readonly FreeNode[], icon: string): FreeNode[] =>
     children.flatMap((node): FreeNode[] => {
       if (node.kind === 'icon') return icon === 'none' ? [] : [{ ...node, name: icon }];
-      if (node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row')
+      if (node.kind === 'element' || node.kind === 'raw' || node.kind === 'repeat' || node.kind === 'row')
         return [{ ...node, children: swap(node.children, icon) }];
 
       return [walk(node)];
     });
   const walk = (node: FreeNode): FreeNode => {
-    if (node.kind === 'element' || node.kind === 'repeat' || node.kind === 'row')
+    if (node.kind === 'element' || node.kind === 'raw' || node.kind === 'repeat' || node.kind === 'row')
       return { ...node, children: node.children.map(walk) };
     if (node.kind !== 'part') return node;
     const icon = iconOf(node.ref);
@@ -663,3 +667,60 @@ export const headlessRoleErrorsOf = (
 
   return errors;
 };
+
+const DROPPED_TAGS = new Set([
+  'script',
+  'style',
+  'link',
+  'meta',
+  'base',
+  'title',
+  'iframe',
+  'frame',
+  'frameset',
+  'object',
+  'embed',
+  'noscript',
+  'template',
+  'slot',
+  'portal',
+]);
+const NAMESPACES: Readonly<Record<string, 'svg' | 'math'>> = {
+  'http://www.w3.org/2000/svg': 'svg',
+  'http://www.w3.org/1998/Math/MathML': 'math',
+};
+const SCRIPT_URL = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/iu;
+
+const keptAttributesOf = (element: Element): [string, string][] =>
+  [...element.attributes]
+    .filter(({ name, value }) => !/^on/iu.test(name) && name !== 'srcdoc' && !SCRIPT_URL.test(value))
+    .map(({ name, value }) => [name, value]);
+
+const pageNodeOf = (node: Node): FreeNode[] => {
+  if (node.nodeType === 3) return [{ kind: 'text', text: node.nodeValue ?? '' }];
+  if (node.nodeType !== 1) return [];
+  const element = node as Element;
+  const tag = element.localName;
+  if (DROPPED_TAGS.has(tag)) return [];
+  const children = [...element.childNodes].flatMap(pageNodeOf);
+  if (tag.startsWith('studio-')) {
+    try {
+      return [nodeOf({ name: tag, attributes: new Map(keptAttributesOf(element)), children })];
+    } catch {
+      return [];
+    }
+  }
+
+  return [
+    {
+      kind: 'raw',
+      tag,
+      namespace: NAMESPACES[element.namespaceURI ?? ''] ?? null,
+      attributes: keptAttributesOf(element),
+      children,
+    },
+  ];
+};
+
+/** The tree the canvas renders a free page's parsed `<body>` as: each element as itself, `studio-*` elements as in a free section, scripts, styles, frames and event-handler attributes dropped. */
+export const freePageNodesOf = (body: Element): FreeNode[] => [...body.childNodes].flatMap(pageNodeOf);

@@ -117,3 +117,115 @@ export const freePageDocumentOf = (
     `</head><body>${html}</body></html>`,
   ].join('');
 };
+
+const FREE_ROOT = '[data-free-root]';
+const FREE_BODY = 'div:where([data-free-body])';
+const ROOT_SELECTOR = /(^|[\s>+~(,])(?::root|html(?![\w-]))/giu;
+const BODY_SELECTOR = /(^|[\s>+~(,])body(?![\w-])/giu;
+const WIDTH_FEATURE =
+  /^\(\s*(?:(?:min-|max-)?(?:width|inline-size)\s*:[^()]*|[^()]*\b(?:width|inline-size)\b[^()]*[<>=][^()]*)\)$/iu;
+const VIEWPORT_WIDTH = /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(?:[sld]?vw|[sld]?vi)(?![\w-])/giu;
+
+const topLevelSplit = (text: string, separator: string) => {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let from = 0;
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '(' || char === '[') depth++;
+    else if (char === ')' || char === ']') depth--;
+    else if (char === separator && depth === 0) {
+      parts.push(text.slice(from, at));
+      from = at + 1;
+    }
+  }
+
+  return [...parts, text.slice(from)];
+};
+
+const scopedSelectorOf = (selector: string, scope: string) => {
+  const own = selector
+    .trim()
+    .replace(ROOT_SELECTOR, (...[, before]: string[]) => `${before}${FREE_ROOT}`)
+    .replace(BODY_SELECTOR, (...[, before]: string[]) => `${before}${FREE_BODY}`);
+
+  return `:where(${scope}) ${own}`;
+};
+
+const containerQueryOf = (params: string) => {
+  const queries = topLevelSplit(params, ',').map((query) =>
+    query
+      .trim()
+      .replace(/^(?:only\s+)?(?:screen|all)\s+and\s+/iu, '')
+      .trim(),
+  );
+  const features = queries.map((query) => query.split(/\s+and\s+/iu).map((feature) => feature.trim()));
+  if (!features.every((list) => list.every((feature) => WIDTH_FEATURE.test(feature)))) return null;
+  if (features.length === 1) return features[0]?.join(' and ') ?? null;
+
+  return features.map((list) => `(${list.join(' and ')})`).join(' or ');
+};
+
+/** A free page's css for the canvas document: every rule scoped under `scope`, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, `vw` as `cqw`, keyframes renamed per `scope`. */
+export const freePageCssOf = (css: string, { scope, suffix }: { scope: string; suffix: string }) => {
+  const source = css
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(VIEWPORT_WIDTH, (...[, number]: string[]) => `${number}cqw`);
+  const keyframes = [...source.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/giu)].map((match) => match[1] ?? '');
+  let out = '';
+  let from = 0;
+  const kinds: ('rules' | 'block')[] = [];
+  let quote: string | null = null;
+  for (let at = 0; at < source.length; at++) {
+    const char = source[at] as string;
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") quote = char;
+    else if (char === ';' && !kinds.includes('block')) {
+      const statement = source.slice(from, at).trim();
+      if (statement && !/^@(?:import|charset|namespace)\b/iu.test(statement)) out += `${statement};\n`;
+      from = at + 1;
+    } else if (char === '{') {
+      const prelude = source.slice(from, at).trim();
+      const inRules = !kinds.includes('block');
+      if (!inRules) out += source.slice(from, at + 1);
+      else if (prelude.startsWith('@')) {
+        const [, name = '', params = ''] = /^@([\w-]+)\s*([\s\S]*)$/u.exec(prelude) ?? [];
+        const lower = name.toLowerCase();
+        const container = lower === 'media' ? containerQueryOf(params) : null;
+        const grouping = ['media', 'supports', 'container', 'layer', 'scope'].includes(lower);
+        if (lower.endsWith('keyframes')) out += `@${name} ${params.trim()}-${suffix} {`;
+        else if (container) out += `@container studio-free-page ${container} {`;
+        else out += `${prelude} {`;
+        kinds.push(grouping ? 'rules' : 'block');
+        from = at + 1;
+        continue;
+      } else {
+        out += `${topLevelSplit(prelude, ',')
+          .map((selector) => scopedSelectorOf(selector, scope))
+          .join(', ')} {`;
+      }
+      kinds.push('block');
+      from = at + 1;
+    } else if (char === '}') {
+      const body = source.slice(from, at);
+      out += kinds.at(-1) === 'block' ? body : '';
+      kinds.pop();
+      out += !kinds.includes('block') ? '}\n' : '}';
+      from = at + 1;
+    }
+  }
+  if (!keyframes.length) return out;
+  const names = new RegExp(`(?<![\\w-])(${keyframes.join('|')})(?![\\w-])`, 'gu');
+
+  return out.replace(
+    /(animation(?:-name)?\s*:)([^;}]*)/giu,
+    (...[, property, value]: string[]) => `${property}${(value ?? '').replace(names, `$1-${suffix}`)}`,
+  );
+};
