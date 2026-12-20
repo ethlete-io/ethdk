@@ -147,8 +147,9 @@ describe('BadgeComponent', () => {
       expect(css).toContain('var(--et-badge-border-color, var(--_et-badge-border-color))');
     });
 
-    it('reads the box-shadow from --et-badge-shadow, none by default', () => {
-      expect(css).toContain('box-shadow: var(--et-badge-shadow, none);');
+    it('reads the box-shadow from --et-badge-shadow and reverts to a lower layer when unset', () => {
+      expect(css).toContain('box-shadow: var(--et-badge-shadow, revert-layer);');
+      expect(css).not.toContain('--et-badge-shadow, none');
     });
   });
 });

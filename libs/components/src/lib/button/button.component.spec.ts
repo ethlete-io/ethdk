@@ -169,16 +169,17 @@ describe('ButtonComponent', () => {
   describe('outline background token', () => {
     const css = readFileSync(`${__dirname}/button.component.css`, 'utf8');
 
-    it('resolves --et-button-outline-background before the transparent default, resting and pressed', () => {
-      const withToken = css.match(/--_et-button-background:\s*var\(\s*--et-button-outline-background,/g) ?? [];
+    it('mixes the opacity ramp into --et-button-outline-background, transparent by default, resting and pressed', () => {
+      const ramp =
+        /--_et-button-background:\s*color-mix\(\s*in srgb,\s*var\(--et-tone-fill\) calc\(var\(--_et-tone-fill-opacity, 1\) \* 100%\),\s*var\(--et-button-outline-background, transparent\)\s*\);/g;
 
-      expect(withToken).toHaveLength(2);
-      expect(css).toMatch(
-        /\[data-variant='outline'\]\)\s*\{\s*--_et-button-background:\s*var\(\s*--et-button-outline-background/,
-      );
-      expect(css).toMatch(
-        /\[data-pressed-variant='outline'\]\)\s*\{[^}]*?--_et-button-background:\s*var\(\s*--et-button-outline-background/s,
-      );
+      expect(css.match(ramp) ?? []).toHaveLength(2);
+      expect(css).toMatch(/\[data-variant='outline'\]\)\s*\{\s*--_et-button-background:\s*color-mix\(/);
+      expect(css).toMatch(/\[data-pressed-variant='outline'\]\)\s*\{[^}]*?--_et-button-background:\s*color-mix\(/s);
+    });
+
+    it('never wraps the opacity ramp in a var() fallback that the token would skip', () => {
+      expect(css).not.toMatch(/--_et-button-background:\s*var\(\s*--et-button-outline-background/);
     });
   });
 });
