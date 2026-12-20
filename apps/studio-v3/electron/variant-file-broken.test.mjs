@@ -35,14 +35,8 @@ process.stdin.on('data', (chunk) => {
     const text = JSON.parse(line).message.content;
     if (text.includes('Zeichne die Startseite')) {
       const target = join(${JSON.stringify(start)}, 'layouts-round-1');
-      cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
-      writeFileSync(join(target, 'kopfleiste.json'), '{ "name": "Kopfleiste", "page": {');
-    }
-    if (text.includes('Ändere die Serien')) {
-      const target = join(${JSON.stringify(start)}, 'serien-round-1');
-      writeFileSync(join(${JSON.stringify(start)}, 'changes.json'), JSON.stringify({ asked: ['serien'] }));
-      cpSync(fixture('tomflix-serien-round'), target, { recursive: true });
-      writeFileSync(join(target, 'raster.json'), '{ "name": "Raster", "section": {');
+      cpSync(fixture('tomflix-free-round'), target, { recursive: true });
+      writeFileSync(join(target, 'kopfleiste.json'), '{ "name": "Kopfleiste", "why": {');
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -51,7 +45,7 @@ setInterval(() => undefined, 1000);
 `;
 
 test(
-  'a broken variant file costs only itself: the other two frames show and one can be picked',
+  'a broken variant file of a free-page round costs only itself: the other two frames show and one can be picked',
   { timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-broken-variant-'));
@@ -121,31 +115,14 @@ test(
     const pilleBox = await root.locator('[data-frame-box="r1:pille:desktop"]').boundingBox();
     await page.mouse.click(pilleBox.x + pilleBox.width / 2, pilleBox.y + Math.min(pilleBox.height / 2, 200));
     await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
-    const written = await waitFor(
-      async () => JSON.parse(await readFile(join(start, 'page.json'), 'utf8')),
+    await waitFor(
+      async () => (await readFile(join(start, 'page.json'), 'utf8')).length > 0,
       'the picked variant becomes the start page',
     );
-    const pille = JSON.parse(await readFile(join(fixtures, 'tomflix-layouts-round', 'pille.json'), 'utf8')).page;
-    assert.deepEqual(
-      written.sections.map((section) => section.id),
-      pille.sections.map((section) => section.id),
-      'the start page holds the sections of the picked variant',
-    );
-
-    await input.fill('Ändere die Serien.');
-    await input.press('Enter');
-    await waitFor(
-      async () => (await root.locator('[data-frame-box="section:serien:r1:breit:desktop"]').count()) === 1,
-      'the valid alternative of the Serien round',
-    );
     assert.equal(
-      await root.locator('[data-frame-box^="section:serien:r1:raster:"]').count(),
-      0,
-      'the broken alternative is left out',
+      await readFile(join(start, 'page.html'), 'utf8'),
+      await readFile(join(fixtures, 'tomflix-free-round', 'pille.html'), 'utf8'),
+      'the start page is the free page of the picked variant',
     );
-    await page.waitForTimeout(5000);
-    assert.equal(await refusedLine.count(), 0, 'no red line while an alternative stands');
-    await root.locator('[data-frame-box="section:serien:r1:breit:desktop"]').scrollIntoViewIfNeeded();
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1932-1c-broken-alternative.png') });
   },
 );

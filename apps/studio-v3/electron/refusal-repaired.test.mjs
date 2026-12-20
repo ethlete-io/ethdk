@@ -35,9 +35,9 @@ process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\\n').filter(Boolean)) {
     turnCount += 1;
     const target = join(${JSON.stringify(start)}, 'layouts-round-1');
-    cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
+    cpSync(fixture('tomflix-free-round'), target, { recursive: true });
     if (turnCount <= 2) {
-      const variant = JSON.parse(readFileSync(fixture('tomflix-layouts-round/seitenleiste.json'), 'utf8'));
+      const variant = JSON.parse(readFileSync(fixture('tomflix-free-round/seitenleiste.json'), 'utf8'));
       delete variant.why;
       writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify(variant));
     }
