@@ -56,11 +56,33 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
     const target = state.page?.sections.find((section) => section.id === round.section);
     if (!target) continue;
     const owner = pageId !== START_PAGE_ID && target.area ? START_PAGE_ID : pageId;
-    const name = `${round.after ? `new-after-${round.section}` : round.section}-round-${round.number}.json`;
-    const file = `${pageFilesOf(owner).dir}/${name}`;
+    const name = `${round.after ? `new-after-${round.section}` : round.section}-round-${round.number}`;
+    const dir = `${pageFilesOf(owner).dir}/${name}`;
+    const tag = sectionRoundTagOf(round);
+    const [least, most] = round.replace ? [3, 4] : [2, 3];
+    if (round.files < least || round.files > most) {
+      roundFindings.push({
+        rule: 'round-size',
+        tag,
+        dir,
+        text: round.replace
+          ? 'braucht drei oder vier Alternativen-Dateien'
+          : 'braucht zwei oder drei Alternativen-Dateien',
+      });
+    } else if (
+      round.files === round.alternatives.length &&
+      round.alternatives.filter((alternative) => alternative.recommended).length !== 1
+    ) {
+      roundFindings.push({
+        rule: 'round-recommended',
+        tag,
+        dir,
+        text: 'genau eine Alternative braucht "recommended": true',
+      });
+    }
     for (const variant of round.alternatives) {
       const page = { sections: [{ ...target, ...variant.section }] };
-      checked.push({ tag: sectionRoundTagOf(round), file, variant, page });
+      checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page });
     }
   }
 

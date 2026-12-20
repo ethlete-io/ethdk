@@ -7,10 +7,11 @@ import { boardOf, sectionRoundsOf, sectionToolsOf } from '../src/app/explorer-tr
 import { adoptOption, dropSection, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
+import { copySectionRound, sectionRoundFixture } from './fixtures/section-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-free-change-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
-const replaceRound = (number) => JSON.parse(readFileSync(fixture(`free-turnier-replace-round-${number}.json`), 'utf8'));
+const replaceRound = (number) => sectionRoundFixture(`free-turnier-replace-round-${number}`);
 
 after(() => rmSync(project, { recursive: true, force: true }));
 
@@ -25,10 +26,7 @@ const finishedFreePage = (name) => {
 };
 
 const addRound = (folder, number) => {
-  copyFileSync(
-    fixture(`free-turnier-replace-round-${number}.json`),
-    join(folder, 'pages', 'start', `turnier-round-${number}.json`),
-  );
+  copySectionRound(`free-turnier-replace-round-${number}`, join(folder, 'pages', 'start', `turnier-round-${number}`));
   askAbout(folder, ['turnier']);
 };
 

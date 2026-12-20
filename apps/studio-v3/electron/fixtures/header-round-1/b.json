@@ -1,0 +1,11 @@
+{
+  "name": "Kurz zum Kauf",
+  "why": "Weniger Punkte führen direkter zu den Sorten.",
+  "recommended": false,
+  "section": {
+    "name": "Kopf",
+    "purpose": "Kopf als left",
+    "html": "<header class=\"left\"><studio-logo></studio-logo><nav><a href=\"#\">Sorten</a><a href=\"#\">Zutaten</a><a href=\"#\">Fragen</a></nav><studio-part ref=\"header-button\">Jetzt kaufen</studio-part></header>",
+    "css": ".left { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Einladung zum Shop",
+  "why": "Eine zweite Bühne führt in der Mitte der Seite direkt zum Kauf.",
+  "recommended": false,
+  "section": {
+    "name": "Einladung zum Shop",
+    "purpose": "Bühne als full",
+    "html": "<section class=\"full\"><h1>Bereit für frische Morgen</h1><p>Im Shop findest du alles von Frischling.</p><studio-part ref=\"primary-button\">Zum Shop</studio-part></section>",
+    "css": ".full { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
+  },
+  "replace": true
+}

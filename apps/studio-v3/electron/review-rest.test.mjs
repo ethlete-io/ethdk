@@ -8,6 +8,7 @@ import { adoptReplyRepeatsEventOf } from './quiet-turns.mjs';
 import { adoptOption } from './adopt.mjs';
 import { revealShiftOf } from '../src/app/canvas-layout.ts';
 import { askAbout } from './fixtures/ask.mjs';
+import { copySectionRound } from './fixtures/section-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-rest-'));
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -23,10 +24,10 @@ test('every section adopt hides the reply that only repeats the event line', asy
   mkdirSync(pageDir, { recursive: true });
   const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
   copyFileSync(fixture('page.json'), join(pageDir, 'page.json'));
-  copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-1.json'));
+  copySectionRound('header-round-1', join(pageDir, 'header-round-1'));
   askAbout(folder, ['header']);
   const first = await adoptOption(folder, { step: 'startseite', section: 'header', round: 1, id: 'a' });
-  copyFileSync(fixture('header-round-1.json'), join(pageDir, 'header-round-2.json'));
+  copySectionRound('header-round-1', join(pageDir, 'header-round-2'));
   askAbout(folder, ['header']);
   const change = await adoptOption(folder, { step: 'startseite', section: 'header', round: 2, id: 'b' });
 

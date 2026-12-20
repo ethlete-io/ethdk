@@ -10,6 +10,7 @@ import { registerStudioIpc } from './studio-ipc.mjs';
 import { startStateOf } from './product-state.mjs';
 import { gaveUpLineOf } from './turn-check.mjs';
 import { askAbout } from './fixtures/ask.mjs';
+import { copySectionRound, sectionRoundFixture } from './fixtures/section-round.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-pages-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -32,7 +33,7 @@ const productWithTwoPages = (folder) => {
   copyFileSync(fixture('page.json'), join(start, 'page.json'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   writeFileSync(join(library, 'page.json'), json(libraryPage));
-  copyFileSync(fixture('header-round-1.json'), join(library, 'header-round-1.json'));
+  copySectionRound('header-round-1', join(library, 'header-round-1'));
   askAbout(folder, ['header'], 'bibliotheksseite');
 
   return folder;
@@ -79,7 +80,7 @@ test('Studio lists every page, checks each one and shows the one asked for', asy
 
 test('a round file of a further page for a section it does not have is ignored', async () => {
   const folder = productWithTwoPages(join(root, 'missing-section'));
-  copyFileSync(fixture('header-round-1.json'), join(folder, 'pages', 'bibliotheksseite', 'footer-round-1.json'));
+  copySectionRound('header-round-1', join(folder, 'pages', 'bibliotheksseite', 'footer-round-1'));
   const state = await startStateOf(folder, { pageId: 'bibliotheksseite' });
 
   assert.deepEqual(state.errors, []);
@@ -124,7 +125,7 @@ test('move, drop and adopt on a further page leave the start page untouched', as
 
   assert.deepEqual(startFilesOf(folder), before);
   const library = JSON.parse(readFileSync(join(libraryDir, 'page.json'), 'utf8'));
-  const round = JSON.parse(readFileSync(fixture('header-round-1.json'), 'utf8'));
+  const round = sectionRoundFixture('header-round-1');
   assert.equal(library.name, 'Bibliotheksseite');
   assert.deepEqual(
     library.sections.map((section) => section.id),

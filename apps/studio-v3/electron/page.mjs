@@ -201,65 +201,63 @@ export const settledAtOf = (stored) =>
 export const askedOf = (stored) =>
   Array.isArray(stored?.asked) ? [...new Set(stored.asked.filter((id) => typeof id === 'string' && id))] : [];
 
-const SECTION_ROUND_FILE = /^([a-z0-9-]+)-round-([1-9]\d*)\.json$/;
+const SECTION_ROUND_DIR = /^([a-z0-9-]+)-round-([1-9]\d*)$/u;
 
-/** The section id and round number of a section round file name such as `vorteile-round-2.json`, else null. */
-export const sectionRoundFileOf = (file) => {
-  const match = SECTION_ROUND_FILE.exec(file);
+/** The section id and round number of a section round folder such as `vorteile-round-2`, else null; `layouts-round-N` is a layout round. */
+export const sectionRoundDirOf = (dir) => {
+  const match = SECTION_ROUND_DIR.exec(dir);
+
+  const number = match ? Number(match[2]) : null;
+
+  return match && match[1] !== 'layouts' && Number.isSafeInteger(number) ? { section: match[1], number } : null;
+};
+
+const NEW_SECTION_ROUND_DIR = /^new-after-([a-z0-9-]+)-round-([1-9]\d*)$/u;
+
+/** The section id it follows and the round number of a new-section round folder such as `new-after-serien-round-1`, else null. */
+export const newSectionRoundDirOf = (dir) => {
+  const match = NEW_SECTION_ROUND_DIR.exec(dir);
 
   const number = match ? Number(match[2]) : null;
 
   return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
 };
 
-const NEW_SECTION_ROUND_FILE = /^new-after-([a-z0-9-]+)-round-([1-9]\d*)\.json$/;
-
-/** The section id it follows and the round number of a new-section round file name such as `new-after-serien-round-1.json`, else null. */
-export const newSectionRoundFileOf = (file) => {
-  const match = NEW_SECTION_ROUND_FILE.exec(file);
-
-  const number = match ? Number(match[2]) : null;
-
-  return match && Number.isSafeInteger(number) ? { section: match[1], number } : null;
-};
-
-const alternativeOf = (alternative, index, { isNew = false, ids = [] } = {}) => {
-  const where = `Alternative ${index + 1}`;
-  if (!alternative || !isText(alternative.id) || !isText(alternative.name)) {
-    throw new Error(`${where} braucht "id" und "name"`);
-  }
-  if (!isText(alternative.why)) throw new Error(`${where} ("${alternative.id}") braucht "why"`);
+const alternativeOf = (text, id, { isNew = false, ids = [] } = {}) => {
+  const alternative = JSON.parse(text);
+  if (!alternative || !isText(alternative.name)) throw new Error('Die Alternative braucht "name"');
+  if (!isText(alternative.why)) throw new Error('Die Alternative braucht "why"');
   if (isNew) {
-    if (!isText(alternative.section?.id))
-      throw new Error(`${where} ("${alternative.id}") braucht eine eigene Abschnitts-"id"`);
+    if (!isText(alternative.section?.id)) throw new Error('Die Alternative braucht eine eigene Abschnitts-"id"');
     if (ids.includes(alternative.section.id.trim())) {
-      throw new Error(
-        `${where} ("${alternative.id}"): Abschnitt "${alternative.section.id}" gibt es auf der Seite schon`,
-      );
+      throw new Error(`Abschnitt "${alternative.section.id}" gibt es auf der Seite schon`);
     }
   }
   for (const key of isNew ? ['area'] : ['area', 'id']) {
     if (alternative.section && typeof alternative.section === 'object' && key in alternative.section) {
-      throw new Error(
-        `${where} ("${alternative.id}") ändert "${key}" des Abschnitts: Studio ändert die Bereiche nicht per Runde`,
-      );
+      throw new Error(`Die Alternative ändert "${key}" des Abschnitts: Studio ändert die Bereiche nicht per Runde`);
     }
   }
 
   return {
-    id: alternative.id.trim(),
-    name: alternative.name.trim(),
-    why: alternative.why.trim(),
-    recommended: alternative.recommended === true,
-    section: {
-      ...(isNew ? { id: alternative.section.id.trim() } : {}),
-      ...freeBodyOf(alternative.section, `${where} ("${alternative.id}")`),
+    alternative: {
+      id,
+      name: alternative.name.trim(),
+      why: alternative.why.trim(),
+      recommended: alternative.recommended === true,
+      section: {
+        ...(isNew ? { id: alternative.section.id.trim() } : {}),
+        ...freeBodyOf(alternative.section, `Alternative "${id}"`),
+      },
     },
+    replace: alternative.replace === true,
+    note: isText(alternative.note) ? alternative.note.trim() : '',
+    replies: alternative.replies === undefined ? [] : repliesOf(alternative.replies),
   };
 };
 
-/** Parses one round of a section's alternatives; `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section is refused). */
-export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, asked = [], after = false }) {
+/** Parses one round of a section's alternatives from its alternative files (`[{ id, text }]`, one per alternative); `page` is the parsed page the section belongs to, `file` its `page.json` path, `asked` the ids of the sections the person named (any other section refuses the whole round). A broken alternative is left out and only it is named in `errors` (`{ id, message }`); `round` is null while no alternative is valid; `files` counts the alternative files. */
+export function sectionRoundOf(files, { section, number, page, file = PAGE_FILE, asked = [], after = false }) {
   const target = page?.sections.find((candidate) => candidate.id === section);
   if (!target) throw new Error(`Abschnitt "${section}" gibt es in ${file} nicht`);
   if (!asked.includes(section)) {
@@ -268,43 +266,38 @@ export function sectionRoundOf(text, { section, number, page, file = PAGE_FILE, 
       `Die Person hat ${named.length ? `nur ${named.map((name) => `„${name}“`).join(', ')}` : 'keinen Abschnitt'} genannt, nicht „${target.name}“: keine Runde dafür`,
     );
   }
-  const data = JSON.parse(text);
-  const replace = !after && data?.replace === true;
-  const [least, most] = replace ? [3, 4] : [2, 3];
-  if (
-    !data ||
-    !Array.isArray(data.alternatives) ||
-    data.alternatives.length < least ||
-    data.alternatives.length > most
-  ) {
-    throw new Error(
-      replace
-        ? '"alternatives" braucht drei oder vier Alternativen'
-        : '"alternatives" braucht zwei oder drei Alternativen',
-    );
-  }
   const ids = page.sections.map((candidate) => candidate.id);
-  const alternatives = data.alternatives.map((alternative, index) =>
-    alternativeOf(alternative, index, { isNew: after, ids }),
-  );
-  if (after && new Set(alternatives.map((alternative) => alternative.section.id)).size !== alternatives.length) {
-    throw new Error('Jede Alternative braucht eine eigene Abschnitts-"id"');
+  const errors = [];
+  const parsed = [];
+  for (const { id, text } of files) {
+    try {
+      const one = alternativeOf(text, id, { isNew: after, ids });
+      const twin = after && parsed.find((candidate) => candidate.alternative.section.id === one.alternative.section.id);
+      if (twin) {
+        throw new Error(
+          `Abschnitt "${one.alternative.section.id}" trägt auch „${twin.alternative.name}“: jede Alternative braucht eine eigene Abschnitts-"id"`,
+        );
+      }
+      parsed.push(one);
+    } catch (error) {
+      errors.push({ id, message: error.message });
+    }
   }
-  if (new Set(alternatives.map((alternative) => alternative.id)).size !== alternatives.length) {
-    throw new Error('Jede Alternative braucht eine eigene "id"');
-  }
-  if (alternatives.filter((alternative) => alternative.recommended).length !== 1) {
-    throw new Error('Genau eine Alternative braucht "recommended": true');
-  }
+  if (!parsed.length) return { round: null, errors };
+  const named = parsed.find((one) => one.alternative.recommended) ?? parsed[0];
 
   return {
-    section,
-    replace,
-    ...(after ? { after: true } : {}),
-    number,
-    note: isText(data.note) ? data.note.trim() : '',
-    replies: repliesOf(data.replies),
-    alternatives,
+    round: {
+      section,
+      replace: !after && parsed.some((one) => one.replace),
+      ...(after ? { after: true } : {}),
+      number,
+      files: files.length,
+      note: named.note || (parsed.find((one) => one.note)?.note ?? ''),
+      replies: [...new Set(parsed.flatMap((one) => one.replies))],
+      alternatives: parsed.map((one) => one.alternative),
+    },
+    errors,
   };
 }
 
@@ -388,10 +381,10 @@ export const layoutRoundNumberOf = (dir) => {
   return Number.isSafeInteger(number) ? number : null;
 };
 
-const LAYOUT_VARIANT_FILE = /^([a-z0-9][a-z0-9-]*)\.json$/u;
+const ROUND_FILE = /^([a-z0-9][a-z0-9-]*)\.json$/u;
 
-/** The variant id of a file in a layout round folder such as `seitenleiste.json`, else null. */
-export const layoutVariantIdOf = (file) => LAYOUT_VARIANT_FILE.exec(file)?.[1] ?? null;
+/** The variant or alternative id of a file in a round folder such as `seitenleiste.json`, else null. */
+export const roundFileIdOf = (file) => ROUND_FILE.exec(file)?.[1] ?? null;
 
 /** The areas of a parsed page besides `main`, e.g. `bottom + side`; `main` alone when it has none. */
 export const pageLayoutKeyOf = (page) =>

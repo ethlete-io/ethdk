@@ -1,0 +1,11 @@
+{
+  "name": "Nur Logo",
+  "why": "Nur das Logo schwebt oben und lässt den Regalen den Platz.",
+  "recommended": false,
+  "section": {
+    "name": "Kopfzeile",
+    "purpose": "Zeigt das Logo und führt zur Startseite.",
+    "html": "<header class=\"kopf-logo\"><a href=\"#\" class=\"marke\" aria-label=\"Tomflix Startseite\"><studio-logo></studio-logo></a></header>",
+    "css": ".kopf-logo { display: inline-flex; padding: var(--space-2) var(--space-4); margin-block-start: var(--space-4); border-radius: var(--et-radius-full); background: var(--material-surface); }\n.marke { display: inline-flex; align-items: center; height: 28px; }"
+  }
+}

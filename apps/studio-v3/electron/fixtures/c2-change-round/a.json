@@ -1,0 +1,13 @@
+{
+  "name": "Dein Morgen",
+  "why": "Die Überschrift spricht dich direkt an und bleibt kurz.",
+  "recommended": true,
+  "section": {
+    "name": "Bühne",
+    "purpose": "Bühne als split",
+    "html": "<section class=\"split\"><small>Schön, dass du da bist</small><h1>Dein Morgen beginnt frisch</h1><p>Natürliche Zahnpasta für deinen Tag.</p><studio-part ref=\"primary-button\">Jetzt kaufen</studio-part></section>",
+    "css": ".split { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-5); }"
+  },
+  "note": "Persönlichere Überschrift",
+  "replies": ["Noch wärmer", "Kürzer", "Ohne Dachzeile"]
+}

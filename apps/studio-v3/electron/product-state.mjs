@@ -21,7 +21,7 @@ import {
   furtherPageFileOf,
   layoutRoundNumberOf,
   layoutRoundOf,
-  layoutVariantIdOf,
+  roundFileIdOf,
   nextShownPageIdOf,
   pageFilesOf,
   pageIconsOf,
@@ -33,8 +33,8 @@ import {
   askedOf,
   settledAtOf,
   settleKeyOf,
-  sectionRoundFileOf,
-  newSectionRoundFileOf,
+  sectionRoundDirOf,
+  newSectionRoundDirOf,
   sectionRoundOf,
   START_PAGE_ID,
   missingPagesOf,
@@ -200,6 +200,22 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       return null;
     }
   };
+  const quietErrors = [];
+  const roundFilesOf = async (roundDir) => {
+    const roundFiles = [];
+    for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
+      const id = roundFileIdOf(file);
+      const text = id === null ? null : await readText(join(folder, roundDir, file));
+      if (text !== null) roundFiles.push({ id, text });
+    }
+
+    return roundFiles;
+  };
+  const variantErrorsOf = (roundDir, { round, errors: fileErrors }) => {
+    const lines = fileErrors.map(({ id, message }) => `${roundDir}/${id}.json ist ungültig: ${message}`);
+    errors.push(...lines);
+    if (round) quietErrors.push(...lines);
+  };
   for (const file of files) {
     const number = roundNumberOf(file);
     const colorNumber = colorRoundNumberOf(file);
@@ -259,14 +275,26 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     const settledAt = settledAtOf(stored);
     const asked = askedOf(stored);
     const sectionRounds = [];
-    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
-      const after = newSectionRoundFileOf(file);
-      const of = after ?? sectionRoundFileOf(file);
+    for (const dir of await readdir(join(folder, files.dir)).catch(() => [])) {
+      const after = newSectionRoundDirOf(dir);
+      const of = after ?? sectionRoundDirOf(dir);
       if (!of || !page.sections.some((section) => section.id === of.section)) continue;
       if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
-      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
-        sectionRoundOf(text, { ...of, page, file: files.page, asked, after: Boolean(after) }),
-      );
+      const roundDir = `${files.dir}/${dir}`;
+      let round = null;
+      try {
+        const read = sectionRoundOf(await roundFilesOf(roundDir), {
+          ...of,
+          page,
+          file: files.page,
+          asked,
+          after: Boolean(after),
+        });
+        round = read.round;
+        variantErrorsOf(roundDir, read);
+      } catch (error) {
+        errors.push(`${roundDir} ist ungültig: ${error.message}`);
+      }
       if (round) sectionRounds.push(round);
     }
     pages.push({
@@ -288,15 +316,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const number = layoutRoundNumberOf(dir);
       if (number === null) continue;
       const roundDir = `${files.dir}/${dir}`;
-      const variantFiles = [];
-      for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
-        const id = layoutVariantIdOf(file);
-        const text = id === null ? null : await readText(join(folder, roundDir, file));
-        if (text !== null) variantFiles.push({ id, text });
-      }
-      const { round, errors: variantErrors } = layoutRoundOf(variantFiles, number, options);
-      errors.push(...variantErrors.map(({ id, message }) => `${roundDir}/${id}.json ist ungültig: ${message}`));
-      if (round) rounds.push(round);
+      const read = layoutRoundOf(await roundFilesOf(roundDir), number, options);
+      variantErrorsOf(roundDir, read);
+      if (read.round) rounds.push(read.round);
     }
 
     return rounds.sort((a, b) => a.number - b.number);
@@ -432,5 +454,6 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     comments: (await readComments(folder)).comments,
     adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
     errors,
+    quietErrors,
   };
 }

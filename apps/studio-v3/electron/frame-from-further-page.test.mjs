@@ -7,6 +7,7 @@ import { after, test } from 'node:test';
 import { layoutRoundOf } from './page.mjs';
 import { dropSection, markAsked, moveSection } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
+import { copySectionRound } from './fixtures/section-round.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'studio-v3-frame-further-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -43,7 +44,7 @@ test('a frame section named from a further page is asked on the start page', asy
 
 test('the state of a further page carries the frame rounds of the start page', async () => {
   const { folder, start } = productWithFramedFurtherPage('rounds');
-  copyFileSync(fixture('tomflix-kopf-round.json'), join(start, 'kopf-round-1.json'));
+  copySectionRound('tomflix-kopf-round', join(start, 'kopf-round-1'));
   await markAsked(folder, 'bibliothek', ['kopf']);
 
   const state = await startStateOf(folder, { pageId: 'bibliothek' });

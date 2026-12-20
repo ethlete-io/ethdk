@@ -10,6 +10,7 @@ import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
 import { adoptOption, dropSection, setPartReason } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
+import { copySectionRound } from './fixtures/section-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-parts-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -67,7 +68,7 @@ test('a dropped section leaves usedBy by itself', async () => {
 test('a replaced section (C2 replace adoption) follows its new body in usedBy', async () => {
   const folder = productWith('replace');
   const start = join(folder, 'pages', 'start');
-  copyFileSync(fixture('c2-replace-round.json'), join(start, 'sorten-round-1.json'));
+  copySectionRound('c2-replace-round', join(start, 'sorten-round-1'));
   askAbout(folder, ['sorten']);
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'b' });
 
@@ -98,7 +99,7 @@ test('a part round is read, adopting it changes the record for every section and
 test('a pin on a part retires once its round is adopted, and so does a pin on a section', async () => {
   const folder = productWith('retire');
   writePartRound(folder, 'primary-button', 1, alternatives);
-  copyFileSync(fixture('c2-change-round.json'), join(folder, 'pages', 'start', 'hero-round-1.json'));
+  copySectionRound('c2-change-round', join(folder, 'pages', 'start', 'hero-round-1'));
   askAbout(folder, ['hero']);
   const pins = [
     { step: 'startseite', sentAt: 'x', afterRound: 0, partId: 'primary-button' },

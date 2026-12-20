@@ -65,7 +65,7 @@ test('a picked page is not checked again, its open section round is', () => {
     findings.map(({ round }) => round),
     ['section:kopf:3'],
   );
-  assert.match(findings[0].text, /^pages\/start\/kopf-round-3\.json, /u);
+  assert.match(findings[0].text, /^pages\/start\/kopf-round-3\/x\.json, /u);
 });
 
 test('a round finding goes back to the agent, and after the asks run out it is released with one chat line', () => {

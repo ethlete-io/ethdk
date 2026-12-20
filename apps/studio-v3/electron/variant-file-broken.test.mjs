@@ -37,6 +37,12 @@ process.stdin.on('data', (chunk) => {
       cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
       writeFileSync(join(target, 'kopfleiste.json'), '{ "name": "Kopfleiste", "page": {');
     }
+    if (text.includes('Ändere die Serien')) {
+      const target = join(${JSON.stringify(start)}, 'serien-round-1');
+      writeFileSync(join(${JSON.stringify(start)}, 'changes.json'), JSON.stringify({ asked: ['serien'] }));
+      cpSync(fixture('tomflix-serien-round'), target, { recursive: true });
+      writeFileSync(join(target, 'raster.json'), '{ "name": "Raster", "section": {');
+    }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
 });
@@ -106,6 +112,9 @@ test(
     }, 'the two valid variants of the round');
     assert.equal(await root.locator('[data-frame-box^="r1:kopfleiste:"]').count(), 0, 'the broken variant is left out');
     await page.waitForTimeout(1000);
+    const refusedLine = page.getByText(/nicht übernommen; es bleibt, wie es war/);
+    await page.waitForTimeout(5000);
+    assert.equal(await refusedLine.count(), 0, 'no red line while two variants stand');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1932-1-broken-variant.png') });
 
     const pilleBox = await root.locator('[data-frame-box="r1:pille:desktop"]').boundingBox();
@@ -121,5 +130,21 @@ test(
       pille.sections.map((section) => section.id),
       'the start page holds the sections of the picked variant',
     );
+
+    await input.fill('Ändere die Serien.');
+    await input.press('Enter');
+    await waitFor(
+      async () => (await root.locator('[data-frame-box="section:serien:r1:breit:desktop"]').count()) === 1,
+      'the valid alternative of the Serien round',
+    );
+    assert.equal(
+      await root.locator('[data-frame-box^="section:serien:r1:raster:"]').count(),
+      0,
+      'the broken alternative is left out',
+    );
+    await page.waitForTimeout(5000);
+    assert.equal(await refusedLine.count(), 0, 'no red line while an alternative stands');
+    await root.locator('[data-frame-box="section:serien:r1:breit:desktop"]').scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1932-1c-broken-alternative.png') });
   },
 );

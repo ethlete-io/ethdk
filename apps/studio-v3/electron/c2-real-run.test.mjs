@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -9,6 +9,12 @@ import { startStateOf } from './product-state.mjs';
 import { boardOf, explorerOf, sectionContextOf, sectionLabelOf, sectionRoundsOf } from '../src/app/explorer-tree.ts';
 import { partRecordsOf, storedPartsOf } from './parts.mjs';
 import { askAbout } from './fixtures/ask.mjs';
+import {
+  copySectionRound,
+  sectionRoundFilesOf,
+  sectionRoundFixture,
+  writeSectionRound,
+} from './fixtures/section-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-c2-real-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -24,20 +30,20 @@ const productWith = (name, files) => {
   copyFileSync(fixture('page.json'), join(start, 'page.json'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   for (const [from, to] of files) {
-    copyFileSync(fixture(from), join(start, to));
-    askAbout(folder, [to.replace(/-round-\d+\.json$/u, '')]);
+    copySectionRound(from, join(start, to));
+    askAbout(folder, [to.replace(/-round-\d+$/u, '')]);
   }
 
   return folder;
 };
 
 test('the replace round the agent wrote parses with alternatives carrying their own name and html', () => {
-  const parsed = sectionRoundOf(readFileSync(fixture('c2-replace-round.json'), 'utf8'), {
+  const parsed = sectionRoundOf(sectionRoundFilesOf(sectionRoundFixture('c2-replace-round')), {
     section: 'sorten',
     number: 1,
     page,
     asked: page.sections.map(({ id }) => id),
-  });
+  }).round;
 
   assert.equal(parsed.replace, true);
   assert.equal(parsed.alternatives.length, 3);
@@ -50,12 +56,12 @@ test('the replace round the agent wrote parses with alternatives carrying their 
 });
 
 test('the change round the agent wrote keeps the section name', () => {
-  const parsed = sectionRoundOf(readFileSync(fixture('c2-change-round.json'), 'utf8'), {
+  const parsed = sectionRoundOf(sectionRoundFilesOf(sectionRoundFixture('c2-change-round')), {
     section: 'hero',
     number: 3,
     page,
     asked: page.sections.map(({ id }) => id),
-  });
+  }).round;
 
   assert.equal(parsed.replace, false);
   assert.ok(parsed.alternatives.length >= 2 && parsed.alternatives.length <= 3);
@@ -63,7 +69,7 @@ test('the change round the agent wrote keeps the section name', () => {
 });
 
 test('adopting a real replace alternative replaces the section and records the round', async () => {
-  const folder = productWith('replace', [['c2-replace-round.json', 'sorten-round-1.json']]);
+  const folder = productWith('replace', [['c2-replace-round', 'sorten-round-1']]);
   const before = await startStateOf(folder);
   assert.deepEqual(before.errors, []);
   assert.equal(before.sectionRounds.length, 1);
@@ -101,7 +107,7 @@ test('adopting a real replace alternative replaces the section and records the r
 });
 
 test('previewing a replacement shows the alternative own name, not the previous one', async () => {
-  const folder = productWith('replace-preview', [['c2-replace-round.json', 'sorten-round-1.json']]);
+  const folder = productWith('replace-preview', [['c2-replace-round', 'sorten-round-1']]);
   const state = await startStateOf(folder);
   const sorten = state.page.sections.find((section) => section.id === 'sorten');
   const [round] = sectionRoundsOf(state.sectionRounds, { ...sorten, name: 'Einladung zum Shop' });
@@ -114,11 +120,11 @@ test('previewing a replacement shows the alternative own name, not the previous 
 
 test('a replacement named like another section gets a number in the tree and the context', async () => {
   const folder = productWith('replace-twin', []);
-  const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
+  const round = sectionRoundFixture('c2-replace-round');
   const twinAlternative = round.alternatives.find((alternative) => alternative.id === 'c');
   twinAlternative.name = 'Newsletter';
   twinAlternative.section.name = 'Newsletter';
-  writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+  writeSectionRound(join(folder, 'pages', 'start', 'sorten-round-1'), round);
   askAbout(folder, ['sorten']);
 
   await adoptOption(folder, { step: 'startseite', section: 'sorten', round: 1, id: 'c' });
@@ -143,11 +149,11 @@ test('a replacement named like another section gets a number in the tree and the
 
 test('a replacement preview named like another section is numbered in its pin label', async () => {
   const folder = productWith('replace-twin-preview', []);
-  const round = JSON.parse(readFileSync(fixture('c2-replace-round.json'), 'utf8'));
+  const round = sectionRoundFixture('c2-replace-round');
   const twinAlternative = round.alternatives.find((alternative) => alternative.id === 'c');
   twinAlternative.name = 'Newsletter';
   twinAlternative.section.name = 'Newsletter';
-  writeFileSync(join(folder, 'pages', 'start', 'sorten-round-1.json'), JSON.stringify(round));
+  writeSectionRound(join(folder, 'pages', 'start', 'sorten-round-1'), round);
   askAbout(folder, ['sorten']);
   const state = await startStateOf(folder);
   const sorten = state.page.sections.find((section) => section.id === 'sorten');
@@ -167,7 +173,7 @@ test('a replacement preview named like another section is numbered in its pin la
 });
 
 test('a replacement round is headed by the target own name, with or without a note', async () => {
-  const folder = productWith('replace-second-title', [['c2-replace-round.json', 'sorten-round-1.json']]);
+  const folder = productWith('replace-second-title', [['c2-replace-round', 'sorten-round-1']]);
   const state = await startStateOf(folder);
   const sorten = { ...state.page.sections.find((section) => section.id === 'sorten'), name: 'Einladung zum Shop' };
   const page = {

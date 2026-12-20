@@ -504,45 +504,42 @@ every message names the section it is about in „Gezeigt in Studio: Startseite 
 change unasked and never write a round for a section the person did not name. Studio shows your round of that
 section below the page as desktop and phone.
 
-A section round is `pages/start/<id>-round-1.json` (then `<id>-round-2.json`, …; never change an older round, unless Studio names it as refused), where
-`<id>` is the section's `id`:
+A section round is a folder `pages/start/<id>-round-1/` (then `<id>-round-2/`, …; never change an older round, unless
+Studio names a file of it as refused), where `<id>` is the section's `id`, with one file per alternative:
+`pages/start/<id>-round-1/<alternative id>.json` (alternative id: lowercase letters, digits and dashes). Write each
+alternative file as soon as it is done; Studio shows it while you write the next.
 
 ```
 {
+  "name": "<kurzer Name der Alternative>",
+  "why": "Ein Satz, warum diese Alternative passt.",
+  "recommended": true,
   "note": "<optional, a few words: what this round changes>",
-  "alternatives": [
-    {
-      "id": "a",
-      "name": "<kurzer Name der Alternative>",
-      "why": "Ein Satz, warum diese Alternative passt.",
-      "recommended": true,
-      "section": { "name": "<Abschnittsname>", "purpose": "<ein Satz>", "html": "<Markup>", "css": "<CSS>" }
-    }
-  ],
-  "replies": ["<Antwort>", "<Antwort>"]
+  "replies": ["<Antwort>", "<Antwort>"],
+  "section": { "name": "<Abschnittsname>", "purpose": "<ein Satz>", "html": "<Markup>", "css": "<CSS>" }
 }
 ```
 
-- Two or three alternatives, exactly one with `"recommended": true`. Each `section` is a whole section body under
+- Two or three alternative files, exactly one with `"recommended": true`; `note` and `replies` belong to the round: write them in the recommended one. Each `section` is a whole section body under
   the rules above; they answer the section's `purpose` and differ in composition, copy or both; each is a real
   choice, never the current section copied.
 - `replies` are change wishes about this section only, never one an alternative of the round already shows.
   Studio adds the chip „Nichts davon“ itself.
 - Leave `note` out in round 1; from round 2 on it names in a few words what changed.
 - Reply in one sentence what the round offers.
-- A change wish answers with the next round file of that section (`note` says the change). „Weiter an „X“: <note>“
+- A change wish answers with the next round folder of that section (`note` says the change). „Weiter an „X“: <note>“
   starts from X; „Nichts davon: <note>“ makes a new round that avoids every shown alternative.
 - „<Abschnitt> „<Name>“ übernommen.“ means Studio wrote that alternative into `page.json`: reply in one sentence and
   write no next round. „„<Name>“ nach <Abschnitt> eingefügt.“ means the same for a new section.
 - Never write `page.json` to add or drop a section. When the person asks for a new section and has a section shown
-  („Gezeigt in Studio: … (Abschnitt <id>)“), write `pages/<page id>/new-after-<id>-round-<N>.json` (N: the next new-section round
-  number of that section; its numbers count apart from the section's own rounds) like a section round, but with two or three alternatives that are whole new sections: each
+  („Gezeigt in Studio: … (Abschnitt <id>)“), write the folder `pages/<page id>/new-after-<id>-round-<N>/` (N: the next new-section round
+  number of that section; its numbers count apart from the section's own rounds) like a section round, with one file per alternative, but with two or three alternatives that are whole new sections: each
   `section` carries its own `id` that is not on the page (never `area`: the section takes the area of
   the one it follows). Studio inserts the picked one right after <id>. Without a shown section, ask in one sentence
   after which section it belongs. Dropping a section is the person's „Weglassen“ in Studio.
 - „<Name>: Durch etwas anderes ersetzen. Stattdessen: <wish>“ answers with a replace round built from the wish;
   „<Name>: Durch etwas anderes ersetzen.“ alone answers with a replace round judged from the brief and the page. A
-  replace round has `"replace": true` and three or four alternatives, each a whole `section` body with a different
+  replace round has `"replace": true` in each alternative file and three or four alternative files, each a whole `section` body with a different
   purpose or composition than the current section; avoid repeating what the page already holds. Exactly one is
   `"recommended": true`. Reply in one sentence. „Stattdessen: <note>“ answers with a replace round built from the note.
 - The round `note` is the row heading on the canvas: one short phrase (at most six words), not a sentence about the

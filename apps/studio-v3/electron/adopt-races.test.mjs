@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { adoptOption, markAsked } from './adopt.mjs';
 import { askAbout } from './fixtures/ask.mjs';
+import { copySectionRound } from './fixtures/section-round.mjs';
 
 const project = mkdtempSync(join(tmpdir(), 'studio-v3-races-'));
 const fixture = (name) => new URL(`./fixtures/${name}`, import.meta.url);
@@ -15,7 +16,7 @@ const productWithPage = (name) => {
   const folder = join(project, name);
   mkdirSync(join(folder, 'pages', 'start'), { recursive: true });
   copyFileSync(fixture('page.json'), join(folder, 'pages', 'start', 'page.json'));
-  copyFileSync(fixture('header-round-1.json'), join(folder, 'pages', 'start', 'header-round-1.json'));
+  copySectionRound('header-round-1', join(folder, 'pages', 'start', 'header-round-1'));
   copyFileSync(fixture('page-parts.json'), join(folder, 'parts.json'));
   askAbout(folder, ['header']);
 

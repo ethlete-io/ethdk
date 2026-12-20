@@ -47,31 +47,35 @@ process.stdin.on('data', (chunk) => {
       cpSync(fixture('tomflix-sammlung-round'), join(${JSON.stringify(sammlung)}, 'layouts-round-1'), { recursive: true });
     }
     if (text.includes('(Abschnitt serien)')) {
-      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
+      cpSync(fixture('tomflix-serien-round'), join(${JSON.stringify(start)}, 'serien-round-1'), { recursive: true });
     }
     if (text.includes('(Abschnitt kopf)')) {
       const kopfRound = text.includes('Kopfzeile schmaler') ? 2 : 1;
-      copyFileSync(fixture('tomflix-kopf-round.json'), join(${JSON.stringify(start)}, 'kopf-round-' + kopfRound + '.json'));
+      cpSync(fixture('tomflix-kopf-round'), join(${JSON.stringify(start)}, 'kopf-round-' + kopfRound), { recursive: true });
     }
     if (text.includes('Schreibe unaufgefordert')) {
-      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-1.json'));
+      cpSync(fixture('tomflix-serien-round'), join(${JSON.stringify(start)}, 'serien-round-1'), { recursive: true });
     }
     if (text.includes('Schreibe Bereichswechsel')) {
-      const round = JSON.parse(readFileSync(fixture('tomflix-serien-round.json'), 'utf8'));
-      for (const alternative of round.alternatives) alternative.section.area = 'top';
-      writeFileSync(join(${JSON.stringify(start)}, 'serien-round-2.json'), JSON.stringify(round));
+      require('node:fs').mkdirSync(join(${JSON.stringify(start)}, 'serien-round-2'), { recursive: true });
+      for (const file of require('node:fs').readdirSync(fixture('tomflix-serien-round'))) {
+        const alternative = JSON.parse(readFileSync(join(fixture('tomflix-serien-round'), file), 'utf8'));
+        alternative.section.area = 'top';
+        writeFileSync(join(${JSON.stringify(start)}, 'serien-round-2', file), JSON.stringify(alternative));
+      }
     }
     if (text.includes('Abschnitt mit Top 10')) {
-      copyFileSync(fixture('tomflix-top10-round.json'), join(${JSON.stringify(start)}, 'new-after-serien-round-1.json'));
+      cpSync(fixture('tomflix-top10-round'), join(${JSON.stringify(start)}, 'new-after-serien-round-1'), { recursive: true });
     }
     if (text.includes('Beide Runden')) {
-      copyFileSync(fixture('tomflix-serien-round.json'), join(${JSON.stringify(start)}, 'serien-round-2.json'));
-      const added = JSON.parse(readFileSync(fixture('tomflix-top10-round.json'), 'utf8'));
-      added.alternatives.forEach((alternative, index) => {
+      cpSync(fixture('tomflix-serien-round'), join(${JSON.stringify(start)}, 'serien-round-2'), { recursive: true });
+      require('node:fs').mkdirSync(join(${JSON.stringify(start)}, 'new-after-serien-round-2'), { recursive: true });
+      require('node:fs').readdirSync(fixture('tomflix-top10-round')).sort().forEach((file, index) => {
+        const alternative = JSON.parse(readFileSync(join(fixture('tomflix-top10-round'), file), 'utf8'));
         alternative.section.id = 'extra-' + index;
         alternative.section.name = 'Extra ' + index;
+        writeFileSync(join(${JSON.stringify(start)}, 'new-after-serien-round-2', file), JSON.stringify(alternative));
       });
-      writeFileSync(join(${JSON.stringify(start)}, 'new-after-serien-round-2.json'), JSON.stringify(added));
     }
     const messageId = 'msg_turn_' + (turnCount += 1);
     const emit = (value) => process.stdout.write(JSON.stringify(value) + '\\n');
@@ -200,7 +204,7 @@ test(
     await waitFor(
       async () =>
         (await turns()).some(
-          (text) => text.includes('serien-round-1.json ist ungültig') && text.includes('keinen Abschnitt genannt'),
+          (text) => text.includes('serien-round-1 ist ungültig') && text.includes('keinen Abschnitt genannt'),
         ),
       'the agent hears the refusal of the unasked round',
     );
@@ -226,10 +230,7 @@ test(
 
     await say(page, 'Schreibe Bereichswechsel für Serien.');
     await waitFor(
-      async () =>
-        (await turns()).some(
-          (text) => text.includes('serien-round-2.json ist ungültig') && text.includes('ändert "area"'),
-        ),
+      async () => (await turns()).some((text) => text.includes('serien-round-2/') && text.includes('ändert "area"')),
       'the agent hears the refusal of the area change',
     );
     await page.waitForTimeout(1000);

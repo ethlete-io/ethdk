@@ -15,15 +15,16 @@ import {
 } from '../src/app/explorer-tree.ts';
 import { rectHolds, roundHeadingOf } from '../src/app/canvas-layout.ts';
 import { pageOf, sectionRoundOf } from './page.mjs';
+import { sectionRoundFilesOf, sectionRoundFixture } from './fixtures/section-round.mjs';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const page = pageOf(fixture('page.json'));
-const headerRound = sectionRoundOf(fixture('header-round-1.json'), {
+const headerRound = sectionRoundOf(sectionRoundFilesOf(sectionRoundFixture('header-round-1')), {
   section: 'header',
   number: 1,
   page,
   asked: page.sections.map(({ id }) => id),
-});
+}).round;
 const header = page.sections[0];
 const hero = page.sections[1];
 const footer = page.sections.at(-1);

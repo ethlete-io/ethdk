@@ -85,8 +85,16 @@ const agentOwnsFileOf = (error) => {
   return !(file && (file.startsWith('assets/') || pageIdOfFile(file)));
 };
 
-/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. */
-export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findings, roundFindings = [] }) {
+/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. A refusal in `quietRefusals` (a broken file of a round whose other files still show) goes to the agent only, never to the chat. */
+export function turnCheckOf({
+  tracker,
+  userTurn,
+  questionErrors,
+  refusals,
+  quietRefusals = [],
+  findings,
+  roundFindings = [],
+}) {
   const { fix, giveUp } = tracker.step(
     [
       ...refusals.map((error) => ({ key: error, refusal: error })),
@@ -112,9 +120,11 @@ export function turnCheckOf({ tracker, userTurn, questionErrors, refusals, findi
 
   return {
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
-    giveUp: giveUp.map(({ refusal, finding, roundFinding }) =>
-      refusal ? gaveUpLineOf(refusal) : roundFinding ? roundGaveUpLineOf(roundFinding) : shownLineOf(finding),
-    ),
+    giveUp: giveUp
+      .filter(({ refusal }) => !quietRefusals.includes(refusal))
+      .map(({ refusal, finding, roundFinding }) =>
+        refusal ? gaveUpLineOf(refusal) : roundFinding ? roundGaveUpLineOf(roundFinding) : shownLineOf(finding),
+      ),
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };
 }
@@ -186,6 +196,7 @@ export const turnAfterOf = ({ run, emit, projectInfo, productFolderOf, watch, ch
       userTurn: session.userTurns,
       questionErrors,
       refusals: state.errors.filter(agentOwnsFileOf),
+      quietRefusals: state.quietErrors,
       findings,
       roundFindings: roundFindingsOf({ state, knownEtVars: studioEtVars() }),
     });
