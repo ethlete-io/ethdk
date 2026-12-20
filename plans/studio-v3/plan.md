@@ -350,6 +350,18 @@ the render, the shot round within the worker's own turn).
   (c) B1965 format: grouped data and a distinct lead item in a repeat; sibling variants compared rendered side by
       side (focal point, grouping, browsing pattern) instead of by JSON equality.
   B1959 (Studio loses the sidebar the agent wrote) after (a), re-measured on the new round.
+- 20.12. Fable review (Tom: "gleich die sachen bitte mit fable ab"; agent-results/fable-b1963-review.md) corrects
+  the order: the brief is not the brake (Opus got the identical brief; the section list is Tom's own answer). The
+  prompt defines "different" as a different shell (regions/columns), so test-5 had 4+ byte-identical sections across
+  variants. Bigger brakes than the JSON format: workers get Read/Glob/Grep only and emit the whole variant as one reply
+  (Opus: Write/Edit, 49 turns); a closed vocabulary (16 icons without play/film/tv/search, no `style`, no lead item).
+  New order: (0) B1967 ablation, Opus on the B1961 inputs writing Studio variant JSON with only the format section,
+  then with the full prompt: decides format vs prompt+loop; (1) B1963 re-briefed (b1963b): "different" = page idea,
+  cut the frame-edge/gap findings, no brief change, item 8 out; (2) B1959; (3) vocabulary (icons B1966, per-row value
+  as a CSS custom property, own controls); (4) worker loop: each worker writes a scratch file per variant with
+  Write/Edit, Studio converts it to today's JSON (picking, data binding, tokens, checks stay); (5) B1965 reduced to
+  lead item + list; (6) variant-own parts, then B1964 reduced to @keyframes. The rendered sibling comparison is a taste
+  gate and goes away. Success of each: a round Tom opens in Studio on a test-6 copy, with 0 byte-identical sections.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
