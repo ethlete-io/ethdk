@@ -29,7 +29,8 @@ import { debounceTime, Subject, switchMap, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
 import { framePickOf, partNameOf } from './explorer-tree';
 import { CanvasBridge, canvasBridgeOf$, CanvasInput, canvasPointOf, studioRectOf } from './canvas-bridge';
-import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom, zoomKeyOf } from './studio-bridge';
+import { GuideStep, injectStudioBridge, PartRecord, ProductDataSet, ViewZoom } from './studio-bridge';
+import { zoomKeyOf } from './view-key';
 import {
   CHIP_H,
   commentBoxPlacementOf,
@@ -65,7 +66,7 @@ import {
   resizeNeedsFit,
 } from './canvas-layout';
 
-export type ViewTarget = { productId: string; step: GuideStep };
+export type ViewTarget = { productId: string; step: GuideStep; pageId?: string | null };
 
 export type CommentEvent = {
   frame: CanvasFrame;
@@ -465,7 +466,7 @@ export class CanvasComponent {
   private scrollScope = computed(() => {
     const target = this.viewTarget();
 
-    return target ? zoomKeyOf(target.productId, target.step) : this.step();
+    return target ? zoomKeyOf(target) : this.step();
   });
   private scrolls = computed(() => scrollsOfScope(this.scrollStore(), this.scrollScope()));
   private viewportSize = signalElementDimensions(this.viewport);
@@ -581,7 +582,7 @@ export class CanvasComponent {
         this.flushView();
         this.viewMoved = false;
         const target = this.viewTarget();
-        if (!target || this.restoredKey !== zoomKeyOf(target.productId, target.step)) this.restoredKey = null;
+        if (!target || this.restoredKey !== zoomKeyOf(target)) this.restoredKey = null;
         const run = ++this.fitRun;
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
@@ -652,11 +653,7 @@ export class CanvasComponent {
         const target = this.viewTarget();
         if (!this.viewMoved || !target) return;
 
-        if (
-          this.pendingView &&
-          zoomKeyOf(this.pendingView.target.productId, this.pendingView.target.step) !==
-            zoomKeyOf(target.productId, target.step)
-        ) {
+        if (this.pendingView && zoomKeyOf(this.pendingView.target) !== zoomKeyOf(target)) {
           this.flushView();
         }
         this.pendingView = { target, zoom };
@@ -1152,7 +1149,7 @@ export class CanvasComponent {
     });
     if (!shown) return false;
 
-    const key = zoomKeyOf(target.productId, target.step);
+    const key = zoomKeyOf(target);
     if (this.restoredKey === key) return false;
 
     this.restoredKey = key;

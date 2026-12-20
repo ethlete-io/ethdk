@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { readViewState, writeViewState } from './view-state.mjs';
+import { zoomKeyOf } from '../src/app/view-key.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'studio-v3-view-'));
 const path = join(folder, 'view.json');
@@ -69,4 +70,30 @@ test('a damaged file, an unknown step and a broken zoom read as nothing', async 
   const view = await readViewState(path, { project: '/p', productIds: ['a'] });
   assert.deepEqual(view.zooms, {});
   assert.deepEqual(view.steps, { a: 'logo' });
+});
+
+test('zoom is kept per page; a key without a page is the start page, and both key builders agree', async () => {
+  const mjs = await import('./view-state.mjs');
+  assert.equal(
+    mjs.zoomKeyOf({ productId: 'a', step: 'startseite', pageId: 'bibliothek' }),
+    zoomKeyOf({ productId: 'a', step: 'startseite', pageId: 'bibliothek' }),
+  );
+  assert.equal(zoomKeyOf({ productId: 'a', step: 'startseite', pageId: 'start' }), 'a:startseite');
+  assert.equal(zoomKeyOf({ productId: 'a', step: 'startseite', pageId: null }), 'a:startseite');
+
+  const view = join(folder, 'pages.json');
+  const zoom = (scale) => ({ scale, tx: 0, ty: 0 });
+  await writeViewState(view, {
+    project: '/p',
+    change: { productId: 'a', step: 'startseite', pageId: 'start', zoom: zoom(1) },
+  });
+  await writeViewState(view, {
+    project: '/p',
+    change: { productId: 'a', step: 'startseite', pageId: 'bibliothek', zoom: zoom(0.5) },
+  });
+
+  assert.deepEqual((await readViewState(view, { project: '/p', productIds: ['a'] })).zooms, {
+    'a:startseite': zoom(1),
+    'a:startseite:bibliothek': zoom(0.5),
+  });
 });

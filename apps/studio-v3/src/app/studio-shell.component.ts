@@ -87,8 +87,8 @@ import {
   injectStudioBridge,
   Product,
   ViewZoom,
-  zoomKeyOf,
 } from './studio-bridge';
+import { zoomKeyOf } from './view-key';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -950,12 +950,12 @@ export class StudioShellComponent {
   protected viewTarget = computed<ViewTarget | null>(() => {
     const productId = this.chat()?.productId;
 
-    return productId ? { productId, step: this.step() } : null;
+    return productId ? { productId, step: this.step(), pageId: this.chat()?.pageId ?? null } : null;
   });
   protected savedView = computed(() => {
     const target = this.viewTarget();
 
-    return target ? (this.bridge.remembered()?.zooms[zoomKeyOf(target.productId, target.step)] ?? null) : null;
+    return target ? (this.bridge.remembered()?.zooms[zoomKeyOf(target)] ?? null) : null;
   });
   protected focusRow = computed(() => {
     if (this.changeMode()) return null;

@@ -8,7 +8,10 @@ const isZoom = (value) =>
   isRecord(value) &&
   ['scale', 'tx', 'ty'].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]));
 
-export const zoomKeyOf = (productId, step) => `${productId}:${step}`;
+export const zoomKeyOf = ({ productId, step, pageId }) =>
+  typeof pageId === 'string' && pageId && pageId !== 'start'
+    ? `${productId}:${step}:${pageId}`
+    : `${productId}:${step}`;
 
 async function readFileState(path) {
   try {
@@ -31,8 +34,8 @@ export async function readViewState(path, { project, productIds }) {
   }
   const zooms = {};
   for (const [key, zoom] of Object.entries(isRecord(saved.zooms) ? saved.zooms : {})) {
-    const at = key.lastIndexOf(':');
-    if (known.has(key.slice(0, at)) && STEPS.includes(key.slice(at + 1)) && isZoom(zoom)) zooms[key] = zoom;
+    const [, productId, step] = key.match(/^(.*?):([a-z]+)(?::[^:]+)?$/) ?? [];
+    if (known.has(productId) && STEPS.includes(step) && isZoom(zoom)) zooms[key] = zoom;
   }
 
   return { productId: known.has(saved.productId) ? saved.productId : null, steps, zooms };
@@ -54,7 +57,7 @@ export async function writeViewState(path, { project, change }) {
   }
   if (typeof change.productId === 'string' && STEPS.includes(change.step) && isZoom(change.zoom)) {
     const { scale, tx, ty } = change.zoom;
-    next.zooms = { ...next.zooms, [zoomKeyOf(change.productId, change.step)]: { scale, tx, ty } };
+    next.zooms = { ...next.zooms, [zoomKeyOf(change)]: { scale, tx, ty } };
   }
 
   await mkdir(dirname(path), { recursive: true });

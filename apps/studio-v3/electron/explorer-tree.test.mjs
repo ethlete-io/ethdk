@@ -169,6 +169,39 @@ test('the board groups list Teile, Bilder and Daten with their items', () => {
   ]);
 });
 
+test('Teile stays in the explorer while a new page shows only its variants', () => {
+  const part = {
+    id: 'karte',
+    kind: 'card',
+    appearance: {},
+    inherited: false,
+    planned: [],
+    usedBy: [],
+    usedOn: [{ pageId: 'start', sectionId: 'hero' }],
+  };
+  const start = { sections: [{ id: 'hero', name: 'Hero' }], replies: [] };
+  const entries = boardOf({
+    parts: [part],
+    partRounds: [],
+    page: null,
+    base: 'own',
+    pageId: 'bibliothek',
+    pages: [
+      { id: 'start', name: 'Startseite', page: start },
+      { id: 'bibliothek', name: 'Bibliothek', page: null },
+    ],
+  });
+
+  assert.deepEqual(
+    entries.map((entry) => entry.id),
+    ['karte'],
+  );
+  assert.deepEqual(
+    boardGroupsOf({ entries, images: [], dataSets: [] }).map((group) => group.id),
+    ['teile'],
+  );
+});
+
 test('a board group without an item is left out', () => {
   const groups = boardGroupsOf({ entries: [], images: [{ id: 'cover', label: 'Cover' }], dataSets: [] });
 

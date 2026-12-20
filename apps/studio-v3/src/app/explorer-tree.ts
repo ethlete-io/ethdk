@@ -673,11 +673,13 @@ export const boardOf = ({
   pageId?: string | null;
   pages?: readonly PageEntry[];
 }): BoardEntry[] => {
-  if (!page) return [];
   const shownId = pageId ?? START_PAGE_ID;
   const listed = pages?.length
     ? pages.filter((entry): entry is PageEntry & { page: StartPage } => entry.page !== null)
-    : [{ id: shownId, name: pageNameOf(page), page }];
+    : page
+      ? [{ id: shownId, name: pageNameOf(page), page }]
+      : [];
+  if (!listed.length) return [];
 
   return parts
     .filter((part) => usesOf(part, shownId).length > 0)

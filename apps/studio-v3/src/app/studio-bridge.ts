@@ -5,6 +5,7 @@ import { catchError, EMPTY, from, map, merge, mergeMap, Observable, of, scan, sh
 import { CoveredTextReport } from './canvas-bridge';
 import { withoutOpenQuestions } from './chat-items';
 import { unwrapIpcErrors } from './ipc-error';
+import { zoomKeyOf } from './view-key';
 
 export type GuideStep =
   'start' | 'fragen' | 'richtung' | 'logo' | 'farben' | 'schrift' | 'abstaende' | 'icons' | 'startseite';
@@ -36,11 +37,9 @@ export type ViewState = {
   zooms: Record<string, ViewZoom>;
 };
 
-export type ViewChange = { productId: string | null; step?: GuideStep; zoom?: ViewZoom };
+export type ViewChange = { productId: string | null; step?: GuideStep; pageId?: string | null; zoom?: ViewZoom };
 
 export type ProjectInfo = { path: string; name: string; products: Product[]; view: ViewState };
-
-export const zoomKeyOf = (productId: string, step: GuideStep) => `${productId}:${step}`;
 
 export type Question = {
   id: string;
@@ -698,11 +697,12 @@ export class StudioBridge {
   public remember(change: ViewChange) {
     const view = this.view;
     if (view) {
-      const { productId, step, zoom } = change;
+      const { productId, step, pageId, zoom } = change;
       this.view = {
         productId,
         steps: productId && step ? { ...view.steps, [productId]: step } : view.steps,
-        zooms: productId && step && zoom ? { ...view.zooms, [zoomKeyOf(productId, step)]: zoom } : view.zooms,
+        zooms:
+          productId && step && zoom ? { ...view.zooms, [zoomKeyOf({ productId, step, pageId })]: zoom } : view.zooms,
       };
     }
     void this.api?.rememberView(change).catch(() => undefined);

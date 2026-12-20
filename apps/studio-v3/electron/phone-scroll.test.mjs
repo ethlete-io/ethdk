@@ -12,6 +12,7 @@ import {
   scrollToSectionOf,
   wheelOutcomeOf,
 } from '../src/app/canvas-layout.ts';
+import { zoomKeyOf } from '../src/app/view-key.ts';
 
 const page = JSON.parse(readFileSync(new URL('./fixtures/page.json', import.meta.url), 'utf8'));
 const optionOf = (id) => ({
@@ -212,4 +213,14 @@ test('a new comment draft whose point scrolled out of the top keeps the whole pi
   const at = draftAtOf(layout, { frame: phone, x: 5, y: 100, scrolls: { [phone.id]: 500 }, pinHeight: 28 });
 
   assert.deepEqual(at, { x: phone.x + 5, y: phone.y + 28 });
+});
+
+test('the phone frame of a further page keeps its own scroll, apart from the start page next to it', () => {
+  const startScope = zoomKeyOf({ productId: 'tee', step: 'startseite', pageId: 'start' });
+  const furtherScope = zoomKeyOf({ productId: 'tee', step: 'startseite', pageId: 'bibliothek' });
+  const scrolled = scrollStoreWith({}, { scope: startScope, offsets: { 'page:phone': 900 } });
+
+  assert.notEqual(startScope, furtherScope);
+  assert.deepEqual(scrollsOfScope(scrolled, furtherScope), {});
+  assert.deepEqual(scrollsOfScope(scrolled, startScope), { 'page:phone': 900 });
 });
