@@ -395,6 +395,10 @@ the render, the shot round within the worker's own turn).
   filled from the product's data (checked for broken things only, no shot diff); a refused extraction is one short
   chat line and the page stays free. Tom 20.12. (Q1 ok): a Bausteine row shows the place only when the part is
   used on another page too; components show their use count ("Titelbild 3×"); rows stay single-line.
+  Tom 20.12.: no more redrawing the start page for tests. His picked page in test-9 ("Kinosaal mit Auswahl", saved as
+  ~/dev/studio-3-tests/ref-startseite) is the reference for the following topics; every retest starts from a fresh
+  copy of it. So the planned "extraction also on product open for an adopted free page without Bausteine" is built
+  next (it is how a retest re-runs the split without a new round).
 - 20.12. Tom on b1968-run1 beside B1961: "sieht schon deutlich besser aus", but "wie die von frei Opus, nur durch
   die Bank weg schlechter. Überall visuelle kleinere Dinge, die im freien passen und im Studio eben nicht." Also all
   three Studio variants lead with the same title (B1961: three). B1969 measures which remaining input (model/effort,
