@@ -427,6 +427,17 @@ the render, the shot round within the worker's own turn).
   same poster shelf in every variant; all three heroes also pick the same title. Awaiting Tom's verdict before a
   further slice. Tool row: the studio-v3 e2e tests default to port 4713, which a running Studio holds; they must take
   a free port (B1973).
+- 20.12. Tom (test-8): while the layout round draws, the chat shows only "Zeichnet 3 Aufbauten · 7 s". Decision (Tom
+  OK): under it one line per variant: its name and direction, and its state (zeichnet / prüft / fertig) with time. No
+  per-variant tokens, no tool log (B1974).
+- 20.12. Tom (test-8): two comments on the free-page variant Stöbern (Kopfzeile, Titelbild) are stored with sectionId
+  and sectionY, but the canvas shows no pins on free-page frames (B1968b did not carry pins over): B1976.
+- 20.12. Tom (test-8, round 2 after two comments): Studio shows a variant as soon as its html lands; the css follows
+  a minute later, so the frame shows a raw unstyled page ("alles ist zerlegt"). A variant shows only once its html,
+  css and json are all written; until then its frame keeps the previous state or a drawing placeholder (B1977).
+- 20.12. B1976 7601a93ffd: pins show on free-page round frames (frameHoldsTarget matched no step-round frame). Open
+  follow-up B1976b: openPinsOf derives a free-page pin's target from sectionId, so a later step round never counts as
+  its answer; the pin stays open after the agent answered it.
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
