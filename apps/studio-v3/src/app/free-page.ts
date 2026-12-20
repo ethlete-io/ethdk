@@ -111,7 +111,7 @@ export const freePageDocumentOf = (
   return [
     '<!doctype html><html lang="de"><head><meta charset="utf-8">',
     `<style>${styleTextOf(fontFaces)}</style>`,
-    '<style>html { font-size: 62.5%; }</style>',
+    '<style>html { font-size: 62.5%; } body { margin: 0; }</style>',
     `<style>:root { scrollbar-width: none; ${styleTextOf(root)} }</style>`,
     `<style>${styleTextOf(css)}</style>`,
     `</head><body>${html}</body></html>`,
