@@ -1,0 +1,15 @@
+{
+  "name": "Für den Filmabend",
+  "source": "Sammlungsdatenbank, Auswahl des Besitzers",
+  "fields": { "title": "Titel", "genre": "Genre", "year": "Jahr" },
+  "rows": [
+    { "title": "Interstellar", "genre": "Science-Fiction", "year": "2014" },
+    { "title": "Mad Max: Fury Road", "genre": "Action", "year": "2015" },
+    { "title": "Knives Out", "genre": "Krimi", "year": "2019" },
+    { "title": "La La Land", "genre": "Musical", "year": "2016" },
+    { "title": "Arrival", "genre": "Science-Fiction", "year": "2016" },
+    { "title": "Inception", "genre": "Thriller", "year": "2010" },
+    { "title": "Spider-Man: A New Universe", "genre": "Animation", "year": "2018" },
+    { "title": "Der Herr der Ringe: Die Gefährten", "genre": "Fantasy", "year": "2001" }
+  ]
+}

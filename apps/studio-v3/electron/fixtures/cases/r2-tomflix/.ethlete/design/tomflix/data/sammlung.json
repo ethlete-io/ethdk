@@ -1,0 +1,30 @@
+{
+  "name": "Ganze Sammlung",
+  "source": "Sammlungsdatenbank, alle Titel nach Titel sortiert",
+  "fields": { "title": "Titel", "kind": "Art", "year": "Jahr", "genre": "Genre" },
+  "rows": [
+    { "title": "Arrival", "kind": "Film", "year": "2016", "genre": "Science-Fiction" },
+    { "title": "Babylon Berlin", "kind": "Serie", "year": "2017", "genre": "Krimi" },
+    { "title": "Band of Brothers", "kind": "Serie", "year": "2001", "genre": "Kriegsdrama" },
+    { "title": "Better Call Saul", "kind": "Serie", "year": "2015", "genre": "Drama" },
+    { "title": "Blade Runner 2049", "kind": "Film", "year": "2017", "genre": "Science-Fiction" },
+    { "title": "Breaking Bad", "kind": "Serie", "year": "2008", "genre": "Drama" },
+    { "title": "Chernobyl", "kind": "Serie", "year": "2019", "genre": "Drama" },
+    { "title": "Dark", "kind": "Serie", "year": "2017", "genre": "Mystery" },
+    { "title": "Der Herr der Ringe: Die Gefährten", "kind": "Film", "year": "2001", "genre": "Fantasy" },
+    { "title": "Dune: Part Two", "kind": "Film", "year": "2024", "genre": "Science-Fiction" },
+    { "title": "Everything Everywhere All at Once", "kind": "Film", "year": "2022", "genre": "Komödie" },
+    { "title": "Inception", "kind": "Film", "year": "2010", "genre": "Thriller" },
+    { "title": "Interstellar", "kind": "Film", "year": "2014", "genre": "Science-Fiction" },
+    { "title": "Knives Out", "kind": "Film", "year": "2019", "genre": "Krimi" },
+    { "title": "La La Land", "kind": "Film", "year": "2016", "genre": "Musical" },
+    { "title": "Mad Max: Fury Road", "kind": "Film", "year": "2015", "genre": "Action" },
+    { "title": "Oppenheimer", "kind": "Film", "year": "2023", "genre": "Drama" },
+    { "title": "Parasite", "kind": "Film", "year": "2019", "genre": "Thriller" },
+    { "title": "Spider-Man: A New Universe", "kind": "Film", "year": "2018", "genre": "Animation" },
+    { "title": "Stranger Things", "kind": "Serie", "year": "2016", "genre": "Mystery" },
+    { "title": "The Batman", "kind": "Film", "year": "2022", "genre": "Krimi" },
+    { "title": "The Expanse", "kind": "Serie", "year": "2015", "genre": "Science-Fiction" },
+    { "title": "Top Gun: Maverick", "kind": "Film", "year": "2022", "genre": "Action" }
+  ]
+}

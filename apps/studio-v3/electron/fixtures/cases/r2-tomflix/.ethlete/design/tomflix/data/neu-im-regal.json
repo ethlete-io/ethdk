@@ -1,0 +1,15 @@
+{
+  "name": "Neu im Regal",
+  "source": "Sammlungsdatenbank, sortiert nach Kaufdatum",
+  "fields": { "title": "Titel", "kind": "Art", "year": "Jahr" },
+  "rows": [
+    { "title": "Dune: Part Two", "kind": "Film", "year": "2024" },
+    { "title": "Oppenheimer", "kind": "Film", "year": "2023" },
+    { "title": "Chernobyl", "kind": "Serie", "year": "2019" },
+    { "title": "The Batman", "kind": "Film", "year": "2022" },
+    { "title": "Everything Everywhere All at Once", "kind": "Film", "year": "2022" },
+    { "title": "Babylon Berlin", "kind": "Serie", "year": "2017" },
+    { "title": "Top Gun: Maverick", "kind": "Film", "year": "2022" },
+    { "title": "Parasite", "kind": "Film", "year": "2019" }
+  ]
+}

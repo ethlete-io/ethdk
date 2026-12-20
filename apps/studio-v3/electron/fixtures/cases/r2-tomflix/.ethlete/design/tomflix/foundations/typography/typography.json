@@ -1,0 +1,17 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Klar und neutral",
+  "why": "Inter passt zur Schrift im Logo und lässt den Covern den Vortritt.",
+  "recommended": true,
+  "heading": {
+    "font": "Inter",
+    "fallback": "sans-serif",
+    "weight": 700
+  },
+  "body": {
+    "font": "Inter",
+    "fallback": "sans-serif",
+    "weight": 400
+  }
+}

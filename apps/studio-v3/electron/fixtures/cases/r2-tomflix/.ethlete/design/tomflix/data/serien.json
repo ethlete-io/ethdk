@@ -1,0 +1,15 @@
+{
+  "name": "Serien",
+  "source": "Sammlungsdatenbank, nur Serien",
+  "fields": { "title": "Titel", "seasons": "Staffeln", "year": "Start" },
+  "rows": [
+    { "title": "Breaking Bad", "seasons": "5 Staffeln", "year": "2008" },
+    { "title": "Dark", "seasons": "3 Staffeln", "year": "2017" },
+    { "title": "Better Call Saul", "seasons": "6 Staffeln", "year": "2015" },
+    { "title": "Chernobyl", "seasons": "1 Staffel", "year": "2019" },
+    { "title": "The Expanse", "seasons": "6 Staffeln", "year": "2015" },
+    { "title": "Band of Brothers", "seasons": "1 Staffel", "year": "2001" },
+    { "title": "Babylon Berlin", "seasons": "4 Staffeln", "year": "2017" },
+    { "title": "Stranger Things", "seasons": "4 Staffeln", "year": "2016" }
+  ]
+}

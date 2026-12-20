@@ -1,0 +1,63 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Wärmer", "Mehr Glas", "Kräftigerer Akzent"],
+  "palettes": [
+    {
+      "id": "a",
+      "name": "Klares Glas",
+      "why": "Die Palette bleibt nah am Logo und an der Richtung, damit die Cover die Farbe tragen.",
+      "recommended": true,
+      "colors": {
+        "primary": "#8fb4ff",
+        "accent": "#b9a4ff",
+        "background": "#0d0e11",
+        "surface": "#21242b",
+        "border": "#363a44",
+        "text": "#eceef2",
+        "textMuted": "#a3a9b5",
+        "success": "#5fd08a",
+        "warning": "#f0b44c",
+        "danger": "#ff6b6b",
+        "material": { "alpha": 0.6, "blur": 20, "edge": 0.12 }
+      }
+    },
+    {
+      "id": "b",
+      "name": "Kinosaal",
+      "why": "Ein warmes Graphit mit goldenem Akzent erinnert an Kinoabende und bleibt neben den Covern ruhig.",
+      "recommended": false,
+      "colors": {
+        "primary": "#e8c27a",
+        "accent": "#8fb4ff",
+        "background": "#111110",
+        "surface": "#272622",
+        "border": "#3d3b35",
+        "text": "#f1efea",
+        "textMuted": "#aba79e",
+        "success": "#7cc98f",
+        "warning": "#f29a4a",
+        "danger": "#f2706a",
+        "material": { "alpha": 0.7, "blur": 16, "edge": 0.1 }
+      }
+    },
+    {
+      "id": "c",
+      "name": "Nachtblau",
+      "why": "Ein tiefblauer Grund mit kräftigerem Blau wirkt am gläsernsten und am meisten nach Bildschirm.",
+      "recommended": false,
+      "colors": {
+        "primary": "#6fa0ff",
+        "accent": "#5fd6c8",
+        "background": "#0a0d14",
+        "surface": "#171c28",
+        "border": "#283145",
+        "text": "#e8edf6",
+        "textMuted": "#9ba7bb",
+        "success": "#4fd39a",
+        "warning": "#f5b94f",
+        "danger": "#ff6f7d",
+        "material": { "alpha": 0.5, "blur": 28, "edge": 0.16 }
+      }
+    }
+  ]
+}

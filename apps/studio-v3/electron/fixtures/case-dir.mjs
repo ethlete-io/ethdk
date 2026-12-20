@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 export const checkedInCase = fileURLToPath(new URL('./cases/test-3', import.meta.url));
 
-export const caseDir = (envName) => process.env[envName] || checkedInCase;
+export const caseDir = (envName, fallback = checkedInCase) => process.env[envName] || fallback;
 
-export const copyOfCase = (envName, prefix) => {
+export const copyOfCase = (envName, prefix, fallback) => {
   const copy = mkdtempSync(join(tmpdir(), prefix));
-  cpSync(caseDir(envName), copy, { recursive: true });
+  cpSync(caseDir(envName, fallback), copy, { recursive: true });
   return copy;
 };

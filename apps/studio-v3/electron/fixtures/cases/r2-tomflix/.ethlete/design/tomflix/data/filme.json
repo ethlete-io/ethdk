@@ -1,0 +1,22 @@
+{
+  "name": "Filme",
+  "source": "Sammlungsdatenbank, nur Filme nach Titel sortiert",
+  "fields": { "title": "Titel", "year": "Jahr", "genre": "Genre" },
+  "rows": [
+    { "title": "Arrival", "year": "2016", "genre": "Science-Fiction" },
+    { "title": "Blade Runner 2049", "year": "2017", "genre": "Science-Fiction" },
+    { "title": "Der Herr der Ringe: Die Gefährten", "year": "2001", "genre": "Fantasy" },
+    { "title": "Dune: Part Two", "year": "2024", "genre": "Science-Fiction" },
+    { "title": "Everything Everywhere All at Once", "year": "2022", "genre": "Komödie" },
+    { "title": "Inception", "year": "2010", "genre": "Thriller" },
+    { "title": "Interstellar", "year": "2014", "genre": "Science-Fiction" },
+    { "title": "Knives Out", "year": "2019", "genre": "Krimi" },
+    { "title": "La La Land", "year": "2016", "genre": "Musical" },
+    { "title": "Mad Max: Fury Road", "year": "2015", "genre": "Action" },
+    { "title": "Oppenheimer", "year": "2023", "genre": "Drama" },
+    { "title": "Parasite", "year": "2019", "genre": "Thriller" },
+    { "title": "Spider-Man: A New Universe", "year": "2018", "genre": "Animation" },
+    { "title": "The Batman", "year": "2022", "genre": "Krimi" },
+    { "title": "Top Gun: Maverick", "year": "2022", "genre": "Action" }
+  ]
+}

@@ -1,0 +1,251 @@
+[
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJkfVXF2tvyrkiZquGw",
+    "text": "Was möchtest du gestalten?"
+  },
+  {
+    "kind": "thinking",
+    "id": "37c9be83-1da2-47de-b52a-18a7efb41f58",
+    "text": "Bearbeitet · 1 s"
+  },
+  {
+    "kind": "user",
+    "id": "38c0c4ad-1c48-4168-be95-d27bea1c442c",
+    "text": "Tomflix ist eine Website für eine private Blu-ray-Sammlung an Filmen und Serien. Für den Besitzer der Sammlung selbst, dazu Familie und Freunde. Modern, schlicht, leicht gläsern; neutraler Grund, die Cover bringen die Farbe. Dunkel. Zwei Seiten. Startseite mit Karussell im Hero aus Cover-Art und Titel-Art mit leichtem Ambilight. Darunter mehrere Empfehlungs-Slider wie bei Streamingdiensten, in verschiedenen Looks. Bisher ist nichts vorhanden: kein Logo, keine Figma-Datei, keine Website."
+  },
+  {
+    "kind": "thinking",
+    "id": "a84814ad-a738-4d1a-8be8-f25ca73290f8",
+    "text": "Überlegt · 3 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJmaCoQhdcbw8E9RzTW",
+    "text": "Ich habe das Produkt Tomflix angelegt. Unten findest du eine Frage zur zweiten Seite."
+  },
+  {
+    "kind": "thinking",
+    "id": "4fec9dbc-cdf3-4f61-8674-a870038aeeac",
+    "text": "Bearbeitet · 8 s"
+  },
+  {
+    "kind": "questions",
+    "id": "eb217077-cacc-4041-b6d0-0d0e90d9b888",
+    "set": {
+      "step": "fragen",
+      "questions": [
+        {
+          "id": "zweite-seite",
+          "text": "Was soll die zweite Seite neben der Startseite zeigen?",
+          "options": [
+            {
+              "id": "sammlung",
+              "label": "Die ganze Sammlung zum Stöbern"
+            },
+            {
+              "id": "detail",
+              "label": "Die Detailseite eines Titels"
+            },
+            {
+              "id": "suche",
+              "label": "Suche mit Filtern"
+            }
+          ],
+          "recommended": ["sammlung"],
+          "why": "Neben den Empfehlungen der Startseite fehlt sonst ein Überblick über alle Titel.",
+          "choice": "single",
+          "freeText": true
+        }
+      ]
+    },
+    "answered": {
+      "zweite-seite": ["sammlung"]
+    }
+  },
+  {
+    "kind": "thinking",
+    "id": "ffd41b72-6062-4dd0-a6e4-0c3b944d3530",
+    "text": "Überlegt · 6 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJoWtBLoQn4DDGx5Cne",
+    "text": "Auf der Fläche siehst du jetzt drei dunkle Richtungen für Tomflix. Ich empfehle „Klares Glas“."
+  },
+  {
+    "kind": "thinking",
+    "id": "ea42972c-5d18-433e-a4dd-c7e2f3fc31be",
+    "text": "Bearbeitet · 21 s"
+  },
+  {
+    "kind": "event",
+    "id": "e9d2cf2e-0858-4517-883f-f7cb9218a00f",
+    "text": "Richtung „Klares Glas“ übernommen."
+  },
+  {
+    "kind": "thinking",
+    "id": "a705ef76-1990-491e-b614-9d02ac766ffb",
+    "text": "Überlegt · 8 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJqRS4s2xph9kYWsx3V",
+    "text": "Auf der Leinwand stehen drei Logos für Tomflix. Wähl eins aus oder schreib, was sich ändern soll."
+  },
+  {
+    "kind": "thinking",
+    "id": "7e5ae565-8cc9-49e0-ae2d-a17007d47932",
+    "text": "Bearbeitet · 20 s"
+  },
+  {
+    "kind": "event",
+    "id": "38e4ca08-ab60-428b-8bca-5b35bd732415",
+    "text": "Logo „Play-Kachel“ übernommen."
+  },
+  {
+    "kind": "thinking",
+    "id": "1f15017e-9f83-45da-ac7f-c9e554a93cae",
+    "text": "Überlegt · 5 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJs1CMFFaqbXd7BoBPL",
+    "text": "Drei dunkle Farbpaletten liegen jetzt auf der Fläche zur Auswahl. Ich empfehle „Klares Glas“."
+  },
+  {
+    "kind": "thinking",
+    "id": "d7ca3095-2de8-44ef-95c2-ada70657cacc",
+    "text": "Bearbeitet · 16 s"
+  },
+  {
+    "kind": "thinking",
+    "id": "0b4da532-2707-4d4d-8d1f-5599dbb13864",
+    "text": "Überlegt · 1 s"
+  },
+  {
+    "kind": "thinking",
+    "id": "368f8df6-c3a2-438e-a73c-122c5d321377",
+    "text": "Bearbeitet · 6 s"
+  },
+  {
+    "kind": "event",
+    "id": "1ce7e93a-97c8-42d7-8d65-de6f5731452e",
+    "text": "Farben „Klares Glas“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJtRLwdr8FJrara5P4h",
+    "text": "Auf der Leinwand findest du jetzt vier Schriftpaare für Tomflix. Ich empfehle „Klar und neutral“ mit Inter, weil es zur Schrift im Logo passt."
+  },
+  {
+    "kind": "thinking",
+    "id": "c703f142-85af-4ea4-9634-f7968d2e21ae",
+    "text": "Bearbeitet · 8 s"
+  },
+  {
+    "kind": "event",
+    "id": "5dc7975b-4dd8-4e1c-8071-19d521f87ebd",
+    "text": "Schrift „Klar und neutral“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJuLtpwmYJDD88yPxib",
+    "text": "Im Bild siehst du jetzt drei Vorschläge für die Abstände, von eng bis luftig. Ich empfehle das „Kino-Raster“ in der Mitte."
+  },
+  {
+    "kind": "thinking",
+    "id": "217d626d-64df-4e2d-8327-c6b3f83ca0fe",
+    "text": "Bearbeitet · 7 s"
+  },
+  {
+    "kind": "event",
+    "id": "3536542e-e3d1-4ca3-8493-4399d1d20ed0",
+    "text": "Abstände „Kino-Raster“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCJvAsMPZJx3pRLYxbNE",
+    "text": "Drei Iconsets liegen jetzt auf der Musterseite. Ich empfehle die feine Kontur, weil sie neben den Covern ruhig bleibt."
+  },
+  {
+    "kind": "thinking",
+    "id": "31787456-4e03-47c3-a82b-51a56cc4c1b4",
+    "text": "Bearbeitet · 6 s"
+  },
+  {
+    "kind": "event",
+    "id": "7db02374-1444-476f-83db-e0eb73eb80cc",
+    "text": "Icons „Phosphor Light“ übernommen."
+  },
+  {
+    "kind": "thinking",
+    "id": "c81fab04-91c8-45a5-9033-bfbcc665853f",
+    "text": "Überlegt · 127 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCKCuxPqwznDg5RgGbor",
+    "text": "Now the third variant with a borderless hero and two columns."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCKFKfUAPB9MjL5kU1Rk",
+    "text": "Ich biete drei Aufbauten an: Bühne mit Reihen (empfohlen), Seitenleiste sowie Randlos mit Spalten. Bühne mit Reihen zeigt das Karussell mit Leuchtrand vor drei Empfehlungs-Reihen in eigenen Looks. Mangels Inhalt habe ich keinen Abschnitt weggelassen."
+  },
+  {
+    "kind": "thinking",
+    "id": "f19f3872-da5f-4df3-8773-69a505d3d44d",
+    "text": "Bearbeitet · 255 s"
+  },
+  {
+    "kind": "event",
+    "id": "8667b9fd-0e3e-42ac-9b35-569d80ee13fe",
+    "text": "Startseite „Bühne mit Reihen“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCKFqcHb8sRU7dzFraxf",
+    "text": "Die Startseite ist fertig. Als Nächstes kommt die Sammlung."
+  },
+  {
+    "kind": "thinking",
+    "id": "3b77a422-271b-4133-b3ee-d7907aae18d8",
+    "text": "Bearbeitet · < 1 s"
+  },
+  {
+    "kind": "user",
+    "id": "6dba091c-52b7-4dba-8dcb-72f3e3acb918",
+    "text": "Bau die Seite Sammlung."
+  },
+  {
+    "kind": "thinking",
+    "id": "3519b0a3-0658-4c15-aac4-f8db79f06991",
+    "text": "Überlegt · 10 s"
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCKMGCXM155Vu2bm4jUA",
+    "text": "Für die Sammlung biete ich drei Aufbauten an: Cover-Raster, Liste mit Filterspalte und Nach Art getrennt. Ich empfehle das Cover-Raster, weil man Cover beim Stöbern schneller erkennt als Titel. Die Liste dient der gezielten Suche, die dritte Variante trennt Filme von Serien."
+  },
+  {
+    "kind": "thinking",
+    "id": "9ebd18bd-f204-402c-a2e8-208683577d24",
+    "text": "Bearbeitet · 69 s"
+  },
+  {
+    "kind": "event",
+    "id": "de66e3a6-78e1-4fef-89d8-66c9e9b2d5ca",
+    "text": "Sammlung „Cover-Raster“ übernommen."
+  },
+  {
+    "kind": "agent",
+    "id": "msg_011CiCKMjg1YSUhWGPaqnSmB",
+    "text": "Die Sammlung ist fertig."
+  },
+  {
+    "kind": "thinking",
+    "id": "0db14529-de1a-48cf-a0dc-966fdd74d69f",
+    "text": "Bearbeitet · < 1 s"
+  }
+]

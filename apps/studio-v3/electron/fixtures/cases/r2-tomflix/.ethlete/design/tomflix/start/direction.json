@@ -1,0 +1,38 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Klares Glas",
+  "why": "Ein fast farbloser dunkler Grund mit kühlem Akzent lässt die Cover die Farbe tragen.",
+  "recommended": true,
+  "colors": {
+    "primary": "#8fb4ff",
+    "background": "#0d0e11",
+    "text": "#eceef2"
+  },
+  "fonts": {
+    "heading": "Inter",
+    "body": "Inter"
+  },
+  "radius": 14,
+  "sample": {
+    "brand": "Tomflix",
+    "headline": "Was läuft heute Abend?",
+    "subline": "Alle Filme und Serien aus dem Blu-ray-Regal an einem Ort.",
+    "button": "Sammlung ansehen",
+    "nav": ["Start", "Sammlung"],
+    "cards": [
+      {
+        "title": "Empfehlungen",
+        "text": "Ausgewählte Titel für den nächsten Filmabend."
+      },
+      {
+        "title": "Filme",
+        "text": "Jeder Film der Sammlung auf einen Blick."
+      },
+      {
+        "title": "Serien",
+        "text": "Alle Staffeln im Regal, sortiert nach Titel."
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Feiner", "Kräftiger", "Gefüllt"],
+  "cardIcons": ["star", "sparkle", "home"],
+  "sets": [
+    {
+      "id": "a",
+      "set": "phosphor-light",
+      "why": "Die feine Kontur wirkt leicht wie Glas und drängt sich neben bunten Covern nicht vor.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "set": "lucide",
+      "why": "Die klare Kontur mit runden Enden passt zu Inter und bleibt auf dunklem Grund gut lesbar."
+    },
+    {
+      "id": "c",
+      "set": "phosphor-fill",
+      "why": "Gefüllte weiche Formen erinnern an die Bedienung von Streamingdiensten."
+    }
+  ]
+}

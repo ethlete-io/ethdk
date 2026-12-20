@@ -1,0 +1,38 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Weicher", "Mehr Charakter", "Technischer"],
+  "pairings": [
+    {
+      "id": "a",
+      "name": "Klar und neutral",
+      "why": "Inter passt zur Schrift im Logo und lässt den Covern den Vortritt.",
+      "recommended": true,
+      "heading": { "font": "Inter", "weight": 700 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "b",
+      "name": "Modern und kompakt",
+      "why": "DM Sans wirkt wie ein Streamingdienst und bleibt auch in kleinen Titeln auf Covern gut lesbar.",
+      "recommended": false,
+      "heading": { "font": "DM Sans", "weight": 700 },
+      "body": { "font": "Inter" }
+    },
+    {
+      "id": "c",
+      "name": "Geometrisch und ruhig",
+      "why": "Jost gibt den Überschriften eine klare Form und Source Sans 3 hält lange Listen ruhig.",
+      "recommended": false,
+      "heading": { "font": "Jost", "weight": 600 },
+      "body": { "font": "Source Sans 3" }
+    },
+    {
+      "id": "d",
+      "name": "Kino-Abend",
+      "why": "Fraunces bringt etwas Filmplakat in die Überschriften und Inter bleibt im Text schlicht.",
+      "recommended": false,
+      "heading": { "font": "Fraunces", "weight": 600 },
+      "body": { "font": "Inter" }
+    }
+  ]
+}

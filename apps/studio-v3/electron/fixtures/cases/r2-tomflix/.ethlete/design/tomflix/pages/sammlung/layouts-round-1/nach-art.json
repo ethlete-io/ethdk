@@ -1,0 +1,35 @@
+{
+  "name": "Nach Art getrennt",
+  "why": "Filme und Serien in eigenen Blöcken trennen, was Gäste meist zuerst unterscheiden.",
+  "recommended": false,
+  "page": {
+    "name": "Sammlung",
+    "sections": [
+      {
+        "id": "sammlung-kopf",
+        "name": "Sammlung Einstieg",
+        "purpose": "Nennt die Seite und springt zu Filmen oder Serien.",
+        "why": "Zwei Sprungmarken führen direkt zum gewünschten Block.",
+        "html": "<div class=\"intro\"><h1>Sammlung</h1><p class=\"sub\">Alle Filme und Serien aus dem Blu-ray-Regal.</p><nav class=\"chips\" aria-label=\"Bereiche\"><studio-part ref=\"filter-chip\">Filme</studio-part><studio-part ref=\"filter-chip\">Serien</studio-part></nav></div>",
+        "css": ".intro{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--space-2);padding:var(--space-6) var(--space-7) var(--space-4)}h1{margin:0;font-size:var(--font-size-4xl);font-weight:700}.sub{margin:0;color:var(--et-surface-text-muted);font-size:var(--font-size-md)}.chips{display:flex;gap:var(--space-2);margin-top:var(--space-2)}@container (max-width: 600px){.intro{padding:var(--space-5) var(--space-4) var(--space-3)}h1{font-size:var(--font-size-2xl)}}"
+      },
+      {
+        "id": "alle-filme",
+        "name": "Filme",
+        "purpose": "Zeigt alle Filme der Sammlung als Cover-Raster.",
+        "why": "Filme sind der größte Teil des Regals und stehen deshalb zuerst.",
+        "html": "<div class=\"block\"><div class=\"head\"><h2>Filme</h2><studio-icon class=\"ico\" name=\"star\"></studio-icon></div><studio-repeat set=\"filme\" class=\"grid\"><article class=\"item\"><studio-media class=\"cover\" kind=\"image\" asset=\"cover-sammlung\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover des Films\"></studio-media><h3 class=\"title\"><studio-field name=\"title\"></studio-field></h3><p class=\"meta\"><studio-field name=\"genre\"></studio-field> · <studio-field name=\"year\"></studio-field></p></article></studio-repeat></div>",
+        "css": ".block{padding:var(--space-4) var(--space-7)}.head{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-4);padding-bottom:var(--space-2);border-bottom:1px solid var(--et-surface-border)}h2{margin:0;font-size:var(--font-size-2xl);font-weight:700}.ico{font-size:2.4rem;color:var(--et-tone-fill-rest)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:var(--space-5) var(--space-4)}.item{display:flex;flex-direction:column;gap:var(--space-1);min-width:0}.cover{border-radius:var(--et-radius-md);overflow:hidden;border:1px solid var(--et-surface-border)}.title{margin:var(--space-1) 0 0;font-size:var(--font-size-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta{margin:0;font-size:var(--font-size-xs);color:var(--et-surface-text-muted)}@container (max-width: 600px){.block{padding-inline:var(--space-4)}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4) var(--space-2)}}"
+      },
+      {
+        "id": "alle-serien",
+        "name": "Serien",
+        "purpose": "Zeigt alle Serien als breitere Karten mit der Zahl der Staffeln.",
+        "why": "Breitere Karten mit Staffeln heben die Serien vom Film-Raster ab.",
+        "html": "<div class=\"block\"><div class=\"head\"><h2>Serien</h2><studio-icon class=\"ico\" name=\"home\"></studio-icon></div><studio-repeat set=\"serien\" class=\"grid\"><article class=\"entry\"><studio-media class=\"cover\" kind=\"image\" asset=\"cover-serien\" purpose=\"Cover\" aspect=\"2:3\" label=\"Cover der Serie\"></studio-media><div class=\"txt\"><h3 class=\"title\"><studio-field name=\"title\"></studio-field></h3><p class=\"meta\"><studio-field name=\"seasons\"></studio-field></p><p class=\"meta\">seit <studio-field name=\"year\"></studio-field></p></div></article></studio-repeat></div>",
+        "css": ".block{padding:var(--space-5) var(--space-7)}.head{display:flex;align-items:center;gap:var(--space-2);margin-bottom:var(--space-4);padding-bottom:var(--space-2);border-bottom:1px solid var(--et-surface-border)}h2{margin:0;font-size:var(--font-size-2xl);font-weight:700}.ico{font-size:2.4rem;color:var(--et-tone-fill-rest)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(30rem,1fr));gap:var(--space-3)}.entry{display:grid;grid-template-columns:9rem minmax(0,1fr);align-items:center;gap:var(--space-4);padding:var(--space-2);border-radius:var(--et-radius-lg);background:var(--et-surface-next-background);border:1px solid var(--et-surface-border)}.entry:hover{background:var(--et-surface-tint)}.cover{border-radius:var(--et-radius-sm);overflow:hidden}.txt{min-width:0;display:flex;flex-direction:column;gap:var(--space-1)}.title{margin:0;font-size:var(--font-size-md);font-weight:600}.meta{margin:0;font-size:var(--font-size-sm);color:var(--et-surface-text-muted)}@container (max-width: 600px){.block{padding-inline:var(--space-4)}.grid{grid-template-columns:minmax(0,1fr)}.entry{grid-template-columns:7rem minmax(0,1fr)}}"
+      }
+    ],
+    "replies": ["Serien zuerst", "Mit Genre-Filter"]
+  }
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 48">
+  <title>Tomflix</title>
+  <rect x="4" y="6" width="36" height="36" rx="9" fill="#8fb4ff"/>
+  <polygon points="17,15 17,33 31,24" fill="#0d0e11"/>
+  <text x="52" y="37" font-family="Inter" font-size="34" font-weight="600" fill="#eceef2">Tomflix</text>
+</svg>

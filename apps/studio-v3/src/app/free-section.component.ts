@@ -23,6 +23,7 @@ import {
   withPartIconsOf,
 } from './free-section';
 import { PartHostDirective } from './part-host.directive';
+import { PlaceholderLabelDirective } from './placeholder-label.directive';
 import { placeholderSrcOf } from './picture-placeholder';
 import { PICTURE_IMPORTS } from '@ethlete/components';
 import { SDK_PART_IMPORTS } from './sdk-part-imports';
@@ -253,11 +254,12 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                 [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
                 [defaultSrc]="
                   (node.asset && images()[node.asset]) ||
-                  PLACEHOLDER_SRC_OF({ id: node.asset ?? node.label, label: node.label, aspect: node.aspect })
+                  PLACEHOLDER_SRC_OF({ id: node.asset ?? node.label, aspect: node.aspect })
                 "
                 [alt]="node.label"
                 [aspectRatio]="ASPECT_RATIO_OF(node.aspect)"
                 [class]="node.className"
+                [etPlaceholderLabel]="node.asset && images()[node.asset] ? null : node.label"
                 class="block w-full overflow-hidden rounded-(--et-radius-lg)"
                 fit="cover"
               />
@@ -502,7 +504,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes(), injector: null }" />
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SDK_PART_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective],
+  imports: [SDK_PART_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective, PlaceholderLabelDirective],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })

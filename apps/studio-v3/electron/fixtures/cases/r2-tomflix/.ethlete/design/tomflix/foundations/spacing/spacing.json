@@ -1,0 +1,14 @@
+{
+  "round": 1,
+  "id": "a",
+  "name": "Kino-Raster",
+  "why": "Mittlere Abstände lassen viele Cover nebeneinander zu und geben dem Hero trotzdem Raum.",
+  "recommended": true,
+  "base": 4,
+  "steps": [2, 3, 4, 6, 8, 16, 10],
+  "radius": {
+    "sm": 8,
+    "md": 12,
+    "lg": 14
+  }
+}

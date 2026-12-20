@@ -1,0 +1,24 @@
+{
+  "note": "Erste Vorschläge",
+  "replies": ["Ohne Zeichen", "Schmaler", "Mehr Blau"],
+  "logos": [
+    {
+      "id": "a",
+      "name": "Play-Kachel",
+      "why": "Die kleine Kachel mit Play-Zeichen funktioniert auch allein als App-Symbol und bleibt neben bunten Covern ruhig.",
+      "recommended": true
+    },
+    {
+      "id": "b",
+      "name": "Kräftiger Schriftzug",
+      "why": "Ein reiner, dichter Schriftzug mit blauem Punkt hält die Navigation so schlicht wie die Richtung.",
+      "recommended": false
+    },
+    {
+      "id": "c",
+      "name": "Scheibe",
+      "why": "Der Ring erinnert an eine Blu-ray und passt mit der feinen Schrift zum gläsernen Eindruck.",
+      "recommended": false
+    }
+  ]
+}

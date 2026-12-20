@@ -1,0 +1,35 @@
+{
+  "name": "Highlights im Hero",
+  "source": "Sammlungsdatenbank, vom Besitzer ausgewählt",
+  "fields": { "title": "Titel", "kind": "Art", "year": "Jahr", "genre": "Genre", "line": "Kurzbeschreibung" },
+  "rows": [
+    {
+      "title": "Dune: Part Two",
+      "kind": "Film",
+      "year": "2024",
+      "genre": "Science-Fiction",
+      "line": "Paul Atreides schließt sich den Fremen an und sinnt auf Rache."
+    },
+    {
+      "title": "Dark",
+      "kind": "Serie",
+      "year": "2017",
+      "genre": "Mystery",
+      "line": "Vier Familien in Winden und ein Riss in der Zeit."
+    },
+    {
+      "title": "Blade Runner 2049",
+      "kind": "Film",
+      "year": "2017",
+      "genre": "Science-Fiction",
+      "line": "Ein Blade Runner stößt auf ein lange vergrabenes Geheimnis."
+    },
+    {
+      "title": "Oppenheimer",
+      "kind": "Film",
+      "year": "2023",
+      "genre": "Drama",
+      "line": "Die Geschichte des Physikers hinter dem Manhattan-Projekt."
+    }
+  ]
+}
