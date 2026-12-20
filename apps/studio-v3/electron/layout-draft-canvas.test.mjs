@@ -1,13 +1,12 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { completeJsonlLines } from './jsonl-lines.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { caseDir } from './fixtures/case-dir.mjs';
 
@@ -36,13 +35,7 @@ process.stdin.on('data', (chunk) => {
     const text = JSON.parse(line).message.content;
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     if (text.includes('Zeichne die Startseite')) {
-      cpSync(fixture('tomflix-layouts-round'), join(${JSON.stringify(start)}, 'layouts-round-1'), { recursive: true });
-    }
-    if (text.includes('gleichen Bereichen')) {
-      cpSync(fixture('tomflix-layouts-same-areas'), join(${JSON.stringify(start)}, 'layouts-round-3'), { recursive: true });
-    }
-    if (text.includes('zwei Entwürfe nur mit Hauptteil')) {
-      cpSync(fixture('tomflix-layouts-main-only'), join(${JSON.stringify(start)}, 'layouts-round-2'), { recursive: true });
+      cpSync(fixture('tomflix-free-round'), join(${JSON.stringify(start)}, 'layouts-round-1'), { recursive: true });
     }
     process.stdout.write(readFileSync(fixture('agent-reply.jsonl'), 'utf8'));
   }
@@ -57,7 +50,7 @@ const say = async (page, text) => {
 };
 
 test(
-  'the first start-page draft shows 3 layouts side by side, accepts main-only and same-area rounds, a pick makes the start page with its layout CSS',
+  'the first start-page draft shows 3 free pages side by side; a click selects a frame, the comment tool hits a section inside the page frame, and an operated frame forwards its events to the Canvas',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-layouts-'));
@@ -106,109 +99,87 @@ test(
       .first()
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
-    const turns = async () =>
-      completeJsonlLines(await readFile(turnsLog, 'utf8').catch(() => '')).map((line) => line.text);
-
     await say(page, 'Zeichne die Startseite.');
+    const ids = ['kopfleiste', 'pille', 'seitenleiste'];
     const root = await waitFor(async () => {
       const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
 
-      return frame && (await frame.locator('[data-frame-id$=":desktop"] [data-section-id]').count()) >= 21
-        ? frame
-        : null;
-    }, 'three variant pages');
-    const boxes = await Promise.all(
-      ['kopfleiste', 'pille', 'seitenleiste'].map((id) =>
-        root.locator(`[data-frame-box="r1:${id}:desktop"]`).boundingBox(),
-      ),
-    );
+      return frame && (await frame.locator('[data-frame-id$=":desktop"][data-ready]').count()) === 3 ? frame : null;
+    }, 'three free variant pages');
+    const boxes = await Promise.all(ids.map((id) => root.locator(`[data-frame-box="r1:${id}:desktop"]`).boundingBox()));
     for (let index = 1; index < boxes.length; index++) {
       assert.ok(Math.abs(boxes[index].y - boxes[0].y) <= 1, 'the variants share one row');
       assert.ok(boxes[index].x >= boxes[index - 1].x + boxes[index - 1].width, 'the variants sit side by side');
     }
-    const areaOf = (id, section) =>
+    const sectionsOf = (id) =>
       root
-        .locator(`[data-frame-id="r1:${id}:desktop"] [data-section-id="${section}"]`)
-        .evaluate((box) => box.parentElement.dataset.pageArea);
-    assert.equal(await areaOf('seitenleiste', 'kopf'), 'side');
-    assert.equal(await areaOf('pille', 'kopf'), 'floating');
-    assert.equal(await areaOf('kopfleiste', 'kopf'), 'top');
-    await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1879-2-variants.png') });
+        .locator(`[data-frame-id="r1:${id}:desktop"] iframe[data-free-page]`)
+        .evaluate((frame) =>
+          [...frame.contentDocument.querySelectorAll('[data-section]')].map((element) => element.dataset.section),
+        );
+    assert.deepEqual(await sectionsOf('kopfleiste'), ['kopf', 'buehne', 'regal', 'fuss']);
 
-    await say(page, 'Zeig mir zwei Entwürfe nur mit Hauptteil.');
-    await waitFor(
-      async () =>
-        (await root.locator('[data-frame-box="r2:raster:desktop"]').count()) === 1 &&
-        (await root.locator('[data-frame-box="r2:versetzt:desktop"]').count()) === 1,
-      'round 2 with two main-only variants',
-    );
-    for (const id of ['raster', 'versetzt']) {
-      assert.equal(
-        await root
-          .locator(`[data-frame-id="r2:${id}:desktop"] [data-page-area]`)
-          .evaluateAll((areas) => areas.map((area) => area.dataset.pageArea).join()),
-        'main',
-      );
-    }
-    await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1893a-round.png') });
-
-    await say(page, 'Zeig mir zwei Entwürfe mit gleichen Bereichen.');
-    await waitFor(
-      async () =>
-        (await root.locator('[data-frame-id^="r3:"][data-frame-id$=":desktop"] [data-section-id="kopf"]').count()) ===
-        2,
-      'round 3 with two variants of the same areas',
-    );
-    await page.waitForTimeout(1000);
-    const kopfIn = (frameId) =>
-      root.locator(`[data-frame-id="${frameId}"]`).evaluate((frame) => {
-        const origin = frame.getBoundingClientRect();
-        const box = frame.querySelector('[data-section-id="kopf"]').getBoundingClientRect();
-        const main = frame.querySelector('[data-section-id="hero"]').getBoundingClientRect();
+    const canvasBox = await page.locator('iframe[title="Canvas"]').boundingBox();
+    const onPage = async (frameId, section) => {
+      const rect = await root.locator(`[data-frame-id="${frameId}"] iframe[data-free-page]`).evaluate((frame, id) => {
+        const outer = frame.getBoundingClientRect();
+        const scale = outer.width / frame.offsetWidth;
+        const inner = frame.contentDocument.querySelector(`[data-section="${id}"]`).getBoundingClientRect();
 
         return {
-          kopf: { x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y), width: Math.round(box.width) },
-          main: { x: Math.round(main.x - origin.x), y: Math.round(main.y - origin.y) },
+          x: outer.left + (inner.left + inner.width / 2) * scale,
+          y: outer.top + (inner.top + inner.height / 2) * scale,
         };
-      });
-    const links = await kopfIn('r3:links:desktop');
-    const rechts = await kopfIn('r3:rechts:desktop');
-    const linksPhone = await kopfIn('r3:links:phone');
-    const rechtsPhone = await kopfIn('r3:rechts:phone');
-    console.log(JSON.stringify({ links, rechts, linksPhone, rechtsPhone }));
-    assert.ok(links.kopf.x < links.main.x, 'links: the side area sits left of main');
-    assert.ok(rechts.kopf.x > rechts.main.x, 'rechts: the side area sits right of main');
-    assert.notEqual(links.kopf.width, rechts.kopf.width, 'each variant sizes the side area with its own CSS');
-    assert.ok(linksPhone.kopf.y < linksPhone.main.y, 'links on the phone: the side area is above main');
-    assert.ok(rechtsPhone.kopf.y > rechtsPhone.main.y, 'rechts on the phone: the side area is below main');
+      }, section);
 
-    const rechtsFrame = root.locator('[data-frame-box="r3:rechts:desktop"]');
-    const rechtsBox = await rechtsFrame.boundingBox();
-    await page.mouse.click(rechtsBox.x + rechtsBox.width / 2, rechtsBox.y + Math.min(rechtsBox.height / 2, 200));
-    await page.getByRole('button', { name: 'Übernehmen' }).click({ timeout: 15_000 });
-    await waitFor(
-      () => root.locator('[data-frame-id="page:desktop"] [data-page-area="side"] [data-section-id="kopf"]').count(),
-      'picked start page with its side area',
+      return [canvasBox.x + rect.x, canvasBox.y + rect.y];
+    };
+    await page.mouse.click(...(await onPage('r1:pille:desktop', 'regale')));
+    const selected = (id) => page.locator(`[data-chip="r1:${id}:desktop"] .bg-et-tone-brand-fill`).count();
+    await waitFor(async () => (await selected('pille')) > 0, 'a click on the page selects its frame');
+    assert.equal(await selected('kopfleiste'), 0, 'only the clicked frame is selected');
+    assert.equal(
+      await page.getByRole('button', { name: 'Übernehmen' }).count(),
+      1,
+      'a selected variant offers Übernehmen',
     );
-    const written = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));
-    const rechtsFixture = JSON.parse(
-      await readFile(join(fixtures, 'tomflix-layouts-same-areas', 'rechts.json'), 'utf8'),
-    ).page;
-    assert.equal(written.layoutCss, rechtsFixture.layoutCss, 'the adopted page keeps the layout CSS of its variant');
-    await page.waitForTimeout(1000);
-    const adopted = await kopfIn('page:desktop');
-    const adoptedPhone = await kopfIn('page:phone');
-    assert.ok(adopted.kopf.x > adopted.main.x, 'the adopted page lays out its side area by its own CSS');
-    assert.ok(adoptedPhone.kopf.y > adoptedPhone.main.y, 'and on the phone below main');
-    assert.ok((await turns()).some((text) => text.includes('Startseite „Leiste rechts“ übernommen.')));
-    if (shots) {
-      await root.locator('[data-frame-box="page:desktop"]').screenshot({ path: join(shots, 'v3-b1893b-desktop.png') });
-      await root.locator('[data-frame-box="page:phone"]').screenshot({ path: join(shots, 'v3-b1893b-phone.png') });
-    }
-    assert.ok(!(await readdir(start)).includes('walk.json'), 'no walk file');
-    await page.waitForTimeout(1500);
-    if (shots) await page.screenshot({ path: join(shots, 'v3-b1893b-picked.png') });
+
+    await page.getByRole('button', { name: /Kommentar/ }).click();
+    await page.mouse.click(...(await onPage('r1:kopfleiste:desktop', 'buehne')));
+    const label = await waitFor(
+      async () =>
+        (await page.locator('div.w-80 span.truncate').count()) &&
+        page.locator('div.w-80 span.truncate').first().textContent(),
+      'the comment draft',
+    );
+    console.log(JSON.stringify({ label }));
+    assert.equal(label.trim(), 'Kopfleiste · buehne', 'the comment hit test finds the section inside the page frame');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /Bewegen/ }).click();
+
+    const iframe = root.locator('[data-frame-id="r1:seitenleiste:desktop"] iframe[data-free-page]');
+    const operated = () => iframe.evaluate((frame) => getComputedStyle(frame).pointerEvents !== 'none');
+    assert.equal(await operated(), false, 'a page frame takes no pointer input until it is operated');
+    const point = await onPage('r1:seitenleiste:desktop', 'inhalt');
+    await page.mouse.dblclick(...point);
+    await waitFor(operated, 'a double click operates the frame');
+    const before = await root.locator('[data-frame-box="r1:seitenleiste:desktop"]').boundingBox();
+    await page.mouse.move(...point);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -400);
+    await page.keyboard.up('Control');
+    const after = await waitFor(async () => {
+      const box = await root.locator('[data-frame-box="r1:seitenleiste:desktop"]').boundingBox();
+
+      return Math.abs(box.width - before.width) > 1 ? box : null;
+    }, 'a wheel zoom inside the operated page reaches the Canvas');
+    console.log(JSON.stringify({ before: before.width, after: after.width }));
+    await iframe.evaluate((frame) =>
+      frame.contentDocument.dispatchEvent(
+        new frame.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      ),
+    );
+    await waitFor(async () => !(await operated()), 'Escape inside the page ends operating');
+    if (shots) await page.screenshot({ path: join(shots, 'v3-b1968-free-round.png') });
   },
 );
