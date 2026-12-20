@@ -17,6 +17,7 @@ How Studio v3 is built. A process change edits this page; a new rule deletes an 
 - The commit that finishes a row deletes it, with the ID in the commit message.
 - A row that needs an answer waits with the reason in its row; the next free row runs. Nobody plays a sound.
 - A row comes only from a defect the human can see in Studio, or that blocks a step he clicks. A code review of a slice is no row source; its constructed or invisible findings are dropped, not parked (Tom 19.12.: review rows chained B1908 → B1912 → B1918 without product progress).
+- A real model run (r1, r2, …) runs headless by script without the human; he judges the result once (Tom 20.12.). Its findings never become one row each: the doc session collects all of them, groups them by shared cause, and cuts a row only for a general mechanism that covers a group. A single edge case is dropped. Before the next run, the doc session asks whether the product moved forward as a whole, not whether the findings closed (Tom 20.12.: v1 and v2 died in a run → fix → run loop of fixes that were too specific).
 - Every new defect is a new row at the end, also a finding of the human. A row moves up only when the human names its priority. An SDK finding for fifagg goes to the top.
 
 ## Proof
@@ -30,7 +31,7 @@ How Studio v3 is built. A process change edits this page; a new rule deletes an 
 
 - Fix the cause. A new check, gate, hook, cache or lock is never the default fix. Two failed repairs: revert to the last good state.
 - Red CI is first, before every other row.
-- A model call inside a Studio or design command needs the human's explicit OK.
+- A model call inside a Studio or design command needs the human's explicit OK; the real runs r1, r2, … have it (Tom 20.12.).
 - Perf work is hill climbing: measure a baseline, change one thing, measure again, keep it only if it is faster, repeat until no step helps. The report lists each step with its time.
 - If a permission check denies a step, nobody routes around it: the row parks with the denial text, and the doc session plans a tool change.
 - A workflow tweak for Claude sessions (status line, hook, panel, command) ships as a mod in `libs/agent-rules/content/mods`, never only as a script under `~/.claude*`.

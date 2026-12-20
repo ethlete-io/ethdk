@@ -683,3 +683,22 @@ date, row, the assumption. Tom goes through them in one question round; a confir
 - 20.12. Tom (Q15 ok): B1935 the v3 electron suite runs in CI (today no workflow runs it); the cut-text test's fixed
   3000 ms sleep becomes an event wait; then CI speed: the publish build gets a working cache, the decouple probe
   its own parallel job (agent-results/fable-suite-speed.md).
+- 20.12. Tom (Q16 ok): B1930 part 3: every image renders as `et-picture`; the `picture` part kind and the `image`
+  shape go entirely (one way for images); the placeholder look changes on purpose
+  (agent-results/fable-b1930-plan.md, part 3).
+- 20.12. Tom: r2 (and every later real run) runs headless by the B1933 script without him; its model calls are ok.
+  The findings of a run are grouped by cause; only a general mechanism over a group becomes a row, a single edge
+  case is dropped, and the question before the next run is whether the product moved forward as a whole (v1 and v2
+  died in a run → fix → run loop of too specific fixes). Rule in docs/process.md.
+- 20.12. Tom: the agent must work right the first time; v1 and v2 built freely, called ready, then reworked
+  everything. No refusal → repair loop as the normal path. Fable scan agent-results/fable-right-first-time.md
+  (brief fable-right-first-time-brief.md) measures the repairs in r1 and judges B1931, B1930 part 5 and B1932;
+  B1931 waits for it.
+- 20.12. Tom (Q17 ok): the silent repair of an adopted page goes; the chip "Beheben" only when a real case needs it.
+- 20.12. Tom (Q18 ok): a round counts as shown only after its check; meanwhile Studio may render intermediate states,
+  clearly marked as "in Arbeit", with every action on them disabled.
+- 20.12. Tom (Q19 ok): the agent does not look at shots of its own variants for now; count the design defects no rule
+  sees again in r2 and decide with two runs. Tom: research a pipeline that cuts the image tokens if it comes.
+- 20.12. Order (from fable-right-first-time.md): B1930 part 4 → part 5a (deletions) → B1931a → B1932 step 1 → r2;
+  then r2's numbers decide B1931b, B1930 part 5b, B1932 step 2. r2 logs repair turns and Studio's messages; target
+  0 repairs after a pick.
