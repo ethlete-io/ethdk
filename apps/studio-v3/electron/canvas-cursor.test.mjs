@@ -65,12 +65,19 @@ test(
 
       return frame &&
         (await frame.locator('[data-frame-box]').count()) === 6 &&
-        (await frame.locator('[data-frame-box] [data-section-id]').count()) > 0
+        (await frame.locator('[data-frame-box] et-free-page-site[data-ready]').count()) === 6
         ? frame
         : null;
     }, 'the six frames of the round');
     await page.waitForTimeout(2000);
-    const elements = await canvas.evaluate(() => document.querySelectorAll('*').length);
+    const elements = await canvas.evaluate(
+      () =>
+        document.querySelectorAll('*').length +
+        [...document.querySelectorAll('iframe[data-free-page]')].reduce(
+          (sum, frame) => sum + frame.contentDocument.querySelectorAll('*').length,
+          0,
+        ),
+    );
     await canvas.evaluate(() => {
       window.rootStyleWrites = 0;
       new MutationObserver((records) => (window.rootStyleWrites += records.length)).observe(document.documentElement, {
