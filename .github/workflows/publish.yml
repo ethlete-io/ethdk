@@ -35,11 +35,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Shares the cache entry the CI `build` job just wrote, so this restores the same dist
-      # instead of building it again.
+      # Own entry: the CI `build` job of the same commit already saved nx2-build-...-<sha>, so under
+      # that key this job restored an exact hit, built a different project set and never saved.
       - uses: ./.github/actions/setup
         with:
-          nx-cache-key: build
+          nx-cache-key: publish
 
       # Also builds tools/changesets-action, which the publish step below runs from dist.
       # The apps are left out: a red app build must not hold back the SDK publish.
