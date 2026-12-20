@@ -51,7 +51,7 @@ A badge has no slot inside a button, and `et-icon-button` clips its content (`ov
 
 ## Design specs & tokens
 
-Override tokens: `--et-badge-padding-inline`, `--et-badge-min-block-size`, `--et-badge-border-radius`, `--et-badge-font-size`, `--et-badge-font-weight`, `--et-badge-gap`, `--et-badge-letter-spacing` (default: inherited from the parent), `--et-badge-max-width` (default `100%`; it only caps the width, the badge does not truncate).
+Override tokens: `--et-badge-padding-inline`, `--et-badge-min-block-size`, `--et-badge-border-radius`, `--et-badge-font-size`, `--et-badge-font-weight`, `--et-badge-gap`, `--et-badge-letter-spacing` (default: inherited from the parent), `--et-badge-border-color` (replaces the variant's border colour; default: transparent on `filled`, the tone ink on `tonal` and `outline`), `--et-badge-shadow` (a `box-shadow` value, for example an inset ring; default `none`), `--et-badge-max-width` (default `100%`; it only caps the width, the badge does not truncate).
 
 The badge does not align itself: inside a flex or grid parent it follows the parent's `align-items` / `justify-items`.
 

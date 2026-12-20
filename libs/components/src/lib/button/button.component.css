@@ -104,10 +104,9 @@
     }
 
     &:where([data-variant='outline']) {
-      --_et-button-background: color-mix(
-        in srgb,
-        var(--et-tone-fill) calc(var(--_et-tone-fill-opacity, 1) * 100%),
-        transparent
+      --_et-button-background: var(
+        --et-button-outline-background,
+        color-mix(in srgb, var(--et-tone-fill) calc(var(--_et-tone-fill-opacity, 1) * 100%), transparent)
       );
       --_et-button-color: var(--et-tone-text);
       --_et-button-border-color: var(--et-button-outline-border-color, var(--et-tone-text));
@@ -115,10 +114,9 @@
 
     &[data-pressed='true']:where([data-pressed-variant='outline']) {
       --_et-tone-fill-opacity: 0;
-      --_et-button-background: color-mix(
-        in srgb,
-        var(--et-tone-fill) calc(var(--_et-tone-fill-opacity, 1) * 100%),
-        transparent
+      --_et-button-background: var(
+        --et-button-outline-background,
+        color-mix(in srgb, var(--et-tone-fill) calc(var(--_et-tone-fill-opacity, 1) * 100%), transparent)
       );
       --_et-button-color: var(--et-tone-text);
       --_et-button-border-color: var(--et-button-outline-border-color, var(--et-tone-text));

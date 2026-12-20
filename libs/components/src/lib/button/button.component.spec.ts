@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import '../../test-helpers';
 import { ButtonComponent } from './button.component';
@@ -162,6 +163,22 @@ describe('ButtonComponent', () => {
       fixture.componentRef.setInput('pressed', true);
       fixture.detectChanges();
       expect(host.getAttribute('data-pressed-variant')).toBe('tonal');
+    });
+  });
+
+  describe('outline background token', () => {
+    const css = readFileSync(`${__dirname}/button.component.css`, 'utf8');
+
+    it('resolves --et-button-outline-background before the transparent default, resting and pressed', () => {
+      const withToken = css.match(/--_et-button-background:\s*var\(\s*--et-button-outline-background,/g) ?? [];
+
+      expect(withToken).toHaveLength(2);
+      expect(css).toMatch(
+        /\[data-variant='outline'\]\)\s*\{\s*--_et-button-background:\s*var\(\s*--et-button-outline-background/,
+      );
+      expect(css).toMatch(
+        /\[data-pressed-variant='outline'\]\)\s*\{[^}]*?--_et-button-background:\s*var\(\s*--et-button-outline-background/s,
+      );
     });
   });
 });

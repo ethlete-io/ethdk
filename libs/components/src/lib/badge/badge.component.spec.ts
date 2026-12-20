@@ -139,4 +139,16 @@ describe('BadgeComponent', () => {
       expect(borderColorOf(variant)).toBe('var(--et-tone-text)');
     });
   });
+
+  describe('rim tokens', () => {
+    const css = readFileSync(`${__dirname}/badge.component.css`, 'utf8');
+
+    it('reads the border colour from --et-badge-border-color before the variant colour', () => {
+      expect(css).toContain('var(--et-badge-border-color, var(--_et-badge-border-color))');
+    });
+
+    it('reads the box-shadow from --et-badge-shadow, none by default', () => {
+      expect(css).toContain('box-shadow: var(--et-badge-shadow, none);');
+    });
+  });
 });

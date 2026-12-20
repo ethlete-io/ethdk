@@ -41,7 +41,8 @@
     max-inline-size: var(--et-badge-max-width, 100%);
     background: var(--_et-badge-background);
     color: var(--_et-badge-color);
-    border: 1px solid var(--_et-badge-border-color);
+    border: 1px solid var(--et-badge-border-color, var(--_et-badge-border-color));
+    box-shadow: var(--et-badge-shadow, none);
     white-space: nowrap;
     -webkit-user-select: none;
     user-select: none;
