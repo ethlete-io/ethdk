@@ -1,0 +1,8 @@
+{
+  "name": "Poster",
+  "props": {
+    "image": "asset",
+    "title": "text",
+    "meta": "text"
+  }
+}

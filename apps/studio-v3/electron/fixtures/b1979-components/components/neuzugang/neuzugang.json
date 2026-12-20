@@ -1,0 +1,9 @@
+{
+  "name": "Neuzugang",
+  "props": {
+    "image": "asset",
+    "when": "text",
+    "title": "text",
+    "meta": "text"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Empfehlung",
+  "props": {
+    "image": "asset",
+    "icon": "text",
+    "reason": "text",
+    "title": "text",
+    "meta": "text"
+  }
+}

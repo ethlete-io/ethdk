@@ -1,0 +1,8 @@
+{
+  "name": "Abschnittskopf",
+  "props": {
+    "title": "text",
+    "text": "text",
+    "more": "text"
+  }
+}

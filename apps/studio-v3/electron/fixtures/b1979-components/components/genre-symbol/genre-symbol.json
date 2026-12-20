@@ -1,0 +1,9 @@
+{
+  "name": "Genre mit Symbol",
+  "props": {
+    "kind": "text",
+    "title": "text",
+    "count": "text",
+    "icon": "text"
+  }
+}

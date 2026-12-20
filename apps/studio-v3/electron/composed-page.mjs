@@ -16,6 +16,14 @@ const readJson = async (path) => {
 /** The folder of a product's elements, one `<id>/` per element. */
 export const ELEMENTS_DIR = 'elements';
 
+/** The folder of a product's components, one `<id>/` per component. */
+export const COMPONENTS_DIR = 'components';
+
+/** The prop types a component declares in its json. */
+export const PROP_TYPES = new Set(['text', 'asset', 'flag']);
+
+const USE_MARK = 'data-studio-use';
+
 const PAGE_OWNER = null;
 const SPLIT_AT_RULES = new Set(['media', 'supports']);
 const STATE_PSEUDO = /::?[\w-]+(?:\([^)]*\))?/gu;
@@ -39,11 +47,14 @@ const ownerOf = (selector, document, sectionOf) => {
     } catch {
       return PAGE_OWNER;
     }
-    for (const element of matched) owners.add(sectionOf(element));
+    for (const element of matched) owners.add(element);
   }
-  const [only] = owners;
+  const [only, ...rest] = new Set([...owners].map(sectionOf));
+  if (!rest.length && only) return only;
+  const sections = new Set([...owners].map((element) => sectionOf.section?.(element) ?? null));
+  const [section] = sections;
 
-  return owners.size === 1 && only ? only : PAGE_OWNER;
+  return sections.size === 1 && section ? section : PAGE_OWNER;
 };
 
 const textOf = (node) => (node.type === 'atrule' && !node.nodes ? `${node.toString()};` : node.toString());
@@ -115,10 +126,10 @@ const rulesOf = (css) =>
     .nodes.filter((node) => node.type !== 'comment')
     .map(textOf);
 
-/** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, and the page's and elements' css rules put back in `order`. */
-export function composedFilesOf({ shell, css, order, elements }) {
+/** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, each component use in it by the component's html with the use's props, and the css rules of the page, its elements and components put back in `order`. With `mark` every component root carries `data-studio-use="<id>"`. */
+export function composedFilesOf({ shell, css, order, elements, components = [] }, { mark = false } = {}) {
   const queues = new Map([[PAGE_OWNER, rulesOf(css)]]);
-  for (const element of elements) queues.set(element.id, rulesOf(element.css));
+  for (const part of [...elements, ...components]) queues.set(part.id, rulesOf(part.css));
   const ordered = order.flatMap((owner) => {
     const next = queues.get(owner)?.shift();
 
@@ -127,11 +138,142 @@ export function composedFilesOf({ shell, css, order, elements }) {
   const rest = [...queues.values()].flat();
   const byId = new Map(elements.map((element) => [element.id, element.html]));
 
+  const byComponent = new Map(components.map((component) => [component.id, component]));
+  const placed = shell.replace(/<studio-use part="([a-z0-9-]+)"><\/studio-use>/gu, (use, id) => byId.get(id) ?? use);
+
   return {
-    html: shell.replace(/<studio-use part="([a-z0-9-]+)"><\/studio-use>/gu, (use, id) => byId.get(id) ?? use),
+    html: placed.replace(USE_TAG, (use, attributes) => {
+      const props = attributesOf(attributes);
+      const component = byComponent.get(props.part);
+
+      return component ? instanceOf(component, props, mark) : use;
+    }),
     css: [...ordered, ...rest].join('\n'),
   };
 }
+
+const USE_TAG = /<studio-use\b([^>]*)>\s*<\/studio-use>/gu;
+const ATTRIBUTE = /([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu;
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+const decodedOf = (text) =>
+  text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/giu, (entity, name) => {
+    if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? entity;
+
+    return String.fromCodePoint(
+      name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1)),
+    );
+  });
+
+const escapedText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const escapedAttribute = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+
+/** The attributes of a tag's attribute text, decoded; a valueless attribute reads as `true`. */
+export const attributesOf = (text) =>
+  Object.fromEntries(
+    [...String(text).matchAll(ATTRIBUTE)].map(([, name, double, single, bare]) => {
+      const value = double ?? single ?? bare;
+
+      return [name.toLowerCase(), value === undefined ? true : decodedOf(value)];
+    }),
+  );
+
+/** The component uses of `html`, each `{ part, props }` with the use's attributes but `part`. */
+export const usesOf = (html) =>
+  [...String(html).matchAll(USE_TAG)].map(([, attributes]) => {
+    const { part, ...props } = attributesOf(attributes);
+
+    return { part, props };
+  });
+
+const shownOf = (value) => value === true || (typeof value === 'string' && value !== '');
+
+const instanceOf = (component, props, mark) => {
+  const source = component.html.trim();
+  const valueOf = (name) => (typeof props[name] === 'string' ? props[name] : '');
+  const document = new JSDOM(`<body>${source}</body>`, { includeNodeLocations: true });
+  const offset = '<body>'.length;
+  const hidden = [...document.window.document.querySelectorAll('[studio-if]')]
+    .filter((element) => !shownOf(props[element.getAttribute('studio-if')]))
+    .map((element) => document.nodeLocation(element))
+    .filter(Boolean)
+    .sort((a, b) => b.startOffset - a.startOffset);
+  let html = source;
+  for (const { startOffset, endOffset } of hidden) {
+    if (startOffset - offset < 0) continue;
+    html = html.slice(0, startOffset - offset) + html.slice(endOffset - offset);
+  }
+  html = html.replace(/<studio-prop\s+name="([^"]+)"\s*>\s*<\/studio-prop>/gu, (_tag, name) =>
+    escapedText(valueOf(name)),
+  );
+  html = html.replace(/<[a-z][^>]*>/gu, (tag) =>
+    tag
+      .replace(/\s+studio-if="[^"]*"/gu, '')
+      .replace(/studio-src="([^"]*)"/gu, (_src, name) => `src="${escapedAttribute(valueOf(name))}"`)
+      .replace(
+        /="([^"]*)"/gu,
+        (_value, value) =>
+          `="${value.replace(/\{([a-zA-Z][\w-]*)\}/gu, (ref, name) => (name in component.props ? escapedAttribute(valueOf(name)) : ref))}"`,
+      ),
+  );
+
+  return mark ? html.replace(/^<([a-z][\w-]*)/u, `<$1 ${USE_MARK}="${component.id}"`) : html;
+};
+
+/** Splits a free page's css among its page, elements and components after a composition: `marked` is the composed html with every component root marked. A rule goes to a component when everything it matches lies in that component's uses, else to the element holding all of it, else stays on the page; `order` lists each rule's owner in the page's order. */
+export function partsCssOf({ marked, css }) {
+  const { document } = new JSDOM(marked).window;
+  const sections = [...document.querySelectorAll('[data-section]')].filter(
+    (element) => !element.parentElement?.closest('[data-section]'),
+  );
+  const sectionIdOf = (element) => {
+    const section = sections.find((candidate) => candidate.contains(element));
+
+    return section ? section.getAttribute('data-section').trim() : null;
+  };
+  const ownerOfElement = (element) => element.closest(`[${USE_MARK}]`)?.getAttribute(USE_MARK) ?? sectionIdOf(element);
+  ownerOfElement.section = sectionIdOf;
+  const units = unitsOf(css, document, ownerOfElement);
+  const owners = [...new Set(units.map((unit) => unit.owner))];
+
+  return {
+    css: cssTextOf(units.filter((unit) => unit.owner === PAGE_OWNER)),
+    byOwner: new Map(owners.map((owner) => [owner, cssTextOf(units.filter((unit) => unit.owner === owner))])),
+    order: units.map((unit) => unit.owner),
+  };
+}
+
+/** Every component under `root` (a product folder's `components/`), each `{ id, name, props, html, css }`, by id. */
+export async function componentsIn(root) {
+  const ids = await readdir(root).catch(() => []);
+  const read = await Promise.all(
+    ids.sort().map(async (id) => {
+      const dir = join(root, id);
+      const html = await readText(join(dir, `${id}.html`));
+      if (html === null) return null;
+      const meta = (await readJson(join(dir, `${id}.json`))) ?? {};
+      const props = meta.props && typeof meta.props === 'object' && !Array.isArray(meta.props) ? meta.props : {};
+
+      return {
+        id,
+        name: typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : id,
+        props,
+        html,
+        css: (await readText(join(dir, `${id}.css`))) ?? '',
+      };
+    }),
+  );
+
+  return read.filter(Boolean);
+}
+
+/** The files of each component under `root`: `[path, text]` pairs for `writeAllAtomic`. */
+export const componentEntriesOf = (root, components) =>
+  components.flatMap(({ id, name, props, html, css }) => [
+    [join(root, id, `${id}.html`), html],
+    [join(root, id, `${id}.css`), css],
+    [join(root, id, `${id}.json`), `${JSON.stringify({ name, props }, null, 2)}\n`],
+  ]);
 
 /** The `page.json` of a composed page; `pending` marks a swap not yet finished, while the page still reads as the free page kept in `free.html` and `free.css`. */
 export const composedPageJsonOf = (order, { pending = false } = {}) =>
@@ -186,5 +328,6 @@ export async function startPageFilesIn(folder, files) {
     css,
     order: Array.isArray(data.order) ? data.order : [],
     elements: await elementsIn(join(folder, ELEMENTS_DIR)),
+    components: await componentsIn(join(folder, COMPONENTS_DIR)),
   });
 }

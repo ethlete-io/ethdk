@@ -47,8 +47,12 @@ test('bitmapDiffOf tolerates a few off pixels and refuses more or a size change'
   const many = bitmapOf(100, 100);
   many.bitmap.fill(255, 0, 4 * 10);
 
-  assert.deepEqual(bitmapDiffOf(before, bitmapOf(100, 100, 5)), { same: true, pixels: 0 });
-  assert.deepEqual(bitmapDiffOf(before, few), { same: true, pixels: 1 });
-  assert.deepEqual(bitmapDiffOf(before, many), { same: false, pixels: 10 });
+  assert.deepEqual(bitmapDiffOf(before, bitmapOf(100, 100, 5)), { same: true, pixels: 0, box: null });
+  assert.deepEqual(bitmapDiffOf(before, few), { same: true, pixels: 1, box: { left: 0, top: 0, right: 0, bottom: 0 } });
+  assert.deepEqual(bitmapDiffOf(before, many), {
+    same: false,
+    pixels: 10,
+    box: { left: 0, top: 0, right: 9, bottom: 0 },
+  });
   assert.equal(bitmapDiffOf(before, bitmapOf(100, 120)).same, false);
 });

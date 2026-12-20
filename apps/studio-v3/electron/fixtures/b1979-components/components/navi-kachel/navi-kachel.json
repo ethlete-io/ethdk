@@ -1,0 +1,9 @@
+{
+  "name": "Navi-Kachel",
+  "props": {
+    "state": "text",
+    "image": "asset",
+    "title": "text",
+    "meta": "text"
+  }
+}

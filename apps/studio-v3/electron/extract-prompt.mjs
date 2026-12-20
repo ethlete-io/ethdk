@@ -1,0 +1,24 @@
+/** The marker line that opens the component turn of a page split. */
+export const EXTRACT_MARKER = 'Studio zerlegt die gewählte Seite in Bausteine.';
+
+const placesOf = (group) => {
+  const counts = new Map();
+  for (const { section } of group.places) counts.set(section, (counts.get(section) ?? 0) + 1);
+
+  return [...counts].map(([section, count]) => `${section} ${count}×`).join(', ');
+};
+
+/** The one message of the component turn: the repeated structures Studio found in the staged elements under `dir` and how to lift each into a component without changing the page. */
+export const extractPromptOf = (groups, dir) => `${EXTRACT_MARKER}
+The picked start page is split into elements, one per section, staged in \`${dir}/elements/<id>/<id>.html\`. Studio found these structures repeated on the page; each becomes a component, used at every one of its places:
+${groups.map((group) => `- ${group.id} (${placesOf(group)}), first place:\n\`\`\`html\n${group.html}\n\`\`\``).join('\n')}
+For each component write two files with Write:
+- \`${dir}/components/<id>/<id>.html\`: the markup of one place, copied from the page with every value that differs between places replaced: text by \`<studio-prop name="<prop>"></studio-prop>\`, an image source by \`studio-src="<prop>"\` in place of \`src\`, any other attribute value part by \`{<prop>}\`, an element only some places have by \`studio-if="<prop>"\` on it.
+- \`${dir}/components/<id>/<id>.json\`: \`{ "name": "<German name the person reads>", "props": { "<prop>": "text" | "asset" | "flag" } }\`.
+Ids of lowercase letters, digits and dashes, different from the element ids. Two structures may share one component when one markup with props fits both.
+Then replace every place in the element files with Edit by \`<studio-use part="<id>" <prop>="<value>" <flag>></studio-use>\`, one attribute per prop the place needs; a flag is present or left out.
+Keep everything else byte for byte: Studio composes the page back, renders it and refuses the split if a single pixel changes. Write no css; Studio assigns the css itself. Lift nothing else, no single button or text. End the turn with one short sentence.`;
+
+/** The repair message of the component turn: what Studio found wrong, to fix with Edit in the same files. */
+export const extractRepairPromptOf = (lines) =>
+  `Studio hat die Bausteine nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\nKorrigiere die Dateien mit Edit und beende dann den Zug.`;
