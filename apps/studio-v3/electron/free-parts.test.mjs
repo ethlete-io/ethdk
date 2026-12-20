@@ -46,16 +46,7 @@ test('a part shared by two free sections is one board entry with its name and on
   ]);
   assert.deepEqual(
     entries.map((entry) => entry.name),
-    [
-      'Hauptbutton',
-      'Kopfbutton',
-      'Spielkarte',
-      'Wettbewerbskarte',
-      'Zweitbutton',
-      'Spielreihe',
-      'News-Reihe',
-      'Turnierbild',
-    ],
+    ['Hauptbutton', 'Kopfbutton', 'Spielkarte', 'Wettbewerbskarte', 'Zweitbutton', 'Spielreihe', 'News-Reihe'],
   );
 });
 

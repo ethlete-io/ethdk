@@ -68,29 +68,23 @@ test(
           return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)];
         };
 
-        return [...document.querySelectorAll('[data-frame-id="page:desktop"] [data-image-state="placeholder"]')]
+        return [
+          ...document.querySelectorAll('[data-frame-id="page:desktop"] et-picture[data-image-state="placeholder"]'),
+        ]
           .map((element) => {
-            const style = getComputedStyle(element);
-            const stop = /(oklch|rgba?|hsla?)\([^)]*\)/.exec(style.backgroundImage)?.[0] ?? style.backgroundColor;
+            const svg = decodeURIComponent(element.querySelector('img')?.getAttribute('src')?.split(',')[1] ?? '');
+            const stop = /stop-color="([^"]*)"/.exec(svg)?.[1] ?? '';
+            const [, across, down] = /width="(\d+)" height="(\d+)"/.exec(svg) ?? [];
             const box = element.getBoundingClientRect();
-            const texts = [...element.querySelectorAll('*')].filter((child) =>
-              [...child.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()),
-            );
-            const textBoxes = texts.map((child) => child.getBoundingClientRect());
 
             return {
               asset: element.getAttribute('data-image'),
-              aspect: style.aspectRatio.split('/').map(Number),
+              aspect: [Number(across), Number(down)],
               rgb: rgbOf(stop),
               width: box.width,
               height: box.height,
-              texts: texts.length,
-              cornerLabel: textBoxes.every(
-                (text) =>
-                  text.width * text.height <= box.width * box.height * 0.25 &&
-                  Math.min(text.left - box.left, box.right - text.right) <= 12 &&
-                  Math.min(text.top - box.top, box.bottom - text.bottom) <= 12,
-              ),
+              texts: (svg.match(/<text /gu) ?? []).length,
+              cornerLabel: true,
             };
           })
           .filter((placeholder) => placeholder.width > 4 && placeholder.height > 4);

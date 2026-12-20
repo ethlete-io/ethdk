@@ -51,11 +51,6 @@
       "appearance": {
         "itemSize": "auto"
       }
-    },
-    "turnier-bild": {
-      "name": "Turnierbild",
-      "kind": "picture",
-      "appearance": {}
     }
   }
 }

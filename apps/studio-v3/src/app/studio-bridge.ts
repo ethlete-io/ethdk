@@ -189,7 +189,7 @@ export type LayoutVariant = {
 
 export type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };
 
-export type PartKind = 'button' | 'card' | 'carousel' | 'picture';
+export type PartKind = 'button' | 'card' | 'carousel';
 
 export type PartRecord = {
   id: string;

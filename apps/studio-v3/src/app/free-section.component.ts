@@ -24,6 +24,7 @@ import {
 } from './free-section';
 import { PartHostDirective } from './part-host.directive';
 import { placeholderSrcOf } from './picture-placeholder';
+import { PICTURE_IMPORTS } from '@ethlete/components';
 import { SDK_PART_IMPORTS } from './sdk-part-imports';
 import { FALLBACK_SDK_PART, SDK_PARTS, SdkPartKind, sdkPartRowOf } from './sdk-parts';
 import { PartRecord, ProductDataSet, SiteIcons } from './studio-bridge';
@@ -39,12 +40,6 @@ type SdkPartInputsOf<TKind extends SdkPartKind> = {
 export type FreePart = {
   [TKind in SdkPartKind]: { id: string; kind: TKind; inputs: SdkPartInputsOf<TKind>; style: Record<string, string> };
 }[SdkPartKind];
-
-type FreeImageNode = Extract<FreeNode, { kind: 'media' }>;
-
-/** The image an `image`-shaped part shows: the first image `studio-media` among its children. */
-const imageOf = (children: readonly FreeNode[]): FreeImageNode | null =>
-  children.find((child): child is FreeImageNode => child.kind === 'media' && child.media === 'image') ?? null;
 
 /** The slides of a `carousel` part: its children, each row of a `studio-repeat` its own slide, blank text dropped. */
 export const carouselSlidesOf = (children: readonly FreeNode[]): FreeNode[] =>
@@ -127,28 +122,6 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     </ng-template>
                   </et-carousel>
                 }
-                @case ('picture') {
-                  @if (IMAGE_OF(node.children); as image) {
-                    <et-picture
-                      [attr.data-part-id]="part.id"
-                      [style]="part.style"
-                      [class]="node.className"
-                      [attr.data-image]="image.asset ?? null"
-                      [attr.data-image-state]="image.asset && images()[image.asset] ? 'real' : 'placeholder'"
-                      [attr.title]="
-                        image.purpose ? image.label + ' · ' + image.purpose + ' ' + image.aspect : image.label
-                      "
-                      [defaultSrc]="
-                        (image.asset && images()[image.asset]) ||
-                        PLACEHOLDER_SRC_OF({ id: image.asset ?? image.label, label: image.label, aspect: image.aspect })
-                      "
-                      [alt]="image.label"
-                      [aspectRatio]="ASPECT_RATIO_OF(image.aspect)"
-                      etPart
-                      fit="cover"
-                    />
-                  }
-                }
               }
               <!-- /sdk-part-hosts -->
             }
@@ -199,25 +172,28 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             </span>
           }
           @case ('media') {
-            @if (node.asset && images()[node.asset]; as url) {
-              <img
-                [src]="url"
+            @if (node.media === 'image') {
+              <et-picture
+                [attr.data-image]="node.asset ?? null"
+                [attr.data-image-state]="node.asset && images()[node.asset] ? 'real' : 'placeholder'"
+                [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
+                [defaultSrc]="
+                  (node.asset && images()[node.asset]) ||
+                  PLACEHOLDER_SRC_OF({ id: node.asset ?? node.label, label: node.label, aspect: node.aspect })
+                "
                 [alt]="node.label"
-                [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
-                [attr.data-image]="node.asset"
+                [aspectRatio]="ASPECT_RATIO_OF(node.aspect)"
                 [class]="node.className"
-                class="block w-full rounded-(--et-radius-lg) object-cover"
-                data-image-state="real"
+                class="block w-full overflow-hidden rounded-(--et-radius-lg)"
+                fit="cover"
               />
             } @else {
               <studio-media
                 [attr.aria-label]="node.label || null"
                 [attr.data-media]="node.media"
-                [attr.data-image]="node.asset ?? null"
-                [attr.data-image-state]="node.asset ? 'placeholder' : null"
                 [style.aspect-ratio]="ASPECT_RATIO_OF(node.aspect)"
-                [style]="PLACEHOLDER_STYLE_OF(node.asset ?? node.label)"
-                [attr.title]="node.asset ? node.label + ' · ' + node.purpose + ' ' + node.aspect : node.label"
+                [style]="PLACEHOLDER_STYLE_OF(node.label)"
+                [attr.title]="node.label"
                 [class]="node.className"
                 [class.aspect-video]="node.media === 'video' && !node.aspect"
                 class="relative block overflow-hidden rounded-(--et-radius-lg)"
@@ -382,7 +358,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     <ng-container *ngTemplateOutlet="nodesTpl; context: { $implicit: shownNodes() }" />
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [SDK_PART_IMPORTS, NgTemplateOutlet, PartHostDirective],
+  imports: [SDK_PART_IMPORTS, PICTURE_IMPORTS, NgTemplateOutlet, PartHostDirective],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
@@ -407,7 +383,6 @@ export class FreeSectionComponent {
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly PLACEHOLDER_SRC_OF = placeholderSrcOf;
-  protected readonly IMAGE_OF = imageOf;
   protected shownNodes = computed(() => {
     const parts = this.parts();
 

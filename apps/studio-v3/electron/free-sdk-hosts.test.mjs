@@ -29,7 +29,6 @@ const withSdkHosts = async (product) => {
   const partsFile = join(product, 'parts.json');
   const parts = JSON.parse(await readFile(partsFile, 'utf8'));
   parts.parts['karussell-highlights'] = { name: 'Highlights', kind: 'carousel', appearance: { itemSize: 'full' } };
-  parts.parts['bild-cover'] = { name: 'Cover', kind: 'picture', appearance: {} };
   await writeFile(partsFile, JSON.stringify(parts, null, 2));
   const pageFile = join(product, 'pages/start/page.json');
   const page = JSON.parse(await readFile(pageFile, 'utf8'));
@@ -39,17 +38,13 @@ const withSdkHosts = async (product) => {
       '<studio-repeat set="highlights" class="slides">',
       '<studio-part ref="karussell-highlights" class="slides"><studio-repeat set="highlights">',
     )
-    .replace('</studio-repeat>', '</studio-repeat></studio-part>')
-    .replaceAll(
-      /<studio-media kind="image" asset="highlight-cover"[^>]*><\/studio-media>/gu,
-      (media) => `<studio-part ref="bild-cover">${media}</studio-part>`,
-    );
+    .replace('</studio-repeat>', '</studio-repeat></studio-part>');
   hero.css = hero.css.replace(/\.slides \{[^}]*\}/gu, '.slides { padding: var(--space-6) var(--space-7); }');
   await writeFile(pageFile, JSON.stringify(page, null, 2));
 };
 
 test(
-  'a carousel part renders et-carousel with arrows and dots, a picture part renders et-picture',
+  'a carousel part renders et-carousel with arrows and dots, every bare image renders et-picture',
   { skip: !source, timeout: 240_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-sdk-hosts-'));
@@ -105,10 +100,18 @@ test(
       assert.equal((await carousel.locator('[etCarouselItem], .et-carousel-slide-content').count()) > 0, true);
       assert.equal(await carousel.locator('.et-carousel-control').count(), 2, `${device}: arrows`);
       assert.ok((await carousel.locator('.et-carousel-dot').count()) > 1, `${device}: dots`);
-      const picture = hero.locator('et-picture[data-part-id="bild-cover"]').first();
+      const picture = hero.locator('et-picture[data-image="highlight-cover"]').first();
       await picture.waitFor({ timeout: 30_000 });
       assert.equal(await picture.getAttribute('data-image-state'), 'placeholder');
       assert.equal(await picture.locator('img').getAttribute('alt'), 'Cover des Highlights');
+      const pictures = hero.locator('et-picture');
+      assert.ok((await pictures.count()) > 1, `${device}: pictures`);
+      for (const one of await pictures.all()) {
+        assert.equal(await one.getAttribute('data-image-state'), 'placeholder');
+        assert.ok(await one.locator('img').getAttribute('alt'), `${device}: alt`);
+      }
+      assert.equal(await hero.locator('studio-media').count(), 0, `${device}: studio-media`);
+      assert.equal(await hero.locator('img:not(et-picture img)').count(), 0, `${device}: bare img`);
       assert.equal(await hero.locator('[data-part-id="karussell-highlights"][et-button]').count(), 0);
       assert.ok(await carousel.locator('.et-carousel-control').first().isVisible(), `${device}: arrow visible`);
     }

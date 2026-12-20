@@ -132,7 +132,6 @@ test('a page of free sections parses with readable names, its icons and its part
     'match-card': 7,
     'match-row': 1,
     'news-row': 1,
-    'turnier-bild': 1,
   });
 });
 
@@ -267,7 +266,6 @@ test('the prompt tells the agent a section owns its gutters and a sideways row i
 
   assert.match(prompt, /owns its gutters/);
   assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
-  assert.match(prompt, /an image a `picture` part/);
-  assert.match(prompt, /- `picture` \(`et-picture`\)/);
+  assert.doesNotMatch(prompt, /`picture` part/);
   assert.match(prompt, /no\s+`scroll-snap`/);
 });

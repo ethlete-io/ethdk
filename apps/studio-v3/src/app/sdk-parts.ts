@@ -1,4 +1,4 @@
-export type SdkPartShape = 'content' | 'template' | 'image';
+export type SdkPartShape = 'content' | 'template';
 
 export type SdkPartInput = {
   readonly values: readonly string[];
@@ -61,15 +61,6 @@ export const SDK_PARTS = {
     },
     vars: [],
     slide: 'etCarouselSlide',
-  },
-  picture: {
-    component: 'PictureComponent',
-    shape: 'image',
-    host: 'et-picture',
-    attrs: { fit: 'cover' },
-    imports: 'PICTURE_IMPORTS',
-    inputs: {},
-    vars: [],
   },
 } as const satisfies Record<string, SdkPartRow>;
 

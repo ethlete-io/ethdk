@@ -269,17 +269,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     }
   }
 
-  for (const { node, ancestors } of entries) {
-    if (node.kind !== 'media' || node.media !== 'image') continue;
-    if (ancestors.at(-1)?.partKind === 'picture') continue;
-    const image = node.asset ?? node.label;
-    add(
-      'bare-image',
-      image,
-      `Der Abschnitt ${name} zeigt das Bild „${image}“ als einzelnes <studio-media>, das wird ein bloßes <img> - leg es in ein Bild-Teil (kind "picture"): <studio-part ref="…"><studio-media kind="image" asset="${node.asset ?? '…'}" …></studio-media></studio-part>, Studio zeigt es als et-picture.`,
-    );
-  }
-
   for (const selector of bareTagHits(rules, entries)) {
     add(
       'bare-tag-hits-sdk',

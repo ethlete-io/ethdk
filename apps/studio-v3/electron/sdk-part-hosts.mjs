@@ -35,17 +35,6 @@ const SHAPES = {
     `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n` +
     `<ng-template [${row.slide}]="node.children" let-slide>\n${children('[slide]')}\n</ng-template>\n` +
     `</${row.host}>`,
-  image: (row) =>
-    `@if (IMAGE_OF(node.children); as image) {<${row.host} ${[
-      ...bindingsOf(row),
-      '[attr.data-image]="image.asset ?? null"',
-      `[attr.data-image-state]="image.asset && images()[image.asset] ? 'real' : 'placeholder'"`,
-      `[attr.title]="image.purpose ? image.label + ' · ' + image.purpose + ' ' + image.aspect : image.label"`,
-      '[defaultSrc]="(image.asset && images()[image.asset]) || PLACEHOLDER_SRC_OF({ id: image.asset ?? image.label, label: image.label, aspect: image.aspect })"',
-      '[alt]="image.label"',
-      '[aspectRatio]="ASPECT_RATIO_OF(image.aspect)"',
-      ...staticAttrsOf(row),
-    ].join(' ')} />}`,
 };
 
 /** The `@switch` over every registry row, one branch per family written by its row's shape. */

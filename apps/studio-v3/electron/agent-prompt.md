@@ -452,8 +452,7 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
   `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
   `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
-  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, always as the only
-  child of a `picture` part: `<studio-part ref="<bild-id>"><studio-media kind="image" …></studio-media></studio-part>`, and
+  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
   `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
   No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
@@ -472,9 +471,9 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
   Tokens: `--space-*`, text sizes `--font-size-xs` … `--font-size-4xl`, `--et-*`; 1rem = 10px. The product's primary colour (brand fills, kicker, dots, accent text) is `var(--et-tone-fill-rest)`, text on it `var(--et-tone-on-fill-rest)`; there is no `--et-tone-primary`, and `--et-surface-text` is ink, never the brand colour. No `url()`, `@import`, or selector that starts with + or ~ or holds &.
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
-- A carousel, slider or a row that scrolls sideways is a `carousel` part, an image a `picture` part (the list under
-  Parts says what each takes). Never build either yourself: no
-  `scroll-snap`, no hidden scrollbar, no bare `<studio-media kind="image">` outside a `picture` part, no `<img>`.
+- A carousel, slider or a row that scrolls sideways is a `carousel` part (the list under
+  Parts says what it takes). Never build it yourself: no
+  `scroll-snap`, no hidden scrollbar, no `<img>`.
   A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
   the section pads its own gutters, the `carousel` part gets `margin-inline: calc(var(--space-5) * -1)` and
   `--et-carousel-track-inset: var(--space-5)` (the same step), so the row bleeds to the edge and snapping keeps the space.
