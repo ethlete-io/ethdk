@@ -19,6 +19,7 @@ Alle offenen Zeilen, höchstens 15 ([Prozess](../docs/process.md)); Füllarbeit 
 | B1963 | Prompt-Regeln streichen, die die Runde zum Wireframe machen | B1960 Punkte 1, 2, 3, 5, 6, 8. Soll: Prompt wird kürzer; eine echte Runde auf einer test-6-Kopie zeigt drei verschiedene Seitenideen, Shots neben B1961 | läuft (Subagent, b1963-brief.md) | Subagent |
 | B1964 | Abschnitte dürfen Animation, SVG, picture und Video | B1960: @keyframes, Inline-SVG, <picture>, Video sind heute verboten bzw. Platzhalter. Soll: der Agent kann sie nutzen, Studio zeigt sie | offen, nach B1963 | Subagent |
 | B1965 | Format: Gruppen und eigenes erstes Element; Varianten gerendert vergleichen | B1960 Punkte 4, 7. Soll: eine Reihe kann ein großes erstes Element haben, Daten gruppieren; Geschwister-Varianten werden gerendert nebeneinander verglichen statt per JSON-Gleichheit | offen, nach B1964 | Subagent |
+| B1966 | Eigene Icons als gleichwertige Option | Tom 20.12.: „eigene icons sind fine“, das SDK liefert selbst eigene; heute bietet der Icons-Schritt nur fertige Icon-Bibliotheken, eine Variante darf nur deren Namen nutzen. Soll: die Icon-Runde kann ein selbst gezeichnetes Set vorschlagen (SVGs im Stil der Richtung) neben Bibliotheken; eine Variante darf ein fehlendes Icon selbst zeichnen | offen, nach B1964 (Inline-SVG) | Subagent |
 
 Geparkt:
 

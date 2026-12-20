@@ -350,6 +350,12 @@ the render, the shot round within the worker's own turn).
   (c) B1965 format: grouped data and a distinct lead item in a repeat; sibling variants compared rendered side by
       side (focal point, grouping, browsing pattern) instead of by JSON equality.
   B1959 (Studio loses the sidebar the agent wrote) after (a), re-measured on the new round.
+- 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
+  einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
+  libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
+  from the adopted set. Drawn icons become a first-class option: the Icons round may propose a drawn set (the agent
+  draws SVGs in the direction's style) beside libraries, and a layout variant may draw an icon the set lacks.
+  (B1966; inline SVG in sections comes with B1964.)
 
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
 
