@@ -379,9 +379,14 @@ the render, the shot round within the worker's own turn).
   Tom 20.12.: breaking the picked page into parts must not change it visibly; no other components come out of it.
   The adopted free page stays the source of truth; the later slice extracts parts from its own markup and CSS (no
   redraw), and a shot diff of the page before and after must show no visible change, else the extraction is refused.
-  Tom 20.12. (correction): the SDK is always the foundation. Where the SDK has the behaviour (button, carousel,
-  picture, menu, field ...), the extracted part is built on its tier-2 headless component carrying the page's own
-  CSS; only the tier-3 default look is never enforced. The no-visible-change shot diff holds for that swap too.
+  Tom 20.12. (correction): the SDK is always the foundation, but nothing goes into the SDK just because the program
+  wants it. Where the SDK has the thing (button, badge, carousel, picture, menu, field ...), the part uses that SDK
+  component and reaches the page's look through the SDK's own API, by the AGENTS.md styling ladder: inputs, public
+  `--et-*` variables, one product-wide rule, custom slots (e.g. a carousel with its own navigation), and headless
+  only when the anatomy differs; never a rebuilt button, badge or carousel. A product-specific composition the SDK
+  has no counterpart for (tomflix: the genre shelf card with stacked posters) is a valid new product component in
+  the product, built from SDK pieces inside where they fit. The tier-3 default look is never enforced. The
+  no-visible-change shot diff holds for every swap.
   Tom 20.12. (Q1-Q3 ok): extraction runs automatically right after the pick, without a question; every section
   becomes an element, every structure repeated at least twice on the page becomes a component, single buttons or
   texts are not lifted out; the explorer gets one list "Bausteine" under the page (name and where used, no extra
