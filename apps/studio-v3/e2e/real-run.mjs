@@ -15,12 +15,13 @@ const { values: args } = parseArgs({
     agent: { type: 'string', default: 'fake' },
     'turn-timeout-min': { type: 'string', default: '15' },
     record: { type: 'string' },
+    pages: { type: 'string', default: '1' },
   },
 });
 
 if (!args.brief || !args.out || !['fake', 'claude', 'codex'].includes(args.agent)) {
   console.error(
-    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>]',
+    'Usage: real-run.mjs --brief <file> [--project <dir>] --out <dir> [--agent fake|claude|codex] [--turn-timeout-min 15] [--record <dir>] [--pages <n>]',
   );
   process.exit(2);
 }
@@ -32,6 +33,7 @@ const { stopApp } = await import('../electron/fixtures/stop-app.mjs');
 const headless = fileURLToPath(new URL('../electron/headless.mjs', import.meta.url));
 const fakeAgent = fileURLToPath(new URL('./fake-agent.mjs', import.meta.url));
 const out = resolve(args.out);
+const furtherPages = Number(args.pages);
 const turnTimeoutMs = Number(args['turn-timeout-min']) * 60_000;
 const record = resolve(args.record ?? join(homedir(), '.cache', 'studio-runs', `${basename(out)}-${Date.now()}`));
 const work = join(homedir(), '.cache', 'studio-run-work', `${basename(out)}-${Date.now()}`);
@@ -206,7 +208,25 @@ const adoptByClick = async (page, { round, id }) => {
   );
 };
 
+const isFurtherPage = (state) => Boolean(state?.pageId) && state.pageId !== 'start';
+
+const furtherPageAction = (state) => {
+  const newest = state.layoutRounds?.at(-1);
+  if (!newest || state.pages?.find((entry) => entry.id === state.pageId)?.page) return null;
+  const alternative = pickOf(newest.variants);
+
+  return {
+    name: `Seite ${state.pageId} Runde ${newest.number}`,
+    ui: { kind: 'adopt', step: 'startseite', round: newest.number, id: alternative.id },
+  };
+};
+
 const isFinished = (state) => {
+  if (isFurtherPage(state)) {
+    return (
+      Boolean(state.pages?.find((entry) => entry.id === state.pageId)?.page) && !(state.sectionRounds ?? []).length
+    );
+  }
   const newest = state?.layoutRounds?.at(-1);
 
   return (
@@ -391,13 +411,35 @@ try {
   }
 
   const answered = new Set();
+  let pagesBuilt = 0;
   while (!stopReason) {
     const run = await read();
     if (isFinished(run.start)) {
-      stop('fertig');
-      break;
+      const missing = run.start.missingPages ?? [];
+      if (pagesBuilt >= furtherPages || !missing.length) {
+        stop('fertig');
+        break;
+      }
+      const chip = page.getByRole('button', { name: `${missing[0]} bauen`, exact: true });
+      ended = run.ended;
+      await clickOrFail(chip, `chip "${missing[0]} bauen"`);
+      pagesBuilt++;
+      const started = await waitFor(
+        async () => {
+          const now = await read();
+
+          return now.busy || now.ended > ended;
+        },
+        'turn start',
+        15_000,
+      ).catch(() => false);
+      if (!started) throw new UiError(`chip "${missing[0]} bauen" clicked, no turn started`);
+      ms = await turnEnd(ended, `Seite ${missing[0]}`);
+      await finishStep(`Seite ${missing[0]} bauen`, ms);
+      continue;
     }
-    const action = nextActionOf(run.start, run.questions, answered);
+    const action =
+      (isFurtherPage(run.start) && furtherPageAction(run.start)) || nextActionOf(run.start, run.questions, answered);
     if (!action) {
       console.log(
         JSON.stringify({

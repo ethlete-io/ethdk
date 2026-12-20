@@ -22,6 +22,7 @@ const NEXT = [
     done: (folder) => existsSync(join(folder, 'start', 'round-1.json')),
     run: (folder) => {
       writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
+      writeFileSync(join(folder, 'start', 'brief.json'), JSON.stringify({ idea: 'Fake', pages: ['Sammlung'] }));
       write(folder, 'start/round-1.json', 'round-1.json');
     },
     say: 'Drei Richtungen gezeichnet.',
@@ -122,6 +123,13 @@ const turn = (text) => {
     return reply('Produkt angelegt. Ein paar Fragen dazu.');
   }
   const folder = process.cwd() === root ? created : process.cwd();
+  const further = /Bau die Seite (.+)\./u.exec(text);
+  if (further && folder) {
+    const id = further[1].toLowerCase();
+    cpSync(fixture('tomflix-sammlung-round'), join(folder, 'pages', id, 'layouts-round-1'), { recursive: true });
+
+    return reply('Zwei Aufbauten gezeichnet.');
+  }
   const next = folder && NEXT.find((entry) => entry.ready(folder) && !entry.done(folder));
   if (!next) return reply('Verstanden.');
   next.run(folder);

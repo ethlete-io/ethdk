@@ -39,6 +39,14 @@ test(
       summary,
     );
     assert.ok(
+      rows.some((row) => row.includes('Seite Sammlung bauen')),
+      summary,
+    );
+    assert.ok(
+      rows.some((row) => row.includes('Seite sammlung Runde 1')),
+      summary,
+    );
+    assert.ok(
       rows.every((row) => /\.png/u.test(row)),
       'every step has a shot',
     );
