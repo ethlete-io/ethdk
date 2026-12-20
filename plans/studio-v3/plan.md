@@ -438,7 +438,13 @@ the render, the shot round within the worker's own turn).
 - 20.12. B1976 7601a93ffd: pins show on free-page round frames (frameHoldsTarget matched no step-round frame). Open
   follow-up B1976b: openPinsOf derives a free-page pin's target from sectionId, so a later step round never counts as
   its answer; the pin stays open after the agent answered it.
+- 20.12. Tom: show the token activity line ("Überlegt · 7 s · ↓ 750 Tokens", "Bearbeitet · …") only for the active
+  turn; finished turns drop it (B1978). Lands only when Tom's test Studio is not running (renderer HMR).
 - 20.12. Tom on icons: "eigene icons sind fine ... das sdk shipped ja sogar auch eigene icons ... sollte nicht die
+- 20.12. Tom's verdict on B1972 (test-8): "der Look ist nun relativ gut"; plain Opus still had some better ideas, which
+  may be natural variance. B1968/B1969 done; Tom merged a start page. The console "Blocked script execution" per
+  srcdoc frame appears only when DevTools opens (Tom confirmed): DevTools probing the sandboxed frames, harmless (B1975
+  closed, no change).
   einzige [Option] sein und auch nicht die kreativität beeinflussen". Today the Icons step offers only shipped icon
   libraries (agent-prompt.md "## Icons": `set` from a fixed list) and a variant may only use `<studio-icon>` names
   from the adopted set. Drawn icons become a first-class option: the Icons round may propose a drawn set (the agent
