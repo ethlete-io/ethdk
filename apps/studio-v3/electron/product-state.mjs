@@ -5,7 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
-import { startPageFilesIn } from './composed-page.mjs';
+import { componentUsesIn, startPageFilesIn } from './composed-page.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
 import {
   adoptedIconsOf,
@@ -298,6 +298,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     );
     if (!page) continue;
     if (page.free) freeStart = true;
+    if (page.composed) page.components = await componentUsesIn(folder);
     const stored = await readJson(join(folder, files.changes));
     const settledAt = settledAtOf(stored);
     const asked = askedOf(stored);

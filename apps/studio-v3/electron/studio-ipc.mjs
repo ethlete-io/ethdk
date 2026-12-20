@@ -26,10 +26,10 @@ import { confirmedPrinciplesOf, questionSetOf } from './questions.mjs';
 import { chatSessionsOf } from './chat-sessions.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { turnAfterOf } from './turn-check.mjs';
-import { instructionsOf } from './agent-process.mjs';
+import { agentOf, instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
-import { extractElements, extractRefusalOf, renderedLookOf } from './extract.mjs';
+import { extractElements, extractRefusalOf, LIFT_TOOLS, liftSessionOf, renderedLookOf } from './extract.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -42,6 +42,8 @@ const confirmedIn = async (start, answers) => {
 };
 
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
+const EXTRACT_STATUS = 'Zerlegt die Seite in Bausteine';
+const EXTRACT_TURN_TIMEOUT_MS = 5 * 60_000;
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
 export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, renderBitmaps = null }) {
@@ -103,6 +105,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     fanOut.stop();
+    for (const lift of lifts) lift.stop();
     chat.stopAgents();
     try {
       if (!flushed) chat.flushChats();
@@ -110,6 +113,61 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       chat.clear();
       watch.clear();
     }
+  };
+
+  const lifts = new Set();
+  const liftOf = (key, productId, folder) => () => {
+    let held = null;
+    let statusTimer = null;
+    const acquire = () => {
+      const session = chat.liveSession(key);
+      if (held || session?.productId !== productId) return;
+      held = session;
+      held.busyHeld = true;
+      if (!held.openTurns.open) {
+        held.clock.begin();
+        emit({ key, type: 'busy', busy: true });
+      }
+    };
+    const showStatus = () => {
+      acquire();
+      if (held && !held.openTurns.open) chat.setStatus(held, EXTRACT_STATUS);
+    };
+    const hold = () => {
+      acquire();
+      if (held) chat.setStatus(held, EXTRACT_STATUS);
+      statusTimer ??= setInterval(showStatus, 1000);
+    };
+    const settings = readAgentSettingsSync(agentSettingsPath);
+    const lift = liftSessionOf(
+      (onEvent) =>
+        agentOf({
+          cwd: folder,
+          settings,
+          sessionId: randomUUID(),
+          resume: false,
+          freePage: true,
+          tools: LIFT_TOOLS,
+          onEvent,
+        }),
+      { timeoutMs: EXTRACT_TURN_TIMEOUT_MS },
+    );
+    const session = {
+      send: (text) => {
+        hold();
+
+        return lift.send(text);
+      },
+      stop: () => {
+        lifts.delete(session);
+        clearInterval(statusTimer);
+        lift.stop();
+        if (held) chat.releaseBusy(held);
+      },
+    };
+    lifts.add(session);
+
+    return session;
   };
 
   const extractAfterPick = (key, productId, at) => {
@@ -124,8 +182,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       chat.record(session, (items) => withAgentText(items, id, text));
       emit({ key, type: 'text', id, text });
     };
-    void extractElements(folder, { look })
-      .then(async ({ state, reason }) => {
+    void extractElements(folder, { look, lift: liftOf(key, productId, folder) })
+      .then(async ({ state, reason, turnMs = [] }) => {
+        if (turnMs.length)
+          console.info(`Studio v3: extraction of ${productId}: ${state}, turns ${turnMs.join(' + ')} ms`);
         if (!isCurrent(at) || state === 'skipped') return;
         if (state === 'refused') refused(reason);
         await emitStart(key, productId);

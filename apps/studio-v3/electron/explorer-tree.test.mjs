@@ -247,3 +247,35 @@ test('the real case lists its parts, images and data sets in the tree groups', a
     ['filmabend', 'highlights', 'lieblingsfilme', 'neu-im-regal', 'serien'],
   );
 });
+
+test('a composed page lists its components after the elements with their use count, a further page only when used there too', () => {
+  const composed = {
+    sections: [{ id: 'titelbild', name: 'Titelbild' }],
+    replies: [],
+    composed: true,
+    components: [
+      { id: 'poster', name: 'Poster', uses: 15, pages: ['start'] },
+      { id: 'kachel', name: 'Kachel', uses: 3, pages: ['start', 'sammlung'] },
+    ],
+  };
+  const [, , pages] = explorerOf('startseite', {
+    page: composed,
+    pages: [
+      { id: 'start', name: 'Startseite', page: composed },
+      { id: 'sammlung', name: 'Sammlung', page: null },
+    ],
+  });
+  const start = pages.nodes[0];
+
+  assert.deepEqual(
+    start.elements.map(({ name, note }) => [name, note]),
+    [['Titelbild', undefined]],
+  );
+  assert.deepEqual(
+    start.components.map(({ name, note }) => [name, note]),
+    [
+      ['Poster', '15×'],
+      ['Kachel', '3× · Sammlung'],
+    ],
+  );
+});

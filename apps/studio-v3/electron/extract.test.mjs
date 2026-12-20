@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bitmapDiffOf, extractElements } from './extract.mjs';
+import { bitmapDiffOf, extractElements, liftSessionOf } from './extract.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8/.ethlete/design/tomflix', import.meta.url));
 
@@ -55,4 +55,27 @@ test('bitmapDiffOf tolerates a few off pixels and refuses more or a size change'
     box: { left: 0, top: 0, right: 9, bottom: 0 },
   });
   assert.equal(bitmapDiffOf(before, bitmapOf(100, 120)).same, false);
+});
+
+test('the lift session resolves a turn at its end and rejects it on a failed turn, an exit or the timeout', async () => {
+  let onEvent;
+  const sent = [];
+  const lift = liftSessionOf(
+    (listener) => {
+      onEvent = listener;
+
+      return { send: (text) => sent.push(text), stop: () => undefined };
+    },
+    { timeoutMs: 50 },
+  );
+  const first = lift.send('eins');
+  onEvent({ type: 'turn-end', error: null });
+  await first;
+  const failed = lift.send('zwei');
+  onEvent({ type: 'turn-end', error: 'kaputt' });
+  await assert.rejects(failed, /kaputt/u);
+  await assert.rejects(lift.send('drei'), /keine Antwort/u);
+  onEvent({ type: 'exit', error: 'Der Agent wurde beendet (Code 1).' });
+  await assert.rejects(lift.send('vier'), /beendet/u);
+  assert.deepEqual(sent, ['eins', 'zwei', 'drei']);
 });

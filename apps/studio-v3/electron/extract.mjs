@@ -24,6 +24,44 @@ import { freePageOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 /** The chat line when Studio keeps the picked page free; `reason` says why. */
 export const extractRefusalOf = (reason) => `Die Seite bleibt eine freie Seite: ${reason}.`;
 
+/** The tools of the component turn. */
+export const LIFT_TOOLS = 'Read,Write,Edit,Glob';
+
+/** The `lift` session of `extractElements` over one spawned agent: `spawn(onEvent)` starts it and returns `{ send(text), stop() }`; `send` resolves at the turn's end and rejects on a failed turn, the agent's exit or after `timeoutMs`. */
+export function liftSessionOf(spawn, { timeoutMs }) {
+  let waiting = null;
+  let gone = null;
+  const settle = (error) => {
+    const current = waiting;
+    waiting = null;
+    if (!current) return;
+    clearTimeout(current.timer);
+    if (error) current.reject(new Error(error));
+    else current.resolve();
+  };
+  const agent = spawn((event) => {
+    if (event.type === 'turn-end') settle(event.error ?? null);
+    if (event.type === 'exit') {
+      gone = event.error ?? 'Der Agent wurde beendet.';
+      settle(gone);
+    }
+  });
+
+  return {
+    send: (text) =>
+      new Promise((resolve, reject) => {
+        if (gone) return reject(new Error(gone));
+        const timer = setTimeout(() => settle('keine Antwort in der Zeit'), timeoutMs);
+        waiting = { resolve, reject, timer };
+        agent.send(text);
+      }),
+    stop: () => {
+      settle('abgebrochen');
+      agent.stop();
+    },
+  };
+}
+
 const CHANNEL_TOLERANCE = 8;
 const PIXEL_SHARE = 0.0002;
 
@@ -245,6 +283,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
   const groups = lift ? repeatGroupsOf(html) : [];
   const turns = groups.length ? lift() : null;
   const turnMs = [];
+  const refuseTimed = async (reason) => ({ ...(await refuse(reason)), turnMs });
   const turn = async (text) => {
     const startedAt = Date.now();
     await turns.send(text);
@@ -264,22 +303,22 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
         try {
           frames = await look({ html, css }, composedFilesOf(parts));
         } catch (error) {
-          return refuse(`der Vergleich vorher/nachher ging nicht (${error.message})`);
+          return refuseTimed(`der Vergleich vorher/nachher ging nicht (${error.message})`);
         }
         const changed = frames.filter((frame) => !frame.same);
         if (frames.length && !changed.length) break;
         if (!turns || attempt >= 1 || !frames.length) {
-          return refuse(
+          return refuseTimed(
             `in Bausteinen sähe sie anders aus (${changed.map((frame) => DEVICE_NAMES[frame.device] ?? frame.device).join(', ') || 'kein Bild'})`,
           );
         }
         lines = [`die zusammengesetzte Seite sieht anders aus als die gewählte: ${diffLinesOf(changed).join('; ')}`];
       }
-      if (!turns || attempt >= 1) return refuse(lines[0]);
+      if (!turns || attempt >= 1) return refuseTimed(lines[0]);
       await turn(extractRepairPromptOf(lines));
     }
   } catch (error) {
-    return refuse(`der Agent hat die Bausteine nicht fertig bekommen (${error.message})`);
+    return refuseTimed(`der Agent hat die Bausteine nicht fertig bekommen (${error.message})`);
   } finally {
     turns?.stop();
   }

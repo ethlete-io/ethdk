@@ -15,7 +15,7 @@ import type {
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
-export type ExplorerSection = { id: string; name: string; state: ExplorerNodeState };
+export type ExplorerSection = { id: string; name: string; state: ExplorerNodeState; note?: string };
 
 export const PART_NODE_PREFIX = 'part:';
 
@@ -28,6 +28,8 @@ export type ExplorerNode = {
   sections: ExplorerSection[];
   /** The elements of a page split into elements, listed as „Bausteine“ instead of its sections. */
   elements: ExplorerSection[];
+  /** The components listed under „Bausteine“ after the elements, each noted with its use count. */
+  components?: ExplorerSection[];
 };
 
 export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
@@ -55,6 +57,10 @@ export const ELEMENTS_VALUE_PREFIX = 'bausteine:';
 /** The tree value of the „Bausteine“ list under page `pageId`. */
 export const elementsNodeValueOf = (pageId: string | null | undefined) =>
   `${ELEMENTS_VALUE_PREFIX}${pageId ?? START_PAGE_ID}`;
+
+/** The tree value of component `id` in the „Bausteine“ list under page `pageId`. */
+export const componentNodeValueOf = (pageId: string | null | undefined, id: string) =>
+  `${elementsNodeValueOf(pageId)}/${id}`;
 
 /** The tree value of a section (or `part:<id>`) under page `pageId`. */
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
@@ -192,6 +198,20 @@ const resultOf = (step: GuideStep, results: ExplorerResults) =>
     startseite: pageResultOf(results.page),
   })[step as string] ?? null;
 
+const componentRowsOf = ({ id: pageId, page }: PageEntry, pages: readonly PageEntry[]): ExplorerSection[] =>
+  (page?.components ?? []).map((component) => {
+    const elsewhere = component.pages
+      .filter((id) => id !== pageId)
+      .map((id) => pages.find((entry) => entry.id === id)?.name ?? id);
+
+    return {
+      id: component.id,
+      name: component.name,
+      state: 'done',
+      note: [`${component.uses}×`, ...elsewhere].join(' · '),
+    };
+  });
+
 const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: readonly PageEntry[] }): ExplorerNode[] =>
   results.pages.map((entry) => {
     const shown = entry.id === (results.pageId ?? START_PAGE_ID);
@@ -205,7 +225,11 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       state,
       result,
       ...(entry.page?.composed
-        ? { sections: [], elements: sectionsOf({ page: entry.page }) }
+        ? {
+            sections: [],
+            elements: sectionsOf({ page: entry.page }),
+            components: componentRowsOf(entry, results.pages),
+          }
         : {
             sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),
             elements: [],

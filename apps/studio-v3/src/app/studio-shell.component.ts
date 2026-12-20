@@ -76,6 +76,7 @@ import {
   withPageChipsOf,
   pageNodeValueOf,
   sectionNodeValueOf,
+  componentNodeValueOf,
   elementsNodeValueOf,
   ELEMENTS_VALUE_PREFIX,
   ExplorerNode,
@@ -504,15 +505,20 @@ const canvasOf = (
                 (valueChange)="pickNode($event)"
               >
                 <ng-template let-node etTreeNodeDef>
-                  <span [class.flex-wrap]="isElementRow(node.value)" class="flex min-w-0 items-baseline gap-x-2">
+                  <span class="flex min-w-0 items-baseline gap-x-2">
                     <span
-                      [class.shrink-0]="!!resultOfValue(node.value)"
+                      [class.shrink-0]="!!resultOfValue(node.value) && !isElementRow(node.value)"
                       [title]="node.label"
                       class="min-w-0 truncate"
                       >{{ node.label }}</span
                     >
                     @if (resultOfValue(node.value); as result) {
-                      <span [class.truncate]="!isElementRow(node.value)" class="text-xs opacity-70">{{ result }}</span>
+                      <span
+                        [class.truncate]="!isElementRow(node.value)"
+                        [class.shrink-0]="isElementRow(node.value)"
+                        class="text-xs opacity-70"
+                        >{{ result }}</span
+                      >
                     }
                   </span>
                 </ng-template>
@@ -863,7 +869,17 @@ export class StudioShellComponent {
             item.elements.length
               ? [
                   [nodeValueOf(item), [{ value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false }]],
-                  [elementsNodeValueOf(item.pageId), sectionRowsOf(item, item.elements)],
+                  [
+                    elementsNodeValueOf(item.pageId),
+                    [
+                      ...sectionRowsOf(item, item.elements),
+                      ...(item.components ?? []).map((component): TreeNode<string> => ({
+                        value: componentNodeValueOf(item.pageId, component.id),
+                        label: component.name,
+                        isLeaf: true,
+                      })),
+                    ],
+                  ],
                 ]
               : [[nodeValueOf(item), sectionRowsOf(item, item.sections)]],
           ),
@@ -1345,14 +1361,14 @@ export class StudioShellComponent {
   }
 
   protected isElementRow(value: unknown) {
-    return !!this.elementPageOf(value);
+    return !!this.elementRowOf(value);
   }
 
   protected resultOfValue(value: unknown) {
     return (
       this.explorer()
         .flatMap((group) => group.nodes)
-        .find((node) => nodeValueOf(node) === value)?.result ?? this.elementPageOf(value)?.name
+        .find((node) => nodeValueOf(node) === value)?.result ?? this.elementRowOf(value)?.note
     );
   }
 
@@ -1554,10 +1570,15 @@ export class StudioShellComponent {
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
   }
 
-  private elementPageOf(value: unknown) {
-    return this.explorer()
-      .flatMap((group) => group.nodes)
-      .find((node) => node.elements.some((element) => sectionNodeValueOf(node.pageId, element.id) === value));
+  private elementRowOf(value: unknown) {
+    for (const node of this.explorer().flatMap((group) => group.nodes)) {
+      const row =
+        node.elements.find((element) => sectionNodeValueOf(node.pageId, element.id) === value) ??
+        node.components?.find((component) => componentNodeValueOf(node.pageId, component.id) === value);
+      if (row) return row;
+    }
+
+    return null;
   }
 
   private resultOf(step: GuideStep) {

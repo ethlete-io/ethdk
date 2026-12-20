@@ -310,6 +310,26 @@ export const elementEntriesOf = (root, elements, pageId) =>
     [join(root, id, `${id}.json`), `${JSON.stringify({ name, page: pageId }, null, 2)}\n`],
   ]);
 
+/** The components of the product `folder`, each with how often the elements use it and the ids of the pages those elements belong to. */
+export async function componentUsesIn(folder) {
+  const components = await componentsIn(join(folder, COMPONENTS_DIR));
+  if (!components.length) return [];
+  const elements = await elementsIn(join(folder, ELEMENTS_DIR));
+
+  return components.map(({ id, name }) => {
+    const using = elements
+      .map((element) => ({ page: element.page, count: usesOf(element.html).filter(({ part }) => part === id).length }))
+      .filter(({ count }) => count);
+
+    return {
+      id,
+      name,
+      uses: using.reduce((sum, { count }) => sum + count, 0),
+      pages: [...new Set(using.map(({ page }) => page).filter(Boolean))],
+    };
+  });
+}
+
 /** The html and css a page folder's start page renders: a composed page's elements put back together, else its own `page.html` and `page.css`. `html` is null while the page has no markup. */
 export async function startPageFilesIn(folder, files) {
   const data = await readJson(join(folder, files.page));
