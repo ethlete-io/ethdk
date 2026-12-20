@@ -1,0 +1,421 @@
+import { existsSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { readComments } from './comments.mjs';
+import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
+import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
+import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
+import { IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf } from './images.mjs';
+import {
+  adoptedIconsOf,
+  iconFileOf,
+  iconRoundOf,
+  ICON_NAMES,
+  ICONS_DIR,
+  iconsRoundNumberOf,
+  SITE_ICONS,
+} from './icons.mjs';
+import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
+import {
+  frameOf,
+  furtherPageFileOf,
+  layoutRoundNumberOf,
+  layoutRoundOf,
+  nextShownPageIdOf,
+  pageFilesOf,
+  pageIconsOf,
+  pageIdsOf,
+  pageOf,
+  pageInFrameOf,
+  partRefsOf,
+  askedOf,
+  settledAtOf,
+  settleKeyOf,
+  sectionRoundFileOf,
+  newSectionRoundFileOf,
+  sectionRoundOf,
+  START_PAGE_ID,
+  missingPagesOf,
+} from './page.mjs';
+import {
+  PARTS_FILE,
+  partRecordsOf,
+  partRoundFileOf,
+  partRoundNumberOf,
+  partRoundOf,
+  partRoundsFolderOf,
+  storedPartsOf,
+} from './parts.mjs';
+import { laterStepOf } from './questions.mjs';
+import { baseOf } from './sdk-base.mjs';
+import { adoptedScaleOf, scaleRoundOf, spacingRoundNumberOf } from './spacing.mjs';
+import { adoptedPairingOf, pairingRoundOf, typographyRoundNumberOf } from './typography.mjs';
+
+export const readJson = (path) =>
+  readFile(path, 'utf8').then(
+    (text) => JSON.parse(text),
+    () => null,
+  );
+
+export const designRootOf = (project) => join(project, '.ethlete', 'design');
+
+export const readText = (path) => readFile(path, 'utf8').catch(() => null);
+
+export const colorsFolderOf = (folder) => join(folder, 'foundations', 'colors');
+export const typographyFolderOf = (folder) => join(folder, 'foundations', 'typography');
+export const spacingFolderOf = (folder) => join(folder, 'foundations', 'spacing');
+export const iconsFolderOf = (folder) => join(folder, 'foundations', 'icons');
+export const logoFolderOf = (folder) => join(folder, 'foundations', 'logo');
+const LOGO_HEADING = { weight: 700 };
+
+async function iconSvgsOf(iconRounds, icons, pages) {
+  const pageIcons = pages.flatMap((page) => pageIconsOf(page)).filter((name) => ICON_NAMES.includes(name));
+  const uses = [
+    ...iconRounds.flatMap((round) => round.sets.map((choice) => [choice.set, round.cardIcons])),
+    ...(icons ? [[icons.set, [...icons.cardIcons, ...pageIcons]]] : []),
+  ];
+  const svgs = {};
+  for (const [set, cardIcons] of uses) {
+    svgs[set] ??= {};
+    for (const name of [...SITE_ICONS, ...cardIcons]) {
+      svgs[set][name] ??= await readFile(new URL(iconFileOf(set, name), ICONS_DIR), 'utf8');
+    }
+  }
+
+  return svgs;
+}
+
+export async function productsOf(project) {
+  const root = designRootOf(project);
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const products = [];
+  for (const entry of entries.filter((candidate) => candidate.isDirectory())) {
+    const folder = join(root, entry.name);
+    const product = await readJson(join(folder, 'product.json'));
+    if (typeof product?.name !== 'string') continue;
+    products.push({ id: entry.name, name: product.name.trim() || 'Neues Produkt', step: await stepOf(folder) });
+  }
+
+  return products.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+/** The guide step a product folder is at, from its question round and adopted foundations. */
+export async function stepOf(folder) {
+  const questions = await readJson(join(folder, 'start', 'questions.json'));
+  return laterStepOf(
+    questions?.step ?? (existsSync(join(folder, 'start')) ? 'start' : null),
+    existsSync(join(iconsFolderOf(folder), 'icons.json'))
+      ? 'startseite'
+      : existsSync(join(spacingFolderOf(folder), 'spacing.json'))
+        ? 'icons'
+        : existsSync(join(typographyFolderOf(folder), 'typography.json'))
+          ? 'abstaende'
+          : existsSync(join(colorsFolderOf(folder), 'colors.json'))
+            ? 'schrift'
+            : existsSync(join(logoFolderOf(folder), 'logo.json'))
+              ? 'farben'
+              : existsSync(join(folder, 'start', 'direction.json'))
+                ? 'logo'
+                : null,
+  );
+}
+
+export const ROUNDS_KEY_OF_STEP = {
+  richtung: 'rounds',
+  farben: 'colorRounds',
+  schrift: 'typographyRounds',
+  abstaende: 'spacingRounds',
+  icons: 'iconRounds',
+  logo: 'logoRounds',
+  startseite: 'layoutRounds',
+};
+
+const adoptedUpToOf = (data) =>
+  Object.fromEntries(
+    Object.entries(data && typeof data === 'object' ? data : {}).filter(
+      ([step, number]) => step in ROUNDS_KEY_OF_STEP && Number.isInteger(number),
+    ),
+  );
+
+/** The newest round number of a pin's target, settled rounds included, so a pin sent after an adopt is not answered by that adopted round. */
+export const newestRoundIn = (state, of, target) =>
+  Math.max(
+    0,
+    ...(target.kind === 'part'
+      ? state.partRounds.filter((round) => round.partId === target.id).map((round) => round.number)
+      : target.kind === 'section'
+        ? state.sectionRounds
+            .filter((round) => round.section === target.id && !round.after)
+            .map((round) => round.number)
+        : target.kind === 'new'
+          ? state.sectionRounds
+              .filter((round) => round.section === target.id && round.after)
+              .map((round) => round.number)
+          : (state[ROUNDS_KEY_OF_STEP[of]] ?? []).map((round) => round.number)),
+    ...state.settled
+      .filter((round) => round.kind === target.kind && round.targetId === target.id)
+      .map((round) => round.number),
+  );
+
+const lastValidPages = new Map();
+
+/** The page to show for a page folder (the product folder for the start page): the parsed page, else the last valid one Studio saw there (null when none). */
+export const shownPageOf = (folder, page) => {
+  if (page) lastValidPages.set(folder, page);
+
+  return page ?? lastValidPages.get(folder) ?? null;
+};
+
+const pageFolderNamesOf = async (folder) =>
+  (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+/** The state Studio shows for a product folder. Every page under `pages/` is read and checked; `pageId` asks for the page to show, and with `knownPageIds` (the page ids listed before) a page that newly appeared is shown instead. */
+export async function startStateOf(folder, { pageId: requestedPageId = null, knownPageIds = null } = {}) {
+  const start = join(folder, 'start');
+  const files = await readdir(start).catch(() => []);
+  const rounds = [];
+  const colorRounds = [];
+  const typographyRounds = [];
+  const spacingRounds = [];
+  const iconRounds = [];
+  const logoRounds = [];
+  const errors = [];
+  const parsed = async (path, label, parse) => {
+    const text = await readText(path);
+    if (text === null) return null;
+    try {
+      return parse(text);
+    } catch (error) {
+      errors.push(`${label} ist ungültig: ${error.message}`);
+      return null;
+    }
+  };
+  for (const file of files) {
+    const number = roundNumberOf(file);
+    const colorNumber = colorRoundNumberOf(file);
+    const typographyNumber = typographyRoundNumberOf(file);
+    const spacingNumber = spacingRoundNumberOf(file);
+    const iconsNumber = iconsRoundNumberOf(file);
+    const logoNumber = logoRoundNumberOf(file);
+    if (number !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => directionRoundOf(text, number));
+      if (round) rounds.push(round);
+    } else if (colorNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => paletteRoundOf(text, colorNumber));
+      if (round) colorRounds.push(round);
+    } else if (typographyNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => pairingRoundOf(text, typographyNumber));
+      if (round) typographyRounds.push(round);
+    } else if (spacingNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => scaleRoundOf(text, spacingNumber));
+      if (round) spacingRounds.push(round);
+    } else if (iconsNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => iconRoundOf(text, iconsNumber));
+      if (round) iconRounds.push(round);
+    } else if (logoNumber !== null) {
+      const round = await parsed(join(start, file), `start/${file}`, (text) => logoRoundOf(text, logoNumber));
+      if (round) logoRounds.push(round);
+    }
+  }
+  const adopted = await parsed(join(start, 'direction.json'), 'start/direction.json', adoptedDirectionOf);
+  const colors = await parsed(
+    join(colorsFolderOf(folder), 'colors.json'),
+    'foundations/colors/colors.json',
+    adoptedPaletteOf,
+  );
+  const typography = await parsed(
+    join(typographyFolderOf(folder), 'typography.json'),
+    'foundations/typography/typography.json',
+    adoptedPairingOf,
+  );
+  const spacing = await parsed(
+    join(spacingFolderOf(folder), 'spacing.json'),
+    'foundations/spacing/spacing.json',
+    adoptedScaleOf,
+  );
+  const icons = await parsed(join(iconsFolderOf(folder), 'icons.json'), 'foundations/icons/icons.json', adoptedIconsOf);
+  const logo = await parsed(join(logoFolderOf(folder), 'logo.json'), 'foundations/logo/logo.json', adoptedLogoOf);
+  const pages = [];
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+    const files = pageFilesOf(id);
+    const page = shownPageOf(
+      id === START_PAGE_ID ? folder : join(folder, files.dir),
+      await parsed(join(folder, files.page), files.page, (text) =>
+        id === START_PAGE_ID ? pageOf(text, { id }) : furtherPageFileOf(text, { id, file: files.page }),
+      ),
+    );
+    if (!page) continue;
+    const stored = await readJson(join(folder, files.changes));
+    const settledAt = settledAtOf(stored);
+    const asked = askedOf(stored);
+    const sectionRounds = [];
+    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
+      const after = newSectionRoundFileOf(file);
+      const of = after ?? sectionRoundFileOf(file);
+      if (!of || !page.sections.some((section) => section.id === of.section)) continue;
+      if (of.number <= (settledAt[settleKeyOf(of.section, Boolean(after))] ?? 0)) continue;
+      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
+        sectionRoundOf(text, { ...of, page, file: files.page, asked, after: Boolean(after) }),
+      );
+      if (round) sectionRounds.push(round);
+    }
+    pages.push({
+      id,
+      name: page.name,
+      page,
+      sectionRounds: sectionRounds.sort((a, b) => a.section.localeCompare(b.section) || a.number - b.number),
+      settled: Object.entries(settledAt).map(([key, number]) =>
+        key.startsWith('new:')
+          ? { kind: 'new', targetId: key.slice(4), number }
+          : { kind: 'section', targetId: key, number },
+      ),
+    });
+  }
+  const layoutRoundsOf = async (id, options) => {
+    const files = pageFilesOf(id);
+    const rounds = [];
+    for (const file of await readdir(join(folder, files.dir)).catch(() => [])) {
+      const number = layoutRoundNumberOf(file);
+      if (number === null) continue;
+      const round = await parsed(join(folder, files.dir, file), `${files.dir}/${file}`, (text) =>
+        layoutRoundOf(text, number, options),
+      );
+      if (round) rounds.push(round);
+    }
+
+    return rounds.sort((a, b) => a.number - b.number);
+  };
+  const startRounds = await layoutRoundsOf(START_PAGE_ID);
+  const frame = frameOf(pages.find((candidate) => candidate.id === START_PAGE_ID)?.page);
+  const pendingPages = [];
+  for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
+    if (id === START_PAGE_ID) continue;
+    if (existsSync(join(folder, pageFilesOf(id).page))) {
+      await layoutRoundsOf(id, { frame });
+      continue;
+    }
+    const rounds = await layoutRoundsOf(id, { frame });
+    if (rounds.length) pendingPages.push({ id, name: rounds.at(-1).name, rounds });
+  }
+  const listedIds = pageIdsOf([...pages, ...pendingPages].map((candidate) => candidate.id));
+  const listedPages = listedIds.map(
+    (id) => pages.find((candidate) => candidate.id === id) ?? { ...pendingPages.find((c) => c.id === id), page: null },
+  );
+  const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
+  const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
+  const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
+  const page = shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame) : (shownPage?.page ?? null);
+  const frameSectionIds = new Set((frame?.sections ?? []).map((section) => section.id));
+  const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
+  const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
+  const sectionRounds = [
+    ...(shownPage?.sectionRounds ?? []),
+    ...fromFrame.filter((round) => frameSectionIds.has(round.section)),
+  ];
+  const settled = [
+    ...(shownPage?.settled ?? []),
+    ...(pageId === START_PAGE_ID
+      ? []
+      : (startPageEntry?.settled ?? []).filter(
+          (entry) => entry.kind !== 'part' && frameSectionIds.has(entry.targetId),
+        )),
+  ];
+  const storedParts = await parsed(join(folder, PARTS_FILE), PARTS_FILE, storedPartsOf);
+  const dataSets = await readDataSets(folder, errors);
+  const parts = partRecordsOf(storedParts, page, pages, dataRowsOf(dataSets));
+  const refs = new Set(pages.flatMap((candidate) => partRefsOf(candidate.page, candidate.sectionRounds)));
+  for (const ref of refs) {
+    if (!storedParts?.parts[ref]) errors.push(`${PARTS_FILE} braucht einen Eintrag für das Teil "${ref}"`);
+  }
+  const partRounds = [];
+  for (const record of parts) {
+    const settledNumber = storedParts?.settledAt[record.id] ?? 0;
+    if (settledNumber > 0) settled.push({ kind: 'part', targetId: record.id, number: settledNumber });
+    for (const file of await readdir(join(folder, partRoundsFolderOf(record.id))).catch(() => [])) {
+      const number = partRoundNumberOf(file);
+      if (number === null || number <= settledNumber) continue;
+      const round = await parsed(
+        join(folder, partRoundsFolderOf(record.id), file),
+        partRoundFileOf(record.id, number),
+        (text) => partRoundOf(text, { partId: record.id, number, record }),
+      );
+      if (round) partRounds.push(round);
+    }
+  }
+  const byNumber = (a, b) => a.number - b.number;
+  const logoSvgs = {};
+  const drawn = async (path, label, key) => {
+    const source = await readText(path);
+    if (source === null) return errors.push(`${label} fehlt`);
+    try {
+      logoSvgs[key] = await logoSvgOf(source, { heading: typography?.heading ?? LOGO_HEADING });
+    } catch (error) {
+      errors.push(`${label} ist ungültig: ${error.message}`);
+    }
+  };
+  for (const round of logoRounds) {
+    for (const choice of round.logos) {
+      const file = logoFileOf(round.number, choice.id);
+      await drawn(join(start, file), `start/${file}`, `${round.number}:${choice.id}`);
+    }
+  }
+  if (logo) await drawn(join(folder, 'assets', logo.file), `assets/${logo.file}`, 'adopted');
+
+  const imageRecord = await parsed(join(folder, IMAGES_FILE), IMAGES_FILE, imageRecordOf);
+  const images = imagesOf(pages, imageRecord ?? {});
+  const imageUrls = await imageUrlsOf(folder, images, errors);
+
+  return {
+    step: icons
+      ? 'startseite'
+      : spacing
+        ? 'icons'
+        : typography
+          ? 'abstaende'
+          : colors
+            ? 'schrift'
+            : logo
+              ? 'farben'
+              : adopted
+                ? 'logo'
+                : null,
+    rounds: rounds.sort(byNumber),
+    colorRounds: colorRounds.sort(byNumber),
+    typographyRounds: typographyRounds.sort(byNumber),
+    spacingRounds: spacingRounds.sort(byNumber),
+    iconRounds: iconRounds.sort(byNumber),
+    logoRounds: logoRounds.sort(byNumber),
+    layoutRounds: pendingShown ? pendingShown.rounds : startRounds,
+    adopted,
+    colors,
+    typography,
+    spacing,
+    icons,
+    iconSvgs: await iconSvgsOf(iconRounds, icons, [
+      ...pages.map((candidate) => candidate.page),
+      ...(pendingShown ? pendingShown.rounds : startRounds).flatMap((round) =>
+        round.variants.map((variant) => variant.page),
+      ),
+    ]),
+    logo,
+    logoSvgs,
+    page,
+    pageId,
+    pages: listedPages.map(({ id, name, page: pageOfId }) => ({ id, name, page: pageOfId })),
+    missingPages: missingPagesOf(await readJson(join(start, 'brief.json')), await pageFolderNamesOf(folder)),
+    sectionRounds,
+    parts,
+    base: await baseOf(dirname(folder), basename(folder)),
+    partRounds: partRounds.sort((a, b) => a.partId.localeCompare(b.partId) || a.number - b.number),
+    images: images.map((image) => ({ ...image, file: imageUrls[image.id] ? image.file : null })),
+    imageUrls,
+    dataSets: dataSetsOf(pages, dataSets, errors),
+    dataRows: dataRowsOf(dataSets),
+    settled,
+    comments: (await readComments(folder)).comments,
+    adoptedUpTo: adoptedUpToOf(await readJson(join(start, 'adopted.json'))),
+    errors,
+  };
+}
