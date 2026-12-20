@@ -116,20 +116,24 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     if (!renderBitmaps) return;
     const folder = productFolderOf(productId);
     const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
+    const refused = (reason) => {
+      const text = extractRefusalOf(reason);
+      const session = chat.liveSession(key);
+      if (session?.productId !== productId) return recordEvent(key, productId, text);
+      const id = randomUUID();
+      chat.record(session, (items) => withAgentText(items, id, text));
+      emit({ key, type: 'text', id, text });
+    };
     void extractElements(folder, { look })
       .then(async ({ state, reason }) => {
         if (!isCurrent(at) || state === 'skipped') return;
-        if (state === 'refused') {
-          const text = extractRefusalOf(reason);
-          const session = chat.liveSession(key);
-          if (session?.productId !== productId) return recordEvent(key, productId, text);
-          const id = randomUUID();
-          chat.record(session, (items) => withAgentText(items, id, text));
-          emit({ key, type: 'text', id, text });
-        }
+        if (state === 'refused') refused(reason);
         await emitStart(key, productId);
       })
-      .catch((error) => console.error(`Studio v3: extraction of ${productId}: ${error.message}`));
+      .catch((error) => {
+        console.error(`Studio v3: extraction of ${productId}: ${error.message}`);
+        if (isCurrent(at)) refused(`Studio konnte sie nicht in Bausteine zerlegen (${error.message})`);
+      });
   };
 
   const actedPageIdOf = (key, productId, pageId) =>

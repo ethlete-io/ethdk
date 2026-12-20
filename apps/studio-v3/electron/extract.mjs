@@ -44,16 +44,55 @@ const DEVICE_NAMES = { desktop: 'Desktop', phone: 'Mobil' };
 export async function extractElements(folder, { look }) {
   const files = pageFilesOf(START_PAGE_ID);
   const pagePath = join(folder, files.page);
+  const staging = join(folder, files.dir, 'extract');
+  await restoreUnfinishedSwap(folder, files);
   const pageText = await read(pagePath);
-  if (pageText === null || JSON.parse(pageText).free !== true) return { state: 'skipped' };
+  if (pageText === null || !isFreeJson(pageText)) return { state: 'skipped' };
   const html = await read(join(folder, files.html));
   const css = (await read(join(folder, files.css))) ?? '';
-  const staging = join(folder, files.dir, 'extract');
   const refuse = async (reason) => {
     await rm(staging, { recursive: true, force: true });
 
     return { state: 'refused', reason };
   };
+  try {
+    return await splitAndSwap({ folder, files, look, staging, pageText, html, css, refuse });
+  } catch (error) {
+    return refuse(`Studio konnte sie nicht in Bausteine zerlegen (${error.message})`);
+  }
+}
+
+const isFreeJson = (text) => {
+  try {
+    return JSON.parse(text).free === true;
+  } catch {
+    return false;
+  }
+};
+
+const FREE_PAGE_JSON = `${JSON.stringify({ free: true }, null, 2)}\n`;
+
+async function restoreUnfinishedSwap(folder, files) {
+  const pagePath = join(folder, files.page);
+  const text = await read(pagePath);
+  let data;
+  try {
+    data = text === null ? null : JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (data?.composed !== true || data.pending !== true) return;
+  const free = [await read(join(folder, files.dir, 'free.html')), await read(join(folder, files.dir, 'free.css'))];
+  if (free[0] === null) return;
+  await writeAllAtomic([
+    [join(folder, files.html), free[0]],
+    [join(folder, files.css), free[1] ?? ''],
+    [pagePath, FREE_PAGE_JSON],
+  ]);
+}
+
+async function splitAndSwap({ folder, files, look, staging, pageText, html, css, refuse }) {
+  const pagePath = join(folder, files.page);
   let split;
   try {
     freePageOf({ html, css });
@@ -100,14 +139,26 @@ export async function extractElements(folder, { look }) {
     }
     const live = elementEntriesOf(join(folder, ELEMENTS_DIR), elements, START_PAGE_ID);
     for (const dir of new Set(live.map(([path]) => dirname(path)))) await mkdir(dir, { recursive: true });
-    await writeAllAtomic([
-      [join(folder, files.dir, 'free.html'), html],
-      [join(folder, files.dir, 'free.css'), css],
-      ...live,
-      [join(folder, files.html), split.shell],
-      [join(folder, files.css), split.css],
-      [pagePath, composedPageJsonOf(split.order)],
-    ]);
+    try {
+      await writeAllAtomic([
+        [join(folder, files.dir, 'free.html'), html],
+        [join(folder, files.dir, 'free.css'), css],
+        ...live,
+        [pagePath, composedPageJsonOf(split.order, { pending: true })],
+      ]);
+      await writeAllAtomic([
+        [join(folder, files.html), split.shell],
+        [join(folder, files.css), split.css],
+      ]);
+      await writeAllAtomic([[pagePath, composedPageJsonOf(split.order)]]);
+    } catch (error) {
+      await writeAllAtomic([
+        [join(folder, files.html), html],
+        [join(folder, files.css), css],
+        [pagePath, pageText],
+      ]).catch(() => undefined);
+      throw error;
+    }
     await rm(staging, { recursive: true, force: true });
 
     return { state: 'extracted' };

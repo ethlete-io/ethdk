@@ -355,7 +355,9 @@ const settled = (win: Window) =>
 const framesOf = (input: RoundRenderInput, heights: Readonly<Record<string, number>>): CanvasFrame[] => {
   const rounds = layoutCanvasOf(input.state, input.state.adopted).rounds.filter(({ number }) => number === input.round);
 
-  return pageVariantsLayoutOf({ rounds, heights }).frames.filter(({ optionId }) => optionId === input.variantId);
+  return pageVariantsLayoutOf({ rounds, heights, capPhone: false }).frames.filter(
+    ({ optionId }) => optionId === input.variantId,
+  );
 };
 
 /** Publishes the round render on the canvas window: renders one layout variant in its desktop and phone frame, exactly as the canvas shows it, and measures both. */

@@ -46,6 +46,8 @@ const ownerOf = (selector, document, sectionOf) => {
   return owners.size === 1 && only ? only : PAGE_OWNER;
 };
 
+const textOf = (node) => (node.type === 'atrule' && !node.nodes ? `${node.toString()};` : node.toString());
+
 const unitsOf = (css, document, sectionOf) =>
   postcss.parse(css).nodes.flatMap((node) => {
     if (node.type === 'comment') return [];
@@ -63,7 +65,7 @@ const unitsOf = (css, document, sectionOf) =>
         }));
     }
 
-    return [{ owner: PAGE_OWNER, text: node.toString() }];
+    return [{ owner: PAGE_OWNER, text: textOf(node) }];
   });
 
 /** Splits a free page into one element per outermost `data-section`: each element's html is its section's markup byte for byte, a css rule goes to the element whose section holds everything it matches, every other rule stays on the page. `order` lists the owner of each css rule in the page's order (null for the page), so composing keeps the cascade. */
@@ -73,13 +75,18 @@ export function elementsOf({ html, css }) {
   const sections = [...document.querySelectorAll('[data-section]')].filter(
     (element) => !element.parentElement?.closest('[data-section]'),
   );
-  const sectionOf = (element) => sections.find((section) => section.contains(element))?.getAttribute('data-section');
+  const idOf = (section) => section.getAttribute('data-section').trim();
+  const sectionOf = (element) => {
+    const section = sections.find((candidate) => candidate.contains(element));
+
+    return section && idOf(section);
+  };
   const units = unitsOf(css, document, sectionOf);
   let shell = '';
   let at = 0;
   const elements = sections.map((section) => {
     const { startOffset, endOffset } = dom.nodeLocation(section);
-    const id = section.getAttribute('data-section').trim();
+    const id = idOf(section);
     shell += html.slice(at, startOffset) + useTagOf(id);
     at = endOffset;
 
@@ -106,7 +113,7 @@ const rulesOf = (css) =>
   postcss
     .parse(css)
     .nodes.filter((node) => node.type !== 'comment')
-    .map((node) => node.toString());
+    .map(textOf);
 
 /** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, and the page's and elements' css rules put back in `order`. */
 export function composedFilesOf({ shell, css, order, elements }) {
@@ -126,8 +133,9 @@ export function composedFilesOf({ shell, css, order, elements }) {
   };
 }
 
-/** The `page.json` of a composed page. */
-export const composedPageJsonOf = (order) => `${JSON.stringify({ composed: true, order }, null, 2)}\n`;
+/** The `page.json` of a composed page; `pending` marks a swap not yet finished, while the page still reads as the free page kept in `free.html` and `free.css`. */
+export const composedPageJsonOf = (order, { pending = false } = {}) =>
+  `${JSON.stringify(pending ? { composed: true, pending: true, order } : { composed: true, order }, null, 2)}\n`;
 
 /** Every element under `root` (a product folder's `elements/`), each `{ id, name, page, html, css }`, by id. */
 export async function elementsIn(root) {
@@ -166,6 +174,12 @@ export async function startPageFilesIn(folder, files) {
   const html = await readText(join(folder, files.html));
   const css = (await readText(join(folder, files.css))) ?? '';
   if (data?.composed !== true || html === null) return { html, css };
+  if (data.pending === true) {
+    return {
+      html: await readText(join(folder, files.dir, 'free.html')),
+      css: (await readText(join(folder, files.dir, 'free.css'))) ?? '',
+    };
+  }
 
   return composedFilesOf({
     shell: html,

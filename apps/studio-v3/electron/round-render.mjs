@@ -5,6 +5,11 @@ const RENDER_TIMEOUT_MS = 30_000;
 const WIDTH = 1920;
 const HEIGHT = 1200;
 const MAX_SHOT_EDGE = 8000;
+const STALE_GRACE_MS = 5000;
+
+const checked = (job) => {
+  if (job.stopped) throw new Error('round render stopped');
+};
 
 const KIND_TEXT = {
   overflow: ({ numbers }) =>
@@ -38,7 +43,7 @@ const withTimeout = (promise, ms, what) => {
 };
 
 /** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead, captured in tiles when the frame is taller than a shot. */
-export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_MS }) {
+export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_MS, staleGraceMs = STALE_GRACE_MS }) {
   let window = null;
   let ready = null;
   let queue = Promise.resolve();
@@ -82,13 +87,15 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     await nextFrame();
   };
 
-  const wholeBitmapOf = async (rect, windowHeight) => {
+  const wholeBitmapOf = async (rect, windowHeight, job) => {
     const tiles = [];
     try {
       for (let top = rect.y; top < rect.y + rect.height; top += windowHeight) {
         const height = Math.min(windowHeight, rect.y + rect.height - top);
         const offset = Math.max(0, top + height - windowHeight);
+        checked(job);
         if (offset) await shiftTo(offset);
+        checked(job);
         const image = await window.webContents.capturePage(
           { x: rect.x, y: top - offset, width: rect.width, height },
           { stayHidden: true },
@@ -107,7 +114,7 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     };
   };
 
-  const shotsOf = async (frames, keep, { whole = false } = {}) => {
+  const shotsOf = async (frames, keep, job, { whole = false } = {}) => {
     const placed = frames.filter(({ box }) => box && box.width >= 1 && box.height >= 1);
     if (!placed.length) return [];
     const [width, height] = window.getContentSize();
@@ -122,12 +129,14 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     );
     const grown = right > width || bottom > height;
     if (grown) {
+      checked(job);
       window.setContentSize(right, bottom);
       await nextFrame();
     }
     try {
       const shots = [];
       for (const { device, box } of placed) {
+        checked(job);
         const x = Math.max(0, Math.round(box.x));
         const y = Math.max(0, Math.round(box.y));
         const rect = {
@@ -138,10 +147,11 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
         };
         if (rect.width < 1 || rect.height < 1) continue;
         if (whole) {
-          const shot = await wholeBitmapOf({ ...rect, height: Math.round(box.y + box.height) - y }, bottom);
+          const shot = await wholeBitmapOf({ ...rect, height: Math.round(box.y + box.height) - y }, bottom, job);
           if (shot.width && shot.height) shots.push({ device, ...shot });
           continue;
         }
+        checked(job);
         const image = await window.webContents.capturePage(rect, { stayHidden: true });
         const size = image.getSize();
         if (!size.width || !size.height) continue;
@@ -162,15 +172,35 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     return { path };
   };
 
-  const renderAndShoot = async (input, keep, options) => {
+  const renderAndShoot = async (input, keep, job, options) => {
     const result = await renderNow(input);
+    checked(job);
 
-    return keep ? { ...result, shots: await shotsOf(result.frames, keep, options) } : result;
+    return keep ? { ...result, shots: await shotsOf(result.frames, keep, job, options) } : result;
   };
 
   const queued = (input, keep, options) => {
-    const run = queue.then(() => withTimeout(renderAndShoot(input, keep, options), timeoutMs, 'round render'));
-    queue = run.catch(() => undefined);
+    const job = { stopped: false };
+    let work = Promise.resolve();
+    const run = queue.then(() => {
+      work = renderAndShoot(input, keep, job, options);
+
+      return withTimeout(work, timeoutMs, 'round render');
+    });
+    queue = run.then(
+      () => undefined,
+      () => {
+        job.stopped = true;
+
+        return Promise.race([
+          work.then(
+            () => undefined,
+            () => undefined,
+          ),
+          new Promise((resolve) => setTimeout(resolve, staleGraceMs)),
+        ]);
+      },
+    );
 
     return run;
   };

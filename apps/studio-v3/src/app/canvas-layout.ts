@@ -295,6 +295,7 @@ type PairInput = {
   heights: Readonly<Record<string, number>>;
   marked: string | null;
   shows: 'page' | 'section';
+  capPhone?: boolean;
 };
 
 const pairOf = ({
@@ -309,6 +310,7 @@ const pairOf = ({
   kind,
   targetId,
   shows,
+  capPhone = true,
 }: PairInput): CanvasFrame[] => {
   const minH = round === null ? FRAME_MIN_H : 0;
   const contentOf = (suffix: 'desktop' | 'phone') =>
@@ -330,7 +332,7 @@ const pairOf = ({
       targetId,
       x,
       y,
-      h: suffix === 'phone' && shows === 'page' ? Math.min(contentH, desktopH) : contentH,
+      h: suffix === 'phone' && shows === 'page' && capPhone ? Math.min(contentH, desktopH) : contentH,
     });
 
     return {
@@ -429,17 +431,19 @@ export const pageLayoutOf = ({
 const PAGE_PAIR_W = PAGE_DESKTOP_W + PAGE_PHONE_GAP + PAGE_PHONE_W;
 const PAGE_VARIANT_GAP = 400;
 
-/** Lays out rounds of whole-page variants newest first, the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
+/** Lays out rounds of whole-page variants newest first (a phone frame is at most as tall as its desktop frame unless `capPhone` is false), the variants of a round side by side, each as a desktop and a phone frame; older rounds are collapsed unless `expanded`. */
 export const pageVariantsLayoutOf = ({
   rounds,
   heights = {},
   zoom = 1,
   expanded = new Set(),
+  capPhone = true,
 }: {
   rounds: CanvasRound[];
   heights?: Readonly<Record<string, number>>;
   zoom?: number;
   expanded?: ReadonlySet<number>;
+  capPhone?: boolean;
 }): CanvasLayout => {
   const unit = labelUnitOf(zoom);
   const rows: CanvasRow[] = [];
@@ -474,6 +478,7 @@ export const pageVariantsLayoutOf = ({
         heights,
         marked: null,
         shows: 'page',
+        capPhone,
       }),
     );
     frames.push(...pairs.flat());
