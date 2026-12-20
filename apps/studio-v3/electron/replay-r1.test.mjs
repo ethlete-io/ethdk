@@ -137,15 +137,27 @@ test('Studio v3 replays r1 through IPC', { timeout: 30_000 }, async (t) => {
     assert.equal(await cursor(), n - 1, `Before turn ${n}: replay cursor`);
     assert.ok(handlers.has(channel), `Turn ${n}: missing IPC handler ${channel}`);
     await handlers.get(channel)({}, payload);
-    // busy:false precedes the asynchronous after-turn check, which can start another turn.
+    // busy:false precedes the asynchronous after-turn check, which sends repairs after an unbounded delay:
+    // settle on the recorded counts, not on elapsed idle time.
+    const giveUpPattern = /Studio hat .* nicht übernommen;|hat noch einen Fehler, den der Agent nicht behoben hat/u;
+    const settled = async () => {
+      const lines = events.slice(eventStart);
+      const busy = lines.filter(({ type }) => type === 'busy').at(-1)?.busy;
+      const empty = (await sent())
+        .slice(sentStart)
+        .filter(({ type, repair, consumed }) => type === 'sent' && repair && !consumed);
+      return (
+        busy === false &&
+        (await cursor()) === end &&
+        empty.length >= (expected[n]?.emptyRepairReplies ?? 0) &&
+        lines.filter(({ type, text }) => type === 'error' && giveUpPattern.test(text)).length >=
+          (expected[n]?.giveUp?.length ?? 0)
+      );
+    };
     let idleSince = null;
     const deadline = Date.now() + 5000;
     while (Date.now() < deadline) {
-      const busy = events
-        .slice(eventStart)
-        .filter(({ type }) => type === 'busy')
-        .at(-1)?.busy;
-      if (busy === false) {
+      if (await settled()) {
         idleSince ??= Date.now();
         if (Date.now() - idleSince >= 150) break;
       } else {
