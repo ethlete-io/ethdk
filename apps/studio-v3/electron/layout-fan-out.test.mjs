@@ -359,7 +359,10 @@ test(
         'a dropped worker counts down',
       );
       assert.equal(studio.published('seitenleiste'), false);
-      assert.equal(lastStart(studio.events).layoutRounds[0].variants.length, 1);
+      await until(
+        () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 1,
+        'the state without the dropped worker',
+      );
       assert.equal(
         (await studio.turns()).filter(({ variant }) => variant === 'seitenleiste').length,
         2,
