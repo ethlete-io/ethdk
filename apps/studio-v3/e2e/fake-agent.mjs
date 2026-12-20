@@ -20,7 +20,10 @@ const NEXT = [
   {
     ready: (folder) => existsSync(join(folder, 'start', 'answers.json')),
     done: (folder) => existsSync(join(folder, 'start', 'round-1.json')),
-    run: (folder) => write(folder, 'start/round-1.json', 'round-1.json'),
+    run: (folder) => {
+      writeFileSync(join(folder, 'start', 'questions.json'), JSON.stringify({ step: 'richtung', questions: [] }));
+      write(folder, 'start/round-1.json', 'round-1.json');
+    },
     say: 'Drei Richtungen gezeichnet.',
   },
   {

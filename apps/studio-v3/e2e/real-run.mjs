@@ -49,6 +49,7 @@ const freePort = () =>
   });
 
 const steps = [];
+const ipcCases = new Set();
 const clock = (ms) => `${(ms / 1000).toFixed(1)}s`;
 let stopReason = null;
 let app = null;
@@ -89,13 +90,13 @@ const answersOf = (set) => {
 };
 
 const nextActionOf = (state, questions, answered) => {
-  if (questions && !answered.has(JSON.stringify(questions))) {
+  if (questions?.questions.length && !answered.has(JSON.stringify(questions))) {
     const { answers, text } = answersOf(questions);
 
     return {
       name: `Fragen (${questions.step})`,
       mark: JSON.stringify(questions),
-      channel: 'chat:answer',
+      ui: { kind: 'answer', questions, answers },
       request: { answers, text },
     };
   }
@@ -107,6 +108,7 @@ const nextActionOf = (state, questions, answered) => {
     return {
       name: `Abschnitt ${round.section} Runde ${round.number}`,
       channel: 'option:adopt',
+      ipcReason: 'section pick needs a canvas pointer hit inside the frame',
       request: {
         step: 'startseite',
         round: round.number,
@@ -124,7 +126,7 @@ const nextActionOf = (state, questions, answered) => {
 
     return {
       name: `${step} Runde ${newest.number}`,
-      channel: 'option:adopt',
+      ui: { kind: 'adopt', step, round: newest.number, id: alternative.id },
       request: {
         step,
         round: newest.number,
@@ -135,6 +137,73 @@ const nextActionOf = (state, questions, answered) => {
   }
 
   return null;
+};
+
+class UiError extends Error {}
+
+const clickOrFail = async (locator, what) => {
+  try {
+    await locator.click({ timeout: 8000 });
+  } catch (error) {
+    throw new UiError(`${what} (${error.message.split('\n')[0]})`);
+  }
+};
+
+const answerByClick = async (page, { questions, answers }) => {
+  const panel = page.locator('et-chat-panel');
+  for (const question of questions.questions) {
+    for (const id of answers[question.id]) {
+      const label = question.options.find((option) => option.id === id).label;
+      if (question.choice === 'single') {
+        const group = panel.getByRole('radiogroup', { name: question.text }).last();
+        await clickOrFail(
+          group.getByRole('radio', { name: label }).first(),
+          `radio "${label}" in group "${question.text}"`,
+        );
+      } else {
+        const block = panel
+          .locator('div.flex-col.gap-1')
+          .filter({ has: page.getByText(question.text, { exact: true }) })
+          .last();
+        await clickOrFail(
+          block.getByRole('checkbox', { name: label }).first(),
+          `checkbox "${label}" under "${question.text}"`,
+        );
+      }
+    }
+  }
+  await clickOrFail(
+    panel.getByRole('button', { name: 'Antworten', exact: true }).last(),
+    'button "Antworten" in et-chat-panel',
+  );
+};
+
+const adoptByClick = async (page, { round, id }) => {
+  const chipId = await page.evaluate(
+    ([number, optionId]) => {
+      const segments = [`r${number}`, encodeURIComponent(optionId)];
+      const chips = [...document.querySelectorAll('[data-chip]')].map((element) => element.getAttribute('data-chip'));
+
+      return (
+        chips.find((chip) => {
+          const parts = chip.split(':');
+          const at = parts.indexOf(segments[0]);
+
+          return at >= 0 && parts[at + 1] === segments[1];
+        }) ?? null
+      );
+    },
+    [round, id],
+  );
+  if (!chipId) throw new UiError(`[data-chip] for round ${round} option ${id}`);
+  await clickOrFail(
+    page.locator(`[data-chip="${chipId}"] [role="button"]`).first(),
+    `[data-chip="${chipId}"] [role=button]`,
+  );
+  await clickOrFail(
+    page.getByRole('button', { name: 'Übernehmen', exact: true }),
+    'button "Übernehmen" on the canvas toolbar',
+  );
 };
 
 const isFinished = (state) => {
@@ -200,6 +269,7 @@ const summaryOf = (recordDir) =>
     `- agent: ${args.agent}`,
     `- recorder dir: ${recordDir}`,
     `- output dir: ${out}`,
+    `- via IPC (not clickable): ${[...ipcCases].join('; ') || 'none'}`,
     '',
     '| # | step | duration | shots |',
     '| - | ---- | -------- | ----- |',
@@ -341,20 +411,42 @@ try {
     }
     if (action.mark) answered.add(action.mark);
     ended = run.ended;
-    await page.evaluate(
-      ([channel, request, key, productId]) => {
-        const api = window.studioV3;
-        const full = { key, productId, ...request };
+    if (action.ui) {
+      if (action.ui.kind === 'answer') await answerByClick(page, action.ui);
+      else await adoptByClick(page, action.ui);
+      const started = await waitFor(
+        async () => {
+          const now = await read();
 
-        return channel === 'chat:answer' ? api.answer(full) : api.adopt(full);
-      },
-      [action.channel, action.request, run.key, run.product ?? run.start?.productId ?? null],
-    );
+          return now.busy || now.ended > ended;
+        },
+        'turn start',
+        15_000,
+      ).catch(() => false);
+      if (!started) {
+        throw new UiError(
+          action.ui.kind === 'answer'
+            ? 'button "Antworten" clicked, no turn started'
+            : 'button "Übernehmen" clicked, no turn started',
+        );
+      }
+    } else {
+      ipcCases.add(`${action.name}: ${action.ipcReason}`);
+      await page.evaluate(
+        ([channel, request, key, productId]) => {
+          const api = window.studioV3;
+          const full = { key, productId, ...request };
+
+          return channel === 'chat:answer' ? api.answer(full) : api.adopt(full);
+        },
+        [action.channel, action.request, run.key, run.product ?? run.start?.productId ?? null],
+      );
+    }
     ms = await turnEnd(ended, action.name);
     await finishStep(action.name, ms);
   }
 } catch (error) {
-  stop(`script error: ${error.message}`);
+  stop(error instanceof UiError ? `ui: ${error.message}` : `script error: ${error.message}`);
 } finally {
   await browser?.close().catch(() => undefined);
   if (app) await stopApp(app).catch((error) => console.error(error.message));
