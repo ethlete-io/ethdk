@@ -88,28 +88,6 @@ const rulesOf = (css) => {
   }));
 };
 
-const NOUNS = {
-  chip: 'ein Chip',
-  tag: 'ein Chip',
-  badge: 'ein Abzeichen',
-  tab: 'eine Tab-Leiste',
-  tabs: 'eine Tab-Leiste',
-  toggle: 'ein Schalter',
-  switch: 'ein Schalter',
-  avatar: 'ein Avatar',
-  rating: 'eine Bewertung',
-  pagination: 'eine Seitenwahl',
-  accordion: 'eine Ziehharmonika',
-  progress: 'ein Fortschrittsbalken',
-};
-
-const visibleTextOf = (node) => {
-  const own = node.kind === 'text' ? node.text : (node.label ?? '');
-  const text = [own, ...(node.children ?? []).map(visibleTextOf)].join(' ').replace(/\s+/gu, ' ').trim();
-
-  return text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text;
-};
-
 const classesOf = (className) => className.split(/\s+/u).filter(Boolean);
 
 const nodesOf = (tree, kinds) => {
@@ -223,21 +201,15 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   const entries = nodesOf(tree, kinds);
   const rules = rulesOf(section.css ?? '');
   const found = [];
-  const add = (rule, detail, text, agentText) =>
+  const add = (rule, detail, agentText) =>
     found.push({
       rule,
       key: `${rule}:${section.id}:${detail}`,
       sectionId: section.id,
       sectionName: section.name,
-      text,
       agentText,
     });
   const name = `„${section.name}“`;
-  const quoted = (node) => {
-    const text = visibleTextOf(node);
-
-    return text ? ` „${text}“` : '';
-  };
 
   for (const entry of entries) {
     const { node } = entry;
@@ -248,7 +220,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
         add(
           'drawn-button',
           `${token}/${tag}`,
-          `In ${name} ist der Knopf${quoted(node)} selbst gezeichnet statt ein Button aus dem SDK.`,
           `Der Abschnitt ${name} zeichnet „${token}“ als ${tag} von Hand wie einen Button - nimm dafür ein Button-Teil <studio-part ref="…">.`,
         );
       }
@@ -263,7 +234,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
           add(
             'sdk-host',
             token,
-            `In ${name} ist die Karte${quoted(node)} selbst gezeichnet statt eine Karte aus dem SDK.`,
             `Der Abschnitt ${name} zeichnet die Karte „${token}“ mit Rand, Fläche oder Schatten selbst, außerhalb des SDK-Hosts et-card - nimm dafür ein Karten-Teil <studio-part ref="…">.`,
           );
         }
@@ -274,7 +244,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
         add(
           'sdk-rebuild',
           token,
-          `In ${name} ist ${NOUNS[rebuild[1]]}${quoted(node)} selbst nachgebaut, obwohl das SDK dafür ein fertiges Bauteil hat.`,
           `Der Abschnitt ${name} baut „${token}“ von Hand nach, das SDK hat dafür ${sdk} - nimm ${sdk} als Basis.`,
         );
       }
@@ -295,7 +264,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
       add(
         'hand-carousel',
         selector,
-        `In ${name} ist ein Karussell selbst nachgebaut: ohne Pfeile und Punkte lässt es sich am Desktop mit der Maus nicht bedienen.`,
         `Der Abschnitt ${name} baut mit scroll-snap auf „${selector}“${line} ein Karussell von Hand nach - nimm dafür ein Karussell-Teil <studio-part ref="…"> (kind "carousel", itemSize "full" für eine Bühne, "auto" für eine Reihe), seine Kinder sind die Slides; et-carousel bringt Pfeile und Punkte mit, schreib kein scroll-snap.`,
       );
     }
@@ -308,7 +276,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     add(
       'bare-image',
       image,
-      `In ${name} ist das Bild${quoted(node)} ein einfaches <img> statt ein Bild aus dem SDK.`,
       `Der Abschnitt ${name} zeigt das Bild „${image}“ als einzelnes <studio-media>, das wird ein bloßes <img> - leg es in ein Bild-Teil (kind "picture"): <studio-part ref="…"><studio-media kind="image" asset="${node.asset ?? '…'}" …></studio-media></studio-part>, Studio zeigt es als et-picture.`,
     );
   }
@@ -317,7 +284,6 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
     add(
       'bare-tag-hits-sdk',
       selector,
-      `In ${name} färbt eine Regel auch den Button aus dem SDK mit, den sie gar nicht meint.`,
       `Der Abschnitt ${name} setzt Farbe, Fläche oder Rand mit „${selector}“ auch auf den SDK-Button - schreib stattdessen a:not([et-button]) oder eine Klasse.`,
     );
   }
@@ -335,19 +301,13 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
       : close
         ? ` - meinst du ${close}?`
         : ' - nimm eine bekannte --et-* Variable.';
-    add(
-      'unknown-et-var',
-      variable,
-      `In ${name} steht eine Farb- oder Maßangabe, die es im SDK nicht gibt.`,
-      `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${hint}`,
-    );
+    add('unknown-et-var', variable, `Der Abschnitt ${name} nutzt ${variable}, die es im SDK nicht gibt${hint}`);
   }
 
   for (const hit of viewportHitsOf(section.css ?? '')) {
     add(
       hit.kind === 'media' ? 'viewport-media' : 'viewport-unit',
       `${hit.line}:${hit.code}`,
-      `In ${name} richtet sich ein Maß nach dem Browserfenster statt nach dem Seitenrahmen, im Mobil-Rahmen stimmt es dann nicht.`,
       `Der Abschnitt ${name}, CSS Zeile ${hit.line}: „${hit.code}“ misst das Browserfenster - ${VIEWPORT_FIX[hit.kind]}.`,
     );
   }
@@ -355,7 +315,7 @@ const sectionFindingsOf = (section, kinds, knownEtVars) => {
   return found;
 };
 
-/** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, text, agentText}` per hit; `text` is plain German for the user, `agentText` the technical instruction for the agent. */
+/** The SDK markup findings of a finished free page: one `{rule, key, sectionId, sectionName, agentText}` per hit; `agentText` is the technical instruction for the agent. */
 export const markupFindingsOf = ({ page, parts, knownEtVars }) => {
   const kinds = partKindsOf(parts);
   const seen = new Set();
@@ -399,7 +359,6 @@ const coveredTextFindingsOf = (page, coveredText) => {
         key: `covered-text:${JSON.stringify(cut ? [sectionId, cover, frames, texts, 'cut'] : [sectionId, cover, frames, texts])}`,
         sectionId,
         sectionName,
-        text: line,
         agentText: cut
           ? `${line} Zeige weniger Einträge pro Ansicht, lass den Text umbrechen oder gib der Reihe mehr Platz, damit alles lesbar ist.`
           : `${line} Passe Abstand oder Stapelreihenfolge an, damit alles lesbar ist.`,

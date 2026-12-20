@@ -165,35 +165,24 @@ test('a plain product shows only the viewport findings of a finished page', () =
   assert.deepEqual(show('sdk'), ['drawn-button', 'viewport-unit']);
 });
 
-test('every markup rule tells the user in plain German without tags, class names, variables or section ids, the agent text keeps them', () => {
+test('every markup rule names its section in the agent text', () => {
   const page = (html, css) => ({
     sections: [{ id: 'kopf-id-7', name: 'Fuß', purpose: 'p', why: 'w', html, css }],
   });
   const cases = [
-    [
-      '<a class="btn-more">Alle Sorten</a>',
-      '',
-      'In „Fuß“ ist der Knopf „Alle Sorten“ selbst gezeichnet statt ein Button aus dem SDK.',
-    ],
-    ['<div class="info-card"><p>Titel</p></div>', '.info-card { border: 1px solid red; }', null],
-    ['<span class="chip-live">Live</span>', '', null],
-    ['<p>x</p><studio-part ref="primary-button">Los</studio-part>', 'a { color: red; }', null],
-    ['<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }', null],
-    ['<div class="a">x</div>', '@media (min-width: 64rem) { .a { gap: 2rem; } }', null],
-    ['<div class="a">x</div>', '.a { width: 50vw; }', null],
+    ['<a class="btn-more">Alle Sorten</a>', ''],
+    ['<div class="info-card"><p>Titel</p></div>', '.info-card { border: 1px solid red; }'],
+    ['<span class="chip-live">Live</span>', ''],
+    ['<p>x</p><studio-part ref="primary-button">Los</studio-part>', 'a { color: red; }'],
+    ['<div class="a">x</div>', '.a { color: var(--et-text-surface-muted); }'],
+    ['<div class="a">x</div>', '@media (min-width: 64rem) { .a { gap: 2rem; } }'],
+    ['<div class="a">x</div>', '.a { width: 50vw; }'],
   ];
   const seen = new Set();
-  for (const [html, css, expected] of cases) {
+  for (const [html, css] of cases) {
     const [finding] = markupFindingsOf({ page: page(html, css), parts: PARTS, knownEtVars: KNOWN });
     seen.add(finding.rule);
-    assert.ok(finding.text.includes('„Fuß“'), finding.rule);
-    assert.doesNotMatch(
-      finding.text,
-      /[<>]|kopf-id-7|btn-more|info-card|chip-live|--et-|et-chip|studio-part|\ba:not|cta/u,
-      finding.text,
-    );
     assert.match(finding.agentText, /Fuß/u);
-    if (expected) assert.equal(finding.text, expected);
   }
   assert.equal(seen.size, 7);
   const [button] = markupFindingsOf({ page: page(cases[0][0], ''), parts: PARTS, knownEtVars: KNOWN });
