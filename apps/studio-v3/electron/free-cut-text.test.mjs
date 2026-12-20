@@ -126,7 +126,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       await studio.setViewportSize({ width: 1440, height: 900 });
       await studio.evaluate(() => {
         window.studioV3.onEvent((event) => {
-          if (event.type === 'start') window.cutTextKey = event.key;
+          if (event.type === 'start') {
+            window.cutTextKey = event.key;
+            window.cutTextSections = event.page?.sections;
+          }
         });
       });
       const desktopFrame = studio.frameLocator('iframe[src="canvas.html"]').locator('[data-frame-id="page:desktop"]');
@@ -139,7 +142,14 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         .click();
       await studio.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
       await desktopFrame.locator('[data-section-id="kurznews"] et-carousel').first().waitFor({ state: 'attached' });
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await studio
+        .frames()
+        .find((frame) => frame.url().includes('canvas.html'))
+        .waitForFunction(
+          (sections) => window.studioCanvas?.coveredTextOf(sections)?.some((item) => item.cut),
+          await studio.evaluate(() => window.cutTextSections),
+          { timeout: 30_000 },
+        );
 
       await studio.evaluate(
         (productId) => window.studioV3.send({ key: window.cutTextKey, productId, text: 'Prüfe die Seite.' }),
