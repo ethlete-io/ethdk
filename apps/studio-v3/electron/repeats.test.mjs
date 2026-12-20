@@ -61,13 +61,10 @@ test('the scripted component turn composes back to the free page byte for byte i
   let composed = null;
   const look = async (before, after) => {
     composed = after;
-    return [
-      {
-        device: 'desktop',
-        same:
-          before.html.replace(/\s+/gu, ' ') === after.html.replace(/\s+/gu, ' ').replaceAll('<li class="">', '<li>'),
-      },
-    ];
+    const same =
+      before.html.replace(/\s+/gu, ' ') === after.html.replace(/\s+/gu, ' ').replaceAll('<li class="">', '<li>');
+
+    return ['desktop', 'phone'].map((device) => ({ device, same }));
   };
 
   const result = await extractElements(dir, { look, lift: liftOf(dir) });
@@ -79,7 +76,7 @@ test('the scripted component turn composes back to the free page byte for byte i
 
 test('a component turn that leaves one nav tile out is refused and the page stays free', async (t) => {
   const dir = await freeProductOf(t);
-  const look = async () => [{ device: 'desktop', same: true }];
+  const look = async () => ['desktop', 'phone'].map((device) => ({ device, same: true }));
 
   const result = await extractElements(dir, { look, lift: liftOf(dir, { drop: true }) });
   assert.equal(result.state, 'refused');
