@@ -17,6 +17,7 @@ import {
 } from './icons.mjs';
 import { adoptedLogoOf, logoFileOf, logoRoundNumberOf, logoRoundOf, logoSvgOf } from './logo.mjs';
 import {
+  currentPageMarkedIn,
   frameOf,
   furtherPageFileOf,
   layoutRoundNumberOf,
@@ -137,6 +138,14 @@ export const ROUNDS_KEY_OF_STEP = {
   logo: 'logoRounds',
   startseite: 'layoutRounds',
 };
+
+const roundWithCurrentPageOf = (round, pageId, name) => ({
+  ...round,
+  alternatives: round.alternatives.map((alternative) => ({
+    ...alternative,
+    section: { ...alternative.section, html: currentPageMarkedIn(alternative.section.html, pageId, name) },
+  })),
+});
 
 const adoptedUpToOf = (data) =>
   Object.fromEntries(
@@ -316,7 +325,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const number = layoutRoundNumberOf(dir);
       if (number === null) continue;
       const roundDir = `${files.dir}/${dir}`;
-      const read = layoutRoundOf(await roundFilesOf(roundDir), number, options);
+      const read = layoutRoundOf(await roundFilesOf(roundDir), number, { ...options, pageId: id });
       variantErrorsOf(roundDir, read);
       if (read.round) rounds.push(read.round);
     }
@@ -342,13 +351,16 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const pageId = nextShownPageIdOf(listedPages, requestedPageId, knownPageIds);
   const pendingShown = pendingPages.find((candidate) => candidate.id === pageId) ?? null;
   const shownPage = pages.find((candidate) => candidate.id === pageId) ?? null;
-  const page = shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame) : (shownPage?.page ?? null);
+  const page =
+    shownPage && pageId !== START_PAGE_ID ? pageInFrameOf(shownPage.page, frame, pageId) : (shownPage?.page ?? null);
   const frameSectionIds = new Set((frame?.sections ?? []).map((section) => section.id));
   const startPageEntry = pages.find((candidate) => candidate.id === START_PAGE_ID);
   const fromFrame = pageId === START_PAGE_ID ? [] : (startPageEntry?.sectionRounds ?? []);
   const sectionRounds = [
     ...(shownPage?.sectionRounds ?? []),
-    ...fromFrame.filter((round) => frameSectionIds.has(round.section)),
+    ...fromFrame
+      .filter((round) => frameSectionIds.has(round.section))
+      .map((round) => roundWithCurrentPageOf(round, pageId, shownPage?.name ?? pendingShown?.name ?? pageId)),
   ];
   const settled = [
     ...(shownPage?.settled ?? []),

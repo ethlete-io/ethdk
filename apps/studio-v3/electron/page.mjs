@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { freeRefsOf, freeTreeOf, headlessRoleErrorsOf, scopedCssOf } from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { repliesOf } from './replies.mjs';
@@ -401,39 +402,52 @@ export const frameOf = (startPage) =>
       }
     : null;
 
-const NAV_BLOCK = /<nav\b[^>]*>[\s\S]*?<\/nav>/giu;
-const NAV_LINK = /<a\b([^>]*)>([\s\S]*?)<\/a>/giu;
 const CURRENT_CLASS = /(?<![\w-])(?:is-|ist-)?(?:active|current|aktiv|selected)(?![\w-])/iu;
-const textOfLink = (html) =>
-  html
-    .replace(/<[^>]*>/gu, '')
-    .trim()
-    .toLowerCase();
+const PAGE_LINKS = 'a, button, [role="link"]';
 
-/** The nav links of `html` with the "current" class moved to the link whose text is `name`; a nav without a marked link or without a link of that name stays as it is. */
-export const currentLinkMovedIn = (html, name) => {
-  const wanted = name.trim().toLowerCase();
+const currentClassOf = (elements) =>
+  elements.flatMap((element) => [...element.classList]).find((className) => CURRENT_CLASS.test(className));
 
-  return html.replace(NAV_BLOCK, (nav) => {
-    const links = [...nav.matchAll(NAV_LINK)];
-    const marker = links.map((link) => CURRENT_CLASS.exec(link[1])?.[0]).find(Boolean);
-    if (!marker || !links.some((link) => textOfLink(link[2]) === wanted)) return nav;
+const markedCurrent = (elements, isCurrent) => {
+  const marker = currentClassOf(elements);
+  for (const element of elements) {
+    if (marker) element.classList.remove(marker);
+    element.removeAttribute('aria-current');
+    if (!element.getAttribute('class')?.trim()) element.removeAttribute('class');
+  }
+  const current = elements.find(isCurrent);
+  if (!current) return;
+  if (marker) current.classList.add(marker);
+  current.setAttribute('aria-current', 'page');
+};
 
-    return nav.replace(NAV_LINK, (link, attributes, inner) => {
-      const classes = (/\sclass="([^"]*)"/iu.exec(attributes)?.[1] ?? '')
-        .split(/\s+/u)
-        .filter((className) => className && className !== marker);
-      if (textOfLink(inner) === wanted) classes.push(marker);
-      const rest = attributes.replace(/\sclass="[^"]*"/iu, '');
+/** `html` with the current-page state moved to the link of page `pageId`. Links carry `data-page="<page folder>"`; only those change (the "current" class the agent used and `aria-current`). A section without any `data-page` falls back to the nav link whose text is `name`. Other elements and navs stay as written. */
+export const currentPageMarkedIn = (html, pageId, name) => {
+  if (!/<nav\b|data-page/iu.test(html)) return html;
+  const container = new JSDOM('').window.document.createElement('template');
+  container.innerHTML = html;
+  const marked = [...container.content.querySelectorAll('[data-page]')];
+  if (marked.length) {
+    markedCurrent(marked, (element) => element.getAttribute('data-page') === pageId);
+  } else {
+    const wanted = name.trim().toLowerCase();
+    for (const nav of container.content.querySelectorAll('nav')) {
+      const links = [...nav.querySelectorAll(PAGE_LINKS)];
+      const matches = (link) => link.textContent.trim().toLowerCase() === wanted;
+      const hasMark = links.some((link) => currentClassOf([link]));
+      if (hasMark && links.some(matches)) markedCurrent(links, matches);
+    }
+  }
 
-      return `<a${classes.length ? ` class="${classes.join(' ')}"` : ''}${rest}>${inner}</a>`;
-    });
-  });
+  return container.innerHTML;
 };
 
 /** A further page: the variant's main sections between the frame's top sections and the rest of the frame, the frame's nav marking this page as the current one. */
-const furtherPageOf = (name, { sections: mainSections, replies }, frame) => {
-  const framed = frame.sections.map((section) => ({ ...section, html: currentLinkMovedIn(section.html, name) }));
+const furtherPageOf = (name, pageId, { sections: mainSections, replies }, frame) => {
+  const framed = frame.sections.map((section) => ({
+    ...section,
+    html: currentPageMarkedIn(section.html, pageId, name),
+  }));
   const top = framed.filter((section) => section.area === 'top');
   const rest = framed.filter((section) => section.area !== 'top');
   const taken = frame.sections.map((section) => section.id);
@@ -481,12 +495,12 @@ export const furtherPageFileOf = (text, { id, file }) => {
 };
 
 /** A further page as Studio shows it: its own main sections inside the frame of the start page as it is now. */
-export const pageInFrameOf = (page, frame) => (frame ? furtherPageOf(page.name, page, frame) : page);
+export const pageInFrameOf = (page, frame, pageId) => (frame ? furtherPageOf(page.name, pageId, page, frame) : page);
 
 const contentKeyOf = (sections) => JSON.stringify(sections.map(({ html, css }) => [html, css]));
 
 /** Parses one variant file of a layout round. The start page's holds a whole page; a further page's (`frame` set to `frameOf(startPage)`, `null` while the start page is missing) holds the page's `name` and only main sections, which Studio draws inside that frame. */
-export function layoutVariantOf(text, id, { frame } = {}) {
+export function layoutVariantOf(text, id, { frame, pageId } = {}) {
   const further = frame !== undefined;
   const data = JSON.parse(text);
   if (!data || !isText(data.name)) throw new Error('Die Variante braucht "name"');
@@ -497,7 +511,7 @@ export function layoutVariantOf(text, id, { frame } = {}) {
     if (!isText(data.page?.name)) throw new Error('"page" braucht den "name" der Seite');
     if (!frame) throw new Error('Der Rahmen kommt von der Startseite: sie steht noch nicht');
     const main = mainOf(data.page, `Variante "${id}"`);
-    page = furtherPageOf(data.page.name.trim(), main, frame);
+    page = furtherPageOf(data.page.name.trim(), pageId, main, frame);
     key = contentKeyOf(main.sections);
   } else {
     page = pageOf(JSON.stringify(data.page ?? null));
@@ -517,12 +531,12 @@ export function layoutVariantOf(text, id, { frame } = {}) {
 }
 
 /** Parses one layout round from its variant files (`[{ id, text }]`, one per variant). A broken variant is left out and only it is named in `errors` (`{ id, message }`); every other variant still shows. A further page's variant with the same content as an earlier one is left out the same way. `round` is null while no variant is valid; `files` counts the variant files. */
-export function layoutRoundOf(files, number, { frame } = {}) {
+export function layoutRoundOf(files, number, { frame, pageId } = {}) {
   const errors = [];
   const variants = [];
   for (const { id, text } of files) {
     try {
-      const variant = layoutVariantOf(text, id, { frame });
+      const variant = layoutVariantOf(text, id, { frame, pageId });
       const twin = variant.key === undefined ? null : variants.find((candidate) => candidate.key === variant.key);
       if (twin) {
         throw new Error(

@@ -127,11 +127,11 @@ const DATETIME_FORMS = [
 const DATETIME = new RegExp(`^(?:${DATETIME_FORMS.join('|')})$`);
 
 /** The attributes every plain element of `FREE_TAGS` takes. */
-export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'datetime', 'href', 'studio-role'];
+export const PLAIN_ATTRIBUTES = ['class', 'aria-label', 'aria-current', 'data-page', 'datetime', 'href', 'studio-role'];
 
 /** The attributes each Studio element takes. */
 export const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
-  'studio-part': ['ref', 'class'],
+  'studio-part': ['ref', 'class', 'data-page', 'aria-current'],
   'studio-logo': ['class'],
   'studio-icon': ['name', 'class'],
   'studio-media': ['kind', 'label', 'class', 'asset', 'purpose', 'aspect'],

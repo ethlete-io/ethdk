@@ -81,7 +81,7 @@ test(
         await sammlung.root
           .locator('[data-frame-id="page:desktop"] header')
           .first()
-          .screenshot({ path: `${shotDir}/b1938-1-sammlung-header.png` });
+          .screenshot({ path: `${shotDir}/b1938-2-sammlung-header.png` });
       }
     } finally {
       await browser.close().catch(() => undefined);
