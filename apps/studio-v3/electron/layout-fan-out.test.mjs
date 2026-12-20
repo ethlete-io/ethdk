@@ -265,6 +265,10 @@ test(
       assert.match(repair.text, /Korrigiere `pages\/start\/layouts-round-1\/seitenleiste\.html` und/u);
       assert.doesNotMatch(repair.text, /kopfleiste|pille/u);
       assert.equal(studio.published('seitenleiste'), false, 'a page without data-section is not published');
+      await until(
+        () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 2,
+        'the state of two variants',
+      );
       assert.deepEqual(
         lastStart(studio.events)
           .layoutRounds[0].variants.map(({ id, inWork: marked }) => [id, marked])
@@ -301,6 +305,10 @@ test(
         assert.equal(await readFile(join(studio.roundDir, `${id}.html`), 'utf8'), freeHtmlOf(id, true), `${id}.html`);
         assert.equal(await readFile(join(studio.roundDir, `${id}.css`), 'utf8'), freeCssOf(id), `${id}.css`);
       }
+      await until(
+        () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 3,
+        'the state of three variants',
+      );
       const shown = lastStart(studio.events).layoutRounds[0].variants;
       assert.deepEqual(
         shown.find(({ id }) => id === 'seitenleiste').page.free,
