@@ -20,9 +20,25 @@ const project = fileURLToPath(new URL('./fixtures/b1946-test-4/', import.meta.ur
 const variants = fileURLToPath(new URL('./fixtures/b1968-free-round-1/', import.meta.url));
 const BRIEF = {
   variants: [
-    { id: 'kinosaal', name: 'Kinosaal', recommended: true, structure: 'Glasleiste oben, großes Titelbild, Regale.' },
-    { id: 'seitenleiste', name: 'Seitenleiste', structure: 'Feste Seitenleiste links, Regale rechts.' },
-    { id: 'zwei-spalten', name: 'Bühne mit Spalte', structure: 'Kopfzeile, Bühne mit Weiterschauen daneben.' },
+    {
+      id: 'kinosaal',
+      name: 'Kinosaal',
+      recommended: true,
+      lead: 'Titel 1',
+      structure: 'Glasleiste oben, großes Titelbild, Regale.',
+    },
+    {
+      id: 'seitenleiste',
+      name: 'Seitenleiste',
+      lead: 'Titel 2',
+      structure: 'Feste Seitenleiste links, Regale rechts.',
+    },
+    {
+      id: 'zwei-spalten',
+      name: 'Bühne mit Spalte',
+      lead: 'Titel 3',
+      structure: 'Kopfzeile, Bühne mit Weiterschauen daneben.',
+    },
   ],
 };
 const REPAIR = 'Studio hat deine Variante nicht übernommen';

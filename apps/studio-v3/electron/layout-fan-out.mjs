@@ -20,7 +20,7 @@ const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with a layout brief instead of the variant files. */
 export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant. In this turn write no file. Decide two or three distinct page ideas and answer with only this JSON, no other text:
-{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "structure": "<the page idea: what the first screen is, how people browse the page, one element only this variant has>"}]}
+{"variants": [{"id": "<variant id>", "name": "<Name des Aufbaus>", "recommended": true, "lead": "<the title from the product's data that opens this variant, a different one in every variant>", "structure": "<the page idea: what the first screen is, how people browse the page, one element only this variant has>"}]}
 Ids of lowercase letters, digits and dashes, exactly one with "recommended": true. Studio has each variant drawn and checked and tells the person itself.`;
 
 const drawingStatusOf = (workers) => {
@@ -41,7 +41,7 @@ const jsonOfReply = (text) => {
   return JSON.parse(reply.slice(start, end + 1));
 };
 
-/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a structure and exactly one recommended. Throws when the reply is no such brief. */
+/** The layout brief of the shared turn: two or three variants with distinct safe ids, a name, a lead, a structure and exactly one recommended. Throws when the reply is no such brief. */
 export const layoutBriefOf = (text) => {
   const variants = jsonOfReply(text)?.variants;
   if (!Array.isArray(variants) || variants.length < 2 || variants.length > MAX_WORKERS) {
@@ -50,15 +50,18 @@ export const layoutBriefOf = (text) => {
   const brief = variants.map((variant) => {
     const id = textOf(variant?.id);
     const name = textOf(variant?.name);
+    const lead = textOf(variant?.lead);
     const structure = textOf(variant?.structure);
-    if (!id || !VARIANT_ID.test(id) || !name || !structure) {
-      throw new Error('Jede Variante braucht "id", "name" und "structure"');
+    if (!id || !VARIANT_ID.test(id) || !name || !lead || !structure) {
+      throw new Error('Jede Variante braucht "id", "name", "lead" und "structure"');
     }
 
-    return { id, name, structure, recommended: variant.recommended === true };
+    return { id, name, lead, structure, recommended: variant.recommended === true };
   });
   if (new Set(brief.map(({ id }) => id)).size !== brief.length)
     throw new Error('Die Varianten-ids sind nicht eindeutig');
+  if (new Set(brief.map(({ lead }) => lead.toLowerCase())).size !== brief.length)
+    throw new Error('Die Titel "lead" der Varianten sind nicht eindeutig');
   if (brief.filter(({ recommended }) => recommended).length !== 1) {
     throw new Error('Genau eine Variante braucht "recommended": true');
   }
@@ -74,13 +77,14 @@ export const variantMetaTextOf = ({ name, structure }, recommended) =>
 export const workerPromptOf = (variant, brief, principles = null) => {
   const siblings = brief
     .filter(({ id }) => id !== variant.id)
-    .map(({ name, structure }) => `- „${name}“: ${structure}`)
+    .map(({ name, lead, structure }) => `- „${name}“ (leads with „${lead}“): ${structure}`)
     .join('\n');
 
   const dir = `${pageFilesOf(START_PAGE_ID).dir}/layouts-round-1`;
 
   return `You draw one variant of the first start page round; Studio runs one session per variant in parallel. Read \`start/brief.json\`, \`start/direction.json\`, \`foundations/\` and \`assets/images.json\` as you need them.
 ${principles ? `${principles}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Page idea: ${variant.structure}
+Your lead: the page opens with „${variant.lead}“ as its first title (hero or first row); no other variant opens with it.
 The other variants of this round (keep yours clearly different):
 ${siblings}
 Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file; Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;

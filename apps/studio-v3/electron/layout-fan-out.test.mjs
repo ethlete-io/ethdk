@@ -10,20 +10,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { copyOfCase } from './fixtures/case-dir.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
+import { layoutBriefOf, workerPromptOf } from './layout-fan-out.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
 const BRIEF = {
   variants: [
-    { id: 'kopfleiste', name: 'Kopfleiste', structure: 'Eine Kopfleiste über voller Breite, darunter die Regale.' },
+    {
+      id: 'kopfleiste',
+      name: 'Kopfleiste',
+      lead: 'Titel 1',
+      structure: 'Eine Kopfleiste über voller Breite, darunter die Regale.',
+    },
     {
       id: 'pille',
       name: 'Schwebende Pille',
       recommended: true,
+      lead: 'Titel 2',
       structure: 'Die Regale laufen bis oben, Logo und Navigation schweben als Pille darüber.',
     },
     {
       id: 'seitenleiste',
       name: 'Seitenleiste',
+      lead: 'Titel 3',
       structure: 'Eine feste Seitenleiste links, die Regale rechts daneben.',
     },
   ],
@@ -552,3 +560,23 @@ test(
     }
   },
 );
+
+test('a layout brief needs a distinct lead per variant and the worker prompt names it', () => {
+  const text = (edit) => JSON.stringify({ variants: BRIEF.variants.map((variant, i) => edit({ ...variant }, i)) });
+  const withRecommended = (variant, i) => ({ ...variant, recommended: i === 0 });
+
+  assert.equal(layoutBriefOf(text(withRecommended))[1].lead, 'Titel 2');
+  assert.throws(
+    () => layoutBriefOf(text((variant, i) => ({ ...withRecommended(variant, i), lead: undefined }))),
+    /lead/u,
+  );
+  assert.throws(
+    () => layoutBriefOf(text((variant, i) => ({ ...withRecommended(variant, i), lead: 'Gleich' }))),
+    /nicht eindeutig/u,
+  );
+
+  const brief = layoutBriefOf(text(withRecommended));
+  const prompt = workerPromptOf(brief[0], brief);
+  assert.match(prompt, /opens with „Titel 1“/u);
+  assert.match(prompt, /leads with „Titel 2“/u);
+});
