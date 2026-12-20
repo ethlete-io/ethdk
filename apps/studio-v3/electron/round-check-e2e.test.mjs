@@ -38,21 +38,15 @@ process.stdin.on('data', (chunk) => {
     appendFileSync(${JSON.stringify(turnsLog)}, JSON.stringify({ text }) + '\\n');
     const target = join(${JSON.stringify(start)}, 'layouts-round-1');
     if (text.includes('Zeichne die Startseite')) {
-      const product = join(${JSON.stringify(start)}, '..', '..');
-      const files = JSON.parse(readFileSync(fixture('tomflix-layouts-round-files.json'), 'utf8'));
-      writeFileSync(join(product, 'parts.json'), JSON.stringify(files.parts));
-      mkdirSync(join(product, 'data'), { recursive: true });
-      for (const [id, set] of Object.entries(files.data)) writeFileSync(join(product, 'data', id + '.json'), JSON.stringify(set));
-      cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
-      const variant = JSON.parse(readFileSync(fixture('tomflix-layouts-round/seitenleiste.json'), 'utf8'));
-      variant.page.sections[0].css += '\\n.zu-breit { width: 100vw; }';
-      writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify(variant));
+      cpSync(fixture('tomflix-free-round'), target, { recursive: true });
+      const variant = JSON.parse(readFileSync(fixture('tomflix-free-round/seitenleiste.json'), 'utf8'));
+      writeFileSync(join(target, 'seitenleiste.json'), JSON.stringify({ ...variant, recommended: true }));
       reply();
     } else if (text.includes('Korrigiere die Runden-Datei')) {
       const wait = setInterval(() => {
         if (!existsSync(${JSON.stringify(fixGate)})) return;
         clearInterval(wait);
-        cpSync(fixture('tomflix-layouts-round'), target, { recursive: true });
+        cpSync(fixture('tomflix-free-round'), target, { recursive: true });
         reply();
       }, 200);
     } else reply();
@@ -62,7 +56,7 @@ setInterval(() => undefined, 1000);
 `;
 
 test(
-  'a round with a markup finding shows "in Arbeit" with every action off until the agent fixes its round file; the pick starts no repair turn',
+  'a free-page round with a round finding shows "in Arbeit" with every action off until the agent fixes its round file; the pick starts no repair turn',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-round-check-'));
@@ -135,8 +129,8 @@ test(
     const repair = (await turns()).find((text) => text.includes('Korrigiere die Runden-Datei'));
     assert.match(
       repair,
-      /pages\/start\/layouts-round-1\/seitenleiste\.json, Variante /u,
-      'the finding names the round file',
+      /pages\/start\/layouts-round-1\/ genau eine Variante braucht "recommended": true/u,
+      'the finding names the round folder',
     );
     await pille();
     await page.waitForTimeout(500);
