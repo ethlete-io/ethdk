@@ -331,6 +331,11 @@ the render, the shot round within the worker's own turn).
   without a sidebar, broken boxes on desktop and phone. Suspect (recording 2026-12-20T16-02-16Z-b5e9d79b): the main
   session wrote all three layout files itself, so steps 1-4 above never ran on Tom's path (B1958). A mechanism counts
   only once it runs on the person's real chat path, proven on a recording of it.
+  Tom 20.12. ~17:50: "something in Studio pushes the agent to this; a plain Opus without guardrails asked for 3
+  variants of my website would be worlds better." Measured: agent-prompt.md is 637 lines / 6,741 words with 51
+  never/must/always lines; a variant is a 15-16 KB JSON file with CSS in strings; seitenleiste.json states "a glass
+  sidebar holds navigation and genres", the rendered round shows an empty left column (Studio lost what the agent wrote).
+  Tom 20.12. ~17:55: "totaler uninspirierter müll, 0 kreativität" (test-5 round 1).
   Tom 20.12. ~17:40: fix all of B1954-B1958 first, in any order; no retest before that.
 
 ## Principles, the product's memory (B1956, Tom 20.12. Q1 ok)
