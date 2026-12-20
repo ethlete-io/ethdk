@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { randomBytes } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import postcss from 'postcss';
 
@@ -163,18 +163,22 @@ const escapedAttribute = (text) => text.replaceAll('&', '&amp;').replaceAll('"',
 
 /** The attributes of a tag's attribute text, decoded; a valueless attribute reads as `true`. */
 export const attributesOf = (text) => {
-  const tag = JSDOM.fragment(`<studio-use ${text}></studio-use>`).firstElementChild;
+  const source = `<studio-use ${text}></studio-use>`;
+  const dom = new JSDOM(source, { includeNodeLocations: true });
+  const tag = dom.window.document.body.firstElementChild;
+  const locations = tag && dom.nodeLocation(tag)?.attrs;
+  const props = Object.fromEntries(
+    [...(tag?.attributes ?? [])].map(({ name, value }) => {
+      const location = locations?.[name];
+      const bare = location && !/^[\t\n\f\r ]*=/u.test(source.slice(location.startOffset + name.length));
 
-  return Object.fromEntries(
-    [...(tag?.attributes ?? [])].map(({ name, value }) => [
-      name,
-      value === '' && attributeIsBare(text, name) ? true : value,
-    ]),
+      return [name, value === '' && bare ? true : value];
+    }),
   );
-};
+  dom.window.close();
 
-const attributeIsBare = (text, name) =>
-  !new RegExp(`(?:^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*=`, 'iu').test(text);
+  return props;
+};
 
 /** The component uses of `html`, each `{ part, props }` with the use's attributes but `part`. */
 export const usesOf = (html) =>
@@ -333,12 +337,23 @@ export async function componentUsesIn(folder) {
 
 /** The html and css a page folder's start page renders, with the `pageText` of `page.json` they belong to: a composed page's elements put back together, else its own `page.html` and `page.css`. `html` is null while the page has no markup. */
 export async function startPageFilesIn(folder, files) {
-  for (let attempt = 0; ; attempt++) {
-    const pageText = await readText(join(folder, files.page));
+  const pagePath = join(folder, files.page);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const stamp = await pageStampOf(pagePath);
+    const pageText = await readText(pagePath);
     const read = await startPageFilesOf(folder, files, pageText);
-    if ((await readText(join(folder, files.page))) === pageText || attempt >= 4) return { ...read, pageText };
+    if ((await readText(pagePath)) === pageText && (await pageStampOf(pagePath)) === stamp) {
+      return { ...read, pageText };
+    }
   }
+  throw new Error('Start page metadata kept changing during the read');
 }
+
+const pageStampOf = async (path) => {
+  const info = await stat(path, { bigint: true }).catch(() => null);
+
+  return info === null ? null : `${info.dev}:${info.ino}:${info.ctimeNs}`;
+};
 
 const jsonOf = (text) => {
   try {
