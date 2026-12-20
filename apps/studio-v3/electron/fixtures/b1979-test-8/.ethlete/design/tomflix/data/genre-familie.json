@@ -1,0 +1,59 @@
+{
+  "name": "Reihe Familie",
+  "source": "Mediathek-Server, Titel nach Genre",
+  "fields": {
+    "titel": "Titel",
+    "art": "Art",
+    "jahr": "Jahr",
+    "poster": "Poster",
+    "cover": "Cover",
+    "titelart": "Titel-Art"
+  },
+  "rows": [
+    {
+      "titel": "Chihiros Reise ins Zauberland",
+      "art": "Film",
+      "jahr": "2001",
+      "poster": "poster-chihiros-reise-ins-zauberland",
+      "cover": "cover-chihiros-reise-ins-zauberland",
+      "titelart": "titelart-chihiros-reise-ins-zauberland"
+    },
+    {
+      "titel": "Das Schloss im Himmel",
+      "art": "Film",
+      "jahr": "1986",
+      "poster": "poster-das-schloss-im-himmel",
+      "cover": "cover-das-schloss-im-himmel",
+      "titelart": "titelart-das-schloss-im-himmel"
+    },
+    {
+      "titel": "Soul",
+      "art": "Film",
+      "jahr": "2020",
+      "poster": "poster-soul",
+      "cover": "cover-soul",
+      "titelart": "titelart-soul"
+    },
+    {
+      "titel": "Das zehnte Königreich",
+      "art": "Serie",
+      "jahr": "2000",
+      "poster": "poster-das-zehnte-koenigreich",
+      "cover": "cover-das-zehnte-koenigreich",
+      "titelart": "titelart-das-zehnte-koenigreich"
+    },
+    {
+      "titel": "Avatar - Der Herr der Elemente",
+      "art": "Serie",
+      "jahr": "2005",
+      "poster": "poster-avatar-der-herr-der-elemente",
+      "cover": "cover-avatar-der-herr-der-elemente",
+      "titelart": "titelart-avatar-der-herr-der-elemente"
+    }
+  ],
+  "images": [
+    "poster",
+    "cover",
+    "titelart"
+  ]
+}

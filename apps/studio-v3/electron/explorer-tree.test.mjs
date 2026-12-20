@@ -110,7 +110,7 @@ test('after Icons the Startseite node under Seiten runs', async () => {
     [null, 'Foundations', 'Seiten'],
   );
   assert.deepEqual(groups[2].nodes, [
-    { step: 'startseite', name: 'Startseite', state: 'running', result: null, sections: [] },
+    { step: 'startseite', name: 'Startseite', state: 'running', result: null, sections: [], elements: [] },
   ]);
   assert.ok(
     groups
@@ -142,6 +142,7 @@ test('the written start page draft fills the Startseite node', async () => {
       state: 'done',
       result: 'Fertig',
       sections: ['done', 'done', 'done', 'done', 'done', 'done', 'done'],
+      elements: [],
     },
   );
   assert.equal(selectedNodeOf(groups, null), 'startseite');

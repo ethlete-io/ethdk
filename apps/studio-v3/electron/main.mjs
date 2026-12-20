@@ -114,6 +114,7 @@ async function openWindow(url) {
     app,
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render },
+    renderBitmaps: roundRender.renderBitmaps,
   });
   stopAgents = () => {
     roundRender.stop();

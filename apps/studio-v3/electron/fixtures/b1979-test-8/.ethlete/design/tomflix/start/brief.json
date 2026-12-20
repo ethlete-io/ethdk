@@ -1,0 +1,7 @@
+{
+  "idea": "tomflix ist eine private Mediathek für Filme und Serien.",
+  "audience": "Ich selbst, meine Familie und Freunde",
+  "feeling": "Modern und gläsern, mit großem Titelbild, auf dem das Cover mit dezentem Ambilight wirkt und das Titellogo mittig sitzt",
+  "notes": "Dunkel. Startseite unter dem Titelbild: Weiterschauen, Neu hinzugefügt, Merkliste, Reihen nach Genre, Empfehlungen.",
+  "pages": ["Filme", "Serien", "Detailseite"]
+}

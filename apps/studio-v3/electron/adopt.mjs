@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
+import { startPageFilesIn } from './composed-page.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, iconFilesOf, ICONS_DIR } from './icons.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
@@ -70,11 +71,12 @@ const readPageOf = async (folder, id) => {
   const text = await readText(join(folder, files.page));
   if (text === null) return null;
 
-  return pageOf(text, {
-    id,
-    html: (await readText(join(folder, files.html))) ?? undefined,
-    css: (await readText(join(folder, files.css))) ?? '',
-  });
+  const { html, css } =
+    id === START_PAGE_ID
+      ? await startPageFilesIn(folder, files)
+      : { html: await readText(join(folder, files.html)), css: await readText(join(folder, files.css)) };
+
+  return pageOf(text, { id, html: html ?? undefined, css: css ?? '' });
 };
 
 const refuseOnFreeStartPage = async (folder) => {

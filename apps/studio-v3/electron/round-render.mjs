@@ -37,7 +37,7 @@ const withTimeout = (promise, ms, what) => {
   ]).finally(() => clearTimeout(timer));
 };
 
-/** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. */
+/** One hidden canvas window, reused and serialised across variants: `render(state, round, variantId, { shotDir })` renders the variant in its desktop and phone frame and returns the measurement; with `shotDir` it also writes a PNG of each frame there and returns them as `shots`. `renderBitmaps` returns each frame's `shots` as one raw BGRA `bitmap` of the whole frame instead, captured in tiles when the frame is taller than a shot. */
 export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_MS }) {
   let window = null;
   let ready = null;
@@ -72,10 +72,44 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
       window.webContents.executeJavaScript(`window.studioRoundRender.render(${JSON.stringify(input)})`),
     );
 
-  const shotsOf = async (frames, shotDir, variantId) => {
+  const nextFrame = () =>
+    window.webContents.executeJavaScript(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+    );
+
+  const shiftTo = async (offset) => {
+    await window.webContents.executeJavaScript(`document.documentElement.style.translate = '0 ${-offset}px'; true`);
+    await nextFrame();
+  };
+
+  const wholeBitmapOf = async (rect, windowHeight) => {
+    const tiles = [];
+    try {
+      for (let top = rect.y; top < rect.y + rect.height; top += windowHeight) {
+        const height = Math.min(windowHeight, rect.y + rect.height - top);
+        const offset = Math.max(0, top + height - windowHeight);
+        if (offset) await shiftTo(offset);
+        const image = await window.webContents.capturePage(
+          { x: rect.x, y: top - offset, width: rect.width, height },
+          { stayHidden: true },
+        );
+        tiles.push(image);
+      }
+    } finally {
+      await shiftTo(0);
+    }
+    const sizes = tiles.map((image) => image.getSize());
+
+    return {
+      bitmap: Buffer.concat(tiles.map((image) => image.toBitmap())),
+      width: sizes[0]?.width ?? 0,
+      height: sizes.reduce((sum, size) => sum + size.height, 0),
+    };
+  };
+
+  const shotsOf = async (frames, keep, { whole = false } = {}) => {
     const placed = frames.filter(({ box }) => box && box.width >= 1 && box.height >= 1);
     if (!placed.length) return [];
-    await mkdir(shotDir, { recursive: true });
     const [width, height] = window.getContentSize();
     const edgeOf = (end) => Math.min(MAX_SHOT_EDGE, Math.ceil(Math.max(...placed.map(({ box }) => end(box)))));
     const right = Math.max(
@@ -89,9 +123,7 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     const grown = right > width || bottom > height;
     if (grown) {
       window.setContentSize(right, bottom);
-      await window.webContents.executeJavaScript(
-        'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
-      );
+      await nextFrame();
     }
     try {
       const shots = [];
@@ -105,12 +137,15 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
           height: Math.min(Math.round(box.height), bottom - y),
         };
         if (rect.width < 1 || rect.height < 1) continue;
+        if (whole) {
+          const shot = await wholeBitmapOf({ ...rect, height: Math.round(box.y + box.height) - y }, bottom);
+          if (shot.width && shot.height) shots.push({ device, ...shot });
+          continue;
+        }
         const image = await window.webContents.capturePage(rect, { stayHidden: true });
         const size = image.getSize();
         if (!size.width || !size.height) continue;
-        const path = join(shotDir, `${variantId}-${device}.png`);
-        await writeFile(path, image.toPNG());
-        shots.push({ device, path, width: size.width, height: size.height });
+        shots.push({ device, width: size.width, height: size.height, ...(await keep(device, image)) });
       }
 
       return shots;
@@ -119,20 +154,31 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     }
   };
 
-  const renderAndShoot = async (input, shotDir) => {
-    const result = await renderNow(input);
+  const pngTo = (shotDir, variantId) => async (device, image) => {
+    await mkdir(shotDir, { recursive: true });
+    const path = join(shotDir, `${variantId}-${device}.png`);
+    await writeFile(path, image.toPNG());
 
-    return shotDir ? { ...result, shots: await shotsOf(result.frames, shotDir, input.variantId) } : result;
+    return { path };
   };
 
-  const render = (state, round, variantId, { shotDir = null } = {}) => {
-    const run = queue.then(() =>
-      withTimeout(renderAndShoot({ state, round, variantId }, shotDir), timeoutMs, 'round render'),
-    );
+  const renderAndShoot = async (input, keep, options) => {
+    const result = await renderNow(input);
+
+    return keep ? { ...result, shots: await shotsOf(result.frames, keep, options) } : result;
+  };
+
+  const queued = (input, keep, options) => {
+    const run = queue.then(() => withTimeout(renderAndShoot(input, keep, options), timeoutMs, 'round render'));
     queue = run.catch(() => undefined);
 
     return run;
   };
+
+  const render = (state, round, variantId, { shotDir = null } = {}) =>
+    queued({ state, round, variantId }, shotDir ? pngTo(shotDir, variantId) : null);
+
+  const renderBitmaps = (state, round, variantId) => queued({ state, round, variantId }, () => ({}), { whole: true });
 
   const stop = () => {
     if (window && !window.isDestroyed()) window.destroy();
@@ -140,5 +186,5 @@ export function roundRenderOf({ BrowserWindow, url, timeoutMs = RENDER_TIMEOUT_M
     ready = null;
   };
 
-  return { render, stop };
+  return { render, renderBitmaps, stop };
 }

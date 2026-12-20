@@ -76,6 +76,9 @@ import {
   withPageChipsOf,
   pageNodeValueOf,
   sectionNodeValueOf,
+  elementsNodeValueOf,
+  ELEMENTS_VALUE_PREFIX,
+  ExplorerNode,
   START_PAGE_ID,
 } from './explorer-tree';
 import {
@@ -501,7 +504,7 @@ const canvasOf = (
                 (valueChange)="pickNode($event)"
               >
                 <ng-template let-node etTreeNodeDef>
-                  <span class="flex min-w-0 items-baseline gap-2">
+                  <span [class.flex-wrap]="isElementRow(node.value)" class="flex min-w-0 items-baseline gap-x-2">
                     <span
                       [class.shrink-0]="!!resultOfValue(node.value)"
                       [title]="node.label"
@@ -509,7 +512,7 @@ const canvasOf = (
                       >{{ node.label }}</span
                     >
                     @if (resultOfValue(node.value); as result) {
-                      <span class="truncate text-xs opacity-70">{{ result }}</span>
+                      <span [class.truncate]="!isElementRow(node.value)" class="text-xs opacity-70">{{ result }}</span>
                     }
                   </span>
                 </ng-template>
@@ -845,19 +848,25 @@ export class StudioShellComponent {
         const nodes: TreeNode<string>[] = group.nodes.map((item) => ({
           value: nodeValueOf(item),
           label: item.name,
-          isLeaf: !item.sections.length,
+          isLeaf: !item.sections.length && !item.elements.length,
           disabled: item.state === 'open',
         }));
-        const children = Object.fromEntries(
-          group.nodes.map((item) => [
-            nodeValueOf(item),
-            item.sections.map((section): TreeNode<string> => ({
-              value: sectionNodeValueOf(item.pageId, section.id),
-              label: section.name,
-              isLeaf: true,
-              disabled: section.state === 'open',
-            })),
-          ]),
+        const sectionRowsOf = (item: ExplorerNode, sections: ExplorerNode['sections']) =>
+          sections.map((section): TreeNode<string> => ({
+            value: sectionNodeValueOf(item.pageId, section.id),
+            label: section.name,
+            isLeaf: true,
+            disabled: section.state === 'open',
+          }));
+        const children: Record<string, TreeNode<string>[]> = Object.fromEntries(
+          group.nodes.flatMap((item) =>
+            item.elements.length
+              ? [
+                  [nodeValueOf(item), [{ value: elementsNodeValueOf(item.pageId), label: 'Bausteine', isLeaf: false }]],
+                  [elementsNodeValueOf(item.pageId), sectionRowsOf(item, item.elements)],
+                ]
+              : [[nodeValueOf(item), sectionRowsOf(item, item.sections)]],
+          ),
         );
         const marked =
           node === 'startseite'
@@ -882,7 +891,13 @@ export class StudioShellComponent {
             loadChildren: (parent: TreeNode<string> | null) => (parent ? (children[parent.value] ?? []) : nodes),
           },
           value,
-          expanded: group.nodes.filter((item) => item.sections.length).map((item) => nodeValueOf(item)),
+          expanded: group.nodes.flatMap((item) =>
+            item.elements.length
+              ? [nodeValueOf(item), elementsNodeValueOf(item.pageId)]
+              : item.sections.length
+                ? [nodeValueOf(item)]
+                : [],
+          ),
           key: JSON.stringify([nodes, children, value]),
         };
       });
@@ -1293,6 +1308,7 @@ export class StudioShellComponent {
 
       return;
     }
+    if (typeof value === 'string' && value.startsWith(ELEMENTS_VALUE_PREFIX)) return;
     this.board.set(null);
     const chat = this.chat();
     const key = chat?.key;
@@ -1328,10 +1344,16 @@ export class StudioShellComponent {
     this.selection.set(null);
   }
 
+  protected isElementRow(value: unknown) {
+    return !!this.elementPageOf(value);
+  }
+
   protected resultOfValue(value: unknown) {
-    return this.explorer()
-      .flatMap((group) => group.nodes)
-      .find((node) => nodeValueOf(node) === value)?.result;
+    return (
+      this.explorer()
+        .flatMap((group) => group.nodes)
+        .find((node) => nodeValueOf(node) === value)?.result ?? this.elementPageOf(value)?.name
+    );
   }
 
   protected adopt(chat: Chat) {
@@ -1530,6 +1552,12 @@ export class StudioShellComponent {
     else if (event.key === '-') this.canvas()?.zoomBy(1 / 1.25);
     else if (event.key === 'v' || event.key === 'V') this.tool.set('move');
     else if (event.key === 'c' || event.key === 'C') this.tool.set('comment');
+  }
+
+  private elementPageOf(value: unknown) {
+    return this.explorer()
+      .flatMap((group) => group.nodes)
+      .find((node) => node.elements.some((element) => sectionNodeValueOf(node.pageId, element.id) === value));
   }
 
   private resultOf(step: GuideStep) {

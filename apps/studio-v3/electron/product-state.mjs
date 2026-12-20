@@ -5,6 +5,7 @@ import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
 import { adoptedDirectionOf, directionRoundOf, roundNumberOf } from './directions.mjs';
 import { dataRowsOf, dataSetsOf, readDataSets } from './data-sets.mjs';
+import { startPageFilesIn } from './composed-page.mjs';
 import { freeAssetUrlsOf, IMAGES_FILE, imageRecordOf, imagesOf, imageUrlsOf, roundImagesOf } from './images.mjs';
 import {
   adoptedIconsOf,
@@ -286,8 +287,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   let freeStart = false;
   for (const id of pageIdsOf(await pageFolderNamesOf(folder))) {
     const files = pageFilesOf(id);
-    const html = id === START_PAGE_ID ? await readText(join(folder, files.html)) : null;
-    const css = id === START_PAGE_ID ? await readText(join(folder, files.css)) : null;
+    const { html, css } = id === START_PAGE_ID ? await startPageFilesIn(folder, files) : { html: null, css: null };
     const page = shownPageOf(
       id === START_PAGE_ID ? folder : join(folder, files.dir),
       await parsed(join(folder, files.page), files.page, (text) =>

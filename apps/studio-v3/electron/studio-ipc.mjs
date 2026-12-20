@@ -29,6 +29,9 @@ import { turnAfterOf } from './turn-check.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
+import { extractElements, extractRefusalOf, renderedLookOf } from './extract.mjs';
+import { withAgentText } from './chat-log.mjs';
+import { randomUUID } from 'node:crypto';
 
 const confirmedIn = async (start, answers) => {
   try {
@@ -41,7 +44,7 @@ const confirmedIn = async (start, answers) => {
 const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
-export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {} }) {
+export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, renderBitmaps = null }) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const run = { project: fixedProject, generation: 0, closed: false };
@@ -107,6 +110,26 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       chat.clear();
       watch.clear();
     }
+  };
+
+  const extractAfterPick = (key, productId, at) => {
+    if (!renderBitmaps) return;
+    const folder = productFolderOf(productId);
+    const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
+    void extractElements(folder, { look })
+      .then(async ({ state, reason }) => {
+        if (!isCurrent(at) || state === 'skipped') return;
+        if (state === 'refused') {
+          const text = extractRefusalOf(reason);
+          const session = chat.liveSession(key);
+          if (session?.productId !== productId) return recordEvent(key, productId, text);
+          const id = randomUUID();
+          chat.record(session, (items) => withAgentText(items, id, text));
+          emit({ key, type: 'text', id, text });
+        }
+        await emitStart(key, productId);
+      })
+      .catch((error) => console.error(`Studio v3: extraction of ${productId}: ${error.message}`));
   };
 
   const actedPageIdOf = (key, productId, pageId) =>
@@ -195,6 +218,8 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       });
       await settleQuestions(key, productId);
       await emitStart(key, productId);
+      if (step === 'startseite' && !section && !partId && pageId === START_PAGE_ID)
+        extractAfterPick(key, productId, at);
       await send(key, productId, text, {
         event: true,
         settles: true,

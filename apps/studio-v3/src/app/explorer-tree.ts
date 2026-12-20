@@ -26,6 +26,8 @@ export type ExplorerNode = {
   state: ExplorerNodeState;
   result: string | null;
   sections: ExplorerSection[];
+  /** The elements of a page split into elements, listed as „Bausteine“ instead of its sections. */
+  elements: ExplorerSection[];
 };
 
 export type ExplorerGroup = { id: string; name: string | null; nodes: ExplorerNode[] };
@@ -47,6 +49,12 @@ export const SECTION_VALUE_PREFIX = 'startseite/';
 /** The tree value of a page node: `startseite` for the start page, `seite:<id>` for every further page. */
 export const pageNodeValueOf = (pageId: string | null | undefined) =>
   !pageId || pageId === START_PAGE_ID ? 'startseite' : `${PAGE_VALUE_PREFIX}${pageId}`;
+
+export const ELEMENTS_VALUE_PREFIX = 'bausteine:';
+
+/** The tree value of the „Bausteine“ list under page `pageId`. */
+export const elementsNodeValueOf = (pageId: string | null | undefined) =>
+  `${ELEMENTS_VALUE_PREFIX}${pageId ?? START_PAGE_ID}`;
 
 /** The tree value of a section (or `part:<id>`) under page `pageId`. */
 export const sectionNodeValueOf = (pageId: string | null | undefined, id: string) =>
@@ -196,7 +204,12 @@ const pageNodesOf = (current: GuideStep, results: ExplorerResults & { pages: rea
       name: entry.name,
       state,
       result,
-      sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),
+      ...(entry.page?.composed
+        ? { sections: [], elements: sectionsOf({ page: entry.page }) }
+        : {
+            sections: shown ? sectionsOf({ ...results, page: entry.page }) : sectionsOf({ page: entry.page }),
+            elements: [],
+          }),
     };
   });
 
@@ -210,7 +223,7 @@ export const explorerOf = (current: GuideStep, results: ExplorerResults): Explor
       const result = resultOf(step, results);
       const state: ExplorerNodeState = result ? 'done' : step === nodeStepOf(current) ? 'running' : 'open';
 
-      return [{ step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [] }];
+      return [{ step, name, state, result, sections: step === 'startseite' ? sectionsOf(results) : [], elements: [] }];
     }),
   }));
 
