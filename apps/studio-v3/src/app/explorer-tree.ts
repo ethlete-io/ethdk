@@ -409,6 +409,7 @@ export const newSectionRoundsOf = (
 export const partNameOf = (record: Pick<PartRecord, 'kind' | 'name'> | null | undefined) => {
   if (record?.name) return record.name;
   if (record?.kind === 'card') return 'Karte';
+  if (record?.kind === 'scrollable') return 'Reihe';
   if (record?.kind === 'carousel') return 'Karussell';
 
   return record?.kind === 'button' ? 'Button' : 'Bauteil';

@@ -262,11 +262,15 @@ test('the first part node of a ref is found in document order, also inside anoth
   assert.equal(firstPartOf(tree, 'nope'), null);
 });
 
-test('the prompt tells the agent a section owns its gutters and a sideways row is a carousel part', () => {
+test('the prompt tells the agent a section owns its gutters, a card row is a scrollable and a slideshow a carousel', () => {
   const prompt = instructionsOf(false);
 
   assert.match(prompt, /owns its gutters/);
-  assert.match(prompt, /a row that scrolls sideways is a `carousel` part/);
+  assert.match(
+    prompt,
+    /Use `scrollable` for a sideways row of cards people browse independently, and use `carousel` for a slideshow with\s+a current slide/,
+  );
+  assert.doesNotMatch(prompt, /a row that scrolls sideways is a `carousel` part/);
   assert.doesNotMatch(prompt, /`picture` part/);
 });
 

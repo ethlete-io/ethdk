@@ -1,4 +1,4 @@
-export type SdkPartShape = 'content' | 'template';
+export type SdkPartShape = 'content' | 'template' | 'items';
 
 export type SdkPartInput = {
   readonly values: readonly string[];
@@ -29,7 +29,7 @@ export type SdkPartRow = {
   readonly shape: SdkPartShape;
   readonly host: string;
   readonly attrs: Readonly<Record<string, string>>;
-  readonly imports: string;
+  readonly imports: string | readonly string[];
   readonly inputs: Readonly<Record<string, SdkPartInput>>;
   readonly vars: readonly string[];
   readonly disables?: boolean;
@@ -65,6 +65,31 @@ export const SDK_PARTS = {
     inputs: { variant: { values: ['elevated', 'outlined', 'filled'], fallback: 'outlined' } },
     vars: ['--et-card-border-radius'],
   },
+  scrollable: {
+    component: 'ScrollableComponent',
+    shape: 'items',
+    host: 'et-scrollable',
+    attrs: {
+      etScrollableButtons: '',
+      etScrollableSnap: '',
+      etScrollableDrag: '',
+      scrollableClass: 'gap-(--track-gap) px-(--track-inset) scroll-px-(--track-inset)',
+    },
+    imports: ['SCROLLABLE_IMPORTS', 'SCROLLABLE_NAVIGATION_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS'],
+    inputs: {
+      itemSize: {
+        values: ['auto', 'half', 'third', 'quarter'],
+        fallback: 'auto',
+        about: {
+          auto: 'each card keeps its own width',
+          half: 'two cards fill the width',
+          third: 'three cards fill the width',
+          quarter: 'four cards fill the width',
+        },
+      },
+    },
+    vars: [],
+  },
   carousel: {
     component: 'CarouselComponent',
     shape: 'template',
@@ -75,7 +100,7 @@ export const SDK_PARTS = {
       itemSize: {
         values: ['full', 'auto'],
         fallback: 'full',
-        about: { full: 'one slide fills the width, a stage', auto: 'slides keep their own width, a row' },
+        about: { full: 'one slide fills the width, a stage', auto: 'slides keep their own width' },
       },
     },
     vars: [],

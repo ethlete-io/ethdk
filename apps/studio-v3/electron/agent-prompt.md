@@ -471,11 +471,13 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
   A bar, panel or card over a picture takes the palette's material: `background: var(--material-surface); backdrop-filter: blur(var(--material-blur)); border: 1px solid var(--material-edge)`.
   A section sits flush in the frame and owns its gutters: pad its own content with the page-margin step.
-- A carousel, slider or a row that scrolls sideways is a `carousel` part (the list under
-  Parts says what it takes). Anything that behaves like a control comes from that list, default or headless.
+- Use `scrollable` for a sideways row of cards people browse independently, and use `carousel` for a slideshow with
+  a current slide (the list under Parts says what each takes). Anything that behaves like a control comes from that
+  list, default or headless. A `scrollable` part spaces its cards with `--track-gap: var(--space-3)` on the part.
   A sideways row may run to the frame edge with its first item under the heading; that is your call, never a rule. How:
-  the section pads its own gutters, the `carousel` part gets `margin-inline: calc(var(--space-5) * -1)` and
-  `--et-carousel-track-inset: var(--space-5)` (the same step), so the row bleeds to the edge and snapping keeps the space.
+  the section pads its own gutters, the part gets `margin-inline: calc(var(--space-5) * -1)` and the same step as its
+  inset, `--track-inset: var(--space-5)` on a `scrollable`, `--et-carousel-track-inset: var(--space-5)` on a
+  `carousel`, so the row bleeds to the edge and snapping keeps the space.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as

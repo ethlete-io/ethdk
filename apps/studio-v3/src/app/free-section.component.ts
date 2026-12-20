@@ -56,10 +56,10 @@ export type FreePart = {
   };
 }[SdkPartKind];
 
-/** The slides of a `carousel` part: its children, each row of a `studio-repeat` its own slide, blank text dropped. */
-export const carouselSlidesOf = (children: readonly FreeNode[]): FreeNode[] =>
+/** The items of a `carousel` or `scrollable` part: its children, each row of a `studio-repeat` its own item, blank text dropped. */
+export const trackItemsOf = (children: readonly FreeNode[]): FreeNode[] =>
   children.flatMap((child) => {
-    if (child.kind === 'repeat') return carouselSlidesOf(child.children);
+    if (child.kind === 'repeat') return trackItemsOf(child.children);
     if (child.kind === 'text' && !child.text.trim()) return [];
 
     return [child];
@@ -129,6 +129,23 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                       *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                     />
                   </et-card>
+                }
+                @case ('scrollable') {
+                  <et-scrollable
+                    [attr.data-part-id]="part.id"
+                    [itemSize]="part.inputs.itemSize"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etPart
+                    etScrollableButtons
+                    etScrollableSnap
+                    etScrollableDrag
+                    scrollableClass="gap-(--track-gap) px-(--track-inset) scroll-px-(--track-inset)"
+                  >
+                    <ng-container
+                      *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
+                    />
+                  </et-scrollable>
                 }
                 @case ('carousel') {
                   @if (part.tier === 'headless') {
@@ -554,12 +571,13 @@ export class FreeSectionComponent {
           tag: node.tag,
           className: node.className,
           label: node.label,
-          children: role.each ? carouselSlidesOf(children) : children,
+          children: role.each ? trackItemsOf(children) : children,
         };
       }
-      const slides = record !== undefined && !block && sdkPartRowOf(record.kind)?.shape === 'template';
+      const shape = record !== undefined && !block ? sdkPartRowOf(record.kind)?.shape : undefined;
+      const slides = shape === 'template' || shape === 'items';
 
-      return { ...node, children: slides ? carouselSlidesOf(children) : children } as FreeNode;
+      return { ...node, children: slides ? trackItemsOf(children) : children } as FreeNode;
     };
 
     return withDataRowsOf(

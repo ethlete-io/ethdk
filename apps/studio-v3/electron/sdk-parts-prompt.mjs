@@ -7,6 +7,7 @@ export const SDK_PART_DOCS_FILE = fileURLToPath(new URL('./sdk-part-docs.json', 
 const SHAPE_PROMPT = {
   content: 'the part content',
   template: 'the slides, one per child (a `<studio-repeat>` inside gives one slide per row)',
+  items: 'the cards, one per child (a `<studio-repeat>` inside gives one card per row)',
   image: 'one `<studio-media kind="image">`, nothing else',
 };
 

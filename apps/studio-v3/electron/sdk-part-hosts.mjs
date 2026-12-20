@@ -68,9 +68,12 @@ const headlessHostOf = (kind, row) => {
   );
 };
 
+const contentHostOf = (row) =>
+  `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n${children('node.children')}\n</${row.host}>`;
+
 const SHAPES = {
-  content: (row) =>
-    `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n${children('node.children')}\n</${row.host}>`,
+  content: contentHostOf,
+  items: contentHostOf,
   template: (row) =>
     `<${row.host} ${[...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n` +
     `<ng-template [${row.slide}]="node.children" let-slide>\n${children('[slide]')}\n</ng-template>\n` +
@@ -106,7 +109,7 @@ export const sdkPartRolesOf = (rows = SDK_PARTS) =>
 /** The source of `sdk-part-imports.ts`: every row's SDK import, as one array the component imports. */
 export const sdkPartImportsOf = (rows = SDK_PARTS) => {
   const names = [
-    ...new Set(Object.values(rows).flatMap((row) => [row.imports, ...(row.headless?.imports ?? [])])),
+    ...new Set(Object.values(rows).flatMap((row) => [row.imports, row.headless?.imports ?? []].flat())),
   ].sort();
 
   return `import { ${names.join(', ')} } from '@ethlete/components';\n\nexport const SDK_PART_IMPORTS = [${names.join(', ')}] as const;\n`;
