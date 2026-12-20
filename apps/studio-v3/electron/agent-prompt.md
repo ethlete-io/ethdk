@@ -384,7 +384,9 @@ three cards.
   - `phosphor-fill`: gefüllt, weich; MIT.
   - `material-sharp`: Kontur, eckig; Apache-2.0.
   - `material-rounded-fill`: gefüllt, rund; Apache-2.0.
+
 <!-- block:icon-names -->
+
 - `cardIcons` holds three names from this list, one for each card of the sample site in order; choose them for the
   card titles of this product.
 - A rejection or change wish in the chat in this step answers with a new icon round.
@@ -444,14 +446,17 @@ fertig.“, and when `start/brief.json` lists further pages: „Die Startseite i
 - `sections` lists each area's sections from top to bottom; each `id` is unique (a-z, 0-9, -). Every section gets its own readable
   `name`; two sections never share one. Compose each section freely from the brief: any layout the markup allows.
 - Size a card to its content: a text card gets no fixed `min-height` and no `margin-top: auto` that pushes its last line away from the rest; give a card a fixed height only when a picture sets it.
+
 <!-- block:markup-elements -->
-  Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
-  for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
-  `foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
-  `<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
-  picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
-  `<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
-  No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
+
+Studio adds its own pieces: `<studio-part ref="<part id>">Text</studio-part>`
+for every button and card (children allowed), `<studio-logo>`, `<studio-icon name="<Icon-Name>">` with a name from
+`foundations/icons/icons.json`, `<studio-media kind="video" label="<was es zeigt>">` for video (optional `aspect="16:9"`; without it the placeholder is 16:9 and your CSS on `studio-media` or `studio-logo` takes effect) and
+`<studio-media kind="image" asset="<id>" purpose="<Zweck>" aspect="<B:H>" label="<was es zeigt>">` for every
+picture (cover, poster, still), e.g. `asset="poster-nordlicht" purpose="Poster" aspect="2:3"`, and
+`<studio-repeat set="<id>">` with `<studio-field name="<feld>">` for a list from a server.
+No script, img, button, svg, style, input, no `style` or event attributes, no URL in `src` or `href`.
+
 - Pictures are placeholders until the person swaps in a real file in Teile under „Bilder“: Studio draws each one as a
   marked placeholder of its aspect; an image without `asset` is refused. Never invent an image URL or file. One picture shown in several places keeps the
   same `asset` id, so a swap updates every use; a different picture gets its own id (a-z, 0-9, -).
