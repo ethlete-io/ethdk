@@ -23,6 +23,8 @@ import { repeatGroupsOf } from './repeats.mjs';
 import { freePageOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 
 /** The chat line when Studio keeps the picked page free; `reason` says why. */
+export const EXTRACT_DONE_TEXT = 'Die Seite ist jetzt in Bausteine zerlegt.';
+
 export const extractRefusalOf = (reason) => `Die Seite bleibt eine freie Seite: ${reason}.`;
 
 /** The tools of the component turn. */

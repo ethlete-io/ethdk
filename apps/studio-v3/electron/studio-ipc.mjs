@@ -33,6 +33,7 @@ import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
 import {
   extractElements,
+  EXTRACT_DONE_TEXT,
   extractRefusalOf,
   LIFT_TOOLS,
   liftSessionOf,
@@ -231,8 +232,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
   const extractAfterPick = (key, productId, at, folder, { detached = false } = {}) => {
     if (!renderBitmaps || !isCurrent(at)) return;
     const look = renderedLookOf({ renderBitmaps, stateOf: () => startStateOf(folder, { pageId: START_PAGE_ID }) });
-    const refused = (reason) => {
-      const text = extractRefusalOf(reason);
+    const say = (text) => {
       const session = chat.liveSession(key);
       const id = randomUUID();
       if (session?.productId !== productId) {
@@ -243,6 +243,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       chat.record(session, (items) => withAgentText(items, id, text));
       emit({ key, type: 'text', id, text });
     };
+    const refused = (reason) => say(extractRefusalOf(reason));
     const hold = detached ? detachedHoldOf(key) : busyHoldOf(key, productId);
     const done = extractElements(folder, { look, lift: liftOf(hold) })
       .then(async ({ state, reason, turnMs = [] }) => {
@@ -250,6 +251,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
           console.info(`Studio v3: extraction of ${productId}: ${state}, turns ${turnMs.join(' + ')} ms`);
         if (!isCurrent(at) || state === 'skipped') return;
         if (state === 'refused') refused(reason);
+        if (state === 'extracted') say(EXTRACT_DONE_TEXT);
         await emitStart(key, productId);
       })
       .catch((error) => {
