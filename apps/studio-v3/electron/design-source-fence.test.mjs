@@ -150,3 +150,37 @@ test('type-only declarations and implements clauses are not runtime references',
   assert.equal(refusal(`interface Card extends top { x: 1 }\nclass C implements window, top {}`), null);
   assert.match(refusal(`class Card extends parent {}`), /"parent"/u);
 });
+
+test('destructuring a banned property is refused', () => {
+  const bad = [
+    'const { ownerDocument: doc } = element;',
+    'const { ownerDocument } = element;',
+    "const { ['contentWindow']: w } = frame;",
+    "const { 'defaultView': v } = doc;",
+    'function f({ a: { ownerDocument } }) { return ownerDocument; }',
+    'let d; ({ ownerDocument: d } = element);',
+    'let d; [{ contentDocument: d }] = frames2;',
+    "let d; ({ ['defaultView']: d } = doc);",
+    'for (const { ownerDocument } of nodes) {}',
+    'const { top } = event.view;',
+    'const { opener } = doc.defaultView;',
+  ];
+  for (const code of bad) assert.match(refusal(code), /nicht erlaubt/u, code);
+});
+
+test('a window reached through a UI event view is refused', () => {
+  for (const code of ['event.view.top', "e.view['parent'].x", 'event.view.localStorage', 'event.view.window.name']) {
+    assert.match(refusal(code), /nicht erlaubt/u, code);
+  }
+});
+
+test('ordinary destructuring and view fields pass', () => {
+  const ok = [
+    'const { title: t, opener } = card;',
+    'const { parent } = node;',
+    'const o = { ownerDocument: 1 };',
+    'let a; ({ title: a } = card);',
+    'export class V { view = { top: 1 }; m() { return this.view.top; } }',
+  ];
+  for (const code of ok) assert.equal(refusal(code), null, code);
+});

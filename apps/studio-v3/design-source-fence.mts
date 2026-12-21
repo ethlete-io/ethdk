@@ -144,6 +144,54 @@ const propertyNameOf = (node: ts.Node): string | null => {
   return null;
 };
 
+const keyOf = (name: ts.Node | undefined): string | null => {
+  if (!name) {
+    return null;
+  }
+
+  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+
+  return ts.isComputedPropertyName(name) ? keyOf(name.expression) : null;
+};
+
+const destructuredKeyOf = (element: ts.Node) => {
+  if (ts.isBindingElement(element)) {
+    return keyOf(element.propertyName ?? element.name);
+  }
+
+  return ts.isPropertyAssignment(element) || ts.isShorthandPropertyAssignment(element) ? keyOf(element.name) : null;
+};
+
+const assignedValueOf = (pattern: ts.ObjectBindingPattern | ts.ObjectLiteralExpression) => {
+  const parent = pattern.parent;
+
+  if (ts.isVariableDeclaration(parent) || ts.isParameter(parent)) {
+    return parent.initializer;
+  }
+
+  return ts.isBinaryExpression(parent) && parent.left === pattern ? parent.right : undefined;
+};
+
+const isAssignmentTarget = (node: ts.Node): boolean => {
+  const parent = node.parent;
+
+  if (ts.isParenthesizedExpression(parent) || ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent)) {
+    return isAssignmentTarget(parent);
+  }
+
+  if ((ts.isPropertyAssignment(parent) && parent.initializer === node) || ts.isSpreadAssignment(parent)) {
+    return isAssignmentTarget(parent.parent);
+  }
+
+  if (ts.isBinaryExpression(parent)) {
+    return parent.left === node && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  }
+
+  return (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === node;
+};
+
 /** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
 export function designSourceRefusalOf(code: string, file: string): string | null {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -167,7 +215,18 @@ export function designSourceRefusalOf(code: string, file: string): string | null
   const isBannedGlobal = (node: ts.Node) =>
     ts.isIdentifier(node) && BANNED_GLOBALS.has(node.text) && isGlobalReference(node);
 
-  const isWindowLike = (node: ts.Node) => isBannedGlobal(node) || propertyNameOf(node) === 'defaultView';
+  const isEventView = (node: ts.Node) =>
+    propertyNameOf(node) === 'view' &&
+    (node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression.kind !== ts.SyntaxKind.ThisKeyword;
+
+  const isWindowLike = (node: ts.Node): boolean =>
+    isBannedGlobal(node) || propertyNameOf(node) === 'defaultView' || isEventView(node);
+
+  const isRefusedProperty = (property: string, receiver: ts.Node | undefined) =>
+    BANNED_PROPERTIES.has(property) ||
+    (receiver !== undefined &&
+      ((WINDOW_PROPERTIES.has(property) && isWindowLike(receiver)) ||
+        (BANNED_GLOBALS.has(property) && isEventView(receiver))));
 
   const visit = (node: ts.Node) => {
     if (refusal) {
@@ -233,10 +292,25 @@ export function designSourceRefusalOf(code: string, file: string): string | null
     if (property !== null) {
       const object = (node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
 
-      if (BANNED_PROPERTIES.has(property) || (WINDOW_PROPERTIES.has(property) && isWindowLike(object))) {
+      if (isRefusedProperty(property, object)) {
         refuse(node, `"${property}" ist im Design-Code nicht erlaubt.`);
 
         return;
+      }
+    }
+
+    if (ts.isObjectBindingPattern(node) || (ts.isObjectLiteralExpression(node) && isAssignmentTarget(node))) {
+      const value = assignedValueOf(node);
+      const elements: readonly ts.Node[] = ts.isObjectBindingPattern(node) ? node.elements : node.properties;
+
+      for (const element of elements) {
+        const key = destructuredKeyOf(element);
+
+        if (key !== null && isRefusedProperty(key, value)) {
+          refuse(element, `"${key}" ist im Design-Code nicht erlaubt.`);
+
+          return;
+        }
       }
     }
 
