@@ -440,7 +440,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
             <span
               [style]="icon(node.name)"
               [class]="node.className"
-              class="inline-block size-[1.2em] shrink-0 bg-current"
+              class="inline-block size-[var(--studio-icon-size,1.2em)] shrink-0 bg-current"
             ></span>
           }
           @case ('repeat') {

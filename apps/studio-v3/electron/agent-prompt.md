@@ -435,8 +435,9 @@ name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and changes the
 The adopted foundations are available, not required: `foundations/` holds the colours, fonts, spacing, logo and icons,
 and Studio offers them on the page as `--et-*` CSS variables.
 
-Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by its CSS
-(`width`/`height`, default 1.2em). When the page needs an icon the adopted set lacks, draw it yourself as
+Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by
+`--studio-icon-size` (default 1.2em): set it once on a row or bar so every icon in it shares one size, e.g.
+`.leiste { --studio-icon-size: 24px; }`; `width`/`height` on one icon still win. When the page needs an icon the adopted set lacks, draw it yourself as
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
 with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. Pictures are the product's real files: `assets/images.json`
