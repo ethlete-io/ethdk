@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { connect as connectSocket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import {
   CANVAS_ORIGIN,
@@ -219,14 +220,29 @@ test('the canvas cannot reach Vite endpoints, shell sources, other workspace fil
   );
 });
 
-test('a package linked into node_modules one by one is served from its real folder, a link out of the packages is not', async (t) => {
+test('a linked package exposes its declared modules and styles from its real folder', async (t) => {
   const { workspace, app, design, outside, sources } = await foldersOf(t);
   const store = join(dirname(workspace), 'store', 'node_modules');
   const files = {
     [join(store, 'linked', 'package.json')]: '{}',
     [join(store, 'linked', 'index.js')]: '',
-    [join(store, '@scope', 'linked', 'package.json')]: '{}',
+    [join(store, '@scope', 'linked', 'package.json')]: JSON.stringify({
+      exports: { '.': { import: './dist/index.js' }, './design/*': './design/*.ts' },
+      files: ['dist', 'styles/**/*.css', '!dist/internal.js'],
+      module: './index.mjs',
+      style: './theme.css',
+    }),
     [join(store, '@scope', 'linked', 'dist', 'index.js')]: '',
+    [join(store, '@scope', 'linked', 'dist', 'helpers.js')]: '',
+    [join(store, '@scope', 'linked', 'dist', 'internal.js')]: '',
+    [join(store, '@scope', 'linked', 'dist', '.private.js')]: '',
+    [join(store, '@scope', 'linked', 'dist', 'README.md')]: '',
+    [join(store, '@scope', 'linked', 'design', 'cards', 'sample.ts')]: '',
+    [join(store, '@scope', 'linked', 'design', 'sample.spec.ts')]: '',
+    [join(store, '@scope', 'linked', 'src', 'unpublished.ts')]: '',
+    [join(store, '@scope', 'linked', 'styles', 'parts', 'cards.css')]: '',
+    [join(store, '@scope', 'linked', 'index.mjs')]: '',
+    [join(store, '@scope', 'linked', 'theme.css')]: '',
     [join(store, 'unlinked', 'package.json')]: '{}',
     [join(store, 'unlinked', 'index.js')]: '',
     [join(workspace, 'package.json')]: '{}',
@@ -246,11 +262,21 @@ test('a package linked into node_modules one by one is served from its real fold
   for (const path of [
     `/@fs${store}/linked/index.js?v=1`,
     `/@fs${store}/@scope/linked/dist/index.js`,
+    `/@fs${store}/@scope/linked/dist/helpers.js`,
+    `/@fs${store}/@scope/linked/design/cards/sample.ts`,
+    `/@fs${store}/@scope/linked/styles/parts/cards.css`,
+    `/@fs${store}/@scope/linked/index.mjs`,
+    `/@fs${store}/@scope/linked/theme.css`,
     `/@fs${workspace}/node_modules/linked/index.js`,
   ]) {
     assert.equal(await allowed(path), true, path);
   }
   for (const path of [
+    `/@fs${store}/@scope/linked/dist/README.md`,
+    `/@fs${store}/@scope/linked/dist/.private.js`,
+    `/@fs${store}/@scope/linked/dist/internal.js`,
+    `/@fs${store}/@scope/linked/design/sample.spec.ts`,
+    `/@fs${workspace}/node_modules/@scope/linked/src/unpublished.ts`,
     `/@fs${store}/unlinked/index.js`,
     `/@fs${outside}/secret.txt`,
     `/@fs${workspace}/node_modules/outside/secret.txt`,
@@ -261,6 +287,24 @@ test('a package linked into node_modules one by one is served from its real fold
   ]) {
     assert.equal(await allowed(path), false, path);
   }
+});
+
+test('workspace links allow component design exports and refuse CLI documentation and unpublished sources', async () => {
+  const workspace = fileURLToPath(new URL('../../../', import.meta.url));
+  const appRoot = join(workspace, 'apps', 'studio-v3');
+  const roots = canvasRootsOf(workspace);
+  const cli = await realpath(join(workspace, 'node_modules', '@ethlete', 'cli'));
+  const components = await realpath(join(workspace, 'node_modules', '@ethlete', 'components'));
+  const allowed = (file) =>
+    canvasRequestAllowed(
+      { url: `${CANVAS_ORIGIN}/@fs${pathToFileURL(file).pathname}`, method: 'GET' },
+      { appRoot, roots },
+    );
+
+  assert.equal(await allowed(join(components, 'design', 'card.ts')), true);
+  assert.equal(await allowed(join(components, 'design', 'table.spec.ts')), false);
+  assert.equal(await allowed(join(cli, 'README.md')), false);
+  assert.equal(await allowed(join(cli, 'src', 'index.ts')), false);
 });
 
 test('on Windows the canvas reads /@fs drive paths by the same rules as POSIX paths', async () => {

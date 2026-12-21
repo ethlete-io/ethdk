@@ -124,6 +124,8 @@ const realPathOf = async (path, { paths, realpath: real }) => {
 const MODULES_FOLDER = 'node_modules';
 const RESCAN_MS = 1_000;
 const linkedPackageScans = new Map();
+const PACKAGE_SOURCE = /\.(?:[cm]?[jt]sx?|css|scss|sass|less)$/iu;
+const PACKAGE_TEST = /(?:^|\/)(?:__tests__|tests?|__mocks__|fixtures?)(?:\/|$)|\.(?:spec|test|d)\.[^.]+$/iu;
 
 const packageLinksIn = async (modules) => {
   const entries = await readdir(modules, { withFileTypes: true }).catch(() => []);
@@ -149,24 +151,73 @@ const linkedPackagesOf = async (modules) => {
   const targets = await Promise.all(
     (await packageLinksIn(modules)).map(async (link) => {
       const target = await realpath(link).catch(() => null);
-      const isPackage = !!target && (await isFile(join(target, 'package.json')));
+      if (!target || isInside(modules, target) || isInside(realModules, target)) return null;
 
-      return isPackage && !isInside(modules, target) && !isInside(realModules, target) ? target : null;
+      return { link, target };
     }),
   );
 
   return targets.filter(Boolean);
 };
 
-const inLinkedPackage = async (real, modules) => {
-  const known = linkedPackageScans.get(modules);
-  const inScan = async (scan) => (await scan.targets).some((target) => isInside(real, target));
-  if (known && (await inScan(known))) return true;
-  if (known && Date.now() - known.at < RESCAN_MS) return false;
-  const scan = { at: Date.now(), targets: linkedPackagesOf(modules) };
-  linkedPackageScans.set(modules, scan);
+const exportTargetsOf = (entry) => {
+  if (typeof entry === 'string') return entry.startsWith('./') ? [entry.slice(2)] : [];
+  if (!entry || typeof entry !== 'object') return [];
 
-  return inScan(scan);
+  return Object.values(entry).flatMap(exportTargetsOf);
+};
+
+const matchesFilesEntry = (file, entry) => {
+  const pattern = entry.replace(/^(?:\.\/|\/)|\/$/gu, '');
+
+  return !!pattern && (posix.matchesGlob(file, pattern) || posix.matchesGlob(file, `${pattern}/**`));
+};
+
+const linkedSourceAllowed = async (file, target) => {
+  if (!PACKAGE_SOURCE.test(file) || PACKAGE_TEST.test(file) || file.split('/').some((part) => part.startsWith('.')))
+    return false;
+
+  try {
+    const manifest = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return false;
+
+    const entries = [manifest.main ?? (manifest.exports == null ? 'index.js' : null), manifest.module, manifest.style];
+    if (entries.some((entry) => typeof entry === 'string' && entry.replace(/^\.\//u, '') === file)) return true;
+
+    if (
+      exportTargetsOf(manifest.exports).some((entry) =>
+        new RegExp(`^${entry.split('*').map(RegExp.escape).join('.*')}$`, 'u').test(file),
+      )
+    )
+      return true;
+
+    const files = Array.isArray(manifest.files) ? manifest.files.filter((entry) => typeof entry === 'string') : [];
+    const included = files.filter((entry) => !entry.startsWith('!'));
+    const excluded = files.filter((entry) => entry.startsWith('!'));
+
+    return (
+      included.some((entry) => matchesFilesEntry(file, entry)) &&
+      !excluded.some((entry) => matchesFilesEntry(file, entry.slice(1)))
+    );
+  } catch {
+    return false;
+  }
+};
+
+const inLinkedPackage = async (real, modules) => {
+  let scan = linkedPackageScans.get(modules);
+  if (!scan || Date.now() - scan.at >= RESCAN_MS) {
+    scan = { at: Date.now(), targets: linkedPackagesOf(modules) };
+    linkedPackageScans.set(modules, scan);
+  }
+
+  for (const { link, target } of await scan.targets) {
+    if (!isInside(real, target)) continue;
+    const file = relative(target, real).split(sep).join('/');
+    if ((await realpath(link).catch(() => null)) === target && (await linkedSourceAllowed(file, target))) return true;
+  }
+
+  return false;
 };
 
 const fileAllowed = async (file, roots, fs) => {
@@ -205,7 +256,7 @@ const componentFileOf = (url, appRoot, paths) => {
 
 /**
  * Whether the canvas may load `requestUrl`: its page, the Vite client, the canvas modules and the app modules they
- * import, and through `/@fs` only files whose real path lies in one of `roots`, or in a package linked into a
+ * import, and through `/@fs` only files in the real `roots` and declared modules and styles of packages linked into a
  * `node_modules` root. An Angular component update is judged by the component file it names. `modules(path)` resolves
  * to the allowed `/src/…` paths; `platform` and `realpath` default to this machine's.
  */
