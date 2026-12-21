@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol } from 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -35,6 +36,8 @@ const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url)
 const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const stopping = new AbortController();
 let vite;
+const designRootOf = (project) => join(resolve(project), '.ethlete', 'design');
+let designRoot = process.env.STUDIO_V3_PROJECT ? designRootOf(process.env.STUDIO_V3_PROJECT) : null;
 let viteExited;
 let stopAgents = () => undefined;
 
@@ -129,6 +132,7 @@ async function openWindow(url) {
     layoutFanOut: { renderCheck: roundRender.render },
     renderBitmaps: roundRender.renderBitmaps,
     onProject: (root) => {
+      designRoot = designRootOf(root);
       if (!vite?.connected) return undefined;
 
       return allowDesignRoot(vite, root);
@@ -178,7 +182,13 @@ async function start() {
     throw error;
   }
   stopping.signal.throwIfAborted();
-  handleCanvasProtocol({ protocol, net, port: new URL(url).port, shellOrigin: new URL(url).origin });
+  handleCanvasProtocol({
+    protocol,
+    net,
+    port: new URL(url).port,
+    shellOrigin: new URL(url).origin,
+    roots: () => [workspaceRoot, join(workspaceRoot, 'node_modules'), designRoot],
+  });
   await openWindow(url);
 }
 

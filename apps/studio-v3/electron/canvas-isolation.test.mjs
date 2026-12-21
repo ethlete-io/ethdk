@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -46,21 +46,38 @@ const externalOpenerIn = async (dir) => {
   const opener = join(bin, 'xdg-open');
   await writeFile(opener, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`);
   await chmod(opener, 0o755);
+  const editorLog = join(dir, 'editor.log');
+  await writeFile(editorLog, '');
+  const editor = join(bin, 'editor');
+  await writeFile(editor, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${editorLog}'\n`);
+  await chmod(editor, 0o755);
 
-  return { bin, log };
+  return { bin, log, editor, editorLog };
+};
+
+const outsideLinkIn = async (dir, project) => {
+  const outside = join(dir, 'outside');
+  await mkdir(outside);
+  await writeFile(join(outside, 'secret.txt'), 'outside the product');
+  const link = join(project, '.ethlete', 'design', 'produkt-a', 'linked');
+  await symlink(outside, link);
+
+  return `${link}/secret.txt`;
 };
 
 test(
-  'the canvas cannot take over the shell window, leave its origin, or open anything outside Studio',
+  'the canvas cannot take over the shell window, leave its origin, reach other dev server paths, or open anything outside Studio',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-isolation-'));
     const project = await productOf(dir);
     const opener = await externalOpenerIn(dir);
+    const linkedOutside = await outsideLinkIn(dir, project);
     const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
       env: {
         ...process.env,
         PATH: `${opener.bin}:${dirname(process.execPath)}:${process.env.PATH}`,
+        LAUNCH_EDITOR: opener.editor,
         DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(dir, 'no-bus')}`,
         XDG_CONFIG_HOME: join(dir, 'config'),
         CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
@@ -104,6 +121,31 @@ test(
 
       return (await frame.locator('et-canvas-frames').count()) === 1 ? frame : null;
     }, 'the canvas booted');
+
+    const refusedStatuses = await canvas.evaluate(
+      (paths) =>
+        Promise.all(
+          paths.map((path) =>
+            fetch(path).then(
+              ({ status }) => [path, status],
+              () => [path, 'failed'],
+            ),
+          ),
+        ),
+      [
+        `/__open-in-editor?file=${encodeURIComponent(join(project, '.ethlete', 'design', 'config.json'))}`,
+        `/@fs${linkedOutside}`,
+        '/vite.config.mts',
+        '/index.html',
+      ],
+    );
+    await settle();
+    assert.equal(await readFile(opener.editorLog, 'utf8'), '', 'the canvas launches no editor');
+    assert.deepEqual(
+      refusedStatuses.filter(([, status]) => status !== 404),
+      [],
+      'the canvas reaches no dev server path outside its own',
+    );
 
     const windowUrls = () =>
       browser
