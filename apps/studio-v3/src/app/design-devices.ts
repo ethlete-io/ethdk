@@ -14,3 +14,9 @@ export const DESIGN_FRAME_VH = {
   desktop: DESIGN_DEVICES.desktop.height / 100,
   phone: DESIGN_DEVICES.phone.height / 100,
 } as const;
+
+/** The px of `1vw` per frame device: a design frame sets it as `--studio-vw`, which the transformed css reads. */
+export const DESIGN_FRAME_VW = {
+  desktop: DESIGN_DEVICES.desktop.width / 100,
+  phone: DESIGN_DEVICES.phone.width / 100,
+} as const;

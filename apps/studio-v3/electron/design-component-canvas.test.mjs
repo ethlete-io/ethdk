@@ -143,6 +143,9 @@ test(
     assert.equal(phoneText.decoration, 'underline', 'a min-height media rule is judged against the phone screen');
     assert.equal((await styleOf('r1:variante-a:desktop', '.hoehe')).height, 400, '50vh is half the desktop screen');
     assert.equal((await styleOf('r1:variante-a:phone', '.hoehe')).height, 422, '50vh is half the phone screen');
+    const widthOf = (frameId) => root.locator(`${host(frameId)} .breite`).evaluate((element) => element.offsetWidth);
+    assert.equal(await widthOf('r1:variante-a:desktop'), 640, 'an inline 50vw is half the desktop screen');
+    assert.equal(await widthOf('r1:variante-a:phone'), 195, 'an inline 50vw is half the phone screen');
     const painted = await root
       .locator('[data-design-host]')
       .evaluateAll((hosts) =>
