@@ -6,6 +6,16 @@ const pathOf = (file: string) => {
   return encoded.startsWith('/') ? encoded : `/${encoded}`;
 };
 
+const decodedRunOf = (run: string) => {
+  try {
+    return decodeURIComponent(run);
+  } catch {
+    return run;
+  }
+};
+
+export const decodedUrlsOf = (text: string) => text.replace(/(?:%[\da-f]{2})+/giu, decodedRunOf);
+
 /** The import URL of a design file: path encoded per segment, stamped with its newest change. */
 export const moduleUrlOf = (file: string, at: number) => `/@fs${pathOf(file)}${at ? `?t=${at}` : ''}`;
 

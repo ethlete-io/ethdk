@@ -77,7 +77,7 @@ test(
   'an error a nested Baustein throws after it painted shows on the page frame, with the file name of the Baustein',
   { timeout: 300_000 },
   async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-error-'));
+    const dir = await mkdtemp(join(tmpdir(), 'studio bausteine ä error-'));
     const { project } = await canvasProductOf(dir);
     const product = join(project, '.ethlete', 'design', 'produkt-a');
     const karte = join(product, 'components', 'karte', 'karte.component.ts');

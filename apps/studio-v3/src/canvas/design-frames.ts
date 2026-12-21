@@ -2,7 +2,7 @@
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { fromEvent, merge, tap } from 'rxjs';
-import { isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
+import { decodedUrlsOf, isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 export type DesignFrame = {
@@ -18,7 +18,7 @@ const INTERACTION_MS = 3000;
 
 /** The stack and message of a thrown value, as the canvas reads design files from it. */
 export const errorTextOf = (error: unknown) =>
-  error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error);
+  decodedUrlsOf(error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
 
 class DesignFrames {
   private frames = new Set<DesignFrame>();
