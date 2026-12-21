@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { designClassOf, designSourceOf, templateImportsOf } from './design-component.mjs';
-import { headlessRoleErrorsOf, freeTreeOf } from '../src/app/free-section.ts';
+import { headlessRoleErrorsOf, freeTreeOf, partChildErrorsOf } from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { headlessHostOf, sdkPartHostsOf, sdkPartRolesOf } from './sdk-part-hosts.mjs';
 import { expandStudioParts, partKindsOf } from './studio-part-markup.mjs';
@@ -35,19 +35,73 @@ test('a ref the product does not know expands as the fallback button; a self-clo
   );
 });
 
-test('a headless part, a trigger part, a part with a studio-role child and a bound ref stay as written', () => {
+test('a headless part without its roles, a part with a studio-role child and a bound ref stay as written', () => {
   const html = [
     '<studio-part ref="h"><div class="spur">x</div></studio-part>',
-    '<studio-part ref="m">Menü<a href="/a">A</a></studio-part>',
     '<studio-part ref="k"><div studio-role="track">x</div></studio-part>',
     '<studio-part [ref]="name">x</studio-part>',
   ].join('');
   const result = expand(html, {
     h: { kind: 'carousel', tier: 'headless' },
-    m: { kind: 'menu' },
     k: { kind: 'carousel' },
   });
-  assert.deepEqual(result, { html, expanded: 0 });
+  assert.deepEqual(result, { html, expanded: 0, studioImports: [] });
+});
+
+test('a menu becomes its trigger anatomy: label in the button, each link in the surface panel, the frame box as its container', () => {
+  const { html, expanded, studioImports } = expand(
+    '<studio-part ref="mehr" class="mehr">Mehr <a href="/spiele" class="l">Spiele</a><ul><li><a href="/tabelle">Tabelle</a></li></ul></studio-part>',
+    { mehr: { kind: 'menu' } },
+  );
+  assert.equal(expanded, 1);
+  assert.equal(
+    html,
+    `<div etMenu #studioMenuHost0 [container]="(studioMenuHost0 | studioFrameBox)" data-part-id="mehr" [style]="('mehr' | studioPart).style"  class="mehr"><button etMenuTrigger et-button type="button" tabindex="-1">Mehr </button><ng-template etMenuSurface><et-menu><a et-menu-item (click)="$event.preventDefault()" href="/spiele" class="l">Spiele</a><a et-menu-item (click)="$event.preventDefault()" href="/tabelle">Tabelle</a></et-menu></ng-template></div>`,
+  );
+  assert.deepEqual(studioImports, ['StudioFrameBoxPipe', 'StudioPartPipe']);
+});
+
+test('a navigation sheet opens its surface through the sheet trigger; two trigger parts in one template get their own template refs', () => {
+  const { html, expanded, studioImports } = expand(
+    '<studio-part ref="navi" data-only="phone">Menü<ul><li><a href="/start">Start</a></li></ul></studio-part><studio-part ref="navi">Mehr<a href="/kader" variant="filled">Kader</a></studio-part>',
+    { navi: { kind: 'navigation-sheet' } },
+  );
+  assert.equal(expanded, 2);
+  assert.equal(
+    html,
+    `<div data-part-id="navi" [style]="('navi' | studioPart).style"  data-only="phone"><button [etSheetTrigger]="studioSurface0" et-button type="button" tabindex="-1">Menü</button><ng-template #studioSurface0><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button variant="transparent" (click)="$event.preventDefault()" href="/start">Start</a></nav></et-overlay-body></et-overlay-main></ng-template></div>` +
+      `<div data-part-id="navi" [style]="('navi' | studioPart).style"><button [etSheetTrigger]="studioSurface1" et-button type="button" tabindex="-1">Mehr</button><ng-template #studioSurface1><et-overlay-main><et-overlay-body><nav class="flex flex-col items-stretch gap-1 p-4"><a et-button (click)="$event.preventDefault()" href="/kader" variant="filled">Kader</a></nav></et-overlay-body></et-overlay-main></ng-template></div>`,
+  );
+  assert.deepEqual(studioImports, ['SheetTriggerDirective', 'StudioPartPipe']);
+});
+
+test('a trigger part nested in a slide expands in place', () => {
+  const { html, expanded } = expand(
+    '<studio-part ref="reihe"><studio-part ref="mehr">Mehr<a href="/a">A</a></studio-part></studio-part>',
+    { reihe: { kind: 'carousel' }, mehr: { kind: 'menu' } },
+  );
+  assert.equal(expanded, 2);
+  assert.match(
+    html,
+    /<ng-template \[etCarouselSlide\]="\[0\]" let-slide>@switch \(slide\) \{@case \(0\) \{<div etMenu [^]*<\/div>\}\}<\/ng-template><\/et-carousel>$/u,
+  );
+});
+
+test('a trigger part without a link or with studio markup inside stays as written, and the old part-child error names the missing link', () => {
+  const parts = { m: { kind: 'menu' }, n: { kind: 'navigation-sheet' } };
+  for (const markup of [
+    '<studio-part ref="m">Mehr</studio-part>',
+    '<studio-part ref="n"><studio-icon name="menu"></studio-icon>Menü<a href="/a">A</a></studio-part>',
+    '<studio-part ref="n">Menü<studio-repeat count="2"><a href="/a">A</a></studio-repeat></studio-part>',
+    '<studio-part ref="m">Mehr<a href="/a" studio-role="track">A</a></studio-part>',
+    '<studio-part ref="m">Mehr<a href="/a">{{ x }}</a></studio-part>',
+  ]) {
+    assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0, studioImports: [] }, markup);
+  }
+  assert.match(
+    partChildErrorsOf(freeTreeOf('<studio-part ref="m">Mehr</studio-part>'), (ref) => parts[ref]?.kind).join('\n'),
+    /Teil "m": menu öffnet seine Links, braucht also mindestens einen Link/u,
+  );
 });
 
 test('a carousel writes one slide template over its children; a part nested in a slide expands in place', () => {
@@ -92,6 +146,27 @@ test('two writers, one row set: each expanded family carries its row host and ne
   }
 });
 
+test('two writers, one row set: each trigger family carries its row anatomy and needs the same SDK imports as its runtime branch, no runtime helper left', () => {
+  const triggers = Object.entries(SDK_PARTS).filter(([, row]) => row.shape === 'trigger');
+  assert.ok(triggers.length >= 2);
+  for (const [kind, row] of triggers) {
+    const {
+      html: markup,
+      expanded: count,
+      studioImports,
+    } = expand(`<studio-part ref="x">Mehr<ul><li><a href="/a">A</a></li></ul></studio-part>`, { x: { kind } });
+    assert.equal(count, 1, kind);
+    assert.ok(markup.startsWith('<div '), `${kind}: ${markup}`);
+    assert.doesNotMatch(markup, /\b[A-Z][A-Z_]+\(/u, kind);
+    for (const name of row.trigger.panel) assert.ok(markup.includes(`<${name}>`), `${kind}: ${name}`);
+    const expanded = templateImportsOf(markup, 'page.html');
+    const runtime = templateImportsOf(sdkPartHostsOf({ [kind]: row }), 'runtime.html');
+    assert.deepEqual(expanded.imports, runtime.imports, kind);
+    assert.deepEqual(expanded.unknownElements, [], kind);
+    assert.ok(studioImports.includes('StudioPartPipe'), kind);
+  }
+});
+
 test('two writers, one row set: a headless part with every role needs the same SDK imports as its runtime headless branch', () => {
   const headlessRows = Object.entries(SDK_PARTS).filter(([, row]) => row.headless);
   assert.ok(headlessRows.length >= 1);
@@ -108,7 +183,10 @@ test('two writers, one row set: a headless part with every role needs the same S
     const expanded = templateImportsOf(markup, 'page.html');
     const runtime = templateImportsOf(headlessHostOf(kind, row) + sdkPartRolesOf({ [kind]: row }), 'runtime.html');
     assert.deepEqual(expanded.imports, runtime.imports, kind);
-    assert.ok(row.headless.imports.every((name) => expanded.imports.includes(name)), kind);
+    assert.ok(
+      row.headless.imports.every((name) => expanded.imports.includes(name)),
+      kind,
+    );
     assert.deepEqual(expanded.unknownElements, [], kind);
   }
 });
@@ -141,7 +219,7 @@ test('a headless part whose roles break its row stays as written, and its role e
     ],
     ['<studio-part ref="h"><div studio-role="track">a</div><div studio-role="track">b</div></studio-part>', /nicht 2/u],
   ]) {
-    assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0 }, markup);
+    assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0, studioImports: [] }, markup);
     assert.match(headlessRoleErrorsOf(freeTreeOf(markup), partOf).join('\n'), fault, markup);
   }
 });
@@ -149,13 +227,33 @@ test('a headless part whose roles break its row stays as written, and its role e
 test('the scaffold of an expanded template imports the studioPart pipe; a template without parts stays without it', () => {
   const kindOf = kindsOf({ los: { kind: 'button' } });
   const read = templateImportsOf('<p><studio-part ref="los">Los</studio-part></p>', 'page.html', { kindOf });
-  assert.deepEqual(read, { imports: ['BUTTON_IMPORTS'], unknownElements: [], studioParts: true });
+  assert.deepEqual(read, { imports: ['BUTTON_IMPORTS'], unknownElements: [], studioImports: ['StudioPartPipe'] });
   const source = designSourceOf({ ...designClassOf(['p', 'start', 'page']), ...read, source: null });
   assert.match(source, /^import \{ StudioPartPipe \} from 'studio:design';$/mu);
   assert.match(source, /imports: \[BUTTON_IMPORTS, StudioPartPipe\]/u);
   const again = designSourceOf({ ...designClassOf(['p', 'start', 'page']), imports: [], source });
   assert.doesNotMatch(again, /StudioPartPipe/u);
   assert.equal(templateImportsOf('<studio-part ref="los">Los</studio-part>').unknownElements[0], 'studio-part');
+});
+
+test('the scaffold of a trigger part imports its studio helpers and keeps a hand studio:design import across rewrites', () => {
+  const kindOf = kindsOf({ navi: { kind: 'navigation-sheet' } });
+  const read = templateImportsOf('<studio-part ref="navi">Menü<a href="/a">A</a></studio-part>', 'page.html', {
+    kindOf,
+  });
+  assert.deepEqual(read.studioImports, ['SheetTriggerDirective', 'StudioPartPipe']);
+  const names = designClassOf(['p', 'start', 'page']);
+  const hand = `import { injectStudioData } from 'studio:design';\n\nexport class ${names.className} {\n  data = injectStudioData();\n}\n`;
+  const source = designSourceOf({ ...names, ...read, source: hand });
+  assert.match(source, /^import \{ SheetTriggerDirective, StudioPartPipe \} from 'studio:design';$/mu);
+  assert.match(source, /^import \{ injectStudioData \} from 'studio:design';$/mu);
+  assert.match(
+    source,
+    /imports: \[BUTTON_IMPORTS, OVERLAY_CONTENT_IMPORTS, [A-Z_, ]*SheetTriggerDirective, StudioPartPipe\]/u,
+  );
+  const again = designSourceOf({ ...names, imports: [], source });
+  assert.doesNotMatch(again, /SheetTriggerDirective|StudioPartPipe/u);
+  assert.match(again, /^import \{ injectStudioData \} from 'studio:design';$/mu);
 });
 
 test('the design template transform expands a free page from its product parts.json, never marking the SDK host', async (t) => {

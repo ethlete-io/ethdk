@@ -1,7 +1,9 @@
 import { computed, inject, InjectionToken, Pipe, PipeTransform, Signal, signal } from '@angular/core';
 import { FreePart, freePartOf } from '../app/free-section.component';
+import { frameBoxOf } from '../app/sheet-trigger.directive';
 import { PartRecord } from '../app/studio-bridge';
 
+export { SheetTriggerDirective } from '../app/sheet-trigger.directive';
 export { injectStudioData, injectStudioFrame } from './design-data';
 
 /** The product's part records a design component's `studioPart` pipe reads, provided by the canvas site that mounts it. */
@@ -25,4 +27,10 @@ const partLookupOf = (parts: Signal<readonly PartRecord[]>) => {
 @Pipe({ name: 'studioPart', pure: false })
 export class StudioPartPipe implements PipeTransform {
   public transform = partLookupOf(inject(STUDIO_PARTS, { optional: true }) ?? signal<readonly PartRecord[]>([]));
+}
+
+/** `element | studioFrameBox`: the canvas frame box `element` sits in, the container an overlay opens inside. */
+@Pipe({ name: 'studioFrameBox', pure: false })
+export class StudioFrameBoxPipe implements PipeTransform {
+  public transform = frameBoxOf;
 }

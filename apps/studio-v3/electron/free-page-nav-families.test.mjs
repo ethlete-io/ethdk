@@ -30,7 +30,7 @@ const waitFor = async (check, what, ms = 90_000) => {
 const PAGE_HTML = `<section data-section="kopf" class="kopf">
 <strong class="marke">Liga</strong>
 <studio-part ref="mehr">Mehr<a href="/spiele">Spiele</a><a href="/tabelle">Tabelle</a></studio-part>
-<studio-part ref="navi"><studio-icon name="menu"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
+<studio-part ref="navi">Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
 </section>
 <section data-section="inhalt" class="inhalt"><h1>Spieltag 14</h1><p>Alle Spiele des Wochenendes.</p></section>`;
 
@@ -140,7 +140,7 @@ test(
       .click();
     await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
     const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
-    const site = (device) => canvas().locator(`et-free-page-site[data-frame-id="page:${device}"][data-ready]`);
+    const site = (device) => canvas().locator(`et-design-component-site[data-frame-id="page:${device}"][data-ready]`);
     await waitFor(
       async () => (await site('desktop').count()) === 1 && (await site('phone').count()) === 1,
       'both frames',

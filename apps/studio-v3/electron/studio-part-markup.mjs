@@ -15,6 +15,19 @@ const PLAIN_REF = /^[\w-]+$/u;
 
 const RANK = { close: 0, frame: 0.5, open: 1, tag: 2 };
 
+const RUNTIME_CALLS = { FRAME_BOX_OF: 'studioFrameBox' };
+
+/** The `studio:design` helpers an expansion can write, each with the markup that needs it. */
+/** @type {[string, RegExp][]} */
+const STUDIO_HELPERS = [
+  ['SheetTriggerDirective', /\[etSheetTrigger\]/u],
+  ['StudioFrameBoxPipe', /\|\s*studioFrameBox\b/u],
+  ['StudioPartPipe', /\|\s*studioPart\b/u],
+];
+
+/** The names a template's generated `studio:design` import can hold. */
+export const STUDIO_HELPER_NAMES = STUDIO_HELPERS.map(([name]) => name);
+
 /** @typedef {import('@angular/compiler').TmplAstNode} TemplateNode */
 /** @typedef {import('../src/app/sdk-parts.ts').SdkPartRow} SdkPartRow */
 /** @typedef {(ref: string) => { kind: string; tier?: string } | undefined} PartKindOf */
@@ -114,7 +127,45 @@ const headlessRolesOf = (element, headless) => {
   return counted && roles.every(Boolean) ? /** @type {RoleElement[]} */ (roles) : null;
 };
 
-/** @typedef {{ ref: import('@angular/compiler').TmplAstTextAttribute; row: SdkPartRow; headless?: import('../src/app/sdk-parts.ts').SdkPartHeadless; roles?: RoleElement[] }} PartPlan */
+/** @param {TemplateNode} node @returns {node is TmplAstElement} */
+const isLink = (node) => node instanceof TmplAstElement && node.name === 'a';
+
+/** @param {TemplateNode} node @returns {boolean} */
+const holdsLink = (node) => isLink(node) || childrenOf(node).some(holdsLink);
+
+/** True when `nodes` hold markup a moved trigger child cannot carry: a `studio-*` element, a `studio-role`, an unclosed element or anything but elements and text. */
+/** @param {TemplateNode[]} nodes @returns {boolean} */
+const holdsForeign = (nodes) =>
+  nodes.some((node) =>
+    node instanceof TmplAstElement
+      ? node.name.startsWith('studio-') ||
+        Boolean(staticAttributeOf(node, 'studio-role')) ||
+        (node.endSourceSpan === null && !node.startSourceSpan.toString().endsWith('/>')) ||
+        holdsForeign(node.children)
+      : !(node instanceof TmplAstText),
+  );
+
+/** A trigger part's children split like the runtime `triggerChildrenOf`: its top-level non-link content is the button label, every `<a>` (also inside a list) one link. */
+/** @param {TemplateNode[]} children */
+const triggerSplitOf = (children) => {
+  /** @type {TemplateNode[]} */
+  const label = [];
+  /** @type {TmplAstElement[]} */
+  const links = [];
+  /** @param {TemplateNode[]} list @param {boolean} top */
+  const walk = (list, top) => {
+    for (const node of list) {
+      if (isLink(node)) links.push(node);
+      else if (holdsLink(node)) walk(childrenOf(node), false);
+      else if (top && isItem(node)) label.push(node);
+    }
+  };
+  walk(children, true);
+
+  return { label, links };
+};
+
+/** @typedef {{ ref: import('@angular/compiler').TmplAstTextAttribute; row: SdkPartRow; headless?: import('../src/app/sdk-parts.ts').SdkPartHeadless; roles?: RoleElement[]; split?: ReturnType<typeof triggerSplitOf> }} PartPlan */
 
 /** @param {TmplAstElement} element @param {PartKindOf} kindOf @returns {PartPlan | null} */
 const planOf = (element, kindOf) => {
@@ -130,20 +181,35 @@ const planOf = (element, kindOf) => {
 
     return roles ? { ref, row, headless, roles } : null;
   }
+  if (row.shape === 'trigger') {
+    if (element.endSourceSpan === null || holdsForeign(element.children)) return null;
+    const split = triggerSplitOf(element.children);
+
+    return split.links.length ? { ref, row, split } : null;
+  }
   if (!EXPANDED_SHAPES.has(row.shape) || hasRoleBelow(element.children)) return null;
 
   return { ref, row };
+};
+
+/** The source text of `element`'s own attributes but `dropped`, and whether its start tag closes itself. */
+/** @param {string} html @param {TmplAstElement} element @param {import('@angular/compiler').TmplAstTextAttribute} dropped */
+const ownAttributeTextOf = (html, element, dropped) => {
+  const { start, end } = element.startSourceSpan;
+  const selfClosing = html.slice(end.offset - 2, end.offset) === '/>';
+  const rest =
+    html.slice(start.offset + 1 + element.name.length, dropped.sourceSpan.start.offset) +
+    html.slice(dropped.sourceSpan.end.offset, end.offset - (selfClosing ? 2 : 1));
+
+  return { rest: rest.trimEnd(), selfClosing };
 };
 
 /** `element` renamed to `tag` with `generated` attributes first, its own attributes but `dropped` kept after them. */
 /** @param {string} html @param {TmplAstElement} element @param {string} tag @param {string[]} generated @param {import('@angular/compiler').TmplAstTextAttribute} dropped @returns {MarkupEdit[]} */
 const retagOf = (html, element, tag, generated, dropped) => {
   const { start, end } = element.startSourceSpan;
-  const selfClosing = html.slice(end.offset - 2, end.offset) === '/>';
-  const rest =
-    html.slice(start.offset + 1 + element.name.length, dropped.sourceSpan.start.offset) +
-    html.slice(dropped.sourceSpan.end.offset, end.offset - (selfClosing ? 2 : 1));
-  const open = `<${tag} ${generated.join(' ')}${rest.trimEnd()}>`;
+  const { rest, selfClosing } = ownAttributeTextOf(html, element, dropped);
+  const open = `<${tag} ${generated.join(' ')}${rest}>`;
   const close = selfClosing ? null : element.endSourceSpan;
 
   return [
@@ -209,6 +275,73 @@ const defaultEditsOf = (html, element, { ref, row }) => {
   return edits.length > 1 ? [...edits, ...childEditsOf(element, row)] : edits;
 };
 
+/** `text` with each runtime template ref renamed by `names` and each runtime helper call written as its `studio:design` pipe. */
+/** @param {string} text @param {Map<string, string>} names */
+const studioExpressionOf = (text, names) =>
+  Object.entries(RUNTIME_CALLS).reduce(
+    (written, [call, pipe]) => written.replace(new RegExp(`\\b${call}\\(([^()]*)\\)`, 'gu'), `($1 | ${pipe})`),
+    [...names].reduce((written, [from, to]) => written.replace(new RegExp(`\\b${from}\\b`, 'gu'), to), text),
+  );
+
+/** @param {Readonly<Record<string, string>>} attrs @param {Map<string, string>} names */
+const studioAttrsOf = (attrs, names) =>
+  Object.fromEntries(
+    Object.entries(attrs).map(([name, value]) => [studioExpressionOf(name, names), studioExpressionOf(value, names)]),
+  );
+
+/** A trigger part as its row's wrapper, button and surface: the label in the button, each link in the surface panel with its item attributes and without navigation. Its template refs get names unique to `index`. */
+/** @param {string} html @param {TmplAstElement} element @param {Required<Pick<PartPlan, 'ref' | 'row' | 'split'>>} plan @param {number} index @returns {MarkupEdit[]} */
+const triggerEditsOf = (html, element, { ref, row, split }, index) => {
+  const id = ref.value;
+  const lookup = lookupOf(id);
+  const trigger = /** @type {NonNullable<SdkPartRow['trigger']>} */ (row.trigger);
+  const refNames = [...Object.keys(trigger.wrapper), ...Object.keys(trigger.button), ...trigger.surface.split(/\s+/u)]
+    .filter((name) => name.startsWith('#'))
+    .map((name) => name.slice(1));
+  const names = new Map(
+    refNames.map((name) => [name, `studio${name.charAt(0).toUpperCase()}${name.slice(1)}${index}`]),
+  );
+  const sourceOf = (/** @type {TemplateNode} */ node) =>
+    html.slice(node.sourceSpan.start.offset, node.sourceSpan.end.offset);
+  const { rest } = ownAttributeTextOf(html, element, ref);
+  const wrapper = [
+    ...attrsOf(studioAttrsOf(trigger.wrapper, names)),
+    ...unsetAttrsOf(row.attrs, ownNamesOf(element)),
+    `data-part-id="${id}"`,
+    `[style]="${lookup}.style"`,
+  ];
+  const button = [...attrsOf(studioAttrsOf(trigger.button, names)), 'et-button', 'type="button"', 'tabindex="-1"'];
+  const links = split.links
+    .map((link) => {
+      const own = [...unsetAttrsOf(trigger.item, ownNamesOf(link)), '(click)="$event.preventDefault()"'];
+
+      return `<a ${own.join(' ')}${sourceOf(link).slice(2)}`;
+    })
+    .join('');
+  const list = 'list' in trigger && trigger.list ? trigger.list : null;
+  const panel = /** @type {readonly string[]} */ (trigger.panel);
+  const surface =
+    panel.map((name) => `<${name}>`).join('') +
+    (list ? `<nav ${attrsOf(list).join(' ')}>${links}</nav>` : links) +
+    [...panel]
+      .reverse()
+      .map((name) => `</${name}>`)
+      .join('');
+
+  return [
+    {
+      from: element.sourceSpan.start.offset,
+      to: element.sourceSpan.end.offset,
+      rank: RANK.tag,
+      text:
+        `<div ${wrapper.join(' ')}${rest}>` +
+        `<button ${button.join(' ')}>${split.label.map(sourceOf).join('')}</button>` +
+        `<ng-template ${studioExpressionOf(trigger.surface, names)}>${surface}</ng-template>` +
+        `</div>`,
+    },
+  ];
+};
+
 /** @param {TemplateNode} node @param {number} index */
 const itemLabelOf = (node, index) => {
   const label = node instanceof TmplAstElement ? (staticAttributeOf(node, 'aria-label')?.value ?? '') : '';
@@ -265,14 +398,15 @@ const childEditsOf = (element, row) => {
   return [];
 };
 
-/** `html` with each `studio-part` whose registry shape has a static form rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives. A part it cannot expand (trigger shape, a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row) stays as written. `expanded` counts the rewritten parts. */
+/** `html` with each `studio-part` rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives, a trigger part's label in its button and its links in its surface. A part it cannot expand (a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row, a trigger part without a link or with `studio-*` markup inside) stays as written. `expanded` counts the rewritten parts, `studioImports` names the `studio:design` helpers the result uses. */
 /** @param {string} html @param {string} file @param {PartKindOf} kindOf */
 export function expandStudioParts(html, file, kindOf) {
   const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: true });
-  if (errors?.length) return { html, expanded: 0 };
+  if (errors?.length) return { html, expanded: 0, studioImports: [] };
   /** @type {MarkupEdit[]} */
   const edits = [];
   let expanded = 0;
+  let triggers = 0;
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       /** @override @param {TmplAstElement} element */
@@ -283,7 +417,9 @@ export function expandStudioParts(html, file, kindOf) {
           edits.push(
             ...(plan.headless
               ? headlessEditsOf(html, element, /** @type {Required<PartPlan>} */ (plan))
-              : defaultEditsOf(html, element, plan)),
+              : plan.split
+                ? triggerEditsOf(html, element, /** @type {Required<PartPlan>} */ (plan), triggers++)
+                : defaultEditsOf(html, element, plan)),
           );
         }
         super.visitElement(element);
@@ -297,5 +433,8 @@ export function expandStudioParts(html, file, kindOf) {
       .sort((a, b) => b.from - a.from || b.rank - a.rank)
       .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), html),
     expanded,
+    studioImports: STUDIO_HELPERS.filter(([, uses]) => edits.some((edit) => uses.test(edit.text))).map(
+      ([name]) => name,
+    ),
   };
 }

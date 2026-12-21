@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { sdkMatcher } from './sdk-hosts.mjs';
-import { expandStudioParts } from './studio-part-markup.mjs';
+import { expandStudioParts, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -58,9 +58,9 @@ export function designClassOf(parts) {
   };
 }
 
-/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioParts` says whether any part was expanded. */
+/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses. */
 export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {}) {
-  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, expanded: 0 };
+  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: [] };
   const { nodes, errors } = parseTemplate(expansion.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
@@ -90,7 +90,7 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
     nodes,
   );
 
-  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioParts: expansion.expanded > 0 };
+  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports: expansion.studioImports };
 }
 
 const CLASS_DECLARATION =
@@ -111,7 +111,19 @@ const componentClassOf = (source, declarations, className) => {
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
-const STUDIO_PART_IMPORT = `import { StudioPartPipe } from '${DESIGN_MODULE}';`;
+const STUDIO_HELPERS = new Set(STUDIO_HELPER_NAMES);
+
+/** True for a named `studio:design` import of only the helpers the scaffold writes itself. */
+const isGeneratedStudioImport = (statement, module) => {
+  const names = module === DESIGN_MODULE ? /^import\s+\{([^}]*)\}/u.exec(statement)?.[1] : undefined;
+  if (names === undefined) return false;
+  const list = names
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  return list.length > 0 && list.every((name) => STUDIO_HELPERS.has(name));
+};
 
 /** The import statements of `source` above its class that the scaffold does not write itself, in order. */
 export const keptImportsOf = (source, className) => {
@@ -120,9 +132,8 @@ export const keptImportsOf = (source, className) => {
   const head = declared ? source.slice(0, declared.index) : source;
 
   return [...head.matchAll(IMPORT_STATEMENT)]
-    .filter((match) => !GENERATED_SOURCES.has(match[2]))
-    .map((match) => match[0].trim())
-    .filter((statement) => statement !== STUDIO_PART_IMPORT);
+    .filter((match) => !GENERATED_SOURCES.has(match[2]) && !isGeneratedStudioImport(match[0].trim(), match[2]))
+    .map((match) => match[0].trim());
 };
 
 const classTailOf = (source, className) => {
@@ -142,7 +153,7 @@ export function designSourceOf({
   imports,
   source = null,
   files = FOLDER_FILES,
-  studioParts = false,
+  studioImports = [],
   styled = true,
 }) {
   const tail = classTailOf(source, className);
@@ -153,7 +164,7 @@ export function designSourceOf({
   return [
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
-    ...(studioParts ? [STUDIO_PART_IMPORT] : []),
+    ...(studioImports.length ? [`import { ${studioImports.join(', ')} } from '${DESIGN_MODULE}';`] : []),
     ...keptImportsOf(source, className),
     '',
     '@Component({',
@@ -161,7 +172,7 @@ export function designSourceOf({
     `  templateUrl: './${files.template}',`,
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
-    `  imports: [${[...imports, ...(studioParts ? ['StudioPartPipe'] : [])].join(', ')}],`,
+    `  imports: [${[...imports, ...studioImports].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
   ].join('\n');
@@ -218,7 +229,7 @@ export function scaffoldDesignComponent(
         imports: read.imports,
         source,
         files,
-        studioParts: read.studioParts,
+        studioImports: read.studioImports,
         styled: Boolean(style),
       });
       if (next === null)
