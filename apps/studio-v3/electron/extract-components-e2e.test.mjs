@@ -447,6 +447,7 @@ test(
       },
       async ({ page, explorer, product }) => {
         await waitFor(() => composedOf(product), 'composed page.json');
+        await waitFor(async () => (await rowsOf(explorer)).some(({ name }) => name === 'Bausteine'), 'Bausteine rows');
         const label = explorer.locator('.et-tree-node-label').filter({ has: page.locator('[title="Bühne"]') });
         await label.first().click({ timeout: 60_000 });
         const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
@@ -474,10 +475,10 @@ test(
             );
         const frames = await waitFor(async () => {
           const found = await measure();
-          if (found.length && found.every(({ id, ready }) => id.startsWith('component-buehne:') && ready)) return found;
-          await label.first().click({ timeout: 5_000 });
 
-          return null;
+          return found.length && found.every(({ id, ready }) => id.startsWith('component-buehne:') && ready)
+            ? found
+            : null;
         }, 'Bühne alone on the canvas');
         await new Promise((resolve) => setTimeout(resolve, 800));
         const settled = await measure();
