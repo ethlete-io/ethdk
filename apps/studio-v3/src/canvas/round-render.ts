@@ -2,11 +2,13 @@
 import { CanvasBridge, CanvasContent } from '../app/canvas-bridge';
 import { CanvasFrame, FrameDevice, pageVariantsLayoutOf } from '../app/canvas-layout';
 import { layoutCanvasOf } from '../app/logo-canvas';
+import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { freeSectionIdOf } from './free-page-frame';
 import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 
-export type RenderedFindingKind = 'overflow' | 'cut' | 'squeezed' | 'covered' | 'end-covered' | 'broken-image';
+export type RenderedFindingKind =
+  'overflow' | 'cut' | 'squeezed' | 'covered' | 'end-covered' | 'broken-image' | 'only-mismatch' | 'only-undeclared';
 
 export type RenderedFinding = {
   device: FrameDevice;
@@ -359,6 +361,50 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
   return [...findings.values()];
 };
 
+type Presence = { device: FrameDevice; declared: RenderedFinding[]; hidden: RenderedFinding[]; shown: Set<string> };
+
+/** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
+const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null => {
+  const placed = siteOf(box);
+  if (!placed?.free) return null;
+  const { site } = placed;
+  const presence: Presence = { device, declared: [], hidden: [], shown: new Set() };
+  for (const element of site.querySelectorAll('*')) {
+    const visible = isShown(element, site);
+    const selector = selectorOf(element, site);
+    if (visible) presence.shown.add(selector);
+    const finding = (kind: RenderedFindingKind): RenderedFinding => ({
+      device,
+      kind,
+      sectionId: sectionOf(element),
+      element: elementNameOf(element),
+      selector,
+      text: snippetOf(element.textContent),
+      numbers: { shown: visible ? 1 : 0 },
+    });
+    const only = element.getAttribute('data-only');
+    if (only === 'phone' || only === 'desktop') {
+      if (visible !== (only === device)) presence.declared.push(finding('only-mismatch'));
+      continue;
+    }
+    const parent = element.parentElement;
+    const outermost = !!parent && (parent === site || isShown(parent, site));
+    if (!visible && outermost && !element.closest('[data-only]') && !tooSmall(element)) {
+      presence.hidden.push(finding('only-undeclared'));
+    }
+  }
+
+  return presence;
+};
+
+/** The presence findings of a variant's desktop and phone frame: a declared `data-only` the render disagrees with, and an undeclared element hidden on exactly one device, reported on the device it is missing from. */
+const presenceFindingsOf = (frames: readonly Presence[]): RenderedFinding[] => [
+  ...frames.flatMap(({ declared }) => declared),
+  ...frames.flatMap(({ device, hidden }) =>
+    hidden.filter(({ selector }) => frames.some((other) => other.device !== device && other.shown.has(selector))),
+  ),
+];
+
 const IMAGE_WAIT_MS = 3000;
 
 const imageLoaded = (win: Window, image: HTMLImageElement) => {
@@ -458,11 +504,21 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
               ...(screen ? { screen } : {}),
             };
           }),
-          findings: frames.flatMap(({ id, device }) => {
-            const box = boxOf(id);
+          findings: [
+            ...frames.flatMap(({ id, device }) => {
+              const box = boxOf(id);
 
-            return box && device === 'phone' && !id.endsWith(SCREEN_SUFFIX) ? findingsOfFrame(box, device) : [];
-          }),
+              return box && device === 'phone' && !id.endsWith(SCREEN_SUFFIX) ? findingsOfFrame(box, device) : [];
+            }),
+            ...presenceFindingsOf(
+              frames.flatMap(({ id, device }) => {
+                const box = boxOf(id);
+                const presence = box && !id.endsWith(SCREEN_SUFFIX) ? presenceOfFrame(box, device ?? 'desktop') : null;
+
+                return presence ? [presence] : [];
+              }),
+            ),
+          ],
         };
       });
   };

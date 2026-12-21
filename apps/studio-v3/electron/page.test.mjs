@@ -21,6 +21,7 @@ import {
   sectionRoundOf,
   shownPageIdOf,
   missingPagesOf,
+  onlyNodesOf,
 } from './page.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -467,5 +468,43 @@ test('a menu or navigation sheet without a link is refused on a free page and in
   assert.deepEqual(
     pageRoleErrorsOf(sections, [], stored).map((error) => error.split(':')[0]),
     ['Teil "navi"'],
+  );
+});
+
+test('a free page section declares the device it exists on with data-only, phone or desktop only', () => {
+  const page = freePageOf({
+    html: '<header data-section="kopf"><nav data-only="desktop">Start</nav></header><nav data-section="leiste" data-name="Leiste" data-only="phone">Start</nav><main data-section="inhalt">Text</main>',
+  });
+  assert.deepEqual(page.sections, [
+    { id: 'kopf', name: 'kopf' },
+    { id: 'leiste', name: 'Leiste', only: 'phone' },
+    { id: 'inhalt', name: 'inhalt' },
+  ]);
+  assert.throws(
+    () => freePageOf({ html: '<nav data-section="leiste" data-only="mobile">Start</nav>' }),
+    /data-only="mobile".*"phone" oder "desktop"/u,
+  );
+  assert.throws(
+    () => freePageOf({ html: '<main data-section="inhalt"><aside data-only="tablet">Tipp</aside></main>' }),
+    /data-only="tablet"/u,
+  );
+});
+
+test('one section id twice names the way out: two sections with one data-only each', () => {
+  assert.throws(
+    () =>
+      freePageOf({
+        html: '<nav data-section="navigation">A</nav><main data-section="inhalt">Text</main><nav data-section="navigation">A</nav>',
+      }),
+    /data-section="navigation" steht mehrmals.*zwei Abschnitte mit eigener id und je einem data-only="desktop" und data-only="phone"/u,
+  );
+});
+
+test('onlyNodesOf names the declared nodes per device for the review turn', () => {
+  assert.deepEqual(
+    onlyNodesOf(
+      '<header data-section="kopf"><nav class="top-nav x" data-only="desktop">A</nav></header><nav data-section="leiste" data-name="Leiste" data-only="phone">A</nav><aside data-only="desktop">B</aside>',
+    ),
+    { phone: ['Leiste'], desktop: ['nav.top-nav', 'aside'] },
   );
 });

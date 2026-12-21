@@ -35,3 +35,17 @@ test('a free-page session gets the SDK part catalog of the registry instead of t
   for (const kind of Object.keys(SDK_PARTS)) assert.match(prompt, new RegExp(`- \`${kind}\` \\(`, 'u'), kind);
   assert.match(prompt, /### Changes to the page/u);
 });
+
+test('the start page prompt and the worker brief say how to declare a device-only node, and the review lists them', () => {
+  const brief = [{ id: 'a', name: 'A', direction: 'd', recommended: true }];
+  for (const prompt of [instructionsOf(false), workerPromptOf(brief[0], brief, '/nonexistent')]) {
+    assert.match(prompt, /data-only="phone"` or `data-only="desktop"/u);
+    assert.match(prompt, /one node restyled by CSS/u);
+  }
+  const review = repairPromptOf([], {
+    shots: [{ device: 'phone', path: '/x.png', width: 390, height: 844 }],
+    files: 'f',
+    only: { phone: ['Leiste', 'form.suche'], desktop: [] },
+  });
+  assert.match(review, /Nur Mobil: Leiste, form\.suche\. Nur Desktop: keins\./u);
+});

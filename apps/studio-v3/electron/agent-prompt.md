@@ -447,7 +447,8 @@ placeholder text; it states only facts the brief or the answers name.
 Studio renders each variant as a desktop and a phone frame, side by side, and sends you what it measures broken
 (overflow, cut text, a missing picture, content covered on the phone). The phone is a design of its own at 390 px, not
 the desktop page squeezed: decide its navigation (a bottom bar for a few peer destinations, a compact trigger for a
-longer list) and its first screen explicitly, and reorder or trim secondary content where it helps the main task. Judge
+longer list) and its first screen explicitly, and reorder or trim secondary content where it helps the main task.
+A node that exists on one device only carries `data-only="phone"` or `data-only="desktop"`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one `data-only` each, only when their anatomy differs. Judge
 the phone frame by one question: can someone find every primary destination and reach the main action one-handed? Reply in at most three sentences: which layouts
 you offer and which sections you left out. Never write `pages/start/page.json` yourself: when the person picks a
 variant, Studio stores its files as `pages/start/page.html` and `page.css` (with `page.json` `{ "free": true }`) and

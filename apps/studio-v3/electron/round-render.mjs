@@ -39,9 +39,16 @@ const KIND_TEXT = {
   'end-covered': ({ numbers }) =>
     `feste Leiste unten (${numbers.height} px hoch) verdeckt das Seitenende, der letzte Inhalt rollt nie unter ihr hervor: gib dem Seitenende mindestens ${numbers.space} px Abstand`,
   'broken-image': () => 'Bild fehlt oder lädt nicht (nimm einen Pfad aus `assets/images.json`)',
+  'only-mismatch': ({ device, numbers }) =>
+    numbers.shown
+      ? `steht mit data-only nur auf ${DEVICE_TEXT[OTHER_DEVICE[device]]}, erscheint aber hier: blende es hier per CSS aus oder nimm data-only weg`
+      : `ist mit data-only="${device}" erklärt, aber hier ausgeblendet: zeig es hier oder ändere data-only`,
+  'only-undeclared': ({ device }) =>
+    `fehlt hier, steht aber auf ${DEVICE_TEXT[OTHER_DEVICE[device]]}: gehört es nur dorthin, setze data-only="${OTHER_DEVICE[device]}" darauf, sonst zeig es auf beiden Geräten`,
 };
 
 const DEVICE_TEXT = { phone: 'Mobil', desktop: 'Desktop' };
+const OTHER_DEVICE = { phone: 'desktop', desktop: 'phone' };
 
 /** The repair lines for the findings of a rendered variant, in the shape of the markup findings: device, section, element, measured numbers. */
 export const renderedFindingLinesOf = (findings) =>

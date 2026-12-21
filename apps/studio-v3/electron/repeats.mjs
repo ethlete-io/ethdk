@@ -1,8 +1,8 @@
 import { JSDOM } from 'jsdom';
+import { contentOf, innermostOf, isBareControl, tooSmall } from '../src/app/content-size.ts';
 
 const STATE_CLASS = /^(?:is|has)-/u;
 const NUMBERED_CLASS = /-\d+$/u;
-const IMAGE_TAGS = new Set(['IMG', 'SVG']);
 
 const classKeyOf = (element) => {
   const names = [...element.classList].filter((name) => !STATE_CLASS.test(name) && !name.includes('--'));
@@ -11,50 +11,7 @@ const classKeyOf = (element) => {
   return (unnumbered.length ? unnumbered : names).sort().join('.');
 };
 
-const INLINE_TAGS = new Set(['SPAN', 'STRONG', 'EM', 'B', 'I', 'SMALL', 'TIME', 'MARK', 'ABBR']);
-const CONTROL_TAGS = new Set(['A', 'BUTTON']);
-
-const isImage = (element) =>
-  IMAGE_TAGS.has(element.tagName) ||
-  (!element.children.length &&
-    !element.textContent.trim() &&
-    (element.closest('[aria-hidden="true"]') !== null || element.getAttribute('role') === 'img'));
-
-const contentOf = (element) => {
-  let texts = 0;
-  const walker = element.ownerDocument.createTreeWalker(element, 4);
-  while (walker.nextNode()) if (walker.currentNode.textContent.trim()) texts++;
-  const images = [element, ...element.querySelectorAll('*')].filter(isImage).length;
-
-  return { texts, images };
-};
-
-const innermostOf = (element) => {
-  let at = element;
-  while (at.children.length === 1 && !at.textContent.replace(at.children[0].textContent, '').trim())
-    at = at.children[0];
-
-  return at;
-};
-
-const isPicture = (image) =>
-  !/\.svg(?:[?#]|$)/iu.test(image.getAttribute('src') ?? '') && !image.closest('[aria-hidden="true"]');
-
-const isBareControl = (element) => {
-  const inner = innermostOf(element);
-  if (!CONTROL_TAGS.has(inner.tagName)) return false;
-  const { texts, images } = contentOf(inner);
-  if (texts && [...inner.querySelectorAll('img')].some(isPicture)) return false;
-
-  return texts <= 1 || (!images && [...inner.querySelectorAll('*')].every((child) => INLINE_TAGS.has(child.tagName)));
-};
-
-/** Whether `element` is too small for a Baustein of its own: one text or one image, a single link or button with one label, or a link of plain texts only. */
-export const tooSmall = (element) => {
-  const { texts, images } = contentOf(element);
-
-  return texts + images < 2 || (!images && texts < 2) || isBareControl(element);
-};
+export { tooSmall };
 
 const liftable = (element) => {
   const { texts, images } = contentOf(element);

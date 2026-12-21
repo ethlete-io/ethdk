@@ -177,6 +177,8 @@ export type PageSection = FreeSectionBody & {
   id: string;
   why: string;
   area?: Exclude<PageArea, 'main'>;
+  /** Set on a free page section that declares `data-only`: the one device it exists on. */
+  only?: 'phone' | 'desktop';
 };
 
 export type StartPage = {
@@ -184,7 +186,7 @@ export type StartPage = {
   sections: PageSection[];
   layoutCss?: string;
   replies: string[];
-  /** Set on a free page: its html and css as written; its `sections` then hold only `id` and `name`. */
+  /** Set on a free page: its html and css as written; its `sections` then hold only `id`, `name` and `only`. */
   free?: FreePageFiles;
   /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
   composed?: boolean;

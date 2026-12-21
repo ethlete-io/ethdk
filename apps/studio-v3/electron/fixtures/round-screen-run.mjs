@@ -65,7 +65,14 @@ app.whenReady().then(async () => {
       results.push({
         id,
         frames: frames.map(({ device, width, height, screen }) => ({ device, width, height, screen: !!screen })),
-        findings: findings.map(({ kind, element, text, numbers }) => ({ kind, element, text, numbers })),
+        findings: findings.map(({ device, kind, sectionId, element, text, numbers }) => ({
+          device,
+          kind,
+          sectionId,
+          element,
+          text,
+          numbers,
+        })),
         shots: shots.map(({ device, screen, width, height, path }) => {
           const image = nativeImage.createFromPath(path);
           const { width: w, height: h } = image.getSize();

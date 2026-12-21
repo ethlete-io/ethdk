@@ -129,7 +129,9 @@ export const FREE_SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschn
 /** The chat line for a further page while the start page is a free page. */
 export const FREE_PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
 
-/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id). Throws when the html is missing, has no section or an invalid or repeated section id. */
+const ONLY_DEVICES = ['phone', 'desktop'];
+
+/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section, an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
 export function freePageOf({ html, css = '' }) {
   if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
   if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
@@ -144,15 +146,42 @@ export function freePageOf({ html, css = '' }) {
     throw new Error(`data-section="${invalid}" ist keine id: Kleinbuchstaben, Ziffern und Bindestriche`);
   }
   const twin = sections.find((id, at) => sections.indexOf(id) !== at);
-  if (twin) throw new Error(`data-section="${twin}" steht mehrmals: jeder Abschnitt braucht eine eigene id`);
+  if (twin) {
+    throw new Error(
+      `data-section="${twin}" steht mehrmals: jeder Abschnitt braucht eine eigene id. Gibt es ihn je Gerät anders, schreib zwei Abschnitte mit eigener id und je einem data-only="desktop" und data-only="phone"`,
+    );
+  }
+  const unknown = [...document.querySelectorAll('[data-only]')]
+    .map((element) => element.getAttribute('data-only'))
+    .find((only) => !ONLY_DEVICES.includes(only));
+  if (unknown !== undefined) {
+    throw new Error(`data-only="${unknown}" gibt es nicht: nur "phone" oder "desktop"`);
+  }
 
   return {
     name: START_PAGE_NAME,
     free: { html, css: typeof css === 'string' ? css : '' },
-    sections: sections.map((id, at) => ({ id, name: elements[at].getAttribute('data-name')?.trim() || id })),
+    sections: sections.map((id, at) => {
+      const only = elements[at].getAttribute('data-only');
+
+      return { id, name: elements[at].getAttribute('data-name')?.trim() || id, ...(only ? { only } : {}) };
+    }),
     replies: [],
   };
 }
+
+/** The names of the nodes a free page declares for one device, `{ phone, desktop }`: each `data-only` node by its `data-name`, else its tag and first class. */
+export const onlyNodesOf = (html) => {
+  const only = { phone: [], desktop: [] };
+  for (const element of new JSDOM(html).window.document.querySelectorAll('[data-only]')) {
+    const device = element.getAttribute('data-only');
+    const name =
+      element.getAttribute('data-name')?.trim() || [element.localName, element.classList[0]].filter(Boolean).join('.');
+    if (device in only) only[device].push(name);
+  }
+
+  return only;
+};
 
 /** Whether `id` can name a page folder under `pages/`. */
 export const isPageId = (id) => typeof id === 'string' && PAGE_ID.test(id);

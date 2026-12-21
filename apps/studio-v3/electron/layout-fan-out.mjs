@@ -9,7 +9,7 @@ import { agentOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
-import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
+import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { baseOf } from './sdk-base.mjs';
@@ -97,7 +97,7 @@ export const workerPromptOf = (variant, brief, folder, request = null) => {
 ${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
 The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
-Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
+Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. A node that exists on one device only carries \`data-only="phone"\` or \`data-only="desktop"\`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one \`data-only\` each, only when their anatomy differs. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
 Write the page as described in „Start page“ into exactly two files with Write and Edit: \`${dir}/${variant.id}.html\` and \`${dir}/${variant.id}.css\`. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When both files stand, end the turn with one short sentence.`;
 };
 
@@ -108,7 +108,12 @@ const shotNameOf = ({ device, screen }) =>
 const SHOT_JUDGEMENT =
   'Lies alle Bilder (die ganze Seite auf Desktop und Mobil, dazu den ersten Mobil-Bildschirm) und beurteile sie als Gestalter gegen die Richtung (`start/direction.json`), den Brief (`start/brief.json`) und die Grundsätze der Person, nicht gegen eine Regelliste: Hierarchie, Rhythmus, ob der erste Bildschirm die Seite trägt, ob jeder Abschnitt seinen Platz verdient. Auf dem Handy, am Bild „erster Bildschirm“, wo eine feste Leiste am unteren Rand steht: Findet jemand jedes Hauptziel und erreicht die Hauptaktion einhändig? Überarbeite die Variante einmal, wenn sie es braucht, sonst behalte sie.';
 
-export const repairPromptOf = (lines, { shots = [], files }) => {
+const onlyLineOf = (only) =>
+  only
+    ? `\nMit data-only erklärt – Nur Mobil: ${only.phone.join(', ') || 'keins'}. Nur Desktop: ${only.desktop.join(', ') || 'keins'}. Prüfe an den Bildern, ob das so gewollt ist.`
+    : '';
+
+export const repairPromptOf = (lines, { shots = [], files, only = null }) => {
   const findings = lines.length
     ? `Studio hat deine Variante nicht übernommen:\n${lines.map((line) => `- ${line}`).join('\n')}\n`
     : '';
@@ -117,7 +122,7 @@ export const repairPromptOf = (lines, { shots = [], files }) => {
     .map((shot) => `- ${shotNameOf(shot)} (${shot.width}×${shot.height} px): ${shot.path}`)
     .join('\n');
 
-  return `${findings}So sieht deine Variante gerendert aus:\n${listed}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
+  return `${findings}So sieht deine Variante gerendert aus:\n${listed}${onlyLineOf(only)}\n${SHOT_JUDGEMENT}${lines.length ? ' Behebe dabei die Befunde oben.' : ''}\nÄndere dafür ${files} mit Edit, oder lass sie unverändert, und beende dann den Zug.`;
 };
 
 const announcementOf = (names, recommended) => {
@@ -331,8 +336,9 @@ export function layoutFanOutOf({
     if (!live(round) || worker.state === 'settled' || worker.state === 'dropped') return;
     if (event.error) return finishWorker(round, worker, 'dropped');
     const text = variantMetaTextOf(worker.variant, worker.id === round.recommended);
+    const files = await freeFilesOf(round, worker);
     try {
-      layoutVariantOf(text, worker.id, await freeFilesOf(round, worker));
+      layoutVariantOf(text, worker.id, files);
     } catch (error) {
       return retry(round, worker, [`${round.dir}/${error.message}`]);
     }
@@ -344,17 +350,19 @@ export function layoutFanOutOf({
     if (!live(round)) return;
     const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
     if (!live(round)) return;
-    if (rendered.lines.length || rendered.shots.length) return retry(round, worker, rendered.lines, rendered.shots);
+    if (rendered.lines.length || rendered.shots.length) {
+      return retry(round, worker, rendered.lines, rendered.shots, onlyNodesOf(files.html));
+    }
     await finishWorker(round, worker, 'settled');
   };
 
-  const retry = async (round, worker, lines, shots = []) => {
+  const retry = async (round, worker, lines, shots = [], only = null) => {
     if (worker.repairs >= 1) return finishWorker(round, worker, 'dropped');
     worker.repairs++;
     worker.state = 'repairing';
     chat.setStatus(round.session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
-    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker) }), {
+    worker.agent.send(repairPromptOf(lines, { shots, files: filesNamedOf(round, worker), only }), {
       images: shots.map(({ path }) => path),
     });
   };
