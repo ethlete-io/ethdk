@@ -6,6 +6,16 @@ import { test } from 'node:test';
 import { canvasProductOf, launchCanvasApp, waitFor } from './fixtures/canvas-app.mjs';
 import { writeSplitPage } from './fixtures/split-page.mjs';
 
+const openStartPage = async (page) => {
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page
+    .locator('et-select-option')
+    .filter({ hasText: /Produkt A/u })
+    .first()
+    .click();
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+};
+
 test(
   'a split page paints its nested Bausteine on desktop and phone; a Baustein html, css, ts or new-import edit shows live without a reload',
   { timeout: 300_000 },
@@ -16,13 +26,7 @@ test(
     await writeSplitPage(product);
     const { page } = await launchCanvasApp(t, { dir, project });
     t.after(() => rm(dir, { recursive: true, force: true }));
-    await page.locator('et-select').first().click({ timeout: 90_000 });
-    await page
-      .locator('et-select-option')
-      .filter({ hasText: /Produkt A/u })
-      .first()
-      .click();
-    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    await openStartPage(page);
     const shown = async () => {
       const canvas = page.frames().find((frame) => frame.url().includes('canvas.html'));
 
@@ -66,5 +70,76 @@ test(
     await edit('karte.html', '</b>', '</b><button et-button></button>');
     await expectShown('Neu|Einsx,Zweix|rgb(0, 0, 200)|2');
     assert.equal(reloads, 0);
+  },
+);
+
+test(
+  'an error a nested Baustein throws after it painted shows on the page frame, with the file name of the Baustein',
+  { timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-error-'));
+    const { project } = await canvasProductOf(dir);
+    const product = join(project, '.ethlete', 'design', 'produkt-a');
+    const karte = join(product, 'components', 'karte', 'karte.component.ts');
+    await writeSplitPage(product, {
+      'components/karte/karte.html':
+        '<b class="karte" (spaet)="spaeter()" (malen)="kaputt.set(true)">{{ name() }}{{ zeile() }}</b>',
+      'components/karte/karte.component.ts': `export class Karte {
+  public name = input.required<string>();
+  protected readonly kaputt = signal(false);
+
+  protected spaeter() {
+    void Promise.resolve().then(() => {
+      throw new Error('Karte lädt nicht');
+    });
+  }
+
+  protected zeile() {
+    if (this.kaputt()) throw new Error('Karte malt nicht');
+
+    return '';
+  }
+}
+`,
+    });
+    const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await openStartPage(page);
+    const canvas = await waitFor(async () => {
+      const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+
+      return frame && (await frame.locator('[data-ready] [data-design-host] .karte').count()) === 4 ? frame : null;
+    }, 'both frames paint the Bausteine');
+    const errors = canvas.locator('[data-design-error]');
+    const fire = async (type) => {
+      await canvas.locator('[data-design-host] .karte').first().dispatchEvent(type);
+      await errors.first().waitFor({ timeout: 15_000 });
+    };
+    await fire('spaet');
+    assert.deepEqual(
+      new Set(await errors.allTextContents()),
+      new Set(['components/karte/karte.component.ts: Karte lädt nicht']),
+    );
+    await fire('malen');
+    await waitFor(
+      async () => (await errors.first().textContent()) === 'components/karte/karte.component.ts: Karte malt nicht',
+      'the change detection error of the Baustein',
+      15_000,
+    );
+    const source = await readFile(karte, 'utf8');
+    await writeFile(
+      karte,
+      source.replace(
+        'protected zeile',
+        "public constructor() {\n    throw new Error('Karte startet nicht');\n  }\n\n  protected zeile",
+      ),
+    );
+    await waitFor(
+      async () =>
+        (await errors.allTextContents()).join() ===
+        Array(2).fill('components/karte/karte.component.ts: Karte startet nicht').join(),
+      'the creation error of the Baustein on both frames',
+      15_000,
+    );
   },
 );

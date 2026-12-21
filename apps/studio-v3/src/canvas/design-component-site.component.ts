@@ -37,7 +37,8 @@ import {
 import { STUDIO_ASSETS, studioAssetsOf } from './design-assets';
 import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
-import { injectDesignFrames } from './design-frames';
+import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
+import { errorTextOf, injectDesignFrames } from './design-frames';
 import { usesTailwind } from './design-tailwind-use';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
 import { STUDIO_PARTS } from './studio-design';
@@ -56,6 +57,30 @@ const GUARDED = new WeakSet<object>();
 type OnDestroy = DestroyRef['onDestroy'];
 
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
+
+type ComponentDef = {
+  selectors: readonly (readonly unknown[])[];
+  directiveDefs: readonly ComponentDef[] | (() => readonly ComponentDef[]) | null;
+};
+
+const defOf = (type: Type<unknown>) => (type as unknown as { ɵcmp: ComponentDef }).ɵcmp;
+
+const bausteinFoldersIn = (file: string, type: Type<unknown>) => {
+  const folders = new Set<string>();
+  const visit = ({ directiveDefs }: ComponentDef) => {
+    for (const def of (typeof directiveDefs === 'function' ? directiveDefs() : directiveDefs) ?? []) {
+      for (const attribute of def.selectors.flat()) {
+        const folder = typeof attribute === 'string' ? bausteinFolderOf(file, attribute) : null;
+        if (!folder || folders.has(folder)) continue;
+        folders.add(folder);
+        visit(def);
+      }
+    }
+  };
+  visit(defOf(type));
+
+  return [...folders];
+};
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
 
@@ -130,6 +155,7 @@ export class DesignComponentSiteComponent {
     }),
   );
   private ref: ComponentRef<unknown> | null = null;
+  private type: Type<unknown> | null = null;
   private mounts$ = new Subject<{ source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   protected ready = signal(false);
@@ -186,7 +212,7 @@ export class DesignComponentSiteComponent {
       .subscribe();
     const unregister = this.frames.register({
       file: () => this.file(),
-      folder: () => folderOf(this.file()),
+      folders: () => [folderOf(this.file()), ...this.bausteinFolders()],
       contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
       remount: () => this.mounts$.next({ source: this.frames.moduleUrlOf(this.file()), refusal: this.templateError() }),
@@ -219,7 +245,15 @@ export class DesignComponentSiteComponent {
 
   private fail(error: unknown, inChangeDetection: boolean) {
     if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
-    this.error.set(firstLineOf(error));
+    const baustein = bausteinFileOf(errorTextOf(error), {
+      page: folderOf(this.file()),
+      bausteine: this.bausteinFolders(),
+    });
+    this.error.set(`${baustein ? `${baustein}: ` : ''}${firstLineOf(error)}`);
+  }
+
+  private bausteinFolders() {
+    return this.type ? bausteinFoldersIn(this.file(), this.type) : [];
   }
 
   private unmount() {
@@ -276,6 +310,7 @@ export class DesignComponentSiteComponent {
 
   private create(type: Type<unknown>) {
     this.unmount();
+    this.type = type;
     this.guardDestroy(type);
     this.error.set(null);
     const elementInjector = Injector.create({

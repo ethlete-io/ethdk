@@ -7,7 +7,7 @@ import { isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 export type DesignFrame = {
   file: () => string;
-  folder: () => string;
+  folders: () => string[];
   contains: (node: Node) => boolean;
   fail: (error: unknown, inChangeDetection: boolean) => void;
   remount: (at: number) => void;
@@ -16,7 +16,9 @@ export type DesignFrame = {
 const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
 const INTERACTION_MS = 3000;
 
-const textOf = (error: unknown) => (error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
+/** The stack and message of a thrown value, as the canvas reads design files from it. */
+export const errorTextOf = (error: unknown) =>
+  error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error);
 
 class DesignFrames {
   private frames = new Set<DesignFrame>();
@@ -106,8 +108,8 @@ class DesignFrames {
   }
 
   public route(error: unknown, inChangeDetection: boolean) {
-    const text = textOf(error);
-    const matching = [...this.frames].filter((frame) => text.includes(frame.folder()));
+    const text = errorTextOf(error);
+    const matching = [...this.frames].filter((frame) => frame.folders().some((folder) => text.includes(folder)));
     const recent = this.lastInteraction;
     const owners =
       matching.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && matching.includes(recent.frame)
@@ -123,7 +125,7 @@ const DESIGN_FRAMES_DEF = /* @__PURE__ */ defineRootProvider(() => new DesignFra
 
 export const injectDesignFrames = /* @__PURE__ */ toInjectFn(DESIGN_FRAMES_DEF);
 
-/** Routes a canvas error to the design frame whose folder is in its stack; any other error goes to the default handler. */
+/** Routes a canvas error to the design frame whose folder, or the folder of a Baustein it places, is in its stack; any other error goes to the default handler. */
 export const provideCanvasErrorHandler = (): Provider => ({
   provide: ErrorHandler,
   useFactory: () => {

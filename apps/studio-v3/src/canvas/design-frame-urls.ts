@@ -30,3 +30,27 @@ export const designRefOf = (ref: string) => {
 
   return `${path}${match[2] ?? ''}`;
 };
+
+const PRODUCT_DIR = /^.*\/\.ethlete\/design\/[^/]+\//u;
+const BAUSTEIN_ATTRIBUTE = /^studio-(element|component)-(.+)$/u;
+
+/** The folder of the Baustein that `attribute` places on a page of `file`'s product; null for any other attribute. */
+export const bausteinFolderOf = (file: string, attribute: string) => {
+  const product = PRODUCT_DIR.exec(file)?.[0];
+  const [, kind, id] = BAUSTEIN_ATTRIBUTE.exec(attribute) ?? [];
+
+  return product && kind && id ? `${product}${kind}s/${id}/` : null;
+};
+
+/** The product-relative file of the Baustein that threw `stack`; null when the page's own code is nearer to the throw. */
+export const bausteinFileOf = (stack: string, folders: { page: string; bausteine: readonly string[] }) => {
+  const product = PRODUCT_DIR.exec(folders.page)?.[0];
+  if (!product) return null;
+  const [nearest] = [folders.page, ...folders.bausteine]
+    .map((folder) => ({ folder, at: stack.indexOf(folder) }))
+    .filter(({ at }) => at !== -1)
+    .sort((a, b) => a.at - b.at);
+  if (!nearest || nearest.folder === folders.page) return null;
+
+  return /^[^?:)\s]+/u.exec(stack.slice(nearest.at + product.length))?.[0] ?? null;
+};
