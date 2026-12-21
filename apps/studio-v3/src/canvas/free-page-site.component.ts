@@ -16,7 +16,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { injectRenderer } from '@ethlete/core';
-import { innermostPartOf, observeBorderBoxes, rectHolds } from '../app/canvas-layout';
+import { innermostPartOf, observeBorderBoxes } from '../app/canvas-layout';
 import { fontStackOf, headingFontOf, siteStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import { freePageAtViewportOf, freePageCssOf, freePageWithAssetUrlsOf } from '../app/free-page';
@@ -32,7 +32,8 @@ import {
   SpacingScale,
   StartPage,
 } from '../app/studio-bridge';
-import { freeSectionIdOf, LocalRect } from './free-page-frame';
+import { LocalRect } from './free-page-frame';
+import { freeSectionDomOf } from './free-section-dom';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
@@ -53,8 +54,6 @@ const attributesOf = (element: Element | null, own: [string, string][]): [string
 ];
 
 let freePages = 0;
-
-const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 const IN_FLOW_ATTRIBUTE = 'data-studio-in-flow';
 
@@ -117,6 +116,7 @@ export class FreePageSiteComponent {
 
   private section = viewChild.required(FreeSectionComponent);
   private host = this.hostRef.nativeElement;
+  public readonly sectionDom = freeSectionDomOf(this.host, () => this.page().sections.map(({ id }) => id));
   protected readonly SCOPE = `free-page-${++freePages}`;
   protected ready = signal(false);
   private layoutCount = signal(0);
@@ -178,19 +178,8 @@ export class FreePageSiteComponent {
   protected headingWeight = computed(() => this.typography()?.heading.weight ?? null);
   protected markedRect = computed((): LocalRect | null => {
     this.layoutCount();
-    const id = this.marked();
-    const element = id ? this.shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
-    if (!element) return null;
-    const { scale, rect: origin } = this.placement();
-    if (!scale) return null;
-    const rect = element.getBoundingClientRect();
 
-    return {
-      left: (rect.left - origin.left) / scale,
-      top: (rect.top - origin.top) / scale,
-      width: rect.width / scale,
-      height: rect.height / scale,
-    };
+    return this.sectionDom.markedRectOf(this.marked());
   });
 
   public constructor() {
@@ -234,23 +223,10 @@ export class FreePageSiteComponent {
 
   /** The name of the page section under a canvas point. */
   public sectionAt(point: { x: number; y: number }) {
-    const id = this.sectionIdAt(point);
+    const id = this.sectionDom.sectionIdAt(point);
     const section = id ? this.page().sections.find((candidate) => candidate.id === id) : undefined;
 
     return section ? sectionLabelOf(this.page(), section) : null;
-  }
-
-  /** The id of the page section under a canvas point: the outermost `data-section` there. */
-  public sectionIdAt(point: { x: number; y: number }) {
-    const ids = new Set(this.page().sections.map(({ id }) => id));
-    const hit = [...this.host.querySelectorAll<HTMLElement>('[data-section]')].find(
-      (element) =>
-        ids.has(freeSectionIdOf(element) ?? '') &&
-        isShown(element) &&
-        rectHolds(element.getBoundingClientRect(), point),
-    );
-
-    return hit ? freeSectionIdOf(hit) : null;
   }
 
   /** The part under a canvas point, the innermost one: a button in a card beats the card. */
@@ -263,38 +239,6 @@ export class FreePageSiteComponent {
     );
   }
 
-  public sectionRectOf(id: string) {
-    return this.shownSectionElementsOf()
-      .filter((element) => freeSectionIdOf(element) === id)
-      .map((element) => element.getBoundingClientRect());
-  }
-
-  /** The top of each section this frame shows; a section absent on this device has none. */
-  public sectionTopsOf() {
-    return Object.fromEntries(
-      this.shownSectionElementsOf().map((element): [string, number] => [
-        freeSectionIdOf(element) ?? '',
-        element.getBoundingClientRect().top,
-      ]),
-    );
-  }
-
-  /** The top-level sections of the page, in document order: the `data-section` elements no other one holds. */
-  public sectionElementsOf(): HTMLElement[] {
-    const ids = new Set(this.page().sections.map(({ id }) => id));
-
-    return [...this.host.querySelectorAll<HTMLElement>('[data-section]')].filter(
-      (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
-    );
-  }
-
-  /** The ids of the shown top-level sections whose root is `position: fixed`: they stay pinned in the frame whatever it scrolls to. */
-  public pinnedSectionsOf() {
-    return this.shownSectionElementsOf()
-      .filter(isFixed)
-      .map((element) => freeSectionIdOf(element) ?? '');
-  }
-
   private layFixedInFlow() {
     const body = this.host.querySelector('[data-free-body]');
     if (!body) return;
@@ -304,15 +248,5 @@ export class FreePageSiteComponent {
     for (const element of [...body.querySelectorAll<HTMLElement>('*')].filter(isFixed)) {
       this.renderer.setAttribute(element, IN_FLOW_ATTRIBUTE, '');
     }
-  }
-
-  private shownSectionElementsOf() {
-    return this.sectionElementsOf().filter(isShown);
-  }
-
-  private placement() {
-    const rect = this.host.getBoundingClientRect();
-
-    return { rect, scale: this.host.offsetWidth ? rect.width / this.host.offsetWidth : 0 };
   }
 }

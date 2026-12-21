@@ -56,6 +56,18 @@ const FORWARDED_TYPES: readonly CanvasPointerInput['type'][] = [
 ];
 const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 
+type FrameSite = DesignComponentSiteComponent | DirectionSiteComponent | PageSiteComponent | FreePageSiteComponent;
+
+const isPageSite = (
+  site: FrameSite | null | undefined,
+): site is PageSiteComponent | FreePageSiteComponent | DesignComponentSiteComponent =>
+  site instanceof PageSiteComponent ||
+  site instanceof FreePageSiteComponent ||
+  site instanceof DesignComponentSiteComponent;
+
+const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | DesignComponentSiteComponent) =>
+  site instanceof PageSiteComponent ? site : site.sectionDom;
+
 @Component({
   selector: 'et-canvas-frames',
   template: `
@@ -103,6 +115,8 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 [palette]="frame.palette"
                 [typography]="frame.typography"
                 [spacing]="frame.spacing"
+                [page]="frame.page ?? null"
+                [marked]="frame.marked"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />
@@ -190,9 +204,7 @@ export class CanvasFramesComponent {
   private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
-  private sites = viewChildren<
-    DesignComponentSiteComponent | DirectionSiteComponent | PageSiteComponent | FreePageSiteComponent
-  >('site');
+  private sites = viewChildren<FrameSite>('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected frameTops = signal<Readonly<Record<string, number>>>(
@@ -217,9 +229,7 @@ export class CanvasFramesComponent {
     return this.sites().flatMap((site, index) => {
       const element = elements[index]?.nativeElement;
 
-      return (site instanceof PageSiteComponent || site instanceof FreePageSiteComponent) && element
-        ? [{ site, element }]
-        : [];
+      return isPageSite(site) && element ? [{ site, element }] : [];
     });
   });
 
@@ -243,18 +253,21 @@ export class CanvasFramesComponent {
     },
     pointInfoAt: (frameId, point) => {
       const pageSite = this.pageSiteOf(frameId);
-      const sectionId = pageSite?.sectionIdAt(point) ?? null;
+      const sections = pageSite ? sectionsOfSite(pageSite) : null;
+      const sectionId = sections?.sectionIdAt(point) ?? null;
 
       return {
         sectionId,
         sectionName: this.siteOf(frameId)?.sectionAt(point) ?? null,
         partId: pageSite?.partIdAt(point) ?? null,
-        sectionTop: sectionId === null ? null : (pageSite?.sectionTopsOf()[sectionId] ?? null),
+        sectionTop: sectionId === null ? null : (sections?.sectionTopsOf()[sectionId] ?? null),
       };
     },
     sectionRectsOf: (sectionId) =>
       this.pageSites().flatMap(({ site }) =>
-        site.sectionRectOf(sectionId).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
+        sectionsOfSite(site)
+          .sectionRectOf(sectionId)
+          .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })),
       ),
     unsettled: () => this.designFrames.unsettled(),
     onUnsettled: (callback) => this.designFrames.watchUnsettled(callback),
@@ -415,7 +428,7 @@ export class CanvasFramesComponent {
   private pageSiteOf(frameId: string) {
     const site = this.siteOf(frameId);
 
-    return site instanceof PageSiteComponent || site instanceof FreePageSiteComponent ? site : null;
+    return isPageSite(site) ? site : null;
   }
 
   private measureOf({ includeHeights = false } = {}): CanvasMeasure {
@@ -431,7 +444,9 @@ export class CanvasFramesComponent {
       sectionTops: this.sectionTops(),
       pinned: Object.fromEntries(
         this.pageSites().flatMap(({ site, element }) =>
-          site instanceof FreePageSiteComponent ? [[element.dataset['frameId'] ?? '', site.pinnedSectionsOf()]] : [],
+          site instanceof PageSiteComponent
+            ? []
+            : [[element.dataset['frameId'] ?? '', site.sectionDom.pinnedSectionsOf()]],
         ),
       ),
     };
@@ -447,7 +462,7 @@ export class CanvasFramesComponent {
         return [
           element.dataset['frameId'] ?? '',
           Object.fromEntries(
-            Object.entries(site.sectionTopsOf()).map(([id, value]) => [
+            Object.entries(sectionsOfSite(site).sectionTopsOf()).map(([id, value]) => [
               id,
               sectionTopInFrameOf({ section: value, site: top, scale: this.scale, border }),
             ]),

@@ -313,6 +313,57 @@ test(
       10_000,
     );
 
+    const kopf = root.locator(`${host('r1:variante-c:desktop')} [data-section="kopf"]`);
+    const kopfBefore = await kopf.boundingBox();
+    await page.getByRole('button', { name: 'Kommentar (C)' }).click();
+    const at = { x: kopfBefore.x + 12, y: kopfBefore.y + 12 };
+    await page.mouse.click(at.x, at.y);
+    const label = await page.locator('et-canvas .w-80 .truncate').first().textContent();
+    assert.match(label, /kopf/iu, 'a comment on a scaffolded free variant names the section under the click');
+    const pinText = 'Pin am Kopf';
+    const commentField = page.getByRole('textbox', { name: 'Kommentar', exact: true });
+    await commentField.fill(pinText);
+    await waitFor(
+      () => page.getByRole('button', { name: 'Hinzufügen', exact: true }).isEnabled(),
+      'comment is ready to add',
+      5_000,
+    );
+    await commentField.press('Enter');
+    const pinBefore = await page.locator(`[data-pin][title="${pinText}"]`).boundingBox({ timeout: 15_000 });
+    assert.ok(Math.abs(pinBefore.y + pinBefore.height - at.y) < 3, `pin ${JSON.stringify(pinBefore)} at ${at.y}`);
+    await page.keyboard.press('v');
+    await writeFile(
+      freeHtml,
+      `<section class="vorspann" data-section="vorspann" style="height: 300px">Vorspann</section>\n${await readFile(freeHtml, 'utf8')}`,
+    );
+    const kopfAfter = await waitFor(
+      async () => {
+        const box = await kopf.boundingBox();
+
+        return box && box.y > kopfBefore.y + 10 ? box : null;
+      },
+      'the kopf section moves down',
+      30_000,
+    );
+    const pinAfter = await waitFor(
+      async () => {
+        const box = await page.locator(`[data-pin][title="${pinText}"]`).boundingBox();
+
+        return box && Math.abs(box.y - pinBefore.y - (kopfAfter.y - kopfBefore.y)) < 3 ? box : null;
+      },
+      'the pin follows its section on the scaffolded free variant',
+      15_000,
+    );
+    console.log(JSON.stringify({ kopfBefore, kopfAfter, pinBefore, pinAfter }));
+    const pinShot = process.env['STUDIO_V3_FREE_PIN_SHOT'];
+    if (pinShot) {
+      const frame = await root.locator('[data-frame-box="r1:variante-c:desktop"]').boundingBox();
+      await page.screenshot({
+        path: pinShot,
+        clip: { x: frame.x - 40, y: frame.y - 40, width: Math.min(frame.width + 80, 1200), height: 700 },
+      });
+    }
+
     const tailwindStyle = (frameId, selector, properties) =>
       root
         .locator(`${host(frameId)} ${selector}`)

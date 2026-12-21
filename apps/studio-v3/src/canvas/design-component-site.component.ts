@@ -20,9 +20,12 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
+import { observeBorderBoxes } from '../app/canvas-layout';
 import { designHostStyleOf } from '../app/direction-theme';
-import { Direction, Pairing, PaletteColors, SpacingScale } from '../app/studio-bridge';
+import { sectionLabelOf } from '../app/explorer-tree';
+import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
 import { injectDesignFrames } from './design-frames';
+import { freeSectionDomOf } from './free-section-dom';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
@@ -55,9 +58,18 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       [attr.data-free-root]="freePage() ? '' : null"
       [style]="hostStyle()"
     ></div>
+    @if (markedRect(); as rect) {
+      <div
+        [style.left.px]="rect.left"
+        [style.top.px]="rect.top"
+        [style.width.px]="rect.width"
+        [style.height.px]="rect.height"
+        class="pointer-events-none absolute outline-4 -outline-offset-4 outline-et-tone-brand-fill"
+      ></div>
+    }
   `,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'block', '[attr.data-ready]': 'ready() || null' },
+  host: { class: 'relative block', '[attr.data-ready]': 'ready() || null' },
 })
 export class DesignComponentSiteComponent {
   private appRef = inject(ApplicationRef);
@@ -66,12 +78,15 @@ export class DesignComponentSiteComponent {
   private injector = inject(Injector);
   private frames = injectDesignFrames();
   private destroyRef = inject(DestroyRef);
+  private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   public file = input.required<string>();
   public frameId = input.required<string>();
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
   public typography = input<Pairing | null>(null);
   public spacing = input<SpacingScale | null>(null);
+  public page = input<StartPage | null>(null);
+  public marked = input<string | null>(null);
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
   protected hostStyle = computed(() =>
     designHostStyleOf(this.direction(), {
@@ -85,6 +100,15 @@ export class DesignComponentSiteComponent {
   protected error = signal<string | null>(null);
   protected ready = signal(false);
   protected freePage = signal(false);
+  private layoutCount = signal(0);
+  public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () =>
+    this.freePage() ? (this.page()?.sections.map(({ id }) => id) ?? []) : [],
+  );
+  protected markedRect = computed(() => {
+    this.layoutCount();
+
+    return this.freePage() ? this.sectionDom.markedRectOf(this.marked()) : null;
+  });
 
   public constructor() {
     effect(() => {
@@ -120,14 +144,27 @@ export class DesignComponentSiteComponent {
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
       remount: () => this.mounts$.next(this.frames.moduleUrlOf(this.file())),
     });
+    const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
+      this.layoutCount.update((count) => count + 1),
+    );
     this.destroyRef.onDestroy(() => {
+      stopObserving();
       this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();
     });
   }
 
-  public sectionAt(_point: { x: number; y: number }): string | null {
+  /** The name of the free page section under a canvas point. */
+  public sectionAt(point: { x: number; y: number }) {
+    const page = this.page();
+    const id = this.sectionDom.sectionIdAt(point);
+    const section = id ? page?.sections.find((candidate) => candidate.id === id) : undefined;
+
+    return page && section ? sectionLabelOf(page, section) : null;
+  }
+
+  public partIdAt(_point: { x: number; y: number }): string | null {
     return null;
   }
 
