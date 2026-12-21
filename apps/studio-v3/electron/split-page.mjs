@@ -1,0 +1,179 @@
+import {
+  BindingType,
+  CombinedRecursiveAstVisitor,
+  ImplicitReceiver,
+  parseTemplate,
+  R3TargetBinder,
+  SelectorMatcher,
+  ThisReceiver,
+  tmplAstVisitAll,
+  TmplAstElement,
+  TmplAstRecursiveVisitor,
+} from '@angular/compiler';
+import { JSDOM } from 'jsdom';
+import { declaredClassesOf } from '../design-own-classes.mts';
+import { splitCssOf } from './split-css.mjs';
+import { expandStudioMedia } from './studio-media-markup.mjs';
+import { expandStudioParts } from './studio-part-markup.mjs';
+
+const FILE = 'page.html';
+const SVG = /^:svg:(.+)$/u;
+
+const nodesOf = (html) => {
+  const { nodes, errors } = parseTemplate(html, FILE, { preserveWhitespaces: true });
+  if (errors?.length) throw new Error(errors.map(String).join('\n'));
+
+  return nodes;
+};
+
+const staticOf = (element, name) => element.attributes.find((attribute) => attribute.name === name)?.value.trim();
+
+const isSection = (element) => Boolean(staticOf(element, 'data-section'));
+
+const slugOf = (text) =>
+  text
+    .toLowerCase()
+    .replaceAll('ß', 'ss')
+    .replace(/[äöü]/gu, (char) => ({ ä: 'ae', ö: 'oe', ü: 'ue' })[char])
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-|-$/gu, '') || 'abschnitt';
+
+/** The elements a template can render as a document, control flow blocks left out, and its section elements in order. */
+const documentOf = (nodes) => {
+  const { document } = new JSDOM('').window;
+  const sections = [];
+  let parent = document.body;
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        const [, svg] = SVG.exec(element.name) ?? [];
+        const node = svg
+          ? document.createElementNS('http://www.w3.org/2000/svg', svg)
+          : document.createElement(element.name.replace(/^:\w+:/u, ''));
+        for (const { name, value } of element.attributes) if (/^[\w-]+$/u.test(name)) node.setAttribute(name, value);
+        for (const { name, type } of element.inputs) if (type === BindingType.Class) node.classList.add(name);
+        parent.append(node);
+        if (isSection(element)) sections.push(node);
+        const outer = parent;
+        parent = node;
+        super.visitElement(element);
+        parent = outer;
+      }
+    })(),
+    nodes,
+  );
+
+  return { document, sections };
+};
+
+/** The names each section reads from outside its own markup: page class members, template variables, references. */
+const crossingNamesOf = (nodes, sections) => {
+  const bound = new R3TargetBinder(new SelectorMatcher()).bind({ template: nodes });
+  const found = sections.map(() => new Set());
+  const open = [];
+  const isInside = (span, { element }) =>
+    span.start.offset >= element.startSourceSpan.end.offset && span.end.offset <= element.endSourceSpan.start.offset;
+  const visitor = new (class extends CombinedRecursiveAstVisitor {
+    visitElement(element) {
+      const index = sections.findIndex((section) => section.element === element);
+      if (index < 0) return super.visitElement(element);
+      this.visitAllTemplateNodes([...element.attributes, ...element.inputs, ...element.outputs, ...element.references]);
+      open.push(index);
+      this.visitAllTemplateNodes(element.children);
+      open.pop();
+    }
+    visitPropertyRead(ast, context) {
+      const own = ast.receiver instanceof ImplicitReceiver || ast.receiver instanceof ThisReceiver;
+      if (own && !['$event', '$any'].includes(ast.name)) {
+        const target = bound.getExpressionTarget(ast);
+        for (const index of open)
+          if (!target || !isInside(target.sourceSpan, sections[index])) found[index].add(ast.name);
+      }
+
+      return super.visitPropertyRead(ast, context);
+    }
+  })();
+  tmplAstVisitAll(visitor, nodes);
+
+  return found.map((names) => [...names]);
+};
+
+/**
+ * Cuts a free page into one element per `data-section`: the tag stays on the page (or in the section around it) with
+ * the attribute that places the element, its markup and css go to the element. `crossing` names what an element still
+ * reads from outside itself; its files are complete only when the list is empty. Throws on a template that does not parse.
+ */
+export function splitSectionsOf({ html, css }, { kindOf = () => undefined } = {}) {
+  const nodes = nodesOf(html);
+  const found = [];
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      visitElement(element) {
+        if (isSection(element) && element instanceof TmplAstElement && element.endSourceSpan) found.push({ element });
+        super.visitElement(element);
+      }
+    })(),
+    nodes,
+  );
+  const taken = new Set();
+  for (const section of found) {
+    const base = slugOf(staticOf(section.element, 'data-section'));
+    section.id = base;
+    for (let count = 2; taken.has(section.id); count++) section.id = `${base}-${count}`;
+    taken.add(section.id);
+  }
+  const markupOf = (from, to) => {
+    let text = '';
+    let at = from;
+    for (const { element, id } of found) {
+      const tagEnd = element.startSourceSpan.start.offset + 1 + element.name.length;
+      if (tagEnd < at || tagEnd > to) continue;
+      text += `${html.slice(at, tagEnd)} studio-element-${id}${html.slice(tagEnd, element.startSourceSpan.end.offset)}`;
+      at = element.endSourceSpan.start.offset;
+    }
+
+    return text + html.slice(at, to);
+  };
+
+  // The css is matched against what Angular renders, so against the expanded parts and pictures.
+  const rendered = documentOf(nodesOf(expandStudioMedia(expandStudioParts(html, FILE, kindOf).html, FILE).html));
+  if (rendered.sections.length !== found.length) throw new Error('a section moved while its parts were expanded');
+  const idOf = new Map(rendered.sections.map((node, index) => [node, found[index].id]));
+  const hostOf = (node) => idOf.get(node) ?? null;
+  const ownerOf = (node) => {
+    let up = node.parentElement;
+    while (up && !idOf.has(up)) up = up.parentElement;
+
+    return hostOf(up);
+  };
+  const sheets = splitCssOf(css, { document: rendered.document, ownerOf, hostOf });
+  const declared = declaredClassesOf(css);
+  // Tailwind stays off an element only while the sheet beside its template declares the class (`withoutOwnClasses`).
+  const sheetOf = (owner) => {
+    const sheet = sheets.get(owner) ?? '';
+    const own = declaredClassesOf(sheet);
+    const missing = new Set();
+    for (const node of rendered.document.body.querySelectorAll('[class]'))
+      if (ownerOf(node) === owner)
+        for (const name of node.classList) if (declared.has(name) && !own.has(name)) missing.add(name);
+    const names = [...missing].map(
+      (name) => `.${rendered.document.defaultView.CSS?.escape(name) ?? name.replace(/[^\w-]/gu, '\\$&')}`,
+    );
+
+    return [sheet, names.length ? `:where(${names.join(', ')}) {}` : ''].filter(Boolean).join('\n');
+  };
+  const crossing = crossingNamesOf(nodes, found);
+
+  return {
+    html: markupOf(0, html.length),
+    css: sheetOf(null),
+    elements: found.map(({ element, id }, index) => ({
+      id,
+      name: staticOf(element, 'data-name') || staticOf(element, 'data-section'),
+      tag: element.name,
+      html: markupOf(element.startSourceSpan.end.offset, element.endSourceSpan.start.offset),
+      css: sheetOf(id),
+      crossing: crossing[index],
+    })),
+  };
+}
