@@ -151,7 +151,7 @@ test(
     const frameShot = async (frameId, path) => {
       if (!path) return;
       await page.setViewportSize({ width: 2400, height: 1800 });
-      const frame = fresh.locator(`[data-frame-id="${frameId}"]`);
+      const frame = fresh.locator(`[data-drawing="${frameId}"], [data-frame-id="${frameId}"]`).first();
       const percent = page.locator('et-canvas span').filter({ hasText: /^\d+%$/u });
       await page.keyboard.down('Control');
       for (let step = 0; step < 40 && Number.parseInt(await percent.textContent(), 10) < 100; step++) {
