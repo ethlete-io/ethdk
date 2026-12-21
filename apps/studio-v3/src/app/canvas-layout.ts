@@ -60,6 +60,7 @@ export type CanvasFrame = {
   variant: boolean;
   inWork: boolean;
   drawing: string | null;
+  drawingStep: string | null;
   round: number | null;
   adoptedRound: number | null;
   device: FrameDevice | null;
@@ -181,6 +182,7 @@ const frameOf = (
     variant,
     inWork: variant && option.inWork === true,
     drawing: option.drawing ?? null,
+    drawingStep: option.drawing ? drawingDetailOf(option.drawing) : null,
     round,
     adoptedRound,
     device: null,
@@ -193,6 +195,9 @@ const frameOf = (
     fit: false,
   };
 };
+
+/** What a placeholder frame shows inside: the agent's current step, without the state line its chip already shows. */
+export const drawingDetailOf = (drawing: string) => drawing.split('\n').slice(1).join('\n');
 
 /** Rounds the canvas shows: after Übernehmen only those written later than the adopt. */
 export const shownRoundsOf = (rounds: CanvasRound[], adoptedUpTo: number | null) =>
@@ -1038,11 +1043,13 @@ export const resizeNeedsFit = (
   { moved, ...view }: { moved: boolean; scale: number; tx: number; ty: number; width: number; height: number },
 ) => view.width > 0 && view.height > 0 && (!moved || viewNeedsFit(layout, view));
 
-/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame; a collapsed viewport (zero width or height) never refits. */
+/** Whether a change of the frames' geometry refits the canvas: once the view shows no frame, or, while the view was never moved by hand, once the frames grew wider than the viewport (a placeholder round replaced by its variants); a collapsed viewport (zero width or height) never refits. */
 export const layoutChangeNeedsFit = (
   layout: CanvasLayout,
-  view: { scale: number; tx: number; ty: number; width: number; height: number },
-) => resizeNeedsFit(layout, { moved: true, ...view });
+  { moved = true, ...view }: { moved?: boolean; scale: number; tx: number; ty: number; width: number; height: number },
+) =>
+  resizeNeedsFit(layout, { moved: true, ...view }) ||
+  (!moved && view.width > 0 && view.height > 0 && layout.bounds.width * view.scale > view.width);
 
 /** Where a comment box sits next to the pin tip at `anchor`, in viewport pixels: right of the pin and below its tip, or left of it and above it where the viewport has no room, and never outside the viewport. */
 export const commentBoxPlacementOf = ({

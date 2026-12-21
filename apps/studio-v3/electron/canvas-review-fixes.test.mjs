@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import {
   draftAtOf,
   draftHeldBy,
+  drawingDetailOf,
   openPinsOf,
   pinPlaceOf,
   pinsOnCanvasOf,
   pinTargetOf,
+  layoutChangeNeedsFit,
   resizeNeedsFit,
   revealShiftOf,
   viewNeedsFit,
@@ -33,6 +35,22 @@ test('narrowing the window after a pan refits once the panned view shows no fram
   assert.equal(resizeNeedsFit(layout, { moved: true, ...wide }), false);
   assert.equal(resizeNeedsFit(layout, { moved: true, ...narrow }), true);
   assert.equal(resizeNeedsFit(layout, { moved: false, ...wide }), true);
+});
+test('a placeholder round replaced by wider variants refits a view never moved by hand, and keeps a moved one', () => {
+  const placeholder = { ...layoutOf(frame('plant', 0, 0, 400)), bounds: { width: 400, height: 300 } };
+  const variants = {
+    ...layoutOf(frame('a', 0, 0, 400), frame('b', 500, 0, 400), frame('c', 1000, 0, 400)),
+    bounds: { width: 1400, height: 300 },
+  };
+  const fitted = { scale: 1.5, tx: 50, ty: 0, width: 700, height: 600 };
+
+  assert.equal(layoutChangeNeedsFit(placeholder, { moved: false, ...fitted }), false);
+  assert.equal(layoutChangeNeedsFit(variants, { moved: false, ...fitted }), true);
+  assert.equal(layoutChangeNeedsFit(variants, { moved: true, ...fitted }), false);
+});
+test('a placeholder frame shows only the agent step inside, not the state its chip shows', () => {
+  assert.equal(drawingDetailOf('Wird geplant'), '');
+  assert.equal(drawingDetailOf('Wird gezeichnet\nSchreibt laut.html'), 'Schreibt laut.html');
 });
 test('the comment editor is dropped when its frame left the canvas', () => {
   const layout = layoutOf(frame('card-round', 0, 0));

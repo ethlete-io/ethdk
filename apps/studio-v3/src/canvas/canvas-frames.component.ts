@@ -86,7 +86,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 [attr.data-drawing]="frame.id"
                 class="flex h-full items-center justify-center text-center text-6xl leading-normal whitespace-pre-line text-et-surface-text-muted"
               >
-                {{ frame.drawing }}
+                {{ frame.drawingStep }}
               </div>
             } @else if (frame.page?.free && frame.page; as page) {
               <et-free-page-site

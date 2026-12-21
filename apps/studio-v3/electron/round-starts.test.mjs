@@ -27,16 +27,16 @@ test('a layout round 2 shows a placeholder per variant as soon as the agent star
     [1, 2],
   );
   assert.deepEqual(shownOf(shown[1]), [
-    ['ruhig', 'ruhig', 'Wird gezeichnet\nSchreibt laut.html'],
     ['laut', 'laut', 'Wird gezeichnet\nSchreibt laut.html'],
+    ['ruhig', 'ruhig', 'Wird gezeichnet\nSchreibt laut.html'],
   ]);
   const half = { number: 2, variants: [{ id: 'ruhig', name: 'Ruhig', page: {} }] };
   const replaced = starts.marked('p', { ...state, layoutRounds: [landed, half] }, () => session).layoutRounds[1];
   assert.deepEqual(
     replaced.variants.map(({ id, drawing }) => [id, !!drawing]),
     [
-      ['ruhig', false],
       ['laut', true],
+      ['ruhig', false],
     ],
   );
   starts.turnEnded(session);
@@ -50,12 +50,9 @@ test('the brief turn shows one planning round that the fan-out ends with its nam
   starts.open('chat', 'p', { kind: 'layout', pageId: 'start', held: true });
   const state = { pageId: 'start', page: null, layoutRounds: [] };
   const [round] = starts.marked('p', state, () => session).layoutRounds;
-  assert.deepEqual(shownOf(round), [['plant', 'Startseite', 'Plant die Startseite']]);
+  assert.deepEqual(shownOf(round), [['plant', 'Aufbauten', 'Wird geplant']]);
   starts.event(session, { type: 'thinking' });
-  assert.equal(
-    starts.marked('p', state, () => session).layoutRounds[0].variants[0].drawing,
-    'Plant die Startseite\nÜberlegt',
-  );
+  assert.equal(starts.marked('p', state, () => session).layoutRounds[0].variants[0].drawing, 'Wird geplant\nÜberlegt');
   session.layoutBrief = { result: '{}' };
   starts.turnEnded(session);
   assert.equal(starts.marked('p', state, () => session).layoutRounds.length, 1);
@@ -70,7 +67,7 @@ test('a foundation step opened at turn start shows its round until the round fil
   starts.open('chat', 'p', { kind: 'farben' });
   const state = { colorRounds: [] };
   const [round] = starts.marked('p', state, () => session).colorRounds;
-  assert.deepEqual(shownOf(round, 'palettes'), [['plant', 'Farben', 'Plant die Farben']]);
+  assert.deepEqual(shownOf(round, 'palettes'), [['plant', 'Paletten', 'Wird geplant']]);
   starts.event(session, write('start/colors-round-1.json'));
   assert.equal(
     starts.marked('p', state, () => session).colorRounds[0].palettes[0].drawing,

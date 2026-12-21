@@ -621,7 +621,7 @@ export class CanvasComponent {
           width: element.clientWidth,
           height: element.clientHeight,
         };
-        if (layoutChangeNeedsFit(layoutAt(view.scale), view)) this.fit('width');
+        if (layoutChangeNeedsFit(layoutAt(view.scale), { moved: this.viewMoved, ...view })) this.fit('width');
       });
     });
 

@@ -1,0 +1,352 @@
+import './fixtures/agent-free-path.mjs';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { copyOfCase } from './fixtures/case-dir.mjs';
+import { completeJsonlLines } from './jsonl-lines.mjs';
+import { registerStudioIpc } from './studio-ipc.mjs';
+
+const BRIEF = {
+  variants: [
+    { id: 'ruhig', name: 'Ruhiger Abend', direction: 'Für Paare am Abend; zählt: schnell etwas finden.' },
+    { id: 'laut', name: 'Buntes Sofa', recommended: true, direction: 'Für Familien; zählt: was Kinder sehen.' },
+  ],
+};
+
+const htmlOf = (title) =>
+  `<header data-section="kopf"><nav><a href="#">Start</a></nav></header>\n<main data-section="regal"><h1>${title}</h1></main>\n`;
+const cssOf = (id) => `.${id} { display: grid; }\n`;
+
+const FAKE_CLAUDE = (dir) => `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = ${JSON.stringify(dir)};
+const htmlOf = ${htmlOf.toString()};
+const cssOf = ${cssOf.toString()};
+const brief = ${JSON.stringify(JSON.stringify(BRIEF))};
+const argv = process.argv.slice(2);
+const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+const sessionId = flag('--session-id') ?? flag('--resume');
+const role = flag('--tools') === 'Read,Write,Edit,Glob,Grep' ? 'worker' : 'parent';
+fs.appendFileSync(path.join(dir, 'launches.jsonl'), JSON.stringify({ sessionId, role }) + '\\n');
+process.on('SIGTERM', () => setTimeout(() => process.exit(0), 3000));
+const plan = fs.existsSync(path.join(dir, 'plan.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')) : null;
+let n = 0;
+let variant = null;
+let files = null;
+let buffer = '';
+let queue = Promise.resolve();
+const emit = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+const gate = (name) => new Promise((resolve) => {
+  const check = () => (fs.existsSync(path.join(dir, 'gates', name)) ? resolve() : setTimeout(check, 20));
+  check();
+});
+const reply = (text) => {
+  emit({ type: 'assistant', message: { id: 'msg-' + sessionId + '-' + n, content: [{ type: 'text', text }] } });
+  emit({ type: 'result', is_error: false, duration_ms: 1, result: text });
+};
+const streamWrite = (file) => {
+  const id = 'tool-' + sessionId + '-' + n + '-' + file;
+  emit({ type: 'assistant', message: { id: 'msg-' + id, content: [{ type: 'tool_use', id, name: 'Write', input: { file_path: path.join(process.cwd(), file) } }] } });
+};
+const runPlan = async (steps) => {
+  for (const step of steps) {
+    if (step.gate) await gate(step.gate);
+    if (step.stream) streamWrite(step.stream);
+    if (step.write) {
+      fs.mkdirSync(path.dirname(path.join(process.cwd(), step.write)), { recursive: true });
+      fs.writeFileSync(path.join(process.cwd(), step.write), step.text);
+    }
+    if (step.reply) reply(step.reply);
+  }
+};
+const answer = async (text) => {
+  n++;
+  if (role === 'worker' && !variant) {
+    variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
+    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1] };
+  }
+  fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n }) + '\\n');
+  if (role === 'parent' && plan?.[n]) return runPlan(plan[n]);
+  if (role === 'parent' && n > 1) return reply('Gut.');
+  await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
+  if (role === 'parent') return reply(brief);
+  fs.writeFileSync(path.join(process.cwd(), files.html), htmlOf(variant));
+  fs.writeFileSync(path.join(process.cwd(), files.css), cssOf(variant));
+  reply('Die Seite steht.');
+};
+process.stdin.setEncoding('utf8').on('data', (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split('\\n');
+  buffer = lines.pop();
+  for (const line of lines.filter(Boolean)) {
+    const text = JSON.parse(line).message.content;
+    queue = queue.then(() => answer(text));
+  }
+});
+setInterval(() => undefined, 1000);
+`;
+
+const until = async (check, what) => {
+  for (let tries = 0; tries < 600; tries++) {
+    if (await check()) return;
+    await delay(25);
+  }
+  assert.fail(`timed out: ${what}`);
+};
+
+const studioWith = async ({ plan = null, prepare }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-round-starts-'));
+  const project = copyOfCase('STUDIO_V3_FAN_OUT_CASE', 'studio-v3-round-starts-project-');
+  const folder = join(project, '.ethlete', 'design', 'tomflix');
+  await rm(join(folder, 'pages', 'start'), { recursive: true, force: true });
+  await rm(join(folder, 'start', 'agent-sessions.json'), { force: true });
+  const prepared = await prepare(folder);
+  const bin = join(dir, 'bin');
+  await mkdir(bin);
+  await mkdir(join(dir, 'gates'));
+  const steps = typeof plan === 'function' ? plan(prepared) : plan;
+  if (steps) await writeFile(join(dir, 'plan.json'), JSON.stringify(steps));
+  await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
+  await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
+  const previous = { ...process.env };
+  Object.assign(process.env, {
+    PATH: [bin, process.env.PATH].join(delimiter),
+    STUDIO_V3_PROJECT: project,
+    STUDIO_V3_RECORD: '',
+    STUDIO_V3_AGENT_LOG: '',
+    CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+    CODEX_HOME: join(dir, 'codex-config'),
+  });
+  const handlers = new Map();
+  const events = [];
+  const stop = registerStudioIpc({
+    ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
+    dialog: {},
+    app: { getPath: () => dir },
+    window: {
+      isDestroyed: () => false,
+      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+    },
+  });
+  const jsonl = (name) => readFile(join(dir, name), 'utf8').then(completeJsonlLines, () => []);
+
+  return {
+    folder,
+    events,
+    call: (name, request) => handlers.get(name)({}, request),
+    request: { key: 'tomflix', productId: 'tomflix' },
+    launches: () => jsonl('launches.jsonl'),
+    turns: () => jsonl('turns.jsonl'),
+    open: (name) => writeFile(join(dir, 'gates', name), ''),
+    close: async () => {
+      stop();
+      process.env = previous;
+      await rm(dir, { recursive: true, force: true });
+      await rm(project, { recursive: true, force: true });
+    },
+  };
+};
+
+const starts = (events) => events.filter((event) => event.type === 'start');
+const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !event.busy).length;
+const lastStart = (events) => starts(events).at(-1);
+const layoutRoundOf = (start, number) => start?.layoutRounds?.find((round) => round.number === number) ?? null;
+const shownOf = (round, key = 'variants') =>
+  (round?.[key] ?? []).map(({ id, name, drawing }) => [id, name, drawing ? drawing.split('\n')[0] : 'drawn']);
+
+const variantFiles = (id, name) => [
+  { write: `pages/start/layouts-round-2/${id}.html`, text: htmlOf(name) },
+  { write: `pages/start/layouts-round-2/${id}.css`, text: cssOf(id) },
+  { write: `pages/start/layouts-round-2/${id}.json`, text: JSON.stringify({ name, why: 'Weil.', recommended: false }) },
+];
+
+test(
+  'a layout round 2 shows a placeholder per variant before its files land, each replaced alone',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      plan: {
+        1: [
+          { stream: 'pages/start/layouts-round-2/ruhig.html' },
+          { stream: 'pages/start/layouts-round-2/laut.html' },
+          { gate: 'a1' },
+          ...variantFiles('ruhig', 'Ruhiger Abend'),
+          { gate: 'a2' },
+          ...variantFiles('laut', 'Buntes Sofa'),
+          { gate: 'a3' },
+          { reply: 'Zwei neue Aufbauten.' },
+        ],
+      },
+      prepare: async (folder) => {
+        const round = join(folder, 'pages', 'start', 'layouts-round-1');
+        await mkdir(round, { recursive: true });
+        await writeFile(join(round, 'alt.html'), htmlOf('Alt'));
+        await writeFile(join(round, 'alt.css'), cssOf('alt'));
+        await writeFile(join(round, 'alt.json'), JSON.stringify({ name: 'Alt', why: 'Weil.', recommended: true }));
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await until(() => layoutRoundOf(lastStart(studio.events), 1), 'round 1 shown');
+      await studio.call('chat:send', { ...studio.request, text: 'Noch eine Runde.', step: 'startseite' });
+      await until(() => layoutRoundOf(lastStart(studio.events), 2), 'round 2 before any file lands');
+      assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
+        ['laut', 'laut', 'Wird gezeichnet'],
+        ['ruhig', 'ruhig', 'Wird gezeichnet'],
+      ]);
+      const since = starts(studio.events).length - 1;
+      assert.equal((await studio.launches()).filter(({ role }) => role === 'worker').length, 0);
+
+      await studio.open('a1');
+      await until(
+        () => shownOf(layoutRoundOf(lastStart(studio.events), 2))[1]?.[2] === 'drawn',
+        'ruhig replaces its placeholder',
+      );
+      assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 2)), [
+        ['laut', 'laut', 'Wird gezeichnet'],
+        ['ruhig', 'Ruhiger Abend', 'drawn'],
+      ]);
+
+      await studio.open('a2');
+      await until(
+        () => shownOf(layoutRoundOf(lastStart(studio.events), 2)).every(([, , state]) => state === 'drawn'),
+        'laut replaces its placeholder',
+      );
+      const ends = busyEnds(studio.events);
+      await studio.open('a3');
+      await until(() => busyEnds(studio.events) > ends, 'turn end');
+      await delay(300);
+      assert.deepEqual(
+        shownOf(layoutRoundOf(lastStart(studio.events), 2)).map(([id, , state]) => [id, state]),
+        [
+          ['laut', 'drawn'],
+          ['ruhig', 'drawn'],
+        ],
+      );
+      assert.ok(
+        starts(studio.events)
+          .slice(since)
+          .every(
+            (start) =>
+              layoutRoundOf(start, 2)
+                ?.variants.map(({ id }) => id)
+                .join() === 'laut,ruhig',
+          ),
+        'round 2 keeps its variants in one order while they land',
+      );
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'the brief turn shows a planning placeholder held past its end until the fan-out shows the variants',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      prepare: (folder) => rm(join(folder, 'foundations', 'icons', 'icons.json'), { force: true }),
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await until(async () => (await studio.turns()).length === 1, 'the brief turn');
+      await until(() => layoutRoundOf(lastStart(studio.events), 1), 'round 1 at turn start');
+      const planning = layoutRoundOf(lastStart(studio.events), 1);
+      assert.deepEqual(shownOf(planning), [['plant', 'Aufbauten', 'Wird geplant']]);
+      assert.equal(planning.variants[0].inWork, true);
+      const since = starts(studio.events).length - 1;
+
+      await studio.open('parent-1');
+      await until(
+        () => shownOf(layoutRoundOf(lastStart(studio.events), 1)).length === 2,
+        'the fan-out placeholders take over',
+      );
+      assert.deepEqual(shownOf(layoutRoundOf(lastStart(studio.events), 1)), [
+        ['ruhig', 'Ruhiger Abend', 'Wird gezeichnet'],
+        ['laut', 'Buntes Sofa', 'Wird gezeichnet'],
+      ]);
+      assert.ok(
+        starts(studio.events)
+          .slice(since)
+          .every((start) => layoutRoundOf(start, 1)),
+        'round 1 never leaves the canvas between the brief turn end and the fan-out',
+      );
+      await studio.open('ruhig-1');
+      await studio.open('laut-1');
+      await until(
+        () => shownOf(layoutRoundOf(lastStart(studio.events), 1)).every(([, , state]) => state === 'drawn'),
+        'both drawn',
+      );
+      assert.ok(!shownOf(layoutRoundOf(lastStart(studio.events), 1)).some(([id]) => id === 'plant'));
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
+  'a foundation step opened by an adopt shows its round at turn start until the file lands',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      plan: (colors) => ({
+        1: [
+          { gate: 'c1' },
+          { stream: 'start/colors-round-1.json' },
+          { gate: 'c2' },
+          { write: 'start/colors-round-1.json', text: colors },
+          { gate: 'c3' },
+          { reply: 'Drei Paletten.' },
+        ],
+      }),
+      prepare: async (folder) => {
+        const colors = await readFile(join(folder, 'start', 'colors-round-1.json'), 'utf8');
+        for (const name of ['colors', 'typography', 'spacing', 'icons', 'logo']) {
+          await rm(join(folder, 'foundations', name), { recursive: true, force: true });
+        }
+        for (const step of ['colors', 'typography', 'spacing', 'icons']) {
+          await rm(join(folder, 'start', `${step}-round-1.json`), { force: true });
+        }
+
+        return colors;
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'logo', round: 1, id: 'a', text: 'Logo „a“.' });
+      await until(async () => (await studio.turns()).length === 1, 'the adopt turn');
+      await until(() => lastStart(studio.events)?.colorRounds?.length, 'the colour round at turn start');
+      assert.deepEqual(shownOf(lastStart(studio.events).colorRounds[0], 'palettes'), [
+        ['plant', 'Paletten', 'Wird geplant'],
+      ]);
+
+      await studio.open('c1');
+      await until(
+        () => /^Wird gezeichnet/u.test(lastStart(studio.events).colorRounds[0].palettes[0].drawing ?? ''),
+        'the streamed write turns planning into drawing',
+      );
+      await studio.open('c2');
+      await until(
+        () => lastStart(studio.events).colorRounds[0].palettes.every(({ drawing }) => !drawing),
+        'the landed file replaces the placeholder',
+      );
+      const palettes = lastStart(studio.events).colorRounds[0].palettes;
+      assert.ok(palettes.length > 1);
+      assert.ok(!palettes.some(({ id }) => id === 'plant'));
+
+      const ends = busyEnds(studio.events);
+      await studio.open('c3');
+      await until(() => busyEnds(studio.events) > ends, 'turn end');
+      await delay(300);
+      assert.equal(lastStart(studio.events).colorRounds.length, 1);
+      assert.ok(lastStart(studio.events).colorRounds[0].palettes.every(({ drawing }) => !drawing));
+    } finally {
+      await studio.close();
+    }
+  },
+);

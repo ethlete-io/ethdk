@@ -8,27 +8,32 @@ const STEP_REFRESH_MS = 400;
 export const DRAWING = 'Wird gezeichnet';
 
 const FOUNDATIONS = {
-  richtung: { roundsKey: 'rounds', optionsKey: 'directions', title: 'Richtung', file: /^start\/round-(\d+)\.json$/u },
-  logo: { roundsKey: 'logoRounds', optionsKey: 'logos', title: 'Logo', file: /^start\/logo-round-(\d+)[-.]/u },
+  richtung: {
+    roundsKey: 'rounds',
+    optionsKey: 'directions',
+    plural: 'Richtungen',
+    file: /^start\/round-(\d+)\.json$/u,
+  },
+  logo: { roundsKey: 'logoRounds', optionsKey: 'logos', plural: 'Logos', file: /^start\/logo-round-(\d+)[-.]/u },
   farben: {
     roundsKey: 'colorRounds',
     optionsKey: 'palettes',
-    title: 'Farben',
+    plural: 'Paletten',
     file: /^start\/colors-round-(\d+)\.json$/u,
   },
   schrift: {
     roundsKey: 'typographyRounds',
     optionsKey: 'pairings',
-    title: 'Schrift',
+    plural: 'Schriftpaare',
     file: /^start\/typography-round-(\d+)\.json$/u,
   },
   abstaende: {
     roundsKey: 'spacingRounds',
     optionsKey: 'scales',
-    title: 'Abstände',
+    plural: 'Abstandsskalen',
     file: /^start\/spacing-round-(\d+)\.json$/u,
   },
-  icons: { roundsKey: 'iconRounds', optionsKey: 'sets', title: 'Icons', file: /^start\/icons-round-(\d+)\.json$/u },
+  icons: { roundsKey: 'iconRounds', optionsKey: 'sets', plural: 'Iconsets', file: /^start\/icons-round-(\d+)\.json$/u },
 };
 
 const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
@@ -73,7 +78,10 @@ const productPathOf = (root, path) => {
   return rest.length ? { productId, path: rest.join('/') } : null;
 };
 
-const planningTextOf = (kind) => `Plant ${kind === 'layout' ? 'die Startseite' : `die ${FOUNDATIONS[kind].title}`}`;
+const byFileOrder = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** The state text inside a placeholder frame while the agent plans its round, before it writes a variant. */
+export const PLANNING = 'Wird geplant';
 
 /** Tracks the rounds a chat agent has started but not yet written, per product, so Studio shows each at once: a round opened at turn start shows one planning placeholder, and a write into a round file shows that round (a layout round one placeholder per variant) until its files land or the turn ends. */
 export function roundStartsOf({ refresh, now = () => performance.now() }) {
@@ -163,7 +171,7 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
   };
 
   const stateTextOf = (entry, steps) =>
-    [entry.planning ? planningTextOf(entry.kind) : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
+    [entry.planning ? PLANNING : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
 
   /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
   const marked = (productId, state, sessionOf = () => null) => {
@@ -180,10 +188,10 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         if (landed && !missing.length) continue;
         const placeholders = entry.ids.length
           ? missing.map((id) => placeholderOf({ id, name: id, drawing }))
-          : [placeholderOf({ id: 'plant', name: 'Startseite', drawing })];
+          : [placeholderOf({ id: 'plant', name: 'Aufbauten', drawing })];
         const round = {
           ...(landed ?? { number: entry.number, files: 0, note: '', replies: [] }),
-          variants: [...variants, ...placeholders],
+          variants: [...variants, ...placeholders].sort(byFileOrder),
         };
         shown = {
           ...shown,
@@ -193,14 +201,14 @@ export function roundStartsOf({ refresh, now = () => performance.now() }) {
         };
         continue;
       }
-      const { roundsKey, optionsKey, title } = FOUNDATIONS[entry.kind];
+      const { roundsKey, optionsKey, plural } = FOUNDATIONS[entry.kind];
       const rounds = shown[roundsKey] ?? [];
       if (rounds.some(({ number }) => number === entry.number)) continue;
       const round = {
         number: entry.number,
         note: '',
         replies: [],
-        [optionsKey]: [placeholderOf({ id: 'plant', name: title, drawing })],
+        [optionsKey]: [placeholderOf({ id: 'plant', name: plural, drawing })],
       };
       shown = { ...shown, [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number) };
     }
