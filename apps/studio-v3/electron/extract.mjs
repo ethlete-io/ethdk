@@ -245,6 +245,15 @@ const listMateOf = (root, section) => {
   return mates.find((mate, index) => mates.indexOf(mate) !== index) ?? null;
 };
 
+const wrapperOnly = (html) => {
+  const { body } = new JSDOM(html.trim()).window.document;
+  if (body.textContent.trim()) return false;
+  let at = body.children.length === 1 ? body.children[0] : null;
+  while (at && at.tagName !== 'STUDIO-SLOT') at = at.children.length === 1 ? at.children[0] : null;
+
+  return Boolean(at);
+};
+
 const navAreasMissingOf = (original, sectionOf) => {
   const source = new JSDOM(original).window.document;
   const lines = [];
@@ -317,6 +326,20 @@ export function componentFindingsOf({ groups, shell, elements, components, origi
       }
     }
   }
+  const nameOf = (name) => (typeof name === 'string' ? name.trim().toLowerCase() : '');
+  const named = [
+    ...elements.map(({ id, name }) => ({ where: `elements/${id}`, key: nameOf(name), component: false })),
+    ...components.map(({ id, name }) => ({ where: `components/${id}`, key: nameOf(name), component: true })),
+  ].filter(({ key }) => key);
+  for (const [index, first] of named.entries()) {
+    for (const other of named.slice(index + 1)) {
+      if (first.key === other.key && (first.component || other.component)) {
+        lines.push(
+          `${first.where} und ${other.where} heißen beide „${first.key}“: der Name eines Bausteins unterscheidet sich von jedem Element und jedem anderen Baustein`,
+        );
+      }
+    }
+  }
   if (lines.length) return lines;
   const { document } = new JSDOM(
     composedFilesOf({ shell, css: '', order: [], elements, components }, { mark: true }).html,
@@ -355,6 +378,10 @@ export function componentFindingsOf({ groups, shell, elements, components, origi
     } else if (listed) {
       lines.push(
         `${id} gibt es nur einmal und steht in der Liste von ${listed}: ein Baustein braucht zwei Verwendungen, ein einzelner Eintrag bleibt im Element`,
+      );
+    } else if (countOf(id) === 1 && wrapperOnly(byId.get(id).html)) {
+      lines.push(
+        `${id} ist nur eine Hülle um einen <studio-slot> ohne eigenen Text oder eigenes Bild und damit kein Bereich: sie bleibt im Element, ihr Inhalt steht dort direkt`,
       );
     } else if (tooSmall(root)) {
       lines.push(

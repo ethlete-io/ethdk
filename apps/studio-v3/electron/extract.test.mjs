@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { composedFilesOf } from './composed-page.mjs';
+import { extractRepairPromptOf } from './extract-prompt.mjs';
 import { bitmapDiffOf, componentFindingsOf, extractElements, liftSessionOf } from './extract.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8/.ethlete/design/tomflix', import.meta.url));
@@ -361,4 +362,72 @@ test('a repair turn that stops using a component no longer refuses on its folder
   assert.equal(result.state, 'extracted');
   assert.equal(turns.length, 2);
   assert.deepEqual(await readdir(join(dir, 'components')), ['karte']);
+});
+
+test('a split refuses a component named like an element or another component', () => {
+  const area = {
+    id: 'flaeche',
+    name: ' Leinwand ',
+    props: {},
+    css: '',
+    html: '<div class="c-area"><h2>Titel</h2></div>',
+  };
+  const other = {
+    id: 'zeile',
+    name: 'Eine Zeile',
+    props: {},
+    css: '',
+    html: '<div class="c-row"><h2>Zeile</h2></div>',
+  };
+  const parts = (components) => ({
+    ...partsOf('<section data-section="first"><studio-use part="flaeche"></studio-use></section>', components),
+  });
+  const withName = (name) => ({
+    ...parts([area, other]),
+    elements: [{ id: 'first', name, html: parts([]).elements[0].html, css: '' }],
+  });
+
+  assert.match(componentFindingsOf({ groups: [], ...withName('leinwand') }).join('\n'), /heißen beide/u);
+  assert.match(
+    componentFindingsOf({ groups: [], ...parts([area, { ...other, name: 'LEINWAND' }]) }).join('\n'),
+    /heißen beide/u,
+  );
+  assert.doesNotMatch(componentFindingsOf({ groups: [], ...withName('Seite') }).join('\n'), /heißen beide/u);
+});
+
+test('a split keeps a bare wrapper around a slot in the element but lets a real area stand', () => {
+  const wrap = {
+    id: 'liste',
+    props: {},
+    css: '.c-list { display: flex; }',
+    html: '<ul class="c-list"><studio-slot></studio-slot></ul>',
+  };
+  const nested = { ...wrap, html: '<div><ul><studio-slot></studio-slot></ul></div>' };
+  const heading = { ...wrap, html: '<div class="c-list"><h3>Links</h3><ul><studio-slot></studio-slot></ul></div>' };
+  const page = (component) =>
+    partsOf(
+      '<section data-section="first"><p>Davor</p><studio-use part="liste"><studio-use part="zeile" titel="A"></studio-use><studio-use part="zeile" titel="B"></studio-use></studio-use></section>',
+      [component, rowComponent],
+    );
+  const groups = [
+    {
+      id: 'w',
+      places: [
+        { section: 'first', path: [1, 0] },
+        { section: 'first', path: [1, 1] },
+      ],
+      html: '',
+    },
+  ];
+
+  assert.match(componentFindingsOf({ groups, ...page(wrap) }).join('\n'), /nur eine Hülle/u);
+  assert.match(componentFindingsOf({ groups, ...page(nested) }).join('\n'), /nur eine Hülle/u);
+  assert.doesNotMatch(componentFindingsOf({ groups, ...page(heading) }).join('\n'), /nur eine Hülle/u);
+});
+
+test('the repair prompt never asks the agent or the person to delete', () => {
+  const text = extractRepairPromptOf(['ein Befund']);
+
+  assert.match(text, /Lösche nichts/u);
+  assert.match(text, /Studio selbst entfernt/u);
 });
