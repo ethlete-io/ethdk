@@ -233,6 +233,13 @@ test('a split keeps a single-link navigation wrapper inline', () => {
   assert.deepEqual(componentFindingsOf({ groups: [], original, ...parts }), []);
 });
 
+test('a split leaves a section that is itself the navigation as it is', () => {
+  const original = `<nav data-section="first"><img src="a.webp" alt=""><a href="#">Eins</a><a href="#">Zwei</a></nav>`;
+  const parts = partsOf(original, []);
+
+  assert.deepEqual(componentFindingsOf({ groups: [], original, ...parts }), []);
+});
+
 test('a split element keeps the device its section is declared for in its json', async (t) => {
   const dir = await freeProductOf(t);
   const pageFiles = fileURLToPath(new URL('./fixtures/b1989-per-breakpoint/', import.meta.url));

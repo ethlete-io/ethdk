@@ -250,7 +250,7 @@ const navAreasMissingOf = (original, sectionOf) => {
   const lines = [];
   for (const nav of source.querySelectorAll('nav, [role="navigation"]')) {
     const section = nav.closest('[data-section]');
-    if (!section || section.parentElement?.closest('[data-section]')) continue;
+    if (!section || section === nav || section.parentElement?.closest('[data-section]')) continue;
     if (nav.querySelectorAll('a[href]').length < 2) continue;
     const rest = section.cloneNode(true);
     const path = [];
