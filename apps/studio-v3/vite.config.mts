@@ -56,6 +56,7 @@ export default defineConfig({
     port,
     strictPort: true,
     hmr: { overlay: false },
+    ws: { host: '127.0.0.1', ...(port ? { clientPort: port } : {}) },
   },
   build: {
     outDir: `${workspaceRoot}dist/apps/studio-v3`,

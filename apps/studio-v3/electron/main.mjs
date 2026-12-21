@@ -1,11 +1,12 @@
 import { allowDesignRoot } from './design-root.mjs';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { constants } from 'node:os';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { handleCanvasProtocol, navigationAllowed, registerCanvasScheme } from './canvas-protocol.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 import { roundRenderOf } from './round-render.mjs';
@@ -22,6 +23,7 @@ if (
 }
 
 for (const [name, value] of gpuSwitchesOf(process.env, process.argv)) app.commandLine.appendSwitch(name, value);
+registerCanvasScheme(protocol);
 
 const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const viteChildPath = fileURLToPath(new URL('./vite-child.mjs', import.meta.url));
@@ -135,10 +137,9 @@ async function openWindow(url) {
     }
   };
   const guardNavigation = (event) => {
-    const destination = new URL(event.url);
-    if (destination.origin === origin) return;
+    if (navigationAllowed(event.url, origin)) return;
     event.preventDefault();
-    if (event.isMainFrame) openExternal(destination);
+    if (event.isMainFrame) openExternal(new URL(event.url));
   };
   studioWindow.webContents.on('will-frame-navigate', guardNavigation);
   studioWindow.webContents.on('will-redirect', guardNavigation);
@@ -177,6 +178,7 @@ async function start() {
     throw error;
   }
   stopping.signal.throwIfAborted();
+  handleCanvasProtocol({ protocol, net, port: new URL(url).port });
   await openWindow(url);
 }
 

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('studioV3', {
+  canvasUrl: 'studio-canvas://canvas/canvas.html',
   project: () => ipcRenderer.invoke('project:get'),
   openProject: () => ipcRenderer.invoke('project:open'),
   startChat: (request) => ipcRenderer.invoke('chat:start', request),
