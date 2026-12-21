@@ -461,8 +461,11 @@ records or rename them; never change the `appearance` of an existing record, nev
 `reason`: Studio keeps those. Every `ref` needs a record.
 
 Lists that come from a server (titles, matches, news) are data sets, never fixed copy: `data/<id>.json` as
-`{ "name": "<lesbarer Name>", "source": "<woher später>", "fields": { "<feld>": "<Bezeichnung>" }, "images":
-["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German rows; reuse a data set that exists. Any
+`{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields": { "<feld>": "<Bezeichnung>" },
+"images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most
+<!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
+
+and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"poster": "poster-nordlicht"`. Any
 other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a repeat
 over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
 A variant with a refusal or a finding is not done: fix every one before you end the turn.
@@ -554,10 +557,8 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   keep an id the data set already has. Never one fixed `asset` inside a repeat for a picture that differs per row.
 - A title's title art (its logo lettering, a transparent picture, e.g. the field `titelart`) is never cropped: write
   it with `fit="contain"` and size its box to the artwork and the composition.
-- Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy. Write each one
-  as `data/<id>.json`: `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields":
-{ "<feld>": "<Bezeichnung>" }, "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most <!-- block:data-set-max-rows -->) for THIS
-  product. A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
+- Lists that come from a server (matches, news, titles in a library) are data sets, never fixed copy (their format is
+  under „Start page“). A section repeats one block per row: `<studio-repeat set="<id>" class="<Listen-Klasse>">` holds the block
   once, and `<studio-field name="<feld>">` stands for the row's text. The repeat is the list container (give it the
   layout class); it cannot hold another repeat. A row that looks different (live, sold out) comes from a field:
   `by="<feld>"` puts that field's text on each row as `data-row`, styled in `css` with `[data-row="live"] .state`. Studio renders every row. The person edits the rows in Teile under

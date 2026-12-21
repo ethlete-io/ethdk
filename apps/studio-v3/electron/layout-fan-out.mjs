@@ -9,6 +9,7 @@ import { agentOf } from './agent-process.mjs';
 import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
+import { DATA_DIR, dataSetOf } from './data-sets.mjs';
 import { PARTS_FILE, partRecordsOf, storedPartsOf } from './parts.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
@@ -87,7 +88,63 @@ export const layoutBriefOf = (text) => {
 export const variantMetaTextOf = ({ name, direction }, recommended) =>
   `${JSON.stringify({ name, why: direction, recommended }, null, 2)}\n`;
 
-const partsFileOf = (dir, id) => `${dir}/parts/${id}.json`;
+const plannedPartsOf = (text) => {
+  const { parts } = storedPartsOf(text);
+  partRecordsOf({ parts }, null);
+
+  return parts;
+};
+
+/** Replaces the records `ids` names in `parts.json` with `parts` and returns the ids added; a record the product already had stays. */
+const storePartsOf = async (folder, ids, parts) => {
+  if (!Object.keys(parts).length && !ids.size) return ids;
+  const path = join(folder, PARTS_FILE);
+  const text = await readText(path);
+  const data = text === null ? {} : JSON.parse(text);
+  const kept = Object.entries(data.parts ?? {}).filter(([id]) => !ids.has(id));
+  const taken = new Set(kept.map(([id]) => id));
+  const added = Object.entries(parts).filter(([id]) => !taken.has(id));
+  await writeAtomic(path, `${JSON.stringify({ ...data, parts: Object.fromEntries([...kept, ...added]) }, null, 2)}\n`);
+
+  return new Set(added.map(([id]) => id));
+};
+
+const plannedDataSetsOf = (text) => {
+  if (text === null) return {};
+  const sets = JSON.parse(text)?.sets;
+  if (!sets || typeof sets !== 'object' || Array.isArray(sets)) {
+    throw new Error('braucht { "sets": { "<id>": <Datensatz> } }');
+  }
+  for (const [id, set] of Object.entries(sets)) {
+    try {
+      dataSetOf(JSON.stringify(set), id);
+    } catch (error) {
+      throw new Error(`"${id}": ${error.message}`, { cause: error });
+    }
+  }
+
+  return sets;
+};
+
+/** Replaces the data sets `ids` names under `data/` with `sets` and returns the ids added; a set the product already had stays. */
+const storeDataSetsOf = async (folder, ids, sets) => {
+  const path = (id) => join(folder, DATA_DIR, `${id}.json`);
+  const added = Object.entries(sets).filter(([id]) => ids.has(id) || !existsSync(path(id)));
+  const addedIds = new Set(added.map(([id]) => id));
+  await Promise.all([...ids].filter((id) => !addedIds.has(id)).map((id) => rm(path(id), { force: true })));
+  if (added.length) await mkdir(join(folder, DATA_DIR), { recursive: true });
+  for (const [id, set] of added) await writeAtomic(path(id), `${JSON.stringify(set, null, 2)}\n`);
+
+  return addedIds;
+};
+
+/** What a variant worker hands over in a file of its own, for Studio to check and merge into the product. */
+const WORKER_RECORDS = [
+  { kind: 'parts', target: PARTS_FILE, plannedOf: plannedPartsOf, store: storePartsOf },
+  { kind: 'data', target: `${DATA_DIR}/`, plannedOf: plannedDataSetsOf, store: storeDataSetsOf },
+];
+
+const recordsFileOf = (dir, kind, id) => `${dir}/${kind}/${id}.json`;
 
 /** The first message of one variant worker, complete in itself for any model: what Studio knows of the product in `folder`, the message that opened the round, its own direction and its siblings', so it invents a page clearly different from theirs. */
 export const workerPromptOf = (variant, brief, folder, request = null) => {
@@ -102,8 +159,8 @@ export const workerPromptOf = (variant, brief, folder, request = null) => {
 ${facts.length ? `What Studio knows of the product (do not read these files again):\n${facts.join('\n')}\n` : ''}${request ? `The message that opened this round: ${request}\n` : ''}Your variant: id \`${variant.id}\`, name „${variant.name}“. Direction: ${variant.direction}
 The other variants of this round follow these directions; make your page clearly different from what they would draw:
 ${siblings}
-Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. A node that exists on one device only carries \`data-only="phone"\` or \`data-only="desktop"\`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one \`data-only\` each, only when their anatomy differs. Read \`assets/images.json\`, \`foundations/\` and \`data/\` as you need them.
-Write the page as described in „Start page“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\` and \`${partsFileOf(dir, variant.id)}\`. The last one holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
+Invent the whole page yourself from your direction and the brief: the first screen, how people browse it and every section, with the real content. Decide the phone (390 px) explicitly, not as the desktop page squeezed: its navigation (a bottom bar for a few peer destinations, a compact trigger for a longer list), its first screen, and any secondary content to reorder or trim. A node that exists on one device only carries \`data-only="phone"\` or \`data-only="desktop"\`; hide it on the other device with your own media query, and Studio checks in both frames that the render agrees. Prefer one node restyled by CSS for both devices; write two nodes, one \`data-only\` each, only when their anatomy differs. Read \`assets/images.json\`, the rows of the sets in \`data/\` and any further file of \`foundations/\` as you need them.
+Write the page as described in „Start page“ into these files with Write and Edit: \`${dir}/${variant.id}.html\`, \`${dir}/${variant.id}.css\`, \`${recordsFileOf(dir, 'parts', variant.id)}\` and, when your page repeats over a new data set, \`${recordsFileOf(dir, 'data', variant.id)}\`. The parts file holds, in the format of \`${PARTS_FILE}\`, the record of every SDK part your page references that \`${PARTS_FILE}\` does not hold yet, each new part id starting with \`${variant.id}-\`; Studio adds these records to \`${PARTS_FILE}\` itself. The data file holds \`{ "sets": { "<set id>": <data set> } }\` with every data set your page repeats over that \`${DATA_DIR}/\` does not hold yet, each in the format of \`${DATA_DIR}/<id>.json\` and each new set id starting with \`${variant.id}-\`; Studio writes these sets to \`${DATA_DIR}/\` itself. Write no other file, except an icon the adopted set lacks as a new \`assets/icons/<name>.svg\` (see Icons on a page); Studio writes \`${dir}/${variant.id}.json\` itself. When the files stand, end the turn with one short sentence.`;
 };
 
 const DEVICE_NAME = { desktop: 'Desktop', phone: 'Mobil' };
@@ -312,7 +369,7 @@ export function layoutFanOutOf({
       endedAt: null,
       repairs: 0,
       published: false,
-      partIds: new Set(),
+      addedIds: {},
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
       steps: agentStepsOf({ folder: round.folder, now }),
     };
@@ -357,46 +414,49 @@ export function layoutFanOutOf({
   const removeFilesOf = async (round, worker) => {
     await Promise.all([
       ...['json', 'html', 'css'].map((ext) => rm(fileOf(round, worker, ext), { force: true })),
-      rm(join(round.folder, partsFileOf(round.dir, worker.id)), { force: true }),
-      storeParts(round, worker, {}),
+      ...WORKER_RECORDS.map(({ kind }) =>
+        rm(join(round.folder, recordsFileOf(round.dir, kind, worker.id)), { force: true }),
+      ),
+      storeRecords(round, worker, {}),
     ]);
   };
 
   const filesNamedOf = (round, worker) =>
-    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\` und für Teile \`${partsFileOf(round.dir, worker.id)}\``;
+    `\`${round.dir}/${worker.id}.html\`, \`${round.dir}/${worker.id}.css\`, für Teile \`${recordsFileOf(round.dir, 'parts', worker.id)}\` und für Datensätze \`${recordsFileOf(round.dir, 'data', worker.id)}\``;
 
-  const plannedPartsOf = async (round, worker) => {
-    const file = partsFileOf(round.dir, worker.id);
-    try {
-      const { parts } = storedPartsOf(await readText(join(round.folder, file)));
-      partRecordsOf({ parts }, null);
-
-      return parts;
-    } catch (error) {
-      throw new Error(`${file}: ${error.message}`, { cause: error });
+  const plannedRecordsOf = async (round, worker) => {
+    const records = {};
+    const errors = [];
+    for (const { kind, plannedOf } of WORKER_RECORDS) {
+      const file = recordsFileOf(round.dir, kind, worker.id);
+      try {
+        records[kind] = plannedOf(await readText(join(round.folder, file)));
+      } catch (error) {
+        errors.push(`${file}: ${error.message}`);
+      }
     }
+
+    return { records, errors };
   };
 
-  /** Replaces the records `worker` added to `parts.json` with `parts`; a record the product already had stays. */
-  const storeParts = (round, worker, parts) => {
+  const storeRecords = (round, worker, records) => {
     const store = async () => {
-      if (!Object.keys(parts).length && !worker.partIds.size) return;
-      const path = join(round.folder, PARTS_FILE);
-      const text = await readText(path);
-      const data = text === null ? {} : JSON.parse(text);
-      const kept = Object.entries(data.parts ?? {}).filter(([id]) => !worker.partIds.has(id));
-      const taken = new Set(kept.map(([id]) => id));
-      const added = Object.entries(parts).filter(([id]) => !taken.has(id));
-      worker.partIds = new Set(added.map(([id]) => id));
-      await writeAtomic(
-        path,
-        `${JSON.stringify({ ...data, parts: Object.fromEntries([...kept, ...added]) }, null, 2)}\n`,
-      );
+      for (const { kind, target, store: storeKind } of WORKER_RECORDS) {
+        try {
+          worker.addedIds[kind] = await storeKind(
+            round.folder,
+            worker.addedIds[kind] ?? new Set(),
+            records[kind] ?? {},
+          );
+        } catch (error) {
+          throw new Error(`${target}: ${error.message}`, { cause: error });
+        }
+      }
     };
     // The workers of a round end at the same time: unordered, one write would lose the other's records.
-    round.partsWrite = (round.partsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
+    round.recordsWrite = (round.recordsWrite ?? Promise.resolve()).catch(() => undefined).then(store);
 
-    return round.partsWrite;
+    return round.recordsWrite;
   };
 
   const freeFilesOf = async (round, worker) => ({
@@ -436,17 +496,13 @@ export function layoutFanOutOf({
     } catch (error) {
       return retry(round, worker, [`${round.dir}/${error.message}`]);
     }
-    let parts;
-    try {
-      parts = await plannedPartsOf(round, worker);
-    } catch (error) {
-      return retry(round, worker, [error.message]);
-    }
+    const { records, errors } = await plannedRecordsOf(round, worker);
+    if (errors.length) return retry(round, worker, errors);
     if (!live(round)) return;
     try {
-      await storeParts(round, worker, parts);
+      await storeRecords(round, worker, records);
     } catch (error) {
-      return retry(round, worker, [`${PARTS_FILE}: ${error.message}`]);
+      return retry(round, worker, [error.message]);
     }
     if (!live(round)) return;
     await writeAtomic(fileOf(round, worker), text);
@@ -513,7 +569,9 @@ export function layoutFanOutOf({
     }
     if (!live(round)) return;
     round.closed = true;
-    await rm(join(round.folder, round.dir, 'parts'), { recursive: true, force: true });
+    await Promise.all(
+      WORKER_RECORDS.map(({ kind }) => rm(join(round.folder, round.dir, kind), { recursive: true, force: true })),
+    );
     clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);

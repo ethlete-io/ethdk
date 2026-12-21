@@ -87,13 +87,18 @@ const variantReply = () => {
     fs.mkdirSync(path.dirname(path.join(process.cwd(), files.parts)), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), files.parts), JSON.stringify({ parts: records[n - 1] ?? records.at(-1) }));
   }
+  const sets = fs.existsSync(path.join(dir, 'data.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'))[variant] : null;
+  if (sets && files.data) {
+    fs.mkdirSync(path.dirname(path.join(process.cwd(), files.data)), { recursive: true });
+    fs.writeFileSync(path.join(process.cwd(), files.data), JSON.stringify({ sets: sets[n - 1] ?? sets.at(-1) }));
+  }
   return 'Die Seite steht.';
 };
 const answer = async (text) => {
   n++;
   if (role === 'worker' && !variant) {
     variant = /id \`([a-z0-9-]+)\`/.exec(text)[1];
-    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], parts: /\`([^\`]+\\/parts\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
+    files = { html: /\`([^\`]+\\.html)\`/.exec(text)[1], css: /\`([^\`]+\\.css)\`/.exec(text)[1], parts: /\`([^\`]+\\/parts\\/[^\`]+\\.json)\`/.exec(text)?.[1], data: /\`([^\`]+\\/data\\/[^\`]+\\.json)\`/.exec(text)?.[1] };
   }
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
   if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
@@ -844,3 +849,60 @@ test('the review turn names the phone first screen with its menu open as its own
   const closedOnly = repairPromptOf([], { shots: shots.slice(0, 3), files: 'a.html und a.css' });
   assert.doesNotMatch(closedOnly, /Menü offen/u, 'no open shot, no open line');
 });
+
+test(
+  'the data sets each variant session plans land in data/, a refused one comes back to it, a dropped variant leaves none, the product keeps its own',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      bad: { seitenleiste: 9 },
+      fixture: fileURLToPath(new URL('./fixtures/b1958-test-5/', import.meta.url)),
+    });
+    const set = (name, rows = [{ titel: 'Nordlicht' }]) => ({ name, fields: { titel: 'Titel' }, rows });
+    const dataOf = async () => {
+      const names = (await readdir(join(studio.folder, 'data')).catch(() => [])).sort();
+
+      return Object.fromEntries(
+        await Promise.all(
+          names.map(async (name) => [name, JSON.parse(await readFile(join(studio.folder, 'data', name), 'utf8'))]),
+        ),
+      );
+    };
+    try {
+      await mkdir(join(studio.folder, 'data'), { recursive: true });
+      await writeFile(join(studio.folder, 'data', 'bestand.json'), JSON.stringify(set('Bestand')));
+      const before = await dataOf();
+      await writeFile(
+        join(studio.dir, 'data.json'),
+        JSON.stringify({
+          kopfleiste: [{ 'kopfleiste-filme': set('Filme'), bestand: set('Überschrieben') }],
+          pille: [{ 'pille-filme': set('Kaputt', 'keine') }, { 'pille-filme': set('Serien') }],
+          seitenleiste: [{ 'seitenleiste-filme': set('Weg') }],
+        }),
+      );
+      await studio.call('product:watch', studio.request);
+      await studio.call('chat:send', {
+        ...studio.request,
+        text: 'lass uns nun die startseite gestalten',
+        step: 'startseite',
+        context: null,
+        contextSection: null,
+        commentIds: [],
+      });
+      const gates = ['kopfleiste', 'pille', 'seitenleiste'].flatMap((id) => [`${id}-1`, `${id}-2`]);
+      await Promise.all(['parent-1', ...gates].map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      assert.deepEqual(await dataOf(), {
+        ...before,
+        'kopfleiste-filme.json': set('Filme'),
+        'pille-filme.json': set('Serien'),
+      });
+      const repair = (await studio.turns()).find(({ variant, n }) => variant === 'pille' && n === 2);
+      assert.match(repair.text, /layouts-round-1\/data\/pille\.json: "pille-filme": rows: "rows" braucht eine Liste/u);
+      assert.equal((await readdir(studio.roundDir)).includes('data'), false);
+    } finally {
+      await studio.close();
+    }
+  },
+);
