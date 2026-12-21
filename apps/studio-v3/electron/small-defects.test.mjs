@@ -36,7 +36,7 @@ test('a layout round of free pages before any pick shows and keeps the adopted c
   }
 });
 
-test('a free-page variant shows only once its html, css and json are all written; an empty css counts as written (B1977)', async () => {
+test('a free-page variant shows only once its html, css and json are all written; an empty css counts as written; a missing file is reported (B1977, B1986)', async () => {
   const root = await mkdtemp(join(tmpdir(), 'b1977-'));
   try {
     const folder = join(root, '.ethlete', 'design', 'tomflix');
@@ -61,7 +61,10 @@ test('a free-page variant shows only once its html, css and json are all written
       state.layoutRounds[0].variants.map((variant) => variant.id),
       ['fertig'],
     );
-    assert.deepEqual(state.errors, []);
+    assert.deepEqual(state.errors, [
+      'pages/start/layouts-round-1/ohne-css.css ist ungültig: Die CSS-Datei fehlt',
+      'pages/start/layouts-round-1/ohne-html.html ist ungültig: Die HTML-Datei fehlt oder ist leer',
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

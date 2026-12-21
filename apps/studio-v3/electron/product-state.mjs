@@ -271,7 +271,16 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       }
       const html = await readText(join(folder, roundDir, `${id}.html`));
       const css = await readText(join(folder, roundDir, `${id}.css`));
-      if (html === null || css === null) continue;
+      const missing = [
+        html === null || html.trim() === '' ? `${id}.html ist ungültig: Die HTML-Datei fehlt oder ist leer` : null,
+        css === null ? `${id}.css ist ungültig: Die CSS-Datei fehlt` : null,
+      ].filter(Boolean);
+      if (missing.length) {
+        const lines = missing.map((line) => `${roundDir}/${line}`);
+        errors.push(...lines);
+        quietErrors.push(...lines);
+        continue;
+      }
       roundFiles.push({ id, text, html, css });
     }
 
