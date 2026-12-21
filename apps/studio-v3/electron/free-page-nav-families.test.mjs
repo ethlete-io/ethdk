@@ -29,8 +29,9 @@ const waitFor = async (check, what, ms = 90_000) => {
 
 const PAGE_HTML = `<section data-section="kopf" class="kopf">
 <strong class="marke">Liga</strong>
+<studio-logo class="logo"></studio-logo>
 <studio-part ref="mehr">Mehr<a href="/spiele">Spiele</a><a href="/tabelle">Tabelle</a></studio-part>
-<studio-part ref="navi">Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
+<studio-part ref="navi"><studio-icon name="home"></studio-icon>Menü<ul><li><a href="/start">Start</a></li><li><a href="/kader">Kader</a></li><li><a href="/tickets">Tickets</a></li></ul></studio-part>
 </section>
 <section data-section="inhalt" class="inhalt"><h1>Spieltag 14</h1><p>Alle Spiele des Wochenendes.</p></section>`;
 
@@ -156,6 +157,15 @@ test(
         async () => (await part('mehr').locator('button[et-button]').count()) === 1,
         `${device}: the menu trigger is an SDK button`,
       );
+      const icon = part('navi').locator('button studio-icon');
+      assert.match(
+        (await icon.getAttribute('style')) ?? '',
+        /mask-image: url\("data:image\/svg\+xml/u,
+        `${device}: the adopted icon`,
+      );
+      assert.ok((await icon.boundingBox())?.width > 0, `${device}: the icon has a size`);
+      const logo = site(device).locator('studio-logo.logo img');
+      assert.match((await logo.getAttribute('src')) ?? '', /^data:image\/svg\+xml/u, `${device}: the adopted logo`);
       if (shots) await box.screenshot({ path: join(shots, `${device}-closed.png`) });
 
       await page.mouse.dblclick(...(await centerOf(site(device).locator('.marke'))));

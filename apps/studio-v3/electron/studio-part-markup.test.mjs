@@ -91,7 +91,7 @@ test('a trigger part without a link or with studio markup inside stays as writte
   const parts = { m: { kind: 'menu' }, n: { kind: 'navigation-sheet' } };
   for (const markup of [
     '<studio-part ref="m">Mehr</studio-part>',
-    '<studio-part ref="n"><studio-icon name="menu"></studio-icon>Menü<a href="/a">A</a></studio-part>',
+    '<studio-part ref="n"><studio-media kind="video" label="V"></studio-media>Menü<a href="/a">A</a></studio-part>',
     '<studio-part ref="n">Menü<studio-repeat count="2"><a href="/a">A</a></studio-repeat></studio-part>',
     '<studio-part ref="m">Mehr<a href="/a" studio-role="track">A</a></studio-part>',
     '<studio-part ref="m">Mehr<a href="/a">{{ x }}</a></studio-part>',
@@ -101,6 +101,18 @@ test('a trigger part without a link or with studio markup inside stays as writte
   assert.match(
     partChildErrorsOf(freeTreeOf('<studio-part ref="m">Mehr</studio-part>'), (ref) => parts[ref]?.kind).join('\n'),
     /Teil "m": menu öffnet seine Links, braucht also mindestens einen Link/u,
+  );
+});
+
+test('an icon and a logo in a trigger label stay as written inside its button', () => {
+  const { html, expanded } = expand(
+    '<studio-part ref="n"><studio-icon name="menu" class="i"></studio-icon><studio-logo></studio-logo>Menü<a href="/a">A</a></studio-part>',
+    { n: { kind: 'navigation-sheet' } },
+  );
+  assert.equal(expanded, 1);
+  assert.match(
+    html,
+    /<button \[etSheetTrigger\]="studioSurface0" et-button type="button" tabindex="-1"><studio-icon name="menu" class="i"><\/studio-icon><studio-logo><\/studio-logo>Menü<\/button>/u,
   );
 });
 
@@ -254,6 +266,27 @@ test('the scaffold of a trigger part imports its studio helpers and keeps a hand
   const again = designSourceOf({ ...names, imports: [], source });
   assert.doesNotMatch(again, /SheetTriggerDirective|StudioPartPipe/u);
   assert.match(again, /^import \{ injectStudioData \} from 'studio:design';$/mu);
+});
+
+test('an icon and a logo are studio design elements: never unknown, their components in the scaffold import, also inside a trigger part', () => {
+  const read = templateImportsOf(
+    '<header><studio-logo class="l"></studio-logo><studio-icon name="home"></studio-icon></header>',
+    'page.html',
+  );
+  assert.deepEqual(read, {
+    imports: [],
+    unknownElements: [],
+    studioImports: ['StudioIconComponent', 'StudioLogoComponent'],
+  });
+  const source = designSourceOf({ ...designClassOf(['p', 'start', 'page']), ...read, source: null });
+  assert.match(source, /^import \{ StudioIconComponent, StudioLogoComponent \} from 'studio:design';$/mu);
+  const trigger = templateImportsOf(
+    '<studio-part ref="navi"><studio-icon name="menu"></studio-icon>Menü<a href="/a">A</a></studio-part>',
+    'page.html',
+    { kindOf: kindsOf({ navi: { kind: 'navigation-sheet' } }) },
+  );
+  assert.deepEqual(trigger.unknownElements, []);
+  assert.deepEqual(trigger.studioImports, ['SheetTriggerDirective', 'StudioPartPipe', 'StudioIconComponent']);
 });
 
 test('the design template transform expands a free page from its product parts.json, never marking the SDK host', async (t) => {

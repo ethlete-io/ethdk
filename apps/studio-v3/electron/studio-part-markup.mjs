@@ -25,8 +25,12 @@ const STUDIO_HELPERS = [
   ['StudioPartPipe', /\|\s*studioPart\b/u],
 ];
 
+/** The `studio-*` elements a design template keeps as written, each with the `studio:design` component that renders it. */
+/** @type {Readonly<Record<string, string>>} */
+export const STUDIO_ELEMENT_HELPERS = { 'studio-icon': 'StudioIconComponent', 'studio-logo': 'StudioLogoComponent' };
+
 /** The names a template's generated `studio:design` import can hold. */
-export const STUDIO_HELPER_NAMES = STUDIO_HELPERS.map(([name]) => name);
+export const STUDIO_HELPER_NAMES = [...STUDIO_HELPERS.map(([name]) => name), ...Object.values(STUDIO_ELEMENT_HELPERS)];
 
 /** @typedef {import('@angular/compiler').TmplAstNode} TemplateNode */
 /** @typedef {import('../src/app/sdk-parts.ts').SdkPartRow} SdkPartRow */
@@ -133,12 +137,12 @@ const isLink = (node) => node instanceof TmplAstElement && node.name === 'a';
 /** @param {TemplateNode} node @returns {boolean} */
 const holdsLink = (node) => isLink(node) || childrenOf(node).some(holdsLink);
 
-/** True when `nodes` hold markup a moved trigger child cannot carry: a `studio-*` element, a `studio-role`, an unclosed element or anything but elements and text. */
+/** True when `nodes` hold markup a moved trigger child cannot carry: a `studio-*` element other than an icon or logo, a `studio-role`, an unclosed element or anything but elements and text. */
 /** @param {TemplateNode[]} nodes @returns {boolean} */
 const holdsForeign = (nodes) =>
   nodes.some((node) =>
     node instanceof TmplAstElement
-      ? node.name.startsWith('studio-') ||
+      ? (node.name.startsWith('studio-') && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, node.name)) ||
         Boolean(staticAttributeOf(node, 'studio-role')) ||
         (node.endSourceSpan === null && !node.startSourceSpan.toString().endsWith('/>')) ||
         holdsForeign(node.children)

@@ -11,7 +11,7 @@ import { join, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
-import { expandStudioParts, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
+import { expandStudioParts, STUDIO_ELEMENT_HELPERS, STUDIO_HELPER_NAMES } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -75,7 +75,13 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
   const matcher = sdkMatcher();
   const groups = new Set();
   const unknown = new Set();
+  const elements = new Set();
   const visit = (node, name) => {
+    if (Object.hasOwn(STUDIO_ELEMENT_HELPERS, name)) {
+      elements.add(STUDIO_ELEMENT_HELPERS[name]);
+
+      return;
+    }
     let hit = false;
     matcher.match(createCssSelectorFromNode(node), (_, group) => {
       groups.add(group);
@@ -107,6 +113,7 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
     ...(pipes.includes('assetUrl') ? ['AssetUrlPipe'] : []),
     ...(media.media ? ['StudioMediaPipe'] : []),
     ...(media.rows ? ['StudioRowsPipe'] : []),
+    ...[...elements].sort(),
   ];
 
   return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports };

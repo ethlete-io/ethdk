@@ -5,6 +5,7 @@ import { PartRecord } from '../app/studio-bridge';
 
 export { SheetTriggerDirective } from '../app/sheet-trigger.directive';
 export { AssetUrlPipe, injectStudioAssets, StudioMediaPipe, StudioRowsPipe } from './design-assets';
+export { StudioIconComponent, StudioLogoComponent } from './design-brand';
 export { injectStudioData, injectStudioFrame } from './design-data';
 
 /** The product's part records a design component's `studioPart` pipe reads, provided by the canvas site that mounts it. */
