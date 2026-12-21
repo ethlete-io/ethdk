@@ -366,12 +366,25 @@ export type ChatItem =
   | { kind: 'agent' | 'event' | 'error' | 'thinking'; id: string; text: string }
   | { kind: 'questions'; id: string; set: QuestionSet; answered: Answers | null };
 
+export type RoundVariantStatus = {
+  id: string;
+  name: string;
+  direction: string;
+  state: string;
+  usage: string;
+  steps: string[];
+  error: string | null;
+};
+
+export type RoundStatus = { variants: RoundVariantStatus[] };
+
 export type Chat = {
   key: string;
   productId: string | null;
   step: GuideStep;
   busy: boolean;
   status: string | null;
+  round: RoundStatus | null;
   items: ChatItem[];
   rounds: DirectionRound[];
   colorRounds: PaletteRound[];
@@ -413,7 +426,7 @@ type StudioEvent =
   | { key: string; type: 'history'; items: ChatItem[] }
   | { key: string; type: 'busy'; busy: boolean }
   | { key: string; type: 'settled' }
-  | { key: string; type: 'status'; text: string }
+  | { key: string; type: 'status'; text: string; round?: RoundStatus }
   | { key: string; type: 'thinking-finished'; id: string; text: string }
   | { key: string; type: 'error'; text: string }
   | { key: string; type: 'product'; productId: string }
@@ -517,12 +530,13 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         busy: action.busy,
         status: null,
+        round: null,
         items: action.busy ? chat.items : withoutActivityLines(chat.items),
       };
     case 'settled':
       return { ...chat, items: withoutOpenQuestions(chat.items) };
     case 'status':
-      return chat.busy ? { ...chat, status: action.text } : chat;
+      return chat.busy ? { ...chat, status: action.text, round: action.round ?? null } : chat;
     case 'thinking-finished':
       return { ...chat, items: upsert(chat.items, { kind: 'thinking', id: action.id, text: action.text }) };
     case 'error':
@@ -583,6 +597,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         busy: true,
         status: null,
+        round: null,
         items: [
           ...(action.settles ? withoutOpenQuestions(chat.items) : chat.items),
           action.kind === 'user' && action.comments?.length
@@ -597,6 +612,7 @@ const chatReduce = (chat: Chat, action: Action): Chat => {
         ...chat,
         busy: true,
         status: null,
+        round: null,
         items: chat.items.map((item) =>
           item.id === action.itemId && item.kind === 'questions' ? { ...item, answered: action.answers } : item,
         ),
@@ -622,6 +638,7 @@ const reduce = (state: State, action: Action): State => {
       step: action.step,
       busy: false,
       status: null,
+      round: null,
       items: [],
       rounds: [],
       colorRounds: [],

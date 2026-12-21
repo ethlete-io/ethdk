@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { readAgentSettingsSync } from './agent-settings.mjs';
 import { sessionStepFor, stepFactsOf } from './agent-session.mjs';
 import { agentOf } from './agent-process.mjs';
+import { agentStepsOf, usageLabelOf } from './agent-status.mjs';
 import { writeAtomic } from './atomic-write.mjs';
 import { withAgentText } from './chat-log.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
@@ -28,14 +29,19 @@ const WORKER_STATE_LABEL = { running: 'zeichnet', repairing: 'prüft', settled: 
 const drawingStatusOf = (workers, startedAt, now) => () => {
   const alive = workers.filter(({ state }) => state !== 'dropped');
   const done = alive.filter(({ state }) => state === 'settled').length;
-  const seconds = (from, to) => Math.max(0, Math.floor((to - from) / 1000));
-  const header = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds(startedAt, now())} s`;
-  const lines = workers.map(
-    (worker) =>
-      `${worker.name} (${WORKER_STATE_LABEL[worker.state]} · ${seconds(worker.startedAt, worker.endedAt ?? now())} s): ${worker.variant.direction}${worker.renderError ? ` · Bildprüfung ging nicht: ${worker.renderError}` : ''}`,
-  );
+  const seconds = Math.max(0, Math.floor((now() - startedAt) / 1000));
+  const text = `Zeichnet ${alive.length} ${alive.length === 1 ? 'Aufbau' : 'Aufbauten'}${done ? ` · ${done} von ${alive.length} fertig` : ''} · ${seconds} s`;
+  const variants = workers.map((worker) => ({
+    id: worker.id,
+    name: worker.name,
+    direction: worker.variant.direction,
+    state: WORKER_STATE_LABEL[worker.state],
+    usage: usageLabelOf((worker.endedAt ?? now()) - worker.startedAt, worker.steps.tokens()),
+    steps: worker.steps.steps(),
+    error: worker.renderError ? `Bildprüfung ging nicht: ${worker.renderError}` : null,
+  }));
 
-  return [header, ...lines].join('\n');
+  return { text, round: { variants } };
 };
 
 const textOf = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -253,6 +259,7 @@ export function layoutFanOutOf({
       repairs: 0,
       published: false,
       key: `${round.key}#layouts-round-${round.number}/${variant.id}`,
+      steps: agentStepsOf({ folder: round.folder, now }),
     };
     const message = workerPromptOf(variant, brief, round.folder, request);
     worker.agent = spawnAgent({
@@ -266,6 +273,7 @@ export function layoutFanOutOf({
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
       onEvent: (event) => {
+        worker.steps.handle(event);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') void replyOf(round, worker, event);
       },
@@ -354,6 +362,7 @@ export function layoutFanOutOf({
     worker.state = state;
     worker.endedAt = now();
     clearTimeout(worker.timer);
+    worker.steps.stop();
     worker.agent.stop();
     if (!live(round)) return;
     if (state === 'dropped') {
@@ -424,6 +433,7 @@ export function layoutFanOutOf({
       dropShots(round);
       for (const worker of round.workers) {
         clearTimeout(worker.timer);
+        worker.steps.stop();
         worker.agent.stop();
       }
     }

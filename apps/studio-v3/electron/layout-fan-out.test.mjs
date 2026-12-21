@@ -65,6 +65,18 @@ const reply = (text) => {
   process.stdout.write(JSON.stringify({ type: 'result', is_error: false, duration_ms: 1, result: text }) + '\\n');
 };
 let files = null;
+const emit = (entry) => process.stdout.write(JSON.stringify(entry) + '\\n');
+const streamSteps = async () => {
+  const id = 'msg-' + sessionId + '-steps';
+  emit({ type: 'stream_event', event: { type: 'message_start', message: { id } } });
+  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } } });
+  emit({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 400, estimated_tokens_delta: 400 });
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } });
+  const html = path.join(process.cwd(), files.html);
+  emit({ type: 'assistant', message: { id, content: [{ type: 'tool_use', id: 'tool-' + sessionId, name: 'Write', input: { file_path: html } }] } });
+  emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tool-' + sessionId }] } });
+};
 const variantReply = () => {
   const bad = JSON.parse(fs.readFileSync(path.join(dir, 'bad.json'), 'utf8'))[variant] ?? 0;
   fs.writeFileSync(path.join(process.cwd(), files.html), freeHtmlOf(variant, n > bad));
@@ -80,6 +92,7 @@ const answer = async (text) => {
   fs.appendFileSync(path.join(dir, 'turns.jsonl'), JSON.stringify({ sessionId, role, variant, n, text }) + '\\n');
   if (role === 'parent' && n > 1) return reply('Gut, die Startseite steht.');
   await gate(role === 'parent' ? 'parent-' + n : variant + '-' + n);
+  if (role === 'worker' && n === 1 && fs.existsSync(path.join(dir, 'steps'))) await streamSteps();
   reply(role === 'parent' ? brief : variantReply());
 };
 process.stdin.setEncoding('utf8').on('data', (chunk) => {
@@ -122,7 +135,7 @@ const copyOfFixture = async (fixture) => {
   return project;
 };
 
-const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture = null } = {}) => {
+const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture = null, steps = false } = {}) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-v3-fan-out-'));
   const project = fixture
     ? await copyOfFixture(fixture)
@@ -137,6 +150,7 @@ const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture =
   await mkdir(bin);
   await mkdir(join(dir, 'gates'));
   await writeFile(join(dir, 'bad.json'), JSON.stringify(bad));
+  if (steps) await writeFile(join(dir, 'steps'), '');
   await writeFile(join(bin, 'claude'), FAKE_CLAUDE(dir), { mode: 0o755 });
   await writeFile(join(dir, 'studio-v3-agent.json'), JSON.stringify({ cli: 'claude' }));
   const previous = { ...process.env };
@@ -190,16 +204,12 @@ const busyEnds = (events) => events.filter((event) => event.type === 'busy' && !
 const announcements = (events) =>
   events.filter((event) => event.type === 'text' && /Aufbauten für die Startseite/u.test(event.text));
 const statuses = (events) => [
-  ...new Set(
-    events.filter((event) => event.type === 'status').map(({ text }) => text.split('\n')[0].replace(/ · \d+ s$/u, '')),
-  ),
+  ...new Set(events.filter((event) => event.type === 'status').map(({ text }) => text.replace(/ · \d+ s$/u, ''))),
 ];
-const variantLines = (events) =>
-  events
-    .filter((event) => event.type === 'status' && event.text.includes('\n'))
-    .map(({ text }) => text.split('\n').slice(1));
-const lineOf = ({ name, direction }, state) =>
-  new RegExp(`^${name} \\(${state} · \\d+ s\\): ${direction.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'u');
+const roundRows = (events) =>
+  events.filter((event) => event.type === 'status' && event.round).map(({ round }) => round.variants);
+const rowIs = (row, { name, direction }, state) =>
+  row.name === name && row.direction === direction && row.state === state;
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
 
 test(
@@ -273,17 +283,17 @@ test(
         'two of three done in the status',
       );
       assert.ok(statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'));
-      const lines = variantLines(studio.events);
+      const rows = roundRows(studio.events);
       const [kopf, pille, seiten] = BRIEF.variants;
       assert.deepEqual(
-        lines[0].map((line, index) => lineOf(BRIEF.variants[index], 'zeichnet').test(line)),
+        rows[0].map((row, index) => rowIs(row, BRIEF.variants[index], 'zeichnet')),
         [true, true, true],
         'every variant draws at first',
       );
-      const last = lines.at(-1);
-      assert.ok(lineOf(kopf, 'fertig').test(last[0]), 'kopfleiste is done');
-      assert.ok(lineOf(pille, 'fertig').test(last[1]), 'pille is done');
-      assert.ok(lineOf(seiten, 'zeichnet').test(last[2]), 'seitenleiste still draws');
+      const last = rows.at(-1);
+      assert.ok(rowIs(last[0], kopf, 'fertig'), 'kopfleiste is done');
+      assert.ok(rowIs(last[1], pille, 'fertig'), 'pille is done');
+      assert.ok(rowIs(last[2], seiten, 'zeichnet'), 'seitenleiste still draws');
       assert.equal(busyEnds(studio.events), busyBefore, 'the chat stays busy while the round runs');
       await assert.rejects(
         studio.call('option:adopt', { ...studio.request, step: 'startseite', round: 1, id: 'pille', text: 'Pille.' }),
@@ -378,6 +388,37 @@ test(
 );
 
 test(
+  'each variant row carries its own usage and steps while the head carries the round time once',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({ steps: true });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      await studio.open('kopfleiste-1');
+      await until(() => statuses(studio.events).includes('Zeichnet 3 Aufbauten · 1 von 3 fertig'), 'kopfleiste done');
+
+      const head = studio.events.findLast((event) => event.type === 'status');
+      assert.match(head.text, /^Zeichnet 3 Aufbauten · 1 von 3 fertig · \d+ s$/u);
+      const [kopf, pille] = head.round.variants;
+      assert.ok(rowIs(kopf, BRIEF.variants[0], 'fertig'));
+      assert.match(kopf.usage, /^[1-9]\d* s · ↓ 400 Tokens$/u);
+      assert.equal(kopf.steps.length, 3, kopf.steps.join(' | '));
+      assert.match(kopf.steps[0], /^Überlegt · 1 s · ↓ 400 Tokens$/u);
+      assert.match(kopf.steps[1], /^Schreibt kopfleiste\.html · \d+ s$/u);
+      assert.match(kopf.steps[2], /^Schreibt die Antwort · \d+ s$/u);
+      assert.ok(rowIs(pille, BRIEF.variants[1], 'zeichnet'));
+      assert.deepEqual(pille.steps, []);
+      assert.match(pille.usage, /^\d+ s$/u);
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
   'a worker that fails twice is dropped and a project switch discards a late reply',
   { timeout: 60_000 },
   async () => {
@@ -404,12 +445,12 @@ test(
         'a dropped worker counts down',
       );
       const seiten = BRIEF.variants[2];
-      const rounds = variantLines(studio.events);
+      const rounds = roundRows(studio.events);
       assert.ok(
-        rounds.some((lines) => lineOf(seiten, 'prüft').test(lines[2])),
+        rounds.some((rows) => rowIs(rows[2], seiten, 'prüft')),
         'a variant in its repair turn is checked',
       );
-      assert.ok(lineOf(seiten, 'abgebrochen').test(rounds.at(-1)[2]), 'the dropped variant says so');
+      assert.ok(rowIs(rounds.at(-1)[2], seiten, 'abgebrochen'), 'the dropped variant says so');
       assert.equal(studio.published('seitenleiste'), false);
       await until(
         () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 1,
@@ -508,12 +549,12 @@ test(
       await Promise.all(['kopfleiste-1', 'pille-1', 'seitenleiste-1'].map((gate) => studio.open(gate)));
       await until(() => announcements(studio.events).length === 1, 'the announcement');
 
-      const failed = variantLines(studio.events)
+      const failed = roundRows(studio.events)
         .flat()
-        .filter((line) => line.includes('Bildprüfung ging nicht'));
-      assert.ok(failed.length > 0, 'the failure is in the status line');
-      assert.ok(failed.every((line) => line.endsWith('Bildprüfung ging nicht: round render timed out after 30000 ms')));
-      assert.ok(failed.every((line) => !/^(Kopfleiste|Seitenleiste)/u.test(line)));
+        .filter(({ error }) => error);
+      assert.ok(failed.length > 0, 'the failure is in the row of its variant');
+      assert.ok(failed.every(({ error }) => error === 'Bildprüfung ging nicht: round render timed out after 30000 ms'));
+      assert.ok(failed.every(({ id }) => id === 'pille'));
       assert.equal((await studio.turns()).filter(({ variant }) => variant === 'pille').length, 1);
     } finally {
       await studio.close();

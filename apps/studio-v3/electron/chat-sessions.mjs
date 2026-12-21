@@ -199,10 +199,11 @@ export const chatSessionsOf = ({
       saveTimer: null,
       status: null,
     };
-    const showStatus = (text) => {
-      if (text === session.status) return;
-      session.status = text;
-      emit({ key, type: 'status', text });
+    const showStatus = (status) => {
+      const shown = typeof status === 'string' ? status : JSON.stringify(status);
+      if (shown === session.status) return;
+      session.status = shown;
+      emit(typeof status === 'string' ? { key, type: 'status', text: status } : { key, type: 'status', ...status });
     };
     session.clock = turnClockOf({ emit: showStatus });
     const setStatus = (text) => session.clock.set(text);

@@ -1,5 +1,6 @@
 import { Component, computed, input, output, signal, ViewEncapsulation } from '@angular/core';
 import {
+  ACCORDION_IMPORTS,
   BUTTON_IMPORTS,
   CHECKBOX_IMPORTS,
   CHOICE_FIELD_IMPORTS,
@@ -157,6 +158,32 @@ const linesOf = (questions: Question[], answers: Answers) =>
           <span class="text-xs whitespace-pre-line text-et-surface-text-muted">{{
             chat().status ?? 'Arbeitet …'
           }}</span>
+          @if (chat().round; as round) {
+            <div class="-mt-1 flex flex-col [--et-accordion-padding-block:8px] [--et-accordion-padding-inline:8px]">
+              @for (variant of round.variants; track variant.id) {
+                <et-accordion [headingLevel]="4">
+                  <ng-template etAccordionLabel>
+                    <span class="flex flex-col gap-0.5">
+                      <span class="text-sm font-semibold">{{ variant.name }}</span>
+                      <span class="text-xs font-normal text-et-surface-text-muted">{{ variant.direction }}</span>
+                    </span>
+                  </ng-template>
+                  <ng-template etAccordionHint
+                    ><span class="text-xs">{{ variant.state }}</span></ng-template
+                  >
+                  <div class="flex flex-col gap-1 pt-1 text-xs text-et-surface-text-muted">
+                    <span class="pb-1 text-et-surface-text">{{ variant.usage }}</span>
+                    @for (step of variant.steps; track $index) {
+                      <span>{{ step }}</span>
+                    }
+                    @if (variant.error) {
+                      <span class="text-et-tone-danger-text">{{ variant.error }}</span>
+                    }
+                  </div>
+                </et-accordion>
+              }
+            </div>
+          }
         }
       </div>
     </div>
@@ -215,6 +242,7 @@ const linesOf = (questions: Question[], answers: Answers) =>
   `,
   encapsulation: ViewEncapsulation.None,
   imports: [
+    ACCORDION_IMPORTS,
     BUTTON_IMPORTS,
     CHECKBOX_IMPORTS,
     CHOICE_FIELD_IMPORTS,

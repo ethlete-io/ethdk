@@ -132,6 +132,64 @@ export function thinkingStatusOf({ onStatus, onFinished, now = () => performance
   return { handle, clear };
 }
 
+export function agentStepsOf({ folder, now = () => performance.now() }) {
+  const steps = [];
+  let current = null;
+  let base = null;
+  let doneTokens = 0;
+  let turnTokens = 0;
+  const clock = turnClockOf({
+    emit: (label) => {
+      current = label;
+    },
+    now,
+  });
+  const closeStep = () => {
+    if (current && base !== THINKING && base !== WORKING) steps.push(current);
+    current = null;
+  };
+  const setStep = (text) => {
+    if (text === base) return;
+    closeStep();
+    base = text;
+    clock.set(text);
+  };
+  const thinking = thinkingStatusOf({ now, onStatus: setStep, onFinished: (label) => steps.push(label) });
+  const endTurn = (event) => {
+    closeStep();
+    base = null;
+    clock.end();
+    thinking.handle({ ...event, durationMs: null });
+    doneTokens += Math.max(turnTokens, event.tokens ?? 0);
+    turnTokens = 0;
+  };
+
+  return {
+    handle: (event) => {
+      if (event.type === 'turn-end' || event.type === 'exit') return endTurn(event);
+      if (event.type === 'tokens') {
+        turnTokens = Math.max(turnTokens, event.total);
+        clock.tokens(event.total);
+      }
+      thinking.handle(event);
+      const status = agentStatusOf(event, folder);
+      if (status) setStep(status);
+    },
+    tokens: () => doneTokens + turnTokens,
+    steps: () => (current ? [...steps, current] : [...steps]),
+    stop: () => {
+      closeStep();
+      base = null;
+      clock.end();
+    },
+  };
+}
+
+export const usageLabelOf = (ms, tokens) =>
+  [`${Math.max(0, Math.floor(ms / 1000))} s`, tokens > 0 ? `↓ ${tokenCountOf(tokens)} Tokens` : null]
+    .filter(Boolean)
+    .join(' · ');
+
 const FILES = [
   [/^product\.json$/, 'Liest das Produkt', 'Legt das Produkt an'],
   [/^start\/questions\.json$/, 'Liest die Fragen', 'Schreibt die Fragen'],
