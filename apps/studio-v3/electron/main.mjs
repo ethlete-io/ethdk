@@ -40,8 +40,12 @@ const preloadPath = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const stopping = new AbortController();
 let vite;
 const designRootOf = (project) => join(resolve(project), '.ethlete', 'design');
-let designRoot = process.env.STUDIO_V3_PROJECT ? designRootOf(process.env.STUDIO_V3_PROJECT) : null;
+let project = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
 let viteExited;
+let viteUrl;
+const viteRestarts = [];
+const VITE_RESTART_LIMIT = 3;
+const VITE_RESTART_WINDOW_MS = 60_000;
 let stopAgents = () => undefined;
 
 async function stopVite() {
@@ -74,28 +78,53 @@ function fail(error) {
   exit(1);
 }
 
-function startVite() {
-  vite = spawn('node', [viteChildPath], {
+function startVite(env = process.env) {
+  const child = spawn('node', [viteChildPath], {
     cwd: workspaceRoot,
+    env,
     stdio: ['pipe', 'pipe', 'inherit', 'ipc'],
   });
+  vite = child;
   viteExited = new Promise((resolve) => {
-    vite.once('exit', (code, signal) => {
+    child.once('exit', (code, signal) => {
       resolve();
-      exit(code ?? 128 + constants.signals[signal]);
+      onViteExit(code ?? 128 + constants.signals[signal]);
     });
-    vite.once('error', (error) => {
+    child.once('error', (error) => {
       resolve();
       fail(error);
     });
   });
-  vite.stdin.on('error', fail);
-  vite.stdout.pipe(process.stdout, { end: false });
-  return vite.stdout;
+  child.stdin.on('error', fail);
+  child.stdout.pipe(process.stdout, { end: false });
+  return child;
 }
 
-async function waitForViteListen({ stdout, url, signal }) {
-  const output = createInterface({ input: stdout });
+function onViteExit(code) {
+  if (stopping.signal.aborted) return;
+  const now = Date.now();
+  while (viteRestarts.length && now - viteRestarts[0] > VITE_RESTART_WINDOW_MS) viteRestarts.shift();
+  if (!viteUrl || viteRestarts.length >= VITE_RESTART_LIMIT) {
+    exit(code);
+    return;
+  }
+  viteRestarts.push(now);
+  console.error(`Studio v3: Vite exited with ${code}, starting it again on ${viteUrl}`);
+  void restartVite(viteUrl).catch(fail);
+}
+
+// The canvas cannot run Vite's reconnect ping (its CSP blocks the ping's blob worker). The shell's own Vite client
+// pings the same port, reloads the shell, and so reloads the canvas: the port and the canvas HMR relay must not change.
+async function restartVite(url) {
+  const child = startVite({ ...process.env, STUDIO_V3_RESTART_PORT: new URL(url).port });
+  const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(60_000)]);
+  if (!(await waitForViteListen({ child, url, signal }))) return;
+  await waitUntilReady(url, { signal });
+  if (project && child.connected) await allowDesignRoot(child, project);
+}
+
+async function waitForViteListen({ child, url, signal }) {
+  const output = createInterface({ input: child.stdout });
   const closeOutput = () => output.close();
   signal.addEventListener('abort', closeOutput, { once: true });
 
@@ -106,7 +135,7 @@ async function waitForViteListen({ stdout, url, signal }) {
       if (localUrl && (url === undefined || localUrl === url)) return localUrl;
     }
     signal.throwIfAborted();
-    await once(vite, 'exit', { signal });
+    if (child.exitCode === null && child.signalCode === null) await once(child, 'exit', { signal });
   } finally {
     signal.removeEventListener('abort', closeOutput);
     output.close();
@@ -135,7 +164,7 @@ async function openWindow(url) {
     layoutFanOut: { renderCheck: roundRender.render },
     renderBitmaps: roundRender.renderBitmaps,
     onProject: (root) => {
-      designRoot = designRootOf(root);
+      project = root;
       if (!vite?.connected) return undefined;
 
       return allowDesignRoot(vite, root);
@@ -175,7 +204,7 @@ async function start() {
   const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(60_000)]);
   let url;
   try {
-    url = await waitForViteListen({ stdout: startVite(), url: port === 0 ? undefined : studioUrl(port), signal });
+    url = await waitForViteListen({ child: startVite(), url: port === 0 ? undefined : studioUrl(port), signal });
     console.log(portLineOf(new URL(url).port));
     await waitUntilReady(url, { signal });
   } catch (error) {
@@ -185,6 +214,7 @@ async function start() {
     throw error;
   }
   stopping.signal.throwIfAborted();
+  viteUrl = url;
   const hmr = await startCanvasHmr({ vitePort: new URL(url).port });
   handleCanvasProtocol({
     protocol,
@@ -193,7 +223,7 @@ async function start() {
     hmr,
     shellOrigin: new URL(url).origin,
     appRoot: fileURLToPath(new URL('..', import.meta.url)),
-    roots: () => canvasRootsOf(workspaceRoot, designRoot),
+    roots: () => canvasRootsOf(workspaceRoot, project && designRootOf(project)),
   });
   blockCanvasEgress({ session: session.defaultSession, hmr });
   await openWindow(url);

@@ -1,0 +1,116 @@
+import { spawn } from 'node:child_process';
+import { cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { checkedInCase } from './case-dir.mjs';
+import { freePort } from './free-port.mjs';
+import { stopApp } from './stop-app.mjs';
+
+const headless = fileURLToPath(new URL('../headless.mjs', import.meta.url));
+const round = fileURLToPath(new URL('./design-component-round/layouts-round-1', import.meta.url));
+
+export const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+/** Copies the checked-in case into `dir` as product "Produkt A" with one Angular round on its start page. */
+export const canvasProductOf = async (dir) => {
+  const project = join(dir, 'project');
+  await cp(checkedInCase, project, { recursive: true });
+  const design = join(project, '.ethlete', 'design');
+  const [[name, entry]] = Object.entries(JSON.parse(await readFile(join(design, 'config.json'), 'utf8')).products);
+  await rename(join(design, name), join(design, 'produkt-a'));
+  await writeFile(join(design, 'config.json'), JSON.stringify({ products: { 'produkt-a': entry } }, null, 2));
+  await writeFile(join(design, 'produkt-a', 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+  const start = join(design, 'produkt-a', 'pages', 'start');
+  await rm(start, { recursive: true, force: true });
+  await cp(round, join(start, 'layouts-round-1'), { recursive: true });
+  await rm(join(start, 'layouts-round-1', 'variante-fehler'), { recursive: true });
+  await rm(join(start, 'layouts-round-1', 'variante-fehler.json'));
+
+  return { project, roundDir: join(start, 'layouts-round-1') };
+};
+
+/** Starts a headless Studio on a free port for `project`, with its config folders in `dir`; stops it in `t.after`. */
+export const launchCanvasApp = async (t, { dir, project }) => {
+  const cdpPort = await freePort();
+  const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+    env: {
+      ...process.env,
+      PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+      XDG_CONFIG_HOME: join(dir, 'config'),
+      CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+      CODEX_HOME: join(dir, 'codex-config'),
+      STUDIO_V3_PROJECT: project,
+      STUDIO_V3_PORT: '0',
+    },
+    stdio: 'ignore',
+    detached: true,
+  });
+  const stop = () => stopApp(app);
+  t.after(stop);
+  const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+  t.after(() => browser.close().catch(() => undefined));
+  const page = await waitFor(
+    async () =>
+      browser
+        .contexts()
+        .flatMap((context) => context.pages())
+        .find((candidate) => candidate.url().startsWith('http')),
+    'Studio window',
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+
+  return { app, page, stop };
+};
+
+const PAINTED = '[data-frame-id="r1:variante-a:desktop"][data-ready] [data-design-host="r1:variante-a:desktop"] .marke';
+
+/** The canvas frame of `page` once variant A paints on desktop, else null. */
+export const paintedCanvasOf = async (page) => {
+  const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+  if (!frame) return null;
+
+  return (await frame.locator(PAINTED).count()) === 1 ? frame : null;
+};
+
+/** Opens the start page of "Produkt A" and resolves with the canvas frame once variant A paints. */
+export const openCanvas = async (page) => {
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page
+    .locator('et-select-option')
+    .filter({ hasText: /Produkt A/u })
+    .first()
+    .click();
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+
+  return waitFor(() => paintedCanvasOf(page), 'an Angular variant painted');
+};
+
+/** The text of the desktop variant A brand in `frame`. */
+export const brandOf = async (frame) => (await frame.locator(PAINTED).textContent()).trim();
+
+/** Pids of the processes in the process group `pgid` whose command line contains `needle`. */
+export const groupPidsOf = async (pgid, needle) => {
+  const pids = [];
+  for (const entry of await readdir('/proc')) {
+    if (!/^\d+$/u.test(entry)) continue;
+    try {
+      const stat = await readFile(`/proc/${entry}/stat`, 'utf8');
+      const group = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[2]);
+      if (group !== pgid) continue;
+      if ((await readFile(`/proc/${entry}/cmdline`, 'utf8')).includes(needle)) pids.push(Number(entry));
+    } catch {
+      continue;
+    }
+  }
+
+  return pids;
+};

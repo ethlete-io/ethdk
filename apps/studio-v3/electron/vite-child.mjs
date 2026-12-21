@@ -18,9 +18,10 @@ const freePort = () =>
 
 async function start() {
   const requested = process.env.STUDIO_V3_PORT;
+  const restartPort = Number(process.env.STUDIO_V3_RESTART_PORT) || undefined;
   // Vite writes the HMR port into its client before it binds, so port 0 would reach a client on another origin (the
   // canvas) as port 0.
-  const port = requested !== undefined && Number(requested) === 0 ? await freePort() : undefined;
+  const port = restartPort ?? (requested !== undefined && Number(requested) === 0 ? await freePort() : undefined);
   const { createServer } = await import('vite');
   if (stopping) return;
 
