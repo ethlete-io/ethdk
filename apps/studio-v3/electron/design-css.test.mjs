@@ -153,7 +153,10 @@ test('designCssOf resolves vw against the frame, not an author container', () =>
   const css = designCssOf('.a { width: 50vw; height: 10vmin }');
 
   assert.match(css, /width: calc\(50 \* var\(--studio-vw\)\)/u);
-  assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{\s*:host \{ --studio-vw: 3\.9px/u);
+  assert.match(
+    css,
+    /@container studio-free-page style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: 3\.9px/u,
+  );
   assert.doesNotMatch(css, /cqw/u);
 });
 

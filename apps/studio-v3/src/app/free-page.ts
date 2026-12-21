@@ -80,13 +80,17 @@ export type FreePageViewport = { width: number; height: number };
 const SKIPPED = String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*[^)'"\s]*\s*\)`;
 const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?`;
 const MEDIA_PRELUDE = String.raw`@media[^{;]*`;
+const SELECTOR_PRELUDE = String.raw`(?!\s*@)(?:${SKIPPED}|(?!url\()[^{};"'])*\{`;
 
 const withLengthsOf = (
   text: string,
   { units, inMedia, replace }: { units: string; inMedia: boolean; replace: (number: string, unit: string) => string },
 ) =>
   text.replace(
-    new RegExp(`${inMedia ? '' : `${MEDIA_PRELUDE}|`}${SKIPPED}|(?<![\\w.-])(${NUMBER})(${units})(?![\\w-])`, 'giu'),
+    new RegExp(
+      `${inMedia ? '' : `${MEDIA_PRELUDE}|`}${SELECTOR_PRELUDE}|${SKIPPED}|(?<![\\w.-])(${NUMBER})(${units})(?![\\w-])`,
+      'giu',
+    ),
     (...[match, number, unit]: (string | undefined)[]) =>
       number === undefined ? (match ?? '') : replace(number, unit ?? ''),
   );
@@ -521,7 +525,7 @@ const withFrameLengthsOf = (text: string) =>
 const frameWidthRulesOf = ({ devices, viewport }: FreePageCssOptions) =>
   Object.entries(devices ?? { frame: viewport })
     .map(([device, { width }]) => {
-      const rule = `:host { --studio-vw: ${pxOf(width / 100)} }`;
+      const rule = `:host, [data-design-host] { --studio-vw: ${pxOf(width / 100)} }`;
 
       return devices ? `${CONTAINER} ${deviceQueryOf(device)} { ${rule} }\n` : `${rule}\n`;
     })

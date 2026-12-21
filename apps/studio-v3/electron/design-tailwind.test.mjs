@@ -64,3 +64,17 @@ test('designTailwindCssOf keeps rem and px breakpoints in ascending order of the
   );
   assert.match(css, /@container studio-free-page \(width >= 768px\)/u);
 });
+
+test('designTailwindCssOf keeps an arbitrary viewport utility selector as authored and rewrites its declaration', () => {
+  const css = designTailwindCssOf('@layer utilities { .h-\\[50vh\\] { height: 50vh; } .w-screen { width: 100vw; } }');
+
+  assert.match(css, /\[data-design-host\] \.h-\\\[50vh\\\] \{\s*height: calc\(50 \* var\(--studio-vh\)\)/u);
+  assert.doesNotMatch(css, /\.h-\\\[calc/u);
+});
+
+test('designTailwindCssOf defines the frame width variable where the design host can read it', () => {
+  const css = designTailwindCssOf('@layer utilities { .w-screen { width: 100vw; } }');
+
+  assert.match(css, /width: calc\(100 \* var\(--studio-vw\)\)/u);
+  assert.match(css, /style\(--studio-device: phone\) \{\s*:host, \[data-design-host\] \{ --studio-vw: 3\.9px/u);
+});
