@@ -1,5 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
-import { AngularRenderer } from '@ethlete/core';
+import { AngularRenderer, signalElementMutations } from '@ethlete/core';
 import { innermostPartOf, rectHolds, shownRectOf } from '../app/canvas-layout';
 import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
@@ -7,17 +7,28 @@ const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
 
-/** The section DOM of a free page under `host`, read while `enabled()` holds: the outermost `data-section` elements with a valid id, as rendered. */
+const SECTION_MUTATIONS: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  attributes: true,
+  attributeFilter: ['data-section', 'data-name', 'data-only'],
+};
+
+/** The section DOM of a free page under `host`, read while `enabled()` holds: the outermost `data-section` elements with a valid id, as rendered. A signal read of it updates when the section markup changes; call it in an injection context. */
 export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
+  const mutations = signalElementMutations(host, SECTION_MUTATIONS);
+  const isRead = () => {
+    mutations();
+
+    return enabled();
+  };
   const sectionElementsOf = () =>
-    enabled()
-      ? (outermostSectionsOf(host).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[])
-      : [];
+    isRead() ? (outermostSectionsOf(host).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[]) : [];
   const shownSectionElementsOf = () => sectionElementsOf().filter(isShown);
 
   return {
     sectionElementsOf,
-    read: (): FreeSectionsRead | null => (enabled() ? freeSectionsOf(host) : null),
+    read: (): FreeSectionsRead | null => (isRead() ? freeSectionsOf(host) : null),
     sectionIdAt: (point: { x: number; y: number }) => {
       const hit = shownSectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), point));
 

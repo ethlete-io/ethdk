@@ -234,7 +234,61 @@ const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now
 
 let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
 
-/** Mutes the full reload the Angular plugin sends for a design component's `.ts`; Studio re-creates that one frame instead. */
+/** The design component file of an `angular:invalidate` id (`<file>@<class>`, URI-encoded), or `null` for any other component. */
+export const designFileOfInvalidation = (id: unknown) => {
+  if (typeof id !== 'string') return null;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(id);
+  } catch {
+    return null;
+  }
+  const at = decoded.lastIndexOf('@');
+  const file = at > 0 ? decoded.slice(0, at) : decoded;
+
+  return isDesignModule(file) ? file : null;
+};
+
+type InvalidateListener = (data: { id?: unknown; message?: unknown }, ...rest: unknown[]) => void;
+
+const remountOnDesignInvalidation =
+  (server: ViteDevServer, listener: InvalidateListener): InvalidateListener =>
+  (data, ...rest) => {
+    const file = designFileOfInvalidation(data?.id);
+    if (!file) return listener(data, ...rest);
+    server.config.logger.warn(`[Studio] design template update failed for ${file}; its frames mount again`);
+    const environment = server.environments.client;
+    for (const module of environment.moduleGraph.getModulesByFile(file) ?? []) {
+      environment.moduleGraph.invalidateModule(module);
+    }
+    environment.hot.send({
+      type: 'custom',
+      event: 'studio:design-changed',
+      data: { file, at: Date.now(), importers: [] },
+    });
+  };
+
+const withDesignInvalidations = (plugin: Plugin) => {
+  const configure = plugin.configureServer;
+  if (typeof configure !== 'function') return;
+  plugin.configureServer = function (server) {
+    const ws = server.ws;
+    const on = ws.on;
+    ws.on = ((event: string, listener: InvalidateListener) =>
+      on.call(
+        ws,
+        event,
+        event === 'angular:invalidate' ? remountOnDesignInvalidation(server, listener) : listener,
+      )) as typeof ws.on;
+    try {
+      return configure.call(this, server);
+    } finally {
+      ws.on = on;
+    }
+  };
+};
+
+/** Mutes the full reload the Angular plugin sends for a design component's `.ts` or failed template update; Studio re-creates that one component's frames instead. */
 export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
@@ -245,6 +299,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
 
       return (hook as (this: unknown, ctx: typeof context) => unknown).call(this, context) as never;
     };
+    withDesignInvalidations(plugin);
   }
 
   return plugins;
