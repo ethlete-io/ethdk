@@ -35,7 +35,11 @@ test('the design root of a project switch replaces the old one and is acknowledg
   const config = { server: { fs: { allow } } };
   const messages = [];
   const handlers = [];
-  const server = { config, environments: { client: { config } }, httpServer: { once: () => undefined } };
+  const server = {
+    config,
+    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    httpServer: { once: () => undefined },
+  };
   const onProcess = process.on;
   const send = process.send;
   process.on = (event, handler) => event === 'message' && handlers.push(handler);

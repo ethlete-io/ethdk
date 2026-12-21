@@ -1,0 +1,36 @@
+@import 'tailwindcss/theme' layer(theme);
+@import 'tailwindcss/utilities' layer(utilities) source(none);
+
+@import '../styles/reset-colors.css';
+@import '../styles/themes.css';
+@import '../styles/surface-themes.css';
+
+@theme {
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+}
+
+@theme inline {
+  --spacing: var(--et-spacing, 0.4rem);
+
+  --radius-xs: var(--et-radius-xs, 0.4rem);
+  --radius-sm: var(--et-radius-sm, 0.4rem);
+  --radius-md: var(--et-radius-md, 0.8rem);
+  --radius-lg: var(--et-radius-lg, 1.2rem);
+  --radius-xl: var(--et-radius-xl, 1.2rem);
+
+  --font-sans: var(--et-font-family, 'Inter', sans-serif);
+  --font-heading: var(--et-font-family-heading, var(--et-font-family, 'Inter', sans-serif));
+
+  --text-xs: var(--font-size-xs);
+  --text-sm: var(--font-size-sm);
+  --text-base: var(--font-size-md);
+  --text-lg: var(--font-size-lg);
+  --text-xl: var(--font-size-xl);
+  --text-2xl: var(--font-size-2xl);
+  --text-3xl: var(--font-size-3xl);
+  --text-4xl: var(--font-size-4xl);
+}

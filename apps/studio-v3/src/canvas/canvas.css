@@ -1,6 +1,7 @@
 @layer theme, base, components, utilities, free-page;
 
 @import 'tailwindcss' source('../../');
+@source not '../../electron/fixtures';
 
 @import '../styles/reset-colors.css';
 @import '../styles/themes.css';

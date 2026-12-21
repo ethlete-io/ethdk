@@ -1,6 +1,7 @@
 import {
   ApplicationRef,
   Component,
+  computed,
   ComponentRef,
   createComponent,
   DestroyRef,
@@ -19,6 +20,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
+import { designHostStyleOf } from '../app/direction-theme';
+import { Direction, Pairing, PaletteColors, SpacingScale } from '../app/studio-bridge';
 import { injectDesignFrames } from './design-frames';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -44,7 +47,7 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         error
       }}</pre>
     }
-    <div #host [attr.data-design-host]="frameId()"></div>
+    <div #host [attr.data-design-host]="frameId()" [style]="hostStyle()"></div>
   `,
   encapsulation: ViewEncapsulation.None,
   host: { class: 'block', '[attr.data-ready]': 'ready() || null' },
@@ -57,7 +60,18 @@ export class DesignComponentSiteComponent {
   private frames = injectDesignFrames();
   public file = input.required<string>();
   public frameId = input.required<string>();
+  public direction = input.required<Direction>();
+  public palette = input<PaletteColors | null>(null);
+  public typography = input<Pairing | null>(null);
+  public spacing = input<SpacingScale | null>(null);
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  protected hostStyle = computed(() =>
+    designHostStyleOf(this.direction(), {
+      palette: this.palette(),
+      typography: this.typography(),
+      spacing: this.spacing(),
+    }),
+  );
   private ref: ComponentRef<unknown> | null = null;
   private mounts$ = new Subject<string>();
   protected error = signal<string | null>(null);

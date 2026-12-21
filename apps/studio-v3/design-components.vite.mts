@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
-import { parse, type Root } from 'postcss';
+import { atRule, parse, type Root } from 'postcss';
+import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import type { Plugin, PluginOption, ViteDevServer } from 'vite';
@@ -9,6 +10,13 @@ const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsW
 
 const isDesignStyle = (file: string | undefined): file is string =>
   !!file?.includes(DESIGN_DIR) && file.endsWith('.css');
+
+const TAILWIND_ENTRY = '/src/canvas/design-tailwind.css';
+const isTailwindEntry = (file: string | undefined): file is string => !!file?.endsWith(TAILWIND_ENTRY);
+
+let designRoot: string | null = process.env['STUDIO_V3_PROJECT']
+  ? resolve(process.env['STUDIO_V3_PROJECT'], '.ethlete/design')
+  : null;
 
 const productDirOf = (file: string) => {
   const at = file.indexOf(DESIGN_DIR) + DESIGN_DIR.length;
@@ -35,6 +43,31 @@ export function designStyles() {
   };
 }
 
+/** Gives the design Tailwind entry the open project's design folder as its `@source`, so utilities of any design template are generated. */
+export function designTailwindSources() {
+  return {
+    postcssPlugin: 'studio-design-tailwind-sources',
+    Once(root: Root) {
+      if (!isTailwindEntry(root.source?.input.file) || !designRoot) return;
+      root.append(atRule({ name: 'source', params: JSON.stringify(`${designRoot}/**/*.{html,ts}`) }));
+    },
+  };
+}
+
+/** Rewrites the design Tailwind entry's generated sheet for its canvas frames (`designTailwindCssOf`); runs after Tailwind. */
+export function designTailwindOutput() {
+  return {
+    postcssPlugin: 'studio-design-tailwind-output',
+    OnceExit(root: Root) {
+      const file = root.source?.input.file;
+      if (!isTailwindEntry(file)) return;
+      const css = designTailwindCssOf(root.toString());
+      root.removeAll();
+      root.append(parse(css, { from: file }).nodes);
+    },
+  };
+}
+
 type DesignRootMessage = { type?: string; root?: string };
 
 const allowDesignRoot = (server: ViteDevServer, project: string, previous: string | null) => {
@@ -47,7 +80,29 @@ const allowDesignRoot = (server: ViteDevServer, project: string, previous: strin
     if (!allow.includes(root)) allow.push(root);
   }
 
+  designRoot = root;
+
   return root;
+};
+
+const refreshDesignTailwind = (server: ViteDevServer) => {
+  const environment = server.environments.client;
+  const entry = `${server.config.root}${TAILWIND_ENTRY}`;
+  for (const module of environment.moduleGraph.getModulesByFile(entry) ?? []) {
+    environment.moduleGraph.invalidateModule(module);
+    environment.hot.send({
+      type: 'update',
+      updates: [
+        {
+          type: 'css-update',
+          path: module.url,
+          acceptedPath: module.url,
+          timestamp: Date.now(),
+          firstInvalidatedBy: module.url,
+        },
+      ],
+    });
+  }
 };
 
 /** Mutes the full reload the Angular plugin sends for a design component's `.ts`; Studio re-creates that one frame instead. */
@@ -75,6 +130,7 @@ export function designComponents(): Plugin {
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
         allowed = allowDesignRoot(server, message.root, allowed);
+        refreshDesignTailwind(server);
         process.send?.({ type: 'studio:design-root-ready', root: message.root });
       };
       process.on('message', onMessage);

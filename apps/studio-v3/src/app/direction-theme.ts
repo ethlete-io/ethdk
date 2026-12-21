@@ -187,6 +187,15 @@ export const siteStyleOf = (
   return { ...style, '--et-font-family': body, 'font-family': body };
 };
 
+/** The theme variables a design component frame's host gets: `siteStyleOf` plus the heading font token the design's Tailwind theme reads. */
+export const designHostStyleOf = (
+  direction: Direction,
+  theme: { palette: PaletteColors | null; typography: Pairing | null; spacing: SpacingScale | null },
+): Record<string, string> => ({
+  ...siteStyleOf(direction, theme),
+  '--et-font-family-heading': theme.typography ? fontStackOf(theme.typography.heading) : headingFontOf(direction),
+});
+
 /** The SDK tone variables of one fill colour, for a badge in that colour. */
 export const toneStyleOf = (fill: string): Record<string, string> => {
   const rgb = rgbOf(fill);

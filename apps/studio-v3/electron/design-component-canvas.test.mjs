@@ -225,6 +225,69 @@ test(
     const framesShot = process.env['STUDIO_V3_DESIGN_FRAMES_SHOT'];
     if (framesShot) await shotOf(framesShot, 'r1:variante-a:desktop', 'r1:variante-a:phone');
 
+    const tailwindStyle = (frameId, selector, properties) =>
+      root
+        .locator(`${host(frameId)} ${selector}`)
+        .evaluate(
+          (element, names) => Object.fromEntries(names.map((name) => [name, getComputedStyle(element)[name]])),
+          properties,
+        );
+    const tailwindFrames = ['desktop', 'phone'].map((device) => `r1:variante-b:${device}`);
+    await waitFor(async () => {
+      const counts = await Promise.all(tailwindFrames.map((id) => root.locator(`${host(id)} .tw-wurzel`).count()));
+
+      return counts.every((count) => count === 1);
+    }, 'the Tailwind classes paint on both devices');
+    const [wideRoot, narrowRoot] = await Promise.all(
+      tailwindFrames.map((id) => tailwindStyle(id, '.tw-wurzel', ['paddingTop', 'height', 'backgroundColor'])),
+    );
+    assert.equal(wideRoot.paddingTop, '40px', 'md:p-10 applies on the desktop frame');
+    assert.equal(narrowRoot.paddingTop, '16px', 'p-4 stays on the phone frame, which is below md');
+    assert.equal(wideRoot.height, '800px', 'h-screen is the desktop frame height');
+    assert.equal(narrowRoot.height, '844px', 'h-screen is the phone frame height');
+    assert.equal(
+      wideRoot.backgroundColor,
+      'rgb(133, 165, 248)',
+      'bg-et-tone-fill is the product colour, not Studio brand',
+    );
+    const [wideText, narrowText] = await Promise.all(
+      tailwindFrames.map((id) => tailwindStyle(id, '.tw-breite', ['fontSize'])),
+    );
+    assert.equal(wideText.fontSize, '28px', 'md:text-2xl is the product type scale on the desktop frame');
+    assert.equal(narrowText.fontSize, '14px', 'text-sm is the product type scale on the phone frame');
+    const shape = await tailwindStyle(tailwindFrames[0], '.tw-rund', ['borderRadius', 'paddingTop']);
+    assert.equal(shape.borderRadius, '8px', 'rounded-md is the product radius');
+    assert.equal(shape.paddingTop, '7px', 'an arbitrary value is generated');
+    const chrome = await root
+      .locator(`[data-frame-box="${tailwindFrames[0]}"]`)
+      .evaluate((element) => getComputedStyle(element).borderRadius);
+    assert.notEqual(chrome, '10px', "a design's theme does not reach Studio's own utilities");
+    const htmlFile = join(roundDir, 'variante-b', 'page.component.html');
+    const tailwindEditStarted = Date.now();
+    await writeFile(
+      htmlFile,
+      (await readFile(htmlFile, 'utf8')).replace('tw-rund', 'tw-rund ml-[13px] border-l-[5px] lg:mt-[21px]'),
+    );
+    await waitFor(
+      async () => (await tailwindStyle(tailwindFrames[0], '.tw-rund', ['marginLeft'])).marginLeft === '13px',
+      'a class first written after start is generated',
+      30_000,
+    );
+    const tailwindMs = Date.now() - tailwindEditStarted;
+    assert.equal(
+      (await tailwindStyle(tailwindFrames[0], '.tw-rund', ['marginTop'])).marginTop,
+      '21px',
+      'lg: applies on the desktop frame',
+    );
+    assert.equal(
+      (await tailwindStyle(tailwindFrames[1], '.tw-rund', ['marginTop'])).marginTop,
+      '0px',
+      'lg: is off on the phone frame',
+    );
+    console.log(JSON.stringify({ tailwindMs }));
+    const tailwindShot = process.env['STUDIO_V3_DESIGN_TAILWIND_SHOT'];
+    if (tailwindShot) await shotOf(tailwindShot, tailwindFrames[0], tailwindFrames[1]);
+
     const editVariant = async (id, change, landed, what) => {
       const file = join(roundDir, id, 'page.component.ts');
       await writeFile(file, change(await readFile(file, 'utf8')));
@@ -293,7 +356,10 @@ test(
       async () => (await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8')).includes('Etikett 9'),
       'the collapsed round source changes',
     );
-    await page.locator('button[aria-expanded="false"]').first().click();
+    await page
+      .locator('button[aria-expanded="false"]')
+      .filter({ hasText: /Runde 1/u })
+      .evaluate((button) => button.click());
     await waitFor(
       async () => (await text('r1:variante-a:desktop', '.etikett').catch(() => '')).trim() === 'Etikett 9',
       'a reopened round imports the current module',

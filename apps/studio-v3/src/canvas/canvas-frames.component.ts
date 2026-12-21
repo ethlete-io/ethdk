@@ -97,6 +97,10 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 #site
                 [file]="component.file"
                 [frameId]="frame.id"
+                [direction]="frame.direction"
+                [palette]="frame.palette"
+                [typography]="frame.typography"
+                [spacing]="frame.spacing"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
               />

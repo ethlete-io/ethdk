@@ -6,6 +6,7 @@ import { THEMES } from '../themes';
 import { CanvasFramesComponent } from './canvas-frames.component';
 import { provideCanvasErrorHandler } from './design-frames';
 import './canvas.css';
+import './design-tailwind.css';
 
 bootstrapApplication(CanvasFramesComponent, {
   providers: [
