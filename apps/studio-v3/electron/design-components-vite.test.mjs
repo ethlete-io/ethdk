@@ -146,6 +146,22 @@ test('the design Tailwind entry scans the open project even when it compiled bef
   }
 });
 
+test('the design Tailwind entry scans JS and TS design helpers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-tw-helpers-'));
+  try {
+    const folder = join(dir, '.ethlete', 'design', 'p');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'a.mjs'), `export const A = 'p-[43px]';\n`);
+    await writeFile(join(folder, 'b.js'), `export const B = 'mt-[47px]';\n`);
+    switchTo(dir);
+    const css = await compile(await transformed());
+    assert.match(css, /p-\\\[43px\\\]/u);
+    assert.match(css, /mt-\\\[47px\\\]/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('Studio own Tailwind scan does not read the electron test sources', async () => {
   const canvas = fileURLToPath(new URL('../src/canvas/canvas.css', import.meta.url));
   const { readFile } = await import('node:fs/promises');
@@ -174,6 +190,13 @@ test('a created or edited design template refreshes the Tailwind entry as a js m
   assert.equal(sent[0].updates[0].path, module.url);
   handler.call({ environment }, { file: '/p/.ethlete/design/x/a.ts', modules: [], timestamp: 2, type: 'update' });
   assert.equal(sent.filter((message) => message.type === 'update').length, 2, 'an inline template edit refreshes it');
+  for (const [at, name] of ['helper.js', 'helper.mjs', 'helper.mts'].entries()) {
+    handler.call(
+      { environment },
+      { file: `/p/.ethlete/design/x/${name}`, modules: [], timestamp: 3 + at, type: 'update' },
+    );
+  }
+  assert.equal(sent.filter((message) => message.type === 'update').length, 5, 'a JS or TS helper edit refreshes it');
 });
 
 test('a design template change hands Vite only js modules, so the page is not reloaded', () => {

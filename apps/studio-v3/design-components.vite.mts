@@ -54,7 +54,7 @@ export function designTailwindSources(): Plugin {
     transform(code, id) {
       if (!isTailwindEntry(id.split('?')[0]) || !designRoot) return;
 
-      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts}`)};\n`;
+      return `${code}\n@source ${JSON.stringify(`${designRoot}/**/*.{html,ts,mts,cts,js,mjs,cjs}`)};\n`;
     },
   };
 }
@@ -172,8 +172,8 @@ export function designComponents(): Plugin {
       order: 'post',
       handler({ file, modules, timestamp, type }) {
         if (this.environment.name !== 'client') return;
-        const template = file.includes(DESIGN_DIR) && /\.(?:html|ts)$/u.test(file);
-        if (template && (type !== 'update' || file.endsWith('.ts'))) refreshDesignTailwind(this.environment, timestamp);
+        const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
+        if (template && (type !== 'update' || isDesignModule(file))) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
           const entry = `${this.environment.config.root}${TAILWIND_ENTRY}`;
           const reachable = [...modules, ...(this.environment.moduleGraph.getModulesByFile(entry) ?? [])];
