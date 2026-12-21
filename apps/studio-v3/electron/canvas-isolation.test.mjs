@@ -221,6 +221,32 @@ test(
       { requests: [], editor: '', storage: null, cookie: '' },
       'the canvas reaches no other host and not the shell dev server, and sees no shell storage or cookie',
     );
+    const shellToken = await page.evaluate(
+      async () => /const wsToken = "([^"]*)";/u.exec(await (await fetch('/@vite/client')).text())?.[1],
+    );
+    assert.ok(shellToken, 'the shell Vite client has a socket token');
+    const canvasSocket = await canvas.evaluate(
+      async (socketUrl) => {
+        const opened = await new Promise((resolve) => {
+          try {
+            const socket = new WebSocket(socketUrl, 'vite-hmr');
+            socket.onopen = () => {
+              socket.close();
+              resolve(true);
+            };
+            socket.onerror = () => resolve(false);
+          } catch {
+            resolve(false);
+          }
+          setTimeout(() => resolve(false), 3_000);
+        });
+
+        return { opened, client: await (await fetch('/@vite/client')).text() };
+      },
+      `ws://127.0.0.1:${new URL(entry).port}/?token=${shellToken}`,
+    );
+    assert.equal(canvasSocket.opened, false, 'the canvas cannot open the shell Vite socket, also not with its token');
+    assert.ok(!canvasSocket.client.includes(shellToken), 'the canvas Vite client does not carry the shell token');
     assert.equal(
       await page.evaluate(() => localStorage.getItem('studio-shell-secret')),
       'shell-storage',

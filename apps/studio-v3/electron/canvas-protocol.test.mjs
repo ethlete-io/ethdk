@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { connect as connectSocket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +10,9 @@ import { runInNewContext } from 'node:vm';
 import {
   CANVAS_ORIGIN,
   CANVAS_URL,
+  canvasClientOf,
   canvasEgressAllowed,
+  canvasHmrUpgradeAllowed,
   canvasModulesOf,
   canvasPageOf,
   canvasPolicyOf,
@@ -19,7 +22,10 @@ import {
   handleCanvasProtocol,
   navigationAllowed,
   SHELL_ENTRY_ARGUMENT,
+  startCanvasHmr,
 } from './canvas-protocol.mjs';
+
+const hmr = { port: 4530, token: 'canvas-token' };
 
 test('a canvas request goes to the same path and query on the local Vite server', () => {
   assert.equal(
@@ -317,6 +323,7 @@ const canvasHandlerOf = (port, { appRoot, roots }) => {
     protocol: { handle: (_scheme, handle) => (handler = handle), unhandle: () => undefined },
     net: { fetch: (url, init) => fetch(url, init) },
     port,
+    hmr,
     shellOrigin: `http://127.0.0.1:${port}`,
     appRoot,
     roots: () => roots,
@@ -355,6 +362,7 @@ test('a canvas request reaches the dev server with only the headers Vite reads',
     protocol: { handle: (_scheme, handle) => (handler = handle), unhandle: () => undefined },
     net: { fetch: (url, init) => fetch(url, init) },
     port: server.port,
+    hmr,
     shellOrigin: `http://127.0.0.1:${server.port}`,
     appRoot: sources.appRoot,
     roots: () => sources.roots,
@@ -402,15 +410,15 @@ test('every canvas response, its page and its modules, carries the canvas policy
   const serve = canvasHandlerOf(server.port, sources);
 
   for (const path of ['/canvas.html', '/src/canvas/main.ts']) {
-    assert.equal((await serve(path)).headers.get('content-security-policy'), canvasPolicyOf(server.port), path);
+    assert.equal((await serve(path)).headers.get('content-security-policy'), canvasPolicyOf(hmr.port), path);
   }
   assert.match(canvasPolicyOf(4520), /connect-src 'self' ws:\/\/127\.0\.0\.1:4520(?:;|$)/u);
   assert.match(canvasPolicyOf(4520), /default-src 'self'/u);
 });
 
-test('a request of the canvas reaches only the canvas scheme and the HMR socket', () => {
+test('a request of the canvas reaches only the canvas scheme and its own HMR socket, not the Vite socket', () => {
   const fromCanvas = (url, frameOrigins = [CANVAS_ORIGIN, 'http://127.0.0.1:4520']) =>
-    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true }, 4520);
+    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true }, hmr);
 
   for (const url of [
     `${CANVAS_ORIGIN}/src/canvas/main.ts`,
@@ -419,8 +427,14 @@ test('a request of the canvas reaches only the canvas scheme and the HMR socket'
   ]) {
     assert.equal(fromCanvas(url), true, url);
   }
-  assert.equal(fromCanvas('ws://127.0.0.1:4520/?token=t'), true);
+  assert.equal(fromCanvas('ws://127.0.0.1:4530/?token=canvas-token'), true, 'the canvas HMR socket');
+  assert.equal(fromCanvas('ws://127.0.0.1:4530/'), true, 'the Vite reconnect ping');
   for (const url of [
+    'ws://127.0.0.1:4520/?token=t',
+    'ws://127.0.0.1:4520/',
+    'ws://127.0.0.1:4530/?token=t',
+    'ws://127.0.0.1:4530/socket?token=canvas-token',
+    'ws://127.0.0.1:4530/?token=canvas-token&x=1',
     'http://127.0.0.1:4521/fetch',
     'ws://127.0.0.1:4521/socket',
     'http://127.0.0.1:4520/__open-in-editor?file=/x',
@@ -444,7 +458,7 @@ test('a request of the canvas reaches only the canvas scheme and the HMR socket'
         referrer: `${CANVAS_ORIGIN}/canvas.html`,
         fromPage: true,
       },
-      4520,
+      hmr,
     ),
     false,
     'a frameless request of a page with the canvas as referrer is the canvas',
@@ -453,7 +467,7 @@ test('a request of the canvas reaches only the canvas scheme and the HMR socket'
 
 test('a request of the shell or of the canvas proxy goes on', () => {
   const allowed = (url, frameOrigins, extra = {}) =>
-    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true, ...extra }, 4520);
+    canvasEgressAllowed({ url, frameOrigins, referrer: '', fromPage: true, ...extra }, hmr);
 
   assert.equal(allowed('http://127.0.0.1:4520/src/main.ts', ['http://127.0.0.1:4520']), true);
   assert.equal(allowed('https://example.invalid/', ['http://127.0.0.1:4520']), true);
@@ -465,4 +479,94 @@ test('a request of the shell or of the canvas proxy goes on', () => {
     true,
     'the proxy forwards the canvas referrer from the main process',
   );
+});
+
+const upgradeOf = (port, path, protocol) =>
+  new Promise((resolve) => {
+    const socket = connectSocket(port, '127.0.0.1', () =>
+      socket.write(
+        [
+          `GET ${path} HTTP/1.1`,
+          `Host: 127.0.0.1:${port}`,
+          'Connection: Upgrade',
+          'Upgrade: websocket',
+          'Sec-WebSocket-Version: 13',
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+          `Sec-WebSocket-Protocol: ${protocol}`,
+          `Origin: ${CANVAS_ORIGIN}`,
+          'Cookie: shell=secret',
+          '',
+          '',
+        ].join('\r\n'),
+      ),
+    );
+    let reply = '';
+    socket.on('data', (chunk) => {
+      reply += chunk;
+      if (reply.includes('\r\n\r\n')) {
+        socket.destroy();
+        resolve(reply.split('\r\n')[0]);
+      }
+    });
+    socket.on('error', () => resolve('error'));
+    socket.on('close', () => resolve(reply.split('\r\n')[0] || 'closed'));
+  });
+
+test('the canvas HMR socket takes only its own token or the bare ping, and hands Vite neither origin nor token', async (t) => {
+  const upstream = [];
+  const viteServer = createServer();
+  viteServer.on('upgrade', (request, socket) => {
+    upstream.push({ url: request.url, headers: request.headers });
+    socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+  });
+  await new Promise((resolve) => viteServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => viteServer.close(resolve)));
+  const canvasHmr = await startCanvasHmr({ vitePort: viteServer.address().port, token: 'canvas-token' });
+  t.after(() => canvasHmr.stop());
+
+  assert.equal(await upgradeOf(canvasHmr.port, '/?token=canvas-token', 'vite-hmr'), 'HTTP/1.1 101 Switching Protocols');
+  assert.equal(await upgradeOf(canvasHmr.port, '/', 'vite-ping'), 'HTTP/1.1 101 Switching Protocols');
+  for (const [path, protocol] of [
+    ['/?token=shell-token', 'vite-hmr'],
+    ['/', 'vite-hmr'],
+    ['/?token=canvas-token&x=1', 'vite-hmr'],
+    ['/other?token=canvas-token', 'vite-hmr'],
+    ['/?token=canvas-token', 'other'],
+    ['/?token=canvas-token', 'vite-ping'],
+  ]) {
+    assert.equal(await upgradeOf(canvasHmr.port, path, protocol), 'HTTP/1.1 403 Forbidden', `${path} ${protocol}`);
+  }
+  assert.deepEqual(
+    upstream.map(({ url, headers }) => [url, headers.origin, headers.cookie, headers['sec-websocket-protocol']]),
+    [
+      ['/', undefined, undefined, 'vite-hmr'],
+      ['/', undefined, undefined, 'vite-ping'],
+    ],
+  );
+  assert.equal(
+    canvasHmrUpgradeAllowed(
+      { url: '/?token=canvas-tokeX', headers: { 'sec-websocket-protocol': 'vite-hmr' } },
+      'canvas-token',
+    ),
+    false,
+  );
+});
+
+test('the canvas gets a Vite client that connects to its own HMR socket with its own token', async (t) => {
+  const { sources } = await foldersOf(t);
+  const viteClient =
+    'const hmrPort = 4520;\nconst directSocketHost = "127.0.0.1:4520/";\nconst wsToken = "shell-token";\n';
+  const server = await devServerOf(t, (_request, response) =>
+    response.writeHead(200, { etag: 'W/"1"' }).end(viteClient),
+  );
+  const response = await canvasHandlerOf(server.port, sources)('/@vite/client');
+  const client = await response.text();
+
+  assert.equal(
+    client,
+    'const hmrPort = 4530;\nconst directSocketHost = "127.0.0.1:4530/";\nconst wsToken = "canvas-token";\n',
+  );
+  assert.equal(response.headers.get('etag'), null);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(canvasClientOf('const hmrPort = 4520;', hmr), null, 'a client without the expected form is refused');
 });

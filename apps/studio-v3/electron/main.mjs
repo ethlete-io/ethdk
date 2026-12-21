@@ -14,6 +14,7 @@ import {
   navigationAllowed,
   registerCanvasScheme,
   SHELL_ENTRY_ARGUMENT,
+  startCanvasHmr,
 } from './canvas-protocol.mjs';
 import { gpuSwitchesOf } from './gpu-switches.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -184,15 +185,17 @@ async function start() {
     throw error;
   }
   stopping.signal.throwIfAborted();
+  const hmr = await startCanvasHmr({ vitePort: new URL(url).port });
   handleCanvasProtocol({
     protocol,
     net,
     port: new URL(url).port,
+    hmr,
     shellOrigin: new URL(url).origin,
     appRoot: fileURLToPath(new URL('..', import.meta.url)),
     roots: () => canvasRootsOf(workspaceRoot, designRoot),
   });
-  blockCanvasEgress({ session: session.defaultSession, port: new URL(url).port });
+  blockCanvasEgress({ session: session.defaultSession, hmr });
   await openWindow(url);
 }
 

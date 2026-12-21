@@ -1,4 +1,7 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { dirname, join, posix, relative, resolve, sep, win32 } from 'node:path';
 
 const CANVAS_SCHEME = 'studio-canvas';
@@ -269,7 +272,7 @@ export function registerCanvasScheme(protocol) {
 
 const hmrHostOf = (port) => `127.0.0.1:${port}`;
 
-/** The content security policy of every canvas response: only the canvas origin and the HMR socket on `port`. */
+/** The content security policy of every canvas response: only the canvas origin and the canvas HMR socket on `port`. */
 export const canvasPolicyOf = (port) =>
   [
     "default-src 'self'",
@@ -288,12 +291,13 @@ export const canvasPolicyOf = (port) =>
 const LOCAL_SCHEMES = new Set([`${CANVAS_SCHEME}:`, 'data:', 'blob:']);
 
 /**
- * Whether a request may go on. A request of the canvas reaches only the canvas scheme and the HMR socket on `port`:
+ * Whether a request may go on. A request of the canvas reaches only the canvas scheme and the canvas HMR socket of
+ * `hmr` (`startCanvasHmr`), with its token or bare for the reconnect ping:
  * its frame or one of the frames around it is on the canvas origin (`frameOrigins`, innermost first), or a frameless
  * request of a page names the canvas as its referrer. `frameOrigins` is null for a frame disposed before its request
  * is judged, which counts as the canvas.
  */
-export function canvasEgressAllowed({ url, frameOrigins, referrer, fromPage }, port) {
+export function canvasEgressAllowed({ url, frameOrigins, referrer, fromPage }, hmr) {
   const fromCanvas =
     !frameOrigins ||
     frameOrigins.includes(CANVAS_ORIGIN) ||
@@ -302,7 +306,12 @@ export function canvasEgressAllowed({ url, frameOrigins, referrer, fromPage }, p
   const target = new URL(url);
   if (LOCAL_SCHEMES.has(target.protocol)) return target.protocol !== `${CANVAS_SCHEME}:` || isCanvas(target);
 
-  return target.protocol === 'ws:' && target.host === hmrHostOf(port);
+  return (
+    target.protocol === 'ws:' &&
+    target.host === hmrHostOf(hmr.port) &&
+    target.pathname === '/' &&
+    (target.search === '' || target.search === `?token=${hmr.token}`)
+  );
 }
 
 const frameOriginsOf = (frame) => {
@@ -316,8 +325,8 @@ const frameOriginsOf = (frame) => {
   return origins;
 };
 
-/** Cancels every request of the canvas that leaves the canvas scheme and the HMR socket on `port`. */
-export function blockCanvasEgress({ session, port }) {
+/** Cancels every request of the canvas that leaves the canvas scheme and the canvas HMR socket of `hmr`. */
+export function blockCanvasEgress({ session, hmr }) {
   session.webRequest.onBeforeRequest((details, callback) => {
     const allowed = canvasEgressAllowed(
       {
@@ -326,7 +335,7 @@ export function blockCanvasEgress({ session, port }) {
         referrer: details.referrer,
         fromPage: details.webContentsId !== undefined,
       },
-      port,
+      hmr,
     );
     callback({ cancel: !allowed });
   });
@@ -338,16 +347,106 @@ export function blockCanvasEgress({ session, port }) {
 // script of the canvas then fails with net::ERR_UNEXPECTED.
 const FORWARDED_HEADERS = ['accept', 'if-none-match', 'range', 'sec-fetch-dest'];
 
+const UPGRADE_HEADERS = new Set([
+  'connection',
+  'upgrade',
+  'sec-websocket-key',
+  'sec-websocket-version',
+  'sec-websocket-protocol',
+  'sec-websocket-extensions',
+]);
+
+const tokenMatches = (given, token) =>
+  !!given && given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token));
+
+/** Whether the canvas HMR socket takes an upgrade: the Vite HMR socket with the canvas token, or the bare Vite ping. */
+export function canvasHmrUpgradeAllowed({ url, headers }, token) {
+  const target = new URL(url, 'http://canvas-hmr');
+  if (target.pathname !== '/') return false;
+  const protocol = headers['sec-websocket-protocol'];
+  if (protocol === 'vite-ping') return target.search === '';
+
+  return (
+    protocol === 'vite-hmr' &&
+    target.search === `?token=${target.searchParams.get('token')}` &&
+    tokenMatches(target.searchParams.get('token'), token)
+  );
+}
+
+const upstreamUpgradeOf = ({ rawHeaders }, vitePort) => {
+  const lines = ['GET / HTTP/1.1', `Host: ${hmrHostOf(vitePort)}`];
+  for (let index = 0; index < rawHeaders.length; index += 2) {
+    if (UPGRADE_HEADERS.has(rawHeaders[index].toLowerCase()))
+      lines.push(`${rawHeaders[index]}: ${rawHeaders[index + 1]}`);
+  }
+
+  return `${lines.join('\r\n')}\r\n\r\n`;
+};
+
+/**
+ * Starts the canvas's own HMR socket on a free local port, with a token of its own that Vite's socket does not take.
+ * An allowed upgrade is passed to the Vite socket on `vitePort` without Origin and token, which Vite takes from a local
+ * client; anything else gets a 403. Resolves to `{ port, token, stop }`.
+ */
+export async function startCanvasHmr({ vitePort, token = randomBytes(18).toString('base64url') }) {
+  const server = createServer((_request, response) => response.writeHead(404).end());
+  server.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => socket.destroy());
+    if (!canvasHmrUpgradeAllowed(request, token)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+
+      return;
+    }
+    const upstream = connect(Number(vitePort), '127.0.0.1', () => {
+      upstream.write(upstreamUpgradeOf(request, vitePort));
+      if (head.length) upstream.write(head);
+      socket.pipe(upstream).pipe(socket);
+    });
+    upstream.on('error', () => socket.destroy());
+    upstream.on('close', () => socket.destroy());
+    socket.on('close', () => upstream.destroy());
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const stop = () =>
+    new Promise((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    });
+
+  return { port: server.address().port, token, stop };
+}
+
+const VITE_CLIENT = '/@vite/client';
+const CLIENT_SOCKET = [
+  [/const hmrPort = \d+;/gu, (hmr) => `const hmrPort = ${hmr.port};`],
+  [/const directSocketHost = "[^"]*";/gu, (hmr) => `const directSocketHost = "${hmrHostOf(hmr.port)}/";`],
+  [/const wsToken = "[^"]*";/gu, (hmr) => `const wsToken = "${hmr.token}";`],
+];
+
+/** The Vite client pointed at the canvas HMR socket of `hmr`, or null when the client does not have the expected form. */
+export function canvasClientOf(code, hmr) {
+  let client = code;
+  for (const [pattern, replacement] of CLIENT_SOCKET) {
+    if (client.match(pattern)?.length !== 1) return null;
+    client = client.replace(pattern, replacement(hmr));
+  }
+
+  return client;
+}
+
 const refused = () => new Response(null, { status: 404 });
 
 /**
- * Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell, every
- * response under `canvasPolicyOf(port)`.
+ * Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell, its
+ * Vite client on the canvas HMR socket of `hmr`, every response under `canvasPolicyOf(hmr.port)`.
  * `roots()` names the folders a `/@fs` request may read from, `appRoot` the app whose canvas modules it serves; a
  * redirect of the dev server is refused, never followed.
  */
-export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot, roots }) {
-  const policy = canvasPolicyOf(port);
+export function handleCanvasProtocol({ protocol, net, port, hmr, shellOrigin, appRoot, roots }) {
+  const policy = canvasPolicyOf(hmr.port);
   let known = canvasModulesOf(appRoot);
   const modules = async (path) => {
     const current = await known;
@@ -356,13 +455,19 @@ export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot
 
     return known;
   };
+  const bodyOf = {
+    [CANVAS_PAGE]: (html) => canvasPageOf(html, shellOrigin),
+    [VITE_CLIENT]: (code) => canvasClientOf(code, hmr),
+  };
   protocol.handle(CANVAS_SCHEME, async (request) => {
     const target = canvasTargetOf(request.url, port);
     if (!target || !(await canvasRequestAllowed(request, { appRoot, roots: roots(), modules }))) return refused();
+    const rewrite = bodyOf[new URL(request.url).pathname];
 
     const headers = new Headers(
       FORWARDED_HEADERS.flatMap((name) => (request.headers.has(name) ? [[name, request.headers.get(name)]] : [])),
     );
+    if (rewrite) headers.delete('if-none-match');
 
     let response;
     try {
@@ -377,19 +482,19 @@ export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot
     }
     const responseHeaders = new Headers(response.headers);
     responseHeaders.set('content-security-policy', policy);
-    if (new URL(request.url).pathname !== CANVAS_PAGE || !response.ok) {
+    if (!rewrite || !response.ok) {
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
         headers: responseHeaders,
       });
     }
-    responseHeaders.delete('content-length');
+    const body = rewrite(await response.text());
+    if (body === null) return new Response(null, { status: 502, headers: { 'content-security-policy': policy } });
+    for (const name of ['content-length', 'etag', 'last-modified']) responseHeaders.delete(name);
+    responseHeaders.set('cache-control', 'no-store');
 
-    return new Response(canvasPageOf(await response.text(), shellOrigin), {
-      status: response.status,
-      headers: responseHeaders,
-    });
+    return new Response(body, { status: response.status, headers: responseHeaders });
   });
 
   return () => protocol.unhandle(CANVAS_SCHEME);
