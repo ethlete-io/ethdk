@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import ts from 'typescript';
 import type { Plugin } from 'vite';
@@ -73,7 +74,7 @@ const productFolderOf = (file: string) => {
   return product ? file.slice(0, index + DESIGN_DIR.length) + product + '/' : null;
 };
 
-const importRefusalOf = (specifier: string, file: string) => {
+const importRefusalOf = (specifier: string, file: string, product: string | null) => {
   if (
     ALLOWED_PACKAGES.has(specifier) ||
     specifier === ALLOWED_PACKAGE_PREFIX ||
@@ -83,8 +84,6 @@ const importRefusalOf = (specifier: string, file: string) => {
   }
 
   if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/[?#]/.test(specifier)) {
-    const product = productFolderOf(file);
-
     if (product && posix.resolve(posix.dirname(file), specifier).startsWith(product)) {
       return null;
     }
@@ -193,7 +192,11 @@ const isAssignmentTarget = (node: ts.Node): boolean => {
 };
 
 /** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
-export function designSourceRefusalOf(code: string, file: string): string | null {
+export function designSourceRefusalOf(
+  code: string,
+  file: string,
+  product: string | null = productFolderOf(file),
+): string | null {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const checker = checkerOf(source);
   let refusal: string | null = null;
@@ -260,7 +263,7 @@ export function designSourceRefusalOf(code: string, file: string): string | null
 
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
-      const text = importRefusalOf(specifier, file);
+      const text = importRefusalOf(specifier, file, product);
 
       if (text) {
         refuse(node, text);
@@ -328,21 +331,86 @@ export function designSourceRefusalOf(code: string, file: string): string | null
   return refusal;
 }
 
-/** Vite plugin that replaces a design source with a throwing module when it breaks the fence; it runs before the Angular plugin, so it judges the source Vite loaded. */
+const REFUSED_MODULE = '\0studio-design-refused:';
+
+const realPathOf = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+/** Vite plugin that replaces a design source with a throwing module when it breaks the fence; it runs before the Angular plugin, so it judges the source Vite loaded, and it refuses a design path whose real path leaves its product folder. */
 export function designSourceFence(): Plugin {
+  const realProducts = new Map<string, string>();
+  const productOfModule = (id: string) => realProducts.get(id) ?? productFolderOf(id);
+
+  const lexicalOf = (source: string, importer: string | undefined) => {
+    if (source.startsWith('/@fs/')) {
+      const path = source.slice('/@fs'.length).split('?')[0] ?? '';
+      const product = productFolderOf(path);
+
+      return product ? { path, product } : null;
+    }
+
+    const importerPath = importer?.split('?')[0];
+    const product =
+      importerPath && (source.startsWith('./') || source.startsWith('../')) && productOfModule(importerPath);
+
+    return product ? { path: posix.resolve(posix.dirname(importerPath), source), product } : null;
+  };
+
   return {
     name: 'studio-design-source-fence',
     enforce: 'pre',
+    resolveId: {
+      order: 'pre',
+      async handler(source, importer, options) {
+        const lexical = lexicalOf(source, importer);
+
+        if (!lexical) {
+          return undefined;
+        }
+
+        const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+
+        if (!resolved || resolved.external || resolved.id.startsWith('\0')) {
+          return resolved;
+        }
+
+        const file = resolved.id.split('?')[0] ?? resolved.id;
+        const product = `${realPathOf(lexical.product)}/`;
+
+        if (!realPathOf(file).startsWith(product)) {
+          const message = `Studio lehnt diesen Design-Code ab: "${lexical.path}" zeigt aus dem Produktordner heraus.`;
+
+          return `${REFUSED_MODULE}${encodeURIComponent(message)}`;
+        }
+
+        if (!productFolderOf(file) && DESIGN_MODULE.test(file)) {
+          realProducts.set(file, product);
+        }
+
+        return resolved;
+      },
+    },
+    load(id) {
+      return id.startsWith(REFUSED_MODULE)
+        ? `throw new Error(${JSON.stringify(decodeURIComponent(id.slice(REFUSED_MODULE.length)))});\n`
+        : undefined;
+    },
     transform: {
       order: 'pre',
       handler(code, id) {
         const path = id.split('?')[0] ?? id;
+        const product = realProducts.get(path);
 
-        if (!isDesignModule(path)) {
+        if (!product && !isDesignModule(path)) {
           return undefined;
         }
 
-        const message = designSourceRefusalOf(code, path);
+        const message = designSourceRefusalOf(code, path, product ?? productFolderOf(path));
 
         return message ? { code: `throw new Error(${JSON.stringify(message)});\n`, map: null } : undefined;
       },

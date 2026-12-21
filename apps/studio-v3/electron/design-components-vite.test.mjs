@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -250,6 +250,56 @@ test('a design .js or .mts helper with a banned global is served as a refusal', 
       await writeFile(join(folder, name), 'export const B = () => parent;\n');
       assert.match(await served(join(folder, name)), /Studio lehnt/u, name);
     }
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a symlink in a product folder whose real path leaves the folder is served as a refusal', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-symlink-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/v');
+  const outside = join(dir, 'outside');
+  await mkdir(folder, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, 'helper.ts'), 'export const B = () => parent;\n');
+  await writeFile(join(outside, 'clean.ts'), "export const C = 'sauber';\n");
+  await symlink(join(outside, 'helper.ts'), join(folder, 'helper.ts'));
+  await symlink(join(outside, 'clean.ts'), join(folder, 'clean.ts'));
+  await symlink(outside, join(folder, 'shared'));
+  await writeFile(join(folder, 'page.component.ts'), "export { C } from './shared/clean';\n");
+  const { server, served } = await designServerOf(dir);
+  try {
+    assert.match(await served(join(folder, 'helper.ts')), /Studio lehnt.*Produktordner/u);
+    assert.match(await served(join(folder, 'clean.ts')), /Studio lehnt.*Produktordner/u);
+    const resolved = await server.environments.client.pluginContainer.resolveId(
+      './shared/clean',
+      join(folder, 'page.component.ts'),
+    );
+    assert.ok(resolved?.id.startsWith('\0'), resolved?.id);
+    assert.doesNotMatch(await served(join(folder, 'page.component.ts')), /outside\/clean/u);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a product folder reached through a symlink stays fenced', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-symlinked-product-'));
+  const real = join(dir, 'real-produkt');
+  await mkdir(join(real, 'v'), { recursive: true });
+  await mkdir(join(dir, '.ethlete/design'), { recursive: true });
+  await symlink(real, join(dir, '.ethlete/design/produkt'));
+  await writeFile(join(real, 'v/bad.ts'), 'export const B = () => parent;\n');
+  await writeFile(join(real, 'v/a.ts'), "export { C } from './b';\n");
+  await writeFile(join(real, 'v/b.ts'), "export const C = 'sauber';\n");
+  const { server, served } = await designServerOf(dir);
+  try {
+    const lexical = join(dir, '.ethlete/design/produkt/v');
+    assert.match(await served(join(lexical, 'bad.ts')), /Studio lehnt.*parent/u);
+    const clean = await served(join(lexical, 'a.ts'));
+    assert.doesNotMatch(clean, /Studio lehnt/u);
+    assert.match(clean, /\/v\/b\.ts/u);
   } finally {
     await server.close();
     await rm(dir, { recursive: true, force: true });
