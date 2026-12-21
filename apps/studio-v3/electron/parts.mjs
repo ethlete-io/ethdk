@@ -37,17 +37,30 @@ export const usedByOf = (page, partId, data) =>
 export const usedOnOf = (pages, partId, data) =>
   pages.flatMap(({ id, page }) => usedByOf(page, partId, data).map((use) => ({ pageId: id, ...use })));
 
+const valuesOf = (input) =>
+  `${input.values.map((value) => (input.about?.[value] ? `${value} (${input.about[value]})` : value)).join(', ')}; Standard ${input.fallback}`;
+
+const keysOf = (kind) => {
+  const { inputs, vars } = SDK_PARTS[kind];
+  const named = Object.entries(inputs).map(([name, input]) => `"${name}": ${valuesOf(input)}`);
+
+  return [...named, ...vars.map((name) => `"${name}": eine Länge`), '"icon": "none" oder ein Icon-Name'].join('; ');
+};
+
 export function appearanceOf(kind, value, where = 'appearance') {
-  const allowed = APPEARANCES[kind];
-  if (!allowed)
-    throw new Error(`Teil-Art "${kind}" gibt es nicht, erlaubt sind ${Object.keys(APPEARANCES).join(', ')}`);
-  if (!value || typeof value !== 'object') throw new Error(`${where} braucht ein Objekt`);
+  if (!Object.hasOwn(SDK_PARTS, kind))
+    throw new Error(`Teil-Art "${kind}" gibt es nicht, erlaubt sind ${Object.keys(SDK_PARTS).join(', ')}`);
+  if (!value || typeof value !== 'object')
+    throw new Error(`${where} braucht ein Objekt; ${kind} nimmt ${keysOf(kind)}`);
+  const allowed = SDK_PARTS[kind].inputs;
   const appearance = {};
-  for (const [key, values] of Object.entries(allowed)) {
-    if (!values.includes(value[key])) {
-      throw new Error(
-        `${where}: "${key}" "${value[key]}" gibt es für ${kind} nicht, erlaubt sind ${values.join(', ')}`,
-      );
+  for (const [key, input] of Object.entries(allowed)) {
+    if (value[key] === undefined) {
+      appearance[key] = input.fallback;
+      continue;
+    }
+    if (!input.values.includes(value[key])) {
+      throw new Error(`${where}: "${key}" "${value[key]}" gibt es für ${kind} nicht, erlaubt sind ${valuesOf(input)}`);
     }
     appearance[key] = value[key];
   }
@@ -55,7 +68,7 @@ export function appearanceOf(kind, value, where = 'appearance') {
     if (key.startsWith('--et-')) {
       if (!APPEARANCE_VARS[kind].includes(key)) {
         throw new Error(
-          `${where}: "${key}" gibt es für ${kind} nicht, erlaubt sind ${APPEARANCE_VARS[kind].join(', ')}`,
+          `${where}: "${key}" gibt es für ${kind} nicht, erlaubt sind ${APPEARANCE_VARS[kind].join(', ') || 'keine Variablen'}`,
         );
       }
       if (typeof setting !== 'string' || !LENGTH.test(setting.trim())) {
@@ -67,6 +80,8 @@ export function appearanceOf(kind, value, where = 'appearance') {
         throw new Error(`${where}: "icon" ist "none" oder ein Icon-Name aus foundations/icons/icons.json`);
       }
       appearance[key] = setting;
+    } else if (!Object.hasOwn(allowed, key)) {
+      throw new Error(`${where}: "${key}" gibt es für ${kind} nicht; ${kind} nimmt ${keysOf(kind)}`);
     }
   }
 

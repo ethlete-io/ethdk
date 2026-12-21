@@ -613,7 +613,17 @@ export const withPartIconsOf = (
 };
 
 type HeadlessRoles = {
-  readonly roles: Readonly<Record<string, { readonly place: 'host' | 'anywhere'; readonly required?: boolean }>>;
+  readonly roles: Readonly<
+    Record<
+      string,
+      {
+        readonly place: 'host' | 'anywhere';
+        readonly required?: boolean;
+        readonly tag?: string;
+        readonly about?: string;
+      }
+    >
+  >;
 };
 
 /** The errors of the `studio-role` elements under every part of `nodes`; `partOf` gives a ref's kind and tier. */
@@ -642,7 +652,13 @@ export const headlessRoleErrorsOf = (
         }
         if (part && headless) {
           const names = Object.keys(headless.roles);
-          const list = `Rollen von ${part.kind}: ${names.join(', ')}`;
+          const notes = Object.entries(headless.roles)
+            .filter(([, row]) => row.about)
+            .map(
+              ([name, row]) =>
+                `${name}: ${row.about} (${[row.tag, row.place === 'host' ? 'direkt im Teil' : 'irgendwo im Teil', row.required ? 'genau einmal' : ''].filter(Boolean).join(', ')})`,
+            );
+          const list = `Rollen von ${part.kind}: ${names.join(', ')}${notes.length ? ` (${notes.join('; ')})` : ''}`;
           for (const { role, depth } of found) {
             const row = headless.roles[role];
             if (!row) errors.push(`Teil "${node.ref}": studio-role "${role}" gibt es nicht; ${list}`);

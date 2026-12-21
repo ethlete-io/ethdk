@@ -1,137 +1,46 @@
-export type SdkPartShape = 'content' | 'template' | 'items';
+import { BUTTON_PART } from './sdk-parts/button.ts';
+import { CARD_PART } from './sdk-parts/card.ts';
+import { CAROUSEL_PART } from './sdk-parts/carousel.ts';
+import { SDK_PART_INPUTS } from './sdk-parts/inputs.generated.ts';
+import { SCROLLABLE_PART } from './sdk-parts/scrollable.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; node cannot resolve an extensionless value import
+import type { SdkPartFamily, SdkPartHeadless, SdkPartRow } from './sdk-parts/types';
 
-export type SdkPartInput = {
-  readonly values: readonly string[];
-  readonly fallback: string;
-  readonly about?: Readonly<Record<string, string>>;
-};
-
-export type SdkPartRole = {
-  readonly tag: string;
-  readonly directive?: string;
-  readonly attrs?: Readonly<Record<string, string>>;
-  readonly inputs?: readonly string[];
-  readonly place: 'host' | 'anywhere';
-  readonly each?: { readonly tag: string; readonly directive: string };
-  readonly required?: boolean;
-  readonly about: string;
-};
-
-export type SdkPartHeadless = {
-  readonly host: { readonly tag: string; readonly directive: string };
-  readonly component: string;
-  readonly imports: readonly string[];
-  readonly roles: Readonly<Record<string, SdkPartRole>>;
-};
-
-export type SdkPartRow = {
-  readonly component: string;
-  readonly shape: SdkPartShape;
-  readonly host: string;
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly imports: string | readonly string[];
-  readonly inputs: Readonly<Record<string, SdkPartInput>>;
-  readonly vars: readonly string[];
-  readonly disables?: boolean;
-  readonly slide?: string;
-  readonly headless?: SdkPartHeadless;
-};
+export type {
+  SdkPartFamily,
+  SdkPartHeadless,
+  SdkPartInput,
+  SdkPartRole,
+  SdkPartRow,
+  SdkPartShape,
+} from './sdk-parts/types';
 
 /**
- * One row per SDK component family a `studio-part` renders as. The host branches in
- * `free-section.component.ts` and `sdk-part-imports.ts` are generated from it by
- * `node apps/studio-v3/electron/sdk-part-hosts.mjs`; part validation in `parts.mjs` reads it directly.
+ * One family per SDK component a `studio-part` renders as, one file each under `sdk-parts/`. Input values and
+ * defaults are read from the SDK components into `sdk-parts/inputs.generated.ts`, and the host branches of
+ * `free-section.component.ts` are written from these rows, both by `node apps/studio-v3/electron/sdk-part-hosts.mjs`.
  */
-export const SDK_PARTS = {
-  button: {
-    component: 'ButtonComponent',
-    shape: 'content',
-    host: 'button',
-    attrs: { 'et-button': '', type: 'button', tabindex: '-1' },
-    imports: 'BUTTON_IMPORTS',
-    inputs: {
-      variant: { values: ['filled', 'outline', 'tonal', 'transparent'], fallback: 'filled' },
-      size: { values: ['xs', 'sm', 'md', 'lg', 'xl'], fallback: 'md' },
-    },
-    vars: ['--et-button-border-radius', '--et-button-border-width'],
-    disables: true,
-  },
-  card: {
-    component: 'CardComponent',
-    shape: 'content',
-    host: 'et-card',
-    attrs: {},
-    imports: 'CARD_IMPORTS',
-    inputs: { variant: { values: ['elevated', 'outlined', 'filled'], fallback: 'outlined' } },
-    vars: ['--et-card-border-radius'],
-  },
-  scrollable: {
-    component: 'ScrollableComponent',
-    shape: 'items',
-    host: 'et-scrollable',
-    attrs: {
-      etScrollableButtons: '',
-      etScrollableSnap: '',
-      etScrollableDrag: '',
-      scrollableClass: 'gap-(--track-gap) px-(--track-inset) scroll-px-(--track-inset)',
-    },
-    imports: ['SCROLLABLE_IMPORTS', 'SCROLLABLE_NAVIGATION_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS'],
-    inputs: {
-      itemSize: {
-        values: ['auto', 'half', 'third', 'quarter'],
-        fallback: 'auto',
-        about: {
-          auto: 'each card keeps its own width',
-          half: 'two cards fill the width',
-          third: 'three cards fill the width',
-          quarter: 'four cards fill the width',
-        },
-      },
-    },
-    vars: [],
-  },
-  carousel: {
-    component: 'CarouselComponent',
-    shape: 'template',
-    host: 'et-carousel',
-    attrs: {},
-    imports: 'CAROUSEL_IMPORTS',
-    inputs: {
-      itemSize: {
-        values: ['full', 'auto'],
-        fallback: 'full',
-        about: { full: 'one slide fills the width, a stage', auto: 'slides keep their own width' },
-      },
-    },
-    vars: [],
-    slide: 'etCarouselSlide',
-    headless: {
-      host: { tag: 'div', directive: 'etCarousel' },
-      component: 'CarouselDirective',
-      imports: ['CAROUSEL_IMPORTS', 'SCROLLABLE_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS'],
-      roles: {
-        track: {
-          tag: 'et-scrollable',
-          attrs: { etScrollableSnap: '', etScrollableDrag: '', renderMasks: 'false', scrollMode: 'element' },
-          inputs: ['itemSize'],
-          place: 'host',
-          each: { tag: 'div', directive: 'etCarouselItem' },
-          required: true,
-          about: 'the sliding track; each child is one slide',
-        },
-        previous: {
-          tag: 'button',
-          directive: 'etCarouselPrevious',
-          place: 'anywhere',
-          about: 'goes one slide back',
-        },
-        next: { tag: 'button', directive: 'etCarouselNext', place: 'anywhere', about: 'goes one slide on' },
-      },
-    },
-  },
-} as const satisfies Record<string, SdkPartRow>;
+export const SDK_PART_FAMILIES = {
+  button: BUTTON_PART,
+  card: CARD_PART,
+  scrollable: SCROLLABLE_PART,
+  carousel: CAROUSEL_PART,
+} as const satisfies Record<string, SdkPartFamily>;
 
-export type SdkPartKind = keyof typeof SDK_PARTS;
+export type SdkPartKind = keyof typeof SDK_PART_FAMILIES;
+
+type SdkPartRows = {
+  readonly [TKind in SdkPartKind]: Omit<(typeof SDK_PART_FAMILIES)[TKind], 'inputs'> & {
+    readonly inputs: (typeof SDK_PART_INPUTS)[TKind];
+  };
+};
+
+export const SDK_PARTS = Object.fromEntries(
+  Object.entries(SDK_PART_FAMILIES).map(([kind, family]) => [
+    kind,
+    { ...family, inputs: SDK_PART_INPUTS[kind as SdkPartKind] },
+  ]),
+) as SdkPartRows satisfies Record<string, SdkPartRow>;
 
 /** The kind a `studio-part` ref renders as when the product has no part of that id. */
 export const FALLBACK_SDK_PART: SdkPartKind = 'button';

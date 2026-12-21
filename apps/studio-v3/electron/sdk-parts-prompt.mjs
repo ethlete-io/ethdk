@@ -4,50 +4,30 @@ import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 
 export const SDK_PART_DOCS_FILE = fileURLToPath(new URL('./sdk-part-docs.json', import.meta.url));
 
-const SHAPE_PROMPT = {
-  content: 'the part content',
-  template: 'the slides, one per child (a `<studio-repeat>` inside gives one slide per row)',
-  items: 'the cards, one per child (a `<studio-repeat>` inside gives one card per row)',
-  image: 'one `<studio-media kind="image">`, nothing else',
-};
-
 const LADDER =
-  'Use these parts where they fit the composition; a layout draft may build its own anatomy in plain markup. A part takes an input from its list, a `--et-*` variable from its list set on the part in `parts.json`, or `"tier": "headless"` where the kind lists a headless tier.';
+  'Use these parts where they fit the composition; a layout draft may build its own anatomy in plain markup. Write `appearance` as `{}` for the SDK defaults or with the inputs you want: Studio refuses an input, value or `--et-*` variable a part does not take and names the ones it takes. A kind marked headless also takes `"tier": "headless"`: your own anatomy inside the part, each piece marked with `studio-role`; Studio names the roles it needs. A role element renders as an SDK tag, so select it by class, never by tag.';
 
 const docsOfFile = () => JSON.parse(readFileSync(SDK_PART_DOCS_FILE, 'utf8'));
 
-const inputOf = (name, input) => {
-  const values = input.values.map((value) => (input.about?.[value] ? `${value} (${input.about[value]})` : value));
+const itemsLineOf = (rows) => {
+  const kinds = Object.entries(rows)
+    .filter(([, row]) => row.shape !== 'content')
+    .map(([kind]) => `\`${kind}\``);
 
-  return `\`${name}\` ${values.join(', ')}; default ${input.fallback}`;
+  return kinds.length
+    ? [
+        `In ${new Intl.ListFormat('en').format(kinds)} every child is one card or slide; a \`<studio-repeat>\` inside gives one per row.`,
+      ]
+    : [];
 };
 
 const itemOf = (kind, row, docs) => {
   const purpose = docs[kind]?.default;
   if (!purpose) throw new Error(`sdk-part-docs.json has no purpose for the part kind "${kind}"`);
-  const shape = SHAPE_PROMPT[row.shape];
-  if (!shape) throw new Error(`no prompt phrase for the shape "${row.shape}" of "${kind}"`);
-  const inputs = Object.entries(row.inputs).map(([name, input]) => inputOf(name, input));
-  const parts = [
-    `- \`${kind}\` (\`${row.host}\`): ${purpose} Children: ${shape}.`,
-    `Inputs: ${inputs.length ? inputs.join('; ') : 'none (an empty `appearance` `{}`)'}.`,
-  ];
-  if (row.vars.length) parts.push(`Variables: ${row.vars.map((name) => `\`${name}\``).join(', ')}.`);
-  if (row.headless) parts.push(headlessOf(row.headless));
 
-  return parts.join(' ');
+  return `- \`${kind}\` (\`${row.host}\`${row.headless ? ', headless too' : ''}): ${purpose}`;
 };
 
-const roleOf = (name, role) =>
-  `\`${name}\` (renders as \`${role.tag}\`, ${role.place === 'host' ? 'a direct child of the part' : 'anywhere in the part'}${role.required ? ', exactly once' : ''}: ${role.about})`;
-
-const headlessOf = (headless) =>
-  `Headless tier: your own anatomy inside the part, each piece marked with \`studio-role\`: ${Object.entries(
-    headless.roles,
-  )
-    .map(([name, role]) => roleOf(name, role))
-    .join(', ')}. A role element renders as the tag named, so select it by class, never by tag.`;
-
-/** The prompt list of the SDK part kinds: one item per registry row, written from the row and its JSDoc purpose. */
+/** The prompt list of the SDK part kinds: one line per registry row, its name and the first JSDoc sentence of its component. */
 export const sdkPartsPromptOf = (rows = SDK_PARTS, docs = docsOfFile()) =>
-  [LADDER, ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs))].join('\n');
+  [LADDER, ...itemsLineOf(rows), ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs))].join('\n');

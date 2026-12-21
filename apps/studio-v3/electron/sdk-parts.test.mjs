@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_PART_INPUTS_FILE, sdkPartInputsOf } from './sdk-part-inputs.mjs';
 import { APPEARANCES, APPEARANCE_VARS, appearanceOf, partRecordsOf } from './parts.mjs';
 import { instructionsOf } from './agent-process.mjs';
 import { filledPromptOf } from './prompt-blocks.mjs';
@@ -37,7 +38,7 @@ const BADGE = {
 
 const readFileSyncOf = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
 
-const rowSource = (kind, row) => `  ${kind}: ${JSON.stringify(row)},\n} as const satisfies`;
+const withEntry = (text, end, kind, value) => text.replace(end, `  ${kind}: ${JSON.stringify(value)},\n${end}`);
 
 const compiles = async (kind, row) => {
   const cache = join(workspace, 'node_modules/.cache');
@@ -46,8 +47,18 @@ const compiles = async (kind, row) => {
   try {
     await cp(join(app, 'src'), join(dir, 'src'), { recursive: true });
     const registryFile = join(dir, 'src/app/sdk-parts.ts');
-    const registry = await readFile(registryFile, 'utf8');
-    await writeFile(registryFile, registry.replace(/\n\} as const satisfies/u, `\n${rowSource(kind, row)}`));
+    const family = { ...row, inputs: Object.fromEntries(Object.keys(row.inputs).map((name) => [name, {}])) };
+    await writeFile(
+      registryFile,
+      withEntry(
+        await readFile(registryFile, 'utf8'),
+        '} as const satisfies Record<string, SdkPartFamily>;',
+        kind,
+        family,
+      ),
+    );
+    const inputsFile = join(dir, 'src/app/sdk-parts/inputs.generated.ts');
+    await writeFile(inputsFile, withEntry(await readFile(inputsFile, 'utf8'), '} as const;', kind, row.inputs));
     const rows = { ...SDK_PARTS, [kind]: row };
     const generated = await generatedOf(rows, await readFile(COMPONENT_FILE, 'utf8'));
     await writeFile(join(dir, 'src/app/free-section.component.ts'), generated.component);
@@ -56,7 +67,7 @@ const compiles = async (kind, row) => {
       join(dir, 'tsconfig.json'),
       JSON.stringify({
         extends: join(app, 'tsconfig.json'),
-        compilerOptions: { types: [], noEmit: true },
+        compilerOptions: { types: [], noEmit: true, allowImportingTsExtensions: true },
         files: (await readdir(join(dir, 'src'), { recursive: true }))
           .filter((file) => file.endsWith('.ts'))
           .map((file) => join('src', file)),
@@ -73,37 +84,68 @@ const compiles = async (kind, row) => {
   }
 };
 
-test('the generated host branches and imports match the registry', async () => {
+test('the generated host branches, imports and SDK inputs match the registry', async () => {
   const generated = await generatedOf();
-  assert.equal(
-    await readFile(COMPONENT_FILE, 'utf8'),
-    generated.component,
-    'node apps/studio-v3/electron/sdk-part-hosts.mjs',
-  );
-  assert.equal(
-    await readFile(IMPORTS_FILE, 'utf8'),
-    generated.imports,
-    'node apps/studio-v3/electron/sdk-part-hosts.mjs',
-  );
+  const hint = 'node apps/studio-v3/electron/sdk-part-hosts.mjs';
+  assert.equal(await readFile(COMPONENT_FILE, 'utf8'), generated.component, hint);
+  assert.equal(await readFile(IMPORTS_FILE, 'utf8'), generated.imports, hint);
+  assert.equal(await readFile(SDK_PART_INPUTS_FILE, 'utf8'), generated.inputs, hint);
 });
 
 test('the committed part docs match the JSDoc of the registry components', async () => {
   assert.equal(await readFile(SDK_PART_DOCS_FILE, 'utf8'), (await generatedOf()).docs);
 });
 
-test('the prompt lists every registry kind with every allowed value and variable, and holds no marker', () => {
+test('input values and defaults are read from the SDK component, through its host directives too', async () => {
+  const inputs = await sdkPartInputsOf({
+    button: { component: 'ButtonComponent', inputs: { size: {} } },
+    track: { component: 'ScrollableComponent', inputs: { itemSize: { about: { half: 'two' } } } },
+  });
+
+  assert.deepEqual(inputs.button.size, { values: ['xs', 'sm', 'md', 'lg', 'xl'], fallback: 'md' });
+  assert.deepEqual(inputs.track.itemSize, {
+    values: ['auto', 'same', 'half', 'third', 'quarter', 'full'],
+    fallback: 'auto',
+    about: { half: 'two' },
+  });
+  await assert.rejects(
+    sdkPartInputsOf({ button: { component: 'ButtonComponent', inputs: { sparkle: {} } } }),
+    /ButtonComponent\.sparkle is no input/u,
+  );
+  await assert.rejects(
+    sdkPartInputsOf({ button: { component: 'ButtonComponent', inputs: { size: { about: { huge: 'x' } } } } }),
+    /about names huge, not an SDK value/u,
+  );
+});
+
+test('the prompt names every registry kind in one line, without inputs, values or variables', () => {
   const prompt = instructionsOf(false);
 
   assert.doesNotMatch(prompt, /<!-- block:/u);
   assert.doesNotMatch(readFileSyncOf('agent-prompt.md'), /"button" \| "card"/u);
   for (const [kind, row] of Object.entries(SDK_PARTS)) {
-    assert.match(prompt, new RegExp(`- \`${kind}\` \\(\`${row.host}\`\\)`, 'u'), kind);
-    for (const [name, input] of Object.entries(row.inputs)) {
-      assert.ok(prompt.includes(`\`${name}\``), name);
-      for (const value of input.values) assert.ok(prompt.includes(value), `${kind}.${name}=${value}`);
-    }
-    for (const name of row.vars) assert.ok(prompt.includes(`\`${name}\``), name);
+    const line = prompt.split('\n').find((candidate) => candidate.startsWith(`- \`${kind}\` (\`${row.host}\``));
+    assert.ok(line, kind);
+    assert.equal(line.match(/\.(?=\s|$)/gu)?.length, 1, line);
+    for (const name of Object.keys(row.inputs)) assert.ok(!line.includes(`\`${name}\``), `${kind}.${name}`);
   }
+  assert.ok(!prompt.includes('quarter (four cards fill the width)'));
+  assert.match(prompt, /- `carousel` \(`et-carousel`, headless too\)/u);
+});
+
+test('the check names a wrong input, value or variable with the ones the part takes, and fills a missing input', () => {
+  assert.throws(
+    () => appearanceOf('scrollable', { itemSize: 'huge' }),
+    /"itemSize" "huge" gibt es für scrollable nicht, erlaubt sind auto \(each card keeps its own width\), same, half \(two cards fill the width\).*; Standard auto/u,
+  );
+  assert.throws(
+    () => appearanceOf('button', { colour: 'red' }),
+    /"colour" gibt es für button nicht; button nimmt "variant": filled, outline, tonal, transparent; Standard filled; "size": .*"--et-button-border-radius": eine Länge/u,
+  );
+  assert.throws(() => appearanceOf('card', { '--et-nope': '0' }), /erlaubt sind --et-card-border-radius/u);
+  assert.throws(() => appearanceOf('carousel', null), /braucht ein Objekt; carousel nimmt "itemSize"/u);
+  assert.deepEqual(appearanceOf('button', {}), { variant: 'filled', size: 'md' });
+  assert.deepEqual(appearanceOf('button', { size: 'lg' }), { variant: 'filled', size: 'lg' });
 });
 
 test('a test-only row is one more list item with the first JSDoc sentence of its component', async () => {

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as prettier from 'prettier';
 import ts from 'typescript';
-import { SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_PART_FAMILIES, SDK_PARTS } from '../src/app/sdk-parts.ts';
+import { SDK_PART_INPUTS_FILE, sdkPartInputsOf, sdkPartInputsSourceOf } from './sdk-part-inputs.mjs';
 import { SDK_PART_DOCS_FILE } from './sdk-parts-prompt.mjs';
 
 export const COMPONENT_FILE = fileURLToPath(new URL('../src/app/free-section.component.ts', import.meta.url));
@@ -177,12 +178,20 @@ export const withSdkPartHostsOf = async (component, rows = SDK_PARTS, filepath =
   return format(text, filepath);
 };
 
-/** The generated files for `rows`, formatted: `{ component, imports, docs }`. */
-export const generatedOf = async (rows = SDK_PARTS, component = null) => ({
-  component: await withSdkPartHostsOf(component ?? (await readFile(COMPONENT_FILE, 'utf8')), rows),
-  imports: await format(sdkPartImportsOf(rows), IMPORTS_FILE),
-  docs: await format(JSON.stringify(await sdkPartDocsOf(rows)), SDK_PART_DOCS_FILE),
-});
+/** The generated files for `families` (or, given, `rows`), formatted: `{ component, imports, docs, inputs }`. */
+export const generatedOf = async (rows = null, component = null, families = SDK_PART_FAMILIES) => {
+  const inputs = await sdkPartInputsOf(families);
+  const fresh =
+    rows ??
+    Object.fromEntries(Object.entries(families).map(([kind, family]) => [kind, { ...family, inputs: inputs[kind] }]));
+
+  return {
+    component: await withSdkPartHostsOf(component ?? (await readFile(COMPONENT_FILE, 'utf8')), fresh),
+    imports: await format(sdkPartImportsOf(fresh), IMPORTS_FILE),
+    docs: await format(JSON.stringify(await sdkPartDocsOf(fresh)), SDK_PART_DOCS_FILE),
+    inputs: await format(sdkPartInputsSourceOf(inputs), SDK_PART_INPUTS_FILE),
+  };
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2] ?? '--write';
@@ -192,6 +201,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     [COMPONENT_FILE, next.component],
     [IMPORTS_FILE, next.imports],
     [SDK_PART_DOCS_FILE, next.docs],
+    [SDK_PART_INPUTS_FILE, next.inputs],
   ]) {
     const now = await readFile(file, 'utf8').catch(() => '');
     if (now === text) continue;

@@ -307,6 +307,10 @@ test('the roles under a part are checked against its headless registry row', () 
     /"dots" gibt es nicht; Rollen von carousel: track, previous, next/u,
   );
   assert.match(
+    errorsOf(`<studio-part ref="stage">${track}<div studio-role="dots"></div></studio-part>`)[0],
+    /track: the sliding track; each child is one slide \(et-scrollable, direkt im Teil, genau einmal\); previous: goes one slide back \(button, irgendwo im Teil\)/u,
+  );
+  assert.match(
     errorsOf('<studio-part ref="stage"><div studio-role="next"></div></studio-part>')[0],
     /"track" steht genau einmal/u,
   );

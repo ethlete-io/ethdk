@@ -521,8 +521,8 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as
-  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind and
-  appearance from the list below. Reuse one record wherever the same part appears (every match card is one
+  `{ "parts": { "<id>": { "name": "<lesbarer Name>", "kind": "<kind>", "appearance": { … } } } }`, with a kind from
+  the list below. Reuse one record wherever the same part appears (every match card is one
   record). Only add records or rename them; never change the `appearance` of an existing record, never write
   `settledAt`, `inherited` or `reason`: Studio keeps those. Every `ref` needs a record.
 
