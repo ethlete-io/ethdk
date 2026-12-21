@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, type Root } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
-import { isDesignModule } from './design-source-fence.mts';
+import { isDesignModule, isInsideProduct } from './design-source-fence.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
@@ -36,6 +36,15 @@ export function designStyles() {
       const file = root.source?.input.file;
       if (!isDesignStyle(file)) return;
       const product = productDirOf(file);
+      root.walk((node) => {
+        const from = node.source?.input.file;
+        if (from && !isInsideProduct(from, product)) {
+          throw new Error(`Studio lehnt dieses Design-Stylesheet ab: "${from}" zeigt aus dem Produktordner heraus.`);
+        }
+      });
+      if (!isInsideProduct(file, product)) {
+        throw new Error(`Studio lehnt dieses Design-Stylesheet ab: "${file}" zeigt aus dem Produktordner heraus.`);
+      }
       const css = designCssOf(root.toString(), {
         devices: DESIGN_DEVICES,
         assetUrlOf: (path) => fsUrlOf(`${product}/${path}`),

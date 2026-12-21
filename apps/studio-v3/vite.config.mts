@@ -11,7 +11,7 @@ import {
   designTailwindSources,
   withoutDesignReloads,
 } from './design-components.vite.mts';
-import { designSourceFence } from './design-source-fence.mts';
+import { designSourceFence, designTemplateTransform } from './design-source-fence.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -34,7 +34,9 @@ export default defineConfig({
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
   plugins: [
     designSourceFence(),
-    ...withoutDesignReloads([angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })]),
+    ...withoutDesignReloads([
+      angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
+    ]),
     designTailwindSources(),
     designComponents(),
   ],

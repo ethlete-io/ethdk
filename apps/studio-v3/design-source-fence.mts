@@ -1,5 +1,6 @@
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
+import { parse } from 'postcss';
 import ts from 'typescript';
 import type { Plugin } from 'vite';
 
@@ -191,6 +192,173 @@ const isAssignmentTarget = (node: ts.Node): boolean => {
   return (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === node;
 };
 
+const realPathOf = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+export const isInsideProduct = (path: string, product: string) =>
+  realPathOf(path).startsWith(`${realPathOf(product.replace(/\/+$/u, ''))}/`);
+
+const LINK_TAG = /<link\b/iu;
+const LINK_REFUSAL = 'Ein <link> im Template ist nicht erlaubt: Stylesheets kommen per styleUrl aus dem Produktordner.';
+const RESOURCE_KEYS = new Set(['template', 'templateUrl', 'styleUrl', 'styleUrls']);
+const CSS_IMPORT_URL = /^\s*(?:url\(\s*)?(['"]?)([^'")\s]+)\1/u;
+
+const outsideRefusalOf = (url: string) => `"${url}" zeigt aus dem Produktordner heraus.`;
+
+const stylesheetRefusalOf = (file: string, product: string, seen: Set<string>): string | null => {
+  if (!isInsideProduct(file, product)) {
+    return outsideRefusalOf(file);
+  }
+
+  if (seen.has(file)) {
+    return null;
+  }
+
+  seen.add(file);
+  let imports: string[];
+
+  try {
+    imports = [];
+    parse(readFileSync(file, 'utf8')).walkAtRules(/^import$/iu, (rule) => {
+      imports.push(rule.params);
+    });
+  } catch {
+    return null;
+  }
+
+  for (const params of imports) {
+    const url = CSS_IMPORT_URL.exec(params)?.[2] ?? params;
+
+    if (!url.startsWith('./') && !url.startsWith('../')) {
+      return `CSS-@import "${url}" ist nicht erlaubt (erlaubt: relative Dateien im Produktordner).`;
+    }
+
+    const refusal = stylesheetRefusalOf(posix.resolve(posix.dirname(file), url), product, seen);
+
+    if (refusal) {
+      return refusal;
+    }
+  }
+
+  return null;
+};
+
+const templateFileRefusalOf = (file: string, product: string) => {
+  if (!isInsideProduct(file, product)) {
+    return outsideRefusalOf(file);
+  }
+
+  try {
+    return LINK_TAG.test(readFileSync(file, 'utf8')) ? LINK_REFUSAL : null;
+  } catch {
+    return null;
+  }
+};
+
+const literalOf = (node: ts.Expression) =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null;
+
+const componentNamesOf = (source: ts.SourceFile) => {
+  const names = new Set<string>();
+  const namespaces = new Set<string>();
+
+  for (const statement of source.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      (statement.moduleSpecifier as ts.StringLiteral).text !== '@angular/core' ||
+      !statement.importClause?.namedBindings
+    ) {
+      continue;
+    }
+
+    const bindings = statement.importClause.namedBindings;
+
+    if (ts.isNamespaceImport(bindings)) {
+      namespaces.add(bindings.name.text);
+      continue;
+    }
+
+    for (const element of bindings.elements) {
+      if ((element.propertyName ?? element.name).text === 'Component') {
+        names.add(element.name.text);
+      }
+    }
+  }
+
+  return { names, namespaces };
+};
+
+const resourceRefusalOf = (key: string, value: ts.Expression, file: string, product: string | null) => {
+  if (key === 'template') {
+    const template = literalOf(value);
+
+    if (template === null) {
+      return 'template braucht einen festen Text.';
+    }
+
+    return LINK_TAG.test(template) ? LINK_REFUSAL : null;
+  }
+
+  const values = key === 'styleUrls' && ts.isArrayLiteralExpression(value) ? [...value.elements] : [value];
+  const urls = values.map((element) => (ts.isExpression(element) ? literalOf(element) : null));
+
+  if ((key === 'styleUrls') !== ts.isArrayLiteralExpression(value) || urls.includes(null)) {
+    return `${key} braucht feste Pfade.`;
+  }
+
+  for (const url of urls as string[]) {
+    const path = posix.resolve(posix.dirname(file), url);
+
+    if (!product) {
+      return outsideRefusalOf(url);
+    }
+
+    const refusal =
+      key === 'templateUrl' ? templateFileRefusalOf(path, product) : stylesheetRefusalOf(path, product, new Set());
+
+    if (refusal) {
+      return refusal;
+    }
+  }
+
+  return null;
+};
+
+const componentRefusalOf = (call: ts.CallExpression, file: string, product: string | null) => {
+  const [config] = call.arguments;
+
+  if (call.arguments.length !== 1 || !config || !ts.isObjectLiteralExpression(config)) {
+    return { node: call as ts.Node, text: '@Component braucht genau ein Objekt-Literal.' };
+  }
+
+  for (const property of config.properties) {
+    const key = ts.isSpreadAssignment(property) ? null : keyOf(property.name);
+
+    if (key === null) {
+      return { node: property as ts.Node, text: 'In @Component sind nur Eigenschaften mit festem Namen erlaubt.' };
+    }
+
+    if (!RESOURCE_KEYS.has(key)) {
+      continue;
+    }
+
+    const text = ts.isPropertyAssignment(property)
+      ? resourceRefusalOf(key, property.initializer, file, product)
+      : `${key} braucht einen festen Wert.`;
+
+    if (text) {
+      return { node: property as ts.Node, text };
+    }
+  }
+
+  return null;
+};
+
 /** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
 export function designSourceRefusalOf(
   code: string,
@@ -199,6 +367,14 @@ export function designSourceRefusalOf(
 ): string | null {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const checker = checkerOf(source);
+  const component = componentNamesOf(source);
+
+  const isComponentDecorator = (callee: ts.Expression) =>
+    (ts.isIdentifier(callee) && component.names.has(callee.text)) ||
+    (ts.isPropertyAccessExpression(callee) &&
+      callee.name.text === 'Component' &&
+      ts.isIdentifier(callee.expression) &&
+      component.namespaces.has(callee.expression.text));
   let refusal: string | null = null;
 
   const refuse = (node: ts.Node, text: string) => {
@@ -290,6 +466,20 @@ export function designSourceRefusalOf(
       return;
     }
 
+    if (
+      ts.isDecorator(node) &&
+      ts.isCallExpression(node.expression) &&
+      isComponentDecorator(node.expression.expression)
+    ) {
+      const found = componentRefusalOf(node.expression, file, product);
+
+      if (found) {
+        refuse(found.node, found.text);
+
+        return;
+      }
+    }
+
     const property = propertyNameOf(node);
 
     if (property !== null) {
@@ -332,14 +522,6 @@ export function designSourceRefusalOf(
 }
 
 const REFUSED_MODULE = '\0studio-design-refused:';
-
-const realPathOf = (path: string) => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-};
 
 /** Vite plugin that replaces a design source with a throwing module when it breaks the fence; it runs before the Angular plugin, so it judges the source Vite loaded, and it refuses a design path whose real path leaves its product folder. */
 export function designSourceFence(): Plugin {
@@ -416,4 +598,23 @@ export function designSourceFence(): Plugin {
       },
     },
   };
+}
+
+/** Angular `templateTransform` that refuses a design template whose real path leaves its product, or that links a stylesheet. */
+export function designTemplateTransform(content: string, file: string) {
+  const product = productFolderOf(file);
+
+  if (!product) {
+    return content;
+  }
+
+  if (!isInsideProduct(file, product)) {
+    throw new Error(`Studio lehnt dieses Design-Template ab: "${file}" zeigt aus dem Produktordner heraus.`);
+  }
+
+  if (LINK_TAG.test(content)) {
+    throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
+  }
+
+  return content;
 }

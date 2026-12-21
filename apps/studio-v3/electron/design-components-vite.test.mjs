@@ -4,11 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import tailwindcss from '@tailwindcss/postcss';
 import postcss from 'postcss';
-import { createServer } from 'vite';
-import { designComponents, designTailwindOutput, designTailwindSources } from '../design-components.vite.mts';
-import { designSourceFence } from '../design-source-fence.mts';
+import { createServer, preprocessCSS, resolveConfig } from 'vite';
+import {
+  designComponents,
+  designStyles,
+  designTailwindOutput,
+  designTailwindSources,
+} from '../design-components.vite.mts';
+import { designSourceFence, designTemplateTransform } from '../design-source-fence.mts';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -325,6 +331,125 @@ test('a product folder reached through a symlink stays fenced', async () => {
     assert.match(clean, /\/v\/b\.ts/u);
   } finally {
     await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const angularServerOf = async (dir) => {
+  const { angular } = await import('@oxc-angular/vite');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const workspaceRoot = fileURLToPath(new URL('../../..', import.meta.url));
+  const server = await createServer({
+    configFile: false,
+    root: dir,
+    logLevel: 'silent',
+    appType: 'custom',
+    css: { postcss: { plugins: [designStyles()] } },
+    plugins: [
+      designSourceFence(),
+      angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot, templateTransform: designTemplateTransform }),
+      designComponents(),
+    ],
+    resolve: {
+      alias: [{ find: /^@angular\/core$/u, replacement: createRequire(import.meta.url).resolve('@angular/core') }],
+    },
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
+  });
+  const served = (file) =>
+    server.environments.client.transformRequest(`/@fs${file}`).then((result) => result?.code ?? '');
+
+  return { server, served };
+};
+
+const componentOf = (resources) => `import { Component } from '@angular/core';
+@Component({ selector: 'studio-design-x', ${resources} })
+export class X {}
+`;
+
+test('a design component whose template or stylesheet leaves the product is refused before Angular reads it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-resources-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/v');
+  const outside = join(dir, 'outside');
+  await mkdir(folder, { recursive: true });
+  await mkdir(outside, { recursive: true });
+  await writeFile(join(outside, 'geheim.html'), '<p>GEHEIM-HTML</p>');
+  await writeFile(join(outside, 'geheim.css'), '.x { content: "GEHEIM-CSS"; }');
+  await writeFile(join(folder, 'ok.html'), '<p>sauber</p>');
+  await writeFile(join(folder, 'ok.css'), "@import './teil.css';\n.a { color: red; }");
+  await writeFile(join(folder, 'teil.css'), '.b { color: blue; }');
+  await writeFile(join(folder, 'import-raus.css'), "@import '../../../../../../outside/geheim.css';");
+  await writeFile(join(folder, 'import-link.css'), "@import './link.css';");
+  await symlink(join(outside, 'geheim.css'), join(folder, 'link.css'));
+  await symlink(join(outside, 'geheim.html'), join(folder, 'link.html'));
+  await writeFile(
+    join(folder, 'mit-link.html'),
+    '<link rel="stylesheet" href="../../../../../../outside/geheim.css"><p>x</p>',
+  );
+  const cases = {
+    'template-raus': "templateUrl: '../../../../../../outside/geheim.html'",
+    'template-link': "templateUrl: './link.html'",
+    'style-raus': "templateUrl: './ok.html', styleUrl: '../../../../../../outside/geheim.css'",
+    'style-link': "templateUrl: './ok.html', styleUrls: ['./ok.css', './link.css']",
+    'import-raus': "templateUrl: './ok.html', styleUrl: './import-raus.css'",
+    'import-link': "templateUrl: './ok.html', styleUrl: './import-link.css'",
+    'template-mit-link': "templateUrl: './mit-link.html'",
+  };
+  for (const [name, resources] of Object.entries(cases)) {
+    await writeFile(join(folder, `${name}.component.ts`), componentOf(resources));
+  }
+  await writeFile(join(folder, 'sauber.component.ts'), componentOf("templateUrl: './ok.html', styleUrl: './ok.css'"));
+  const { server, served } = await angularServerOf(dir);
+  try {
+    for (const name of Object.keys(cases)) {
+      const code = await served(join(folder, `${name}.component.ts`));
+      assert.doesNotMatch(code, /GEHEIM/u, name);
+      assert.match(code, /Studio lehnt.*Produktordner/u, name);
+    }
+    const clean = await served(join(folder, 'sauber.component.ts'));
+    assert.doesNotMatch(clean, /Studio lehnt/u);
+    assert.match(clean, /sauber/u);
+    assert.match(clean, /color: ?blue/u);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a design stylesheet that imports a file outside its product fails to preprocess', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-import-'));
+  const folder = join(dir, '.ethlete/design/produkt/v');
+  await mkdir(folder, { recursive: true });
+  await mkdir(join(dir, 'outside'), { recursive: true });
+  await writeFile(join(dir, 'outside/geheim.css'), '.x { content: "GEHEIM"; }');
+  await writeFile(join(folder, 'teil.css'), '.b { color: blue; }');
+  await writeFile(join(folder, 'raus.css'), "@import '../../../../outside/geheim.css';");
+  await writeFile(join(folder, 'ok.css'), "@import './teil.css';");
+  const config = await resolveConfig(
+    { configFile: false, root: dir, logLevel: 'silent', css: { postcss: { plugins: [designStyles()] } } },
+    'serve',
+  );
+  const { readFile } = await import('node:fs/promises');
+  const run = async (name) => preprocessCSS(await readFile(join(folder, name), 'utf8'), join(folder, name), config);
+  assert.match((await run('ok.css')).code, /color: ?blue/u);
+  await assert.rejects(run('raus.css'), /Studio lehnt.*Produktordner/u);
+});
+
+test('a design template whose real path leaves its product or that links a stylesheet is refused when Angular reads it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-template-'));
+  const folder = join(dir, '.ethlete/design/produkt/v');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(dir, 'geheim.html'), '<p>GEHEIM</p>');
+  await symlink(join(dir, 'geheim.html'), join(folder, 'link.html'));
+  try {
+    assert.equal(designTemplateTransform('<p>x</p>', join(folder, 'ok.html')), '<p>x</p>');
+    assert.equal(designTemplateTransform('<link rel="x">', '/p/src/app/app.html'), '<link rel="x">');
+    assert.throws(() => designTemplateTransform('<p>GEHEIM</p>', join(folder, 'link.html')), /Produktordner/u);
+    assert.throws(
+      () => designTemplateTransform('<link rel="stylesheet" href="./a.css">', join(folder, 'ok.html')),
+      /link/u,
+    );
+  } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
