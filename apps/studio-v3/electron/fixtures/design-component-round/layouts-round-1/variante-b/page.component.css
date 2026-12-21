@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :host {
   display: block;
   padding: 24px;

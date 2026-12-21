@@ -15,7 +15,7 @@ import {
   designTailwindOutput,
   designTailwindSources,
 } from '../design-components.vite.mts';
-import { designSourceFence, designTemplateTransform } from '../design-source-fence.mts';
+import { designPackageAlias, designSourceFence, designTemplateTransform } from '../design-source-fence.mts';
 
 const environmentOf = (byFile) => {
   const invalidated = [];
@@ -400,7 +400,10 @@ const angularServerOf = async (dir) => {
       designComponents(),
     ],
     resolve: {
-      alias: [{ find: /^@angular\/core$/u, replacement: createRequire(import.meta.url).resolve('@angular/core') }],
+      alias: [
+        { find: /^@angular\/core$/u, replacement: createRequire(import.meta.url).resolve('@angular/core') },
+        designPackageAlias,
+      ],
     },
     optimizeDeps: { noDiscovery: true },
     server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
@@ -484,33 +487,41 @@ test('a design stylesheet that imports a file outside its product fails to prepr
   await assert.rejects(run('raus.css'), /Studio lehnt.*Produktordner/u);
 });
 
-const packageProjectOf = async (ownModules) => {
+const packageProjectOf = async (modules) => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-package-'));
   const folder = join(dir, '.ethlete/design/produkt/v');
   await mkdir(folder, { recursive: true });
-  if (ownModules) {
+  if (modules === 'own') {
     await mkdir(join(dir, 'node_modules/tailwindcss'), { recursive: true });
     await writeFile(
       join(dir, 'node_modules/tailwindcss/package.json'),
       JSON.stringify({ name: 'tailwindcss', exports: { '.': { style: './index.css' }, './theme.css': './index.css' } }),
     );
     await writeFile(join(dir, 'node_modules/tailwindcss/index.css'), '.x { content: "GEHEIM"; }');
-  } else {
+  } else if (modules === 'workspace') {
     await symlink(WORKSPACE_MODULES, join(dir, 'node_modules'));
   }
   await writeFile(join(folder, 'ok.html'), '<p>sauber</p>');
-  await writeFile(join(folder, 'paket.css'), "@import 'tailwindcss/theme.css';\n.a { color: blue; }");
+  await writeFile(
+    join(folder, 'paket.css'),
+    "@import 'tailwindcss';\n@import 'tailwindcss/theme.css';\n.a { color: blue; }",
+  );
   await writeFile(join(folder, 'paket.component.ts'), componentOf("templateUrl: './ok.html', styleUrl: './paket.css'"));
 
   return { dir, folder };
 };
 
-test('a design stylesheet may import a package from the workspace node_modules, not one the project brings', async () => {
-  const workspace = await packageProjectOf(false);
-  const own = await packageProjectOf(true);
+test('a design stylesheet imports a package from the Studio workspace, whether the project has no node_modules, links them or brings its own copy', async () => {
+  const projects = await Promise.all(['none', 'workspace', 'own'].map(packageProjectOf));
   const preprocess = async ({ dir, folder }) => {
     const config = await resolveConfig(
-      { configFile: false, root: dir, logLevel: 'silent', css: { postcss: { plugins: [designStyles()] } } },
+      {
+        configFile: false,
+        root: dir,
+        logLevel: 'silent',
+        css: { postcss: { plugins: [designStyles()] } },
+        resolve: { alias: [designPackageAlias] },
+      },
       'serve',
     );
     const { readFile } = await import('node:fs/promises');
@@ -518,29 +529,22 @@ test('a design stylesheet may import a package from the workspace node_modules, 
     return preprocessCSS(await readFile(join(folder, 'paket.css'), 'utf8'), join(folder, 'paket.css'), config);
   };
   try {
-    assert.match((await preprocess(workspace)).code, /--color-red-500/u);
-    await assert.rejects(preprocess(own), /Studio lehnt.*node_modules/u);
-    for (const [project, allowed] of [
-      [workspace, true],
-      [own, false],
-    ]) {
+    for (const project of projects) {
+      const css = (await preprocess(project)).code;
+      assert.match(css, /--color-red-500/u);
+      assert.match(css, /@layer utilities/u);
+      assert.doesNotMatch(css, /GEHEIM|@import/u);
       const { server, served } = await angularServerOf(project.dir);
       try {
         const code = await served(join(project.folder, 'paket.component.ts'));
-        assert.doesNotMatch(code, /GEHEIM/u);
-        if (allowed) {
-          assert.doesNotMatch(code, /Studio lehnt/u);
-          assert.match(code, /--color-red-500/u);
-        } else {
-          assert.match(code, /Studio lehnt.*tailwindcss/u);
-        }
+        assert.doesNotMatch(code, /GEHEIM|Studio lehnt/u);
+        assert.match(code, /--color-red-500/u);
       } finally {
         await server.close();
       }
     }
   } finally {
-    await rm(workspace.dir, { recursive: true, force: true });
-    await rm(own.dir, { recursive: true, force: true });
+    await Promise.all(projects.map(({ dir }) => rm(dir, { recursive: true, force: true })));
   }
 });
 

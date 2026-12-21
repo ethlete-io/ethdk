@@ -11,7 +11,7 @@ import {
   designTailwindSources,
   withoutDesignReloads,
 } from './design-components.vite.mts';
-import { designSourceFence, designTemplateTransform } from './design-source-fence.mts';
+import { designPackageAlias, designSourceFence, designTemplateTransform } from './design-source-fence.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -42,7 +42,7 @@ export default defineConfig({
   ],
   resolve: {
     tsconfigPaths: true,
-    alias: sdkAliases,
+    alias: [...sdkAliases, designPackageAlias],
     dedupe: [
       '@angular/common',
       '@angular/core',

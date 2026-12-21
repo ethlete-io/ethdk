@@ -3,7 +3,9 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
-import type { Plugin } from 'vite';
+import type { Alias, Plugin, Rollup } from 'vite';
+
+type PluginContext = Rollup.PluginContext;
 
 const DESIGN_DIR = '/.ethlete/design/';
 const DESIGN_MODULE = /\.(?:[cm]?[jt]s)$/u;
@@ -240,14 +242,14 @@ const outsideRefusalOf = (url: string) => `"${url}" zeigt aus dem Produktordner 
 
 const PACKAGE_NAME = /^(?:@[\w.-]+\/)?[\w.-]+/u;
 
-const isWorkspacePackageImport = (url: string, file: string) => {
+const isWorkspacePackageImport = (url: string) => {
   const name = PACKAGE_NAME.exec(url)?.[0];
 
   if (!name || /[?#:\\]/u.test(url) || url.split('/').some((segment) => segment === '' || /^\.\.?$/u.test(segment))) {
     return false;
   }
 
-  for (let dir = posix.dirname(file); ; dir = posix.dirname(dir)) {
+  for (let dir = STUDIO_ROOT.replace(/\/+$/u, ''); ; dir = posix.dirname(dir)) {
     const manifest = `${dir}/node_modules/${name}/package.json`;
 
     if (existsSync(manifest)) {
@@ -258,6 +260,27 @@ const isWorkspacePackageImport = (url: string, file: string) => {
       return false;
     }
   }
+};
+
+const BARE_SPECIFIER = /^(?:@[\w-][\w.-]*\/)?[\w-][\w.-]*(?:\/.*)?$/u;
+
+const designPackageResolver = function (this: PluginContext, source: string, importer: string | undefined) {
+  const importerPath = importer?.split('?')[0];
+
+  if (!importerPath?.includes(DESIGN_DIR) || !importerPath.endsWith('.css')) {
+    return null;
+  }
+
+  return this.resolve(source, `${STUDIO_ROOT}index.html`, { skipSelf: true });
+};
+
+/** Vite alias entry that resolves a bare `@import` in a design stylesheet from the Studio workspace, never from the project. */
+export const designPackageAlias: Alias = {
+  find: BARE_SPECIFIER,
+  replacement: '$&',
+  // Workaround: Vite resolves a CSS `@import` with only its alias and resolve plugins (`createIdResolver`), so an
+  // alias `customResolver` is the one importer-aware hook there; its type wrongly forbids an async result.
+  customResolver: designPackageResolver as unknown as Alias['customResolver'],
 };
 
 const stylesheetRefusalOf = (file: string, product: string, seen: Set<string>): string | null => {
@@ -285,7 +308,7 @@ const stylesheetRefusalOf = (file: string, product: string, seen: Set<string>): 
     const url = CSS_IMPORT_URL.exec(params)?.[2] ?? params;
 
     if (!url.startsWith('./') && !url.startsWith('../')) {
-      if (isWorkspacePackageImport(url, file)) {
+      if (isWorkspacePackageImport(url)) {
         continue;
       }
 
