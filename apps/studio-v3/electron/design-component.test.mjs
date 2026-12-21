@@ -71,6 +71,7 @@ test('the scaffold writes the head, keeps the agent body on re-scaffold and rena
   const body = `{
   protected readonly count = signal(0);
   private readonly host = inject(ElementRef);
+  private readonly page = inject(DOCUMENT);
 }
 `;
   writeFileSync(file, `import { Component } from '@angular/core';\n\nexport class OldName ${body}`);
@@ -79,7 +80,7 @@ test('the scaffold writes the head, keeps the agent body on re-scaffold and rena
   assert.equal(second.written, true);
   const next = readFileSync(file, 'utf8');
   assert.ok(next.endsWith(`export class DesignProduktAStartLayoutsRound1VarianteA ${body}`), next);
-  assert.match(next, /^import \{ Component, signal, inject, ElementRef \} from '@angular\/core';/u);
+  assert.match(next, /^import \{ Component, signal, inject, ElementRef, DOCUMENT \} from '@angular\/core';/u);
   assert.match(next, /import \{ BUTTON_IMPORTS \} from '@ethlete\/components';/u);
   assert.match(next, /imports: \[BUTTON_IMPORTS\],/u);
 

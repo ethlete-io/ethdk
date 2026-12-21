@@ -29,6 +29,7 @@ const CORE_NAMES = [
   'untracked',
   'ElementRef',
   'DestroyRef',
+  'DOCUMENT',
 ];
 const TEMPLATE = 'page.component.html';
 const STYLE = 'page.component.css';

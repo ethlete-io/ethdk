@@ -317,7 +317,7 @@ test(
     await editVariant(
       'variante-b',
       (ts) =>
-        `import { DOCUMENT } from '@angular/common';\n${ts}`.replace("'Etikett 0'", "'Etikett 4'").replace(
+        ts.replace("'Etikett 0'", "'Etikett 4'").replace(
           'protected readonly count = signal(0);',
           `protected readonly count = signal(0);
   public constructor() {
