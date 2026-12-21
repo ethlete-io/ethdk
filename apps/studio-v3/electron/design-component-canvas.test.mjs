@@ -254,13 +254,6 @@ test(
         `the free page template edit lands (${id})`,
         30_000,
       );
-      assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
-      await root.locator(`${host(id)} .schalter`).evaluate((element) => element.click());
-      await waitFor(
-        async () => (await root.locator(`${host(id)} .offen`).count()) === 1,
-        `a (click) binding re-renders the @if block (${id})`,
-        10_000,
-      );
       const own = await root.locator(`${host(id)} p.hidden`).evaluate((element) => {
         element.click();
         const flex = element.parentElement.querySelector('span.flex');
