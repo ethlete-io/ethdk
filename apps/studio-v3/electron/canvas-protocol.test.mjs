@@ -3,14 +3,16 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import {
   CANVAS_ORIGIN,
   CANVAS_URL,
+  canvasModulesOf,
   canvasPageOf,
   canvasRequestAllowed,
+  canvasRootsOf,
   canvasTargetOf,
   handleCanvasProtocol,
   navigationAllowed,
@@ -96,64 +98,115 @@ const foldersOf = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'canvas-protocol-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const workspace = join(dir, 'workspace');
+  const app = join(workspace, 'apps', 'studio');
   const design = join(dir, 'project', '.ethlete', 'design');
   const outside = join(dir, 'outside');
-  await mkdir(join(workspace, 'libs'), { recursive: true });
-  await mkdir(join(design, 'produkt-a', 'pages', 'start'), { recursive: true });
-  await mkdir(outside);
-  await writeFile(join(workspace, 'libs', 'index.ts'), '');
-  await writeFile(join(design, 'produkt-a', 'pages', 'start', 'page.component.ts'), '');
-  await writeFile(join(outside, 'secret.txt'), 'secret');
+  const files = {
+    [join(app, 'src', 'canvas', 'main.ts')]:
+      "import { shared } from '../app/shared';\nimport './canvas.css';\nexport * from './frames';\n",
+    [join(app, 'src', 'canvas', 'frames.ts')]: "export const lazy = () => import('../app/lazy');\n",
+    [join(app, 'src', 'canvas', 'canvas.css')]: '',
+    [join(app, 'src', 'app', 'shared.ts')]:
+      "import type { Only } from './type-only';\nimport { deep } from './deep/index';\nexport const shared = 1;\n",
+    [join(app, 'src', 'app', 'deep', 'index.ts')]: '',
+    [join(app, 'src', 'app', 'lazy.ts')]: '',
+    [join(app, 'src', 'app', 'type-only.ts')]: '',
+    [join(app, 'src', 'app', 'shell.component.ts')]: '',
+    [join(app, 'src', 'fonts', 'inter.woff2')]: '',
+    [join(workspace, 'node_modules', 'pkg', 'index.js')]: '',
+    [join(workspace, 'node_modules', '.vite', 'deps', 'rxjs.js')]: '',
+    [join(workspace, 'libs', 'core', 'src', 'index.ts')]: '',
+    [join(workspace, 'libs', 'components', 'bracket', 'index.ts')]: '',
+    [join(workspace, 'libs', 'cli', 'src', 'index.ts')]: '',
+    [join(workspace, 'libs', 'core', 'package.json')]: '{}',
+    [join(workspace, 'secret.txt')]: 'secret',
+    [join(design, 'produkt-a', 'pages', 'start', 'page.component.ts')]: '',
+    [join(outside, 'secret.txt')]: 'secret',
+  };
+  for (const [file, content] of Object.entries(files)) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }
   await symlink(outside, join(design, 'produkt-a', 'linked'));
+  const sources = { appRoot: app, roots: canvasRootsOf(workspace, design), modules: () => canvasModulesOf(app) };
 
-  return { workspace, design, outside };
+  return { workspace, app, design, outside, sources };
 };
 
-test('the canvas may load its page, the Studio sources, the Vite client and files inside the given roots', async (t) => {
-  const { workspace, design } = await foldersOf(t);
-  const allowed = (path, method = 'GET') =>
-    canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method }, [workspace, design]);
+test('the canvas modules are its entry and every app module it imports, without type-only imports', async (t) => {
+  const { app } = await foldersOf(t);
+
+  assert.deepEqual([...(await canvasModulesOf(app))].sort(), [
+    '/src/app/deep/index.ts',
+    '/src/app/lazy.ts',
+    '/src/app/shared.ts',
+    '/src/canvas/canvas.css',
+    '/src/canvas/frames.ts',
+    '/src/canvas/main.ts',
+  ]);
+});
+
+test('the canvas may load its page, its modules, the Vite client, packages, SDK sources and the design folder', async (t) => {
+  const { workspace, app, design, sources } = await foldersOf(t);
+  const allowed = (path, method = 'GET') => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method }, sources);
 
   for (const path of [
     '/canvas.html',
     '/src/canvas/main.ts',
-    '/src/fonts/inter-latin-wght-normal.woff2',
+    '/src/canvas/design-tailwind.css?frame=a',
+    '/src/app/shared.ts?t=1',
+    '/src/app/deep/index.ts',
+    '/src/fonts/inter.woff2',
     '/@vite/client',
     '/@id/__x00__@oxc-project+runtime/helpers/decorate.js',
-    `/@fs${workspace}/libs/index.ts?v=1`,
+    `/@fs${workspace}/node_modules/pkg/index.js?v=1`,
+    `/@fs${workspace}/node_modules/.vite/deps/rxjs.js`,
+    `/@fs${workspace}/libs/core/src/index.ts`,
+    `/@fs${workspace}/libs/components/bracket/index.ts`,
     `/@fs${design}/produkt-a/pages/start/page.component.ts?import`,
-    `/@fs${design}/produkt-a/pages/start/@ng/component?c=x&t=1`,
+    `/@fs${design}/produkt-a/pages/start/@ng/component?c=${encodeURIComponent(`${design}/produkt-a/pages/start/page.component.ts@Page`)}&t=1`,
+    `/src/app/@ng/component?c=${encodeURIComponent(`${app}/src/app/shared.ts@Shared`)}&t=1`,
   ]) {
     assert.equal(await allowed(path), true, path);
   }
   assert.equal(await allowed('/canvas.html', 'HEAD'), true);
 });
 
-test('the canvas cannot reach Vite endpoints, other app files or files outside the given roots', async (t) => {
-  const { workspace, design, outside } = await foldersOf(t);
-  const allowed = (path, method = 'GET') =>
-    canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method }, [workspace, design]);
+test('the canvas cannot reach Vite endpoints, shell sources, other workspace files or files outside the roots', async (t) => {
+  const { workspace, app, design, outside, sources } = await foldersOf(t);
+  const allowed = (path, method = 'GET') => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method }, sources);
 
   for (const path of [
-    `/__open-in-editor?file=${workspace}/libs/index.ts`,
+    `/__open-in-editor?file=${workspace}/libs/core/src/index.ts`,
     '/',
     '/index.html',
     '/vite.config.mts',
     '/@vite/ping',
     '/@id/node:fs',
     `/@id/${outside}/secret.txt`,
+    '/src/main.ts',
+    '/src/app/shell.component.ts',
+    '/src/app/type-only.ts',
+    `/@fs${app}/src/app/shell.component.ts`,
+    `/@fs${workspace}/secret.txt`,
+    `/@fs${workspace}/libs/cli/src/index.ts`,
+    `/@fs${workspace}/libs/core/package.json`,
     `/@fs${outside}/secret.txt`,
-    `/@fs${workspace}/%2e%2e/outside/secret.txt`,
-    `/@fs${workspace}/..%2Foutside/secret.txt`,
+    `/@fs${workspace}/node_modules/%2e%2e/secret.txt`,
+    `/@fs${workspace}/node_modules/..%2Fsecret.txt`,
     `/@fs${design}/produkt-a/linked/secret.txt`,
     '/src/%2e%2e/vite.config.mts',
     '/src/%E0%A4%A',
+    `/src/canvas/@ng/component?c=${encodeURIComponent(`${app}/src/app/shell.component.ts@Shell`)}&t=1`,
+    `/src/canvas/main.ts?c=${encodeURIComponent(`${app}/src/app/shell.component.ts@Shell`)}&x=@ng/component`,
+    `/@fs${design}/produkt-a/pages/start/@ng/component?c=${encodeURIComponent(`${workspace}/secret.txt@X`)}`,
+    '/src/canvas/@ng/component?t=1',
   ]) {
     assert.equal(await allowed(path), false, path);
   }
   assert.equal(await allowed('/src/canvas/main.ts', 'POST'), false);
   assert.equal(
-    await canvasRequestAllowed({ url: 'studio-canvas://elsewhere/canvas.html', method: 'GET' }, [workspace]),
+    await canvasRequestAllowed({ url: 'studio-canvas://elsewhere/canvas.html', method: 'GET' }, sources),
     false,
   );
 });
@@ -170,13 +223,14 @@ const devServerOf = async (t, respond) => {
   return { hits, port: server.address().port };
 };
 
-const canvasHandlerOf = (port, roots) => {
+const canvasHandlerOf = (port, { appRoot, roots }) => {
   let handler;
   handleCanvasProtocol({
     protocol: { handle: (_scheme, handle) => (handler = handle), unhandle: () => undefined },
     net: { fetch: (url, init) => fetch(url, init) },
     port,
     shellOrigin: `http://127.0.0.1:${port}`,
+    appRoot,
     roots: () => roots,
   });
 
@@ -184,11 +238,16 @@ const canvasHandlerOf = (port, roots) => {
 };
 
 test('a refused canvas request never reaches the dev server', async (t) => {
-  const { workspace, outside } = await foldersOf(t);
+  const { workspace, outside, sources } = await foldersOf(t);
   const server = await devServerOf(t, (_request, response) => response.end('served'));
-  const serve = canvasHandlerOf(server.port, [workspace]);
+  const serve = canvasHandlerOf(server.port, sources);
 
-  for (const path of [`/__open-in-editor?file=${workspace}/libs/index.ts`, `/@fs${outside}/secret.txt`]) {
+  for (const path of [
+    `/__open-in-editor?file=${workspace}/secret.txt`,
+    `/@fs${outside}/secret.txt`,
+    `/@fs${workspace}/secret.txt`,
+    '/src/app/shell.component.ts',
+  ]) {
     assert.equal((await serve(path)).status, 404, path);
   }
   assert.deepEqual(server.hits, []);
@@ -197,15 +256,15 @@ test('a refused canvas request never reaches the dev server', async (t) => {
 });
 
 test('a redirect of the dev server is refused, not followed', async (t) => {
-  const { workspace } = await foldersOf(t);
+  const { workspace, sources } = await foldersOf(t);
   const server = await devServerOf(t, (request, response) => {
     if (request.url === '/src/canvas/main.ts') {
-      response.writeHead(302, { location: `/__open-in-editor?file=${workspace}/libs/index.ts` }).end();
+      response.writeHead(302, { location: `/__open-in-editor?file=${workspace}/secret.txt` }).end();
     } else {
       response.end('followed');
     }
   });
-  const response = await canvasHandlerOf(server.port, [workspace])('/src/canvas/main.ts');
+  const response = await canvasHandlerOf(server.port, sources)('/src/canvas/main.ts');
 
   assert.notEqual(response.status, 200);
   assert.deepEqual(server.hits, ['/src/canvas/main.ts']);

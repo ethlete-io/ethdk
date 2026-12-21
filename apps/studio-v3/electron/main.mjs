@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import {
+  canvasRootsOf,
   handleCanvasProtocol,
   navigationAllowed,
   registerCanvasScheme,
@@ -187,7 +188,8 @@ async function start() {
     net,
     port: new URL(url).port,
     shellOrigin: new URL(url).origin,
-    roots: () => [workspaceRoot, join(workspaceRoot, 'node_modules'), designRoot],
+    appRoot: fileURLToPath(new URL('..', import.meta.url)),
+    roots: () => canvasRootsOf(workspaceRoot, designRoot),
   });
   await openWindow(url);
 }

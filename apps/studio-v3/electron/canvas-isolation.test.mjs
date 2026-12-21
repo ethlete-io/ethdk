@@ -13,6 +13,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 const port = await appPort('STUDIO_V3_PORT');
 const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+const workspaceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 const waitFor = async (check, what, ms = 90_000) => {
   const end = Date.now() + ms;
@@ -137,6 +138,8 @@ test(
         `/@fs${linkedOutside}`,
         '/vite.config.mts',
         '/index.html',
+        '/src/app/studio-shell.component.ts',
+        `/@fs${join(workspaceRoot, 'package.json')}`,
       ],
     );
     await settle();

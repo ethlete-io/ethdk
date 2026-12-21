@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises';
-import { basename, dirname, join, sep } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 const CANVAS_SCHEME = 'studio-canvas';
 const CANVAS_HOST = 'canvas';
@@ -18,7 +18,64 @@ export function canvasTargetOf(requestUrl, port) {
 }
 
 const FS_PREFIX = '/@fs/';
-const OPEN_PATHS = [/^\/canvas\.html$/u, /^\/@vite\/(?:client|env)$/u, /^\/@id\/__x00__/u, /^\/src\//u];
+const OPEN_PATHS = [
+  /^\/canvas\.html$/u,
+  /^\/@vite\/(?:client|env)$/u,
+  /^\/@id\/__x00__/u,
+  /^\/src\/(?:canvas|fonts)\//u,
+];
+const SOURCES_PREFIX = '/src/';
+const COMPONENT_UPDATE = '@ng/component';
+const CANVAS_ENTRY = 'src/canvas/main.ts';
+const SDK_SOURCES = [
+  'libs/components/src',
+  'libs/components/bracket',
+  'libs/core/src',
+  'libs/query/src',
+  'libs/types/src',
+];
+
+/** The folders a canvas `/@fs` request may read: the workspace packages, the SDK sources a design imports, the design folder. */
+export const canvasRootsOf = (workspaceRoot, designRoot) => [
+  join(workspaceRoot, 'node_modules'),
+  ...SDK_SOURCES.map((source) => join(workspaceRoot, source)),
+  designRoot,
+];
+
+const RELATIVE_IMPORT =
+  /\b(?:import|export)\s+(?!type\s)(?:[^'";]*?\bfrom\s*)?['"](\.{1,2}\/[^'"?#]+)['"]|\bimport\s*\(\s*['"](\.{1,2}\/[^'"?#]+)['"]/gu;
+
+const isFile = (path) =>
+  stat(path).then(
+    (entry) => entry.isFile(),
+    () => false,
+  );
+
+const moduleFileOf = async (path) => {
+  for (const candidate of [path, `${path}.ts`, join(path, 'index.ts')]) {
+    if (await isFile(candidate)) return candidate;
+  }
+
+  return null;
+};
+
+/** The `/src/…` paths of the canvas entry and every app module it imports, directly or through another one. */
+export async function canvasModulesOf(appRoot) {
+  const sources = join(appRoot, 'src');
+  const files = new Set();
+  const visit = async (file) => {
+    if (!file || files.has(file) || !isInside(file, sources)) return;
+    files.add(file);
+    const code = file.endsWith('.ts') ? await readFile(file, 'utf8').catch(() => '') : '';
+    const imports = [...code.matchAll(RELATIVE_IMPORT)].map(([, specifier, dynamic]) =>
+      resolve(dirname(file), specifier ?? dynamic),
+    );
+    await Promise.all(imports.map(async (path) => visit(await moduleFileOf(path))));
+  };
+  await visit(join(appRoot, CANVAS_ENTRY));
+
+  return new Set([...files].map((file) => `/${relative(appRoot, file).split(sep).join('/')}`));
+}
 
 const decodedPathOf = (pathname) => {
   try {
@@ -45,24 +102,50 @@ const realPathOf = async (path) => {
 
 const isInside = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 
+const fileAllowed = async (file, roots) => {
+  const real = await realPathOf(file);
+  if (!real) return false;
+  const realRoots = await Promise.all(roots.filter(Boolean).map(realPathOf));
+
+  return realRoots.some((root) => root && isInside(real, root));
+};
+
+const servedPathAllowed = async (path, { roots, modules }) => {
+  if (OPEN_PATHS.some((open) => open.test(path))) return true;
+  if (path.startsWith(SOURCES_PREFIX)) return (await modules(path)).has(path);
+
+  return path.startsWith(FS_PREFIX) && fileAllowed(path.slice(FS_PREFIX.length - 1), roots);
+};
+
+const componentFileOf = (url, appRoot) => {
+  const id = url.searchParams.get('c') ?? '';
+  const file = id.slice(0, id.lastIndexOf('@'));
+  if (!url.pathname.endsWith(`/${COMPONENT_UPDATE}`) || !file.startsWith('/') || decodedPathOf(file) !== file) {
+    return null;
+  }
+
+  return isInside(file, join(appRoot, 'src')) ? `/${relative(appRoot, file)}` : `${FS_PREFIX}${file.slice(1)}`;
+};
+
 /**
- * Whether the canvas may load `requestUrl`: its page, the Studio sources and Vite client it runs, and through `/@fs`
- * only files whose real path lies in one of `roots`. Vite's own endpoints and every other path are refused.
+ * Whether the canvas may load `requestUrl`: its page, the Vite client, the canvas modules and the app modules they
+ * import, and through `/@fs` only files whose real path lies in one of `roots`. An Angular component update is judged
+ * by the component file it names. `modules(path)` resolves to the allowed `/src/…` paths.
  */
-export async function canvasRequestAllowed({ url: requestUrl, method }, roots) {
+export async function canvasRequestAllowed({ url: requestUrl, method }, { appRoot, roots, modules }) {
   if (method !== 'GET' && method !== 'HEAD') return false;
   const url = new URL(requestUrl);
   if (!isCanvas(url)) return false;
   const path = decodedPathOf(url.pathname);
   if (!path) return false;
-  if (OPEN_PATHS.some((open) => open.test(path))) return true;
-  if (!path.startsWith(FS_PREFIX)) return false;
+  // Vite's Angular plugin answers every request whose URL contains the marker, also in its query.
+  if (requestUrl.includes(COMPONENT_UPDATE)) {
+    const file = componentFileOf(url, appRoot);
 
-  const file = await realPathOf(path.slice(FS_PREFIX.length - 1));
-  if (!file) return false;
-  const realRoots = await Promise.all(roots.filter(Boolean).map(realPathOf));
+    return !!file && servedPathAllowed(file, { roots, modules });
+  }
 
-  return realRoots.some((root) => root && isInside(file, root));
+  return servedPathAllowed(path, { roots, modules });
 }
 
 const SHELL_ORIGIN_META = 'studio-shell-origin';
@@ -110,12 +193,21 @@ const refused = () => new Response(null, { status: 404 });
 
 /**
  * Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell.
- * `roots()` names the folders a `/@fs` request may read from; a redirect of the dev server is refused, never followed.
+ * `roots()` names the folders a `/@fs` request may read from, `appRoot` the app whose canvas modules it serves; a
+ * redirect of the dev server is refused, never followed.
  */
-export function handleCanvasProtocol({ protocol, net, port, shellOrigin, roots }) {
+export function handleCanvasProtocol({ protocol, net, port, shellOrigin, appRoot, roots }) {
+  let known = canvasModulesOf(appRoot);
+  const modules = async (path) => {
+    const current = await known;
+    if (current.has(path)) return current;
+    known = canvasModulesOf(appRoot);
+
+    return known;
+  };
   protocol.handle(CANVAS_SCHEME, async (request) => {
     const target = canvasTargetOf(request.url, port);
-    if (!target || !(await canvasRequestAllowed(request, roots()))) return refused();
+    if (!target || !(await canvasRequestAllowed(request, { appRoot, roots: roots(), modules }))) return refused();
 
     const headers = new Headers(request.headers);
     // net.fetch runs a CORS check on a forwarded canvas Origin, which Vite does not answer: every module script
