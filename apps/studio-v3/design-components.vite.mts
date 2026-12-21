@@ -146,6 +146,12 @@ export function designComponents(): Plugin {
         if (this.environment.name !== 'client') return;
         const template = file.includes(DESIGN_DIR) && /\.(?:html|ts)$/u.test(file);
         if (template && (type !== 'update' || file.endsWith('.ts'))) refreshDesignTailwind(this.environment, timestamp);
+        if (template && file.endsWith('.html')) {
+          const entry = `${this.environment.config.root}${TAILWIND_ENTRY}`;
+          const reachable = [...modules, ...(this.environment.moduleGraph.getModulesByFile(entry) ?? [])];
+
+          return reachable.filter(({ type }) => type === 'js');
+        }
         if (!isDesignSource(file)) return;
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
         const importers = [...designImportersOf(changed, isDesignSource)];

@@ -158,3 +158,23 @@ test('a created or edited design template refreshes the Tailwind entry as a js m
   handler.call({ environment }, { file: '/p/.ethlete/design/x/a.ts', modules: [], timestamp: 2, type: 'update' });
   assert.equal(sent.filter((message) => message.type === 'update').length, 2, 'an inline template edit refreshes it');
 });
+
+test('a design template change hands Vite only js modules, so the page is not reloaded', () => {
+  const root = '/studio';
+  const js = { url: '/src/canvas/design-tailwind.css', type: 'js' };
+  const asset = { url: '/@fs/studio/src/canvas/design-tailwind.css', type: 'asset' };
+  const environment = {
+    name: 'client',
+    config: { root },
+    moduleGraph: {
+      getModulesByFile: (file) =>
+        file === `${root}/src/canvas/design-tailwind.css` ? new Set([asset, js]) : undefined,
+      invalidateModule: () => undefined,
+    },
+    hot: { send: () => undefined },
+  };
+  const handler = designComponents().hotUpdate.handler;
+  const file = '/p/.ethlete/design/x/a.html';
+  assert.deepEqual(handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'create' }), [js]);
+  assert.deepEqual(handler.call({ environment }, { file, modules: [asset], timestamp: 2, type: 'update' }), [js]);
+});

@@ -1,14 +1,14 @@
 @layer theme, base, components, utilities, free-page;
 
 @import 'tailwindcss' source('../../');
-@source not '../../electron';
-@source not '../../e2e';
-
 @import '../styles/reset-colors.css';
 @import '../styles/themes.css';
 @import '../styles/surface-themes.css';
 @import '../styles/fonts.css';
 @import '../styles/theme.css';
+
+@source not '../../electron';
+@source not '../../e2e';
 
 html {
   font-size: 62.5%;
