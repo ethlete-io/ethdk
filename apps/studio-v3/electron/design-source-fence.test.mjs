@@ -249,3 +249,21 @@ test('a design template drops static handlers and script urls, resolves product 
   const component = FILE.replace('.ts', '.html');
   assert.equal(designTemplateTransform('<p onclick="x()">a</p>', component), '<p >a</p>');
 });
+
+const FREE_TEMPLATE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
+
+test('a design template resolves ./assets, ../ and /assets in src, poster, srcset and inline css url() like a free page', () => {
+  const out = designTemplateTransform(
+    '<img src="./assets/logo.svg"><video poster="../assets/p.webp"></video><img srcset="./assets/a.png 1x, assets/b.png 2x"><div style="background: url(./assets/c.png)"></div><div style="background: url(\'assets/d.png\')"></div>',
+    FREE_TEMPLATE,
+  );
+  assert.equal(out.includes('"./assets'), false, out);
+  assert.match(out, /src="\/@fs\/p\/\.ethlete\/design\/app\/assets\/logo\.svg"/u);
+  assert.match(out, /poster="\/@fs\/p\/\.ethlete\/design\/app\/assets\/p\.webp"/u);
+  assert.match(
+    out,
+    /srcset="\/@fs\/p\/\.ethlete\/design\/app\/assets\/a\.png 1x, \/@fs\/p\/\.ethlete\/design\/app\/assets\/b\.png 2x"/u,
+  );
+  assert.match(out, /url\(\/@fs\/p\/\.ethlete\/design\/app\/assets\/c\.png\)/u);
+  assert.match(out, /url\('\/@fs\/p\/\.ethlete\/design\/app\/assets\/d\.png'\)/u);
+});

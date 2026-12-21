@@ -10,6 +10,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
+import { freeAssetPathOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
 
@@ -783,17 +784,40 @@ export function designSourceFence(): Plugin {
 
 const SCRIPT_URL = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/iu;
 const ASSET_ATTRIBUTES = new Set(['src', 'poster', 'srcset']);
-const ASSET_PATH = /(^|,\s*)\/?(assets\/[^\s,]+)/gu;
+const URL_REF = /(url\(\s*)(["']?)(.*?)\2(\s*\))/giu;
+
+const assetUrlOf = (ref: string, product: string) => {
+  const path = freeAssetPathOf(ref);
+
+  return path ? `${fsUrlOf(product + path)}${/#.*$/u.exec(ref)?.[0] ?? ''}` : ref;
+};
+
+const srcsetAssetsOf = (value: string, product: string) =>
+  value.replace(/[^\s,][^\s]*/gu, (ref, at: number) =>
+    at === 0 || /,\s*$/u.test(value.slice(0, at)) ? assetUrlOf(ref, product) : ref,
+  );
 
 type TemplateEdit = { from: number; to: number; text: string };
+
+const rewrittenValueOf = (name: string, value: string, product: string) => {
+  if (name === 'srcset') return srcsetAssetsOf(value, product);
+  if (name === 'style') {
+    return value.replace(
+      URL_REF,
+      (...[, open, quote, ref, close]: string[]) => `${open}${quote}${assetUrlOf(ref ?? '', product)}${quote}${close}`,
+    );
+  }
+
+  return value.trim() === value ? assetUrlOf(value, product) : value;
+};
 
 const attributeEditOf = (attribute: TmplAstTextAttribute, product: string): TemplateEdit | null => {
   const { sourceSpan, valueSpan, name, value } = attribute;
   if (/^on/iu.test(name) || name === 'srcdoc' || SCRIPT_URL.test(value)) {
     return { from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' };
   }
-  if (!valueSpan || !ASSET_ATTRIBUTES.has(name.toLowerCase())) return null;
-  const rewritten = value.replace(ASSET_PATH, (_, lead: string, path: string) => lead + fsUrlOf(product + path));
+  if (!valueSpan || !(ASSET_ATTRIBUTES.has(name.toLowerCase()) || name.toLowerCase() === 'style')) return null;
+  const rewritten = rewrittenValueOf(name.toLowerCase(), value, product);
 
   return rewritten === value ? null : { from: valueSpan.start.offset, to: valueSpan.end.offset, text: rewritten };
 };
