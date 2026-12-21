@@ -245,13 +245,13 @@ const listMateOf = (root, section) => {
   return mates.find((mate, index) => mates.indexOf(mate) !== index) ?? null;
 };
 
-const wrapperOnly = (html) => {
-  const { body } = new JSDOM(html.trim()).window.document;
-  if (body.textContent.trim()) return false;
-  let at = body.children.length === 1 ? body.children[0] : null;
-  while (at && at.tagName !== 'STUDIO-SLOT') at = at.children.length === 1 ? at.children[0] : null;
+const NOT_TEXT =
+  'a, button, img, input, select, textarea, svg, picture, video, audio, canvas, iframe, ul, ol, li, menu, nav, table, form, studio-slot, studio-use, [studio-src], [role="list"]';
 
-  return Boolean(at);
+const textOnly = (html) => {
+  const { body } = new JSDOM(html.trim()).window.document;
+
+  return !body.querySelector(NOT_TEXT) && Boolean(body.textContent.trim() || body.querySelector('studio-prop'));
 };
 
 const navAreasMissingOf = (original, sectionOf) => {
@@ -379,9 +379,9 @@ export function componentFindingsOf({ groups, shell, elements, components, origi
       lines.push(
         `${id} gibt es nur einmal und steht in der Liste von ${listed}: ein Baustein braucht zwei Verwendungen, ein einzelner Eintrag bleibt im Element`,
       );
-    } else if (countOf(id) === 1 && wrapperOnly(byId.get(id).html)) {
+    } else if (countOf(id) === 1 && textOnly(byId.get(id).html)) {
       lines.push(
-        `${id} ist nur eine Hülle um einen <studio-slot> ohne eigenen Text oder eigenes Bild und damit kein Bereich: sie bleibt im Element, ihr Inhalt steht dort direkt`,
+        `${id} besteht nur aus Text (Überschrift, Absatz) ohne Liste, Bild, Bedienelement oder Linkgruppe und damit kein Bereich: der Text bleibt im Element`,
       );
     } else if (tooSmall(root)) {
       lines.push(

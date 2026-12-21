@@ -395,14 +395,14 @@ test('a split refuses a component named like an element or another component', (
   assert.doesNotMatch(componentFindingsOf({ groups: [], ...withName('Seite') }).join('\n'), /heißen beide/u);
 });
 
-test('a split keeps a bare wrapper around a slot in the element but lets a real area stand', () => {
+test('a split keeps a text-only area in the element but lets a list area and a wrapper stand', () => {
   const wrap = {
     id: 'liste',
     props: {},
     css: '.c-list { display: flex; }',
     html: '<ul class="c-list"><studio-slot></studio-slot></ul>',
   };
-  const nested = { ...wrap, html: '<div><ul><studio-slot></studio-slot></ul></div>' };
+  const text = { ...wrap, html: '<div class="c-intro"><h2>Titel</h2><p>Eine Zeile Text.</p></div>' };
   const heading = { ...wrap, html: '<div class="c-list"><h3>Links</h3><ul><studio-slot></studio-slot></ul></div>' };
   const page = (component) =>
     partsOf(
@@ -419,10 +419,14 @@ test('a split keeps a bare wrapper around a slot in the element but lets a real 
       html: '',
     },
   ];
+  const textPage = partsOf(
+    '<section data-section="first"><p>Davor</p><studio-use part="liste"></studio-use></section>',
+    [text],
+  );
 
-  assert.match(componentFindingsOf({ groups, ...page(wrap) }).join('\n'), /nur eine Hülle/u);
-  assert.match(componentFindingsOf({ groups, ...page(nested) }).join('\n'), /nur eine Hülle/u);
-  assert.doesNotMatch(componentFindingsOf({ groups, ...page(heading) }).join('\n'), /nur eine Hülle/u);
+  assert.match(componentFindingsOf({ groups: [], ...textPage }).join('\n'), /nur aus Text/u);
+  assert.doesNotMatch(componentFindingsOf({ groups, ...page(heading) }).join('\n'), /nur aus Text/u);
+  assert.doesNotMatch(componentFindingsOf({ groups, ...page(wrap) }).join('\n'), /nur aus Text|Hülle/u);
 });
 
 test('the repair prompt never asks the agent or the person to delete', () => {
