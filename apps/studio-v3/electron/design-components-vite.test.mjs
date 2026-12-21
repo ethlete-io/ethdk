@@ -640,9 +640,43 @@ test('a design stylesheet that imports tailwindcss leaves its utilities and them
     const page = await designCssPipelineOf(dir, join(folder, 'page.component.css'));
     assert.match(page, /padding: ?24px/u);
     assert.doesNotMatch(page, /--spacing|--color-red-500|p-10|@media|100vh|@layer/u);
+    assert.match(page, /\.tw-angewandt/u);
     const layers = await designCssPipelineOf(dir, join(folder, 'schichten.css'));
     assert.match(layers, /\.eigen/u);
     assert.doesNotMatch(layers, /--spacing|--color-red-500|box-sizing|@layer/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a design stylesheet that imports tailwindcss resolves @apply and theme() against the frame-aware design Tailwind', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-apply-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/layouts-round-1/variante-b');
+  await mkdir(folder, { recursive: true });
+  const { cp } = await import('node:fs/promises');
+  await cp(join(fixtureRound, 'variante-b'), folder, { recursive: true });
+  await writeFile(
+    join(folder, 'karte.css'),
+    '@import "tailwindcss";\n.karte { @apply p-4 md:p-10; min-width: theme(--breakpoint-sm); }',
+  );
+  try {
+    const page = await designCssPipelineOf(dir, join(folder, 'page.component.css'));
+    assert.match(page, /\.tw-angewandt \{[^}]*height: calc\(100 \* var\(--studio-vh\)\)/u);
+    assert.match(page, /padding: calc\(var\(--et-spacing, 0\.4rem\) \* 3\)/u);
+    assert.match(
+      page,
+      /@container studio-free-page \(width >= 768px\) \{\s*padding: calc\(var\(--et-spacing, 0\.4rem\) \* 6\)/u,
+    );
+    const card = await designCssPipelineOf(dir, join(folder, 'karte.css'));
+    assert.match(card, /padding: calc\(var\(--et-spacing, 0\.4rem\) \* 4\)/u);
+    assert.match(
+      card,
+      /@container studio-free-page \(width >= 768px\) \{\s*padding: calc\(var\(--et-spacing, 0\.4rem\) \* 10\)/u,
+    );
+    assert.match(card, /min-width: 640px/u);
+    for (const css of [page, card]) {
+      assert.doesNotMatch(css, /@reference|@media|--spacing:|0\.25rem|@layer|box-sizing/u);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

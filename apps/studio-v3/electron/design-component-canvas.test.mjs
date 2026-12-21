@@ -258,6 +258,13 @@ test(
     const shape = await tailwindStyle(tailwindFrames[0], '.tw-rund', ['borderRadius', 'paddingTop']);
     assert.equal(shape.borderRadius, '8px', 'rounded-md is the product radius');
     assert.equal(shape.paddingTop, '7px', 'an arbitrary value is generated');
+    const [wideApplied, narrowApplied] = await Promise.all(
+      tailwindFrames.map((id) => tailwindStyle(id, '.tw-angewandt', ['paddingTop', 'height'])),
+    );
+    assert.equal(wideApplied.paddingTop, '24px', 'an @apply md:p-6 in the stylesheet applies on the desktop frame');
+    assert.equal(narrowApplied.paddingTop, '12px', 'an @apply p-3 stays on the phone frame, which is below md');
+    assert.equal(wideApplied.height, '800px', 'an @apply h-screen is the desktop frame height');
+    assert.equal(narrowApplied.height, '844px', 'an @apply h-screen is the phone frame height');
     const chrome = await root
       .locator(`[data-frame-box="${tailwindFrames[0]}"]`)
       .evaluate((element) => getComputedStyle(element).borderRadius);

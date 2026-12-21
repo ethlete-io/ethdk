@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parse, type AtRule, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
+import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
 import { isDesignModule, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
@@ -58,19 +58,24 @@ const isTailwindImported = (node: ChildNode | Container) => {
   return !!from && isTailwindPackageFile(from);
 };
 
-const withoutTailwindImports = (root: Root) => {
+const DESIGN_TAILWIND_FILE = fileURLToPath(new URL(`.${TAILWIND_ENTRY}`, import.meta.url));
+
+const referencingDesignTailwind = (root: Root) => {
   const imported: ChildNode[] = [];
   root.walk((node) => {
     if (isTailwindImported(node) && !(node.parent && node.parent !== root && isTailwindImported(node.parent))) {
       imported.push(node);
     }
   });
+  if (imported.length === 0) return;
   for (const node of imported) removeWithEmptyWrappers(node);
+  root.prepend(new AtRule({ name: 'reference', params: JSON.stringify(DESIGN_TAILWIND_FILE) }));
 };
 
 /**
- * Rewrites a design component's css file for its canvas frame before Angular scopes it (`designCssOf`). An
- * `@import "tailwindcss"` or `tailwindcss/*` is dropped: the canvas already loads the frame-aware design Tailwind.
+ * Rewrites a design component's css file for its canvas frame (`designCssOf`) before Angular scopes it. An
+ * `@import "tailwindcss"` or `tailwindcss/*` becomes a `@reference` to the frame-aware design Tailwind the canvas
+ * already loads, so `@apply` and `theme()` resolve against it and no second utility sheet is emitted.
  */
 export function designStyles() {
   return {
@@ -79,7 +84,6 @@ export function designStyles() {
       const file = root.source?.input.file;
       if (!isDesignStyle(file)) return;
       const product = productDirOf(file);
-      withoutTailwindImports(root);
       root.walk((node) => {
         const from = node.source?.input.file;
         if (from && !isInsideProduct(from, product) && !isWorkspacePackageFile(from)) {
@@ -89,6 +93,17 @@ export function designStyles() {
       if (!isInsideProduct(file, product)) {
         throw new Error(`Studio lehnt dieses Design-Stylesheet ab: "${file}" zeigt aus dem Produktordner heraus.`);
       }
+      referencingDesignTailwind(root);
+    },
+    // Runs after Tailwind (a later plugin's `Once`), so the media queries and viewport units `@apply` emits are
+    // rewritten for the frame too.
+    OnceExit(root: Root) {
+      const file = root.source?.input.file;
+      if (!isDesignStyle(file)) return;
+      const product = productDirOf(file);
+      root.walkAtRules('reference', (rule) => {
+        rule.remove();
+      });
       const css = designCssOf(root.toString(), {
         devices: DESIGN_DEVICES,
         assetUrlOf: (path) => fsUrlOf(`${product}/${path}`),

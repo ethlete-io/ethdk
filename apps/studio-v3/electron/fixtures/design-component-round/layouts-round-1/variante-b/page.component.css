@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 :host {
   display: block;
@@ -8,4 +8,7 @@
 }
 .marke {
   --marke: 0;
+}
+.tw-angewandt {
+  @apply h-screen p-3 md:p-6;
 }
