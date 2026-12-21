@@ -484,6 +484,66 @@ test('a design stylesheet that imports a file outside its product fails to prepr
   await assert.rejects(run('raus.css'), /Studio lehnt.*Produktordner/u);
 });
 
+const packageProjectOf = async (ownModules) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-css-package-'));
+  const folder = join(dir, '.ethlete/design/produkt/v');
+  await mkdir(folder, { recursive: true });
+  if (ownModules) {
+    await mkdir(join(dir, 'node_modules/tailwindcss'), { recursive: true });
+    await writeFile(
+      join(dir, 'node_modules/tailwindcss/package.json'),
+      JSON.stringify({ name: 'tailwindcss', exports: { '.': { style: './index.css' }, './theme.css': './index.css' } }),
+    );
+    await writeFile(join(dir, 'node_modules/tailwindcss/index.css'), '.x { content: "GEHEIM"; }');
+  } else {
+    await symlink(WORKSPACE_MODULES, join(dir, 'node_modules'));
+  }
+  await writeFile(join(folder, 'ok.html'), '<p>sauber</p>');
+  await writeFile(join(folder, 'paket.css'), "@import 'tailwindcss/theme.css';\n.a { color: blue; }");
+  await writeFile(join(folder, 'paket.component.ts'), componentOf("templateUrl: './ok.html', styleUrl: './paket.css'"));
+
+  return { dir, folder };
+};
+
+test('a design stylesheet may import a package from the workspace node_modules, not one the project brings', async () => {
+  const workspace = await packageProjectOf(false);
+  const own = await packageProjectOf(true);
+  const preprocess = async ({ dir, folder }) => {
+    const config = await resolveConfig(
+      { configFile: false, root: dir, logLevel: 'silent', css: { postcss: { plugins: [designStyles()] } } },
+      'serve',
+    );
+    const { readFile } = await import('node:fs/promises');
+
+    return preprocessCSS(await readFile(join(folder, 'paket.css'), 'utf8'), join(folder, 'paket.css'), config);
+  };
+  try {
+    assert.match((await preprocess(workspace)).code, /--color-red-500/u);
+    await assert.rejects(preprocess(own), /Studio lehnt.*node_modules/u);
+    for (const [project, allowed] of [
+      [workspace, true],
+      [own, false],
+    ]) {
+      const { server, served } = await angularServerOf(project.dir);
+      try {
+        const code = await served(join(project.folder, 'paket.component.ts'));
+        assert.doesNotMatch(code, /GEHEIM/u);
+        if (allowed) {
+          assert.doesNotMatch(code, /Studio lehnt/u);
+          assert.match(code, /--color-red-500/u);
+        } else {
+          assert.match(code, /Studio lehnt.*tailwindcss/u);
+        }
+      } finally {
+        await server.close();
+      }
+    }
+  } finally {
+    await rm(workspace.dir, { recursive: true, force: true });
+    await rm(own.dir, { recursive: true, force: true });
+  }
+});
+
 test('a design template whose real path leaves its product or that links a stylesheet is refused when Angular reads it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'studio-design-template-'));
   const folder = join(dir, '.ethlete/design/produkt/v');

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
@@ -238,6 +238,28 @@ const CSS_IMPORT_URL = /^\s*(?:url\(\s*)?(['"]?)([^'")\s]+)\1/u;
 
 const outsideRefusalOf = (url: string) => `"${url}" zeigt aus dem Produktordner heraus.`;
 
+const PACKAGE_NAME = /^(?:@[\w.-]+\/)?[\w.-]+/u;
+
+const isWorkspacePackageImport = (url: string, file: string) => {
+  const name = PACKAGE_NAME.exec(url)?.[0];
+
+  if (!name || /[?#:\\]/u.test(url) || url.split('/').some((segment) => segment === '' || /^\.\.?$/u.test(segment))) {
+    return false;
+  }
+
+  for (let dir = posix.dirname(file); ; dir = posix.dirname(dir)) {
+    const manifest = `${dir}/node_modules/${name}/package.json`;
+
+    if (existsSync(manifest)) {
+      return isWorkspacePackageFile(manifest);
+    }
+
+    if (dir === '/') {
+      return false;
+    }
+  }
+};
+
 const stylesheetRefusalOf = (file: string, product: string, seen: Set<string>): string | null => {
   if (!isInsideProduct(file, product)) {
     return outsideRefusalOf(file);
@@ -263,7 +285,11 @@ const stylesheetRefusalOf = (file: string, product: string, seen: Set<string>): 
     const url = CSS_IMPORT_URL.exec(params)?.[2] ?? params;
 
     if (!url.startsWith('./') && !url.startsWith('../')) {
-      return `CSS-@import "${url}" ist nicht erlaubt (erlaubt: relative Dateien im Produktordner).`;
+      if (isWorkspacePackageImport(url, file)) {
+        continue;
+      }
+
+      return `CSS-@import "${url}" ist nicht erlaubt (erlaubt: relative Dateien im Produktordner und Pakete aus dem Studio-Arbeitsbereich).`;
     }
 
     const refusal = stylesheetRefusalOf(posix.resolve(posix.dirname(file), url), product, seen);
