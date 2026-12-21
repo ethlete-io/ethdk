@@ -102,10 +102,17 @@ test(
     const text = (frameId, selector) => root.locator(`${host(frameId)} ${selector}`).textContent();
     assert.equal((await text('r1:variante-a:desktop', '.marke')).trim(), 'a0');
     assert.equal((await text('r1:variante-b:phone', '.marke')).trim(), 'b0');
-    assert.equal(
-      await root.locator('[data-frame-id="r1:variante-c:desktop"] [data-free-page] .marke').count(),
-      1,
-      'the HTML variant paints as a free page in the same round',
+    const freeFrames = ['desktop', 'phone'].map((device) => `r1:variante-c:${device}`);
+    for (const id of freeFrames) {
+      assert.equal(
+        await root.locator(`${host(id)}[data-free-root] > [data-free-body] .marke`).count(),
+        1,
+        `the HTML variant paints as a scaffolded component in the same round (${id})`,
+      );
+    }
+    assert.match(
+      await readFile(join(roundDir, 'variante-c.component.ts'), 'utf8'),
+      /templateUrl: '\.\/variante-c\.html',\n {2}styleUrl: '\.\/variante-c\.css',/u,
     );
     const scaffolded = await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8');
     assert.match(scaffolded, /export class DesignProduktAStartLayoutsRound1VarianteA \{/u);
@@ -224,6 +231,54 @@ test(
     if (shot) await shotOf(shot, 'r1:variante-b:phone', 'r1:variante-c:desktop');
     const framesShot = process.env['STUDIO_V3_DESIGN_FRAMES_SHOT'];
     if (framesShot) await shotOf(framesShot, 'r1:variante-a:desktop', 'r1:variante-a:phone');
+    const freeShot = process.env['STUDIO_V3_FREE_VARIANT_SHOT'];
+    if (freeShot) await shotOf(freeShot, 'r1:variante-c:desktop', 'r1:variante-c:phone');
+
+    const freeHtml = join(roundDir, 'variante-c.html');
+    await writeFile(
+      freeHtml,
+      (await readFile(freeHtml, 'utf8')).replace(
+        '</section>',
+        `<p class="hidden" onclick="document.body.dataset.freeRan = 'ja'">Text</p><span class="flex">Wort</span>
+  <a class="verweis" href="javascript:void 0">Verweis</a>
+  <input #schalter class="schalter" type="checkbox" (click)="true" />
+  @if (schalter.checked) {
+    <p class="offen">offen</p>
+  }
+</section>`,
+      ),
+    );
+    for (const id of freeFrames) {
+      await waitFor(
+        async () => (await root.locator(`${host(id)} .schalter`).count()) === 1,
+        `the free page template edit lands (${id})`,
+        30_000,
+      );
+      assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
+      await root.locator(`${host(id)} .schalter`).evaluate((element) => element.click());
+      await waitFor(
+        async () => (await root.locator(`${host(id)} .offen`).count()) === 1,
+        `a (click) binding re-renders the @if block (${id})`,
+        10_000,
+      );
+      const own = await root.locator(`${host(id)} p.hidden`).evaluate((element) => {
+        element.click();
+        const flex = element.parentElement.querySelector('span.flex');
+
+        return {
+          hidden: getComputedStyle(element).display,
+          flex: getComputedStyle(flex).display,
+          onclick: element.getAttribute('onclick'),
+          href: element.parentElement.querySelector('.verweis').getAttribute('href'),
+          ran: document.body.dataset.freeRan ?? null,
+        };
+      });
+      assert.deepEqual(
+        own,
+        { hidden: 'block', flex: 'inline', onclick: null, href: null, ran: null },
+        `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
+      );
+    }
 
     const tailwindStyle = (frameId, selector, properties) =>
       root

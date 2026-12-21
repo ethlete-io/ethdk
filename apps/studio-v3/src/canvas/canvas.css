@@ -91,6 +91,14 @@ div:where([data-free-body]) {
   flex: 1 0 auto;
 }
 
+/* A free page mounted as a design component: the component's host stands for the body and fills the frame. */
+:where([data-free-root] > [data-free-body]:not(div)) {
+  all: initial;
+  display: block;
+  flex: 1 0 auto;
+  min-height: calc(100 * var(--studio-vh));
+}
+
 [data-free-body] {
   overflow: visible !important;
 }

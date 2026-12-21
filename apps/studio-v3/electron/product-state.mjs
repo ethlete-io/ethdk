@@ -239,6 +239,17 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
+const freeDesignComponentOf = async (dir, id, html, names, root) => {
+  const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
+  const parsed = templateImportsOf(html, `${id}.html`);
+  if (parsed.error || parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
+  const files = freeDesignFilesOf(id);
+  const read = scaffoldDesignComponent(dir, names, { root, files });
+  if (read.error) return null;
+
+  return { file: join(dir, files.source), unknownElements: read.unknownElements };
+};
+
 const designComponentOf = async (dir, names, root) => {
   const { scaffoldDesignComponent } = await import('./design-component.mjs');
   const read = scaffoldDesignComponent(dir, names, { root });
@@ -335,7 +346,9 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         quietErrors.push(...lines);
         continue;
       }
-      roundFiles.push({ id, text, html, css });
+      const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
+      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder);
+      roundFiles.push({ id, text, html, css, ...(component ? { component } : {}) });
     }
 
     return roundFiles;

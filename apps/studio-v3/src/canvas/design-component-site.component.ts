@@ -49,7 +49,12 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
         error
       }}</pre>
     }
-    <div #host [attr.data-design-host]="frameId()" [style]="hostStyle()"></div>
+    <div
+      #host
+      [attr.data-design-host]="frameId()"
+      [attr.data-free-root]="freePage() ? '' : null"
+      [style]="hostStyle()"
+    ></div>
   `,
   encapsulation: ViewEncapsulation.None,
   host: { class: 'block', '[attr.data-ready]': 'ready() || null' },
@@ -79,6 +84,7 @@ export class DesignComponentSiteComponent {
   private mounts$ = new Subject<string>();
   protected error = signal<string | null>(null);
   protected ready = signal(false);
+  protected freePage = signal(false);
 
   public constructor() {
     effect(() => {
@@ -196,7 +202,9 @@ export class DesignComponentSiteComponent {
       createComponent(type, { environmentInjector: this.environment, elementInjector }),
     );
     this.ref = ref;
-    this.host().nativeElement.replaceChildren(ref.location.nativeElement as Node);
+    const element = ref.location.nativeElement as HTMLElement;
+    this.freePage.set(element.hasAttribute('data-free-body'));
+    this.host().nativeElement.replaceChildren(element);
     ref.changeDetectorRef.detectChanges();
     this.appRef.attachView(ref.hostView);
   }

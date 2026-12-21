@@ -34,6 +34,15 @@ const CORE_NAMES = [
 const TEMPLATE = 'page.component.html';
 const STYLE = 'page.component.css';
 const SOURCE = 'page.component.ts';
+const FOLDER_FILES = { template: TEMPLATE, style: STYLE, source: SOURCE, free: false };
+
+/** The files of a free round variant `<id>.html` + `<id>.css` scaffolded as `<id>.component.ts`, whose host stands for the page body. */
+export const freeDesignFilesOf = (id) => ({
+  template: `${id}.html`,
+  style: `${id}.css`,
+  source: `${id}.component.ts`,
+  free: true,
+});
 
 let registry = null;
 
@@ -144,8 +153,8 @@ const classTailOf = (source, className) => {
   return after.includes('{') ? after : null;
 };
 
-/** The `page.component.ts` text for a template's imports, keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
-export function designSourceOf({ className, selector, imports, source = null }) {
+/** The component source text for a template's imports, keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
+export function designSourceOf({ className, selector, imports, source = null, files = FOLDER_FILES }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
   const body = tail.slice(tail.indexOf('{'));
@@ -157,8 +166,9 @@ export function designSourceOf({ className, selector, imports, source = null }) 
     '',
     '@Component({',
     `  selector: '${selector}',`,
-    `  templateUrl: './${TEMPLATE}',`,
-    `  styleUrl: './${STYLE}',`,
+    `  templateUrl: './${files.template}',`,
+    `  styleUrl: './${files.style}',`,
+    ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
     `  imports: [${imports.join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
@@ -178,8 +188,9 @@ export function writeIfUnchanged(file, expected, next) {
 
 const WRITE_ATTEMPTS = 5;
 
-/** Writes the Studio-owned head of `<dir>/page.component.ts` from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
-export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite = null } = {}) {
+/** Writes the Studio-owned head of `<dir>/page.component.ts` (or of `files.source`, see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
+export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite = null, files = FOLDER_FILES } = {}) {
+  const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {
     if (lstatSync(dir).isSymbolicLink()) return { error: 'Der Ordner ist ein Symlink', written: false };
     if (root && !insideOf(realpathSync(root), realpathSync(dir))) {
@@ -190,14 +201,14 @@ export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite =
     if (lstatSync(join(dir, STYLE), { throwIfNoEntry: false })?.isSymbolicLink()) {
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
-    const read = templateImportsOf(readFileSync(templatePath, 'utf8'));
+    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE);
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
-      const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source });
+      const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source, files });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
       if (next === source) return { imports: read.imports, unknownElements: read.unknownElements, written: false };

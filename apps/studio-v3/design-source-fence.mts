@@ -1,8 +1,16 @@
+import {
+  parseTemplate,
+  tmplAstVisitAll,
+  TmplAstRecursiveVisitor,
+  type TmplAstElement,
+  type TmplAstTextAttribute,
+} from '@angular/compiler';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
+import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
 
 type PluginContext = Rollup.PluginContext;
@@ -773,6 +781,57 @@ export function designSourceFence(): Plugin {
   };
 }
 
+const SCRIPT_URL = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/iu;
+const ASSET_ATTRIBUTES = new Set(['src', 'poster', 'srcset']);
+const ASSET_PATH = /(^|,\s*)\/?(assets\/[^\s,]+)/gu;
+
+type TemplateEdit = { from: number; to: number; text: string };
+
+const attributeEditOf = (attribute: TmplAstTextAttribute, product: string): TemplateEdit | null => {
+  const { sourceSpan, valueSpan, name, value } = attribute;
+  if (/^on/iu.test(name) || name === 'srcdoc' || SCRIPT_URL.test(value)) {
+    return { from: sourceSpan.start.offset, to: sourceSpan.end.offset, text: '' };
+  }
+  if (!valueSpan || !ASSET_ATTRIBUTES.has(name.toLowerCase())) return null;
+  const rewritten = value.replace(ASSET_PATH, (_, lead: string, path: string) => lead + fsUrlOf(product + path));
+
+  return rewritten === value ? null : { from: valueSpan.start.offset, to: valueSpan.end.offset, text: rewritten };
+};
+
+const OPEN_TAG = /^<[^\s/>]+/u;
+
+const isFreePageTemplate = (file: string) => !file.endsWith('.component.html');
+
+/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (not `*.component.html`) marks each of its own elements `data-free-el`, so Studio's preflight and utilities never reach them. */
+export function designTemplateMarkupOf(content: string, file: string, product: string) {
+  const { nodes, errors } = parseTemplate(content, file, { preserveWhitespaces: true });
+
+  if (errors?.length) {
+    return content;
+  }
+
+  const edits: TemplateEdit[] = [];
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      override visitElement(element: TmplAstElement) {
+        for (const attribute of element.attributes) {
+          const edit = attributeEditOf(attribute, product);
+          if (edit) edits.push(edit);
+        }
+        const start = element.startSourceSpan.start.offset;
+        const tag = isFreePageTemplate(file) ? OPEN_TAG.exec(content.slice(start)) : null;
+        if (tag) edits.push({ from: start + tag[0].length, to: start + tag[0].length, text: ' data-free-el' });
+        super.visitElement(element);
+      }
+    })(),
+    nodes,
+  );
+
+  return edits
+    .sort((a, b) => b.from - a.from)
+    .reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), content);
+}
+
 /** Angular `templateTransform` that refuses a design template whose real path leaves its product, or that links a stylesheet. */
 export function designTemplateTransform(content: string, file: string) {
   const product = productFolderOf(file);
@@ -789,5 +848,5 @@ export function designTemplateTransform(content: string, file: string) {
     throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
   }
 
-  return content;
+  return designTemplateMarkupOf(content, file, product);
 }
