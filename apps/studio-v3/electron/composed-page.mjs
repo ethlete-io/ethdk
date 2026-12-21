@@ -32,6 +32,9 @@ const STATE_PSEUDO = /::?[\w-]+(?:\([^)]*\))?/gu;
 const KEPT_PSEUDO =
   /^:(?:not|is|where|has|nth-child|nth-last-child|nth-of-type|nth-last-of-type|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type|root|empty|scope)\b/u;
 
+/** The attribute `composedFilesOf` puts on each element root with `markElements`, like `USE_MARK` for components. */
+export const ELEMENT_MARK = `data-studio-element-${randomBytes(6).toString('hex')}`;
+
 /** The placeholder a composed page's shell holds where element `id` goes. */
 export const useTagOf = (id) => `<studio-use part="${id}"></studio-use>`;
 
@@ -133,8 +136,18 @@ const rulesOf = (css) =>
     .map(textOf);
 
 /** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, each component use in it by the component's html with the use's props and the use's content in place of its `<studio-slot></studio-slot>`, uses inside components too, and the css rules of the page, its elements and components put back in `order`. With `mark` every component root carries `data-studio-use="<id>"`. */
-export function composedFilesOf({ shell, css, order, elements, components = [] }, { mark = false } = {}) {
-  const byId = new Map(elements.map((element) => [element.id, element.html]));
+export function composedFilesOf(
+  { shell, css, order, elements, components = [] },
+  { mark = false, markElements = false } = {},
+) {
+  const byId = new Map(
+    elements.map((element) => [
+      element.id,
+      markElements
+        ? element.html.replace(/^(\s*)<([a-z][\w-]*)/u, `$1<$2 ${ELEMENT_MARK}="${element.id}"`)
+        : element.html,
+    ]),
+  );
   const byComponent = new Map(components.map((component) => [component.id, component]));
   const placed = shell.replace(/<studio-use part="([a-z0-9-]+)"><\/studio-use>/gu, (use, id) => byId.get(id) ?? use);
   const placedIds = new Set(usesOf(placed).map(({ part }) => part));

@@ -90,3 +90,22 @@ test('a component shows alone per device: the use that device shows, none where 
   assert.equal(element.only, 'phone');
   assert.equal(JSON.parse(await readFile(join(dir, 'elements/neu/neu.json'), 'utf8')).only, undefined);
 });
+
+test('an element shows alone per device like a component: only the devices it exists on', async (t) => {
+  const dir = await splitOf(t, {
+    html: join(perDevice, 'bar-wrapped/page.html'),
+    css: join(perDevice, 'page.css'),
+    lifted: join(perDevice, 'lift'),
+  });
+
+  const { page } = await startStateOf(dir);
+  const bar = page.elementAlone.leiste;
+  assert.equal(bar.desktop, null);
+  assert.ok(JSDOM.fragment(bar.phone).querySelector('[data-section="leiste"][data-only="phone"] > nav.leiste'));
+  assert.doesNotMatch(bar.phone, /data-studio-/u);
+
+  const neu = page.elementAlone.neu;
+  assert.equal(typeof neu.desktop, 'string');
+  assert.equal(typeof neu.phone, 'string');
+  assert.ok(JSDOM.fragment(neu.desktop).querySelector('[data-section="neu"]'));
+});

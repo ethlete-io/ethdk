@@ -11,6 +11,7 @@ import {
   componentsIn,
   componentUsesIn,
   composedFilesOf,
+  ELEMENT_MARK,
   ELEMENTS_DIR,
   elementsIn,
   startPageFilesIn,
@@ -74,11 +75,9 @@ export const missingPartErrorsOf = (refs, stored) =>
 const DEVICES = ['desktop', 'phone'];
 
 /** The html that shows component `id` alone on each device: the first use in `marked` (a composed page with every component root marked) that device shows by its nearest `data-only`, inside a bare copy of each ancestor so selectors that need its context still match; null on a device that shows no use. */
-export const componentAloneOf = (marked, id) => {
+export const componentAloneOf = (marked, id, mark = USE_MARK) => {
   const { document } = new JSDOM(marked).window;
-  const uses = [...document.querySelectorAll(`[${USE_MARK}]`)].filter(
-    (element) => element.getAttribute(USE_MARK) === id,
-  );
+  const uses = [...document.querySelectorAll(`[${mark}]`)].filter((element) => element.getAttribute(mark) === id);
   const aloneOf = (use) => {
     let alone = use.cloneNode(true);
     for (let parent = use.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
@@ -86,7 +85,10 @@ export const componentAloneOf = (marked, id) => {
       bare.append(alone);
       alone = bare;
     }
-    for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}]`)]) element.removeAttribute(USE_MARK);
+    for (const element of [alone, ...alone.querySelectorAll(`[${USE_MARK}],[${ELEMENT_MARK}]`)]) {
+      element.removeAttribute(USE_MARK);
+      element.removeAttribute(ELEMENT_MARK);
+    }
 
     return alone.outerHTML;
   };
@@ -112,23 +114,23 @@ export const componentOnlyOf = (alone) => {
   return shown.length === 1 ? shown[0] : undefined;
 };
 
-async function componentsAloneIn(folder, files) {
+async function partsAloneIn(folder, files) {
   const data = await readJson(join(folder, files.page));
   const shell = await readText(join(folder, files.html));
-  if (data?.composed !== true || data.pending === true || shell === null) return new Map();
+  if (data?.composed !== true || data.pending === true || shell === null) {
+    return { components: new Map(), elements: new Map() };
+  }
   const components = await componentsIn(join(folder, COMPONENTS_DIR));
+  const elements = await elementsIn(join(folder, ELEMENTS_DIR));
   const { html } = composedFilesOf(
-    {
-      shell,
-      css: '',
-      order: [],
-      elements: await elementsIn(join(folder, ELEMENTS_DIR)),
-      components,
-    },
-    { mark: true },
+    { shell, css: '', order: [], elements, components },
+    { mark: true, markElements: true },
   );
 
-  return new Map(components.map(({ id }) => [id, componentAloneOf(html, id)]));
+  return {
+    components: new Map(components.map(({ id }) => [id, componentAloneOf(html, id)])),
+    elements: new Map(elements.map(({ id }) => [id, componentAloneOf(html, id, ELEMENT_MARK)])),
+  };
 }
 
 export const designRootOf = (project) => join(project, '.ethlete', 'design');
@@ -353,9 +355,10 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     if (!page) continue;
     if (page.free) freeStart = true;
     if (page.composed) {
-      const alone = await componentsAloneIn(folder, files);
+      const alone = await partsAloneIn(folder, files);
+      page.elementAlone = Object.fromEntries(alone.elements);
       page.components = (await componentUsesIn(folder)).map((component) => {
-        const shown = alone.get(component.id) ?? { desktop: null, phone: null };
+        const shown = alone.components.get(component.id) ?? { desktop: null, phone: null };
         const only = componentOnlyOf(shown);
 
         return { ...component, alone: shown, ...(only ? { only } : {}) };

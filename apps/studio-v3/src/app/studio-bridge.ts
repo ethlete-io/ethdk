@@ -190,6 +190,8 @@ export type StartPage = {
   free?: FreePageFiles;
   /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
   composed?: boolean;
+  /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */
+  elementAlone?: Record<string, Record<'desktop' | 'phone', string | null>>;
   /** The components of a composed page's product: how often its elements use each, on which pages and in which elements. */
   components?: {
     id: string;

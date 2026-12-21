@@ -343,6 +343,22 @@ test(
           return height === 64;
         }, 'the bar frame 64 tall');
         if (shotDir) await page.screenshot({ path: join(shotDir, 'per-device-leiste.png') });
+
+        await labelOf('Leiste').click();
+        const element = await framesOf('leiste');
+        assert.deepEqual(
+          element.map(({ id, bars }) => [id, bars]),
+          [['component-leiste:phone', 1]],
+        );
+        if (shotDir) await page.screenshot({ path: join(shotDir, 'element-leiste-phone-only.png') });
+
+        await labelOf('Neu').click();
+        const both = await framesOf('neu');
+        assert.deepEqual(
+          both.map(({ id }) => id),
+          ['component-neu:desktop', 'component-neu:phone'],
+        );
+        if (shotDir) await page.screenshot({ path: join(shotDir, 'element-neu-both.png') });
       },
     );
   },
