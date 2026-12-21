@@ -670,17 +670,16 @@ export class CanvasComponent {
       });
     });
 
-    effect(() => {
+    effect((onCleanup) => {
       const reveal = this.reveal();
-      if (!reveal) return;
-      untracked(() =>
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            this.scrollPhonesTo(reveal.section);
-            requestAnimationFrame(() => this.revealSection(reveal.section, reveal.onlyIfHidden));
-          }),
-        ),
-      );
+      if (!reveal || !this.bridge()) return;
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          this.scrollPhonesTo(reveal.section);
+          frame = requestAnimationFrame(() => this.revealSection(reveal.section, reveal.onlyIfHidden));
+        });
+      });
+      onCleanup(() => cancelAnimationFrame(frame));
     });
 
     effect(() => {
@@ -753,21 +752,6 @@ export class CanvasComponent {
 
     effect(() => {
       const bridge = this.bridge();
-      const layout = this.layoutAt()(1);
-      const hung = this.hungFrames();
-      const content = {
-        frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
-        selectedId: this.selection()?.id ?? null,
-        parts: this.parts(),
-        images: this.images(),
-        assetUrls: this.assetUrls(),
-        dataSets: this.dataSets(),
-      };
-      untracked(() => bridge?.setContent(content));
-    });
-
-    effect(() => {
-      const bridge = this.bridge();
       if (!bridge) return;
       const frames = this.layout().frames;
       bridge.setView({
@@ -776,6 +760,21 @@ export class CanvasComponent {
         scale: this.scale(),
         frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
         scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
+      });
+    });
+
+    effect(() => {
+      const bridge = this.bridge();
+      if (!bridge) return;
+      const layout = this.layoutAt()(1);
+      const hung = this.hungFrames();
+      bridge.setContent({
+        frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
+        selectedId: this.selection()?.id ?? null,
+        parts: this.parts(),
+        images: this.images(),
+        assetUrls: this.assetUrls(),
+        dataSets: this.dataSets(),
       });
     });
   }

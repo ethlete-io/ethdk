@@ -294,6 +294,8 @@ test('the canvas serves only a connect that names its own document, and acknowle
 
   const own = connect(document);
   assert.deepEqual(await nextMessage(own), { kind: 'ready', document });
+  own.postMessage({ kind: 'view', revision: 0, view: { tx: 0, ty: 0, scale: 1 } });
+  own.postMessage({ kind: 'content', revision: 0, content: CONTENT });
   const answer = nextMessage(own);
   own.postMessage({ kind: 'ask', revision: 0, id: 1, query: { kind: 'point', frameId: 'f', point: { x: 1, y: 2 } } });
   assert.deepEqual(await answer, { kind: 'answer', revision: 0, id: 1, answer: INFO });
@@ -309,6 +311,43 @@ test('the canvas says hello again when the shell drops its port', async (t) => {
   await settle();
   assert.equal(hellos.length, 2);
   assert.equal(canvasHandshakeOf(hellos[1].data, 'hello'), document);
+});
+
+test('after ready the canvas waits for both the first view and first content before answering or forwarding events', async (t) => {
+  const { hellos, registered, unsettled, designChange, connect } = canvasOf(t);
+  const document = canvasHandshakeOf(hellos[0].data, 'hello');
+  const port = connect(document);
+  assert.deepEqual(await nextMessage(port), { kind: 'ready', document });
+  const messages = [];
+  port.addEventListener('message', ({ data }) => messages.push(data));
+  const ask = (id, revision) =>
+    port.postMessage({ kind: 'ask', revision, id, query: { kind: 'section-rects', sectionId: 's' } });
+  const forward = () => {
+    for (const callback of registered.input) callback({ type: 'escape' });
+    for (const callback of registered.measure) callback({ heights: null, sectionTops: {}, pinned: {} });
+    unsettled.changed();
+    designChange.changed(['/a.ts']);
+  };
+  ask(1, 0);
+  port.postMessage({ kind: 'beat', revision: 0 });
+  forward();
+  port.postMessage({ kind: 'view', revision: 1, view: { tx: 0, ty: 0, scale: 1 } });
+  await settle();
+  ask(2, 1);
+  forward();
+  await settle();
+  assert.deepEqual(messages, []);
+
+  port.postMessage({ kind: 'content', revision: 2, content: CONTENT });
+  ask(3, 2);
+  await settle();
+  assert.deepEqual(messages, [{ kind: 'answer', revision: 2, id: 3, answer: [] }]);
+  forward();
+  await settle();
+  assert.deepEqual(
+    messages.slice(1).map(({ kind }) => kind),
+    ['input', 'measure', 'beat', 'design-changed'],
+  );
 });
 
 test('a document acknowledged later takes the remote over and the earlier port is closed', async (t) => {
@@ -689,6 +728,7 @@ test('the canvas tags its answers, inputs and measures with the latest view or c
   const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
   await nextMessage(port);
   port.postMessage({ kind: 'view', revision: 3, view: { tx: 1, ty: 2, scale: 1 } });
+  port.postMessage({ kind: 'content', revision: 3, content: CONTENT });
   port.postMessage({ kind: 'input-mode', revision: 3, mode: { operating: null, cursor: 'default' } });
   const answer = nextMessage(port);
   port.postMessage({ kind: 'ask', revision: 3, id: 1, query: { kind: 'section-rects', sectionId: 's' } });
@@ -735,6 +775,8 @@ test('the canvas answers a beat with its unsettled frames and reports a change b
   const port = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
   await nextMessage(port);
   unsettled.ids = ['f1'];
+  port.postMessage({ kind: 'view', revision: 0, view: { tx: 0, ty: 0, scale: 1 } });
+  port.postMessage({ kind: 'content', revision: 0, content: CONTENT });
   const answer = nextMessage(port);
   port.postMessage({ kind: 'beat', revision: 0 });
   assert.deepEqual(await answer, { kind: 'beat', revision: 0, unsettled: ['f1'] });
@@ -778,6 +820,9 @@ test('the canvas forwards a design edit to the shell, which hands its paths to i
   const { hellos, designChange, connect } = canvasOf(t);
   const canvasPort = connect(canvasHandshakeOf(hellos[0].data, 'hello'));
   await nextMessage(canvasPort);
+  canvasPort.postMessage({ kind: 'view', revision: 0, view: { tx: 0, ty: 0, scale: 1 } });
+  canvasPort.postMessage({ kind: 'content', revision: 0, content: CONTENT });
+  await settle();
   const forwarded = nextMessage(canvasPort);
   designChange.changed(['/design/variante-b/page.component.ts']);
   assert.deepEqual(await forwarded, {

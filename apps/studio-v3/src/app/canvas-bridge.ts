@@ -274,7 +274,16 @@ export const canvasRemotes$ = ({
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
   let revision = 0;
-  const send = (message: CanvasMessage) => port.postMessage(message);
+  let hasView = false;
+  let started = false;
+  let initialContent: CanvasContent | null = null;
+  const setContent = (content: CanvasContent) => {
+    started = true;
+    bridge.setContent(content);
+  };
+  const send = (message: CanvasMessage) => {
+    if (started) port.postMessage(message);
+  };
   const stopInput = bridge.onInput((input) => send({ kind: 'input', revision, input }));
   const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
   const sendBeat = () => send({ kind: 'beat', revision, unsettled: bridge.unsettled() });
@@ -285,9 +294,20 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     if (!data) return;
 
     if (data.kind === 'view' || data.kind === 'content') revision = Math.max(revision, data.revision);
-    if (data.kind === 'view') bridge.setView(data.view);
-    if (data.kind === 'content') bridge.setContent(data.content);
+    if (data.kind === 'view') {
+      bridge.setView(data.view);
+      hasView = true;
+      if (initialContent) {
+        setContent(initialContent);
+        initialContent = null;
+      }
+    }
+    if (data.kind === 'content') {
+      if (hasView) setContent(data.content);
+      else initialContent = data.content;
+    }
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
+    if (!started) return;
     if (data.kind === 'beat') sendBeat();
     if (data.kind !== 'ask') return;
 
