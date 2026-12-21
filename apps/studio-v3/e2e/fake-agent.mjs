@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -155,6 +155,8 @@ const turn = (text) => {
 process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString().split('\n').filter(Boolean)) {
     const content = JSON.parse(line).message.content;
+    if (process.env.FAKE_AGENT_TURN_LOG)
+      appendFileSync(process.env.FAKE_AGENT_TURN_LOG, `${JSON.stringify(content)}\n`);
     turn(typeof content === 'string' ? content : JSON.stringify(content));
   }
 });

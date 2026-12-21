@@ -59,6 +59,7 @@ const withPickedPage = async ({ extract = '', picked = true, pageFiles = null, l
       XDG_CONFIG_HOME: join(work, `config-${cdpPort}`),
       CLAUDE_CONFIG_DIR: join(work, 'claude-config'),
       FAKE_AGENT_PROJECT: project,
+      FAKE_AGENT_TURN_LOG: join(work, `turns-${cdpPort}.log`),
       FAKE_AGENT_EXTRACT: extract,
       FAKE_AGENT_EXTRACT_FIXTURE: lifted,
       STUDIO_V3_PROJECT: project,
@@ -106,7 +107,7 @@ const withPickedPage = async ({ extract = '', picked = true, pageFiles = null, l
           }),
         request,
       );
-    await check({ page, explorer, product, project });
+    await check({ page, explorer, product, project, turns: join(work, `turns-${cdpPort}.log`) });
   } finally {
     await browser.close().catch(() => undefined);
     await stopApp(app);
@@ -284,7 +285,7 @@ test(
         pageFiles: { html: join(perDevice, 'bar-wrapped/page.html'), css: join(perDevice, 'page.css') },
         lifted: join(perDevice, 'lift'),
       },
-      async ({ page, explorer, product }) => {
+      async ({ page, explorer, product, turns }) => {
         await waitFor(() => composedOf(product), 'composed page.json');
         assert.match(await readFile(join(product, 'elements/finden/finden.html'), 'utf8'), /<studio-use part="suche"/u);
         const labelOf = (name) =>
@@ -350,7 +351,17 @@ test(
           element.map(({ id, bars }) => [id, bars]),
           [['component-leiste:phone', 1]],
         );
+        const context = page.getByText(/^Im Kontext:/u);
+        await context.filter({ hasText: 'Startseite › Leiste' }).waitFor();
         if (shotDir) await page.screenshot({ path: join(shotDir, 'element-leiste-phone-only.png') });
+        await page.getByLabel('Nachricht an den Agent').fill('Mach die Leiste höher');
+        await page.keyboard.press('Enter');
+        const sent = await waitFor(async () => {
+          const log = await readFile(turns, 'utf8');
+
+          return log.includes('Mach die Leiste höher') ? log : null;
+        }, 'the turn reached the agent');
+        assert.match(sent, /Gezeigt in Studio: Startseite › Leiste \(Abschnitt leiste\)/u);
 
         await labelOf('Neu').click();
         const both = await framesOf('neu');
@@ -359,6 +370,18 @@ test(
           ['component-neu:desktop', 'component-neu:phone'],
         );
         if (shotDir) await page.screenshot({ path: join(shotDir, 'element-neu-both.png') });
+
+        await labelOf('Suche').click();
+        await framesOf('suche');
+        await page
+          .getByText(/^Im Kontext:/u)
+          .filter({ hasText: 'Startseite › Suche' })
+          .waitFor();
+        await explorer.locator('.et-tree-node-label').filter({ hasText: 'Startseite' }).first().click();
+        await page
+          .getByText(/^Im Kontext:/u)
+          .filter({ hasText: /Startseite ›/u })
+          .waitFor({ state: 'detached' });
       },
     );
   },

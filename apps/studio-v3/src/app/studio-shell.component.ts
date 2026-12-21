@@ -1119,8 +1119,9 @@ export class StudioShellComponent {
   public chatContextSection = computed(() => {
     const step = this.step();
     if (step !== 'startseite' || this.markedPart()) return null;
+    const alone = this.aloneComponent();
 
-    return this.replacingSection()?.id ?? this.markedSection();
+    return this.replacingSection()?.id ?? this.markedSection() ?? (alone?.element ? alone.id : null);
   });
   private roundRefs = computed<RoundRef[]>(() => {
     const chat = this.chat();
@@ -1743,6 +1744,9 @@ export class StudioShellComponent {
     if (variant && section) return `${section} „${variant.label}“ aus Runde ${variant.round}`;
     if (variant) return `${words.option} „${variant.label}“ aus Runde ${variant.round}`;
     if (section) return `${words.adopted} › ${section}`;
+    const alone = step === 'startseite' ? this.aloneComponent() : null;
+    if (alone)
+      return `${words.adopted} › ${alone.element ? (sectionNameOf(this.chat(), alone.id) ?? alone.name) : alone.name}`;
     const result = this.resultOf(step);
     if (step === 'startseite') return result ? `${words.adopted} (${result})` : null;
 
