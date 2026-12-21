@@ -39,7 +39,6 @@ import { STUDIO_BRAND, studioBrandOf } from './design-brand';
 import { STUDIO_DATA, STUDIO_FRAME, StudioData } from './design-data';
 import { bausteinFileOf, bausteinFolderOf } from './design-frame-urls';
 import { errorTextOf, injectDesignFrames } from './design-frames';
-import { usesTailwind } from './design-tailwind-use';
 import { freeSectionDomOf, holdFreePageNavigation, partIdAtIn, renderedSectionAt } from './free-section-dom';
 import { STUDIO_PARTS } from './studio-design';
 
@@ -96,7 +95,6 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       #host
       [attr.data-design-host]="frameId()"
       [attr.data-free-root]="freePage() ? '' : null"
-      [attr.data-own-classes]="ownClasses() ? '' : null"
       [style]="hostStyle()"
     ></div>
     @if (sectionError(); as sectionError) {
@@ -160,11 +158,6 @@ export class DesignComponentSiteComponent {
   protected error = signal<string | null>(null);
   protected ready = signal(false);
   protected freePage = signal(false);
-  protected ownClasses = computed(() => {
-    const free = this.page()?.free;
-
-    return this.freePage() && !!free && !usesTailwind(free);
-  });
   private layoutCount = signal(0);
   public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
   protected sectionError = computed(() => {
