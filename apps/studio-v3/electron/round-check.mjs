@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { dataSetsOf } from './data-sets.mjs';
 import { knownEtVarsOf, markupFindingsOf } from './markup-rules.mjs';
-import { pageFilesOf, pageRoleErrorsOf, partRefsOf, START_PAGE_ID } from './page.mjs';
+import { pageFilesOf, pageIconsOf, pageRoleErrorsOf, partRefsOf, START_PAGE_ID } from './page.mjs';
 import { missingPartErrorsOf } from './product-state.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -15,6 +16,45 @@ export const studioEtVars = () => {
   }
 };
 
+const editDistanceOf = (a, b) => {
+  let row = Array.from({ length: b.length + 1 }, (_, at) => at);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+
+  return row[b.length];
+};
+
+const nearestNamesOf = (name, known) =>
+  [...known].sort((a, b) => editDistanceOf(name, a) - editDistanceOf(name, b) || a.localeCompare(b)).slice(0, 3);
+
+const iconsOfPage = (page) => [
+  ...new Set(
+    page.free
+      ? [...new JSDOM(page.free.html).window.document.querySelectorAll('studio-icon[name]')].map((icon) =>
+          icon.getAttribute('name').trim(),
+        )
+      : pageIconsOf(page),
+  ),
+];
+
+/** The findings of every `<studio-icon>` in `page` whose name the adopted set (`known`) lacks: Studio would show a filled square. */
+const unknownIconFindingsOf = (page, known, file) =>
+  iconsOfPage(page)
+    .filter((name) => !known.includes(name))
+    .map((name) => ({
+      rule: 'unknown-icon',
+      key: `unknown-icon:${name}`,
+      agentText:
+        `<studio-icon name="${name}"> gibt es im Iconset nicht; nächste Namen: ${nearestNamesOf(name, known).join(', ')}. ` +
+        `Nimm einen davon oder zeichne assets/icons/${name}.svg im Stil des Sets.`,
+      file,
+    }));
+
 const layoutRoundTagOf = (number) => `layout:${number}`;
 const sectionRoundTagOf = (round) => `${round.after ? 'new' : 'section'}:${round.section}:${round.number}`;
 
@@ -25,6 +65,7 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
     (knownEtVars || finding.rule !== 'unknown-et-var');
   const pageId = state.pageId ?? START_PAGE_ID;
   const checked = [];
+  const iconChecked = [];
   const roundFindings = [];
   if (!state.page) {
     for (const round of state.layoutRounds ?? []) {
@@ -42,6 +83,9 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
           dir,
           text: 'genau eine Variante braucht "recommended": true',
         });
+      }
+      for (const variant of round.variants) {
+        iconChecked.push({ tag, file: `${dir}/${variant.id}.${variant.page.free ? 'html' : 'json'}`, variant });
       }
       if (pageId === START_PAGE_ID) continue;
       for (const variant of round.variants) {
@@ -81,8 +125,10 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
     for (const variant of round.alternatives) {
       const page = { sections: [{ ...target, ...variant.section }] };
       checked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page });
+      iconChecked.push({ tag, file: `${dir}/${variant.id}.json`, variant, page });
     }
   }
+  const knownIcons = state.icons ? Object.keys(state.iconSvgs?.[state.icons.svgKey] ?? {}) : null;
 
   const stored = { parts: Object.fromEntries((state.parts ?? []).map((part) => [part.id, part])) };
   const sets = Object.fromEntries((state.dataSets ?? []).map((set) => [set.id, set]));
@@ -112,6 +158,17 @@ export const roundFindingsOf = ({ state, knownEtVars }) => {
         }),
       ),
     ),
+    ...(knownIcons
+      ? iconChecked.flatMap(({ tag, file, variant, page = variant.page }) =>
+          unknownIconFindingsOf(page, knownIcons, file).map((finding) => ({
+            rule: finding.rule,
+            key: `round:${file}:${variant.id}:${finding.key}`,
+            round: tag,
+            variant: variant.name,
+            text: `${file}, Variante „${variant.name}“: ${finding.agentText}`,
+          })),
+        )
+      : []),
   ];
 };
 
