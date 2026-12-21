@@ -48,6 +48,8 @@ export const chatSessionsOf = ({
   afterTurn,
   busyHeldFor = () => false,
   recorder = null,
+  onAgentEvent = () => undefined,
+  onTurnEnd = () => undefined,
 }) => {
   const sessions = new Map();
   const chosenBase = new Map();
@@ -240,6 +242,7 @@ export const chatSessionsOf = ({
       onChunk: recorder ? (chunk) => recorder.chunk(key, chunk) : undefined,
       onEvent: (event) => {
         session.thinking.handle(event);
+        onAgentEvent(session, event);
         if (event.type === 'tokens') session.clock.tokens(event.total);
         if (event.type === 'exit') {
           if (event.resumeFailed) void rememberSessionId(session, null);
@@ -249,6 +252,7 @@ export const chatSessionsOf = ({
             return;
           }
           session.clock.end();
+          onTurnEnd(session);
           recordInBackground(session, (items) => items);
           if (sessions.get(key) === session) sessions.delete(key);
           for (const resolve of session.idleWaiters.splice(0)) resolve();
@@ -296,6 +300,7 @@ export const chatSessionsOf = ({
             session.busyHeld = true;
           }
           session.heldText = null;
+          onTurnEnd(session);
           if (!session.busyHeld) {
             session.clock.end();
             session.status = null;

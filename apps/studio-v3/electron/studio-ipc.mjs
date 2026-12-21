@@ -31,6 +31,7 @@ import { agentOf, instructionsOf } from './agent-process.mjs';
 import { turnClockOf } from './agent-status.mjs';
 import { runRecorderFromEnv } from './run-recorder.mjs';
 import { layoutFanOutOf } from './layout-fan-out.mjs';
+import { openedFoundationOf, roundStartsOf } from './round-starts.mjs';
 import {
   extractElements,
   EXTRACT_DONE_TEXT,
@@ -106,6 +107,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     emit,
     productFolderOf,
     fanOutOf: () => fanOut,
+    startedOf: (productId, state) => starts.marked(productId, state, chat.liveSession),
   });
   const { emitStart, watchProduct, shownPageIdFor } = watch;
   const chat = chatSessionsOf({
@@ -118,14 +120,30 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
     afterTurn: (key, session, bound) => turn.afterTurn(key, session, bound),
     busyHeldFor: (key, productId) => [...busyHolds].some((hold) => hold.key === key && hold.productId === productId),
     recorder,
+    onAgentEvent: (session, event) => starts.event(session, event),
+    onTurnEnd: (session) => starts.turnEnded(session),
   });
-  const fanOut = layoutFanOutOf({ emit, isCurrent, agentSettingsPath, watch, chat, recorder, ...layoutFanOut });
+  const starts = roundStartsOf({ refresh: (key, productId) => emitStart(key, productId) });
+  const fanOut = layoutFanOutOf({
+    emit,
+    isCurrent,
+    agentSettingsPath,
+    watch,
+    chat,
+    recorder,
+    starts,
+    ...layoutFanOut,
+  });
+  const opened = (key, productId, firstRound) => {
+    if (firstRound.fanOut) starts.open(key, productId, { kind: 'layout', pageId: START_PAGE_ID, held: true });
+  };
   const turn = turnAfterOf({ run, emit, projectInfo, productFolderOf, watch, chat, fanOut });
   const { send, recordEvent, settleQuestions } = chat;
   const stopAll = ({ flushed = false } = {}) => {
     run.generation++;
     openSplits.clear();
     fanOut.stop();
+    starts.clear();
     for (const lift of [...lifts]) lift.stop();
     chat.stopAgents();
     try {
@@ -374,12 +392,16 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       await emitStart(key, productId);
       if (step === 'startseite' && !section && !partId && pageId === START_PAGE_ID)
         extractAfterPick(key, productId, at, folder);
+      const firstRound = await fanOut.firstRoundOf(folder, again ? step : null);
+      const foundation = again ? null : openedFoundationOf(await stepOf(folder), await startStateOf(folder));
+      if (foundation) starts.open(key, productId, { kind: foundation });
+      opened(key, productId, firstRound);
       await send(key, productId, text, {
         event: true,
         settles: true,
         quiet: replyRepeatsEvent,
         step: again ? step : null,
-        ...(await fanOut.firstRoundOf(folder, again ? step : null)),
+        ...firstRound,
         at,
       });
     },
@@ -429,6 +451,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       const shownId = productId ? (shownPageIdFor(key, productId) ?? START_PAGE_ID) : null;
       if (folder && contextSection) await markAsked(folder, shownId, [contextSection]);
       const firstRound = folder ? await fanOut.firstRoundOf(folder, step, shownId) : {};
+      opened(key, productId, firstRound);
       if (!productId || !commentIds.length) {
         return send(key, productId, text, { step, context, contextSection, ...firstRound, at });
       }

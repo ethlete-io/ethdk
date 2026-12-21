@@ -12,6 +12,7 @@ import { withAgentText } from './chat-log.mjs';
 import { layoutRoundNumberOf, layoutVariantOf, onlyNodesOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 import { readText, startStateOf, stepOf } from './product-state.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
+import { DRAWING, placeholderOf } from './round-starts.mjs';
 import { baseOf } from './sdk-base.mjs';
 
 const MAX_WORKERS = 3;
@@ -153,18 +154,15 @@ const hasStartPageOf = async (folder) => {
   return (await readdir(join(folder, dir)).catch(() => [])).some((name) => layoutRoundNumberOf(name) !== null);
 };
 
-const DRAWING_STATE = { running: 'Wird gezeichnet', repairing: 'Wird geprüft' };
+const DRAWING_STATE = { running: DRAWING, repairing: 'Wird geprüft' };
 
-const placeholderOf = (worker) => ({
-  id: worker.id,
-  name: worker.name,
-  why: worker.variant.direction,
-  recommended: false,
-  layout: null,
-  page: null,
-  inWork: true,
-  drawing: [DRAWING_STATE[worker.state], worker.steps.status()].filter(Boolean).join('\n'),
-});
+const workerPlaceholderOf = (worker) =>
+  placeholderOf({
+    id: worker.id,
+    name: worker.name,
+    why: worker.variant.direction,
+    drawing: [DRAWING_STATE[worker.state], worker.steps.status()].filter(Boolean).join('\n'),
+  });
 
 const variantsWithPlaceholdersOf = (round, written, inWork) =>
   round.workers
@@ -172,7 +170,7 @@ const variantsWithPlaceholdersOf = (round, written, inWork) =>
     .map((worker) => {
       const variant = written.find(({ id }) => id === worker.id);
 
-      return variant ? { ...variant, inWork: inWork.has(variant.id) } : placeholderOf(worker);
+      return variant ? { ...variant, inWork: inWork.has(variant.id) } : workerPlaceholderOf(worker);
     });
 
 /** Runs the initial start page layout round as one fresh Claude session per variant: Studio checks each reply, writes its variant file and announces the round once it passes. */
@@ -186,6 +184,7 @@ export function layoutFanOutOf({
   spawnAgent = agentOf,
   workerTimeoutMs = WORKER_TIMEOUT_MS,
   renderCheck = null,
+  starts = null,
   now = () => performance.now(),
 }) {
   const rounds = new Map();
@@ -226,6 +225,8 @@ export function layoutFanOutOf({
   };
 
   const fallBack = (key, session, held) => {
+    starts?.end(session.productId, 'layout');
+    void refresh({ key, session });
     if (held?.text) {
       chat.record(session, (items) => withAgentText(items, held.id, held.text));
       emit({ key, type: 'text', id: held.id, text: held.text });
@@ -267,6 +268,7 @@ export function layoutFanOutOf({
     if (!live(round)) return void dropShots(round);
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
     round.startedAt = now();
+    starts?.end(session.productId, 'layout');
     chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
     await refresh(round);
   };

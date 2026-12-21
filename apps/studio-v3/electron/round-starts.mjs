@@ -1,0 +1,218 @@
+import { isAbsolute, relative, sep } from 'node:path';
+import { agentStepsOf } from './agent-status.mjs';
+import { layoutRoundNumberOf, START_PAGE_ID } from './page.mjs';
+
+const STEP_REFRESH_MS = 400;
+
+/** The state text inside a placeholder frame while its variant is being drawn. */
+export const DRAWING = 'Wird gezeichnet';
+
+const FOUNDATIONS = {
+  richtung: { roundsKey: 'rounds', optionsKey: 'directions', title: 'Richtung', file: /^start\/round-(\d+)\.json$/u },
+  logo: { roundsKey: 'logoRounds', optionsKey: 'logos', title: 'Logo', file: /^start\/logo-round-(\d+)[-.]/u },
+  farben: {
+    roundsKey: 'colorRounds',
+    optionsKey: 'palettes',
+    title: 'Farben',
+    file: /^start\/colors-round-(\d+)\.json$/u,
+  },
+  schrift: {
+    roundsKey: 'typographyRounds',
+    optionsKey: 'pairings',
+    title: 'Schrift',
+    file: /^start\/typography-round-(\d+)\.json$/u,
+  },
+  abstaende: {
+    roundsKey: 'spacingRounds',
+    optionsKey: 'scales',
+    title: 'Abstände',
+    file: /^start\/spacing-round-(\d+)\.json$/u,
+  },
+  icons: { roundsKey: 'iconRounds', optionsKey: 'sets', title: 'Icons', file: /^start\/icons-round-(\d+)\.json$/u },
+};
+
+const LAYOUT_FILE = /^pages\/([a-z0-9][a-z0-9-]*)\/(layouts-round-\d+)\/([a-z0-9][a-z0-9-]*)\.(?:html|css|json)$/u;
+
+/** A variant still being drawn, shown as a calm frame with its name and `drawing` state in place of its page. */
+export const placeholderOf = ({ id, name, why = '', drawing }) => ({
+  id,
+  name,
+  why,
+  recommended: false,
+  layout: null,
+  page: null,
+  inWork: true,
+  drawing,
+});
+
+/** The round a write to `path` (product-relative, `/`-separated) starts: a foundation round file, or one variant file of a page's layout round; null for any other file. */
+export const roundOfPath = (path) => {
+  const layout = LAYOUT_FILE.exec(path);
+  if (layout) {
+    const number = layoutRoundNumberOf(layout[2]);
+
+    return number === null ? null : { kind: 'layout', pageId: layout[1], number, variantId: layout[3] };
+  }
+  for (const [kind, { file }] of Object.entries(FOUNDATIONS)) {
+    const match = file.exec(path);
+    if (match) return { kind, pageId: null, number: Number(match[1]), variantId: null };
+  }
+
+  return null;
+};
+
+/** The step whose first round the turn after an adopt opens: a foundation step without a round yet, else null. */
+export const openedFoundationOf = (step, state) =>
+  step in FOUNDATIONS && !(state[FOUNDATIONS[step].roundsKey] ?? []).length ? step : null;
+
+const productPathOf = (root, path) => {
+  const inside = relative(root, path);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) return null;
+  const [productId, ...rest] = inside.split(sep);
+
+  return rest.length ? { productId, path: rest.join('/') } : null;
+};
+
+const planningTextOf = (kind) => `Plant ${kind === 'layout' ? 'die Startseite' : `die ${FOUNDATIONS[kind].title}`}`;
+
+/** Tracks the rounds a chat agent has started but not yet written, per product, so Studio shows each at once: a round opened at turn start shows one planning placeholder, and a write into a round file shows that round (a layout round one placeholder per variant) until its files land or the turn ends. */
+export function roundStartsOf({ refresh, now = () => performance.now() }) {
+  const pending = new Map();
+  const timers = new Map();
+
+  const entriesOf = (productId) => pending.get(productId) ?? [];
+
+  const show = (key, productId) => {
+    const at = `${key}|${productId}`;
+    if (timers.has(at)) return;
+    timers.set(
+      at,
+      setTimeout(() => {
+        timers.delete(at);
+        void refresh(key, productId);
+      }, STEP_REFRESH_MS),
+    );
+  };
+
+  const stepsOf = (session) => (session.roundSteps ??= agentStepsOf({ folder: session.cwd, now }));
+
+  /** Opens round `number` of `kind` for the next turn of the chat `key` on `productId`; `held` keeps it past that turn's end until `end` closes it. */
+  const open = (key, productId, { kind, number = 1, pageId = null, held = false }) => {
+    const entries = entriesOf(productId).filter((entry) => !(entry.kind === kind && entry.number === number));
+    pending.set(productId, [...entries, { key, kind, number, pageId, ids: [], planning: true, held, steps: null }]);
+    void refresh(key, productId);
+  };
+
+  /** Feeds one event of a chat agent's turn: its state goes into every placeholder of its turn, and a write into a round file shows that round. */
+  const event = (session, event) => {
+    if (event.type === 'turn-end' || event.type === 'exit') return;
+    const steps = stepsOf(session);
+    const before = steps.status();
+    steps.handle(event);
+    const written =
+      event.type === 'tool' && ['Write', 'Edit'].includes(event.name) && event.path
+        ? productPathOf(session.root, event.path)
+        : null;
+    const round = written ? roundOfPath(written.path) : null;
+    if (round) {
+      const entries = entriesOf(written.productId);
+      const entry =
+        entries.find(({ kind, number }) => kind === round.kind && number === round.number) ??
+        entries.find(({ kind, planning }) => kind === round.kind && planning) ??
+        null;
+      const next = {
+        ...(entry ?? { key: session.key, held: false }),
+        kind: round.kind,
+        number: round.number,
+        pageId: round.pageId,
+        planning: false,
+        ids: [...(entry?.ids ?? []), round.variantId].filter(
+          (id, index, ids) => id !== null && ids.indexOf(id) === index,
+        ),
+      };
+      pending.set(written.productId, [...entries.filter((candidate) => candidate !== entry), next]);
+      void refresh(session.key, written.productId);
+      return;
+    }
+    if (steps.status() === before) return;
+    for (const [productId, entries] of pending) {
+      if (entries.some(({ key }) => key === session.key)) show(session.key, productId);
+    }
+  };
+
+  /** Ends the turn of a chat session: its rounds have landed by now or will not, except a held one whose brief the fan-out still takes. */
+  const turnEnded = (session) => {
+    session.roundSteps?.stop();
+    session.roundSteps = null;
+    for (const [productId, entries] of pending) {
+      const kept = entries.filter(({ key, held }) => key !== session.key || (held && !!session.layoutBrief));
+      if (kept.length === entries.length) continue;
+      if (kept.length) pending.set(productId, kept);
+      else pending.delete(productId);
+      void refresh(session.key, productId);
+    }
+  };
+
+  /** Closes the held round `kind` of `productId`, e.g. once the layout fan-out shows its own placeholders. */
+  const end = (productId, kind) => {
+    const entries = entriesOf(productId);
+    const kept = entries.filter((entry) => entry.kind !== kind);
+    if (kept.length === entries.length) return;
+    if (kept.length) pending.set(productId, kept);
+    else pending.delete(productId);
+  };
+
+  const stateTextOf = (entry, steps) =>
+    [entry.planning ? planningTextOf(entry.kind) : DRAWING, steps?.status() ?? null].filter(Boolean).join('\n');
+
+  /** `state` with every pending round of its product that has not landed yet shown as placeholders. */
+  const marked = (productId, state, sessionOf = () => null) => {
+    let shown = state;
+    for (const entry of entriesOf(productId)) {
+      const steps = sessionOf(entry.key)?.roundSteps ?? null;
+      const drawing = stateTextOf(entry, steps);
+      if (entry.kind === 'layout') {
+        if (state.page || (state.pageId ?? START_PAGE_ID) !== (entry.pageId ?? START_PAGE_ID)) continue;
+        const rounds = shown.layoutRounds ?? [];
+        const landed = rounds.find(({ number }) => number === entry.number) ?? null;
+        const variants = landed?.variants ?? [];
+        const missing = entry.ids.filter((id) => !variants.some((variant) => variant.id === id));
+        if (landed && !missing.length) continue;
+        const placeholders = entry.ids.length
+          ? missing.map((id) => placeholderOf({ id, name: id, drawing }))
+          : [placeholderOf({ id: 'plant', name: 'Startseite', drawing })];
+        const round = {
+          ...(landed ?? { number: entry.number, files: 0, note: '', replies: [] }),
+          variants: [...variants, ...placeholders],
+        };
+        shown = {
+          ...shown,
+          layoutRounds: landed
+            ? rounds.map((candidate) => (candidate === landed ? round : candidate))
+            : [...rounds, round].sort((a, b) => a.number - b.number),
+        };
+        continue;
+      }
+      const { roundsKey, optionsKey, title } = FOUNDATIONS[entry.kind];
+      const rounds = shown[roundsKey] ?? [];
+      if (rounds.some(({ number }) => number === entry.number)) continue;
+      const round = {
+        number: entry.number,
+        note: '',
+        replies: [],
+        [optionsKey]: [placeholderOf({ id: 'plant', name: title, drawing })],
+      };
+      shown = { ...shown, [roundsKey]: [...rounds, round].sort((a, b) => a.number - b.number) };
+    }
+
+    return shown;
+  };
+
+  const clear = () => {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+    pending.clear();
+  };
+
+  return { open, event, turnEnded, end, marked, clear };
+}
