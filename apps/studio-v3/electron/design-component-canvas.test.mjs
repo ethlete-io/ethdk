@@ -689,11 +689,15 @@ test(
       'a reopened round imports the current module',
     );
 
+    const freeProduct = dirname(dirname(dirname(roundDir)));
+    const sectioned = await readFile(freeHtml, 'utf8');
     await writeFile(
       freeHtml,
-      (await readFile(freeHtml, 'utf8')).replace(
+      sectioned.replace(
         '</section>',
-        '<img class="kaputt" src="assets/fehlt.png" alt="" /><div class="breit" style="width: 2000px">breit</div></section>',
+        `<img class="kaputt" src="assets/fehlt.png" alt="" /><div class="breit" style="width: 2000px">breit</div>
+        <div class="geladen" style="width: 20px; height: 20px; background-image: url(/@fs${join(freeProduct, 'assets/logo.svg')})"></div>
+        <div class="ungeladen" style="width: 20px; height: 20px; background-image: url(/@fs/fehlt/flaeche.png)"></div></section>`,
       ),
     );
     await waitFor(
@@ -701,13 +705,16 @@ test(
       'the broken image lands',
       30_000,
     );
-    const state = await startStateOf(dirname(dirname(dirname(roundDir))), { pageId: 'start' });
-    const rendered = await root.evaluate((input) => window.studioRoundRender.render(input), {
-      state,
-      round: 1,
-      variantId: 'variante-c',
-    });
-    const kinds = rendered.findings.map(({ kind, element }) => `${kind} ${element}`);
+    const roundFindingsOfVariant = async () => {
+      const rendered = await root.evaluate((input) => window.studioRoundRender.render(input), {
+        state: await startStateOf(freeProduct, { pageId: 'start' }),
+        round: 1,
+        variantId: 'variante-c',
+      });
+
+      return rendered.findings.map(({ kind, element }) => `${kind} ${element}`);
+    };
+    const kinds = await roundFindingsOfVariant();
     assert.ok(
       kinds.some((line) => /^broken-image img\.kaputt/u.test(line)),
       `the round check finds the broken image on a scaffolded free variant: ${JSON.stringify(kinds)}`,
@@ -715,6 +722,32 @@ test(
     assert.ok(
       kinds.some((line) => /^overflow div\.breit/u.test(line)),
       `the round check finds the overflow on a scaffolded free variant: ${JSON.stringify(kinds)}`,
+    );
+    assert.ok(
+      kinds.some((line) => /^broken-image div\.ungeladen/u.test(line)),
+      `the round check finds a background that does not load: ${JSON.stringify(kinds)}`,
+    );
+    assert.ok(
+      !kinds.some((line) => /^broken-image div\.geladen/u.test(line)),
+      `a loaded asset background is no broken image: ${JSON.stringify(kinds)}`,
+    );
+
+    await writeFile(freeHtml, '<section class="ohne-id" [attr.data-section]="null">Inhalt</section>');
+    await waitFor(
+      async () => (await root.locator(`${host('r1:variante-c:phone')} section.ohne-id`).count()) === 1,
+      'a bound section without an id renders',
+      30_000,
+    );
+    const unnamed = await roundFindingsOfVariant();
+    assert.ok(
+      unnamed.some((line) => /^section-error /u.test(line)),
+      `a rendered section error is a round finding the worker repairs: ${JSON.stringify(unnamed)}`,
+    );
+    await writeFile(freeHtml, sectioned);
+    await waitFor(
+      async () => (await root.locator(`${host('r1:variante-c:phone')} section.ohne-id`).count()) === 0,
+      'the free variant renders its sections again',
+      30_000,
     );
 
     const round2 = join(dirname(roundDir), 'layouts-round-2');

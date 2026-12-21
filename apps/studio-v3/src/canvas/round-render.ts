@@ -5,11 +5,19 @@ import { layoutCanvasOf } from '../app/logo-canvas';
 import { tooSmall } from '../app/content-size';
 import { AdoptedDirection, Chat } from '../app/studio-bridge';
 import { designRefOf } from './design-frame-urls';
-import { freeSectionIdOf } from './free-page-frame';
+import { freeSectionIdOf, freeSectionsOf } from './free-page-frame';
 import { FREE_PAGE_VIEWPORT_H } from './free-page-site.component';
 
 export type RenderedFindingKind =
-  'overflow' | 'cut' | 'squeezed' | 'covered' | 'end-covered' | 'broken-image' | 'only-mismatch' | 'only-undeclared';
+  | 'overflow'
+  | 'cut'
+  | 'squeezed'
+  | 'covered'
+  | 'end-covered'
+  | 'broken-image'
+  | 'section-error'
+  | 'only-mismatch'
+  | 'only-undeclared';
 
 export type RenderedFinding = {
   device: FrameDevice;
@@ -152,17 +160,49 @@ const siteOf = (box: HTMLElement) => {
 
 const CSS_URL = /url\(\s*["']?(.*?)["']?\s*\)/gu;
 
-const brokenImageRefOf = (element: Element) => {
+const BACKGROUND_LOAD_MS = 5000;
+
+const backgroundUrlsOf = (element: Element) =>
+  [...getComputedStyle(element).backgroundImage.matchAll(CSS_URL)]
+    .map((match) => match[1] ?? '')
+    .filter((url) => url && !url.startsWith('data:'));
+
+const loadsOf = (win: Window, url: string) =>
+  new Promise<boolean>((resolve) => {
+    const image = win.document.createElement('img');
+    const timer = win.setTimeout(() => resolve(false), BACKGROUND_LOAD_MS);
+    const settle = (loaded: boolean) => {
+      win.clearTimeout(timer);
+      resolve(loaded);
+    };
+    image.onload = () => settle(true);
+    image.onerror = () => settle(false);
+    image.src = url;
+  });
+
+/** The CSS background URLs on the free pages under `boxes` that do not load. */
+const brokenBackgroundsOf = (win: Window, boxes: HTMLElement[]) => {
+  const urls = new Set(
+    boxes.flatMap((box) => {
+      const placed = siteOf(box);
+
+      return placed?.free ? [...placed.site.querySelectorAll('*')].flatMap(backgroundUrlsOf) : [];
+    }),
+  );
+
+  return Promise.all([...urls].map((url) => loadsOf(win, url).then((loaded) => (loaded ? [] : [url])))).then(
+    (broken): ReadonlySet<string> => new Set(broken.flat()),
+  );
+};
+
+const brokenImageRefOf = (element: Element, brokenBackgrounds: ReadonlySet<string>) => {
   if (element instanceof HTMLImageElement || element.tagName === 'IMG') {
     const image = element as HTMLImageElement;
 
     return image.complete && image.naturalWidth === 0 ? image.getAttribute('src') || '(ohne src)' : null;
   }
-  const background = getComputedStyle(element).backgroundImage;
 
-  return (
-    [...background.matchAll(CSS_URL)].map((match) => match[1] ?? '').find((url) => !url.startsWith('data:')) ?? null
-  );
+  return backgroundUrlsOf(element).find((url) => brokenBackgrounds.has(url)) ?? null;
 };
 
 const HIT_TEST_ATTRIBUTE = 'data-round-hit-test';
@@ -217,8 +257,11 @@ const hiddenTextsOf = (doc: Document, { fixedAreas, texts }: { fixedAreas: Eleme
   return hidden;
 };
 
-/** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content; on a free page also broken pictures and no "squeezed". */
-export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): RenderedFinding[] => {
+/** Measures one rendered frame: page overflow, cut text, content wider than its box, and fixed areas over content; on a free page also broken pictures (a CSS background when it is in `brokenBackgrounds`), a section error and no "squeezed". */
+export const findingsOfFrame = (
+  box: HTMLElement,
+  { device, brokenBackgrounds }: { device: FrameDevice; brokenBackgrounds: ReadonlySet<string> },
+): RenderedFinding[] => {
   const placed = siteOf(box);
   if (!placed) return [];
   const { site, frame, free } = placed;
@@ -298,8 +341,22 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
   }
 
   if (free) {
+    const sectionError = freeSectionsOf(site).error;
+    if (sectionError) {
+      add(
+        {
+          kind: 'section-error',
+          sectionId: null,
+          element: 'Seite',
+          selector: '',
+          text: sectionError,
+          numbers: {},
+        },
+        site,
+      );
+    }
     for (const element of elements) {
-      const ref = brokenImageRefOf(element);
+      const ref = brokenImageRefOf(element, brokenBackgrounds);
       if (!ref) continue;
       add(
         {
@@ -561,6 +618,14 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           .then(() => ({ heights, open: true }));
       })
       .then(({ heights, open }) => {
+        const measured = framesOf(input, { heights, open }).filter(
+          ({ id, device }) => device === 'phone' && !isScreenFrame(id),
+        );
+        const boxes = measured.flatMap(({ id }) => boxOf(id) ?? []);
+
+        return brokenBackgroundsOf(win, boxes).then((brokenBackgrounds) => ({ heights, open, brokenBackgrounds }));
+      })
+      .then(({ heights, open, brokenBackgrounds }) => {
         const frames = framesOf(input, { heights, open });
         const presences = frames.flatMap(({ id, device }) => {
           const box = boxOf(id);
@@ -599,7 +664,9 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
             ...frames.flatMap(({ id, device }) => {
               const box = boxOf(id);
 
-              return box && device === 'phone' && !isScreenFrame(id) ? findingsOfFrame(box, device) : [];
+              return box && device === 'phone' && !isScreenFrame(id)
+                ? findingsOfFrame(box, { device, brokenBackgrounds })
+                : [];
             }),
             ...presenceFindingsOf(presences),
           ],
