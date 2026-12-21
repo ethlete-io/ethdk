@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { addComment, messageWithCommentsOf, readComments, sendDrafts, targetOf } from './comments.mjs';
-import { pageOf } from './page.mjs';
-import { partRecordsOf, partRoundOf, storedPartsOf } from './parts.mjs';
+import { freePageOf, pageOf } from './page.mjs';
+import { partRecordsOf, partRoundOf, storedPartsOf, usedByOf } from './parts.mjs';
 import { adoptOption, dropSection, setPartReason } from './adopt.mjs';
 import { startStateOf } from './product-state.mjs';
 import { askAbout } from './fixtures/ask.mjs';
@@ -52,6 +52,22 @@ test('usedBy comes from the live sections: the shared primary button sits in her
   assert.equal(primary.inherited, true);
   assert.deepEqual(primary.planned, []);
   assert.deepEqual(sectionsOf(records.find((record) => record.id === 'card')), ['vorteile', 'sorten', 'newsletter']);
+});
+
+test('a free section inside a repeat counts its part once per row under the outer section', () => {
+  const free = freePageOf({
+    html: `<studio-repeat set="titles"><section data-section="list">
+      <div data-section="nested"><studio-part ref="primary-button"><studio-field name="title"></studio-field></studio-part></div>
+    </section></studio-repeat>`,
+  });
+  const data = { titles: [{ title: 'Eins' }, { title: 'Zwei' }, { title: 'Drei' }] };
+
+  assert.deepEqual(usedByOf(free, 'primary-button', data), [
+    { sectionId: 'list' },
+    { sectionId: 'list' },
+    { sectionId: 'list' },
+  ]);
+  assert.deepEqual(usedByOf(free, 'primary-button', { titles: [] }), []);
 });
 
 test('a dropped section leaves usedBy by itself', async () => {
