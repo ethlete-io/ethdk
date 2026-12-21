@@ -43,7 +43,8 @@ const main = async () => {
     .map((name) => join(suiteDir, name));
   let failed = 0;
   for (const command of suiteCommands(splitSuite(files))) {
-    failed ||= await run(command);
+    const code = await run(command);
+    failed ||= code;
   }
   process.exit(failed);
 };
