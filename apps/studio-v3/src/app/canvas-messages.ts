@@ -38,7 +38,8 @@ export type CanvasQuery =
 export type CanvasMessage =
   | { kind: 'input'; input: CanvasInput }
   | { kind: 'measure'; measure: CanvasMeasure }
-  | { kind: 'answer'; id: number; answer: unknown };
+  | { kind: 'answer'; id: number; answer: unknown }
+  | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
 export const CANVAS_CONNECT = 'connect';
@@ -73,6 +74,8 @@ const integerOf = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 2 ** 31 ? value : null;
 
 const textOf = (value: unknown) => (typeof value === 'string' && value.length <= MAX_TEXT ? value : null);
+
+const documentIdOf = (value: unknown) => (typeof value === 'string' && /^[\w-]{8,64}$/u.test(value) ? value : null);
 
 const booleanOf = (value: unknown) => (typeof value === 'boolean' ? value : null);
 
@@ -170,6 +173,11 @@ export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
 
     return id !== null && id >= 0 ? { kind: 'answer', id, answer: message['answer'] } : null;
   }
+  if (message['kind'] === 'ready') {
+    const document = documentIdOf(message['document']);
+
+    return document ? { kind: 'ready', document } : null;
+  }
 
   return null;
 };
@@ -202,9 +210,12 @@ export const sectionRectsOf = (value: unknown): CanvasRect[] | null =>
     return left !== null && right !== null && top !== null && bottom !== null ? { left, right, top, bottom } : null;
   });
 
-/** Whether `data` is the handshake message `step` (the canvas's hello, or the shell's connect). */
-export const isCanvasHandshake = (data: unknown, step: typeof CANVAS_HELLO | typeof CANVAS_CONNECT) =>
-  plainOf(data)?.[CANVAS_HANDSHAKE_KEY] === step;
+/** The canvas document `data` names when it is the handshake message `step` (the canvas's hello, or the shell's connect); else null. */
+export const canvasHandshakeOf = (data: unknown, step: typeof CANVAS_HELLO | typeof CANVAS_CONNECT) => {
+  const message = plainOf(data);
+
+  return message?.[CANVAS_HANDSHAKE_KEY] === step ? documentIdOf(message['document']) : null;
+};
 
 /** The origin of the one Studio shell the canvas document `doc` serves: the one its server named, else its own. */
 export const shellOriginOf = (doc: Document): string | null =>

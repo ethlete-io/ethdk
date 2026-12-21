@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canvasMessageOf, isCanvasHandshake, pointInfoOf, sectionRectsOf } from '../src/app/canvas-messages.ts';
+import { canvasRemotes$, serveCanvasBridge$ } from '../src/app/canvas-bridge.ts';
+import { canvasHandshakeOf, canvasMessageOf, pointInfoOf, sectionRectsOf } from '../src/app/canvas-messages.ts';
 
 const pointer = {
   type: 'pointerdown',
@@ -82,9 +83,185 @@ test('an answer needs a whole id; its payload is checked by the query that asked
   assert.equal(sectionRectsOf({ length: 1 }), null);
 });
 
-test('a handshake message is recognised by its step only', () => {
-  assert.ok(isCanvasHandshake({ studioCanvas: 'hello' }, 'hello'));
-  assert.ok(!isCanvasHandshake({ studioCanvas: 'hello' }, 'connect'));
-  assert.ok(!isCanvasHandshake('hello', 'hello'));
-  assert.ok(!isCanvasHandshake(null, 'hello'));
+test('a handshake message names its canvas document, and a ready message acknowledges one', () => {
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'document-1' }, 'hello'), 'document-1');
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'document-1' }, 'connect'), null);
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello' }, 'hello'), null);
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'short' }, 'hello'), null);
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'x'.repeat(65) }, 'hello'), null);
+  assert.equal(canvasHandshakeOf({ studioCanvas: 'hello', document: 'document 1' }, 'hello'), null);
+  assert.equal(canvasHandshakeOf('hello', 'hello'), null);
+  assert.equal(canvasHandshakeOf(null, 'hello'), null);
+  assert.deepEqual(canvasMessageOf({ kind: 'ready', document: 'document-1' }), {
+    kind: 'ready',
+    document: 'document-1',
+  });
+  assert.equal(canvasMessageOf({ kind: 'ready', document: 1 }), null);
+});
+
+const CANVAS_ORIGIN = 'studio-canvas://canvas';
+const SHELL_ORIGIN = 'http://localhost:4200';
+const DOCUMENT = 'document-1';
+const INFO = { sectionId: 's', sectionName: 'S', partId: 'p', sectionTop: 4 };
+
+const messageEvent = (fields) => Object.assign(new Event('message'), { ports: [], ...fields });
+const nextMessage = (port, ms = 500) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no message')), ms);
+    port.addEventListener(
+      'message',
+      ({ data }) => {
+        clearTimeout(timer);
+        resolve(data);
+      },
+      { once: true },
+    );
+  });
+const closed = (port, ms) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    port.addEventListener('close', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const shellOf = (t) => {
+  const shell = new EventTarget();
+  const offers = [];
+  const frame = { postMessage: (data, origin, [port]) => offers.push({ data, origin, port }) };
+  const remotes = [];
+  const subscription = canvasRemotes$({
+    shell,
+    frameOf: () => frame,
+    origin: CANVAS_ORIGIN,
+    listeners: { input: () => undefined, measure: () => undefined },
+  }).subscribe((remote) => remotes.push(remote));
+  t.after(() => {
+    subscription.unsubscribe();
+    for (const { port } of offers) port.close();
+  });
+  const hello = (document = DOCUMENT) =>
+    shell.dispatchEvent(
+      messageEvent({ data: { studioCanvas: 'hello', document }, source: frame, origin: CANVAS_ORIGIN }),
+    );
+
+  return { offers, remotes, hello };
+};
+
+test('the shell publishes no remote for a hello until the canvas acknowledges the port with its document', async (t) => {
+  const { offers, remotes, hello } = shellOf(t);
+  hello();
+  assert.equal(offers.length, 1);
+  assert.deepEqual(offers[0].data, { studioCanvas: 'connect', document: DOCUMENT });
+  await settle();
+  assert.deepEqual(remotes, [], 'a port nobody acknowledged is no remote');
+
+  offers[0].port.postMessage({ kind: 'ready', document: 'document-2' });
+  await settle();
+  assert.deepEqual(remotes, [], 'a ready for another document acknowledges nothing');
+
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+  assert.equal(remotes.length, 1);
+  assert.ok(remotes[0]);
+});
+
+test('the shell closes a port nobody acknowledges', { timeout: 10_000 }, async (t) => {
+  const { offers, remotes, hello } = shellOf(t);
+  hello();
+  assert.equal(await closed(offers[0].port, 4_000), true, 'the unacknowledged port is closed');
+  assert.deepEqual(remotes, []);
+});
+
+test('the shell drops its remote when the canvas document disconnects', async (t) => {
+  const { offers, remotes, hello } = shellOf(t);
+  hello();
+  offers[0].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+  assert.ok(remotes.at(-1), 'connected');
+
+  offers[0].port.close();
+  await settle();
+  assert.equal(remotes.at(-1), null, 'the remote is invalidated on disconnect');
+});
+
+const canvasOf = (t) => {
+  const win = new EventTarget();
+  const hellos = [];
+  const parent = { postMessage: (data, origin) => hellos.push({ data, origin }) };
+  win.parent = parent;
+  const bridge = {
+    setView: () => undefined,
+    setContent: () => undefined,
+    setInputMode: () => undefined,
+    onInput: () => undefined,
+    onMeasure: () => undefined,
+    pointInfoAt: () => INFO,
+    sectionRectsOf: () => [],
+  };
+  const subscription = serveCanvasBridge$({ win, bridge, shellOrigin: SHELL_ORIGIN }).subscribe();
+  t.after(() => subscription.unsubscribe());
+  const connect = (document) => {
+    const channel = new MessageChannel();
+    t.after(() => channel.port1.close());
+    win.dispatchEvent(
+      messageEvent({
+        data: { studioCanvas: 'connect', document },
+        source: parent,
+        origin: SHELL_ORIGIN,
+        ports: [channel.port2],
+      }),
+    );
+
+    return channel.port1;
+  };
+
+  return { hellos, connect };
+};
+
+test('the canvas serves only a connect that names its own document, and acknowledges it', async (t) => {
+  const { hellos, connect } = canvasOf(t);
+  assert.equal(hellos.length, 1);
+  assert.equal(hellos[0].origin, SHELL_ORIGIN);
+  const document = canvasHandshakeOf(hellos[0].data, 'hello');
+  assert.ok(document, 'the hello names the canvas document');
+
+  const foreign = connect('document-of-another-canvas');
+  const foreignAnswer = nextMessage(foreign, 200);
+  foreign.postMessage({ kind: 'ask', id: 1, query: { kind: 'point', frameId: 'f', point: { x: 1, y: 2 } } });
+  await assert.rejects(foreignAnswer, /no message/u, 'a connect for another document is not served');
+
+  const own = connect(document);
+  assert.deepEqual(await nextMessage(own), { kind: 'ready', document });
+  const answer = nextMessage(own);
+  own.postMessage({ kind: 'ask', id: 1, query: { kind: 'point', frameId: 'f', point: { x: 1, y: 2 } } });
+  assert.deepEqual(await answer, { kind: 'answer', id: 1, answer: INFO });
+});
+
+test('the canvas says hello again when the shell drops its port', async (t) => {
+  const { hellos, connect } = canvasOf(t);
+  const document = canvasHandshakeOf(hellos[0].data, 'hello');
+  const port = connect(document);
+  await nextMessage(port);
+
+  port.close();
+  await settle();
+  assert.equal(hellos.length, 2);
+  assert.equal(canvasHandshakeOf(hellos[1].data, 'hello'), document);
+});
+
+test('a document acknowledged later takes the remote over and the earlier port is closed', async (t) => {
+  const { offers, remotes, hello } = shellOf(t);
+  hello('earlier-document');
+  offers[0].port.postMessage({ kind: 'ready', document: 'earlier-document' });
+  await settle();
+  assert.equal(remotes.length, 1, 'the earlier document took the remote');
+  const earlierClosed = closed(offers[0].port, 500);
+  hello();
+  offers[1].port.postMessage({ kind: 'ready', document: DOCUMENT });
+  await settle();
+  assert.equal(remotes.length, 2, 'the later document took it over');
+  assert.equal(await earlierClosed, true, 'the earlier port is closed');
 });

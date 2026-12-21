@@ -44,7 +44,7 @@ const productOf = async (dir) => {
 };
 
 test(
-  'the canvas runs on its own origin: design frames paint, an html edit lands by HMR, a comment draft opens, and a forged hello with garbage on its port leaves the shell working',
+  'the canvas runs on its own origin: design frames paint, an html edit lands by HMR, a comment draft opens, and a forged hello that takes the port over is replaced by the real canvas again',
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-canvas-bridge-'));
@@ -175,23 +175,32 @@ test(
     const forged = await root.evaluate(
       () =>
         new Promise((resolve) => {
+          const document = 'forged-document-1';
           const listener = (event) => {
             const forgedPort = event.ports[0];
-            if (!forgedPort) return;
+            if (!forgedPort || event.data?.document !== document) return;
             window.removeEventListener('message', listener);
+            clearTimeout(noPort);
             forgedPort.postMessage('garbage');
             forgedPort.postMessage({ kind: 'input', input: { type: 'wheel', deltaY: 'x'.repeat(5000) } });
             forgedPort.postMessage({ kind: 'measure', measure: { heights: { ['__proto__']: 1 } } });
             forgedPort.postMessage({ kind: 'answer', id: Number.NaN, answer: null });
             forgedPort.postMessage({ kind: 'answer', id: 1, answer: new Array(5000).fill(0) });
-            resolve(true);
+            forgedPort.addEventListener('close', () => resolve('closed'));
+            forgedPort.start();
+            forgedPort.postMessage({ kind: 'ready', document });
+            setTimeout(() => resolve('open'), 5_000);
           };
           window.addEventListener('message', listener);
-          window.parent.postMessage({ studioCanvas: 'hello' }, location.ancestorOrigins[0]);
-          setTimeout(() => resolve(false), 5_000);
+          const noPort = setTimeout(() => resolve('no port'), 5_000);
+          window.parent.postMessage({ studioCanvas: 'hello', document }, location.ancestorOrigins[0]);
         }),
     );
-    assert.equal(forged, true, 'the shell answers a second hello from the canvas with a new port');
+    assert.equal(
+      forged,
+      'closed',
+      'the shell connects a forged hello, and drops it again when the real canvas document says hello once more',
+    );
     await page.waitForTimeout(300);
     await openDraftOn('r1:variante-a:desktop');
     assert.deepEqual(pageErrors, [], 'no page error in the shell');

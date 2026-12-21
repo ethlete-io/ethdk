@@ -3,33 +3,43 @@ import {
   defer,
   EMPTY,
   filter,
+  finalize,
   fromEvent,
   map,
   merge,
+  mergeMap,
   Observable,
   of,
   Subject,
   switchMap,
   take,
+  takeUntil,
+  tap,
   timeout,
+  timer,
 } from 'rxjs';
-import { CanvasFrame } from './canvas-layout';
-import { PartRecord, ProductDataSet } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { CanvasFrame } from './canvas-layout';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
+import type { PartRecord, ProductDataSet } from './studio-bridge';
 import {
   CANVAS_CONNECT,
   CANVAS_HANDSHAKE_KEY,
   CANVAS_HELLO,
+  canvasHandshakeOf,
+  canvasMessageOf,
+  pointInfoOf,
+  sectionRectsOf,
+} from './canvas-messages.ts';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type {
   CanvasInput,
   CanvasMeasure,
-  canvasMessageOf,
   CanvasPoint,
   CanvasPointInfo,
   CanvasQuery,
   CanvasRect,
-  isCanvasHandshake,
-  pointInfoOf,
-  sectionRectsOf,
-} from './canvas-messages';
+} from './canvas-messages.ts';
 
 export type {
   CanvasInput,
@@ -38,7 +48,7 @@ export type {
   CanvasPointerInput,
   CanvasPointInfo,
   CanvasRect,
-} from './canvas-messages';
+} from './canvas-messages.ts';
 
 export type CanvasView = { tx: number; ty: number; scale: number };
 
@@ -121,9 +131,63 @@ const remoteOf = (port: MessagePort, answers$: Observable<{ id: number; answer: 
   };
 };
 
+const HANDSHAKE_TIMEOUT_MS = 2000;
+
+type CanvasListeners = { input: (input: CanvasInput) => void; measure: (measure: CanvasMeasure) => void };
+
+const portClosed$ = (port: MessagePort) => fromEvent(port, 'close').pipe(take(1));
+
+const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin: string; document: string }) =>
+  defer(() => {
+    const { port1: port, port2 } = new MessageChannel();
+    let handedOver = false;
+    const acknowledged$ = fromEvent<MessageEvent>(port, 'message').pipe(
+      filter(({ data }) => {
+        const message = canvasMessageOf(data);
+
+        return message?.kind === 'ready' && message.document === document;
+      }),
+      take(1),
+      tap(() => (handedOver = true)),
+      map(() => port),
+      takeUntil(merge(timer(HANDSHAKE_TIMEOUT_MS), portClosed$(port))),
+      finalize(() => {
+        if (!handedOver) port.close();
+      }),
+    );
+    port.start();
+    frame.postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_CONNECT, document }, origin, [port2]);
+
+    return acknowledged$;
+  });
+
+const connectedRemote$ = (port: MessagePort, listeners: CanvasListeners) =>
+  defer(() => {
+    const answers$ = new Subject<{ id: number; answer: unknown }>();
+    port.onmessage = ({ data }: MessageEvent) => {
+      const message = canvasMessageOf(data);
+      if (message?.kind === 'input') listeners.input(message.input);
+      if (message?.kind === 'measure') listeners.measure(message.measure);
+      if (message?.kind === 'answer') answers$.next(message);
+    };
+    const disconnected$ = portClosed$(port).pipe(
+      tap(() => answers$.complete()),
+      map(() => null),
+    );
+
+    return merge(of(remoteOf(port, answers$)), disconnected$).pipe(
+      finalize(() => {
+        port.onmessage = null;
+        port.close();
+        answers$.complete();
+      }),
+    );
+  });
+
 /**
  * Connects Studio to the canvas document in the iframe whose window `frameOf` returns, served from `origin`.
- * Emits a remote per hello the canvas sends; every message of the canvas is checked before `listeners` see it.
+ * Emits a remote once a canvas document acknowledged the port offered for its hello, and null when that document
+ * disconnects; every message of the canvas is checked before `listeners` see it.
  */
 export const canvasRemotes$ = ({
   shell,
@@ -134,38 +198,17 @@ export const canvasRemotes$ = ({
   shell: Window;
   frameOf: () => Window | null;
   origin: string;
-  listeners: { input: (input: CanvasInput) => void; measure: (measure: CanvasMeasure) => void };
-}): Observable<CanvasRemote> =>
+  listeners: CanvasListeners;
+}): Observable<CanvasRemote | null> =>
   fromEvent<MessageEvent>(shell, 'message').pipe(
-    filter(
-      (event) =>
-        event.source !== null &&
-        event.source === frameOf() &&
-        event.origin === origin &&
-        isCanvasHandshake(event.data, CANVAS_HELLO),
-    ),
-    switchMap(
-      (event) =>
-        new Observable<CanvasRemote>((subscriber) => {
-          const channel = new MessageChannel();
-          const port = channel.port1;
-          const answers$ = new Subject<{ id: number; answer: unknown }>();
-          port.onmessage = ({ data }: MessageEvent) => {
-            const message = canvasMessageOf(data);
-            if (message?.kind === 'input') listeners.input(message.input);
-            if (message?.kind === 'measure') listeners.measure(message.measure);
-            if (message?.kind === 'answer') answers$.next(message);
-          };
-          (event.source as Window).postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_CONNECT }, origin, [channel.port2]);
-          subscriber.next(remoteOf(port, answers$));
+    mergeMap((event) => {
+      const frame = frameOf();
+      const document = canvasHandshakeOf(event.data, CANVAS_HELLO);
+      if (!frame || event.source !== frame || event.origin !== origin || !document) return EMPTY;
 
-          return () => {
-            port.onmessage = null;
-            port.close();
-            answers$.complete();
-          };
-        }),
-    ),
+      return acknowledgedPort$({ frame, origin, document });
+    }),
+    switchMap((port) => connectedRemote$(port, listeners)),
   );
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
@@ -186,7 +229,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
 
 /**
  * Offers `bridge` to the Studio shell on `shellOrigin` when it is the window that embeds the canvas document `win`;
- * does nothing in a top-level window.
+ * does nothing in a top-level window. Says hello again when the shell drops its port.
  */
 export const serveCanvasBridge$ = ({
   win,
@@ -199,18 +242,20 @@ export const serveCanvasBridge$ = ({
 }): Observable<never> => {
   if (win.parent === win || !shellOrigin) return EMPTY;
 
+  const document = crypto.randomUUID();
+  const hello = () => win.parent.postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_HELLO, document }, shellOrigin);
   const connects$ = fromEvent<MessageEvent>(win, 'message').pipe(
     filter(
       (event) =>
         event.source === win.parent &&
         event.origin === shellOrigin &&
         !!event.ports[0] &&
-        isCanvasHandshake(event.data, CANVAS_CONNECT),
+        canvasHandshakeOf(event.data, CANVAS_CONNECT) === document,
     ),
     map((event) => event.ports[0] as MessagePort),
   );
   const hello$ = defer(() => {
-    win.parent.postMessage({ [CANVAS_HANDSHAKE_KEY]: CANVAS_HELLO }, shellOrigin);
+    hello();
 
     return EMPTY;
   });
@@ -220,8 +265,13 @@ export const serveCanvasBridge$ = ({
       (port) =>
         new Observable<never>(() => {
           serve(port, bridge);
+          port.postMessage({ kind: 'ready', document });
+          const closed = portClosed$(port).subscribe(hello);
 
-          return () => port.close();
+          return () => {
+            closed.unsubscribe();
+            port.close();
+          };
         }),
     ),
   );
