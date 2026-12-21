@@ -3,6 +3,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { dirname, join, posix, relative, resolve, sep, win32 } from 'node:path';
+import { fsUrlOf } from '../src/canvas/design-frame-urls.ts';
 
 const CANVAS_SCHEME = 'studio-canvas';
 const CANVAS_HOST = 'canvas';
@@ -13,11 +14,11 @@ export const CANVAS_URL = `${CANVAS_ORIGIN}/canvas.html`;
 const isCanvas = (url) => url.protocol === `${CANVAS_SCHEME}:` && url.host === CANVAS_HOST;
 
 /** The local Vite URL a canvas request is served from, or null for any other host of the scheme. */
-export function canvasTargetOf(requestUrl, port) {
+export function canvasTargetOf(requestUrl, port, pathname) {
   const url = new URL(requestUrl);
   if (!isCanvas(url)) return null;
 
-  return `http://127.0.0.1:${port}${url.pathname}${url.search}`;
+  return `http://127.0.0.1:${port}${pathname ?? url.pathname}${url.search}`;
 }
 
 const FS_PREFIX = '/@fs/';
@@ -245,31 +246,33 @@ const inLinkedPackage = async (real, modules) => {
   return false;
 };
 
-const fileAllowed = async (file, roots, fs) => {
+const servedFileOf = async (file, roots, fs) => {
   const real = await realPathOf(file, fs);
-  if (!real) return false;
+  if (!real) return null;
   const inside = isInsideOf(fs.paths);
   const assetProduct = /^(.*?\/\.ethlete\/design\/[^/]+)\/assets\//u.exec(file.split(fs.paths.sep).join('/'))?.[1];
   if (assetProduct) {
     const realProduct = await realPathOf(fs.paths.normalize(assetProduct), fs);
-    if (!realProduct || !inside(real, fs.paths.join(realProduct, 'assets'))) return false;
+    if (!realProduct || !inside(real, fs.paths.join(realProduct, 'assets'))) return null;
   }
   const realRoots = await Promise.all(roots.filter(Boolean).map((root) => realPathOf(root, fs)));
-  if (realRoots.some((root) => root && inside(real, root))) return true;
+  if (realRoots.some((root) => root && inside(real, root))) return assetProduct ? real : file;
   for (const modules of roots.filter((root) => root && fs.paths.basename(root) === MODULES_FOLDER)) {
-    if (await inLinkedPackage(real, modules)) return true;
+    if (await inLinkedPackage(real, modules)) return assetProduct ? real : file;
   }
 
-  return false;
+  return null;
 };
 
-const servedPathAllowed = async (path, { roots, modules, fs }) => {
-  if (OPEN_PATHS.some((open) => open.test(path))) return true;
-  if (path.startsWith(SOURCES_PREFIX)) return (await modules(path)).has(path);
-  if (!path.startsWith(FS_PREFIX)) return false;
+const servedPathOf = async (path, pathname, { roots, modules, fs }) => {
+  if (OPEN_PATHS.some((open) => open.test(path))) return pathname;
+  if (path.startsWith(SOURCES_PREFIX)) return (await modules(path)).has(path) ? pathname : null;
+  if (!path.startsWith(FS_PREFIX)) return null;
   const file = fsFileOf(path, fs.paths);
+  const served = file && (await servedFileOf(file, roots, fs));
+  if (!served) return null;
 
-  return !!file && fileAllowed(file, roots, fs);
+  return served === file ? pathname : fsUrlOf(served.split(fs.paths.sep).join('/'));
 };
 
 const componentFileOf = (url, appRoot, paths) => {
@@ -284,31 +287,27 @@ const componentFileOf = (url, appRoot, paths) => {
     : `${FS_PREFIX}${file.replace(/^\//u, '')}`;
 };
 
-/**
- * Whether the canvas may load `requestUrl`: its page, the Vite client, the canvas modules and the app modules they
- * import, and through `/@fs` only files in the real `roots` and declared modules and styles of packages linked into a
- * `node_modules` root. An Angular component update is judged by the component file it names. `modules(path)` resolves
- * to the allowed `/src/…` paths; `platform` and `realpath` default to this machine's.
- */
-export async function canvasRequestAllowed(
+async function canvasRequestPathOf(
   { url: requestUrl, method },
   { appRoot, roots, modules, platform = process.platform, realpath: real = realpath },
 ) {
-  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (method !== 'GET' && method !== 'HEAD') return null;
   const url = new URL(requestUrl);
-  if (!isCanvas(url)) return false;
+  if (!isCanvas(url)) return null;
   const path = decodedPathOf(url.pathname);
-  if (!path) return false;
+  if (!path) return null;
   const fs = { paths: pathsOf(platform), realpath: real };
   // Vite's Angular plugin answers every request whose URL contains the marker, also in its query.
   if (requestUrl.includes(COMPONENT_UPDATE)) {
     const file = componentFileOf(url, appRoot, fs.paths);
 
-    return !!file && servedPathAllowed(file, { roots, modules, fs });
+    return file && (await servedPathOf(file, file, { roots, modules, fs })) ? url.pathname : null;
   }
 
-  return servedPathAllowed(path, { roots, modules, fs });
+  return servedPathOf(path, url.pathname, { roots, modules, fs });
 }
+
+export const canvasRequestAllowed = async (request, scope) => !!(await canvasRequestPathOf(request, scope));
 
 const SHELL_ORIGIN_META = 'studio-shell-origin';
 const CANVAS_PAGE = '/canvas.html';
@@ -536,9 +535,10 @@ export function handleCanvasProtocol({ protocol, net, port, hmr, shellOrigin, ap
     [VITE_CLIENT]: (code) => canvasClientOf(code, hmr),
   };
   protocol.handle(CANVAS_SCHEME, async (request) => {
-    const target = canvasTargetOf(request.url, port);
-    if (!target || !(await canvasRequestAllowed(request, { appRoot, roots: roots(), modules }))) return refused();
-    const rewrite = bodyOf[new URL(request.url).pathname];
+    const path = await canvasRequestPathOf(request, { appRoot, roots: roots(), modules });
+    if (!path) return refused();
+    const target = canvasTargetOf(request.url, port, path);
+    const rewrite = bodyOf[path];
 
     const headers = new Headers(
       FORWARDED_HEADERS.flatMap((name) => (request.headers.has(name) ? [[name, request.headers.get(name)]] : [])),

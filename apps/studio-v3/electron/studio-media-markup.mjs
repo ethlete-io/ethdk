@@ -31,7 +31,7 @@ const pictureOf = (element, inRepeat) => {
   if (!purpose || !ratio || !['contain', 'cover'].includes(fit)) return null;
   if (field && (!inRepeat || asset || !FIELD.test(field))) return null;
   if (!field && !isAssetId(asset)) return null;
-  const ref = field ? `studioRow.${field}` : literalOf(asset);
+  const ref = field ? `studioRow.${field}?.trim()` : literalOf(asset);
   const title = [label, `${purpose} ${aspect}`].filter(Boolean).join(' · ');
   const lookup = `${ref} | studioMedia: { label: ${literalOf(label)}, aspect: ${literalOf(aspect)} }`;
 
@@ -89,12 +89,12 @@ export function expandStudioMedia(html, file) {
             return;
           }
           const loop = `('${set}' | studioRows)`;
-          const row = by ? `<div [attr.data-row]="studioRow.${by}">` : '';
+          const row = by ? `<span style="display: contents" [attr.data-row]="studioRow.${by}">` : '';
           replace(
             element.startSourceSpan,
-            `<div${classAndDeviceOf(element)} [attr.data-set-rows]="${loop}.length">@for (studioRow of ${loop}; track $index) {${row}`,
+            `<div${classAndDeviceOf(element)} data-set="${set}" [attr.data-set-rows]="${loop}.length">@for (studioRow of ${loop}; track $index) {${row}`,
           );
-          replace(element.endSourceSpan, `${by ? '</div>' : ''}}</div>`);
+          replace(element.endSourceSpan, `${by ? '</span>' : ''}}</div>`);
           rows = true;
 
           return;

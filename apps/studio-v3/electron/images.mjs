@@ -1,5 +1,5 @@
-import { mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
-import { extname, join, sep } from 'node:path';
+import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { extname, join, relative, sep } from 'node:path';
 import { writeAtomic } from './atomic-write.mjs';
 import { freeAssetPathsOf } from '../src/app/free-page.ts';
 import { freeImagesOf, freeTreeOf, withDataRowsOf } from '../src/app/free-section.ts';
@@ -106,22 +106,38 @@ const localAssetOf = async (path, folder) => {
   return file?.startsWith(`${folder}${sep}assets${sep}`) ? file : null;
 };
 
-/** Image IDs map to versioned canvas URLs. Images used by the legacy site and the board also have data URLs. */
 export async function imageAssetsOf(folder, record, images, errors = []) {
   const realFolder = await realpath(folder);
   const used = new Set(images.map(({ id }) => id));
   const sources = Object.create(null);
   const previews = Object.create(null);
+  const entries = await readdir(join(folder, 'assets'), { recursive: true, withFileTypes: true }).catch(() => []);
+  const paths = new Set(Object.values(record).map(({ file }) => `assets/${file}`));
+  for (const entry of entries) {
+    if (entry.isFile() || entry.isSymbolicLink()) {
+      paths.add(relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'));
+    }
+  }
+  const assets = new Map();
   await Promise.all(
-    Object.entries(record).map(async ([id, { file }]) => {
-      const path = join(folder, 'assets', file);
+    [...paths].map(async (file) => {
+      const path = join(folder, file);
       const local = await localAssetOf(path, realFolder);
       const info = local && (await stat(local, { bigint: true }).catch(() => null));
-      const bytes = info && info.isFile() && used.has(id) ? await readFile(local).catch(() => null) : null;
-      if (info && info.isFile() && (!used.has(id) || bytes)) {
-        sources[id] = `${fsUrlOf(path.split(sep).join('/'))}?v=${info.mtimeNs}-${info.ino}`;
-        if (bytes) previews[id] = `data:${TYPES[extname(file)]};base64,${bytes.toString('base64')}`;
-      }
+      if (!info?.isFile()) return;
+      const url = `${fsUrlOf(path.split(sep).join('/'))}?v=${info.mtimeNs}-${info.ino}`;
+      assets.set(file, { local, url });
+      sources[file] = url;
+    }),
+  );
+  await Promise.all(
+    Object.entries(record).map(async ([id, { file }]) => {
+      const asset = assets.get(`assets/${file}`);
+      if (!asset) return;
+      const bytes = used.has(id) ? await readFile(asset.local).catch(() => null) : null;
+      if (used.has(id) && !bytes) return;
+      sources[id] = asset.url;
+      if (bytes) previews[id] = `data:${TYPES[extname(file)]};base64,${bytes.toString('base64')}`;
     }),
   );
   for (const { id, file } of images) {

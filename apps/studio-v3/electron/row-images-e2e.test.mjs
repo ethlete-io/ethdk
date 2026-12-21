@@ -2,7 +2,7 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -270,7 +270,7 @@ test(
         <h2><studio-field name="titel"></studio-field></h2></article>
     </studio-repeat>
     <studio-media kind="image" asset="direkt" purpose="Detail" aspect="3:2" label="Detail" class="direkt"></studio-media>
-    <img class="gebunden" [src]="'assets/images/detail.png' | assetUrl" alt="Detail" />
+    <img class="gebunden" [src]="'assets/images/bound.png' | assetUrl" alt="Detail" />
     <div class="hintergrund" [style.background-image]="'url(' + ('assets/images/detail.png' | assetUrl) + ')'">Detail</div>
   </section>`;
     const css = `.bilder { padding: 24px; font: 16px system-ui; color: var(--et-surface-text, CanvasText); background: var(--et-surface-background, Canvas); }
@@ -290,7 +290,7 @@ test(
         images: ['bild'],
         rows: [
           { titel: 'Koralle', bild: 'koralle' },
-          { titel: 'Moos', bild: 'moos' },
+          { titel: 'Moos', bild: ' moos ' },
           { titel: 'Offen', bild: 'offen' },
         ],
       }),
@@ -302,6 +302,8 @@ test(
     await writeFile(join(folder, 'assets/images/koralle.png'), solidPngOf(20, 30, coral));
     await writeFile(join(folder, 'assets/images/moos.png'), solidPngOf(20, 30, moss));
     await writeFile(join(folder, 'assets/images/detail.png'), solidPngOf(20, 30, detail));
+    const boundFile = join(folder, 'assets/images/bound.png');
+    await writeFile(boundFile, solidPngOf(20, 30, detail));
     await writeFile(
       join(folder, 'assets/images.json'),
       JSON.stringify({
@@ -336,6 +338,7 @@ test(
 
           return {
             state: img.dataset.imageState ?? null,
+            id: img.dataset.image ?? null,
             src: img.currentSrc,
             pixel: [...context.getImageData(0, 0, 1, 1).data].slice(0, 3),
           };
@@ -350,11 +353,35 @@ test(
         }, 'three rendered row pictures'),
       ),
     );
+    await t.test('a padded row image ID resolves to the registered image', () => {
+      for (const [, second] of before) {
+        assert.deepEqual([second.id, second.state, second.pixel], ['moos', 'real', moss]);
+      }
+    });
+    await t.test('an image repeat exposes its dataset and places each article in the grid', async () => {
+      for (const variant of variants) {
+        const layout = await variant.locator('.karten').evaluate((grid) => {
+          const rows = [...grid.querySelectorAll('[data-row]')];
+          const cards = [...grid.querySelectorAll('article')].map((card) => card.getBoundingClientRect());
+
+          return {
+            set: grid.getAttribute('data-set'),
+            rowDisplays: rows.map((row) => getComputedStyle(row).display),
+            acrossGrid: cards.every((card, index) => !index || card.left > cards[index - 1].left),
+          };
+        });
+        assert.deepEqual(layout, {
+          set: 'bilder',
+          rowDisplays: ['contents', 'contents', 'contents'],
+          acrossGrid: true,
+        });
+      }
+    });
     for (const [index, variant] of variants.entries()) {
-      const [first, second, missing] = before[index];
-      assert.deepEqual([first.pixel, second.pixel], [coral, moss]);
+      const [first, , missing] = before[index];
+      assert.deepEqual(first.pixel, coral);
       assert.match(first.src, /\/@fs\/.*\/assets\/images\/koralle\.png\?v=/u);
-      assert.deepEqual([first.state, second.state, missing.state], ['real', 'real', 'placeholder']);
+      assert.deepEqual([first.state, missing.state], ['real', 'placeholder']);
       assert.match(missing.src, /^data:image\/svg\+xml/u);
       assert.equal(await variant.locator('img.poster').last().getAttribute('alt'), 'Vorschau');
       assert.deepEqual(await variant.locator('[data-row] h2').allTextContents(), ['Koralle', 'Moos', 'Offen']);
@@ -406,6 +433,31 @@ test(
         true,
       );
     }
+    await t.test('a same-path replacement refreshes a bound asset on the mounted frames', async () => {
+      const bound = await Promise.all(
+        adopted.map((variant) => waitFor(async () => (await picturesOf(variant, 'img.gebunden'))[0], 'adopted asset')),
+      );
+      await writeFile(`${boundFile}.next`, solidPngOf(20, 30, swapped));
+      await rename(`${boundFile}.next`, boundFile);
+      for (const [index, variant] of adopted.entries()) {
+        const updated = await waitFor(
+          async () => {
+            const [image] = await picturesOf(variant, 'img.gebunden');
+
+            return image?.pixel.join() === swapped.join() ? image : null;
+          },
+          'bound asset repainted',
+          12_000,
+        );
+        assert.notEqual(updated.src, bound[index].src);
+        assert.equal(
+          await variant
+            .locator('[data-design-host] > *')
+            .evaluate((element, before) => element === before, hosts[index]),
+          true,
+        );
+      }
+    });
     const assetShot = process.env['STUDIO_V3_FREE_ASSETS_SHOT'];
     if (assetShot) await adopted[0].locator('.bilder').screenshot({ path: assetShot });
   },

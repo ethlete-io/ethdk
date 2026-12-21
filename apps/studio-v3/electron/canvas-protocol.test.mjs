@@ -402,11 +402,11 @@ const devServerOf = async (t, respond) => {
   return { hits, port: server.address().port };
 };
 
-const canvasHandlerOf = (port, { appRoot, roots }) => {
+const canvasHandlerOf = (port, { appRoot, roots }, fetchUpstream = fetch) => {
   let handler;
   handleCanvasProtocol({
     protocol: { handle: (_scheme, handle) => (handler = handle), unhandle: () => undefined },
-    net: { fetch: (url, init) => fetch(url, init) },
+    net: { fetch: fetchUpstream },
     port,
     hmr,
     shellOrigin: `http://127.0.0.1:${port}`,
@@ -416,6 +416,26 @@ const canvasHandlerOf = (port, { appRoot, roots }) => {
 
   return (path) => handler(new Request(`${CANVAS_ORIGIN}${path}`));
 };
+
+test('a linked canvas image is served from its validated file with the version query intact', async (t) => {
+  const { design, sources } = await foldersOf(t);
+  const assets = join(design, 'produkt-a', 'assets');
+  await mkdir(assets);
+  const file = join(assets, 'cover image.png');
+  const link = join(assets, 'cover.png');
+  await writeFile(file, 'image');
+  await symlink(file, link);
+  const fsPath = (file) => `/@fs${pathToFileURL(file).pathname}`;
+  const hits = [];
+  const serve = canvasHandlerOf(4520, sources, async (url) => {
+    hits.push(url);
+
+    return new Response('served');
+  });
+
+  assert.equal((await serve(`${fsPath(link)}?v=1`)).status, 200);
+  assert.deepEqual(hits, [`http://127.0.0.1:4520${fsPath(await realpath(file))}?v=1`]);
+});
 
 test('a refused canvas request never reaches the dev server', async (t) => {
   const { workspace, outside, sources } = await foldersOf(t);

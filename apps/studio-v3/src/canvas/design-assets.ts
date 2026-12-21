@@ -26,9 +26,10 @@ export const studioAssetsOf =
     const local = localRefOf(ref ?? '');
     const path = freeAssetPathOf(local);
     const root = path && productRootOf(file());
+    const assets = urls();
     const url = root
-      ? `${fsUrlOf(root + path)}${/#.*$/u.exec(local)?.[0] ?? ''}`
-      : Object.hasOwn(urls(), local) && urls()[local];
+      ? `${assets[path] ?? fsUrlOf(root + path)}${/#.*$/u.exec(local)?.[0] ?? ''}`
+      : Object.hasOwn(assets, local) && assets[local];
 
     return url
       ? { url, state: 'real' }
