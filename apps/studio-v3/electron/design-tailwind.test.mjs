@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { designTailwindCssOf } from '../design-tailwind.mts';
-import { usesTailwind } from '../src/canvas/design-tailwind-use.ts';
 
 const GENERATED = `
 @layer theme {
@@ -86,23 +85,4 @@ test('the canvas orders the design utilities after the free page revert, which w
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
   assert.match(canvas, /@layer theme, base, components, utilities, free-page, design-pictures, design-utilities;/u);
-});
-
-test('usesTailwind reads a page drawn with Tailwind from classes only Tailwind could mean', () => {
-  const uses = (classes, css = '') => usesTailwind({ html: `<p class="${classes}">x</p>`, css });
-
-  for (const classes of [
-    'flex p-4',
-    'max-md:hidden',
-    '[&_b]:underline',
-    'h-[50vh]',
-    'bg-(--et-surface-background)',
-    '-mt-2',
-    'w-1/2',
-  ])
-    assert.equal(uses(classes), true, classes);
-  for (const classes of ['flex hidden', 'kopf kopf__logo is-active', 'kachel-2 font-heading', 'szene--gross'])
-    assert.equal(uses(classes), false, classes);
-  assert.equal(uses('p-4', '.p-4 { padding: 1px; }'), false, 'the page declares the class itself');
-  assert.equal(uses('w-1/2', '.w-1\\/2 { width: 1px; }'), false, 'an escaped class the page declares');
 });

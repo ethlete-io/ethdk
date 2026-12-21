@@ -13,6 +13,7 @@ import ts from 'typescript';
 import { isSdkHost } from './electron/sdk-hosts.mjs';
 import { expandStudioMedia } from './electron/studio-media-markup.mjs';
 import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
+import { elementOwnClassesOf, OWN_CLASSES_ATTRIBUTE, templateOwnClassesOf } from './design-own-classes.mts';
 import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
@@ -902,7 +903,7 @@ export const isFreePageFile = (file: string) => {
   );
 };
 
-/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, SDK hosts excluded, so Studio's preflight and utilities never reach them. */
+/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html` or a page folder's `page.html`) marks each of its own elements `data-free-el`, SDK hosts excluded, so Studio's preflight and utilities never reach them. An element lists its classes that the stylesheet beside the template declares, so the product's utility of that name stays off it. */
 export function designTemplateMarkupOf(content: string, file: string, product: string) {
   const { nodes, errors } = parseTemplate(content, file, { preserveWhitespaces: true });
 
@@ -910,6 +911,7 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
     return content;
   }
 
+  const own = templateOwnClassesOf(file);
   const edits: TemplateEdit[] = [];
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
@@ -919,8 +921,15 @@ export function designTemplateMarkupOf(content: string, file: string, product: s
           if (edit) edits.push(edit);
         }
         const start = element.startSourceSpan.start.offset;
-        const tag = isFreePageFile(file) && !isSdkHost(element) ? OPEN_TAG.exec(content.slice(start)) : null;
-        if (tag) edits.push({ from: start + tag[0].length, to: start + tag[0].length, text: ' data-free-el' });
+        const tag = OPEN_TAG.exec(content.slice(start));
+        const names = elementOwnClassesOf(element, own);
+        const text = [
+          isFreePageFile(file) && !isSdkHost(element) ? ' data-free-el' : '',
+          names.length
+            ? ` ${OWN_CLASSES_ATTRIBUTE}="${names.join(' ').replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
+            : '',
+        ].join('');
+        if (tag && text) edits.push({ from: start + tag[0].length, to: start + tag[0].length, text });
         super.visitElement(element);
       }
     })(),

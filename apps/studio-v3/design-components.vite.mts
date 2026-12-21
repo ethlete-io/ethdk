@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
+import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
@@ -139,7 +140,7 @@ export function designTailwindOutput() {
       if (!isTailwindEntry(file)) return;
       const css = designTailwindCssOf(root.toString());
       root.removeAll();
-      root.append(parse(css, { from: file }).nodes);
+      root.append(withoutOwnClasses(parse(css, { from: file })).nodes);
     },
   };
 }
@@ -330,6 +331,12 @@ export function designComponents(): Plugin {
       order: 'post',
       handler({ file, modules, timestamp, type, server }) {
         if (this.environment.name !== 'client') return;
+        const stale = file.includes(DESIGN_DIR) ? staleTemplateOf(file) : null;
+        if (stale) {
+          Promise.resolve(
+            angularHotUpdate?.({ file: stale, modules: [], timestamp, server, read: async () => '' } as HmrContext),
+          ).catch((error: unknown) => server?.config.logger.error(String(error)));
+        }
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template) designSourceRevision += 1;
         if (isDesignModule(file)) refreshDesignTailwind(this.environment, timestamp);

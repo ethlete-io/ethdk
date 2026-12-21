@@ -388,10 +388,21 @@ test(
       const own = await root.locator(`${host(id)} p.hidden`).evaluate((element) => {
         element.click();
         const flex = element.parentElement.querySelector('span.flex');
+        const css = [...document.styleSheets]
+          .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+          .join('\n');
+        flex.classList.add('whitespace-pre-line');
+        const shell = [
+          css.includes('.whitespace-pre-line'),
+          css.includes('[data-design-host] .whitespace-pre-line'),
+          getComputedStyle(flex).whiteSpace,
+        ];
+        flex.classList.remove('whitespace-pre-line');
 
         return {
           hidden: [getComputedStyle(element).display, getComputedStyle(element).opacity],
           flex: getComputedStyle(flex).display,
+          shell,
           utility: [...document.styleSheets].some((sheet) =>
             [...sheet.cssRules].some((rule) => /\[data-design-host\] \.hidden/u.test(rule.cssText)),
           ),
@@ -402,7 +413,15 @@ test(
       });
       assert.deepEqual(
         own,
-        { hidden: ['block', '0.5'], flex: 'inline', utility: true, onclick: null, href: null, ran: null },
+        {
+          hidden: ['block', '0.5'],
+          flex: 'flex',
+          shell: [true, false, 'normal'],
+          utility: true,
+          onclick: null,
+          href: null,
+          ran: null,
+        },
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
       const away = await root.locator(`${host(id)} a.weg`).evaluate((element) => {

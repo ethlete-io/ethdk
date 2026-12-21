@@ -142,15 +142,6 @@ div:where([data-free-body]) {
   }
 }
 
-/* A free page not drawn with Tailwind keeps its own meaning of a class like `flex` or `hidden`. */
-@layer design-utilities {
-  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *,
-  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *::before,
-  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *::after {
-    all: revert-layer;
-  }
-}
-
 @layer utilities {
   [data-free-body] [data-part-id] [data-free-el],
   [data-free-body] [data-part-id] [data-free-el]::before,

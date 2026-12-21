@@ -35,6 +35,7 @@ const PAGE_CSS = `* { margin: 0; padding: 0; }
 @media (min-width: 900px) and (orientation: portrait) { .probe { height: 9px; } }`;
 
 const sites = {};
+let startFolder = '';
 let stop = async () => undefined;
 
 before(async () => {
@@ -42,6 +43,7 @@ before(async () => {
   await cp(fixture, project, { recursive: true });
   const product = join(project, '.ethlete/design/tomflix');
   const start = join(product, 'pages/start');
+  startFolder = start;
   await writeFile(join(start, 'page.html'), PAGE_HTML);
   await writeFile(join(start, 'page.css'), PAGE_CSS);
   await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
@@ -108,7 +110,28 @@ test("a free page's own class named like a Studio utility keeps the page's meani
         flex: style('span.flex').display,
       };
     });
-    assert.deepEqual(found, { hidden: ['block', '0.5'], flex: 'inline' }, device);
+    assert.deepEqual(found, { hidden: ['block', '0.5'], flex: 'flex' }, device);
+  }
+});
+
+test('a utility only the Studio shell uses never reaches the page', async () => {
+  for (const device of ['desktop', 'phone']) {
+    const found = await sites[device]().evaluate((host) => {
+      const css = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText))
+        .join('\n');
+      const element = host.querySelector('[data-free-body] span.flex');
+      element.classList.add('whitespace-pre-line');
+      const whiteSpace = getComputedStyle(element).whiteSpace;
+      element.classList.remove('whitespace-pre-line');
+
+      return {
+        inShell: css.includes('.whitespace-pre-line'),
+        inProduct: css.includes('[data-design-host] .whitespace-pre-line'),
+        whiteSpace,
+      };
+    });
+    assert.deepEqual(found, { inShell: true, inProduct: false, whiteSpace: 'normal' }, device);
   }
 });
 
@@ -135,4 +158,27 @@ test('a media query mixing width with orientation answers to the frame, not the 
       .evaluate((element) => getComputedStyle(element).height);
   }
   assert.deepEqual(heights, { desktop: '0px', phone: '7px' });
+});
+
+test('a page whose only classes are plain Tailwind words is laid out by them, and an edit of its css takes one back', async () => {
+  const styleOf = (device) =>
+    sites[device]().evaluate((host) => {
+      const element = host.querySelector('[data-free-body] .flex');
+      const style = getComputedStyle(element);
+
+      return [style.display, parseFloat(style.fontSize) > 18];
+    });
+  await writeFile(join(startFolder, 'page.css'), '');
+  await writeFile(join(startFolder, 'page.html'), '<main data-section="nur"><p class="flex text-2xl">Wort</p></main>');
+  for (const device of ['desktop', 'phone']) {
+    await waitFor(async () => (await styleOf(device)).join() === 'flex,true', `flex and text-2xl on ${device}`, 30_000);
+  }
+  await writeFile(join(startFolder, 'page.css'), '.flex { opacity: 0.5; }');
+  for (const device of ['desktop', 'phone']) {
+    await waitFor(
+      async () => (await styleOf(device)).join() === 'block,true',
+      `the page's own flex on ${device}`,
+      30_000,
+    );
+  }
 });
