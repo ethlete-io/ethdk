@@ -2,6 +2,8 @@
 import type { CanvasFrame } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping; a value import would load studio-bridge and Angular
 import type { PartRecord, ProductDataSet } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FreeSectionDevice, FreeSectionMeta, FreeSectionsRead } from '../canvas/free-page-frame';
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -12,6 +14,8 @@ export type CanvasMeasure = {
   sectionTops: Record<string, Record<string, number>>;
   /** Per frame, the sections pinned to its screen: marking one never scrolls the frame. */
   pinned: Record<string, string[]>;
+  /** Per free page frame, its sections as rendered. */
+  sections: Record<string, FreeSectionsRead>;
 };
 
 export type CanvasPointerInput = {
@@ -85,6 +89,7 @@ const SHELL_ORIGIN_META = 'studio-shell-origin';
 
 const MAX_KEYS = 2000;
 const MAX_TEXT = 500;
+const MAX_ERROR = 2000;
 const MAX_LIST = 2000;
 const MAX_CONTENT_ITEMS = 100_000;
 const MAX_DATA_DEPTH = 32;
@@ -213,15 +218,36 @@ const inputOf = (value: unknown): CanvasInput | null => {
   return pointerInputOf(input);
 };
 
+const sectionMetaOf = (value: unknown): FreeSectionMeta | null => {
+  const section = plainOf(value);
+  const id = textOf(section?.['id']);
+  const name = textOf(section?.['name']);
+  const only = section?.['only'];
+  if (id === null || name === null) return null;
+  if (only === undefined) return { id, name };
+
+  return typeof only === 'string' && DEVICES.includes(only) ? { id, name, only: only as FreeSectionDevice } : null;
+};
+
+const sectionsReadOf = (value: unknown): FreeSectionsRead | null => {
+  const read = plainOf(value);
+  const sections = listOf(read?.['sections'], sectionMetaOf);
+  const error = read?.['error'];
+  if (!sections || (error !== null && (typeof error !== 'string' || error.length > MAX_ERROR))) return null;
+
+  return { sections, error };
+};
+
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
   const heights = nullableOf(measure['heights'], (item) => recordOf(item, sizeOf));
   const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, extentOf));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
-  if (heights === undefined || !sectionTops || !pinned) return null;
+  const sections = recordOf(measure['sections'], sectionsReadOf);
+  if (heights === undefined || !sectionTops || !pinned || !sections) return null;
 
-  return { heights, sectionTops, pinned };
+  return { heights, sectionTops, pinned, sections };
 };
 
 /** A message the canvas sent over its port, rebuilt from checked fields; null for anything of another shape. */

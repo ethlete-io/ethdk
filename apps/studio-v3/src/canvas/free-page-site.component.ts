@@ -33,7 +33,7 @@ import {
   StartPage,
 } from '../app/studio-bridge';
 import { LocalRect } from './free-page-frame';
-import { freeSectionDomOf, holdFreePageNavigation } from './free-section-dom';
+import { freeSectionDomOf, holdFreePageNavigation, renderedSectionAt } from './free-section-dom';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
@@ -116,7 +116,7 @@ export class FreePageSiteComponent {
 
   private section = viewChild.required(FreeSectionComponent);
   private host = this.hostRef.nativeElement;
-  public readonly sectionDom = freeSectionDomOf(this.host, () => this.page().sections.map(({ id }) => id));
+  public readonly sectionDom = freeSectionDomOf(this.host, () => true);
   protected readonly SCOPE = `free-page-${++freePages}`;
   protected ready = signal(false);
   private layoutCount = signal(0);
@@ -217,8 +217,7 @@ export class FreePageSiteComponent {
 
   /** The name of the page section under a canvas point. */
   public sectionAt(point: { x: number; y: number }) {
-    const id = this.sectionDom.sectionIdAt(point);
-    const section = id ? this.page().sections.find((candidate) => candidate.id === id) : undefined;
+    const section = renderedSectionAt(this.sectionDom, point);
 
     return section ? sectionLabelOf(this.page(), section) : null;
   }

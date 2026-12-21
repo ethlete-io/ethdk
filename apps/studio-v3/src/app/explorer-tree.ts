@@ -12,6 +12,8 @@ import type {
   StartPage,
   StartState,
 } from './studio-bridge';
+// eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
+import type { FreeSectionMeta, FreeSectionsRead } from '../canvas/free-page-frame';
 
 export type ExplorerNodeState = 'open' | 'running' | 'done';
 
@@ -365,7 +367,7 @@ const shownOf = (section: PageSection, alternative: SectionAlternative): PageSec
 });
 
 /** The section's name; a later section of the same name on a page gets the next free number (never its id) so the agent can tell them apart. */
-export const sectionLabelOf = (page: StartPage, section: PageSection) => {
+export const sectionLabelOf = (page: StartPage, section: Pick<PageSection, 'id' | 'name'>) => {
   const known = page.sections.some((candidate) => candidate.id === section.id);
   const sections = known ? page.sections : [...page.sections, section];
   const names = new Set(sections.map((candidate) => candidate.name));
@@ -800,4 +802,65 @@ export const boardOf = ({
         ]),
       };
     });
+};
+
+/** One page's rendered section lists, one per frame with the desktop frame first, as one ordered list: a section only a later frame shows follows its predecessor there. */
+export const renderedSectionsUnionOf = (lists: readonly (readonly FreeSectionMeta[])[]) => {
+  const merged: FreeSectionMeta[] = [];
+  for (const list of lists) {
+    list.forEach((section, at) => {
+      if (merged.some(({ id }) => id === section.id)) return;
+      const before = list
+        .slice(0, at)
+        .reverse()
+        .find((candidate) => merged.some(({ id }) => id === candidate.id));
+      merged.splice(before ? merged.findIndex(({ id }) => id === before.id) + 1 : 0, 0, section);
+    });
+  }
+
+  return merged;
+};
+
+/** The rendered sections of each component page on the canvas, by component file, from the reads of its frames (`reads` by frame id); a file is left out while any of its frames reads a broken section rule. */
+export const renderedSectionsByFileOf = (
+  frames: readonly { id: string; device: 'desktop' | 'phone' | null; page: StartPage | null }[],
+  reads: Readonly<Record<string, FreeSectionsRead>>,
+) => {
+  const byFile = new Map<string, FreeSectionsRead[]>();
+  for (const frame of [...frames].sort((a, b) => Number(a.device === 'phone') - Number(b.device === 'phone'))) {
+    const file = frame.page?.component?.file;
+    const read = reads[frame.id];
+    if (file && read) byFile.set(file, [...(byFile.get(file) ?? []), read]);
+  }
+
+  return Object.fromEntries(
+    [...byFile]
+      .filter(([, list]) => list.every(({ error }) => error === null))
+      .map(([file, list]) => [file, renderedSectionsUnionOf(list.map(({ sections }) => sections))]),
+  );
+};
+
+const sectionsKeyOf = (sections: readonly FreeSectionMeta[]) =>
+  JSON.stringify(sections.map(({ id, name, only }) => [id, name, only ?? null]));
+
+const withRenderedPageOf = (page: StartPage | null, rendered: Readonly<Record<string, readonly FreeSectionMeta[]>>) => {
+  const sections = page?.component ? rendered[page.component.file] : undefined;
+  if (!page || !sections || sectionsKeyOf(page.sections) === sectionsKeyOf(sections)) return page;
+
+  return { ...page, sections: sections as PageSection[] };
+};
+
+/** `chat` with the sections of each page drawn as an Angular component replaced by the ones its frames rendered, by component file: a section its template adds at runtime then shows in Explorer and can be picked. */
+export const withRenderedSectionsOf = <T extends { page: StartPage | null; pages: PageEntry[] }>(
+  chat: T,
+  rendered: Readonly<Record<string, readonly FreeSectionMeta[]>>,
+): T => {
+  const page = withRenderedPageOf(chat.page, rendered);
+  const pages = chat.pages.map((entry) => {
+    const shown = withRenderedPageOf(entry.page, rendered);
+
+    return shown === entry.page ? entry : { ...entry, page: shown };
+  });
+
+  return page === chat.page && pages.every((entry, at) => entry === chat.pages[at]) ? chat : { ...chat, page, pages };
 };

@@ -26,7 +26,7 @@ import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import { Direction, Pairing, PaletteColors, PartRecord, SpacingScale, StartPage } from '../app/studio-bridge';
 import { injectDesignFrames } from './design-frames';
-import { freeSectionDomOf, holdFreePageNavigation } from './free-section-dom';
+import { freeSectionDomOf, holdFreePageNavigation, renderedSectionAt } from './free-section-dom';
 import { STUDIO_PARTS } from './studio-design';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
@@ -60,6 +60,12 @@ const firstLineOf = (error: unknown) => (error instanceof Error ? error.message 
       [attr.data-free-root]="freePage() ? '' : null"
       [style]="hostStyle()"
     ></div>
+    @if (sectionError(); as sectionError) {
+      <pre
+        [attr.data-section-error]="frameId()"
+        class="absolute inset-x-0 top-0 m-0 bg-et-surface-background p-4 font-mono text-sm whitespace-pre-wrap text-red-400"
+        >{{ sectionError }}</pre>
+    }
     @if (markedRect(); as rect) {
       <div
         [style.left.px]="rect.left"
@@ -106,9 +112,12 @@ export class DesignComponentSiteComponent {
   protected ready = signal(false);
   protected freePage = signal(false);
   private layoutCount = signal(0);
-  public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () =>
-    this.freePage() ? (this.page()?.sections.map(({ id }) => id) ?? []) : [],
-  );
+  public readonly sectionDom = freeSectionDomOf(this.elementRef.nativeElement, () => this.freePage());
+  protected sectionError = computed(() => {
+    this.layoutCount();
+
+    return this.ready() ? (this.sectionDom.read()?.error ?? null) : null;
+  });
   protected markedRect = computed(() => {
     this.layoutCount();
 
@@ -170,8 +179,7 @@ export class DesignComponentSiteComponent {
   /** The name of the free page section under a canvas point. */
   public sectionAt(point: { x: number; y: number }) {
     const page = this.page();
-    const id = this.sectionDom.sectionIdAt(point);
-    const section = id ? page?.sections.find((candidate) => candidate.id === id) : undefined;
+    const section = renderedSectionAt(this.sectionDom, point);
 
     return page && section ? sectionLabelOf(page, section) : null;
   }

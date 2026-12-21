@@ -138,3 +138,80 @@ test(
     if (shot) await canvas().locator('[data-frame-box="page:desktop"]').screenshot({ path: shot });
   },
 );
+
+const RUNTIME_HTML = `<header data-section="kopf" class="kopf"><h1>Tomflix</h1></header>
+@for (id of ids; track id) {
+<section [attr.data-section]="id" [attr.data-name]="'Band ' + id" class="band"><p>{{ id }}</p></section>
+}`;
+
+test(
+  'a section a free page template adds at runtime shows in Explorer and can be selected',
+  { timeout: 240_000 },
+  async (t) => {
+    const project = await mkdtemp(join(tmpdir(), 'studio-v3-free-runtime-'));
+    await cp(fixture, project, { recursive: true });
+    const product = join(project, '.ethlete/design/tomflix');
+    const start = join(product, 'pages/start');
+    await writeFile(join(start, 'page.html'), RUNTIME_HTML);
+    await writeFile(join(start, 'page.css'), PAGE_CSS);
+    await writeFile(join(start, 'page.json'), `${JSON.stringify({ free: true }, null, 2)}\n`);
+    await writeFile(join(product, 'parts.json'), partsOf('filled'));
+    const adopted = join(product, 'start/adopted.json');
+    await writeFile(adopted, JSON.stringify({ ...JSON.parse(await readFile(adopted, 'utf8')), startseite: 2 }));
+    const port = await appPort('STUDIO_V3_PORT');
+    const cdpPort = await freePort();
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: join(project, '.config'),
+        STUDIO_V3_PROJECT: project,
+        STUDIO_V3_PORT: String(port),
+        STUDIO_V3_RECORD: '',
+      },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await stopApp(app);
+      await rm(project, { recursive: true, force: true });
+    });
+    const source = join(start, 'page.component.ts');
+    const scaffolded = await waitFor(() => readFile(source, 'utf8'), 'the scaffolded page source');
+    await writeFile(
+      source,
+      scaffolded.replace(/\{\s*\}\s*$/u, "{\n  protected readonly ids = ['band-a', 'band-b'];\n}\n"),
+    );
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
+    const page = await waitFor(
+      async () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().startsWith('http') && !candidate.url().includes('canvas.html')),
+      'Studio window',
+    );
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /tomflix/i })
+      .first()
+      .click();
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+    const canvas = () => page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+    const site = () => canvas().locator('et-design-component-site[data-frame-id="page:desktop"][data-ready]');
+    await waitFor(
+      async () => (await site().locator('[data-free-body] [data-section="band-b"]').count()) === 1,
+      'the runtime sections on the canvas',
+    );
+    const row = page.locator('[role="treeitem"]').filter({ hasText: 'Band band-b' });
+    await waitFor(async () => (await row.count()) === 1, 'the runtime section in Explorer');
+    await row.first().click();
+    await waitFor(
+      async () => (await site().locator(':scope > .outline-4').count()) === 1,
+      'the runtime section marked on the canvas',
+    );
+    if (shot) await page.screenshot({ path: shot.replace(/\.png$/u, '-runtime.png') });
+  },
+);

@@ -31,7 +31,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
 import { catchError, debounceTime, EMPTY, of, Subject, tap } from 'rxjs';
 import { AutoSurfaceDirective, signalElementDimensions } from '@ethlete/core';
-import { framePickOf, partNameOf } from './explorer-tree';
+import { FreeSectionMeta } from '../canvas/free-page-frame';
+import { framePickOf, partNameOf, renderedSectionsByFileOf } from './explorer-tree';
 import {
   CanvasInput,
   CanvasPoint,
@@ -484,6 +485,7 @@ export class CanvasComponent {
   public sectionDrop = output();
   public sectionReplace = output();
   public heights = output<Record<string, number>>();
+  public renderedSections = output<Record<string, FreeSectionMeta[]>>();
   private canvasFrame = viewChild<ElementRef<HTMLIFrameElement>>('canvasFrame');
   private commentField = viewChild(TextareaComponent);
 
@@ -728,9 +730,11 @@ export class CanvasComponent {
           input: (input) => this.canvasInput(input),
           hung: (unsettled) => this.reloadHungCanvas(unsettled),
           designChanged: (paths) => this.readmitChangedFrames(paths),
-          measure: ({ heights, sectionTops, pinned }) => {
+          measure: ({ heights, sectionTops, pinned, sections }) => {
             this.sectionTops.set(sectionTops);
             this.pinnedSections.set(pinned);
+            const rendered = renderedSectionsByFileOf(untracked(this.layout).frames, sections);
+            if (Object.keys(rendered).length) this.renderedSections.emit(rendered);
             if (heights) this.heights.emit(heights);
           },
         },

@@ -15,6 +15,7 @@ import { DataRowsEdit, ImageSwap, PartBoardComponent } from './part-board.compon
 import { ChatPanelComponent, ChatReplies } from './chat-panel.component';
 import { replaceSendOf, replacingKeptOf } from './replace-flow';
 import { CommentEvent, CanvasComponent, ViewTarget } from './canvas.component';
+import { FreeSectionMeta } from '../canvas/free-page-frame';
 import {
   chooseNewProductBase,
   closedNewProductForm,
@@ -83,6 +84,7 @@ import {
   ExplorerNode,
   ExplorerSection,
   START_PAGE_ID,
+  withRenderedSectionsOf,
 } from './explorer-tree';
 import {
   AgentSettings,
@@ -615,6 +617,7 @@ const canvasOf = (
             (commentDelete)="bridge.deleteComment(current, $event)"
             (adopt)="adopt(current)"
             (heights)="measured($event)"
+            (renderedSections)="rendered($event)"
           />
         </div>
       }
@@ -692,6 +695,10 @@ export class StudioShellComponent {
   protected selection = signal<CanvasSelection | null>(null);
   protected expanded = signal<ReadonlySet<number>>(new Set());
   private heights = signal<Record<string, number>>({}, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  private renderedSections = signal<Record<string, FreeSectionMeta[]>>(
+    {},
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
   protected entries = computed(() => {
     return productEntriesOf(this.project()?.products ?? [], Object.values(this.bridge.chats()));
   });
@@ -699,7 +706,9 @@ export class StudioShellComponent {
   protected chat = computed<Chat | null>(() => {
     const key = this.selected();
 
-    return key ? (this.bridge.chats()[key] ?? null) : null;
+    const chat = key ? (this.bridge.chats()[key] ?? null) : null;
+
+    return chat ? withRenderedSectionsOf(chat, this.renderedSections()) : null;
   });
   protected boardEntries = computed(() => {
     const chat = this.chat();
@@ -1620,6 +1629,10 @@ export class StudioShellComponent {
 
   protected measured(heights: Record<string, number>) {
     this.heights.update((current) => ({ ...current, ...heights }));
+  }
+
+  protected rendered(sections: Record<string, FreeSectionMeta[]>) {
+    this.renderedSections.update((current) => ({ ...current, ...sections }));
   }
 
   protected addComment(

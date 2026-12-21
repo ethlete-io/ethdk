@@ -1,34 +1,25 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
 import { AngularRenderer } from '@ethlete/core';
 import { rectHolds } from '../app/canvas-layout';
-import { freeSectionIdOf, LocalRect } from './free-page-frame';
+import { freeSectionIdOf, freeSectionsOf, FreeSectionsRead, LocalRect, outermostSectionsOf } from './free-page-frame';
 
 const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
 
 const isFixed = (element: Element) => getComputedStyle(element).position === 'fixed';
 
-/** The section DOM of a free page under `host`, limited to the section ids the page declares. */
-export const freeSectionDomOf = (host: HTMLElement, sectionIds: () => readonly string[]) => {
-  const declared = () => new Set(sectionIds());
-  const sectionElementsOf = () => {
-    const ids = declared();
-
-    return [...host.querySelectorAll<HTMLElement>('[data-section]')].filter(
-      (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
-    );
-  };
+/** The section DOM of a free page under `host`, read while `enabled()` holds: the outermost `data-section` elements with a valid id, as rendered. */
+export const freeSectionDomOf = (host: HTMLElement, enabled: () => boolean) => {
+  const sectionElementsOf = () =>
+    enabled()
+      ? (outermostSectionsOf(host).filter((element) => freeSectionIdOf(element) !== null) as HTMLElement[])
+      : [];
   const shownSectionElementsOf = () => sectionElementsOf().filter(isShown);
 
   return {
     sectionElementsOf,
+    read: (): FreeSectionsRead | null => (enabled() ? freeSectionsOf(host) : null),
     sectionIdAt: (point: { x: number; y: number }) => {
-      const ids = declared();
-      const hit = [...host.querySelectorAll<HTMLElement>('[data-section]')].find(
-        (element) =>
-          ids.has(freeSectionIdOf(element) ?? '') &&
-          isShown(element) &&
-          rectHolds(element.getBoundingClientRect(), point),
-      );
+      const hit = shownSectionElementsOf().find((element) => rectHolds(element.getBoundingClientRect(), point));
 
       return hit ? freeSectionIdOf(hit) : null;
     },
@@ -73,3 +64,10 @@ export const holdFreePageNavigation = (host: HTMLElement, renderer: AngularRende
   }),
   renderer.listen(host, 'submit', (event) => event.preventDefault()),
 ];
+
+/** The rendered section under a canvas point, with its `data-name`. */
+export const renderedSectionAt = (dom: ReturnType<typeof freeSectionDomOf>, point: { x: number; y: number }) => {
+  const id = dom.sectionIdAt(point);
+
+  return id ? (dom.read()?.sections.find((section) => section.id === id) ?? { id, name: id }) : null;
+};

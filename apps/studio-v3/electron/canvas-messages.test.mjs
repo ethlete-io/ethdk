@@ -60,7 +60,20 @@ test('a canvas input with a wrong type, a non-finite number or a missing field i
 });
 
 test('a measure message keeps finite numbers and string lists, and drops any other shape', () => {
-  const measure = { heights: { a: 100 }, sectionTops: { a: { s: 4 } }, pinned: { a: ['s'] } };
+  const measure = {
+    heights: { a: 100 },
+    sectionTops: { a: { s: 4 } },
+    pinned: { a: ['s'] },
+    sections: {
+      a: {
+        sections: [
+          { id: 's', name: 'S' },
+          { id: 't', name: 'T', only: 'phone' },
+        ],
+        error: null,
+      },
+    },
+  };
 
   assert.deepEqual(canvasMessageOf({ kind: 'measure', revision: 0, measure }), {
     kind: 'measure',
@@ -76,6 +89,9 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
     { ...measure, sectionTops: { a: { s: Number.NaN } } },
     { ...measure, pinned: { a: [1] } },
     { ...measure, pinned: { a: 's' } },
+    { ...measure, sections: { a: { sections: [{ id: 's', name: 'S', only: 'tablet' }], error: null } } },
+    { ...measure, sections: { a: { sections: [{ id: 's' }], error: null } } },
+    { ...measure, sections: { a: { sections: [], error: 3 } } },
     { ...measure, heights: Object.fromEntries(Array.from({ length: 2001 }, (_, index) => [`f${index}`, 1])) },
     { ...measure, heights: JSON.parse('{"__proto__": 1}') },
     { heights: null, sectionTops: {} },
@@ -325,7 +341,7 @@ test('after ready the canvas waits for both the first view and first content bef
     port.postMessage({ kind: 'ask', revision, id, query: { kind: 'section-rects', sectionId: 's' } });
   const forward = () => {
     for (const callback of registered.input) callback({ type: 'escape' });
-    for (const callback of registered.measure) callback({ heights: null, sectionTops: {}, pinned: {} });
+    for (const callback of registered.measure) callback({ heights: null, sectionTops: {}, pinned: {}, sections: {} });
     unsettled.changed();
     designChange.changed(['/a.ts']);
   };
@@ -664,7 +680,7 @@ test('the shell refuses canvas geometry out of range: negative sizes and huge of
     canvasMessageOf({
       kind: 'measure',
       revision: 0,
-      measure: { heights: { f: 100 }, sectionTops: { f: { s: 4 } }, pinned: {}, ...fields },
+      measure: { heights: { f: 100 }, sectionTops: { f: { s: 4 } }, pinned: {}, sections: {}, ...fields },
     });
 
   assert.ok(input({ x: -40, y: -8 }), 'a captured pointer left of or above the canvas is a pointer');
@@ -696,7 +712,11 @@ test('every bridge message needs a whole, non-negative revision', () => {
   assert.equal(canvasMessageOf({ kind: 'input', input: pointer }), null);
   assert.equal(canvasMessageOf({ kind: 'answer', revision: -1, id: 1, answer: null }), null);
   assert.equal(
-    canvasMessageOf({ kind: 'measure', revision: 0.5, measure: { heights: null, sectionTops: {}, pinned: {} } }),
+    canvasMessageOf({
+      kind: 'measure',
+      revision: 0.5,
+      measure: { heights: null, sectionTops: {}, pinned: {}, sections: {} },
+    }),
     null,
   );
   assert.equal(shellMessageOf({ kind: 'view', view: { tx: 1, ty: 2, scale: 1 } }), null);
@@ -739,7 +759,7 @@ test('the canvas tags its answers, inputs and measures with the latest view or c
   for (const callback of registered.input) callback({ type: 'escape' });
   assert.deepEqual(await input, { kind: 'input', revision: 3, input: { type: 'escape' } });
   const measure = nextMessage(port);
-  for (const callback of registered.measure) callback({ heights: null, sectionTops: {}, pinned: {} });
+  for (const callback of registered.measure) callback({ heights: null, sectionTops: {}, pinned: {}, sections: {} });
   assert.equal((await measure).revision, 3);
 });
 
@@ -767,7 +787,7 @@ test('a content refresh keeps queued scrolls for a surviving frame and drops sta
   remote.setContent({ ...CONTENT, selectedId: 'f' });
   remote.setInputMode({ operating: null, cursor: 'default' });
   remote.setView({ tx: 10, ty: 0, scale: 1 });
-  const measure = (height) => ({ heights: { f: height }, sectionTops: {}, pinned: {} });
+  const measure = (height) => ({ heights: { f: height }, sectionTops: {}, pinned: {}, sections: {} });
   const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
   canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
   canvasPort.postMessage({ kind: 'input', revision: 1, input: input(20) });

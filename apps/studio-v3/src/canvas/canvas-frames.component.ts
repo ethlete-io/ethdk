@@ -35,6 +35,7 @@ import { PageSiteComponent } from '../app/page-site.component';
 import { DesignComponentSiteComponent } from './design-component-site.component';
 import { injectDesignFrames } from './design-frames';
 import { FrameViewportDirective } from './frame-viewport';
+import { FreeSectionsRead } from './free-page-frame';
 import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
 
@@ -67,6 +68,9 @@ const isPageSite = (
 
 const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | DesignComponentSiteComponent) =>
   site instanceof PageSiteComponent ? site : site.sectionDom;
+
+const freeSectionsEntryOf = (frameId: string, read: FreeSectionsRead | null): [string, FreeSectionsRead][] =>
+  read ? [[frameId, read]] : [];
 
 @Component({
   selector: 'et-canvas-frames',
@@ -449,6 +453,13 @@ export class CanvasFramesComponent {
           site instanceof PageSiteComponent
             ? []
             : [[element.dataset['frameId'] ?? '', site.sectionDom.pinnedSectionsOf()]],
+        ),
+      ),
+      sections: Object.fromEntries(
+        this.pageSites().flatMap(({ site, element }) =>
+          site instanceof PageSiteComponent
+            ? []
+            : freeSectionsEntryOf(element.dataset['frameId'] ?? '', site.sectionDom.read()),
         ),
       ),
     };

@@ -10,7 +10,9 @@ import {
   boardTargetOf,
   boardValueOf,
   explorerOf,
+  renderedSectionsUnionOf,
   selectedNodeOf,
+  withRenderedSectionsOf,
 } from '../src/app/explorer-tree.ts';
 import { adoptOption } from './adopt.mjs';
 import { startStateOf, stepOf } from './product-state.mjs';
@@ -355,4 +357,42 @@ test('a section or element that exists on one device only carries that device to
       ['liste', undefined],
     ],
   );
+});
+
+test('the rendered sections of a component page replace its source sections by file; the desktop order leads and a phone-only section follows its predecessor', () => {
+  const desktop = [
+    { id: 'kopf', name: 'Kopf' },
+    { id: 'band-a', name: 'Band A' },
+    { id: 'fuss', name: 'Fuss' },
+  ];
+  const phone = [
+    { id: 'kopf', name: 'Kopf' },
+    { id: 'menue', name: 'Menü', only: 'phone' },
+    { id: 'fuss', name: 'Fuss' },
+  ];
+  const union = renderedSectionsUnionOf([desktop, phone]);
+  assert.deepEqual(
+    union.map(({ id }) => id),
+    ['kopf', 'menue', 'band-a', 'fuss'],
+  );
+
+  const component = { file: '/p/page.component.ts', unknownElements: [] };
+  const page = { sections: [{ id: 'kopf', name: 'Kopf' }], replies: [], component };
+  const plain = { sections: [{ id: 'x', name: 'X' }], replies: [] };
+  const chat = {
+    page,
+    pages: [
+      { id: 'start', name: 'Start', page },
+      { id: 'b', name: 'B', page: plain },
+    ],
+  };
+  const shown = withRenderedSectionsOf(chat, { [component.file]: union });
+  assert.deepEqual(
+    shown.page.sections.map(({ id }) => id),
+    ['kopf', 'menue', 'band-a', 'fuss'],
+  );
+  assert.equal(shown.pages[0].page.sections.length, 4);
+  assert.equal(shown.pages[1], chat.pages[1], 'a page without a component keeps its source sections');
+  assert.equal(withRenderedSectionsOf(chat, {}), chat, 'nothing rendered keeps the chat');
+  assert.equal(withRenderedSectionsOf(shown, { [component.file]: union }), shown, 'the same sections keep the chat');
 });
