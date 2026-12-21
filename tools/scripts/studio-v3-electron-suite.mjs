@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const suiteDir = join(root, 'apps/studio-v3/electron');
 
 /** Electron start-ups that may run at once; each one also starts a Vite server, so more time out under load. */
-export const ELECTRON_CONCURRENCY = 6;
+export const MAX_ELECTRON_CONCURRENCY = 6;
+
+export const electronConcurrency = (
+  cpus = availableParallelism(),
+  override = process.env['STUDIO_V3_ELECTRON_CONCURRENCY'],
+) => Number(override) || Math.min(MAX_ELECTRON_CONCURRENCY, Math.max(1, Math.floor(cpus / 2)));
 
 const STARTS_ELECTRON = /_electron\b|headless\.mjs|startXvfb|\.bin\/electron/;
 
@@ -18,12 +24,10 @@ export const splitSuite = (files, read = (file) => readFileSync(file, 'utf8')) =
   unit: files.filter((file) => !STARTS_ELECTRON.test(read(file))),
 });
 
-export const suiteCommands = (split, electronConcurrency = ELECTRON_CONCURRENCY) =>
+export const suiteCommands = (split, concurrency = electronConcurrency()) =>
   [
     split.unit.length ? ['node', '--test', ...split.unit] : undefined,
-    split.electron.length
-      ? ['node', '--test', `--test-concurrency=${electronConcurrency}`, ...split.electron]
-      : undefined,
+    split.electron.length ? ['node', '--test', `--test-concurrency=${concurrency}`, ...split.electron] : undefined,
   ].filter(Boolean);
 
 const run = ([bin, ...args]) =>
@@ -37,9 +41,11 @@ const main = async () => {
   const files = readdirSync(suiteDir)
     .filter((name) => name.endsWith('.test.mjs'))
     .map((name) => join(suiteDir, name));
-  const concurrency = Number(process.env['STUDIO_V3_ELECTRON_CONCURRENCY']) || ELECTRON_CONCURRENCY;
-  const codes = await Promise.all(suiteCommands(splitSuite(files), concurrency).map(run));
-  process.exit(codes.find((code) => code !== 0) ?? 0);
+  let failed = 0;
+  for (const command of suiteCommands(splitSuite(files))) {
+    failed ||= await run(command);
+  }
+  process.exit(failed);
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

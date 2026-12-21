@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ELECTRON_CONCURRENCY, splitSuite, suiteCommands } from './studio-v3-electron-suite.mjs';
+import { electronConcurrency, splitSuite, suiteCommands } from './studio-v3-electron-suite.mjs';
 
 const sources = {
   'a.test.mjs': "import { startXvfb } from './xvfb-display.mjs';",
@@ -15,6 +15,13 @@ test('files that start Electron are split from unit files and run with a concurr
   assert.deepEqual(split.unit, ['c.test.mjs']);
   assert.deepEqual(suiteCommands(split), [
     ['node', '--test', 'c.test.mjs'],
-    ['node', '--test', `--test-concurrency=${ELECTRON_CONCURRENCY}`, 'a.test.mjs', 'b.test.mjs', 'd.test.mjs'],
+    ['node', '--test', '--test-concurrency=6', 'a.test.mjs', 'b.test.mjs', 'd.test.mjs'],
   ]);
+});
+
+test('electron concurrency follows the core count, is capped, and can be overridden', () => {
+  assert.equal(electronConcurrency(4, undefined), 2);
+  assert.equal(electronConcurrency(1, undefined), 1);
+  assert.equal(electronConcurrency(32, undefined), 6);
+  assert.equal(electronConcurrency(4, '3'), 3);
 });
