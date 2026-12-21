@@ -3,6 +3,7 @@ import {
   MenuContextStorybookComponent,
   MenuDialogStorybookComponent,
   MenuLoadingStorybookComponent,
+  MenuScaledHostStorybookComponent,
   MenuStorybookComponent,
 } from './components';
 
@@ -16,6 +17,7 @@ export default {
         MenuContextStorybookComponent,
         MenuDialogStorybookComponent,
         MenuLoadingStorybookComponent,
+        MenuScaledHostStorybookComponent,
       ],
     }),
   ],
@@ -67,6 +69,12 @@ export const MenuToDialog: Story = {
 export const LoadingItem: Story = {
   render: () => ({
     template: `<et-sb-menu-loading />`,
+  }),
+};
+
+export const InScaledContainer: Story = {
+  render: () => ({
+    template: `<et-sb-menu-scaled-host />`,
   }),
 };
 

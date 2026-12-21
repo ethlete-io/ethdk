@@ -32,6 +32,8 @@ const OVERLAY_SCROLL_BLOCKER_DEF = /* @__PURE__ */ defineRootProvider(
         for (const overlayRef of overlayManager.openOverlays()) {
           const elements = overlayRef.elements;
 
+          if (overlayRef.config.container) continue;
+
           if (overlayRef.config.mode !== 'non-modal' || !!elements?.backdropElement()) {
             documents.add(elements?.hostElement.ownerDocument ?? document);
           }

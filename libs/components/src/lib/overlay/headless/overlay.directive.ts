@@ -70,6 +70,8 @@ export class OverlayDirective {
   public hostClass = input<string | string[] | undefined>(undefined);
   public backdropClass = input<string | string[] | undefined>(undefined);
   public panelClass = input<string | string[] | undefined>(undefined);
+  /** The element the overlay mounts into instead of the document body. See `OverlayConfig.container`. Applies at the next open. */
+  public container = input<HTMLElement | undefined>(undefined);
   /** Floating-ui placement of an anchored overlay. Applies at the next open. */
   public placement = input<Placement>('bottom');
   /** Placements tried when `placement` does not fit. Applies at the next open. */
@@ -254,6 +256,7 @@ export class OverlayDirective {
       closeOnEscape: this.closeOnEscape(),
       closeOnOutsidePointer: this.closeOnOutsidePointer(),
       closeOnNavigation: this.closeOnNavigation(),
+      container: this.container(),
       bindings: [inputBinding('template', () => surface.templateRef), inputBinding('context', () => templateContext)],
       disableClose: this.disableClose(),
       hasBackdrop: this.hasBackdrop(),

@@ -53,11 +53,12 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
     const openEntriesState = signal<OverlayRuntimeRef<object, unknown>[]>([]);
     const openEntries = openEntriesState.asReadonly();
 
-    // One runtime root per document and stacking level: overlays usually all mount into the app's
-    // document at the default level, but an overlay anchored inside a same-origin pop-up window
-    // (config.document) needs a root over there, and one opened from inside something that paints
-    // above the default level (config.zIndex) needs a root of its own to stack above it.
-    const rootElements = new Map<Document, Map<number, HTMLElement>>();
+    // One runtime root per parent element and stacking level: overlays usually all mount into the
+    // app's document body at the default level, but an overlay anchored inside a same-origin pop-up
+    // window (config.document) needs a root over there, one opened from inside something that paints
+    // above the default level (config.zIndex) needs a root of its own to stack above it, and one with
+    // a config.container mounts inside that element.
+    const rootElements = new Map<HTMLElement, Map<number, HTMLElement>>();
 
     // Synchronous teardown for each currently-mounted overlay, run when the runtime's injector is
     // destroyed (app teardown). Registered on mount, removed once the overlay is destroyed normally.
@@ -73,12 +74,12 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       return [focused, ...((owner && focusRestoreChains.get(owner)) ?? [])];
     };
 
-    const getRootElement = (targetDocument: Document, zIndex: number) => {
-      let documentRoots = rootElements.get(targetDocument);
+    const getRootElement = (parent: HTMLElement, zIndex: number) => {
+      let documentRoots = rootElements.get(parent);
 
       if (!documentRoots) {
         documentRoots = new Map<number, HTMLElement>();
-        rootElements.set(targetDocument, documentRoots);
+        rootElements.set(parent, documentRoots);
       }
 
       const existingRoot = documentRoots.get(zIndex);
@@ -91,23 +92,28 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       // So an overlay opened from inside this root's own content resolves back to the same level
       // instead of dropping to the default one.
       renderer.setAttribute(rootElement, OVERLAY_LAYER_ATTRIBUTE, `${zIndex}`);
+      const inContainer = parent !== parent.ownerDocument.body;
+
       renderer.setStyle(rootElement, {
-        position: 'fixed',
+        position: inContainer ? 'absolute' : 'fixed',
         top: '0',
         left: '0',
         right: '0',
         bottom: '0',
         pointerEvents: 'none',
         zIndex: `${zIndex}`,
+        // the overlay host is `position: fixed`; layout containment makes this root its containing
+        // block, so the host covers the container instead of the window
+        contain: inContainer ? 'layout' : null,
       });
-      renderer.appendChild(targetDocument.body, rootElement);
+      renderer.appendChild(parent, rootElement);
       documentRoots.set(zIndex, rootElement);
 
       return rootElement;
     };
 
-    const maybeDestroyRootElements = (targetDocument: Document) => {
-      const documentRoots = rootElements.get(targetDocument);
+    const maybeDestroyRootElements = (parent: HTMLElement) => {
+      const documentRoots = rootElements.get(parent);
 
       if (!documentRoots) {
         return;
@@ -127,7 +133,7 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       });
 
       if (!documentRoots.size) {
-        rootElements.delete(targetDocument);
+        rootElements.delete(parent);
       }
     };
 
@@ -163,9 +169,10 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
       config: OverlayRuntimeMountConfig<TComponent>,
       onMount?: (ref: OverlayRuntimeRef<TComponent, TResult>) => void,
     ) => {
-      const targetDocument = config.document ?? document;
+      const targetDocument = config.container?.ownerDocument ?? config.document ?? document;
+      const rootParent = config.container ?? targetDocument.body;
       const layer = config.zIndex ?? DEFAULT_OVERLAY_LAYER;
-      const root = getRootElement(targetDocument, layer);
+      const root = getRootElement(rootParent, layer);
       const hostElement = renderer.createElement('div');
       const paneElement = renderer.createElement('div');
       const backdropElement = signal<HTMLElement | null>(null);
@@ -285,7 +292,7 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
         elementInjector.destroy();
         overlayEnvironmentInjector.destroy();
         renderer.removeChild(root, hostElement);
-        maybeDestroyRootElements(targetDocument);
+        maybeDestroyRootElements(rootParent);
 
         throw error;
       }
@@ -380,7 +387,7 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
         }
 
         openEntriesState.update((entries) => entries.filter((entry) => entry !== overlayRef));
-        maybeDestroyRootElements(targetDocument);
+        maybeDestroyRootElements(rootParent);
 
         if (config.restoreFocus !== false && overlayStillOwnsFocus) {
           for (const element of focusRestoreChain) {
@@ -705,7 +712,7 @@ const OVERLAY_RUNTIME_DEF = /* @__PURE__ */ defineRootProvider(
     destroyRef.onDestroy(() => {
       [...mountedTeardowns].forEach((teardown) => teardown());
       [...armedReopenSwallows].forEach((disarm) => disarm());
-      [...rootElements.keys()].forEach((targetDocument) => maybeDestroyRootElements(targetDocument));
+      [...rootElements.keys()].forEach((parent) => maybeDestroyRootElements(parent));
     });
 
     return {

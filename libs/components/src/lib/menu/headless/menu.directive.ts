@@ -109,6 +109,11 @@ export class MenuDirective {
   public hoverOpenDelay = input(120, { transform: numberAttribute });
   public hoverCloseDelay = input(300, { transform: numberAttribute });
   public disabled = input(false, { transform: booleanAttribute });
+  /**
+   * The element the menu mounts into instead of the document body, e.g. a scaled preview frame. See
+   * `OverlayConfig.container`. Submenus mount where their root menu does. Applies at the next open.
+   */
+  public container = input<HTMLElement | undefined>(undefined);
   public open = model(false);
 
   public root: MenuDirective = this.parent?.root ?? this;
@@ -735,6 +740,7 @@ export class MenuDirective {
       closeOnEscape: false,
       closeOnOutsidePointer: false,
       origin: this.registeredTrigger()?.elementRef.nativeElement,
+      container: this.root.container(),
       panelClass: 'et-menu-overlay-pane',
       strategies: this.buildStrategies(),
     };

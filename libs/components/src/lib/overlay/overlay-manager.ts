@@ -171,7 +171,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
     ) => {
       const config = resolveTypedConfig(component, typedConfig);
 
-      if (ngDevMode && config.mode !== 'non-modal' && !config.passive) {
+      if (ngDevMode && config.mode !== 'non-modal' && !config.passive && !config.container) {
         warnIfOverlayScrollBlockerMissing(document);
       }
 
@@ -202,6 +202,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
         component,
         document: resolveOriginDocument(config.origin, document),
         zIndex: config.zIndex ?? resolveZIndex(config.origin, document),
+        container: config.container,
         viewContainerRef: config.viewContainerRef,
         injector: config.injector,
         providers: [{ provide: OVERLAY_REF, useValue: overlayRef }, ...(config.providers ?? [])],
@@ -260,6 +261,7 @@ const OVERLAY_MANAGER_DEF = /* @__PURE__ */ defineRootProvider(
           component: OverlayContainerComponent,
           document: resolveOriginDocument(resolvedConfig.origin, document),
           zIndex: resolvedConfig.zIndex ?? resolveZIndex(resolvedConfig.origin, document),
+          container: resolvedConfig.container,
           viewContainerRef: resolvedConfig.viewContainerRef,
           injector: resolvedConfig.injector,
           providers: [

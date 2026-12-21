@@ -32,6 +32,15 @@ export type OverlayConfig = {
   zIndex?: number;
 
   /**
+   * The element the overlay mounts into instead of the document body, e.g. a scaled preview frame.
+   * The overlay, its backdrop and sheet or dialog strategies then cover this element instead of the
+   * window, and an anchored overlay follows its origin inside it. The element must be positioned or
+   * transformed and should not scroll itself. Breakpoints still follow the window, so pass the one
+   * strategy that fits the element. Page scroll is not blocked for such an overlay.
+   */
+  container?: HTMLElement;
+
+  /**
    * Bindings applied to the overlay component, using Angular's native binding API
    * (`inputBinding`, `outputBinding`, `twoWayBinding`).
    */

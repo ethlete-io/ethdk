@@ -165,6 +165,13 @@ export type OverlayRuntimeMountConfig<TComponent extends object> = {
    */
   document?: Document;
   /**
+   * The element the overlay mounts into instead of the document body, e.g. a scaled preview frame.
+   * The overlay, its backdrop and a centered or global position then cover this element instead of
+   * the window, and an anchored pane follows its reference inside it. The element must be positioned
+   * or transformed and should not scroll itself. Takes precedence over `document`.
+   */
+  container?: HTMLElement;
+  /**
    * The stacking level of the runtime root this overlay mounts into. Overlays sharing a level share
    * a root and stack in open order; a higher level always paints over a lower one. Defaults to
    * `DEFAULT_OVERLAY_LAYER` - raise it only for an overlay opened from something that itself paints
