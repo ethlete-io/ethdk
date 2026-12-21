@@ -29,7 +29,7 @@ class DesignFrames {
     const document = inject(DOCUMENT);
     const win = document.defaultView;
     if (!win) return;
-    merge(...INTERACTION_EVENTS.map((type) => fromEvent(document, type, { capture: true })))
+    merge(...INTERACTION_EVENTS.map((type) => fromEvent(win, type, { capture: true })))
       .pipe(
         tap((event) => {
           const target = event.target;
