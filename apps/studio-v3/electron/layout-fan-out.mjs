@@ -389,7 +389,11 @@ export function layoutFanOutOf({
         worker.steps.handle(event);
         if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
-        if (event.type === 'turn-end') void replyOf(round, worker, event);
+        if (event.type === 'turn-end') {
+          void replyOf(round, worker, event).catch((error) =>
+            emit({ key: round.key, type: 'error', text: error.message }),
+          );
+        }
       },
     });
     worker.timer = setTimeout(() => void finishWorker(round, worker, 'dropped'), workerTimeoutMs);
@@ -508,7 +512,7 @@ export function layoutFanOutOf({
     await writeAtomic(fileOf(round, worker), text);
     if (!live(round)) return;
     worker.published = true;
-    const state = await startStateOf(round.folder, { pageId: START_PAGE_ID });
+    const state = await watch.tracked(() => startStateOf(round.folder, { pageId: START_PAGE_ID }));
     if (!live(round)) return;
     const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
     if (!live(round)) return;
@@ -546,7 +550,7 @@ export function layoutFanOutOf({
     await refresh(round);
   };
 
-  const refresh = (round) => watch.emitStart(round.key, round.session.productId);
+  const refresh = (round) => watch.refresh(round.key, round.session.productId);
 
   const closeRound = async (round) => {
     const survivors = [];

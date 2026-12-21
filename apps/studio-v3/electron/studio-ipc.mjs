@@ -57,7 +57,7 @@ const KICKOFF = 'Ich möchte ein neues Produkt anlegen.';
 const EXTRACT_STATUS = 'Zerlegt die Seite in Bausteine';
 const EXTRACT_TURN_TIMEOUT_MS = 5 * 60_000;
 
-/** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
+/** Registers the project and agent chat IPC for one window; returns a stop function for app exit, which resolves once no tracked state read runs any more. */
 export function registerStudioIpc({
   ipcMain,
   dialog,
@@ -132,7 +132,7 @@ export function registerStudioIpc({
     onAgentEvent: (session, event) => starts.event(session, event),
     onTurnEnd: (session) => starts.turnEnded(session),
   });
-  const starts = roundStartsOf({ refresh: (key, productId) => emitStart(key, productId) });
+  const starts = roundStartsOf({ refresh: watch.refresh });
   const fanOut = layoutFanOutOf({
     emit,
     isCurrent,
@@ -155,12 +155,15 @@ export function registerStudioIpc({
     starts.clear();
     for (const lift of [...lifts]) lift.stop();
     chat.stopAgents();
+    let readsEnded;
     try {
       if (!flushed) chat.flushChats();
     } finally {
       chat.clear();
-      watch.clear();
+      readsEnded = watch.clear();
     }
+
+    return readsEnded;
   };
 
   const lifts = new Set();
@@ -566,6 +569,7 @@ export function registerStudioIpc({
 
   return () => {
     run.closed = true;
-    stopAll();
+
+    return stopAll();
   };
 }

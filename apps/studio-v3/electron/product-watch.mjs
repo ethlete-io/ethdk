@@ -80,7 +80,32 @@ export const productWatchOf = ({
     if (!announce) return;
     for (const text of lines.filter((line) => !before.has(line))) emit({ key, type: 'error', text });
   };
-  const emitStart = async (key, productId, { announce = false } = {}) => {
+  const reads = new Set();
+  /** Counts `read` as running for `clear()`; its failure reaches the caller only while the generation it started in lasts. */
+  const tracked = (read) => {
+    const at = run.generation;
+    if (run.closed) return Promise.resolve();
+    const running = read();
+    reads.add(running);
+    const done = () => reads.delete(running);
+
+    return running.then(
+      (value) => {
+        done();
+
+        return value;
+      },
+      (error) => {
+        done();
+        if (at === run.generation) throw error;
+      },
+    );
+  };
+  const emitStart = (key, productId, options) => tracked(() => readAndEmit(key, productId, options));
+  /** `emitStart` for a caller that does not await it: a failure shows in the chat of `key`. */
+  const refresh = (key, productId) =>
+    emitStart(key, productId).catch((error) => emit({ key, type: 'error', text: error.message }));
+  const readAndEmit = async (key, productId, { announce = false } = {}) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const ticket = (latestEmits.get(shownKey) ?? 0) + 1;
@@ -175,9 +200,7 @@ export const productWatchOf = ({
           clearTimeout(timer);
           timer = setTimeout(() => {
             for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) {
-              emitStart(watcherKey, productId).catch((error) =>
-                emit({ key: watcherKey, type: 'error', text: error.message }),
-              );
+              void refresh(watcherKey, productId);
             }
           }, WATCH_DEBOUNCE);
         },
@@ -222,6 +245,7 @@ export const productWatchOf = ({
     return emitted ? JSON.parse(emitted) : null;
   };
   const shownStates = () => [...watchedFolders].map(([key, folder]) => [basename(folder), shownState(key, folder)]);
+  /** Forgets every watched product; resolves once no tracked state read runs any more. */
   const clear = () => {
     shownPages.clear();
     latestEmits.clear();
@@ -231,10 +255,14 @@ export const productWatchOf = ({
     watchers.clear();
     watchedFolders.clear();
     watchQueues.clear();
+
+    return Promise.allSettled([...reads]).then(() => undefined);
   };
 
   return {
     emitStart,
+    refresh,
+    tracked,
     releaseRoundFindings,
     watchProduct,
     shownPage,

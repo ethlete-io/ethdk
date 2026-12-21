@@ -201,7 +201,7 @@ const studioWith = async ({ bad = {}, dialog = {}, renderCheck = null, fixture =
     open: (name) => writeFile(join(dir, 'gates', name), ''),
     published: (id) => existsSync(join(roundDir, `${id}.json`)),
     close: async () => {
-      stop();
+      await stop();
       process.env = previous;
       await rm(dir, { recursive: true, force: true });
       await rm(project, { recursive: true, force: true });

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { productWatchOf } from './product-watch.mjs';
 
 const stateOfPage = (pageId) => ({ pageId, page: { name: pageId, sections: [] }, pages: [{ id: pageId }] });
@@ -47,4 +48,62 @@ test('a page the person shows stays shown when an update read before the switch 
 
   assert.equal(watch.shownPageIdFor('chat', 'tomflix'), 'start');
   assert.equal(emitted.filter((event) => event.type === 'start').at(-1).pageId, 'start');
+});
+
+test('clear resolves only once a held state read has ended, and that read fails nobody', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  let held = false;
+  let fail = null;
+  const stateOf = () => {
+    if (!held) return Promise.resolve(stateOfPage('start'));
+
+    return new Promise((_resolve, reject) => (fail = reject));
+  };
+  const run = { project: root, generation: 0 };
+  const emitted = [];
+  const watch = productWatchOf({
+    run,
+    emit: (event) => emitted.push(event),
+    productFolderOf: (productId) => join(root, productId),
+    stateOf,
+  });
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await watch.watchProduct('chat', 'tomflix');
+
+  held = true;
+  const read = watch.emitStart('chat', 'tomflix');
+  run.generation++;
+  let cleared = false;
+  const clearing = Promise.resolve(watch.clear()).then(() => (cleared = true));
+  await delay(20);
+  assert.equal(cleared, false, 'clear() resolved while the read ran');
+  fail(new Error('ENOENT'));
+  await clearing;
+  await read;
+  assert.deepEqual(
+    emitted.filter((event) => event.type === 'error'),
+    [],
+  );
+});
+
+test('a state read that fails while Studio runs shows as an error', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
+  let broken = false;
+  const emitted = [];
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: (event) => emitted.push(event),
+    productFolderOf: (productId) => join(root, productId),
+    stateOf: () => (broken ? Promise.reject(new Error('EACCES')) : Promise.resolve(stateOfPage('start'))),
+  });
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  await watch.watchProduct('chat', 'tomflix');
+
+  broken = true;
+  await assert.rejects(watch.emitStart('chat', 'tomflix'), /EACCES/);
+  await watch.refresh('chat', 'tomflix');
+  assert.equal(emitted.filter((event) => event.type === 'error' && event.text === 'EACCES').length, 1);
 });
