@@ -8,7 +8,7 @@ import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
-import type { DevEnvironment, FSWatcher, Plugin, PluginOption, ViteDevServer } from 'vite';
+import type { DevEnvironment, FSWatcher, HmrContext, Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
 
@@ -169,6 +169,26 @@ const settleDesignChanges = (watcher: FSWatcher) => {
 
 type DesignRootMessage = { type?: string; root?: string };
 
+const closedRoots = new Set<string>();
+const WATCHER_FILE_EVENTS = new Set(['change', 'add', 'unlink', 'addDir', 'unlinkDir']);
+
+const isInsideRoot = (file: string, root: string) => file === root || file.startsWith(`${root}/`);
+
+const fenceClosedProjects = (watcher: FSWatcher) => {
+  const emit = watcher.emit.bind(watcher);
+  watcher.emit = ((event: string, file?: unknown, ...rest: unknown[]) => {
+    if (
+      WATCHER_FILE_EVENTS.has(event) &&
+      typeof file === 'string' &&
+      [...closedRoots].some((root) => isInsideRoot(file, root))
+    ) {
+      return false;
+    }
+
+    return emit(event, file, ...rest);
+  }) as typeof watcher.emit;
+};
+
 const allowDesignRoot = (server: ViteDevServer, project: string, previous: string | null) => {
   const root = resolve(project, '.ethlete/design');
   for (const config of [server.config, server.environments.client?.config]) {
@@ -179,6 +199,11 @@ const allowDesignRoot = (server: ViteDevServer, project: string, previous: strin
     if (!allow.includes(root)) allow.push(root);
   }
 
+  closedRoots.delete(root);
+  if (previous && previous !== root) {
+    closedRoots.add(previous);
+    server.watcher?.unwatch(previous);
+  }
   server.watcher?.add(root);
   designRoot = root;
 
@@ -204,11 +229,14 @@ const refreshDesignTailwind = (environment: DevEnvironment, timestamp = Date.now
   }
 };
 
+let angularHotUpdate: ((context: HmrContext) => unknown) | null = null;
+
 /** Mutes the full reload the Angular plugin sends for a design component's `.ts`; Studio re-creates that one frame instead. */
 export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
+    angularHotUpdate = (context) => (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context);
     plugin.handleHotUpdate = function (context) {
       if (isDesignModule(context.file)) return [];
 
@@ -226,7 +254,10 @@ export function designComponents(): Plugin {
     configureServer(server) {
       const project = process.env['STUDIO_V3_PROJECT'];
       let allowed = project ? allowDesignRoot(server, project, null) : null;
-      if (server.watcher) settleDesignChanges(server.watcher);
+      if (server.watcher) {
+        fenceClosedProjects(server.watcher);
+        settleDesignChanges(server.watcher);
+      }
       const onMessage = (message: DesignRootMessage) => {
         if (message?.type !== 'studio:design-root' || !message.root) return;
         allowed = allowDesignRoot(server, message.root, allowed);
@@ -238,13 +269,36 @@ export function designComponents(): Plugin {
     },
     hotUpdate: {
       order: 'post',
-      handler({ file, modules, timestamp, type }) {
+      handler({ file, modules, timestamp, type, server }) {
         if (this.environment.name !== 'client') return;
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template && (type !== 'update' || isDesignModule(file))) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
+          if (type !== 'update') {
+            Promise.resolve(
+              angularHotUpdate?.({ file, modules: [], timestamp, server, read: async () => '' } as HmrContext),
+            ).catch((error: unknown) => server?.config.logger.error(String(error)));
+          }
           const entry = `${this.environment.config.root}${TAILWIND_ENTRY}`;
-          const reachable = [...modules, ...(this.environment.moduleGraph.getModulesByFile(entry) ?? [])];
+          const imported = modules.filter(
+            (module) =>
+              !module.isSelfAccepting && !!module.importers && designImportersOf([module], isDesignModule).size > 0,
+          );
+          if (imported.length > 0) {
+            const importers = [...designImportersOf(imported, isDesignModule)];
+            for (const module of imported) {
+              this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+            }
+            this.environment.hot.send({
+              type: 'custom',
+              event: 'studio:design-changed',
+              data: { file, at: Date.now(), importers },
+            });
+          }
+          const reachable = [
+            ...modules.filter((module) => !imported.includes(module)),
+            ...(this.environment.moduleGraph.getModulesByFile(entry) ?? []),
+          ];
 
           return reachable.filter(({ type }) => type === 'js');
         }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,7 @@ import {
   designStyles,
   designTailwindOutput,
   designTailwindSources,
+  withoutDesignReloads,
 } from '../design-components.vite.mts';
 import { designPackageAlias, designSourceFence, designTemplateTransform } from '../design-source-fence.mts';
 
@@ -119,7 +121,7 @@ const switchTo = (root) => {
     config,
     environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
     httpServer: { once: () => undefined },
-    watcher: { add: () => undefined, on: () => undefined },
+    watcher: Object.assign(new EventEmitter(), { add: () => undefined, unwatch: () => undefined }),
   };
   const handlers = [];
   const onProcess = process.on;
@@ -248,6 +250,83 @@ test('a design template change hands Vite only js modules, so the page is not re
   const file = '/p/.ethlete/design/x/a.html';
   assert.deepEqual(handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'create' }), [js]);
   assert.deepEqual(handler.call({ environment }, { file, modules: [asset], timestamp: 2, type: 'update' }), [js]);
+});
+
+test('a design html file a component imports via ?raw updates that canvas module and never reloads the shell', () => {
+  const root = '/studio';
+  const file = '/p/.ethlete/design/x/a.html';
+  const js = { url: '/src/canvas/design-tailwind.css', type: 'js', importers: new Set() };
+  const component = { file: '/p/.ethlete/design/x/a.component.ts', importers: new Set() };
+  const raw = { url: `/@fs${file}?raw`, type: 'js', file, importers: new Set([component]) };
+  const invalidated = [];
+  const sent = [];
+  const environment = {
+    name: 'client',
+    config: { root },
+    moduleGraph: {
+      getModulesByFile: (f) => (f === `${root}/src/canvas/design-tailwind.css` ? new Set([js]) : undefined),
+      invalidateModule: (m) => invalidated.push(m),
+    },
+    hot: { send: (message) => sent.push(message) },
+  };
+  const handler = designComponents().hotUpdate.handler;
+  const result = handler.call({ environment }, { file, modules: [raw], timestamp: 5, type: 'update' });
+  assert.ok(!result.includes(raw), 'a module with no accept boundary above it is not handed to Vite');
+  assert.ok(invalidated.includes(raw));
+  const changed = sent.find((message) => message.event === 'studio:design-changed');
+  assert.deepEqual(changed?.data.importers, [component.file]);
+  assert.equal(changed?.data.file, file);
+});
+
+test('a design component template replaced by delete and create reaches the Angular hot update', async () => {
+  const calls = [];
+  const angular = { name: 'angular', handleHotUpdate: (context) => calls.push(context.file) };
+  withoutDesignReloads([angular]);
+  const environment = {
+    name: 'client',
+    config: { root: '/studio' },
+    moduleGraph: { getModulesByFile: () => undefined, invalidateModule: () => undefined },
+    hot: { send: () => undefined },
+  };
+  const handler = designComponents().hotUpdate.handler;
+  const file = '/p/.ethlete/design/x/page.component.html';
+  const server = {};
+  await handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'delete', server });
+  await handler.call({ environment }, { file, modules: [], timestamp: 2, type: 'create', server });
+  assert.deepEqual(calls, [file, file]);
+  await handler.call({ environment }, { file, modules: [], timestamp: 3, type: 'update', server });
+  assert.equal(calls.length, 2, 'an update already reaches the Angular hook through Vite');
+});
+
+test('a file of a project that is no longer open triggers no watcher event', () => {
+  const watcher = Object.assign(new EventEmitter(), { add: () => undefined, unwatch: () => undefined });
+  const config = { server: { fs: { allow: [] } } };
+  const server = {
+    config,
+    environments: { client: { config, moduleGraph: { getModulesByFile: () => undefined } } },
+    httpServer: { once: () => undefined },
+    watcher,
+  };
+  const handlers = [];
+  const onProcess = process.on;
+  const send = process.send;
+  process.on = (event, handler) => event === 'message' && handlers.push(handler);
+  process.send = () => undefined;
+  const events = [];
+  try {
+    designComponents().configureServer(server);
+    watcher.on('change', (file) => events.push(file));
+    handlers[0]({ type: 'studio:design-root', root: '/a' });
+    handlers[0]({ type: 'studio:design-root', root: '/b' });
+    watcher.emit('change', '/a/.ethlete/design/product/tsconfig.json');
+    watcher.emit('change', '/b/.ethlete/design/product/tsconfig.json');
+    handlers[0]({ type: 'studio:design-root', root: '/a' });
+    watcher.emit('change', '/a/.ethlete/design/product/tsconfig.json');
+  } finally {
+    process.on = onProcess;
+    process.send = send;
+  }
+  assert.deepEqual(events, ['/b/.ethlete/design/product/tsconfig.json', '/a/.ethlete/design/product/tsconfig.json']);
 });
 
 const designServerOf = async (dir) => {
