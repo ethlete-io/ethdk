@@ -445,6 +445,19 @@ const mediaHoldsFor = (params: string, options: CssContext) => {
   return results.every(Boolean) ? true : results.some(Boolean) ? null : false;
 };
 
+const devicesHoldingOf = (params: string, options: CssContext): string[] | null => {
+  const { devices } = options;
+  if (!devices) return null;
+  const holding: string[] = [];
+  for (const [device, size] of Object.entries(devices)) {
+    const result = mediaHoldsAt(params, { ...options, viewport: size });
+    if (result === null) return null;
+    if (result) holding.push(device);
+  }
+
+  return holding;
+};
+
 const closingBraceOf = (source: string, open: number) => {
   let depth = 0;
   for (let at = open; at < source.length; at++) {
@@ -461,6 +474,30 @@ const wrappedIn = (preludes: readonly string[][], inner: string) =>
   preludes
     .map((opens) => `${opens.map((open) => `${open} {`).join(' ')}${inner}${'}'.repeat(opens.length)}\n`)
     .join('');
+
+const nestedMediaOf = (body: string, options: CssContext): string => {
+  let out = '';
+  let from = 0;
+  for (let at = 0; at < body.length; at++) {
+    const char = body[at] as string;
+    if (char === '"' || char === "'") at = stringEndOf(body, at);
+    else if (char === '{') {
+      const found = NESTED_MEDIA.exec(body.slice(from, at));
+      const media = found ? mediaRuleOf((found[2] ?? '').trim(), options) : null;
+      if (!found || !media) continue;
+      const close = closingBraceOf(body, at);
+      out += body.slice(from, from + found.index + (found[1] ?? '').length);
+      out += wrappedIn(media, nestedMediaOf(body.slice(at + 1, close), options));
+      at = close;
+      from = close + 1;
+    } else if (char === ';' || char === '}') {
+      out += body.slice(from, at + 1);
+      from = at + 1;
+    }
+  }
+
+  return `${out}${body.slice(from)}`;
+};
 
 const NESTED_MEDIA = /(^|[;}\s])@media\s*([^;{}]*)$/iu;
 
@@ -489,12 +526,18 @@ const scopedRulesOf = (source: string, options: CssContext): string => {
       if (media && mediaParams !== null) {
         const close = closingBraceOf(source, at);
         const body = source.slice(at + 1, close);
-        const inner = inRules ? scopedRulesOf(body, options) : body;
+        const inner = inRules ? scopedRulesOf(body, options) : nestedMediaOf(body, options);
         const hoisted = inRules && LAYER_OR_KEYFRAMES.test(body) ? mediaHoldsFor(mediaParams, options) : undefined;
         if (nested) out += source.slice(from, from + nested.index + (nested[1] ?? '').length);
         if (hoisted === undefined) out += wrappedIn(media, inner);
         else if (hoisted) out += inner;
-        else if (hoisted === null) out += wrappedIn([[`@media ${mediaParams}`]], inner);
+        else if (hoisted === null) {
+          const holding = devicesHoldingOf(mediaParams, options);
+          out += wrappedIn(
+            holding ? holding.map((device) => [`${CONTAINER} ${deviceQueryOf(device)}`]) : [[`@media ${mediaParams}`]],
+            inner,
+          );
+        }
         at = close;
         from = close + 1;
         continue;
@@ -525,6 +568,8 @@ const scopedRulesOf = (source: string, options: CssContext): string => {
 
   return out;
 };
+
+const LEADING_STATEMENTS = /^(?:@(?:import|charset|layer)\b[^;{}]*;\s*)+/iu;
 
 const FRAME_VH = 'var(--studio-vh)';
 const FRAME_VW = 'var(--studio-vw)';
@@ -565,7 +610,10 @@ export const freePageCssOf = (css: string, given: FreePageCssOptions) => {
   if (options.scope === null) {
     const out = scopedRulesOf(withFrameLengthsOf(source), options);
 
-    return out.includes(FRAME_VW) ? `${frameWidthRulesOf(options)}${out}` : out;
+    if (!out.includes(FRAME_VW)) return out;
+    const head = LEADING_STATEMENTS.exec(out)?.[0] ?? '';
+
+    return `${head}${frameWidthRulesOf(options)}${out.slice(head.length)}`;
   }
   const keyframes = [...source.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/giu)].map((match) => match[1] ?? '');
   const out = scopedRulesOf(

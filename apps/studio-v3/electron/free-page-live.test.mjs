@@ -177,3 +177,10 @@ test('one bad studio element is skipped, its children and the rest of the page s
   assert.match(errors[0], /<studio-part> braucht "ref"/u);
   assert.match(errors[1], /Attribut "color"/u);
 });
+
+test('freePageCssOf rewrites a media query nested in a media query inside a rule', () => {
+  const css = scoped('.a { @media (max-width: 500px) { @media (max-width: 450px) { color: red } } }');
+
+  assert.match(css, /@container studio-free-page \(max-width: 450px\)/u);
+  assert.doesNotMatch(css, /@media/u);
+});

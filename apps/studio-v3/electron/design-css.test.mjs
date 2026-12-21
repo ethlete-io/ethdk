@@ -116,8 +116,8 @@ test('designCssOf hoists or drops keyframes and layers of a width media query by
   assert.doesNotMatch(always, /@container|@media/u);
   assert.match(always, /@keyframes spin/u);
   assert.doesNotMatch(never, /keyframes/u);
-  assert.match(mixed, /@media \(min-width: 800px\) \{\s*@layer base/u);
-  assert.doesNotMatch(mixed, /@container/u);
+  assert.match(mixed, /@container studio-free-page style\(--studio-device: desktop\) \{\s*@layer base/u);
+  assert.doesNotMatch(mixed, /@media/u);
 });
 
 test('designCssOf answers not and or media queries per frame device', () => {
@@ -176,4 +176,26 @@ test('designCssOf keeps the fragment of a product asset url and remote imports',
   assert.match(css, /@import "https:\/\/example\.com\/fonts\.css";/u);
   assert.doesNotMatch(css, /local\.css/u);
   assert.match(css, /url\(\/@fs\/p\/f\.svg#blur\)/u);
+});
+
+test('designCssOf keeps @import and @layer statements before the generated frame rules', () => {
+  const css = designCssOf('@import "https://example.com/fonts.css"; @layer base, theme; .a { width: 10vw }');
+
+  assert.match(css, /^@import "https:\/\/example\.com\/fonts\.css";\n@layer base, theme;\n/u);
+  assert.ok(css.indexOf('--studio-vw') > css.indexOf('@import'));
+});
+
+test('designCssOf rewrites a media query nested in a media query inside a rule', () => {
+  const css = designCssOf('.a { @media (max-width: 500px) { @media (max-width: 450px) { color: red } } }');
+
+  assert.match(css, /@container studio-free-page \(max-width: 500px\)/u);
+  assert.match(css, /@container studio-free-page \(max-width: 450px\)/u);
+  assert.doesNotMatch(css, /@media/u);
+});
+
+test('designCssOf scopes a layer inside a mixed-device media query to the devices it holds on', () => {
+  const css = designCssOf('@media (max-width: 500px) { @layer base { .a { color: red } } }');
+
+  assert.doesNotMatch(css, /@media/u);
+  assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{\s*@layer base/u);
 });
