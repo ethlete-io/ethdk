@@ -22,8 +22,33 @@ test('repeat detection on test-8 finds the nav tiles, the poster cards across sh
     [...new Set(posters.places.map(({ section }) => section))],
     ['reihe-krimi', 'reihe-familie', 'merkliste'],
   );
-  assert.equal(groups.length, 9);
+  assert.equal(groups.length, 8);
   assert.ok(groups.every((group) => !group.html.startsWith('<a class="tf-btn')));
+});
+
+const card = (extra, inner = '') =>
+  `<li class="c-card"><div class="c-card__media"><img src="a.webp" alt="">${inner}</div>${extra}<p class="c-card__info"><b>Eins</b><span>Zwei</span></p></li>`;
+const genericPage = `<section data-section="first"><div class="c-head"><h2><span class="c-icon c-icon--a" aria-hidden="true"></span>Erste</h2></div>
+<ul class="c-row">${card('<div class="c-bar"><span></span></div>').repeat(2)}</ul></section>
+<section data-section="second"><div class="c-head"><h2><span class="c-icon c-icon--b" aria-hidden="true"></span>Zweite</h2></div>
+<ul class="c-row">${card('', '<span class="c-badge">neu</span>').repeat(2)}</ul>
+<ul class="c-links"><li><a href="#"><span>Alpha</span><span>3</span></a></li><li><a href="#"><span>Beta</span><span>4</span></a></li></ul>
+<div class="c-shelf"><h3>Links</h3><ul class="c-row">${card('').repeat(2)}</ul></div>
+<div class="c-shelf"><h3>Rechts</h3><ul class="c-row">${card('').repeat(2)}</ul></div></section>`;
+
+test('repeat detection merges near-equal builds, counts hidden icons, skips plain links and nests a titled list', () => {
+  const groups = repeatGroupsOf(genericPage);
+  const startOf = (prefix) => groups.filter((group) => group.html.startsWith(prefix));
+
+  assert.equal(startOf('<li class="c-card">').length, 1);
+  assert.equal(startOf('<li class="c-card">')[0].places.length, 8);
+  assert.equal(startOf('<div class="c-head">')[0]?.places.length, 2);
+  assert.equal(startOf('<li><a').length, 0);
+  const shelf = startOf('<div class="c-shelf">')[0];
+  assert.deepEqual(
+    shelf?.holds,
+    startOf('<li class="c-card">').map((group) => group.id),
+  );
 });
 
 const freeProductOf = async (t) => {

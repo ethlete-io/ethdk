@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bitmapDiffOf, extractElements, liftSessionOf } from './extract.mjs';
+import { composedFilesOf } from './composed-page.mjs';
+import { bitmapDiffOf, componentFindingsOf, extractElements, liftSessionOf } from './extract.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/b1979-test-8/.ethlete/design/tomflix', import.meta.url));
 
@@ -78,4 +79,59 @@ test('the lift session resolves a turn at its end and rejects it on a failed tur
   onEvent({ type: 'exit', error: 'Der Agent wurde beendet (Code 1).' });
   await assert.rejects(lift.send('vier'), /beendet/u);
   assert.deepEqual(sent, ['eins', 'zwei', 'drei']);
+});
+
+const sectionHtml = `<section data-section="first"><div class="c-area"><h2>Titel</h2><p>Text</p><img src="a.webp" alt=""></div><nav class="c-nav"><a href="#">Eins</a></nav>
+<div class="c-shelf"><h3>Links</h3><ul><li class="c-card"><img src="a.webp" alt=""><b>A</b></li><li class="c-card"><img src="b.webp" alt=""><b>B</b><i class="c-mark">neu</i></li></ul></div></section>`;
+const shelfGroups = [
+  {
+    id: 'w1',
+    places: [
+      { section: 'first', path: [2, 1, 0] },
+      { section: 'first', path: [2, 1, 1] },
+    ],
+    html: '',
+  },
+];
+const card = { id: 'karte', props: { bild: 'asset', titel: 'text', neu: 'text' }, css: '' };
+const cardHtml =
+  '<li class="c-card"><img studio-src="bild" alt=""><b><studio-prop name="titel"></studio-prop></b><i class="c-mark" studio-if="neu"><studio-prop name="neu"></studio-prop></i></li>';
+const partsOf = (element, components) => ({
+  shell: '<studio-use part="first"></studio-use>',
+  elements: [{ id: 'first', html: element, css: '' }],
+  components,
+});
+
+test('a split may lift a section area once and nest uses through a slot, never a bare link', () => {
+  const shelf = {
+    id: 'regal',
+    props: {},
+    css: '',
+    html: '<div class="c-shelf"><h3>Links</h3><ul><studio-slot></studio-slot></ul></div>',
+  };
+  const area = {
+    id: 'buehne',
+    props: {},
+    css: '',
+    html: '<div class="c-area"><h2>Titel</h2><p>Text</p><img src="a.webp" alt=""></div>',
+  };
+  const element = sectionHtml
+    .replace(/<div class="c-area">.*?<\/div>/u, '<studio-use part="buehne"></studio-use>')
+    .replace(
+      /<div class="c-shelf">[\s\S]*<\/div>/u,
+      '<studio-use part="regal"><studio-use part="karte" bild="a.webp" titel="A"></studio-use><studio-use part="karte" bild="b.webp" titel="B" neu="neu"></studio-use></studio-use>',
+    );
+  const parts = partsOf(element, [area, shelf, { ...card, html: cardHtml }]);
+
+  assert.deepEqual(componentFindingsOf({ groups: shelfGroups, ...parts }), []);
+  assert.equal(composedFilesOf({ ...parts, css: '', order: [] }).html, sectionHtml);
+
+  const link = { id: 'navi', props: {}, css: '', html: '<nav class="c-nav"><a href="#">Eins</a></nav>' };
+  const linked = partsOf(element.replace(/<nav class="c-nav">.*?<\/nav>/u, '<studio-use part="navi"></studio-use>'), [
+    area,
+    shelf,
+    link,
+    { ...card, html: cardHtml },
+  ]);
+  assert.match(componentFindingsOf({ groups: shelfGroups, ...linked }).join('\n'), /navi ist zu klein/u);
 });

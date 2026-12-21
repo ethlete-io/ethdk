@@ -19,7 +19,7 @@ import {
   usesOf,
 } from './composed-page.mjs';
 import { extractPromptOf, extractRepairPromptOf } from './extract-prompt.mjs';
-import { repeatGroupsOf } from './repeats.mjs';
+import { repeatGroupsOf, sameBuild, tooSmall } from './repeats.mjs';
 import { freePageOf, pageFilesOf, START_PAGE_ID } from './page.mjs';
 
 /** The chat line when Studio keeps the picked page free; `reason` says why. */
@@ -209,7 +209,7 @@ const COMPONENT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 const placeKeyOf = (section, path) => `${section}|${path.join('.')}`;
 
-/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition. Empty when they fit. */
+/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section or is too small, two components of the same build. Empty when they fit. */
 export function componentFindingsOf({ groups, shell, elements, components }) {
   const lines = [];
   const elementIds = new Set(elements.map(({ id }) => id));
@@ -225,7 +225,8 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
     }
     const html = component.html.trim();
     if (!/^<[a-z]/u.test(html)) lines.push(`${where}.html muss mit dem Wurzel-Element beginnen`);
-    if (html.includes('<studio-use')) lines.push(`${where}.html darf keinen anderen Baustein verwenden`);
+    if (usesOf(html).some(({ part }) => part === component.id)) lines.push(`${where}.html verwendet sich selbst`);
+    if ((html.match(/<studio-slot\b/gu) ?? []).length > 1) lines.push(`${where}.html hat mehr als einen <studio-slot>`);
     const refs = [
       ...[...html.matchAll(/<studio-prop\s+name="([^"]+)"/gu)].map(([, name]) => [name, ['text']]),
       ...[...html.matchAll(/studio-src="([^"]+)"/gu)].map(([, name]) => [name, ['asset']]),
@@ -237,20 +238,21 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       }
     }
   }
-  for (const element of elements) {
-    for (const { part, props } of usesOf(element.html)) {
+  for (const holder of [
+    ...elements.map((element) => ({ ...element, where: `elements/${element.id}` })),
+    ...components.map((component) => ({ ...component, where: `components/${component.id}` })),
+  ]) {
+    for (const { part, props } of usesOf(holder.html)) {
       const component = byId.get(part);
       if (!component) {
-        lines.push(`elements/${element.id}: <studio-use part="${part}"> nennt keinen Baustein`);
+        lines.push(`${holder.where}: <studio-use part="${part}"> nennt keinen Baustein`);
         continue;
       }
       for (const [name, value] of Object.entries(props)) {
         const type = component.props[name];
-        if (!type) lines.push(`elements/${element.id}: ${part} kennt keine prop „${name}“`);
+        if (!type) lines.push(`${holder.where}: ${part} kennt keine prop „${name}“`);
         else if ((type === 'flag') !== (value === true)) {
-          lines.push(
-            `elements/${element.id}: ${part} „${name}“ ist ${type === 'flag' ? 'ein flag ohne Wert' : 'kein flag'}`,
-          );
+          lines.push(`${holder.where}: ${part} „${name}“ ist ${type === 'flag' ? 'ein flag ohne Wert' : 'kein flag'}`);
         }
       }
     }
@@ -278,13 +280,31 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
       );
     }
   }
-  for (const root of document.querySelectorAll(`[${USE_MARK}]`)) {
+  const roots = [...document.querySelectorAll(`[${USE_MARK}]`)];
+  const countOf = (id) => roots.filter((root) => root.getAttribute(USE_MARK) === id).length;
+  for (const root of roots) {
+    const id = root.getAttribute(USE_MARK);
     const section = root.closest('[data-section]');
     const path = [];
     for (let at = root; at && at !== section; at = at.parentElement)
       path.unshift([...at.parentElement.children].indexOf(at));
-    if (!section || !expected.has(placeKeyOf(section.getAttribute('data-section').trim(), path))) {
-      lines.push(`${root.getAttribute(USE_MARK)} sitzt an keiner Wiederholung, die Studio gefunden hat`);
+    if (section && expected.has(placeKeyOf(section.getAttribute('data-section').trim(), path))) continue;
+    if (!section || countOf(id) > 1 || !path.length) {
+      lines.push(`${id} sitzt an keiner Wiederholung, die Studio gefunden hat`);
+    } else if (tooSmall(root)) {
+      lines.push(
+        `${id} ist zu klein für einen eigenen Bereich: ein einzelner Text, Link, Knopf oder ein Bild bleibt im Element`,
+      );
+    }
+  }
+  const firsts = components.map(({ id }) => roots.find((root) => root.getAttribute(USE_MARK) === id)).filter(Boolean);
+  for (const [index, first] of firsts.entries()) {
+    for (const other of firsts.slice(index + 1)) {
+      if (sameBuild(first, other)) {
+        lines.push(
+          `${first.getAttribute(USE_MARK)} und ${other.getAttribute(USE_MARK)} haben denselben Aufbau: ein Baustein, was nur einer hat wird ein studio-if`,
+        );
+      }
     }
   }
 
@@ -338,7 +358,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
   for (const dir of new Set(staged.map(([path]) => dirname(path)))) await mkdir(dir, { recursive: true });
   await writeAllAtomic(staged);
   const groups = lift ? repeatGroupsOf(html) : [];
-  const turns = groups.length ? lift(staging) : null;
+  const turns = lift ? lift(staging) : null;
   const liveBefore = turns ? await liveFilesOf(folder, files) : null;
   const turnMs = [];
   const refuseTimed = async (reason) => ({ ...(await refuse(reason)), turnMs });
@@ -363,7 +383,7 @@ async function splitAndSwap({ folder, files, look, lift, staging, pageText, html
         }
       }
       parts = await stagedPartsOf(staging, css);
-      let lines = groups.length ? componentFindingsOf({ groups, ...parts }) : [];
+      let lines = turns ? componentFindingsOf({ groups, ...parts }) : [];
       if (!lines.length) {
         let frames;
         try {

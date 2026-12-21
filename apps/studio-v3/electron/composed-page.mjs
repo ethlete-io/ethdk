@@ -128,12 +128,12 @@ const rulesOf = (css) =>
     .nodes.filter((node) => node.type !== 'comment')
     .map(textOf);
 
-/** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, each component use in it by the component's html with the use's props, and the css rules of the page, its elements and components put back in `order`. With `mark` every component root carries `data-studio-use="<id>"`. */
+/** The free page a composed page stands for: every `<studio-use part>` of `shell` replaced by its element's html, each component use in it by the component's html with the use's props and the use's content in place of its `<studio-slot></studio-slot>`, uses inside components too, and the css rules of the page, its elements and components put back in `order`. With `mark` every component root carries `data-studio-use="<id>"`. */
 export function composedFilesOf({ shell, css, order, elements, components = [] }, { mark = false } = {}) {
   const byId = new Map(elements.map((element) => [element.id, element.html]));
   const byComponent = new Map(components.map((component) => [component.id, component]));
   const placed = shell.replace(/<studio-use part="([a-z0-9-]+)"><\/studio-use>/gu, (use, id) => byId.get(id) ?? use);
-  const placedIds = new Set([...placed.matchAll(USE_TAG)].map(([, attributes]) => attributesOf(attributes).part));
+  const placedIds = new Set(usesOf(placed).map(({ part }) => part));
   const queues = new Map([[PAGE_OWNER, rulesOf(css)]]);
   for (const part of [...elements, ...components]) {
     if (placedIds.has(part.id) || shell.includes(useTagOf(part.id))) queues.set(part.id, rulesOf(part.css));
@@ -146,17 +146,51 @@ export function composedFilesOf({ shell, css, order, elements, components = [] }
   const rest = [...queues.values()].flat();
 
   return {
-    html: placed.replace(USE_TAG, (use, attributes) => {
-      const props = attributesOf(attributes);
+    html: expandedUsesOf(placed, (props, content) => {
       const component = byComponent.get(props.part);
 
-      return component ? instanceOf(component, props, mark) : use;
+      return component ? instanceOf(component, props, mark, content) : null;
     }),
     css: [...ordered, ...rest].join('\n'),
   };
 }
 
-const USE_TAG = /<studio-use\b((?:[^>"']|"[^"]*"|'[^']*')*)>\s*<\/studio-use>/gu;
+const OPEN_USE = String.raw`<studio-use\b((?:[^>"']|"[^"]*"|'[^']*')*)>`;
+const CLOSE_USE = '</studio-use>';
+const MAX_DEPTH = 8;
+
+const expandedUsesOf = (html, render, depth = 0) => {
+  const open = new RegExp(OPEN_USE, 'gu');
+  const tags = new RegExp(`${OPEN_USE}|${CLOSE_USE}`, 'gu');
+  let out = '';
+  let at = 0;
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    tags.lastIndex = open.lastIndex;
+    let level = 1;
+    let close = -1;
+    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+      level += tag[0] === CLOSE_USE ? -1 : 1;
+      if (!level) {
+        close = tag.index;
+        break;
+      }
+    }
+    if (close < 0) break;
+    const end = close + CLOSE_USE.length;
+    const rendered = render(attributesOf(match[1]), html.slice(open.lastIndex, close));
+    out +=
+      html.slice(at, match.index) +
+      (rendered === null
+        ? html.slice(match.index, end)
+        : depth < MAX_DEPTH
+          ? expandedUsesOf(rendered, render, depth + 1)
+          : rendered);
+    at = end;
+    open.lastIndex = end;
+  }
+
+  return out + html.slice(at);
+};
 
 const escapedText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const escapedAttribute = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
@@ -180,9 +214,9 @@ export const attributesOf = (text) => {
   return props;
 };
 
-/** The component uses of `html`, each `{ part, props }` with the use's attributes but `part`. */
+/** The component uses of `html`, each `{ part, props }` with the use's attributes but `part`; a use inside another use's content counts too. */
 export const usesOf = (html) =>
-  [...String(html).matchAll(USE_TAG)].map(([, attributes]) => {
+  [...String(html).matchAll(new RegExp(OPEN_USE, 'gu'))].map(([, attributes]) => {
     const { part, ...props } = attributesOf(attributes);
 
     return { part, props };
@@ -190,7 +224,7 @@ export const usesOf = (html) =>
 
 const shownOf = (value) => value === true || (typeof value === 'string' && value !== '');
 
-const instanceOf = (component, props, mark) => {
+const instanceOf = (component, props, mark, content = '') => {
   const source = component.html.trim();
   const valueOf = (name) => (typeof props[name] === 'string' ? props[name] : '');
   const document = new JSDOM(`<body>${source}</body>`, { includeNodeLocations: true });
@@ -221,6 +255,8 @@ const instanceOf = (component, props, mark) => {
           `="${value.replace(/\{([a-zA-Z][\w-]*)\}/gu, (ref, name) => (name in component.props ? escapedAttribute(valueOf(name)) : ref))}"`,
       ),
   );
+
+  html = html.replace(/<studio-slot\s*>\s*<\/studio-slot>/u, () => content);
 
   return mark ? html.replace(/^<([a-z][\w-]*)/u, `<$1 ${USE_MARK}="${component.id}"`) : html;
 };
@@ -315,22 +351,33 @@ export const elementEntriesOf = (root, elements, pageId) =>
     [join(root, id, `${id}.json`), `${JSON.stringify({ name, page: pageId }, null, 2)}\n`],
   ]);
 
-/** The components of the product `folder`, each with how often the elements use it and the ids of the pages those elements belong to. */
+/** The components of the product `folder`, each with how often the elements use it (also inside another component), the ids of the pages those elements belong to and the ids of the elements. */
 export async function componentUsesIn(folder) {
   const components = await componentsIn(join(folder, COMPONENTS_DIR));
   if (!components.length) return [];
   const elements = await elementsIn(join(folder, ELEMENTS_DIR));
 
+  const countIn = (html, id) => usesOf(html).filter(({ part }) => part === id).length;
+  const placesOf = (id, seen = new Set([id])) => [
+    ...elements.flatMap((element) => Array.from({ length: countIn(element.html, id) }, () => element)),
+    ...components
+      .filter((holder) => !seen.has(holder.id) && countIn(holder.html, id))
+      .flatMap((holder) =>
+        placesOf(holder.id, new Set([...seen, holder.id])).flatMap((element) =>
+          Array.from({ length: countIn(holder.html, id) }, () => element),
+        ),
+      ),
+  ];
+
   return components.map(({ id, name }) => {
-    const using = elements
-      .map((element) => ({ page: element.page, count: usesOf(element.html).filter(({ part }) => part === id).length }))
-      .filter(({ count }) => count);
+    const places = placesOf(id);
 
     return {
       id,
       name,
-      uses: using.reduce((sum, { count }) => sum + count, 0),
-      pages: [...new Set(using.map(({ page }) => page).filter(Boolean))],
+      uses: places.length,
+      pages: [...new Set(places.map(({ page }) => page).filter(Boolean))],
+      elements: [...new Set(places.map((element) => element.id))],
     };
   });
 }

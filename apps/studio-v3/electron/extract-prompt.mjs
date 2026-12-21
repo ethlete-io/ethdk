@@ -11,13 +11,14 @@ const placesOf = (group) => {
 /** The one message of the component turn: the repeated structures Studio found in the staged elements under `dir` and how to lift each into a component without changing the page. */
 export const extractPromptOf = (groups, dir) => `${EXTRACT_MARKER}
 The picked start page is split into elements, one per section, staged in \`${dir}/elements/<id>/<id>.html\`. Studio found these structures repeated on the page; each becomes a component, used at every one of its places:
-${groups.map((group) => `- ${group.id} (${placesOf(group)}), first place:\n\`\`\`html\n${group.html}\n\`\`\``).join('\n')}
+${groups.map((group) => `- ${group.id} (${placesOf(group)}${group.holds ? `, holds ${group.holds.join(', ')}` : ''}), first place:\n\`\`\`html\n${group.html}\n\`\`\``).join('\n')}
 For each component write two files with Write:
 - \`${dir}/components/<id>/<id>.html\`: the markup of one place, copied from the page with every value that differs between places replaced: text by \`<studio-prop name="<prop>"></studio-prop>\`, an image source by \`studio-src="<prop>"\` in place of \`src\`, any other attribute value part by \`{<prop>}\`, an element only some places have by \`studio-if="<prop>"\` on it.
 - \`${dir}/components/<id>/<id>.json\`: \`{ "name": "<German name the person reads>", "props": { "<prop>": "text" | "asset" | "flag" } }\`.
-Ids of lowercase letters, digits and dashes, different from the element ids. Two structures may share one component when one markup with props fits both.
-Then replace every place in the element files with Edit by \`<studio-use part="<id>" <prop>="<value>" <flag>></studio-use>\`, one attribute per prop the place needs; a flag is present or left out.
-Keep everything else byte for byte: Studio composes the page back, renders it and refuses the split if a single pixel changes. Write no css; Studio assigns the css itself. Lift nothing else, no single button or text. End the turn with one short sentence.`;
+Ids of lowercase letters, digits and dashes, different from the element ids. Places that differ only in content or in pieces only some have are one component, never two.
+Then replace every place in the element files with Edit by \`<studio-use part="<id>" <prop>="<value>" <flag>></studio-use>\`, one attribute per prop the place needs; a flag is present or left out. A structure that holds another one keeps \`<studio-slot></studio-slot>\` where its inner places sit; each place puts their uses between its \`<studio-use>\` tags.
+A section made of clearly separate areas with their own job becomes one component per area, used once with its content as it is, also when each area occurs once; uses of other components stay inside it. Single texts, links, buttons and images stay in the element.
+Keep everything else byte for byte: Studio composes the page back, renders it and refuses the split if a single pixel changes. Write no css; Studio assigns the css itself. End the turn with one short sentence.`;
 
 /** The repair message of the component turn: what Studio found wrong, to fix with Edit in the same files. */
 export const extractRepairPromptOf = (lines) =>
