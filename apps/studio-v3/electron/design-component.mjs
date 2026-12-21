@@ -6,8 +6,8 @@ import {
   tmplAstVisitAll,
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SDK_LIB = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
@@ -116,16 +116,22 @@ export function templateImportsOf(html, file = TEMPLATE) {
   return { imports: [...groups].sort(), unknownElements: [...unknown].sort() };
 }
 
-const classTailOf = (source) => {
-  const declared = /export class \w+/u.exec(source ?? '');
-  const after = declared ? source.slice(declared.index + declared[0].length) : '';
+const CLASS_DECLARATION = /^[ \t]*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([\w$]+)/gmu;
 
-  return after.includes('{') ? after : ' {}\n';
+const classTailOf = (source, className) => {
+  if (source === null || source.trim() === '') return ' {}\n';
+  const declarations = [...source.matchAll(CLASS_DECLARATION)];
+  const declared = declarations.find((match) => match[1] === className) ?? declarations[0];
+  if (!declared) return null;
+  const after = source.slice(declared.index + declared[0].length);
+
+  return after.includes('{') ? after : null;
 };
 
-/** The `page.component.ts` text for a template's imports, keeping the class body (from the `{` after the class name) of `source`. */
+/** The `page.component.ts` text for a template's imports, keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
 export function designSourceOf({ className, selector, imports, source = null }) {
-  const tail = classTailOf(source);
+  const tail = classTailOf(source, className);
+  if (tail === null) return null;
   const body = tail.slice(tail.indexOf('{'));
   const core = CORE_NAMES.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(body));
 
@@ -143,16 +149,29 @@ export function designSourceOf({ className, selector, imports, source = null }) 
   ].join('\n');
 }
 
-/** Writes the Studio-owned head of `<dir>/page.component.ts` from its template; the agent's class body stays byte for byte. Writes only when the text changes. */
-export function scaffoldDesignComponent(dir, names) {
-  const template = readFileSync(join(dir, TEMPLATE), 'utf8');
-  const read = templateImportsOf(template);
-  if (read.error) return { ...read, written: false };
-  const target = join(dir, SOURCE);
-  const source = existsSync(target) ? readFileSync(target, 'utf8') : null;
-  const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source });
-  const written = next !== source;
-  if (written) writeFileSync(target, next);
+const insideOf = (root, path) => path === root || path.startsWith(root + sep);
 
-  return { imports: read.imports, unknownElements: read.unknownElements, written };
+/** Writes the Studio-owned head of `<dir>/page.component.ts` from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`; a variant it cannot read or keep comes back as `error`. */
+export function scaffoldDesignComponent(dir, names, { root = null } = {}) {
+  try {
+    if (lstatSync(dir).isSymbolicLink()) return { error: 'Der Ordner ist ein Symlink', written: false };
+    if (root && !insideOf(realpathSync(root), realpathSync(dir))) {
+      return { error: 'Der Ordner liegt außerhalb des Design-Ordners', written: false };
+    }
+    const read = templateImportsOf(readFileSync(join(dir, TEMPLATE), 'utf8'));
+    if (read.error) return { ...read, written: false };
+    const target = join(dir, SOURCE);
+    const existing = lstatSync(target, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
+    const source = existing ? readFileSync(target, 'utf8') : null;
+    const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source });
+    if (next === null)
+      return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
+    const written = next !== source;
+    if (written) writeFileSync(target, next);
+
+    return { imports: read.imports, unknownElements: read.unknownElements, written };
+  } catch (error) {
+    return { error: error.code === 'ENOENT' ? `${TEMPLATE} fehlt` : error.message, written: false };
+  }
 }

@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -84,5 +93,71 @@ test('a template parse error leaves the source untouched', (t) => {
   const dir = variantDir(t, '<div>{{ </div');
   const read = scaffoldDesignComponent(dir, NAMES);
   assert.ok(read.error);
+  assert.equal(read.written, false);
+});
+
+const classBodyOf = '{\n  protected readonly count = signal(0);\n}\n';
+
+test('the class body survives every valid class declaration form', (t) => {
+  const forms = [
+    `export\nclass Old ${classBodyOf}`,
+    `export   class   Old ${classBodyOf}`,
+    `@Component({ selector: 'x', template: '' })\nexport class Old ${classBodyOf}`,
+    `export default class Old ${classBodyOf}`,
+    `export abstract class Old ${classBodyOf}`,
+    `class Old ${classBodyOf}`,
+    `/** a class comment */\nexport class Old extends Base<string> ${classBodyOf}`,
+  ];
+  for (const form of forms) {
+    const dir = variantDir(t, '<p data-section="a">{{ count() }}</p>');
+    const file = join(dir, 'page.component.ts');
+    writeFileSync(file, form);
+    const read = scaffoldDesignComponent(dir, NAMES);
+    assert.equal(read.error, undefined, form);
+    const next = readFileSync(file, 'utf8');
+    assert.ok(next.includes('protected readonly count = signal(0);'), `${form}\n---\n${next}`);
+    assert.match(next, /import \{ Component, signal \} from '@angular\/core';/u);
+  }
+});
+
+test('a source without a class is a broken variant and stays untouched', (t) => {
+  const dir = variantDir(t, '<p data-section="a">x</p>');
+  const file = join(dir, 'page.component.ts');
+  const broken = 'const nothing = 1;\n';
+  writeFileSync(file, broken);
+  const read = scaffoldDesignComponent(dir, NAMES);
+  assert.match(read.error, /keine Klasse/u);
+  assert.equal(read.written, false);
+  assert.equal(readFileSync(file, 'utf8'), broken);
+});
+
+test('a symlinked variant folder or TS file is never followed or written', (t) => {
+  const outside = mkdtempSync(join(tmpdir(), 'design-outside-'));
+  const root = mkdtempSync(join(tmpdir(), 'design-root-'));
+  t.after(() => {
+    rmSync(outside, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  });
+  writeFileSync(join(outside, 'page.component.html'), '<p data-section="a">x</p>');
+  writeFileSync(join(outside, 'secret.ts'), 'untouched');
+  symlinkSync(outside, join(root, 'linked'));
+  const linked = scaffoldDesignComponent(join(root, 'linked'), NAMES, { root });
+  assert.ok(linked.error);
+  assert.equal(readdirSync(outside).includes('page.component.ts'), false);
+
+  const real = join(root, 'real');
+  mkdirSync(real);
+  writeFileSync(join(real, 'page.component.html'), '<p data-section="a">x</p>');
+  symlinkSync(join(outside, 'secret.ts'), join(real, 'page.component.ts'));
+  const file = scaffoldDesignComponent(real, NAMES, { root });
+  assert.match(file.error, /Symlink/u);
+  assert.equal(readFileSync(join(outside, 'secret.ts'), 'utf8'), 'untouched');
+});
+
+test('a template that vanished after the existence check is an error, not a throw', (t) => {
+  const dir = variantDir(t, '<p>x</p>');
+  rmSync(join(dir, 'page.component.html'));
+  const read = scaffoldDesignComponent(dir, NAMES);
+  assert.match(read.error, /fehlt/u);
   assert.equal(read.written, false);
 });

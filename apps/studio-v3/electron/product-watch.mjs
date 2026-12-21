@@ -174,7 +174,11 @@ export const productWatchOf = ({
         () => {
           clearTimeout(timer);
           timer = setTimeout(() => {
-            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) void emitStart(watcherKey, productId);
+            for (const watcherKey of watchers.get(folder)?.shown.keys() ?? []) {
+              emitStart(watcherKey, productId).catch((error) =>
+                emit({ key: watcherKey, type: 'error', text: error.message }),
+              );
+            }
           }, WATCH_DEBOUNCE);
         },
         () => {

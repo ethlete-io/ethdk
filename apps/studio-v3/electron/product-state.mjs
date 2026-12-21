@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readComments } from './comments.mjs';
 import { adoptedPaletteOf, colorRoundNumberOf, paletteRoundOf } from './colors.mjs';
@@ -239,9 +239,9 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
-const designComponentOf = async (dir, names) => {
+const designComponentOf = async (dir, names, root) => {
   const { scaffoldDesignComponent } = await import('./design-component.mjs');
-  const read = scaffoldDesignComponent(dir, names);
+  const read = scaffoldDesignComponent(dir, names, { root });
   if (read.error) return { error: read.error };
 
   return {
@@ -289,6 +289,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     }
   };
   const quietErrors = [];
+  const scaffolded = new Map();
   const roundFilesOf = async (roundDir, { free = false } = {}) => {
     const roundFiles = [];
     for (const file of (await readdir(join(folder, roundDir)).catch(() => [])).sort()) {
@@ -301,12 +302,12 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       }
       const componentDir = join(folder, roundDir, id);
       if (existsSync(join(componentDir, 'page.component.html'))) {
-        const component = await designComponentOf(componentDir, [
-          basename(folder),
-          basename(dirname(roundDir)),
-          basename(roundDir),
-          id,
-        ]);
+        const real = await realpath(componentDir).catch(() => componentDir);
+        const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
+        const component = scaffolded.has(real)
+          ? { error: `Der Ordner ist schon die Variante ${scaffolded.get(real)}` }
+          : await designComponentOf(componentDir, names, folder);
+        if (!component.error) scaffolded.set(real, id);
         if (component.error) {
           const line = `${roundDir}/${id}/page.component.html ist ungültig: ${component.error}`;
           errors.push(line);
