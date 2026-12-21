@@ -577,7 +577,16 @@ the render, the shot round within the worker's own turn).
   Tom judges the result of a real agent run (6-4/7-4) in Studio; scripted checks stay with headless agents.
 - Doc 22.12. (slice 8 cut, agent-results/b2022-result.md): order 8-1 picked page stays Angular, 8-2 Baustein scaffold, 8-3 mechanical
   split into elements, 8-5 Teile and Explorer, 8-4 components by an agent turn, 9-1 rounds and moves on a split page, 9-2 further
-  pages. 8-2 landed (bfef007815, 15eb6477a3), off until page.json has `split`. Three questions wait for Tom.
+  pages. 8-2 landed (bfef007815, 15eb6477a3), off until page.json has `split`.
+- Tom 22.12. (Q1 refused): the split into Bausteine must not fail; a half-done split (sections shown, components missing) is a
+  failure of Studio, since nobody can go on with a half-broken design. No fallback level, no error for the person to handle.
+  Doc decision that follows: Studio does the whole split itself in code, sections and components, from the page's markup and rendered
+  rows, so every step is pixel-equal by construction. The agent only names Bausteine and says which places are the same thing, as small
+  data; it writes no split code, and a missing or wrong answer leaves Studio's own result, which is complete. 8-3 and 8-4 merge.
+  Gate before the switch-on: every page real runs have drawn so far splits completely, compared with bausteine-acceptance.md.
+- Tom 22.12. (Q2 ok): a new whole-page round may replace the picked start page; the previous page stays saved.
+- Tom 22.12. (Q3 ok): header, footer and phone bar of the start page stand on every further page, changed in one place. Some pages may
+  want a different header later; not built now, but the page keeps its own list of Bausteine so it stays possible.
 - Doc 22.12.: product Tailwind utilities apply on every free page, except class names the page's own CSS declares. No guess by
   content, no flag.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
