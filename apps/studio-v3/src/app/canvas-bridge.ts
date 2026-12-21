@@ -34,6 +34,7 @@ import type {
   CanvasInput,
   CanvasInputMode,
   CanvasMeasure,
+  CanvasMessage,
   CanvasPoint,
   CanvasPointInfo,
   CanvasQuery,
@@ -67,7 +68,8 @@ export type CanvasBridge = {
 
 /**
  * Studio's side of a connected canvas document. An answer emits once; it completes without a value when the canvas
- * disconnects first, and errors with rxjs `TimeoutError` when the canvas sends no valid answer in time.
+ * disconnects first or answers from a view or content older than the latest one sent, and errors with rxjs
+ * `TimeoutError` when the canvas sends no valid answer in time.
  */
 export type CanvasRemote = {
   setView(view: CanvasView): void;
@@ -80,27 +82,34 @@ export type CanvasRemote = {
 const ANSWER_TIMEOUT_MS = 1000;
 export const NO_POINT_INFO: CanvasPointInfo = { sectionId: null, sectionName: null, partId: null, sectionTop: null };
 
-const remoteOf = (port: MessagePort, answers$: Observable<{ id: number; answer: unknown }>): CanvasRemote => {
+type CanvasAnswer = { revision: number; id: number; answer: unknown };
+
+const STALE = Symbol('stale');
+
+const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>): CanvasRemote => {
   let lastId = 0;
+  let revision = 0;
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(query: CanvasQuery, valid: (answer: unknown) => T | null) =>
     defer(() => {
       const id = ++lastId;
       const answer$ = answers$.pipe(
-        map((answer) => (answer.id === id ? valid(answer.answer) : null)),
-        filter((answer): answer is T => answer !== null),
+        filter((answer) => answer.id === id),
+        map((answer) => (answer.revision < revision ? STALE : valid(answer.answer))),
+        filter((answer): answer is T | typeof STALE => answer !== null),
         take(1),
         timeout({ first: ANSWER_TIMEOUT_MS }),
+        filter((answer): answer is T => answer !== STALE),
       );
-      send({ kind: 'ask', id, query });
+      send({ kind: 'ask', revision, id, query });
 
       return answer$;
     });
 
   return {
-    setView: (view) => send({ kind: 'view', view }),
-    setContent: (content) => send({ kind: 'content', content }),
-    setInputMode: (mode) => send({ kind: 'input-mode', mode }),
+    setView: (view) => send({ kind: 'view', revision: ++revision, view }),
+    setContent: (content) => send({ kind: 'content', revision: ++revision, content }),
+    setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
     pointInfoAt$: (frameId, point) => ask$({ kind: 'point', frameId, point }, pointInfoOf),
     sectionRectsOf$: (sectionId) => ask$({ kind: 'section-rects', sectionId }, sectionRectsOf),
   };
@@ -145,7 +154,7 @@ const acknowledgedPort$ = ({ frame, origin, document }: { frame: Window; origin:
 
 const connectedRemote$ = (port: MessagePort, listeners: CanvasListeners) =>
   defer(() => {
-    const answers$ = new Subject<{ id: number; answer: unknown }>();
+    const answers$ = new Subject<CanvasAnswer>();
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
       if (message?.kind === 'input') listeners.input(message.input);
@@ -195,12 +204,15 @@ export const canvasRemotes$ = ({
   );
 
 const serve = (port: MessagePort, bridge: CanvasBridge) => {
-  const stopInput = bridge.onInput((input) => port.postMessage({ kind: 'input', input }));
-  const stopMeasure = bridge.onMeasure((measure) => port.postMessage({ kind: 'measure', measure }));
+  let revision = 0;
+  const send = (message: CanvasMessage) => port.postMessage(message);
+  const stopInput = bridge.onInput((input) => send({ kind: 'input', revision, input }));
+  const stopMeasure = bridge.onMeasure((measure) => send({ kind: 'measure', revision, measure }));
   port.onmessage = (event: MessageEvent) => {
     const data = carriesPorts(event, 0) ? shellMessageOf(event.data) : null;
     if (!data) return;
 
+    if (data.kind === 'view' || data.kind === 'content') revision = Math.max(revision, data.revision);
     if (data.kind === 'view') bridge.setView(data.view);
     if (data.kind === 'content') bridge.setContent(data.content);
     if (data.kind === 'input-mode') bridge.setInputMode(data.mode);
@@ -209,7 +221,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     const { query } = data;
     const answer =
       query.kind === 'point' ? bridge.pointInfoAt(query.frameId, query.point) : bridge.sectionRectsOf(query.sectionId);
-    port.postMessage({ kind: 'answer', id: data.id, answer });
+    send({ kind: 'answer', revision, id: data.id, answer });
   };
 
   return () => {

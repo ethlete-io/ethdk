@@ -55,16 +55,19 @@ export type CanvasContent = {
 
 export type CanvasInputMode = { operating: string | null; cursor: 'grabbing' | 'crosshair' | 'default' };
 
-export type ShellMessage =
+/** `revision` counts the view and content commands the shell sent; every other command repeats the latest one. */
+export type ShellMessage = { revision: number } & (
   | { kind: 'view'; view: CanvasView }
   | { kind: 'content'; content: CanvasContent }
   | { kind: 'input-mode'; mode: CanvasInputMode }
-  | { kind: 'ask'; id: number; query: CanvasQuery };
+  | { kind: 'ask'; id: number; query: CanvasQuery }
+);
 
+/** `revision` is the latest view or content revision the canvas applied before it sent the message. */
 export type CanvasMessage =
-  | { kind: 'input'; input: CanvasInput }
-  | { kind: 'measure'; measure: CanvasMeasure }
-  | { kind: 'answer'; id: number; answer: unknown }
+  | { kind: 'input'; revision: number; input: CanvasInput }
+  | { kind: 'measure'; revision: number; measure: CanvasMeasure }
+  | { kind: 'answer'; revision: number; id: number; answer: unknown }
   | { kind: 'ready'; document: string };
 
 export const CANVAS_HELLO = 'hello';
@@ -77,6 +80,7 @@ const MAX_TEXT = 500;
 const MAX_LIST = 2000;
 const MAX_CONTENT_ITEMS = 100_000;
 const MAX_DATA_DEPTH = 32;
+const MAX_EXTENT = 1_000_000;
 const CURSORS: readonly string[] = ['grabbing', 'crosshair', 'default'];
 const ROUND_KINDS: readonly string[] = ['section', 'part', 'new'];
 const DEVICES: readonly string[] = ['desktop', 'phone'];
@@ -103,6 +107,24 @@ const finiteOf = (value: unknown) => (typeof value === 'number' && Number.isFini
 
 const integerOf = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 2 ** 31 ? value : null;
+
+const extentOf = (value: unknown) => {
+  const number = finiteOf(value);
+
+  return number !== null && Math.abs(number) <= MAX_EXTENT ? number : null;
+};
+
+const sizeOf = (value: unknown) => {
+  const number = extentOf(value);
+
+  return number !== null && number >= 0 ? number : null;
+};
+
+const revisionOf = (value: unknown) => {
+  const revision = integerOf(value);
+
+  return revision !== null && revision >= 0 ? revision : null;
+};
 
 const textOf = (value: unknown) => (typeof value === 'string' && value.length <= MAX_TEXT ? value : null);
 
@@ -152,15 +174,15 @@ const nullableOf = <T>(value: unknown, itemOf: (item: unknown) => T | null): T |
 const pointerInputOf = (input: Plain): CanvasPointerInput | null => {
   const type = textOf(input['type']);
   const fields = {
-    x: finiteOf(input['x']),
-    y: finiteOf(input['y']),
+    x: extentOf(input['x']),
+    y: extentOf(input['y']),
     button: integerOf(input['button']),
     buttons: integerOf(input['buttons']),
     pointerId: integerOf(input['pointerId']),
     ctrlKey: booleanOf(input['ctrlKey']),
     shiftKey: booleanOf(input['shiftKey']),
-    deltaX: finiteOf(input['deltaX']),
-    deltaY: finiteOf(input['deltaY']),
+    deltaX: extentOf(input['deltaX']),
+    deltaY: extentOf(input['deltaY']),
   };
   if (type === null || !POINTER_TYPES.includes(type) || Object.values(fields).some((field) => field === null)) {
     return null;
@@ -175,7 +197,7 @@ const inputOf = (value: unknown): CanvasInput | null => {
   if (input['type'] === 'escape') return { type: 'escape' };
   if (input['type'] === 'frame-scroll') {
     const frameId = textOf(input['frameId']);
-    const top = finiteOf(input['top']);
+    const top = sizeOf(input['top']);
 
     return frameId !== null && top !== null ? { type: 'frame-scroll', frameId, top } : null;
   }
@@ -186,8 +208,8 @@ const inputOf = (value: unknown): CanvasInput | null => {
 const measureOf = (value: unknown): CanvasMeasure | null => {
   const measure = plainOf(value);
   if (!measure) return null;
-  const heights = nullableOf(measure['heights'], (item) => recordOf(item, finiteOf));
-  const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, finiteOf));
+  const heights = nullableOf(measure['heights'], (item) => recordOf(item, sizeOf));
+  const sectionTops = recordOf(measure['sectionTops'], (item) => recordOf(item, extentOf));
   const pinned = recordOf(measure['pinned'], (item) => listOf(item, textOf));
   if (heights === undefined || !sectionTops || !pinned) return null;
 
@@ -198,20 +220,23 @@ const measureOf = (value: unknown): CanvasMeasure | null => {
 export const canvasMessageOf = (data: unknown): CanvasMessage | null => {
   const message = plainOf(data);
   if (!message) return null;
+  const revision = revisionOf(message['revision']);
   if (message['kind'] === 'input') {
     const input = inputOf(message['input']);
 
-    return input ? { kind: 'input', input } : null;
+    return input && revision !== null ? { kind: 'input', revision, input } : null;
   }
   if (message['kind'] === 'measure') {
     const measure = measureOf(message['measure']);
 
-    return measure ? { kind: 'measure', measure } : null;
+    return measure && revision !== null ? { kind: 'measure', revision, measure } : null;
   }
   if (message['kind'] === 'answer') {
     const id = integerOf(message['id']);
 
-    return id !== null && id >= 0 ? { kind: 'answer', id, answer: message['answer'] } : null;
+    return id !== null && id >= 0 && revision !== null
+      ? { kind: 'answer', revision, id, answer: message['answer'] }
+      : null;
   }
   if (message['kind'] === 'ready') {
     const document = documentIdOf(message['document']);
@@ -410,26 +435,28 @@ const contentOf = (value: unknown): CanvasContent | null => {
 /** A command the shell sent over its port, rebuilt from checked fields; null for any other kind, query kind or shape. */
 export const shellMessageOf = (data: unknown): ShellMessage | null => {
   const message = plainOf(data);
-  if (message?.['kind'] === 'view') {
+  const revision = revisionOf(message?.['revision']);
+  if (!message || revision === null) return null;
+  if (message['kind'] === 'view') {
     const view = viewOf(message['view']);
 
-    return view ? { kind: 'view', view } : null;
+    return view ? { kind: 'view', revision, view } : null;
   }
-  if (message?.['kind'] === 'content') {
+  if (message['kind'] === 'content') {
     const content = contentOf(message['content']);
 
-    return content ? { kind: 'content', content } : null;
+    return content ? { kind: 'content', revision, content } : null;
   }
-  if (message?.['kind'] === 'input-mode') {
+  if (message['kind'] === 'input-mode') {
     const mode = inputModeOf(message['mode']);
 
-    return mode ? { kind: 'input-mode', mode } : null;
+    return mode ? { kind: 'input-mode', revision, mode } : null;
   }
-  if (message?.['kind'] === 'ask') {
+  if (message['kind'] === 'ask') {
     const id = integerOf(message['id']);
     const query = queryOf(message['query']);
 
-    return id !== null && id >= 0 && query ? { kind: 'ask', id, query } : null;
+    return id !== null && id >= 0 && query ? { kind: 'ask', revision, id, query } : null;
   }
 
   return null;
@@ -442,7 +469,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const sectionId = nullableOf(info['sectionId'], textOf);
   const sectionName = nullableOf(info['sectionName'], textOf);
   const partId = nullableOf(info['partId'], textOf);
-  const sectionTop = nullableOf(info['sectionTop'], finiteOf);
+  const sectionTop = nullableOf(info['sectionTop'], extentOf);
   if (sectionId === undefined || sectionName === undefined || partId === undefined || sectionTop === undefined) {
     return null;
   }
@@ -455,12 +482,13 @@ export const sectionRectsOf = (value: unknown): CanvasRect[] | null =>
   listOf(value, (item) => {
     const rect = plainOf(item);
     if (!rect) return null;
-    const left = finiteOf(rect['left']);
-    const right = finiteOf(rect['right']);
-    const top = finiteOf(rect['top']);
-    const bottom = finiteOf(rect['bottom']);
+    const left = extentOf(rect['left']);
+    const right = extentOf(rect['right']);
+    const top = extentOf(rect['top']);
+    const bottom = extentOf(rect['bottom']);
+    if (left === null || right === null || top === null || bottom === null) return null;
 
-    return left !== null && right !== null && top !== null && bottom !== null ? { left, right, top, bottom } : null;
+    return left <= right && top <= bottom ? { left, right, top, bottom } : null;
   });
 
 /** The canvas document `data` names when it is the handshake message `step` (the canvas's hello, or the shell's connect); else null. */
