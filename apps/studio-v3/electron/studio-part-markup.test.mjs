@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import { designTemplateTransform } from '../design-source-fence.mts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { designClassOf, designSourceOf, templateImportsOf } from './design-component.mjs';
-import { sdkPartHostsOf } from './sdk-part-hosts.mjs';
+import { headlessRoleErrorsOf, freeTreeOf } from '../src/app/free-section.ts';
+import { headlessOf } from '../src/app/sdk-parts.ts';
+import { headlessHostOf, sdkPartHostsOf, sdkPartRolesOf } from './sdk-part-hosts.mjs';
 import { expandStudioParts, partKindsOf } from './studio-part-markup.mjs';
 
 const kindsOf = (parts) => (ref) => parts[ref];
@@ -87,6 +89,60 @@ test('two writers, one row set: each expanded family carries its row host and ne
     const runtime = templateImportsOf(sdkPartHostsOf({ [kind]: defaultRow }), 'runtime.html');
     assert.deepEqual(expanded.imports, runtime.imports, kind);
     assert.deepEqual(expanded.unknownElements, [], kind);
+  }
+});
+
+test('two writers, one row set: a headless part with every role needs the same SDK imports as its runtime headless branch', () => {
+  const headlessRows = Object.entries(SDK_PARTS).filter(([, row]) => row.headless);
+  assert.ok(headlessRows.length >= 1);
+  for (const [kind, row] of headlessRows) {
+    const roles = Object.keys(row.headless.roles)
+      .map((name) => `<div studio-role="${name}"><span>Eins</span><span>Zwei</span></div>`)
+      .join('');
+    const { html: markup, expanded: count } = expand(`<studio-part ref="x">${roles}</studio-part>`, {
+      x: { kind, tier: 'headless' },
+    });
+    assert.equal(count, 1, kind);
+    assert.ok(markup.startsWith(`<${row.headless.host.tag} ${row.headless.host.directive} `), `${kind}: ${markup}`);
+    assert.doesNotMatch(markup, /studio-role/u, kind);
+    const expanded = templateImportsOf(markup, 'page.html');
+    const runtime = templateImportsOf(headlessHostOf(kind, row) + sdkPartRolesOf({ [kind]: row }), 'runtime.html');
+    assert.deepEqual(expanded.imports, runtime.imports, kind);
+    assert.ok(row.headless.imports.every((name) => expanded.imports.includes(name)), kind);
+    assert.deepEqual(expanded.unknownElements, [], kind);
+  }
+});
+
+test('a headless part becomes its host directive; each studio-role element its role directive, track items wrapped, inputs through the pipe', () => {
+  const { html, expanded } = expand(
+    '<studio-part ref="h" class="reihe"><div studio-role="track" class="spur"><article>Eins</article> <article>Zwei</article></div><p><span studio-role="previous" class="zurueck">Zurück</span></p></studio-part>',
+    { h: { kind: 'carousel', tier: 'headless' } },
+  );
+  assert.equal(expanded, 1);
+  assert.equal(
+    html,
+    `<div etCarousel data-part-id="h" data-part-tier="headless" [style]="('h' | studioPart).style"  class="reihe"><et-scrollable etScrollableSnap etScrollableDrag renderMasks="false" scrollMode="element" [itemSize]="('h' | studioPart).inputs.itemSize"  class="spur"><div etCarouselItem><article>Eins</article></div> <div etCarouselItem><article>Zwei</article></div></et-scrollable><p><button etCarouselPrevious  class="zurueck">Zurück</button></p></div>`,
+  );
+});
+
+test('a headless part whose roles break its row stays as written, and its role errors name the same fault', () => {
+  const parts = { h: { kind: 'carousel', tier: 'headless' } };
+  const partOf = (ref) =>
+    parts[ref] ? { kind: parts[ref].kind, headless: headlessOf(parts[ref].kind, parts[ref].tier) } : undefined;
+  for (const [markup, fault] of [
+    ['<studio-part ref="h"><div studio-role="spur">x</div></studio-part>', /studio-role "spur" gibt es nicht/u],
+    [
+      '<studio-part ref="h"><p><div studio-role="track">x</div></p></studio-part>',
+      /studio-role "track" steht direkt im <studio-part>/u,
+    ],
+    [
+      '<studio-part ref="h"><div studio-role="next">x</div></studio-part>',
+      /studio-role "track" steht genau einmal im Teil, nicht 0/u,
+    ],
+    ['<studio-part ref="h"><div studio-role="track">a</div><div studio-role="track">b</div></studio-part>', /nicht 2/u],
+  ]) {
+    assert.deepEqual(expand(markup, parts), { html: markup, expanded: 0 }, markup);
+    assert.match(headlessRoleErrorsOf(freeTreeOf(markup), partOf).join('\n'), fault, markup);
   }
 });
 

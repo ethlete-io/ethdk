@@ -28,6 +28,7 @@ const PAGE_HTML = `<header data-section="kopf" class="kopf"><h1>Tomflix</h1>
 <studio-part ref="anmelden" class="kopf__knopf">Anmelden</studio-part></header>
 <section data-section="reihe" class="reihe">
 <studio-part ref="reihe-karussell"><article class="karte">Eins</article><article class="karte">Zwei</article></studio-part>
+<studio-part ref="reihe-headless"><div studio-role="track" class="spur"><article class="karte">Drei</article><article class="karte">Vier</article></div><button studio-role="previous" class="zurueck">Zurück</button></studio-part>
 </section>
 <script>document.body.dataset.ran = 'yes';</script>`;
 
@@ -41,6 +42,7 @@ const partsOf = (variant) =>
     parts: {
       anmelden: { name: 'Anmelden', kind: 'button', appearance: { variant, size: 'md' } },
       'reihe-karussell': { name: 'Reihe', kind: 'carousel', appearance: { itemSize: 'full' } },
+      'reihe-headless': { name: 'Reihe offen', kind: 'carousel', tier: 'headless', appearance: { itemSize: 'full' } },
     },
   });
 
@@ -108,6 +110,12 @@ test(
       slides: host.querySelectorAll('[data-part-id="reihe-karussell"] [etcarouselitem]:not([data-clone]) .karte')
         .length,
       variant: host.querySelector('[data-part-id="anmelden"]')?.getAttribute('data-variant'),
+      headless: {
+        host: !!host.querySelector('div[etcarousel][data-part-id="reihe-headless"][data-part-tier="headless"]'),
+        track: host.querySelectorAll('[data-part-id="reihe-headless"] et-scrollable.spur [etcarouselitem] .karte')
+          .length,
+        previous: !!host.querySelector('[data-part-id="reihe-headless"] button[etcarouselprevious].zurueck'),
+      },
       heading: host.querySelector('[data-section="kopf"] > h1')?.textContent,
       ran: host.querySelector('[data-free-body]')?.dataset.ran ?? null,
       scripts: host.querySelectorAll('script').length,
@@ -120,6 +128,7 @@ test(
       carousel: 'ET-CAROUSEL',
       slides: 2,
       variant: 'filled',
+      headless: { host: true, track: 2, previous: true },
       heading: 'Tomflix',
       ran: null,
       scripts: 0,

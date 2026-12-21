@@ -52,7 +52,7 @@ const inlineRoleOf = (role) => {
   return `<${tag}>\n${body}\n</${role.tag}>`;
 };
 
-const headlessHostOf = (kind, row) => {
+export const headlessHostOf = (kind, row) => {
   const { host, roles } = row.headless;
   const inline = Object.entries(roles).filter(([, role]) => role.place === 'host');
   const cases = inline.map(([name, role]) => `@case ('${kind}.${name}') {${inlineRoleOf(role)}}`).join('');
