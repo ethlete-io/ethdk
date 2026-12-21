@@ -73,17 +73,18 @@ test('harmless uses pass', () => {
   for (const code of ok) assert.equal(refusal(code), null, code);
 });
 
-test('the plugin judges the source file on disk, not the compiled module Angular hands it', async () => {
+test('the plugin judges the code it is handed, not the file on disk', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'design-source-fence-'));
   const file = join(dir, '.ethlete/design/produkt/v/page.component.ts');
   await mkdir(dirname(file), { recursive: true });
   const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
-  const run = (code) => plugin.transform.call({}, code, `${file}?t=1`);
+  const run = (code) => plugin.transform.handler.call({}, code, `${file}?t=1`);
   try {
-    await writeFile(file, `export class A {}\n`);
-    assert.equal(run(`export class A {}\nimport.meta.hot?.accept(() => import('./x'));\n`), undefined);
     await writeFile(file, `export const B = () => parent;\n`);
-    assert.match(run(`export const B = 1;\n`).code, /parent/u);
+    assert.equal(run(`export class A {}\n`), undefined);
+    await writeFile(file, `export class A {}\n`);
+    assert.match(run(`export const B = () => parent;\n`).code, /parent/u);
+    assert.equal(plugin.transform.order, 'pre');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -91,7 +92,7 @@ test('the plugin judges the source file on disk, not the compiled module Angular
 
 test('the plugin throws for a refused design file and ignores the rest', () => {
   const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
-  const run = (code, id) => plugin.transform.call({}, code, id);
+  const run = (code, id) => plugin.transform.handler.call({}, code, id);
   const refused = run(`fetch('/x');`, `${FILE}?t=1`);
   assert.match(refused.code, /^throw new Error\(/);
   assert.equal(run(`const a = 1;`, FILE), undefined);
