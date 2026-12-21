@@ -77,10 +77,22 @@ export const freePageWithAssetUrlsOf = (
 /** The viewport a free page is laid out against in a frame: the frame's width and the nominal screen height of its device. */
 export type FreePageViewport = { width: number; height: number };
 
-const SKIPPED = String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*[^)'"\s]*\s*\)`;
+const SKIPPED = String.raw`"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\(\s*(?:\\[\s\S]|[^)'"\s\\])*\s*\)`;
 const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?`;
 const MEDIA_PRELUDE = String.raw`@media[^{;]*`;
 const SELECTOR_PRELUDE = String.raw`(?!\s*@)(?:${SKIPPED}|(?!url\()[^{};"'])*\{`;
+
+const ESCAPED_IDENT = String.raw`(?:[\w-]|\\(?:[0-9a-f]{1,6}[ \t\n\r\f]?|[^0-9a-f\n\r\f]))+`;
+
+const unescapedOf = (ident: string) =>
+  ident.replace(
+    /\\(?:([0-9a-f]{1,6})[ \t\n\r\f]?|([^0-9a-f\n\r\f]))/giu,
+    (...[, hex, char]: (string | undefined)[]) => {
+      const code = hex === undefined ? undefined : Number.parseInt(hex, 16);
+
+      return code === undefined ? (char ?? '') : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    },
+  );
 
 const withLengthsOf = (
   text: string,
@@ -88,11 +100,16 @@ const withLengthsOf = (
 ) =>
   text.replace(
     new RegExp(
-      `${inMedia ? '' : `${MEDIA_PRELUDE}|`}${SELECTOR_PRELUDE}|${SKIPPED}|(?<![\\w.-])(${NUMBER})(${units})(?![\\w-])`,
+      `${inMedia ? '' : `${MEDIA_PRELUDE}|`}${SELECTOR_PRELUDE}|${SKIPPED}|(?<![\\w.-])(${NUMBER})(${ESCAPED_IDENT})`,
       'giu',
     ),
-    (...[match, number, unit]: (string | undefined)[]) =>
-      number === undefined ? (match ?? '') : replace(number, unit ?? ''),
+    (...[match, number, ident]: (string | undefined)[]) => {
+      const unit = unescapedOf(ident ?? '');
+
+      return number === undefined || !new RegExp(`^(?:${units})$`, 'iu').test(unit)
+        ? (match ?? '')
+        : replace(number, unit);
+    },
   );
 
 const STYLE_ATTRIBUTE = /(\sstyle\s*=\s*)(["'])(.*?)\2/giu;
@@ -353,9 +370,25 @@ const featuresOf = (query: string) => {
     : [];
 };
 
+const CONDITION_GROUP = /^\(\s*(?:\(|not\b)/iu;
+
+const ungroupedOf = (query: string): string => {
+  const text = query.trim();
+  if (!text.startsWith('(') || !CONDITION_GROUP.test(text)) return text;
+  let depth = 0;
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (char === '"' || char === "'") at = stringEndOf(text, at);
+    else if (char === '(') depth++;
+    else if (char === ')' && !--depth) return at === text.length - 1 ? ungroupedOf(text.slice(1, -1)) : text;
+  }
+
+  return text;
+};
+
 const queriesOf = (params: string): string[] | null => {
   const queries: string[] = [];
-  for (const query of topLevelSplit(params, ',')) {
+  for (const query of topLevelSplit(params, ',').map(ungroupedOf)) {
     const cuts = topLevelIndexes(query, (_, index) => /^\sor\s/iu.test(query.slice(index)));
     if (cuts.length && /^\s*not\b/iu.test(query)) return null;
     queries.push(
@@ -366,17 +399,26 @@ const queriesOf = (params: string): string[] | null => {
   return queries;
 };
 
-const negatedOf = (part: QueryPart | false | null): QueryPart | false | null => {
-  if (part === null || (part && part.media.length)) return null;
-  if (part === false) return { container: [], media: [], sized: true };
-  if (!part.container.length) return false;
+const negatedOf = (part: QueryPart | false | null): QueryPart[] | false | null => {
+  if (part === null) return null;
+  if (part === false) return [{ container: [], media: [], sized: true }];
+  const alternatives: QueryPart[] = [];
+  if (part.container.length) {
+    alternatives.push({ container: [`not (${part.container.join(' and ')})`], media: [], sized: false });
+  }
+  if (part.media.length)
+    alternatives.push({ container: [], media: [`not (${part.media.join(' and ')})`], sized: false });
 
-  return { container: [`not (${part.container.join(' and ')})`], media: [], sized: false };
+  return alternatives.length ? alternatives : false;
 };
 
-const queryPartOf = (query: string, options: CssContext): QueryPart | false | null => {
+const queryPartOf = (query: string, options: CssContext): QueryPart | QueryPart[] | false | null => {
   const trimmed = query.trim();
-  if (/^not\b/iu.test(trimmed)) return negatedOf(queryPartOf(trimmed.replace(/^not\s*/iu, ''), options));
+  if (/^not\b/iu.test(trimmed)) {
+    const inner = queryPartOf(trimmed.replace(/^not\s*/iu, ''), options);
+
+    return Array.isArray(inner) ? null : negatedOf(inner);
+  }
   const part: QueryPart = { container: [], media: [], sized: false };
   for (const feature of featuresOf(trimmed)) {
     const px = mediaLengthsInPxOf(feature, options);
@@ -403,10 +445,10 @@ const mediaRuleOf = (params: string, options: CssContext): string[][] | null => 
   const queries = queriesOf(params);
   if (!queries) return null;
   const parts = queries.map((query) => queryPartOf(query, options));
-  const live = parts.filter((part): part is QueryPart => !!part);
+  const live = parts.flat().filter((part): part is QueryPart => !!part);
   if (parts.includes(null)) return null;
   if (!live.length) return [['@media not all']];
-  if (live.length === parts.length && live.every(({ container, sized }) => !container.length && !sized)) return null;
+  if (!parts.includes(false) && live.every(({ container, sized }) => !container.length && !sized)) return null;
   if (live.some(({ container, media }) => !container.length && !media.length)) return [['@media all']];
   if (live.every(({ media }) => !media.length)) return [[`${CONTAINER} ${containerOf(live)}`]];
   if (live.every(({ container }) => !container.length)) {

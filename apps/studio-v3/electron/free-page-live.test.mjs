@@ -184,3 +184,44 @@ test('freePageCssOf rewrites a media query nested in a media query inside a rule
   assert.match(css, /@container studio-free-page \(max-width: 450px\)/u);
   assert.doesNotMatch(css, /@media/u);
 });
+
+test('freePageCssOf reads a parenthesised or-group like its ungrouped query', () => {
+  const css = (query, viewport) => scoped(`@media ${query} { .a { color: red } }`, viewport).split(' {')[0];
+
+  assert.equal(css('((max-width: 500px) or (orientation: portrait))'), '@media all');
+  assert.equal(
+    css('(((max-width: 500px) or (orientation: landscape)))'),
+    '@container studio-free-page (max-width: 500px)',
+  );
+  assert.equal(
+    css('((min-width: 900px) or (orientation: landscape))'),
+    '@container studio-free-page (min-width: 900px)',
+  );
+  assert.equal(css('((min-width: 900px) or (orientation: landscape))', { width: 1280, height: 800 }), '@media all');
+  assert.equal(css('(max-width: 500px)'), '@container studio-free-page (max-width: 500px)');
+});
+
+test('freePageCssOf negates a conjunction of a frame width and a canvas feature as two alternatives', () => {
+  const css = scoped('@media not screen and (max-width: 500px) and (hover: hover) { .a { color: red } }');
+
+  assert.match(css, /@container studio-free-page not \(\(max-width: 500px\)\) \{/u);
+  assert.match(css, /@media not \(\(hover: hover\)\) \{/u);
+  assert.equal(
+    scoped('@media not (max-width: 500px) and (hover: hover) { .a { color: red } }').match(/@\w+[^{]*/gu)?.length,
+    2,
+  );
+});
+
+test('freePageCssOf leaves an escaped closing parenthesis in an unquoted url() alone', () => {
+  assert.match(scoped('.a { background: url(icon\\)50vw.svg) }'), /url\(icon\\\)50vw\.svg\)/u);
+});
+
+test('freePageCssOf rewrites a viewport unit written with a css escape', () => {
+  assert.match(scoped('.a { width: 10v\\77 }'), /width: 10cqw/u);
+  assert.match(scoped('.a { width: 10\\76 w; height: 5\\76h }', PHONE), /width: 10cqw/u);
+  assert.match(
+    freePageCssOf('.a { width: 10v\\77 }', { scope: null, suffix: 'p', viewport: PHONE }),
+    /calc\(10 \* var\(--studio-vw\)\)/u,
+  );
+  assert.match(scoped('.a { width: 10v\\77x }'), /width: 10v\\77x/u);
+});
