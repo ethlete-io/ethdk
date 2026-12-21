@@ -234,6 +234,13 @@ test(
     const freeShot = process.env['STUDIO_V3_FREE_VARIANT_SHOT'];
     if (freeShot) await shotOf(freeShot, 'r1:variante-c:desktop', 'r1:variante-c:phone');
 
+    await rm(join(roundDir, 'variante-fehler.json'));
+    await rm(join(roundDir, 'variante-fehler'), { recursive: true });
+    await waitFor(
+      async () => (await root.locator('[data-frame-box^="r1:variante-fehler"]').count()) === 0,
+      'a round of three variants has no open finding, so its frames can be operated',
+      30_000,
+    );
     const freeHtml = join(roundDir, 'variante-c.html');
     await writeFile(
       freeHtml,
@@ -254,6 +261,33 @@ test(
         `the free page template edit lands (${id})`,
         30_000,
       );
+      const toggle = root.locator(`${host(id)} .schalter`);
+      const held = await toggle.evaluate((element) => {
+        let reached = false;
+        element.addEventListener('click', () => (reached = true), { once: true });
+        const allowed = element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+        return { reached, prevented: !allowed, checked: element.checked };
+      });
+      assert.deepEqual(
+        held,
+        { reached: false, prevented: true, checked: false },
+        `outside the mode the canvas holds a click before the page sees it (${id})`,
+      );
+      assert.equal(await root.locator(`${host(id)} .offen`).count(), 0, `@if starts closed (${id})`);
+      const box = await root.locator(`[data-frame-box="${id}"] .marke`).boundingBox();
+      await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+      await waitFor(
+        async () => (await root.locator(`[data-frame-box="${id}"]`).getAttribute('data-operating')) !== null,
+        `a double click operates the free frame (${id})`,
+        10_000,
+      );
+      await toggle.evaluate((element) => element.click());
+      await waitFor(
+        async () => (await root.locator(`${host(id)} .offen`).count()) === 1,
+        `in the mode a (click) binding re-renders the @if block (${id})`,
+        10_000,
+      );
       const own = await root.locator(`${host(id)} p.hidden`).evaluate((element) => {
         element.click();
         const flex = element.parentElement.querySelector('span.flex');
@@ -272,6 +306,12 @@ test(
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
     }
+    await page.keyboard.press('Escape');
+    await waitFor(
+      async () => (await root.locator('[data-operating]').count()) === 0,
+      'Esc ends the mode on the free frame',
+      10_000,
+    );
 
     const tailwindStyle = (frameId, selector, properties) =>
       root
