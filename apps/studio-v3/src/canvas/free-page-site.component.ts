@@ -33,7 +33,7 @@ import {
   StartPage,
 } from '../app/studio-bridge';
 import { LocalRect } from './free-page-frame';
-import { freeSectionDomOf } from './free-section-dom';
+import { freeSectionDomOf, holdFreePageNavigation } from './free-section-dom';
 
 /** The screen height a free page's `vh` lengths resolve against, per frame device. */
 export const FREE_PAGE_VIEWPORT_H = { desktop: 800, phone: 844 } as const;
@@ -184,13 +184,7 @@ export class FreePageSiteComponent {
 
   public constructor() {
     const stopObserving = observeBorderBoxes([this.host], () => this.layoutCount.update((count) => count + 1));
-    const unlisten = [
-      this.renderer.listen(this.host, 'click', (event) => {
-        const target = event.target as Partial<Element> | null;
-        if (target?.closest?.('a[href], form')) event.preventDefault();
-      }),
-      this.renderer.listen(this.host, 'submit', (event) => event.preventDefault()),
-    ];
+    const unlisten = holdFreePageNavigation(this.host, this.renderer);
     afterNextRender(() => {
       const scroller = this.host.closest<HTMLElement>('[data-frame-scroll]');
       if (scroller) {

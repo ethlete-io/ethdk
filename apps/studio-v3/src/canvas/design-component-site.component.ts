@@ -20,12 +20,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
+import { injectRenderer } from '@ethlete/core';
 import { observeBorderBoxes } from '../app/canvas-layout';
 import { designHostStyleOf } from '../app/direction-theme';
 import { sectionLabelOf } from '../app/explorer-tree';
 import { Direction, Pairing, PaletteColors, SpacingScale, StartPage } from '../app/studio-bridge';
 import { injectDesignFrames } from './design-frames';
-import { freeSectionDomOf } from './free-section-dom';
+import { freeSectionDomOf, holdFreePageNavigation } from './free-section-dom';
 
 const painted$ = () => animationFrames().pipe(skip(1), take(1));
 
@@ -78,6 +79,7 @@ export class DesignComponentSiteComponent {
   private injector = inject(Injector);
   private frames = injectDesignFrames();
   private destroyRef = inject(DestroyRef);
+  private renderer = injectRenderer();
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   public file = input.required<string>();
   public frameId = input.required<string>();
@@ -147,8 +149,10 @@ export class DesignComponentSiteComponent {
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),
     );
+    const unlisten = holdFreePageNavigation(this.elementRef.nativeElement, this.renderer);
     this.destroyRef.onDestroy(() => {
       stopObserving();
+      for (const stop of unlisten) stop();
       this.frames.settle(this.frameId(), true);
       unregister();
       this.unmount();

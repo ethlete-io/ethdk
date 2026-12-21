@@ -248,6 +248,7 @@ test(
         '</section>',
         `<p class="hidden" onclick="document.body.dataset.freeRan = 'ja'">Text</p><span class="flex">Wort</span>
   <a class="verweis" href="javascript:void 0">Verweis</a>
+  <a class="weg" href="/about">Weg</a>
   <input #schalter class="schalter" type="checkbox" (click)="true" />
   @if (schalter.checked) {
     <p class="offen">offen</p>
@@ -305,6 +306,15 @@ test(
         { hidden: 'block', flex: 'inline', onclick: null, href: null, ran: null },
         `the page's own classes keep their meaning only, handlers and script urls are dropped (${id})`,
       );
+      const away = await root.locator(`${host(id)} a.weg`).evaluate((element) => {
+        let prevented = null;
+        window.addEventListener('click', (event) => (prevented = event.defaultPrevented), { once: true });
+        element.click();
+
+        return { prevented, path: location.pathname };
+      });
+      assert.equal(away.prevented, true, `in the mode an ordinary link does not navigate the canvas (${id})`);
+      assert.match(away.path, /canvas\.html$/u, `the canvas document stays (${id})`);
     }
     await page.keyboard.press('Escape');
     await waitFor(

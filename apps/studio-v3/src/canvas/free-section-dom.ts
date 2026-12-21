@@ -1,4 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- a free page's sections are the agent's own markup; no Angular query sees its data-section elements */
+import { AngularRenderer } from '@ethlete/core';
 import { rectHolds } from '../app/canvas-layout';
 import { freeSectionIdOf, LocalRect } from './free-page-frame';
 
@@ -63,3 +64,12 @@ export const freeSectionDomOf = (host: HTMLElement, sectionIds: () => readonly s
     },
   };
 };
+
+/** Holds a link or form in a free page from navigating the canvas document; returns the listener teardown. */
+export const holdFreePageNavigation = (host: HTMLElement, renderer: AngularRenderer) => [
+  renderer.listen(host, 'click', (event) => {
+    const target = event.target as Partial<Element> | null;
+    if (target?.closest?.('a[href], form')) event.preventDefault();
+  }),
+  renderer.listen(host, 'submit', (event) => event.preventDefault()),
+];
