@@ -22,8 +22,11 @@ test('designCssOf turns width media into frame container queries, nested and mix
     '@media (max-width: 700px) { .a { width: 50vw } } @media screen and (min-width: 40rem) and (hover: hover) { .b { color: blue } } @media (min-width: 1px) { @supports (display: grid) { .c { top: 0 } } }',
   );
 
-  assert.match(css, /@container studio-free-page \(max-width: 700px\) \{\s*\.a \{ width: 50cqw \}/u);
-  assert.match(css, /@container studio-free-page \(min-width: 40rem\) \{ @media \(hover: hover\) \{/u);
+  assert.match(
+    css,
+    /@container studio-free-page \(max-width: 700px\) \{\s*\.a \{ width: calc\(50 \* var\(--studio-vw\)\) \}/u,
+  );
+  assert.match(css, /@container studio-free-page \(min-width: 640px\) \{ @media \(hover: hover\) \{/u);
   assert.match(css, /@container studio-free-page \(min-width: 1px\) \{\s*@supports \(display: grid\) \{\s*\.c/u);
 });
 
@@ -35,8 +38,8 @@ test('designCssOf expresses vh, vmin and vmax against the frame height variable,
   assert.match(css, /height: calc\(100 \* var\(--studio-vh\)\)/u);
   assert.match(css, /margin: calc\(-2\.5 \* var\(--studio-vh\)\)/u);
   assert.match(css, /calc\(calc\(50 \* var\(--studio-vh\)\) - 8px\)/u);
-  assert.match(css, /width: calc\(10 \* min\(1cqw, var\(--studio-vh\)\)\)/u);
-  assert.match(css, /top: calc\(5 \* max\(1cqw, var\(--studio-vh\)\)\)/u);
+  assert.match(css, /width: calc\(10 \* min\(var\(--studio-vw\), var\(--studio-vh\)\)\)/u);
+  assert.match(css, /top: calc\(5 \* max\(var\(--studio-vw\), var\(--studio-vh\)\)\)/u);
 });
 
 test('designCssOf evaluates height, orientation and ratio features per frame device', () => {
@@ -70,4 +73,97 @@ test('designCssOf resolves product asset urls through the resolver and leaves ot
 
   assert.match(css, /url\("\/@fs\/p\/assets\/img\/hero\.png"\)/u);
   assert.match(css, /url\(https:\/\/x\/y\.png\)/u);
+});
+
+test('designCssOf skips escaped quotes and braces inside strings and comments', () => {
+  const css = designCssOf(
+    '.x{content:"a\\"}b";color:red} /* } " */ .y{content:"/*";top:1px} @media (max-width: 700px){.z{top:2px}}',
+  );
+
+  assert.match(css, /\.x \{content:"a\\"\}b";color:red\}/u);
+  assert.match(css, /\.y \{content:"\/\*";top:1px\}/u);
+  assert.match(css, /@container studio-free-page \(max-width: 700px\) \{\s*\.z/u);
+});
+
+test('designCssOf rewrites a media query nested in a rule', () => {
+  const css = designCssOf('.hero { color: blue; @media (max-width:500px) { color:red } }');
+
+  assert.match(css, /@container studio-free-page \(max-width:500px\) \{ color:red \}/u);
+  assert.doesNotMatch(css, /@media/u);
+});
+
+test('designCssOf keeps :not() lists in the host argument', () => {
+  const css = designCssOf('body:not(.a,.b), .card { top: 0 } :is(:root:not(.a,.b), .z) .c { top: 1px }');
+
+  assert.match(css, /:host\(:not\(\.a,\.b\)\), \.card \{/u);
+  assert.match(css, /:is\(:host\(:not\(\.a,\.b\)\), \.z\) \.c/u);
+});
+
+test('designCssOf hoists or drops keyframes and layers of a width media query by the frame widths', () => {
+  const always = designCssOf(
+    '@media (min-width: 100px) { @keyframes spin { to { opacity: 0 } } .a { animation: spin 1s } }',
+  );
+  const never = designCssOf('@media (min-width: 5000px) { @keyframes spin { to { opacity: 0 } } }');
+  const mixed = designCssOf('@media (min-width: 800px) { @layer base { .x { color: red } } }');
+
+  assert.doesNotMatch(always, /@container|@media/u);
+  assert.match(always, /@keyframes spin/u);
+  assert.doesNotMatch(never, /keyframes/u);
+  assert.match(mixed, /@media \(min-width: 800px\) \{\s*@layer base/u);
+  assert.doesNotMatch(mixed, /@container/u);
+});
+
+test('designCssOf answers not and or media queries per frame device', () => {
+  const not = designCssOf('@media not (orientation: landscape) { .a { top: 1px } }');
+  const or = designCssOf('@media (width < 500px) or (orientation: portrait) { .a { top: 1px } }');
+
+  assert.match(
+    not,
+    /@container studio-free-page not \(style\(--studio-device: desktop\)\)|@container studio-free-page style\(--studio-device: phone\)|@container studio-free-page \(not /u,
+  );
+  assert.doesNotMatch(not, /@media/u);
+  assert.match(
+    or,
+    /@container studio-free-page \(\(width < 500px\)\) or \(style\(--studio-device: phone\)\)|@container studio-free-page \(width < 500px\) or/u,
+  );
+  assert.doesNotMatch(or, /@media/u);
+});
+
+test('designCssOf converts media rem and em to px at the 16px browser default', () => {
+  const css = designCssOf('@media (max-width: 30rem) { .a { top: 1px } } @media (min-width: 20em) { .b { top: 1px } }');
+
+  assert.match(css, /\(max-width: 480px\)/u);
+  assert.match(css, /\(min-width: 320px\)/u);
+});
+
+test('designCssOf evaluates vh in a media query per device and leaves strings, urls and exponents alone', () => {
+  const css = designCssOf(
+    '@media (min-height: 100vh) { .a { top: 1px } } .b { height: calc(1e-1vh + 8px); background: url("10vh.svg"); content: "5vh"; margin: 3vh }',
+  );
+
+  assert.doesNotMatch(css, /@media[^{]*var\(/u);
+  assert.match(css, /@media all/u);
+  assert.match(css, /height: calc\(calc\(1e-1 \* var\(--studio-vh\)\) \+ 8px\)/u);
+  assert.match(css, /url\("10vh\.svg"\)/u);
+  assert.match(css, /content: "5vh"/u);
+  assert.match(css, /margin: calc\(3 \* var\(--studio-vh\)\)/u);
+});
+
+test('designCssOf resolves vw against the frame, not an author container', () => {
+  const css = designCssOf('.a { width: 50vw; height: 10vmin }');
+
+  assert.match(css, /width: calc\(50 \* var\(--studio-vw\)\)/u);
+  assert.match(css, /@container studio-free-page style\(--studio-device: phone\) \{\s*:host \{ --studio-vw: 3\.9px/u);
+  assert.doesNotMatch(css, /cqw/u);
+});
+
+test('designCssOf keeps the fragment of a product asset url and remote imports', () => {
+  const css = designCssOf(
+    '@import "https://example.com/fonts.css"; @import url(local.css); .a { filter: url(assets/f.svg#blur) }',
+    () => '/@fs/p/f.svg',
+  );
+
+  assert.match(css, /@import "https:\/\/example\.com\/fonts\.css";/u);
+  assert.doesNotMatch(css, /local\.css/u);
+  assert.match(css, /url\(\/@fs\/p\/f\.svg#blur\)/u);
 });

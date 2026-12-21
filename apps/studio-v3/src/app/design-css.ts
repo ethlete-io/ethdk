@@ -8,7 +8,7 @@ export type DesignAssetUrlOf = (assetPath: string) => string | null;
 /**
  * A design stylesheet as the canvas frame needs it, whoever wrote it (a component's css file or a stylesheet generated
  * from its templates): width `@media` as `@container studio-free-page` on the frame, `vh`/`vmin`/`vmax` against the frame
- * height (`--studio-vh`), `vw` as `cqw`, height, ratio and orientation features as `--studio-device` style queries,
+ * height (`--studio-vh`), `vw` against the frame width (`--studio-vw`), height, ratio and orientation features as `--studio-device` style queries,
  * `:root`/`html`/`body` as `:host`, product `assets/` urls through `assetUrlOf`. Scoping stays with Angular.
  */
 export type DesignCssOptions = {

@@ -62,7 +62,8 @@ test('freePageCssOf answers height and orientation features against the viewport
     '@container studio-free-page (max-width: 600px) |@media (hover: none) ',
   );
   assert.equal(css('print and (orientation: landscape)'), '@media not all');
-  assert.equal(css('not all and (orientation: portrait)'), '@media not all and (orientation: portrait)');
+  assert.equal(css('not all and (orientation: portrait)'), '@media not all');
+  assert.equal(css('not (orientation: landscape)'), '@media all');
 });
 
 test('freePageCssOf renames keyframes per page, keeps font faces and drops imports', () => {
