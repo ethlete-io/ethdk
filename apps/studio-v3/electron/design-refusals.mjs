@@ -7,6 +7,7 @@ import {
 } from '@angular/compiler';
 import { ALLOWED_ATTRIBUTES } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
+import { isAssetId } from '../src/app/studio-image.ts';
 import { isSdkHost } from './sdk-hosts.mjs';
 import { STUDIO_ELEMENT_HELPERS } from './studio-part-markup.mjs';
 
@@ -15,6 +16,10 @@ const ANGULAR_TAGS = new Set(['ng-template', 'ng-container', 'ng-content']);
 
 /** The `studio-*` elements Studio renders on some path today (the free page site, the composed page); any other `studio-*` tag is unknown. */
 export const HANDLED_STUDIO_TAGS = [...Object.keys(ALLOWED_ATTRIBUTES), 'studio-use', 'studio-prop'];
+
+const REPEAT_TAG = 'studio-repeat';
+const FIELD_TAG = 'studio-field';
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
 const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter(
   (tag) => tag !== PART_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
@@ -80,13 +85,75 @@ const walk = (nodes, visit, inSection = false) => {
   );
 };
 
+/** @typedef {{ fields: Record<string, string>; images: string[] }} DataSetShape */
+
+/** @param {unknown[]} nodes @param {Record<string, DataSetShape> | null} sets */
+const repeatRefusalsOf = (nodes, sets) => {
+  const lines = new Set();
+  /** @param {TmplAstElement} element @param {string} field @param {{ set: string; shape?: DataSetShape } | null} repeat @param {boolean} image */
+  const readField = (element, field, repeat, image) => {
+    if (!repeat)
+      return lines.add(`<${element.name} ${image ? 'field' : 'name'}="${field}"> steht nur in einem <${REPEAT_TAG}>`);
+    if (!FIELD_NAME.test(field)) return lines.add(`<${element.name}>: "${field}" ist kein Feldname (a-z, A-Z, 0-9)`);
+    if (!repeat.shape) return;
+    if (!Object.hasOwn(repeat.shape.fields, field)) {
+      lines.add(`<${REPEAT_TAG} set="${repeat.set}"> liest das Feld "${field}", data/${repeat.set}.json hat es nicht`);
+    } else if (image && !repeat.shape.images.includes(field)) {
+      lines.add(
+        `<${REPEAT_TAG} set="${repeat.set}"> zeigt das Feld "${field}" als Bild, data/${repeat.set}.json führt es nicht unter "images"`,
+      );
+    }
+  };
+  /** @param {unknown[]} list @param {{ set: string; shape?: DataSetShape } | null} repeat */
+  const visitAll = (list, repeat) =>
+    tmplAstVisitAll(
+      new (class extends TmplAstRecursiveVisitor {
+        /** @override @param {TmplAstElement} element */
+        visitElement(element) {
+          if (element.name === REPEAT_TAG) {
+            const set = staticAttributeOf(element, 'set')?.value.trim() ?? '';
+            const by = staticAttributeOf(element, 'by')?.value.trim() ?? '';
+            if (repeat) lines.add(`<${REPEAT_TAG}> darf nicht in einem <${REPEAT_TAG}> stehen`);
+            else if (!isAssetId(set)) lines.add(`<${REPEAT_TAG}>: set "${set}" ist keine id (a-z, 0-9, -)`);
+            else if (!element.endSourceSpan) lines.add(`<${REPEAT_TAG} set="${set}"> braucht ein schließendes Tag`);
+            else if (sets && !Object.hasOwn(sets, set)) {
+              lines.add(`<${REPEAT_TAG}> wiederholt den Datensatz "${set}", es fehlt data/${set}.json`);
+            }
+            const here = { set, shape: sets && Object.hasOwn(sets, set) ? sets[set] : undefined };
+            if (by && !repeat) readField(element, by, here, false);
+            visitAll(element.children, repeat ?? here);
+
+            return;
+          }
+          if (element.name === FIELD_TAG) {
+            const name = staticAttributeOf(element, 'name')?.value.trim() ?? '';
+            if (element.children.length)
+              lines.add(`<${FIELD_TAG} name="${name}"> bleibt leer: ${FIELD_TAG} zeigt den Wert der Zeile`);
+            else readField(element, name, repeat, false);
+
+            return;
+          }
+          const field = element.name === 'studio-media' ? staticAttributeOf(element, 'field')?.value.trim() : '';
+          if (field) readField(element, field, repeat, true);
+          super.visitElement(element);
+        }
+      })(),
+      /** @type {any} */ (list),
+    );
+  visitAll(nodes, null);
+
+  return [...lines];
+};
+
 /**
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
  * selector matches, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
  * an unknown ref, a part `expanded` (the template after `expandStudioParts`) still holds because its row breaks, and,
- * with `free`, a part outside every `data-section`. Empty when `html` does not parse: the parse error is its own line.
+ * with `free`, a part outside every `data-section`; a `studio-repeat` or `studio-field` Studio cannot expand and, with
+ * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. Empty when `html` does
+ * not parse: the parse error is its own line.
  */
-export function designRefusalsOf(html, file, { kindOf = null, expanded = html, free = false } = {}) {
+export function designRefusalsOf(html, file, { kindOf = null, expanded = html, free = false, sets = null } = {}) {
   const original = nodesOf(html, file);
   const rendered = expanded === html ? original : nodesOf(expanded, file);
   if (!original || !rendered) return [];
@@ -123,6 +190,7 @@ export function designRefusalsOf(html, file, { kindOf = null, expanded = html, f
     });
     refusals.push(...refs);
   }
+  refusals.push(...repeatRefusalsOf(rendered, sets));
 
   return refusals;
 }

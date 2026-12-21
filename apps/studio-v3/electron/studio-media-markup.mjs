@@ -2,7 +2,7 @@ import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angula
 import { aspectRatioOf, isAssetId } from '../src/app/studio-image.ts';
 
 const FIELD = /^[a-z][a-z0-9]*$/iu;
-const MEDIA = /<studio-media\b/iu;
+const MEDIA = /<studio-(?:media|repeat)\b/iu;
 /** @typedef {import('@angular/compiler').TmplAstElement} Element */
 /** @typedef {import('@angular/compiler').ParseSourceSpan} SourceSpan */
 
@@ -78,16 +78,9 @@ export function expandStudioMedia(html, file) {
           const set = read(element, 'set');
           const by = read(element, 'by');
           if (inRepeat || !element.endSourceSpan || !isAssetId(set) || (by && !FIELD.test(by))) return;
-          const before = edits.length;
-          const beforePictures = pictures;
           inRepeat = true;
           super.visitElement(element);
           inRepeat = false;
-          if (pictures === beforePictures) {
-            edits.length = before;
-
-            return;
-          }
           const loop = `('${set}' | studioRows)`;
           const row = by ? `<span style="display: contents" [attr.data-row]="studioRow.${by}">` : '';
           replace(

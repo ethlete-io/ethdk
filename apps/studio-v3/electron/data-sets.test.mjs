@@ -226,3 +226,44 @@ test('a part inside a repeat counts once per row of its data set', () => {
 test('a data set row count reads 1 Zeile, not 1 Zeilen', () => {
   assert.deepEqual([0, 1, 2, 4].map(rowCountLabelOf), ['0 Zeilen', '1 Zeile', '2 Zeilen', '4 Zeilen']);
 });
+
+const freeStart = (name, html) => {
+  const folder = product(name, {
+    sections: [],
+    data: { titel: { name: 'Titel', fields: { name: 'Name' }, rows: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] } },
+  });
+  const start = join(folder, 'pages', 'start');
+  writeFileSync(join(start, 'page.json'), json({ free: true }));
+  writeFileSync(join(start, 'page.html'), html);
+  writeFileSync(join(start, 'page.css'), '');
+
+  return folder;
+};
+
+test('a free page that repeats over a data set renders on the design component and lists its use', async () => {
+  const state = await startStateOf(
+    freeStart(
+      'free-angular',
+      '<main data-section="list"><studio-repeat set="titel" by="name"><p><studio-field name="name" /></p></studio-repeat></main>',
+    ),
+  );
+  assert.ok(state.page.component, 'the page renders on the design component, not the free page site');
+  assert.equal(state.page.component.error, undefined);
+  assert.deepEqual(
+    state.dataSets.find((set) => set.id === 'titel').uses.map((use) => use.pageId),
+    ['start'],
+  );
+});
+
+test('a free page that repeats over a missing set or reads an unknown field is refused on the design component', async () => {
+  const state = await startStateOf(
+    freeStart(
+      'free-angular-missing',
+      '<main data-section="list"><studio-repeat set="weg"><p><studio-field name="name" /></p></studio-repeat><studio-repeat set="titel"><p><studio-field name="score" /></p></studio-repeat></main>',
+    ),
+  );
+  assert.deepEqual(state.page.component.refusals, [
+    '<studio-repeat> wiederholt den Datensatz "weg", es fehlt data/weg.json',
+    '<studio-repeat set="titel"> liest das Feld "score", data/titel.json hat es nicht',
+  ]);
+});

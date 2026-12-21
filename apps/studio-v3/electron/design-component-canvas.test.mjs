@@ -815,6 +815,51 @@ test(
         `the round check names the refusal: ${JSON.stringify(findings)}`,
       );
     }
+    const repeat = (set) =>
+      `<studio-repeat set="${set}" by="titel" class="titel-liste"><p class="titel-zeile"><studio-field name="titel" /></p></studio-repeat></section>`;
+    const threeTitles = ['Erster Titel', 'Zweiter Titel', 'Dritter Titel'];
+    await page.evaluate((titles) => {
+      const shell = window.ng.getComponent(document.querySelector('et-studio-shell'));
+
+      return window.studioV3.setDataRows({
+        key: shell.chat().key,
+        productId: 'produkt-a',
+        id: 'titel',
+        rows: titles.map((titel) => ({ titel })),
+      });
+    }, threeTitles);
+    await writeFile(html2, parseable.replace('</section>', repeat('titel')));
+    for (const device of ['desktop', 'phone']) {
+      const frameId = `r2:variante-c:${device}`;
+      await waitFor(
+        async () => (await root.locator(`${host(frameId)} [data-row]`).count()) === 3,
+        `a studio-repeat renders its three rows on the Angular path in the ${device} frame`,
+        30_000,
+      );
+      assert.equal(
+        (await root.locator(`${host(frameId)} [data-row] .titel-zeile`).allTextContents())
+          .map((line) => line.trim())
+          .join('|'),
+        threeTitles.join('|'),
+      );
+      assert.equal(await root.locator(`et-free-page-site[data-frame-id="${frameId}"]`).count(), 0);
+    }
+    const repeatShot = process.env['STUDIO_V3_REPEAT_SHOT'];
+    if (repeatShot) await shotOf(repeatShot, c2, 'r2:variante-c:phone');
+    await writeFile(html2, parseable.replace('</section>', repeat('gibts-nicht')));
+    await waitFor(
+      async () => /Datensatz "gibts-nicht"/u.test(await root.locator(`[data-design-error="${c2}"]`).textContent()),
+      'a repeat over a missing set is refused in its frame',
+      30_000,
+    );
+    const missingSet = roundFindingsOf({ state: await startStateOf(productDir, { pageId: 'start' }) });
+    assert.ok(
+      missingSet.some(
+        ({ rule, round, text }) =>
+          rule === 'design-refusal' && round === 'layout:2' && /Datensatz "gibts-nicht"/u.test(text),
+      ),
+      `the round check names the missing set: ${JSON.stringify(missingSet)}`,
+    );
     await writeFile(html2, parseable);
     await waitFor(
       async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,

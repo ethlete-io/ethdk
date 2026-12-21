@@ -241,7 +241,7 @@ export const shownPageOf = (folder, page) => {
 
 const STUDIO_ELEMENT = /<studio-/iu;
 
-const freeDesignComponentOf = async (dir, id, html, names, root) => {
+const freeDesignComponentOf = async (dir, id, html, names, root, sets) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
   const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
@@ -254,7 +254,7 @@ const freeDesignComponentOf = async (dir, id, html, names, root) => {
       : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
   }
   const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
-  const refusals = designRefusalsOf(html, `${id}.html`, { kindOf, expanded, free: true });
+  const refusals = designRefusalsOf(html, `${id}.html`, { kindOf, expanded, free: true, sets });
   if (!refusals.length && parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
   const read = scaffoldDesignComponent(dir, names, { root, files, kindOf });
   if (read.error) return null;
@@ -266,13 +266,13 @@ const freeDesignComponentOf = async (dir, id, html, names, root) => {
   };
 };
 
-const designComponentOf = async (dir, names, root) => {
+const designComponentOf = async (dir, names, root, sets) => {
   const { scaffoldDesignComponent } = await import('./design-component.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
   const read = scaffoldDesignComponent(dir, names, { root });
   if (read.error) return { error: read.error };
   const html = await readText(join(dir, 'page.component.html'));
-  const refusals = html === null ? [] : designRefusalsOf(html, 'page.component.html');
+  const refusals = html === null ? [] : designRefusalsOf(html, 'page.component.html', { sets });
 
   return {
     files: { html, css: (await readText(join(dir, 'page.component.css'))) ?? '' },
@@ -309,6 +309,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
   const iconRounds = [];
   const logoRounds = [];
   const errors = [];
+  const designSets = readDataSets(folder);
   const parsed = async (path, label, known, parse = known) => {
     const text = typeof known === 'string' || known === null ? known : await readText(path);
     if (text === null) return null;
@@ -343,7 +344,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
           ? { error: 'Der Ordner liegt hinter einem Symlink' }
           : scaffolded.has(real)
             ? { error: `Der Ordner ist schon die Variante ${scaffolded.get(real)}` }
-            : await designComponentOf(componentDir, names, folder);
+            : await designComponentOf(componentDir, names, folder, await designSets);
         if (!component.error) scaffolded.set(real, id);
         if (component.error) {
           const line = `${roundDir}/${id}/page.component.html ist ungültig: ${component.error}`;
@@ -367,7 +368,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         continue;
       }
       const names = [basename(folder), basename(dirname(roundDir)), basename(roundDir), id];
-      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder);
+      const component = await freeDesignComponentOf(join(folder, roundDir), id, html, names, folder, await designSets);
       roundFiles.push({ id, text, html, css, ...(component ? { component } : {}) });
     }
 
@@ -448,6 +449,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         html,
         freePageNamesOf(basename(folder), id),
         folder,
+        await designSets,
       );
       if (component) page.component = component;
       else delete page.component;

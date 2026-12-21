@@ -64,3 +64,39 @@ test('a part inside a bound data-section is not loose', () => {
     );
   }
 });
+
+const SETS = { titel: { fields: { name: 'Name', bild: 'Bild' }, images: [] } };
+
+test('a repeat over a known set with known fields is not refused', () => {
+  const html =
+    '<section data-section="a"><studio-repeat set="titel" by="name"><p><studio-field name="name" /></p></studio-repeat></section>';
+  assert.deepEqual(refusalsOf(html, { sets: SETS }), []);
+});
+
+test('a repeat over a missing set, an unknown field and a field shown as an undeclared image are refused', () => {
+  const missing =
+    '<section data-section="a"><studio-repeat set="weg"><studio-field name="x" /></studio-repeat></section>';
+  assert.deepEqual(refusalsOf(missing, { sets: SETS }), [
+    '<studio-repeat> wiederholt den Datensatz "weg", es fehlt data/weg.json',
+  ]);
+  const fields =
+    '<section data-section="a"><studio-repeat set="titel" by="nr"><studio-field name="score" /><studio-media kind="image" field="bild" purpose="Poster" aspect="2:3" /></studio-repeat></section>';
+  assert.deepEqual(refusalsOf(fields, { sets: SETS }), [
+    '<studio-repeat set="titel"> liest das Feld "nr", data/titel.json hat es nicht',
+    '<studio-repeat set="titel"> liest das Feld "score", data/titel.json hat es nicht',
+    '<studio-repeat set="titel"> zeigt das Feld "bild" als Bild, data/titel.json führt es nicht unter "images"',
+  ]);
+});
+
+test('a nested repeat, a field outside a repeat and a repeat without set id stay refused', () => {
+  const nested =
+    '<section data-section="a"><studio-repeat set="titel"><studio-repeat set="titel"><studio-field name="name" /></studio-repeat></studio-repeat></section>';
+  assert.deepEqual(refusalsOf(nested), ['<studio-repeat> darf nicht in einem <studio-repeat> stehen']);
+  assert.deepEqual(refusalsOf('<p><studio-field name="name" /></p>'), [
+    '<studio-field name="name"> steht nur in einem <studio-repeat>',
+  ]);
+  assert.match(
+    refusalsOf('<studio-repeat set="https://x"><studio-field name="a" /></studio-repeat>')[0] ?? '',
+    /keine id/u,
+  );
+});
