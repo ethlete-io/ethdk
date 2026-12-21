@@ -113,6 +113,34 @@ test(
       'the canvas cannot reach into the shell document',
     );
 
+    const nestedHellos = await root.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const hellos = [];
+          const listener = (event) => {
+            if (event.data?.studioCanvas === 'hello') hellos.push(event.origin);
+          };
+          window.addEventListener('message', listener);
+          const nested = document.createElement('iframe');
+          nested.src = location.href;
+          nested.style.cssText = 'position: fixed; left: -2000px; width: 400px; height: 300px';
+          document.body.append(nested);
+          const end = Date.now() + 30_000;
+          const poll = setInterval(() => {
+            const booted = !!nested.contentDocument?.querySelector('et-canvas-frames')?.childElementCount;
+            if (!booted && Date.now() < end) return;
+            clearInterval(poll);
+            setTimeout(() => {
+              window.removeEventListener('message', listener);
+              nested.remove();
+              if (booted) resolve(hellos);
+              else reject(new Error('the nested canvas did not boot'));
+            }, 1_500);
+          }, 50);
+        }),
+    );
+    assert.deepEqual(nestedHellos, [], 'a canvas embedded by a document other than the shell offers it no bridge');
+
     const text = (frameId, selector) => root.locator(`${host(frameId)} ${selector}`).textContent();
     assert.equal((await text('r1:variante-a:desktop', '.marke')).trim(), 'a0');
     await root.evaluate(() => {

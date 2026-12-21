@@ -14,6 +14,20 @@ export function canvasTargetOf(requestUrl, port) {
   return `http://127.0.0.1:${port}${url.pathname}${url.search}`;
 }
 
+const SHELL_ORIGIN_META = 'studio-shell-origin';
+const CANVAS_PAGE = '/canvas.html';
+
+const attributeOf = (value) =>
+  value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/** The canvas page with the shell origin it may serve named in its head; unchanged when it has no head. */
+export function canvasPageOf(html, shellOrigin) {
+  return html.replace(
+    /<head(?:\s[^>]*)?>/iu,
+    (head) => `${head}<meta name="${SHELL_ORIGIN_META}" content="${attributeOf(shellOrigin)}" />`,
+  );
+}
+
 /** Whether a window or frame may navigate to `url`: only the shell origin and the canvas origin. */
 export function navigationAllowed(url, shellOrigin) {
   const destination = new URL(url);
@@ -31,9 +45,9 @@ export function registerCanvasScheme(protocol) {
   ]);
 }
 
-/** Serves the canvas origin from the local Vite server on `port`. */
-export function handleCanvasProtocol({ protocol, net, port }) {
-  protocol.handle(CANVAS_SCHEME, (request) => {
+/** Serves the canvas origin from the local Vite server on `port`, its page naming `shellOrigin` as its one shell. */
+export function handleCanvasProtocol({ protocol, net, port, shellOrigin }) {
+  protocol.handle(CANVAS_SCHEME, async (request) => {
     const target = canvasTargetOf(request.url, port);
     if (!target) return new Response(null, { status: 404 });
 
@@ -42,7 +56,16 @@ export function handleCanvasProtocol({ protocol, net, port }) {
     // of the canvas then fails with net::ERR_UNEXPECTED.
     headers.delete('origin');
 
-    return net.fetch(target, { method: request.method, headers, bypassCustomProtocolHandlers: true });
+    const response = await net.fetch(target, { method: request.method, headers, bypassCustomProtocolHandlers: true });
+    if (new URL(request.url).pathname !== CANVAS_PAGE || !response.ok) return response;
+
+    const pageHeaders = new Headers(response.headers);
+    pageHeaders.delete('content-length');
+
+    return new Response(canvasPageOf(await response.text(), shellOrigin), {
+      status: response.status,
+      headers: pageHeaders,
+    });
   });
 
   return () => protocol.unhandle(CANVAS_SCHEME);

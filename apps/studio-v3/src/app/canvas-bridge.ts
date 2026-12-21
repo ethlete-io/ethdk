@@ -184,9 +184,19 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
   };
 };
 
-/** Offers `bridge` to the Studio window that embeds the canvas document `win`; does nothing in a top-level window. */
-export const serveCanvasBridge$ = (win: Window, bridge: CanvasBridge): Observable<never> => {
-  const shellOrigin = win.location.ancestorOrigins?.[0];
+/**
+ * Offers `bridge` to the Studio shell on `shellOrigin` when it is the window that embeds the canvas document `win`;
+ * does nothing in a top-level window.
+ */
+export const serveCanvasBridge$ = ({
+  win,
+  bridge,
+  shellOrigin,
+}: {
+  win: Window;
+  bridge: CanvasBridge;
+  shellOrigin: string | null;
+}): Observable<never> => {
   if (win.parent === win || !shellOrigin) return EMPTY;
 
   const connects$ = fromEvent<MessageEvent>(win, 'message').pipe(

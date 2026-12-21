@@ -23,6 +23,7 @@ import {
   CanvasView,
   serveCanvasBridge$,
 } from '../app/canvas-bridge';
+import { shellOriginOf } from '../app/canvas-messages';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
@@ -251,7 +252,9 @@ export class CanvasFramesComponent {
     afterNextRender(() => {
       if (!win) return;
       publishRoundRender(win, this.bridge);
-      serveCanvasBridge$(win, this.bridge).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+      serveCanvasBridge$({ win, bridge: this.bridge, shellOrigin: shellOriginOf(document) })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe();
     });
     if (win) {
       // eslint-disable-next-line ethlete/prefer-scroll-state -- the canvas document must never scroll: Studio's chips and pins assume its origin

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CANVAS_ORIGIN, CANVAS_URL, canvasTargetOf, navigationAllowed } from './canvas-protocol.mjs';
+import { CANVAS_ORIGIN, CANVAS_URL, canvasPageOf, canvasTargetOf, navigationAllowed } from './canvas-protocol.mjs';
 
 test('a canvas request goes to the same path and query on the local Vite server', () => {
   assert.equal(
@@ -29,4 +29,13 @@ test('navigation stays on the shell origin and the canvas origin', () => {
 test('the preload hands the shell the canvas URL the protocol serves', () => {
   const preload = readFileSync(new URL('./preload.cjs', import.meta.url), 'utf8');
   assert.ok(preload.includes(`canvasUrl: '${CANVAS_URL}'`), 'preload exposes CANVAS_URL');
+});
+
+test('the canvas page names the shell origin it may serve in its head', () => {
+  const html =
+    '<!doctype html>\n<html lang="de">\n  <head>\n    <meta charset="utf-8" />\n  </head><body></body></html>';
+  const page = canvasPageOf(html, 'http://127.0.0.1:4520');
+  assert.ok(page.includes('<head><meta name="studio-shell-origin" content="http://127.0.0.1:4520" />'), page);
+  assert.ok(canvasPageOf(html, 'http://a"b<c').includes('content="http://a&quot;b&lt;c"'));
+  assert.equal(canvasPageOf('<body></body>', 'http://127.0.0.1:4520'), '<body></body>');
 });

@@ -43,6 +43,7 @@ export type CanvasMessage =
 export const CANVAS_HELLO = 'hello';
 export const CANVAS_CONNECT = 'connect';
 export const CANVAS_HANDSHAKE_KEY = 'studioCanvas';
+const SHELL_ORIGIN_META = 'studio-shell-origin';
 
 const MAX_KEYS = 2000;
 const MAX_TEXT = 500;
@@ -204,3 +205,10 @@ export const sectionRectsOf = (value: unknown): CanvasRect[] | null =>
 /** Whether `data` is the handshake message `step` (the canvas's hello, or the shell's connect). */
 export const isCanvasHandshake = (data: unknown, step: typeof CANVAS_HELLO | typeof CANVAS_CONNECT) =>
   plainOf(data)?.[CANVAS_HANDSHAKE_KEY] === step;
+
+/** The origin of the one Studio shell the canvas document `doc` serves: the one its server named, else its own. */
+export const shellOriginOf = (doc: Document): string | null =>
+  // eslint-disable-next-line ethlete/no-dom-query -- the canvas server names the shell in the page head, outside any Angular tree
+  doc.querySelector<HTMLMetaElement>(`meta[name="${SHELL_ORIGIN_META}"]`)?.content ||
+  doc.defaultView?.location.origin ||
+  null;

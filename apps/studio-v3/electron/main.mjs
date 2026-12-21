@@ -178,7 +178,7 @@ async function start() {
     throw error;
   }
   stopping.signal.throwIfAborted();
-  handleCanvasProtocol({ protocol, net, port: new URL(url).port });
+  handleCanvasProtocol({ protocol, net, port: new URL(url).port, shellOrigin: new URL(url).origin });
   await openWindow(url);
 }
 
