@@ -800,9 +800,12 @@ const attributeEditOf = (attribute: TmplAstTextAttribute, product: string): Temp
 
 const OPEN_TAG = /^<[^\s/>]+/u;
 
-const isFreePageTemplate = (file: string) => !file.endsWith('.component.html');
+const LAYOUT_ROUND_DIR = /^layouts-round-[1-9]\d*$/u;
 
-/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (not `*.component.html`) marks each of its own elements `data-free-el`, so Studio's preflight and utilities never reach them. */
+const isFreePageTemplate = (file: string) =>
+  !file.endsWith('.component.html') && LAYOUT_ROUND_DIR.test(posix.basename(posix.dirname(file)));
+
+/** A design template with static event-handler attributes and script URLs dropped, and product `assets/` paths in `src`, `poster` and `srcset` as their `/@fs` URLs; bound attributes stay with Angular's sanitizer. A free page template (a layout round's `<id>.html`) marks each of its own elements `data-free-el`, so Studio's preflight and utilities never reach them. */
 export function designTemplateMarkupOf(content: string, file: string, product: string) {
   const { nodes, errors } = parseTemplate(content, file, { preserveWhitespaces: true });
 
