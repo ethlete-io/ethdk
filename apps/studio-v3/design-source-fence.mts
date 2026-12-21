@@ -95,39 +95,31 @@ const importRefusalOf = (specifier: string, file: string) => {
   return `Import "${specifier}" ist nicht erlaubt (erlaubt: ${allowed} und Dateien im Produktordner).`;
 };
 
-const isDeclarationName = (node: ts.Identifier) => {
-  const parent = node.parent;
+const checkerOf = (source: ts.SourceFile) => {
+  const host: ts.CompilerHost = {
+    getSourceFile: (name) => (name === source.fileName ? source : undefined),
+    getDefaultLibFileName: () => 'lib.d.ts',
+    writeFile: () => undefined,
+    getCurrentDirectory: () => '/',
+    getCanonicalFileName: (name) => name,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => '\n',
+    fileExists: (name) => name === source.fileName,
+    readFile: () => undefined,
+  };
+  const options: ts.CompilerOptions = { noLib: true, noResolve: true, types: [], allowJs: true };
 
-  return (
-    (ts.isVariableDeclaration(parent) ||
-      ts.isParameter(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isFunctionExpression(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isClassExpression(parent) ||
-      ts.isBindingElement(parent) ||
-      ts.isImportSpecifier(parent) ||
-      ts.isImportClause(parent) ||
-      ts.isNamespaceImport(parent) ||
-      ts.isImportEqualsDeclaration(parent)) &&
-    parent.name === node
-  );
+  return ts.createProgram([source.fileName], options, host).getTypeChecker();
 };
 
-const declaredNamesOf = (source: ts.SourceFile) => {
-  const names = new Set<string>();
-
-  const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && isDeclarationName(node)) {
-      names.add(node.text);
+const isRuntimeDeclaration = (declaration: ts.Node): boolean => {
+  for (let node: ts.Node | undefined = declaration; node; node = node.parent) {
+    if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) {
+      return false;
     }
+  }
 
-    ts.forEachChild(node, visit);
-  };
-
-  visit(source);
-
-  return names;
+  return true;
 };
 
 const isNameOnly = (node: ts.Identifier) => {
@@ -155,7 +147,7 @@ const propertyNameOf = (node: ts.Node): string | null => {
 /** Returns a German refusal message for design code that imports or touches something outside the Canvas fence, otherwise null. */
 export function designSourceRefusalOf(code: string, file: string): string | null {
   const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const declared = declaredNamesOf(source);
+  const checker = checkerOf(source);
   let refusal: string | null = null;
 
   const refuse = (node: ts.Node, text: string) => {
@@ -164,8 +156,16 @@ export function designSourceRefusalOf(code: string, file: string): string | null
     refusal = `Studio lehnt diesen Design-Code ab (Zeile ${line}): ${text}`;
   };
 
+  const isGlobalReference = (node: ts.Identifier) => {
+    const symbol = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node);
+
+    return !symbol?.declarations?.some(isRuntimeDeclaration);
+  };
+
   const isBannedGlobal = (node: ts.Node) =>
-    ts.isIdentifier(node) && BANNED_GLOBALS.has(node.text) && !declared.has(node.text);
+    ts.isIdentifier(node) && BANNED_GLOBALS.has(node.text) && isGlobalReference(node);
 
   const isWindowLike = (node: ts.Node) => isBannedGlobal(node) || propertyNameOf(node) === 'defaultView';
 
@@ -174,7 +174,15 @@ export function designSourceRefusalOf(code: string, file: string): string | null
       return;
     }
 
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+      return;
+    }
+
     if (ts.isExpressionWithTypeArguments(node)) {
+      if (ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ImplementsKeyword) {
+        return;
+      }
+
       visit(node.expression);
 
       return;

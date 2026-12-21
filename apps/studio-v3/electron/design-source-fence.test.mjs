@@ -129,3 +129,24 @@ test('the plugin throws for a refused design file and ignores the rest', () => {
   assert.equal(run(`fetch('/x');`, FILE.replace(/\.ts$/u, '.css')), undefined);
   assert.equal(plugin.enforce, 'pre');
 });
+
+test('a name declared in one scope does not exempt a global use of it in another', () => {
+  assert.match(
+    refusal(`function f(parent) { return parent; }\nexport const g = () => parent.x;`),
+    /Zeile 2.*"parent"/u,
+  );
+  assert.match(refusal(`{ const top = 1; }\nexport const t = top;`), /Zeile 2.*"top"/u);
+  assert.match(refusal(`class A { m(window) { return window; } }\nexport const o = { window };`), /Zeile 2.*"window"/u);
+  assert.match(refusal(`declare const window: any;\nwindow.name;`), /Zeile 2.*"window"/u);
+  assert.match(
+    refusal(`declare namespace N { const top: any; }\ndeclare global { var parent: any; }\ntop; parent;`),
+    /Zeile 3/u,
+  );
+  assert.equal(refusal(`const parent = 1;\nexport const o = { parent };\nexport const p = () => parent + 1;`), null);
+});
+
+test('type-only declarations and implements clauses are not runtime references', () => {
+  assert.equal(refusal(`type parent = { title: string };\nclass Card implements parent { title = 'Card'; }`), null);
+  assert.equal(refusal(`interface Card extends top { x: 1 }\nclass C implements window, top {}`), null);
+  assert.match(refusal(`class Card extends parent {}`), /"parent"/u);
+});
