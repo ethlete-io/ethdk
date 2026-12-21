@@ -54,16 +54,11 @@ const BANNED_GLOBALS = new Set([
   'SharedWorker',
 ]);
 
-const BANNED_PROPERTIES = new Set([
-  'defaultView',
-  'opener',
-  'frameElement',
-  'contentWindow',
-  'contentDocument',
-  'ownerDocument',
-]);
+const ALLOWED_PACKAGE_PREFIX = '@angular/cdk';
 
-const WINDOW_PROPERTIES = new Set(['parent', 'top']);
+const BANNED_PROPERTIES = new Set(['defaultView', 'contentWindow', 'contentDocument', 'ownerDocument']);
+
+const WINDOW_PROPERTIES = new Set(['parent', 'top', 'opener', 'frameElement']);
 
 const productFolderOf = (file: string) => {
   const index = file.indexOf(DESIGN_DIR);
@@ -79,7 +74,11 @@ const productFolderOf = (file: string) => {
 };
 
 const importRefusalOf = (specifier: string, file: string) => {
-  if (ALLOWED_PACKAGES.has(specifier)) {
+  if (
+    ALLOWED_PACKAGES.has(specifier) ||
+    specifier === ALLOWED_PACKAGE_PREFIX ||
+    specifier.startsWith(`${ALLOWED_PACKAGE_PREFIX}/`)
+  ) {
     return null;
   }
 
@@ -91,7 +90,9 @@ const importRefusalOf = (specifier: string, file: string) => {
     }
   }
 
-  return `Import "${specifier}" ist nicht erlaubt (erlaubt: @angular/*, @ethlete/*, rxjs und Dateien im Produktordner).`;
+  const allowed = [...ALLOWED_PACKAGES, ALLOWED_PACKAGE_PREFIX, `${ALLOWED_PACKAGE_PREFIX}/*`].join(', ');
+
+  return `Import "${specifier}" ist nicht erlaubt (erlaubt: ${allowed} und Dateien im Produktordner).`;
 };
 
 const isDeclarationName = (node: ts.Identifier) => {
@@ -180,6 +181,13 @@ export function designSourceRefusalOf(code: string, file: string): string | null
     }
 
     if (ts.isTypeNode(node)) {
+      return;
+    }
+
+    if (
+      (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) ||
+      (ts.isExportDeclaration(node) && node.isTypeOnly)
+    ) {
       return;
     }
 

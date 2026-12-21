@@ -73,6 +73,32 @@ test('harmless uses pass', () => {
   for (const code of ok) assert.equal(refusal(code), null, code);
 });
 
+test('type-only imports and exports pass, a mixed import stays checked', () => {
+  assert.equal(refusal(`import type { Plugin } from 'vite';\nexport type { Plugin } from 'vite';`), null);
+  assert.match(refusal(`import { type Plugin, createServer } from 'vite';`), /Import "vite" ist nicht erlaubt/u);
+});
+
+test('@angular/cdk and its entry points pass, @angular/common/http stays refused', () => {
+  assert.equal(
+    refusal(`import { A11yModule } from '@angular/cdk/a11y';\nimport { Platform } from '@angular/cdk';`),
+    null,
+  );
+  const message = refusal(`import { HttpClient } from '@angular/common/http';`);
+  assert.match(message, /@angular\/common\/http/u);
+  assert.match(message, /@angular\/cdk/u);
+  assert.doesNotMatch(message, /@angular\/\*/u);
+});
+
+test('opener and frameElement are refused only on a window-like receiver', () => {
+  assert.equal(
+    refusal(`const card = { opener: 'Willkommen', frameElement: 1 };\ncard.opener;\ncard['frameElement'];`),
+    null,
+  );
+  for (const code of ['window.opener', 'self.frameElement', "top['opener']", 'document.defaultView.opener']) {
+    assert.match(refusal(code), /nicht erlaubt/u, code);
+  }
+});
+
 test('the plugin judges the code it is handed, not the file on disk', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'design-source-fence-'));
   const file = join(dir, '.ethlete/design/produkt/v/page.component.ts');
