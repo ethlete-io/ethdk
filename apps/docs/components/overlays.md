@@ -77,6 +77,7 @@ Defaults worth knowing:
 | Position                                 | Anchored to `origin` when it's an element or an event (its clickable target), otherwise centered                                                   |
 | `origin` (with strategies)               | Falls back to the currently focused element (used as transform origin too); `null` opens without one, so anchored strategies center                |
 | `customAnimated`                         | `false` - set `true` to disable the built-in animations and drive your own via the [animation lifecycle](/core/animations)                         |
+| `container`                              | The document body. Pass an element to mount inside it instead - see [Mounting inside an element](#mounting-inside-an-element)                      |
 | `zIndex`                                 | The level declared by the nearest `data-et-overlay-layer` ancestor. Defaults to `2147483003` for PiP origins and origins without a declared layer. |
 
 Data goes in via `inputs` (typed against the component's signal inputs: `{ productId: () => id }`), `bindings` (Angular's `inputBinding` / `outputBinding` / `twoWayBinding`) and `providers`. `result: overlayResult<ProductResult>()` types the ref's close result - see [passing data](/components/overlay-openers#passing-data-into-the-overlay).
@@ -491,6 +492,23 @@ Do not write those styles on the pane yourself: positioning and breakpoint switc
 
 Later calls merge into earlier ones, so `updateSize({ width: 900 })` keeps an earlier `maxWidth`. A key set to `null` drops its update and the strategy config's value applies again. Updates last until the overlay closes.
 
+### Mounting inside an element
+
+By default the overlay root is a fixed layer on the document body and covers the window. `container` mounts it inside a given element instead, so the pane, its backdrop and its sheets stay inside that element: a preview frame, an embedded editor, a scaled canvas frame.
+
+```ts
+this.sheet.open({ container: this.frame().nativeElement });
+```
+
+The container must be positioned or transformed (`position: relative`, or a `transform`), and should not scroll itself. A container drawn with `transform: scale()` works: anchored panes are placed in the container's own coordinates and the anchored dialog's enter and leave animation grows from the origin at that scale.
+
+Inside a container:
+
+- Breakpoints still follow the window, so pass the one strategy that fits the container instead of a responsive set.
+- Page scroll is not blocked, since the overlay cannot cover anything outside the container.
+- Space reserved with `reserveOverlayViewportSpace` is ignored: it describes window edges.
+- The full-screen dialog uses its reduced animation (it scales from the centre) rather than growing from the origin to the window.
+
 ### Anchored overlays and the arrow
 
 Anchored strategies position relative to `config.origin` using floating-ui (`placement`, `fallbackPlacements`, `offset`, `shift`, `autoHide`, …). With `arrow: true` (the `anchoredDialogOverlayStrategy` default) the pane renders an arrow pointing at the origin. The arrow takes its background and border from the [surface theme](/core/theming) so it reads as part of the panel - overridable via `--et-overlay-arrow-background` / `--et-overlay-arrow-border` / `--et-overlay-arrow-shadow` (default `none`) - and is the same arrow used by menus, tooltips and toggletips. Half of it hangs off the pane, so its two bordered sides end exactly where the pane's own border line resumes and the two read as one outline.
@@ -549,26 +567,27 @@ When an anchor/trigger exists (and mode is non-modal) the surface opens anchored
 
 `[etOverlay]` mirrors most of the imperative config as inputs:
 
-| Input                                        | Default       | Notes                                                                                          |
-| -------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------- |
-| `mode`                                       | `'non-modal'` | `'modal'` adds backdrop + focus trap semantics                                                 |
-| `role`                                       | -             | Overrides the mode-derived ARIA role                                                           |
-| `disabled`                                   | `false`       | Ignores open requests while set                                                                |
-| `disableClose`                               | `false`       | Forces `closeOnEscape` / `closeOnOutsidePointer` off                                           |
-| `closeOnEscape` / `closeOnOutsidePointer`    | `true`        | `closeOnOutsidePointer: 'except-origin'` leaves a press on the origin to its own click handler |
-| `closeOnNavigation`                          | `true`        | `false` with `disableClose`; see [Closing on navigation](#closing-on-navigation)               |
-| `hasBackdrop`                                | -             | Follows `mode` when unset                                                                      |
-| `autoFocus` / `restoreFocus`                 | - / `true`    | Initial focus target; restore focus on close                                                   |
-| `hostClass` / `backdropClass` / `panelClass` | -             | Extra classes per overlay element                                                              |
-| `placement`                                  | `'bottom'`    | floating-ui placement (anchored mode)                                                          |
-| `fallbackPlacements`                         | -             | Tried when `placement` doesn't fit                                                             |
-| `offset` / `viewportPadding`                 | `8` / `8`     | Distance from anchor / viewport edges                                                          |
-| `shift`                                      | `true`        | Slide along the axis to stay in the viewport                                                   |
-| `autoResize`                                 | `false`       | Constrain size to the available space                                                          |
-| `minAvailableSpace`                          | -             | Shrink into the current side above this many px instead of flipping                            |
-| `autoHide`                                   | `false`       | Hide when the anchor leaves the viewport                                                       |
-| `autoCloseIfReferenceHidden`                 | `false`       | Close instead of just hiding                                                                   |
-| `mirrorWidth`                                | `false`       | Match the anchor's width (select-style panels)                                                 |
+| Input                                        | Default       | Notes                                                                                                 |
+| -------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------- |
+| `mode`                                       | `'non-modal'` | `'modal'` adds backdrop + focus trap semantics                                                        |
+| `role`                                       | -             | Overrides the mode-derived ARIA role                                                                  |
+| `disabled`                                   | `false`       | Ignores open requests while set                                                                       |
+| `disableClose`                               | `false`       | Forces `closeOnEscape` / `closeOnOutsidePointer` off                                                  |
+| `closeOnEscape` / `closeOnOutsidePointer`    | `true`        | `closeOnOutsidePointer: 'except-origin'` leaves a press on the origin to its own click handler        |
+| `closeOnNavigation`                          | `true`        | `false` with `disableClose`; see [Closing on navigation](#closing-on-navigation)                      |
+| `hasBackdrop`                                | -             | Follows `mode` when unset                                                                             |
+| `container`                                  | body          | Mounts the overlay inside this element; see [Mounting inside an element](#mounting-inside-an-element) |
+| `autoFocus` / `restoreFocus`                 | - / `true`    | Initial focus target; restore focus on close                                                          |
+| `hostClass` / `backdropClass` / `panelClass` | -             | Extra classes per overlay element                                                                     |
+| `placement`                                  | `'bottom'`    | floating-ui placement (anchored mode)                                                                 |
+| `fallbackPlacements`                         | -             | Tried when `placement` doesn't fit                                                                    |
+| `offset` / `viewportPadding`                 | `8` / `8`     | Distance from anchor / viewport edges                                                                 |
+| `shift`                                      | `true`        | Slide along the axis to stay in the viewport                                                          |
+| `autoResize`                                 | `false`       | Constrain size to the available space                                                                 |
+| `minAvailableSpace`                          | -             | Shrink into the current side above this many px instead of flipping                                   |
+| `autoHide`                                   | `false`       | Hide when the anchor leaves the viewport                                                              |
+| `autoCloseIfReferenceHidden`                 | `false`       | Close instead of just hiding                                                                          |
+| `mirrorWidth`                                | `false`       | Match the anchor's width (select-style panels)                                                        |
 
 Apart from `disabled`, the overlay reads these inputs when it opens. A change while it is open, such as a new `placement`, applies at the next open.
 
