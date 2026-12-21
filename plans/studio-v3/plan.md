@@ -510,15 +510,15 @@ the render, the shot round within the worker's own turn).
   Rebuild slices (Q2 ok, Tom 21.12.: start with slice 1 = B2003):
   1. Spike (1 day): one fixture page as scaffolded component, 2 variants x 2 devices; cold/edit time, throw in one
      frame, `while(true)` in same-origin vs sandboxed vs cross-site iframe in Electron.
-  B2003 spike done (agent-results/b2003-result.md, b2003/electron-measure.md, prototype.patch, scaffold/): cold
-  45-47 ms median per frame, edits 21-31 ms, heap 65 -> 67 MB for 4 frames, same in every iframe setup. `for(;;)` in a
-  same-origin canvas freezes the whole Studio window (1/100 shell ticks, 0 IPC); sandboxed, custom-protocol and
-  localhost canvases get their own renderer process (100/100 ticks, IPC <= 1 ms) and a re-added iframe is ready in
-  330-550 ms. Throws stay in their frame in every setup. Same-origin design code reaches parent.studioV3, the shell
-  DOM and storage; the others block it. Every setup can read files under Vite fs.allow and postMessage the shell.
-  Doc decision: build the one canvas iframe on a custom privileged protocol (`protocol.handle` -> net.fetch to Vite):
-  full isolation, storage works, no CORS opening, ~+100 MB working set; sandbox alone needs CORS for origin null
-  and has no storage. One canvas ApplicationRef, no app per frame.
+     B2003 spike done (agent-results/b2003-result.md, b2003/electron-measure.md, prototype.patch, scaffold/): cold
+     45-47 ms median per frame, edits 21-31 ms, heap 65 -> 67 MB for 4 frames, same in every iframe setup. `for(;;)` in a
+     same-origin canvas freezes the whole Studio window (1/100 shell ticks, 0 IPC); sandboxed, custom-protocol and
+     localhost canvases get their own renderer process (100/100 ticks, IPC <= 1 ms) and a re-added iframe is ready in
+     330-550 ms. Throws stay in their frame in every setup. Same-origin design code reaches parent.studioV3, the shell
+     DOM and storage; the others block it. Every setup can read files under Vite fs.allow and postMessage the shell.
+     Doc decision: build the one canvas iframe on a custom privileged protocol (`protocol.handle` -> net.fetch to Vite):
+     full isolation, storage works, no CORS opening, ~+100 MB working set; sandbox alone needs CORS for origin null
+     and has no storage. One canvas ApplicationRef, no app per frame.
   2. Loader + scaffold: per frame import `?t=`, createComponent, first detectChanges in try/catch, attachView; errors
      mapped to their frame (mount try/catch, per-frame handler, canvas ErrorHandler by variant folder); .ts via
      `studio:design-changed` with the plugin reload muted, .html/.css via native component update; unique class name
