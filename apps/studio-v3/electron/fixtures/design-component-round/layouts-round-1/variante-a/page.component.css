@@ -1,0 +1,9 @@
+:host {
+  display: block;
+  padding: 24px;
+  color: rgb(230, 230, 230);
+  font: 20px sans-serif;
+}
+.marke {
+  --marke: 0;
+}

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { designComponents, withoutDesignReloads } from './design-components.vite.mts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const workspaceRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -24,7 +25,10 @@ export default defineConfig({
   root,
   css: { postcss: { plugins: [tailwindcss()] } },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
-  plugins: [angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })],
+  plugins: [
+    ...withoutDesignReloads([angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })]),
+    designComponents(),
+  ],
   resolve: {
     tsconfigPaths: true,
     alias: sdkAliases,

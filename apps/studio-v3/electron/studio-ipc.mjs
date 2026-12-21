@@ -57,7 +57,15 @@ const EXTRACT_STATUS = 'Zerlegt die Seite in Bausteine';
 const EXTRACT_TURN_TIMEOUT_MS = 5 * 60_000;
 
 /** Registers the project and agent chat IPC for one window; returns a stop function for app exit. */
-export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut = {}, renderBitmaps = null }) {
+export function registerStudioIpc({
+  ipcMain,
+  dialog,
+  app,
+  window,
+  layoutFanOut = {},
+  renderBitmaps = null,
+  onProject = () => undefined,
+}) {
   const settingsPath = join(app.getPath('userData'), 'studio-v3-project.json');
   const fixedProject = process.env.STUDIO_V3_PROJECT ? resolve(process.env.STUDIO_V3_PROJECT) : null;
   const run = { project: fixedProject, generation: 0, closed: false };
@@ -323,6 +331,7 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       }
       stopAll({ flushed: true });
       run.project = picked.filePaths[0];
+      onProject(run.project);
       await recoverSplits(run.project);
       await writeFile(settingsPath, JSON.stringify({ project: run.project }));
 
@@ -517,7 +526,10 @@ export function registerStudioIpc({ ipcMain, dialog, app, window, layoutFanOut =
       run.project = null;
     }
   }
-  if (run.project) recovered = recoverSplits(run.project);
+  if (run.project) {
+    onProject(run.project);
+    recovered = recoverSplits(run.project);
+  }
 
   return () => {
     run.closed = true;

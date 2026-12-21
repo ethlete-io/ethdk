@@ -29,6 +29,7 @@ import { filter, fromEvent, merge, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
 import { DirectionSiteComponent } from '../app/direction-site.component';
 import { PageSiteComponent } from '../app/page-site.component';
+import { DesignComponentSiteComponent } from './design-component-site.component';
 import { FrameViewportDirective } from './frame-viewport';
 import { FreePageSiteComponent } from './free-page-site.component';
 import { publishRoundRender } from './round-render';
@@ -88,6 +89,14 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
               >
                 {{ frame.drawingStep }}
               </div>
+            } @else if (frame.page?.component; as component) {
+              <et-design-component-site
+                #site
+                [file]="component.file"
+                [frameId]="frame.id"
+                [style.min-height.px]="frame.minH"
+                [attr.data-frame-id]="frame.id"
+              />
             } @else if (frame.page?.free && frame.page; as page) {
               <et-free-page-site
                 #site
@@ -155,7 +164,13 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
     ></div>
   `,
   encapsulation: ViewEncapsulation.None,
-  imports: [DirectionSiteComponent, FrameViewportDirective, FreePageSiteComponent, PageSiteComponent],
+  imports: [
+    DesignComponentSiteComponent,
+    DirectionSiteComponent,
+    FrameViewportDirective,
+    FreePageSiteComponent,
+    PageSiteComponent,
+  ],
   host: { class: 'block' },
 })
 export class CanvasFramesComponent {
@@ -166,7 +181,9 @@ export class CanvasFramesComponent {
   private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
   private siteElements = viewChildren('site', { read: ElementRef<HTMLElement> });
-  private sites = viewChildren<DirectionSiteComponent | PageSiteComponent | FreePageSiteComponent>('site');
+  private sites = viewChildren<
+    DesignComponentSiteComponent | DirectionSiteComponent | PageSiteComponent | FreePageSiteComponent
+  >('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
   protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });

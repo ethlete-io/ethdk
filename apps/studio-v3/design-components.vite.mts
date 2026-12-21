@@ -1,0 +1,56 @@
+import { resolve } from 'node:path';
+import type { Plugin, PluginOption, ViteDevServer } from 'vite';
+
+const DESIGN_DIR = '/.ethlete/design/';
+const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.ts');
+
+type DesignRootMessage = { type?: string; root?: string };
+
+const allowDesignRoot = (server: ViteDevServer, project: string) => {
+  const root = resolve(project, '.ethlete/design');
+  for (const config of [server.config, server.environments.client?.config]) {
+    const allow = config?.server.fs.allow;
+    if (allow && !allow.includes(root)) allow.push(root);
+  }
+};
+
+/** Mutes the full reload the Angular plugin sends for a design component's `.ts`; Studio re-creates that one frame instead. */
+export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
+  for (const plugin of plugins.flat(5) as Plugin[]) {
+    const hook = plugin?.handleHotUpdate;
+    if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
+    plugin.handleHotUpdate = function (context) {
+      if (isDesignSource(context.file)) return [];
+
+      return (hook as (this: unknown, ctx: typeof context) => unknown).call(this, context) as never;
+    };
+  }
+
+  return plugins;
+}
+
+/** Serves design components from the open project's design folder and sends `studio:design-changed` for an edited design `.ts`. */
+export function designComponents(): Plugin {
+  return {
+    name: 'studio-design-components',
+    configureServer(server) {
+      const project = process.env['STUDIO_V3_PROJECT'];
+      if (project) allowDesignRoot(server, project);
+      const onMessage = (message: DesignRootMessage) => {
+        if (message?.type === 'studio:design-root' && message.root) allowDesignRoot(server, message.root);
+      };
+      process.on('message', onMessage);
+      server.httpServer?.once('close', () => process.off('message', onMessage));
+    },
+    hotUpdate: {
+      order: 'post',
+      handler({ file, modules, timestamp }) {
+        if (this.environment.name !== 'client' || !isDesignSource(file)) return;
+        for (const module of modules) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+        this.environment.hot.send({ type: 'custom', event: 'studio:design-changed', data: { file, at: Date.now() } });
+
+        return [];
+      },
+    },
+  };
+}

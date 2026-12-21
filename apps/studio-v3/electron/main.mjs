@@ -63,7 +63,7 @@ function fail(error) {
 function startVite() {
   vite = spawn('node', [viteChildPath], {
     cwd: workspaceRoot,
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', 'inherit', 'ipc'],
   });
   viteExited = new Promise((resolve) => {
     vite.once('exit', (code, signal) => {
@@ -115,6 +115,9 @@ async function openWindow(url) {
     window: studioWindow,
     layoutFanOut: { renderCheck: roundRender.render },
     renderBitmaps: roundRender.renderBitmaps,
+    onProject: (root) => {
+      if (vite?.connected) vite.send({ type: 'studio:design-root', root });
+    },
   });
   stopAgents = () => {
     roundRender.stop();

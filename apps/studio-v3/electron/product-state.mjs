@@ -239,6 +239,29 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
+const designComponentOf = async (dir, names) => {
+  const { scaffoldDesignComponent } = await import('./design-component.mjs');
+  const read = scaffoldDesignComponent(dir, names);
+  if (read.error) return { error: read.error };
+
+  return {
+    files: {
+      html: await readText(join(dir, 'page.component.html')),
+      css: (await readText(join(dir, 'page.component.css'))) ?? '',
+    },
+    page: { file: join(dir, 'page.component.ts'), unknownElements: read.unknownElements },
+  };
+};
+
+const withDesignComponentsOf = (round, roundFiles) => ({
+  ...round,
+  variants: round.variants.map((variant) => {
+    const component = roundFiles.find((file) => file.id === variant.id)?.component;
+
+    return component && variant.page ? { ...variant, page: { ...variant.page, component } } : variant;
+  }),
+});
+
 const pageFolderNamesOf = async (folder) =>
   (await readdir(join(folder, 'pages'), { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory())
@@ -274,6 +297,23 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       if (text === null) continue;
       if (!free) {
         roundFiles.push({ id, text });
+        continue;
+      }
+      const componentDir = join(folder, roundDir, id);
+      if (existsSync(join(componentDir, 'page.component.html'))) {
+        const component = await designComponentOf(componentDir, [
+          basename(folder),
+          basename(dirname(roundDir)),
+          basename(roundDir),
+          id,
+        ]);
+        if (component.error) {
+          const line = `${roundDir}/${id}/page.component.html ist ungültig: ${component.error}`;
+          errors.push(line);
+          quietErrors.push(line);
+          continue;
+        }
+        roundFiles.push({ id, text, ...component.files, component: component.page });
         continue;
       }
       const html = await readText(join(folder, roundDir, `${id}.html`));
@@ -420,12 +460,13 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
       const number = layoutRoundNumberOf(dir);
       if (number === null) continue;
       const roundDir = `${files.dir}/${dir}`;
-      const read = layoutRoundOf(await roundFilesOf(roundDir, { free: id === START_PAGE_ID }), number, {
+      const roundFiles = await roundFilesOf(roundDir, { free: id === START_PAGE_ID });
+      const read = layoutRoundOf(roundFiles, number, {
         ...options,
         pageId: id,
       });
       variantErrorsOf(roundDir, read);
-      if (read.round) rounds.push(read.round);
+      if (read.round) rounds.push(withDesignComponentsOf(read.round, roundFiles));
     }
 
     return rounds.sort((a, b) => a.number - b.number);

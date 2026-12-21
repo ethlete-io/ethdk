@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { stopApp } from './fixtures/stop-app.mjs';
+import { appPort, freePort } from './fixtures/free-port.mjs';
+import { checkedInCase } from './fixtures/case-dir.mjs';
+
+const shot = process.env['STUDIO_V3_DESIGN_COMPONENT_SHOT'];
+const port = await appPort('STUDIO_V3_PORT');
+const cdpPort = await freePort();
+const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
+const round = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
+
+const waitFor = async (check, what, ms = 90_000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await check().catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+};
+
+const productOf = async (dir) => {
+  const project = join(dir, 'project');
+  await cp(checkedInCase, project, { recursive: true });
+  const design = join(project, '.ethlete', 'design');
+  const [[name, entry]] = Object.entries(JSON.parse(await readFile(join(design, 'config.json'), 'utf8')).products);
+  await rename(join(design, name), join(design, 'produkt-a'));
+  await writeFile(join(design, 'config.json'), JSON.stringify({ products: { 'produkt-a': entry } }, null, 2));
+  await writeFile(join(design, 'produkt-a', 'product.json'), JSON.stringify({ name: 'Produkt A' }));
+  const start = join(design, 'produkt-a', 'pages', 'start');
+  await rm(start, { recursive: true, force: true });
+  await cp(round, join(start, 'layouts-round-1'), { recursive: true });
+
+  return { project, roundDir: join(start, 'layouts-round-1') };
+};
+
+test(
+  'Angular design variants paint in the one canvas next to an HTML variant; html and css edits keep their state, a ts edit re-creates only its frames, a throwing variant stays in its own frame',
+  { timeout: 300_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-design-component-'));
+    const { project, roundDir } = await productOf(dir);
+    const app = spawn('node', [headless, `--remote-debugging-port=${cdpPort}`], {
+      env: {
+        ...process.env,
+        PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+        XDG_CONFIG_HOME: join(dir, 'config'),
+        CLAUDE_CONFIG_DIR: join(dir, 'claude-config'),
+        CODEX_HOME: join(dir, 'codex-config'),
+        STUDIO_V3_PROJECT: project,
+        STUDIO_V3_PORT: String(port),
+      },
+      stdio: 'ignore',
+      detached: true,
+    });
+    t.after(async () => {
+      await stopApp(app);
+      await rm(dir, { recursive: true, force: true });
+    });
+    const browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 'CDP');
+    t.after(() => browser.close().catch(() => undefined));
+    const page = await waitFor(
+      async () =>
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((candidate) => candidate.url().startsWith('http')),
+      'Studio window',
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.locator('et-select').first().click({ timeout: 90_000 });
+    await page
+      .locator('et-select-option')
+      .filter({ hasText: /Produkt A/u })
+      .first()
+      .click();
+    const opened = Date.now();
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 30_000 });
+
+    const host = (frameId) => `[data-frame-id="${frameId}"] [data-design-host="${frameId}"]`;
+    const angularFrames = ['variante-a', 'variante-b'].flatMap((id) => [`r1:${id}:desktop`, `r1:${id}:phone`]);
+    const root = await waitFor(async () => {
+      const frame = page.frames().find((candidate) => candidate.url().includes('canvas.html'));
+      if (!frame) return null;
+      const counts = await Promise.all(
+        angularFrames.map((id) =>
+          frame.locator(`[data-frame-id="${id}"][data-ready] [data-design-host="${id}"] .marke`).count(),
+        ),
+      );
+
+      return counts.every((count) => count === 1) ? frame : null;
+    }, 'two Angular variants painted on desktop and phone');
+    const coldMs = Date.now() - opened;
+
+    const text = (frameId, selector) => root.locator(`${host(frameId)} ${selector}`).textContent();
+    assert.equal((await text('r1:variante-a:desktop', '.marke')).trim(), 'a0');
+    assert.equal((await text('r1:variante-b:phone', '.marke')).trim(), 'b0');
+    assert.equal(
+      await root.locator('[data-frame-id="r1:variante-c:desktop"] [data-free-page] .marke').count(),
+      1,
+      'the HTML variant paints as a free page in the same round',
+    );
+    const scaffolded = await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8');
+    assert.match(scaffolded, /export class DesignProduktAStartLayoutsRound1VarianteA \{/u);
+    assert.match(scaffolded, /selector: 'studio-design-produkt-a-start-layouts-round-1-variante-a'/u);
+
+    const failed = await waitFor(
+      () => root.locator('[data-design-error="r1:variante-fehler:desktop"]').textContent(),
+      'the throwing variant shows its error',
+    );
+    assert.match(failed, /Variante Fehler wirft/u);
+    assert.equal(await root.locator('[data-design-error="r1:variante-a:desktop"]').count(), 0);
+
+    const count = (frameId) => text(frameId, '.zaehler');
+    const bump = (frameId) =>
+      root.locator(`${host(frameId)} > *`).evaluate((element) => {
+        const component = window.ng.getComponent(element);
+        component.count.update((value) => value + 1);
+      });
+    await bump('r1:variante-a:desktop');
+    await bump('r1:variante-a:desktop');
+    await waitFor(async () => (await count('r1:variante-a:desktop')).includes('2'), 'the counter counts');
+
+    const variantFile = (name) => join(roundDir, 'variante-a', name);
+    const edit = async (name, change, landed, what) => {
+      const file = variantFile(name);
+      const started = Date.now();
+      await writeFile(file, change(await readFile(file, 'utf8')));
+      await waitFor(landed, what, 30_000);
+
+      return Date.now() - started;
+    };
+    const markeVar = (frameId) =>
+      root
+        .locator(`${host(frameId)} .marke`)
+        .evaluate((element) => getComputedStyle(element).getPropertyValue('--marke').trim());
+
+    const htmlMs = await edit(
+      'page.component.html',
+      (html) => html.replace('>a0<', '>a1<'),
+      async () => (await text('r1:variante-a:phone', '.marke')).trim() === 'a1',
+      'an html edit lands',
+    );
+    assert.match(await count('r1:variante-a:desktop'), /2/u, 'an html edit keeps the component state');
+    const cssMs = await edit(
+      'page.component.css',
+      (css) => css.replace('--marke: 0;', '--marke: 7;'),
+      async () => (await markeVar('r1:variante-a:desktop')) === '7',
+      'a css edit lands',
+    );
+    assert.match(await count('r1:variante-a:desktop'), /2/u, 'a css edit keeps the component state');
+    await bump('r1:variante-b:desktop');
+    await waitFor(async () => (await count('r1:variante-b:desktop')).includes('1'), 'the other counter counts');
+    const tsMs = await edit(
+      'page.component.ts',
+      (ts) => ts.replace("'Etikett 0'", "'Etikett 1'"),
+      async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 1',
+      'a ts edit lands',
+    );
+    assert.match(await count('r1:variante-a:desktop'), /0/u, 'a ts edit re-creates the component');
+    assert.match(await count('r1:variante-b:desktop'), /1/u, 'a ts edit leaves the other variant alone');
+    assert.equal((await text('r1:variante-b:desktop', '.etikett')).trim(), 'Etikett 0');
+
+    const afterFault = await edit(
+      'page.component.html',
+      (html) => html.replace('>a1<', '>a2<'),
+      async () => (await text('r1:variante-a:desktop', '.marke')).trim() === 'a2',
+      'an html edit lands while the throwing variant is open',
+    );
+    assert.equal(await root.locator('[data-design-error]').count(), 2, 'only the throwing variant shows an error');
+    console.log(JSON.stringify({ coldMs, htmlMs, cssMs, tsMs, afterFault }));
+    if (shot) {
+      await page.setViewportSize({ width: 2400, height: 1100 });
+      await page.waitForTimeout(500);
+      const angular = await root.locator('[data-frame-box="r1:variante-b:phone"]').boundingBox();
+      const html = await root.locator('[data-frame-box="r1:variante-c:desktop"]').boundingBox();
+      const clip = await page.evaluate(
+        ({ from, to }) => {
+          const canvas = window.ng.getComponent(document.querySelector('et-canvas'));
+          const view = canvas.viewport().nativeElement.getBoundingClientRect();
+          const left = view.left + 24;
+          const factor = Math.min(4, (view.right - 24 - left) / (to - from));
+          const origin = (from * factor - left) / (factor - 1);
+          canvas.zoomBy(factor, { x: origin - view.left, y: 0 });
+
+          return { x: view.left, y: view.top, width: view.width, height: view.height };
+        },
+        { from: angular.x, to: html.x + html.width },
+      );
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: shot, clip });
+    }
+  },
+);

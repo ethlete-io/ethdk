@@ -4,6 +4,7 @@ import { provideColorScheme, provideColorThemesWithTailwind4, provideSurfaceThem
 import { SURFACE_THEMES } from '../surface-themes';
 import { THEMES } from '../themes';
 import { CanvasFramesComponent } from './canvas-frames.component';
+import { provideCanvasErrorHandler } from './design-frames';
 import './canvas.css';
 
 bootstrapApplication(CanvasFramesComponent, {
@@ -12,5 +13,6 @@ bootstrapApplication(CanvasFramesComponent, {
     ...provideColorThemesWithTailwind4(THEMES),
     ...provideSurfaceThemesWithTailwind4(SURFACE_THEMES),
     provideColorScheme({ mode: 'dark' }),
+    provideCanvasErrorHandler(),
   ],
 }).catch((error) => console.error(error));

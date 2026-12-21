@@ -1,0 +1,129 @@
+import {
+  ApplicationRef,
+  Component,
+  ComponentRef,
+  createComponent,
+  DestroyRef,
+  effect,
+  ElementRef,
+  EnvironmentInjector,
+  inject,
+  Injector,
+  input,
+  signal,
+  Type,
+  untracked,
+  viewChild,
+  ViewEncapsulation,
+  ɵINTERNAL_APPLICATION_ERROR_HANDLER as INTERNAL_APPLICATION_ERROR_HANDLER,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { animationFrames, catchError, defer, map, of, skip, Subject, switchMap, take, tap } from 'rxjs';
+import { injectDesignFrames } from './design-frames';
+
+const painted$ = () => animationFrames().pipe(skip(1), take(1));
+
+const componentOf = (module: Record<string, unknown>) => {
+  const found = Object.values(module).find((value) => typeof value === 'function' && 'ɵcmp' in value);
+  if (!found) throw new Error('Die Datei exportiert keine Angular-Komponente');
+
+  return found as unknown as Type<unknown>;
+};
+
+const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
+
+const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+
+@Component({
+  selector: 'et-design-component-site',
+  template: `
+    @if (error(); as error) {
+      <pre [attr.data-design-error]="frameId()" class="m-0 p-4 font-mono text-sm whitespace-pre-wrap text-red-400">{{
+        error
+      }}</pre>
+    }
+    <div #host [attr.data-design-host]="frameId()"></div>
+  `,
+  encapsulation: ViewEncapsulation.None,
+  host: { class: 'block', '[attr.data-ready]': 'ready() || null' },
+})
+export class DesignComponentSiteComponent {
+  private appRef = inject(ApplicationRef);
+  private environment = inject(EnvironmentInjector);
+
+  private injector = inject(Injector);
+  private frames = injectDesignFrames();
+  public file = input.required<string>();
+  public frameId = input.required<string>();
+  private host = viewChild.required<ElementRef<HTMLElement>>('host');
+  private ref: ComponentRef<unknown> | null = null;
+  private mounts$ = new Subject<string>();
+  protected error = signal<string | null>(null);
+  protected ready = signal(false);
+
+  public constructor() {
+    effect(() => {
+      const file = this.file();
+      untracked(() => this.mounts$.next(file));
+    });
+    this.mounts$
+      .pipe(
+        switchMap((source) =>
+          defer(() => import(/* @vite-ignore */ `/@fs${source}`) as Promise<Record<string, unknown>>).pipe(
+            map((module) => this.create(componentOf(module))),
+            catchError((error: unknown) => {
+              this.unmount();
+              this.fail(error, false);
+
+              return of(null);
+            }),
+            switchMap(() => painted$()),
+          ),
+        ),
+        tap(() => this.ready.set(true)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    const unregister = this.frames.register({
+      folder: () => folderOf(this.file()),
+      fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
+      remount: (at) => this.mounts$.next(`${this.file()}?t=${at}`),
+    });
+    inject(DestroyRef).onDestroy(() => {
+      unregister();
+      this.unmount();
+    });
+  }
+
+  public sectionAt(_point: { x: number; y: number }): string | null {
+    return null;
+  }
+
+  private fail(error: unknown, inChangeDetection: boolean) {
+    if (inChangeDetection && this.ref) this.appRef.detachView(this.ref.hostView);
+    this.error.set(firstLineOf(error));
+  }
+
+  private unmount() {
+    if (!this.ref) return;
+    this.appRef.detachView(this.ref.hostView);
+    this.ref.destroy();
+    this.ref = null;
+  }
+
+  private create(type: Type<unknown>) {
+    this.unmount();
+    this.error.set(null);
+    const elementInjector = Injector.create({
+      providers: [
+        { provide: INTERNAL_APPLICATION_ERROR_HANDLER, useValue: (error: unknown) => this.fail(error, false) },
+      ],
+      parent: this.injector,
+    });
+    const ref = createComponent(type, { environmentInjector: this.environment, elementInjector });
+    this.ref = ref;
+    this.host().nativeElement.replaceChildren(ref.location.nativeElement as Node);
+    ref.changeDetectorRef.detectChanges();
+    this.appRef.attachView(ref.hostView);
+  }
+}
