@@ -246,3 +246,15 @@ test('a free round variant scaffolds <id>.component.ts on its own html and css, 
   assert.equal(readdirSync(dir).filter((file) => roundFileIdOf(file) !== null).length, 0);
   assert.equal(roundFileIdOf('variante-c.json'), 'variante-c');
 });
+
+test('a free page folder with page.html and no page.css scaffolds no styleUrl, and gets one once page.css appears', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'design-component-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'page.html'), '<section data-section="kopf"><h1>Start</h1></section>');
+  const files = freeDesignFilesOf('page');
+  assert.equal(scaffoldDesignComponent(dir, NAMES, { files }).written, true);
+  assert.doesNotMatch(readFileSync(join(dir, 'page.component.ts'), 'utf8'), /styleUrl/u);
+  writeFileSync(join(dir, 'page.css'), '.kopf { padding: 24px; }\n');
+  assert.equal(scaffoldDesignComponent(dir, NAMES, { files }).written, true);
+  assert.match(readFileSync(join(dir, 'page.component.ts'), 'utf8'), /styleUrl: '\.\/page\.css',/u);
+});

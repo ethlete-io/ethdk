@@ -133,7 +133,7 @@ const classTailOf = (source, className) => {
   return after.includes('{') ? after : null;
 };
 
-/** The component source text for a template's imports, keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
+/** The component source text for a template's imports (no `styleUrl` when not `styled`), keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
 export function designSourceOf({
   className,
   selector,
@@ -141,6 +141,7 @@ export function designSourceOf({
   source = null,
   files = FOLDER_FILES,
   studioParts = false,
+  styled = true,
 }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
@@ -156,7 +157,7 @@ export function designSourceOf({
     '@Component({',
     `  selector: '${selector}',`,
     `  templateUrl: './${files.template}',`,
-    `  styleUrl: './${files.style}',`,
+    ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
     `  imports: [${[...imports, ...(studioParts ? ['StudioPartPipe'] : [])].join(', ')}],`,
     '})',
@@ -199,7 +200,8 @@ export function scaffoldDesignComponent(
     }
     const templatePath = join(dir, TEMPLATE);
     if (lstatSync(templatePath).isSymbolicLink()) return { error: `${TEMPLATE} ist ein Symlink`, written: false };
-    if (lstatSync(join(dir, STYLE), { throwIfNoEntry: false })?.isSymbolicLink()) {
+    const style = lstatSync(join(dir, STYLE), { throwIfNoEntry: false });
+    if (style?.isSymbolicLink()) {
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
     const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE, { kindOf });
@@ -215,6 +217,7 @@ export function scaffoldDesignComponent(
         source,
         files,
         studioParts: read.studioParts,
+        styled: Boolean(style),
       });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
