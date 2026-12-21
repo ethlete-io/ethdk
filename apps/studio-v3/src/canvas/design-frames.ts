@@ -6,22 +6,39 @@ import { fromEvent, merge, tap } from 'rxjs';
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 export type DesignFrame = {
   folder: () => string;
+  contains: (node: Node) => boolean;
   fail: (error: unknown, inChangeDetection: boolean) => void;
   remount: (at: number) => void;
 };
+
+const INTERACTION_EVENTS = ['pointerdown', 'keydown', 'input', 'focusin'];
+const INTERACTION_MS = 3000;
 
 const textOf = (error: unknown) => (error instanceof Error ? `${error.stack ?? ''}\n${error.message}` : String(error));
 
 class DesignFrames {
   private frames = new Set<DesignFrame>();
+  private changes = new Map<string, number>();
+  private lastInteraction: { frame: DesignFrame; at: number } | null = null;
 
   public constructor() {
     import.meta.hot?.on('studio:design-changed', ({ file, at }: { file: string; at: number }) => {
+      this.changes.set(file, at);
       for (const frame of this.frames) if (file.startsWith(frame.folder())) frame.remount(at);
     });
     const document = inject(DOCUMENT);
     const win = document.defaultView;
     if (!win) return;
+    merge(...INTERACTION_EVENTS.map((type) => fromEvent(document, type, { capture: true })))
+      .pipe(
+        tap((event) => {
+          const target = event.target;
+          const frame =
+            target instanceof Node ? [...this.frames].find((candidate) => candidate.contains(target)) : null;
+          if (frame) this.lastInteraction = { frame, at: Date.now() };
+        }),
+      )
+      .subscribe();
     merge(
       fromEvent<ErrorEvent>(win, 'error').pipe(
         tap((event) => {
@@ -36,6 +53,15 @@ class DesignFrames {
     ).subscribe();
   }
 
+  /** The import URL of a design component file, stamped with the newest change in its folder so a module loaded before that change is not reused. */
+  public moduleUrlOf(file: string) {
+    const folder = file.slice(0, file.lastIndexOf('/') + 1);
+    let at = 0;
+    for (const [changed, time] of this.changes) if (changed.startsWith(folder)) at = Math.max(at, time);
+
+    return at ? `/@fs${file}?t=${at}` : `/@fs${file}`;
+  }
+
   public register(frame: DesignFrame) {
     this.frames.add(frame);
 
@@ -44,7 +70,12 @@ class DesignFrames {
 
   public route(error: unknown, inChangeDetection: boolean) {
     const text = textOf(error);
-    const owners = [...this.frames].filter((frame) => text.includes(frame.folder()));
+    const matching = [...this.frames].filter((frame) => text.includes(frame.folder()));
+    const recent = this.lastInteraction;
+    const owners =
+      matching.length > 1 && recent && Date.now() - recent.at < INTERACTION_MS && matching.includes(recent.frame)
+        ? [recent.frame]
+        : matching;
     for (const owner of owners) owner.fail(error, inChangeDetection);
 
     return owners.length > 0;

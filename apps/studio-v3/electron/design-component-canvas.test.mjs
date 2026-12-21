@@ -224,5 +224,79 @@ test(
     if (shot) await shotOf(shot, 'r1:variante-b:phone', 'r1:variante-c:desktop');
     const framesShot = process.env['STUDIO_V3_DESIGN_FRAMES_SHOT'];
     if (framesShot) await shotOf(framesShot, 'r1:variante-a:desktop', 'r1:variante-a:phone');
+
+    const editVariant = async (id, change, landed, what) => {
+      const file = join(roundDir, id, 'page.component.ts');
+      await writeFile(file, change(await readFile(file, 'utf8')));
+      await waitFor(landed, what, 30_000);
+    };
+    await editVariant(
+      'variante-b',
+      (ts) =>
+        ts.replace("'Etikett 0'", "'Etikett 4'").replace(
+          'protected readonly count = signal(0);',
+          `protected readonly count = signal(0);
+  public constructor() {
+    inject(DestroyRef).onDestroy(() => ((window as any).destroyedClean = true));
+  }
+  public ngOnDestroy() {
+    throw new Error('ngOnDestroy wirft');
+  }`,
+        ),
+      async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Etikett 4',
+      'a variant with a throwing ngOnDestroy mounts',
+    );
+    await root.evaluate(() => (window.destroyedClean = false));
+    await editVariant(
+      'variante-b',
+      (ts) => ts.replace("'Etikett 4'", "'Etikett 5'"),
+      async () => (await text('r1:variante-b:desktop', '.etikett')).trim() === 'Etikett 5',
+      'the variant re-creates after its ts edit',
+    );
+    assert.equal(
+      await root.evaluate(() => window.destroyedClean),
+      true,
+      'a throwing ngOnDestroy does not skip the rest of the frame cleanup',
+    );
+
+    await root.locator(host('r1:variante-a:desktop')).dispatchEvent('pointerdown');
+    await root.evaluate(
+      (folder) => {
+        void Promise.reject(new Error(`Fehler in ${folder}/page.component.ts`));
+      },
+      join(roundDir, 'variante-a'),
+    );
+    await waitFor(
+      async () => (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 1,
+      'an error after an interaction marks the frame that was used',
+    );
+    assert.equal(
+      await root.locator('[data-design-error="r1:variante-a:phone"]').count(),
+      0,
+      'the other device frame of the same folder stays clean',
+    );
+
+    await editVariant(
+      'variante-a',
+      (ts) => ts.replace("'Etikett 1'", "'Etikett 8'"),
+      async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8',
+      'a ts edit lands again',
+    );
+    await cp(roundDir, join(dirname(roundDir), 'layouts-round-2'), { recursive: true });
+    await waitFor(
+      async () => (await root.locator('[data-frame-id="r2:variante-a:desktop"][data-ready]').count()) === 1,
+      'a newer round collapses the first one',
+    );
+    await editVariant(
+      'variante-a',
+      (ts) => ts.replace("'Etikett 8'", "'Etikett 9'"),
+      async () => (await readFile(join(roundDir, 'variante-a', 'page.component.ts'), 'utf8')).includes('Etikett 9'),
+      'the collapsed round source changes',
+    );
+    await page.locator('button[aria-expanded="false"]').first().click();
+    await waitFor(
+      async () => (await text('r1:variante-a:desktop', '.etikett').catch(() => '')).trim() === 'Etikett 9',
+      'a reopened round imports the current module',
+    );
   },
 );

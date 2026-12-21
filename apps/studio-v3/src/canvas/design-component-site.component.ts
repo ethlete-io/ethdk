@@ -30,6 +30,8 @@ const componentOf = (module: Record<string, unknown>) => {
   return found as unknown as Type<unknown>;
 };
 
+const GUARDED = new WeakSet<object>();
+
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1);
 
 const firstLineOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
@@ -64,12 +66,12 @@ export class DesignComponentSiteComponent {
   public constructor() {
     effect(() => {
       const file = this.file();
-      untracked(() => this.mounts$.next(file));
+      untracked(() => this.mounts$.next(this.frames.moduleUrlOf(file)));
     });
     this.mounts$
       .pipe(
         switchMap((source) =>
-          defer(() => import(/* @vite-ignore */ `/@fs${source}`) as Promise<Record<string, unknown>>).pipe(
+          defer(() => import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>).pipe(
             map((module) => this.create(componentOf(module))),
             catchError((error: unknown) => {
               this.unmount();
@@ -86,8 +88,9 @@ export class DesignComponentSiteComponent {
       .subscribe();
     const unregister = this.frames.register({
       folder: () => folderOf(this.file()),
+      contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
-      remount: (at) => this.mounts$.next(`${this.file()}?t=${at}`),
+      remount: () => this.mounts$.next(this.frames.moduleUrlOf(this.file())),
     });
     inject(DestroyRef).onDestroy(() => {
       unregister();
@@ -106,13 +109,32 @@ export class DesignComponentSiteComponent {
 
   private unmount() {
     if (!this.ref) return;
-    this.appRef.detachView(this.ref.hostView);
-    this.ref.destroy();
+    const ref = this.ref;
     this.ref = null;
+    this.appRef.detachView(ref.hostView);
+    ref.destroy();
+  }
+
+  private guardDestroy(type: Type<unknown>) {
+    const prototype = type.prototype as { ngOnDestroy?: () => void };
+    const original = prototype.ngOnDestroy;
+    if (!original || GUARDED.has(original)) return;
+    const { guarded } = {
+      guarded(this: unknown) {
+        try {
+          original.call(this);
+        } catch (error) {
+          console.error(error);
+        }
+      },
+    };
+    GUARDED.add(guarded);
+    prototype.ngOnDestroy = guarded;
   }
 
   private create(type: Type<unknown>) {
     this.unmount();
+    this.guardDestroy(type);
     this.error.set(null);
     const elementInjector = Injector.create({
       providers: [

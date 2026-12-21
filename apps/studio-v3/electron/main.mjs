@@ -116,7 +116,21 @@ async function openWindow(url) {
     layoutFanOut: { renderCheck: roundRender.render },
     renderBitmaps: roundRender.renderBitmaps,
     onProject: (root) => {
-      if (vite?.connected) vite.send({ type: 'studio:design-root', root });
+      if (!vite?.connected) return undefined;
+
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          vite.off('message', onMessage);
+          resolve();
+        };
+        const onMessage = (message) => {
+          if (message?.type === 'studio:design-root-ready' && message.root === root) done();
+        };
+        const timer = setTimeout(done, 3000);
+        vite.on('message', onMessage);
+        vite.send({ type: 'studio:design-root', root });
+      });
     },
   });
   stopAgents = () => {

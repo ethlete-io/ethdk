@@ -28,6 +28,7 @@ const CORE_NAMES = [
   'afterRenderEffect',
   'untracked',
   'ElementRef',
+  'DestroyRef',
 ];
 const TEMPLATE = 'page.component.html';
 const STYLE = 'page.component.css';

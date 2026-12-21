@@ -331,7 +331,7 @@ export function registerStudioIpc({
       }
       stopAll({ flushed: true });
       run.project = picked.filePaths[0];
-      onProject(run.project);
+      await onProject(run.project);
       await recoverSplits(run.project);
       await writeFile(settingsPath, JSON.stringify({ project: run.project }));
 
