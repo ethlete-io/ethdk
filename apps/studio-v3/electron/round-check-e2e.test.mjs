@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { EXTRACT_MARKER } from './extract-prompt.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
@@ -150,7 +151,9 @@ test(
     await waitFor(async () => (await turns()).some((text) => picked.test(text)), 'the pick went to the agent');
     await page.waitForTimeout(4000);
     const all = await turns();
-    const afterPick = all.slice(all.findIndex((text) => picked.test(text)) + 1);
+    const afterPick = all
+      .slice(all.findIndex((text) => picked.test(text)) + 1)
+      .filter((text) => !text.startsWith(EXTRACT_MARKER));
     assert.deepEqual(afterPick, [], 'the pick of a clean round starts no repair turn');
     assert.equal(all.filter((text) => text.includes('Korrigiere die Runden-Datei')).length, 1);
   },

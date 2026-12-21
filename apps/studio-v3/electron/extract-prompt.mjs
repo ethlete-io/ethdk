@@ -8,10 +8,14 @@ const placesOf = (group) => {
   return [...counts].map(([section, count]) => `${section} ${count}×`).join(', ');
 };
 
+const repeatsOf = (groups) =>
+  groups.length
+    ? ` Studio found these structures repeated on the page; each becomes a component, used at every one of its places:\n${groups.map((group) => `- ${group.id} (${placesOf(group)}${group.holds ? `, holds ${group.holds.join(', ')}` : ''}), first place:\n\`\`\`html\n${group.html}\n\`\`\``).join('\n')}`
+    : '';
+
 /** The one message of the component turn: the repeated structures Studio found in the staged elements under `dir` and how to lift each into a component without changing the page. */
 export const extractPromptOf = (groups, dir) => `${EXTRACT_MARKER}
-The picked start page is split into elements, one per section, staged in \`${dir}/elements/<id>/<id>.html\`. Studio found these structures repeated on the page; each becomes a component, used at every one of its places:
-${groups.map((group) => `- ${group.id} (${placesOf(group)}${group.holds ? `, holds ${group.holds.join(', ')}` : ''}), first place:\n\`\`\`html\n${group.html}\n\`\`\``).join('\n')}
+The picked start page is split into elements, one per section, staged in \`${dir}/elements/<id>/<id>.html\`.${repeatsOf(groups)}
 For each component write two files with Write:
 - \`${dir}/components/<id>/<id>.html\`: the markup of one place, copied from the page with every value that differs between places replaced: text by \`<studio-prop name="<prop>"></studio-prop>\`, an image source by \`studio-src="<prop>"\` in place of \`src\`, any other attribute value part by \`{<prop>}\`, an element only some places have by \`studio-if="<prop>"\` on it.
 - \`${dir}/components/<id>/<id>.json\`: \`{ "name": "<German name the person reads>", "props": { "<prop>": "text" | "asset" | "flag" } }\`.
