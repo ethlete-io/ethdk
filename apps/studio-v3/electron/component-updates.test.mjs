@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { angular } from '@oxc-angular/vite';
+import { createServer } from 'vite';
+import { withoutDesignReloads } from '../design-components.vite.mts';
+
+const tsconfig = fileURLToPath(new URL('../tsconfig.app.json', import.meta.url));
+
+const angularCore = fileURLToPath(new URL('../../../node_modules/@angular/core', import.meta.url));
+
+const studioOf = async (t) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-two-windows-')));
+  const folder = join(root, '.ethlete/design/produkt/pages/start/layouts-round-1');
+  await mkdir(folder, { recursive: true });
+  const file = join(folder, 'a.component.ts');
+  const html = join(folder, 'a.html');
+  const css = join(folder, 'a.css');
+  await writeFile(html, '<p>first</p>');
+  await writeFile(css, 'p { color: red }');
+  await writeFile(
+    file,
+    `import { Component } from '@angular/core';\n@Component({ selector: 'x-a', templateUrl: './a.html', styleUrl: './a.css' })\nexport class A {}\n`,
+  );
+  const compile = { during: () => undefined };
+  const plugins = withoutDesignReloads([
+    angular({
+      tsconfig,
+      workspaceRoot: root,
+      templateTransform: (content) => {
+        compile.during();
+
+        return content;
+      },
+    }),
+  ]);
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    plugins,
+    resolve: { alias: { '@angular/core': angularCore } },
+    optimizeDeps: { noDiscovery: true },
+    server: { port: 0, host: '127.0.0.1', watch: null },
+  });
+  t.after(async () => {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  await server.listen();
+  const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+  const sent = [];
+  const send = server.ws.send.bind(server.ws);
+  server.ws.send = (message, ...rest) => {
+    if (message?.event === 'angular:component-update') sent.push(message.data);
+    send(message, ...rest);
+  };
+  await server.transformRequest(`/@fs${file}`);
+  const plugin = plugins.flat(5).find(({ handleHotUpdate, name }) => handleHotUpdate && name.includes('angular'));
+  const saved = (path) =>
+    plugin.handleHotUpdate({ file: path, modules: [], timestamp: Date.now(), server, read: async () => '' });
+  const ask = async (stamp) =>
+    (await fetch(`${origin}/@ng/component?c=${encodeURIComponent(`${file}@A`)}&t=${stamp}`)).text();
+
+  return { html, css, sent, saved, ask, compile };
+};
+
+test('two windows that ask one after the other both get every template and style update', async (t) => {
+  const { html, css, sent, saved, ask } = await studioOf(t);
+  assert.equal(await ask(1), '', 'a first load before any edit stays empty');
+
+  for (const [path, content, needle] of [
+    [html, '<p>second</p>', /second/u],
+    [css, 'p { color: rebeccapurple }', /rebeccapurple/u],
+  ]) {
+    await writeFile(path, content);
+    await saved(path);
+    const { timestamp } = sent.at(-1);
+    assert.match(await ask(timestamp), needle, 'the first window gets the update');
+    assert.match(await ask(timestamp), needle, 'the second window gets it too');
+    assert.equal(await ask(1), '', 'a first load after the update stays empty');
+  }
+});
+
+test('an edit saved while the one before it compiles reaches both windows', async (t) => {
+  const { html, sent, saved, ask, compile } = await studioOf(t);
+  await writeFile(html, '<p>second</p>');
+  await saved(html);
+  const { timestamp } = sent.at(-1);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  let later;
+  compile.during = () => {
+    compile.during = () => undefined;
+    writeFileSync(html, '<p>third</p>');
+    later = saved(html);
+  };
+  await ask(timestamp);
+  await later;
+  assert.notEqual(sent.at(-1).timestamp, timestamp);
+  assert.match(await ask(sent.at(-1).timestamp), /third/u, 'the first window gets the later edit');
+  assert.match(await ask(sent.at(-1).timestamp), /third/u, 'the second window gets it too');
+});

@@ -2,6 +2,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AtRule, parse, type ChildNode, type Container, type Document, type Root, type Rule } from 'postcss';
+import { componentUpdatesForEveryWindow } from './component-updates.mts';
 import { designImportersOf } from './design-importers.mts';
 import { isDesignModule, isFreePageFile, isInsideProduct, isWorkspacePackageFile } from './design-source-fence.mts';
 import { staleTemplateOf, withoutOwnClasses } from './design-own-classes.mts';
@@ -270,10 +271,14 @@ const remountOnDesignInvalidation =
     });
   };
 
-const withDesignInvalidations = (plugin: Plugin) => {
+const withDesignInvalidations = (
+  plugin: Plugin,
+  componentUpdatesOf: ReturnType<typeof componentUpdatesForEveryWindow>['middlewareOf'],
+) => {
   const configure = plugin.configureServer;
   if (typeof configure !== 'function') return;
   plugin.configureServer = function (server) {
+    server.middlewares.use(componentUpdatesOf(server));
     const ws = server.ws;
     const on = ws.on;
     ws.on = ((event: string, listener: InvalidateListener) =>
@@ -295,13 +300,12 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
   for (const plugin of plugins.flat(5) as Plugin[]) {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
-    angularHotUpdate = (context) => (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context);
-    plugin.handleHotUpdate = function (context) {
-      if (isDesignModule(context.file)) return [];
-
-      return (hook as (this: unknown, ctx: typeof context) => unknown).call(this, context) as never;
-    };
-    withDesignInvalidations(plugin);
+    const { hotUpdate, middlewareOf } = componentUpdatesForEveryWindow((context) =>
+      (hook as (this: unknown, ctx: HmrContext) => unknown).call(plugin, context),
+    );
+    angularHotUpdate = hotUpdate;
+    plugin.handleHotUpdate = (context) => (isDesignModule(context.file) ? [] : (hotUpdate(context) as never));
+    withDesignInvalidations(plugin, middlewareOf);
   }
 
   return plugins;

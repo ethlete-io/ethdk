@@ -73,6 +73,7 @@ test('a failed template update of a Baustein names the page that imports it, so 
   withoutDesignReloads([angular]);
   angular.configureServer({
     config: { logger: { warn: () => undefined } },
+    middlewares: { use: () => undefined },
     ws: { on: (event, listener) => (listeners[event] = listener) },
     environments: {
       client: {

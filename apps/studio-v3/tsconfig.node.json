@@ -13,6 +13,7 @@
   },
   "include": [
     "vite.config.mts",
+    "component-updates.mts",
     "design-components.vite.mts",
     "design-source-fence.mts",
     "design-tailwind.mts",
