@@ -122,6 +122,25 @@ div:where([data-free-body]) {
   }
 }
 
+/* Studio's utilities stay out of a design frame, whose classes mean the page's own css or the product's Tailwind.
+   The repeated attribute outranks utilities with variants. */
+@layer utilities {
+  [data-design-host][data-design-host][data-design-host][data-design-host] *,
+  [data-design-host][data-design-host][data-design-host][data-design-host] *::before,
+  [data-design-host][data-design-host][data-design-host][data-design-host] *::after {
+    all: revert-layer;
+  }
+}
+
+/* A free page not drawn with Tailwind keeps its own meaning of a class like `flex` or `hidden`. */
+@layer design-utilities {
+  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *,
+  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *::before,
+  [data-own-classes][data-own-classes][data-own-classes][data-own-classes] *::after {
+    all: revert-layer;
+  }
+}
+
 @layer utilities {
   [data-free-body] [data-part-id] [data-free-el],
   [data-free-body] [data-part-id] [data-free-el]::before,
