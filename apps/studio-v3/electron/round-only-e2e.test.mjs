@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freePort } from './fixtures/free-port.mjs';
+import { onlyNodesOf } from './page.mjs';
 import { renderedFindingLinesOf } from './round-render.mjs';
 import { startXvfb } from './xvfb-display.mjs';
 
@@ -71,6 +72,12 @@ test(
     const results = await runOf(t, VARIANTS);
 
     assert.deepEqual(placesOf(results['erklaert']), [], 'every device-only node is declared and the render agrees');
+    assert.deepEqual(
+      results['erklaert'].only,
+      onlyNodesOf(html),
+      'the render lists the declared nodes as the source does',
+    );
+    assert.deepEqual(results['unerklaert'].only, { phone: [], desktop: [] });
 
     assert.deepEqual(placesOf(results['unerklaert']), [
       'only-undeclared desktop finden form.suche.suche--inhalt',

@@ -9,7 +9,7 @@ import {
   scopedCssOf,
 } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
-import { freeSectionsOf } from '../src/canvas/free-page-frame.ts';
+import { freeSectionsOf, outermostSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
@@ -140,12 +140,22 @@ export const FREE_SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschn
 /** The chat line for a further page while the start page is a free page. */
 export const FREE_PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
 
-/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section, an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
+const BOUND_SECTION_ATTRIBUTES = new Set(['[attr.data-section]', 'bind-attr.data-section']);
+
+const bindsSectionIdIn = (source) =>
+  [...source.querySelectorAll('*')].some((element) =>
+    element.getAttributeNames().some((name) => BOUND_SECTION_ATTRIBUTES.has(name)),
+  );
+
+/** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section (unless its template binds a section id, which only the render can see), an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
 export function freePageOf({ html, css = '' }) {
   if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
   if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
-  const read = freeSectionsOf(new JSDOM(html).window.document);
-  if (read.error) throw new Error(read.error);
+  const source = new JSDOM(html).window.document;
+  const read = freeSectionsOf(source);
+  if (read.error && !(outermostSectionsOf(source).length === 0 && bindsSectionIdIn(source))) {
+    throw new Error(read.error);
+  }
 
   return {
     name: START_PAGE_NAME,

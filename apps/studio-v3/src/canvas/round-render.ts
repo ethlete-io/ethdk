@@ -32,7 +32,10 @@ export type RenderedFrame = {
   open?: boolean;
 };
 
-export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[] };
+/** The rendered nodes a free page declares for one device, by `data-name`, else tag and first class; absent when no frame is a free page. */
+export type RenderedOnly = Record<FrameDevice, string[]>;
+
+export type RenderedVariant = { frames: RenderedFrame[]; findings: RenderedFinding[]; only?: RenderedOnly };
 
 export type RoundRenderInput = {
   state: Pick<
@@ -365,14 +368,24 @@ export const findingsOfFrame = (box: HTMLElement, device: FrameDevice): Rendered
   return [...findings.values()];
 };
 
-type Presence = { device: FrameDevice; declared: RenderedFinding[]; hidden: RenderedFinding[]; shown: Set<string> };
+type Presence = {
+  device: FrameDevice;
+  declared: RenderedFinding[];
+  hidden: RenderedFinding[];
+  shown: Set<string>;
+  only: RenderedOnly;
+};
+
+const onlyNameOf = (element: Element) =>
+  element.getAttribute('data-name')?.trim() ||
+  [element.localName, [...element.classList].find((name) => !STUDIO_CLASS.test(name))].filter(Boolean).join('.');
 
 /** Which elements of a free page frame are shown: a `data-only` element that disagrees with the frame's device, the outermost hidden elements no `data-only` covers that are big enough for a Baustein, and the selectors of every shown element. */
 const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null => {
   const placed = siteOf(box);
   if (!placed?.free) return null;
   const { site } = placed;
-  const presence: Presence = { device, declared: [], hidden: [], shown: new Set() };
+  const presence: Presence = { device, declared: [], hidden: [], shown: new Set(), only: { phone: [], desktop: [] } };
   for (const element of site.querySelectorAll('*')) {
     const visible = isShown(element, site);
     const selector = selectorOf(element, site);
@@ -388,6 +401,7 @@ const presenceOfFrame = (box: HTMLElement, device: FrameDevice): Presence | null
     });
     const only = element.getAttribute('data-only');
     if (only === 'phone' || only === 'desktop') {
+      presence.only[only].push(onlyNameOf(element));
       if (visible !== (only === device)) presence.declared.push(finding('only-mismatch'));
       continue;
     }
@@ -408,6 +422,15 @@ const presenceFindingsOf = (frames: readonly Presence[]): RenderedFinding[] => [
     hidden.filter(({ selector }) => frames.some((other) => other.device !== device && other.shown.has(selector))),
   ),
 ];
+
+/** The `data-only` inventory over every free page frame of a variant, each name once per device in first-rendered order. */
+const onlyOfPresences = (frames: readonly Presence[]): RenderedOnly | null =>
+  frames.length
+    ? {
+        phone: [...new Set(frames.flatMap(({ only }) => only.phone))],
+        desktop: [...new Set(frames.flatMap(({ only }) => only.desktop))],
+      }
+    : null;
 
 const IMAGE_WAIT_MS = 3000;
 
@@ -537,6 +560,13 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
       })
       .then(({ heights, open }) => {
         const frames = framesOf(input, { heights, open });
+        const presences = frames.flatMap(({ id, device }) => {
+          const box = boxOf(id);
+          const presence = box && !isScreenFrame(id) ? presenceOfFrame(box, device ?? 'desktop') : null;
+
+          return presence ? [presence] : [];
+        });
+        const only = onlyOfPresences(presences);
 
         return {
           frames: frames.map(({ id, device, w, h }) => {
@@ -569,15 +599,9 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
 
               return box && device === 'phone' && !isScreenFrame(id) ? findingsOfFrame(box, device) : [];
             }),
-            ...presenceFindingsOf(
-              frames.flatMap(({ id, device }) => {
-                const box = boxOf(id);
-                const presence = box && !isScreenFrame(id) ? presenceOfFrame(box, device ?? 'desktop') : null;
-
-                return presence ? [presence] : [];
-              }),
-            ),
+            ...presenceFindingsOf(presences),
           ],
+          ...(only ? { only } : {}),
         };
       });
   };

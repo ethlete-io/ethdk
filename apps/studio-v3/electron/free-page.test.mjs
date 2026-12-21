@@ -63,6 +63,18 @@ test('a free page without html, without a section, or with a bad or repeated sec
   );
 });
 
+test('a template that binds its section ids leaves the missing-section check to the render, and keeps the literal rules', () => {
+  const bound = '@for (id of ids; track id) { <section [attr.data-section]="id" [attr.data-name]="id">x</section> }';
+
+  assert.deepEqual(freePageOf({ html: bound }).sections, []);
+  assert.deepEqual(freePageOf({ html: '<div bind-attr.data-section="id">x</div>' }).sections, []);
+  assert.throws(
+    () => freePageOf({ html: `<p data-section="a">1</p><p data-section="a">2</p>${bound}` }),
+    /data-section="a" steht mehrmals/u,
+  );
+  assert.throws(() => freePageOf({ html: '<main [attr.data-name]="x">x</main>' }), /Kein Teil der Seite/u);
+});
+
 test('every reader of section markup skips a free page instead of crashing on it', () => {
   const page = freePageOf({ html: HTML, css: '' });
 

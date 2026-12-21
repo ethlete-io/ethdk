@@ -685,6 +685,42 @@ test(
 );
 
 test(
+  'the review turn names the data-only nodes the render found, also ones the template only creates at runtime',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({
+      renderCheck: async (_state, _round, variantId, { shotDir }) => {
+        const path = join(shotDir, `${variantId}-desktop.png`);
+        await writeFile(path, `png ${variantId}`);
+
+        return {
+          frames: [],
+          findings: [],
+          shots: [{ device: 'desktop', width: 1280, height: 2400, path }],
+          only: { phone: ['Laufzeit-Leiste'], desktop: ['nav.oben'] },
+        };
+      },
+    });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => (await studio.turns()).filter(({ role }) => role === 'worker').length === 3, 'workers');
+      const ids = ['kopfleiste', 'pille', 'seitenleiste'];
+      await Promise.all(ids.flatMap((id) => [`${id}-1`, `${id}-2`]).map((gate) => studio.open(gate)));
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+
+      for (const id of ids) {
+        const [, review] = (await studio.turns()).filter(({ variant }) => variant === id);
+        assert.match(review.text, /Nur Mobil: Laufzeit-Leiste\. Nur Desktop: nav\.oben\./u, id);
+      }
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test(
   "Tom's chat request for the start page on a project already at Startseite runs the fan-out, render check and shot review (test-5)",
   { timeout: 60_000 },
   async () => {

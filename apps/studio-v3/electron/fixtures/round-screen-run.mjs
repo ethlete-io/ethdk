@@ -77,11 +77,17 @@ app.whenReady().then(async () => {
       : state.layoutRounds;
     const results = [];
     for (const { id } of spec.variants) {
-      const { frames, findings, shots = [] } = await renderer.render({ ...state, layoutRounds: rounds }, 1, id, {
+      const {
+        frames,
+        findings,
+        shots = [],
+        only = null,
+      } = await renderer.render({ ...state, layoutRounds: rounds }, 1, id, {
         shotDir,
       });
       results.push({
         id,
+        only,
         frames: frames.map(({ device, width, height, screen }) => ({ device, width, height, screen: !!screen })),
         findings: findings.map(({ device, kind, sectionId, element, text, numbers }) => ({
           device,

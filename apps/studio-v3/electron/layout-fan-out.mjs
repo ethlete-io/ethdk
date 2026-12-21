@@ -363,11 +363,15 @@ export function layoutFanOutOf({
   const renderedOf = async (round, worker, state) => {
     if (!renderCheck) return { lines: [], shots: [] };
     try {
-      const { findings, shots = [] } = await renderCheck(state, round.number, worker.id, {
+      const {
+        findings,
+        shots = [],
+        only = null,
+      } = await renderCheck(state, round.number, worker.id, {
         shotDir: round.shotDir?.dir ?? null,
       });
 
-      return { lines: renderedFindingLinesOf(findings), shots };
+      return { lines: renderedFindingLinesOf(findings), shots, only };
     } catch (error) {
       console.error(`Studio v3: round render of ${worker.id}: ${error.message}`);
       worker.renderError = error.message;
@@ -397,7 +401,7 @@ export function layoutFanOutOf({
     const rendered = worker.repairs ? { lines: [], shots: [] } : await renderedOf(round, worker, state);
     if (!live(round)) return;
     if (rendered.lines.length || rendered.shots.length) {
-      return retry(round, worker, rendered.lines, rendered.shots, onlyNodesOf(files.html));
+      return retry(round, worker, rendered.lines, rendered.shots, rendered.only ?? onlyNodesOf(files.html));
     }
     await finishWorker(round, worker, 'settled');
   };
