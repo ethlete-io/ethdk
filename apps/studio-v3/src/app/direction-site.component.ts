@@ -80,7 +80,7 @@ export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: 
         <button class="mt-2" et-button type="button" tabindex="-1" etSiteSection="Button">
           {{ direction().sample.button }}
           @if (buttonIcon(); as icon) {
-            <span [style]="icon" class="size-[1.2em] shrink-0 bg-current"></span>
+            <span [style]="icon" class="size-[var(--studio-icon-size,1.2em)] shrink-0 bg-current"></span>
           }
         </button>
         @if (badges().length) {
@@ -95,13 +95,16 @@ export const sectionNameAt = (sections: readonly SiteSectionDirective[], point: 
           </div>
         }
       </div>
-      <div class="mt-auto grid grid-cols-3 gap-(--space-4)" etSiteSection="Karten">
+      <div class="mt-auto grid grid-cols-3 gap-(--space-4) [--studio-icon-size:2.4rem]" etSiteSection="Karten">
         @for (card of direction().sample.cards; track $index) {
           <div
             class="flex flex-col gap-(--space-1) rounded-(--et-radius-lg) border border-et-surface-border bg-et-surface-next-background p-(--space-4)"
           >
             @if (cardIcons()[$index]; as icon) {
-              <span [style]="icon" class="mb-(--space-2) size-[2.4rem] shrink-0 bg-current text-et-tone-text"></span>
+              <span
+                [style]="icon"
+                class="mb-(--space-2) size-[var(--studio-icon-size,1.2em)] shrink-0 bg-current text-et-tone-text"
+              ></span>
             }
             <span
               [style.font-family]="headingFont()"
