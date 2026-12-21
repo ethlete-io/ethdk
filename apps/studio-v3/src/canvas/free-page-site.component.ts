@@ -125,6 +125,7 @@ export class FreePageSiteComponent {
     freePageCssOf(this.files().css, {
       scope: `[data-studio-section=${JSON.stringify(this.SCOPE)}]`,
       suffix: this.SCOPE,
+      viewport: { width: this.width(), height: FREE_PAGE_VIEWPORT_H[this.device()] },
     }),
   );
   protected nodes = computed((): FreeNode[] => {

@@ -1,4 +1,4 @@
-@layer theme, base, components, utilities;
+@layer theme, base, components, utilities, free-page;
 
 @import 'tailwindcss' source('../../');
 
@@ -58,11 +58,31 @@ div:where([data-free-body]) {
   flex: 1 0 auto;
 }
 
-/* Undoes Tailwind's preflight on a free page's own elements: the page is written against browser defaults. */
+/* Studio's own css never reaches a free page's elements: the page is written against browser defaults. Inside an SDK
+   part the page's elements drop Studio's preflight and utilities but keep the part's own styles for its content. */
 @layer base {
   [data-free-body] *:not([data-part-id], [data-part-id] *),
   [data-free-body] *:not([data-part-id], [data-part-id] *)::before,
-  [data-free-body] *:not([data-part-id], [data-part-id] *)::after {
+  [data-free-body] *:not([data-part-id], [data-part-id] *)::after,
+  [data-free-body] [data-part-id] [data-free-el],
+  [data-free-body] [data-part-id] [data-free-el]::before,
+  [data-free-body] [data-part-id] [data-free-el]::after {
     all: revert-layer;
+  }
+}
+
+@layer utilities {
+  [data-free-body] [data-part-id] [data-free-el],
+  [data-free-body] [data-part-id] [data-free-el]::before,
+  [data-free-body] [data-part-id] [data-free-el]::after {
+    all: revert-layer;
+  }
+}
+
+@layer free-page {
+  [data-free-body] [data-free-el]:not([data-part-id] *),
+  [data-free-body] [data-free-el]:not([data-part-id] *)::before,
+  [data-free-body] [data-free-el]:not([data-part-id] *)::after {
+    all: revert;
   }
 }

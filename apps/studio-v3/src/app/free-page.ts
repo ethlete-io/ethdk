@@ -99,62 +99,173 @@ export const freePageAtViewportOf = ({ html, css }: FreePageFiles, viewport: Fre
 
 const FREE_ROOT = '[data-free-root]';
 const FREE_BODY = 'div:where([data-free-body])';
+const OWN_ELEMENT = ':where([data-free-el])';
 const ROOT_SELECTOR = /(^|[\s>+~(,])(?::root|html(?![\w-]))/giu;
 const BODY_SELECTOR = /(^|[\s>+~(,])body(?![\w-])/giu;
+const PAGE_SUBJECT = /^(?::root|html|body)(?![\w-])/iu;
+const PSEUDO_ELEMENT = /^(?:::|:(?:before|after|first-line|first-letter)(?![\w-]))/iu;
 const WIDTH_FEATURE =
   /^\(\s*(?:(?:min-|max-)?(?:width|inline-size)\s*:[^()]*|[^()]*\b(?:width|inline-size)\b[^()]*[<>=][^()]*)\)$/iu;
+const SIZE_NAME = /^(?:height|block-size|aspect-ratio)$/iu;
 const VIEWPORT_WIDTH = /(?<![\w.])(\d+(?:\.\d+)?|\.\d+)(?:[sld]?vw|[sld]?vi)(?![\w-])/giu;
+const MEDIA_UNIT_PX: Readonly<Record<string, number>> = { px: 1, em: 16, rem: 16 };
+const CONTAINER = '@container studio-free-page';
 
-const topLevelSplit = (text: string, separator: string) => {
-  const parts: string[] = [];
+const topLevelIndexes = (text: string, at: (char: string, index: number) => boolean) => {
+  const found: number[] = [];
   let depth = 0;
   let quote: string | null = null;
-  let from = 0;
-  for (let at = 0; at < text.length; at++) {
-    const char = text[at];
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index] as string;
     if (quote) {
       if (char === quote) quote = null;
     } else if (char === '"' || char === "'") quote = char;
     else if (char === '(' || char === '[') depth++;
     else if (char === ')' || char === ']') depth--;
-    else if (char === separator && depth === 0) {
-      parts.push(text.slice(from, at));
-      from = at + 1;
-    }
+    else if (depth === 0 && at(char, index)) found.push(index);
   }
 
-  return [...parts, text.slice(from)];
+  return found;
+};
+
+const topLevelSplit = (text: string, separator: string) => {
+  const cuts = topLevelIndexes(text, (char) => char === separator);
+
+  return [...cuts, text.length].map((cut, index) => text.slice(index ? (cuts[index - 1] ?? 0) + 1 : 0, cut));
+};
+
+const ownSubjectOf = (selector: string) => {
+  const start = (topLevelIndexes(selector, (char) => /[\s>+~]/u.test(char)).at(-1) ?? -1) + 1;
+  const subject = selector.slice(start);
+  if (PAGE_SUBJECT.test(subject) || topLevelIndexes(subject, (char) => '.#['.includes(char)).length) return selector;
+  const pseudo = topLevelIndexes(subject, (char, index) => char === ':' && PSEUDO_ELEMENT.test(subject.slice(index)));
+  const at = start + (pseudo[0] ?? subject.length);
+
+  return `${selector.slice(0, at)}${OWN_ELEMENT}${selector.slice(at)}`;
 };
 
 const scopedSelectorOf = (selector: string, scope: string) => {
-  const own = selector
-    .trim()
+  const own = ownSubjectOf(selector.trim())
     .replace(ROOT_SELECTOR, (...[, before]: string[]) => `${before}${FREE_ROOT}`)
     .replace(BODY_SELECTOR, (...[, before]: string[]) => `${before}${FREE_BODY}`);
 
   return `:where(${scope}) ${own}`;
 };
 
-const containerQueryOf = (params: string) => {
-  const queries = topLevelSplit(params, ',').map((query) =>
-    query
-      .trim()
-      .replace(/^(?:only\s+)?(?:screen|all)\s+and\s+/iu, '')
-      .trim(),
-  );
-  const features = queries.map((query) => query.split(/\s+and\s+/iu).map((feature) => feature.trim()));
-  if (!features.every((list) => list.every((feature) => WIDTH_FEATURE.test(feature)))) return null;
-  if (features.length === 1) return features[0]?.join(' and ') ?? null;
+const lengthOf = (text: string) => {
+  const [, number, unit = 'px'] = /^(-?\d*\.?\d+)([a-z]*)$/iu.exec(text.trim()) ?? [];
+  const per = MEDIA_UNIT_PX[unit.toLowerCase()];
 
-  return features.map((list) => `(${list.join(' and ')})`).join(' or ');
+  return number === undefined || per === undefined ? null : Number(number) * per;
 };
 
-/** A free page's css for the canvas document: every rule scoped under `scope`, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, `vw` as `cqw`, keyframes renamed per `scope`. */
-export const freePageCssOf = (css: string, { scope, suffix }: { scope: string; suffix: string }) => {
-  const source = css
-    .replace(/\/\*[\s\S]*?\*\//gu, '')
-    .replace(VIEWPORT_WIDTH, (...[, number]: string[]) => `${number}cqw`);
-  const keyframes = [...source.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/giu)].map((match) => match[1] ?? '');
+const ratioOf = (text: string) => {
+  const [, over, under = '1'] = /^(\d*\.?\d+)\s*(?:\/\s*(\d*\.?\d+))?$/u.exec(text.trim()) ?? [];
+
+  return over === undefined ? null : Number(over) / Number(under);
+};
+
+const holds = ([left, operator, right]: [number, string, number]) =>
+  ({ '<': left < right, '<=': left <= right, '>': left > right, '>=': left >= right, '=': left === right })[operator] ??
+  false;
+
+const sizeFeatureOf = (feature: string, { width, height }: FreePageViewport): boolean | null => {
+  const inner = /^\(\s*([^()]*?)\s*\)$/u.exec(feature)?.[1];
+  if (!inner) return null;
+  const orientation = /^orientation\s*:\s*(portrait|landscape)$/iu.exec(inner)?.[1];
+  if (orientation) return height >= width === (orientation.toLowerCase() === 'portrait');
+  const valueOf = (name: string, text: string) => (name.endsWith('aspect-ratio') ? ratioOf(text) : lengthOf(text));
+  const actualOf = (name: string) => (name.endsWith('aspect-ratio') ? width / height : height);
+  const [, bound = '', name, text = ''] =
+    /^(min-|max-)?(height|block-size|aspect-ratio)\s*:\s*(.+)$/iu.exec(inner) ?? [];
+  if (name) {
+    const value = valueOf(name.toLowerCase(), text);
+    if (value === null) return null;
+
+    return holds([actualOf(name.toLowerCase()), { 'min-': '>=', 'max-': '<=' }[bound.toLowerCase()] ?? '=', value]);
+  }
+  const tokens = inner.split(/\s*(<=|>=|<|>|=)\s*/u);
+  const nameAt = tokens.findIndex((token) => SIZE_NAME.test(token));
+  if (nameAt < 0 || nameAt % 2 || tokens.length < 3 || tokens.length > 5) return null;
+  const size = (tokens[nameAt] as string).toLowerCase();
+  const values = tokens.map((token, index) =>
+    index === nameAt ? actualOf(size) : index % 2 ? null : valueOf(size, token),
+  );
+  if (values.some((value, index) => index % 2 === 0 && value === null)) return null;
+
+  return tokens.every(
+    (operator, index) => index % 2 === 0 || holds([values[index - 1] as number, operator, values[index + 1] as number]),
+  );
+};
+
+type QueryPart = { container: string[]; media: string[]; sized: boolean };
+
+const queryPartOf = (query: string, viewport: FreePageViewport): QueryPart | false | null => {
+  const trimmed = query.trim();
+  if (
+    /^not\b/iu.test(trimmed) ||
+    topLevelIndexes(trimmed, (_, index) => /^\sor\s/iu.test(trimmed.slice(index))).length
+  ) {
+    return null;
+  }
+  const rest = trimmed.replace(/^(?:only\s+)?(?:screen|all)(?:\s+and\s+|$)/iu, '').trim();
+  const part: QueryPart = { container: [], media: [], sized: false };
+  for (const feature of rest ? rest.split(/\s+and\s+/iu).map((text) => text.trim()) : []) {
+    if (WIDTH_FEATURE.test(feature)) {
+      part.container.push(feature);
+      continue;
+    }
+    const size = sizeFeatureOf(feature, viewport);
+    if (size === false) return false;
+    if (size === null) part.media.push(feature);
+    else part.sized = true;
+  }
+
+  return part;
+};
+
+const containerOf = (parts: readonly QueryPart[]) =>
+  parts.length === 1
+    ? (parts[0]?.container.join(' and ') ?? '')
+    : parts.map(({ container }) => `(${container.join(' and ')})`).join(' or ');
+
+const mediaRuleOf = (params: string, viewport: FreePageViewport): string[][] | null => {
+  const parts = topLevelSplit(params, ',').map((query) => queryPartOf(query, viewport));
+  const live = parts.filter((part): part is QueryPart => !!part);
+  if (parts.includes(null)) return null;
+  if (!live.length) return [['@media not all']];
+  if (live.length === parts.length && live.every(({ container, sized }) => !container.length && !sized)) return null;
+  if (live.some(({ container, media }) => !container.length && !media.length)) return [['@media all']];
+  if (live.every(({ media }) => !media.length)) return [[`${CONTAINER} ${containerOf(live)}`]];
+  if (live.every(({ container }) => !container.length)) {
+    return [[`@media ${live.map(({ media }) => media.join(' and ')).join(', ')}`]];
+  }
+
+  return live.map(({ container, media }) => [
+    ...(container.length ? [`${CONTAINER} ${container.join(' and ')}`] : []),
+    ...(media.length ? [`@media ${media.join(' and ')}`] : []),
+  ]);
+};
+
+const closingBraceOf = (source: string, open: number) => {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let at = open; at < source.length; at++) {
+    const char = source[at];
+    if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '{') depth++;
+    else if (char === '}' && !--depth) return at;
+  }
+
+  return source.length;
+};
+
+type FreePageCssOptions = { scope: string; suffix: string; viewport: FreePageViewport };
+
+const scopedRulesOf = (source: string, options: FreePageCssOptions): string => {
+  const { scope, suffix, viewport } = options;
   let out = '';
   let from = 0;
   const kinds: ('rules' | 'block')[] = [];
@@ -177,10 +288,21 @@ export const freePageCssOf = (css: string, { scope, suffix }: { scope: string; s
       else if (prelude.startsWith('@')) {
         const [, name = '', params = ''] = /^@([\w-]+)\s*([\s\S]*)$/u.exec(prelude) ?? [];
         const lower = name.toLowerCase();
-        const container = lower === 'media' ? containerQueryOf(params) : null;
+        const media = lower === 'media' ? mediaRuleOf(params, viewport) : null;
+        if (media) {
+          const close = closingBraceOf(source, at);
+          const inner = scopedRulesOf(source.slice(at + 1, close), options);
+          out += media
+            .map(
+              (preludes) => `${preludes.map((open) => `${open} {`).join(' ')}${inner}${'}'.repeat(preludes.length)}\n`,
+            )
+            .join('');
+          at = close;
+          from = close + 1;
+          continue;
+        }
         const grouping = ['media', 'supports', 'container', 'layer', 'scope'].includes(lower);
         if (lower.endsWith('keyframes')) out += `@${name} ${params.trim()}-${suffix} {`;
-        else if (container) out += `@container studio-free-page ${container} {`;
         else out += `${prelude} {`;
         kinds.push(grouping ? 'rules' : 'block');
         from = at + 1;
@@ -200,7 +322,19 @@ export const freePageCssOf = (css: string, { scope, suffix }: { scope: string; s
       from = at + 1;
     }
   }
+
+  return out;
+};
+
+/** A free page's css for the canvas document: every rule scoped under `scope`, a `*` or bare-tag subject on the page's own elements only, `:root`/`html` on the page root (`[data-free-root]`), `body` on its body (`[data-free-body]`), width media queries on the `studio-free-page` container, height and orientation media features against `viewport`, `vw` as `cqw`, keyframes renamed per `scope`. */
+export const freePageCssOf = (css: string, options: FreePageCssOptions) => {
+  const source = css
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(VIEWPORT_WIDTH, (...[, number]: string[]) => `${number}cqw`);
+  const keyframes = [...source.matchAll(/@(?:-webkit-)?keyframes\s+([\w-]+)/giu)].map((match) => match[1] ?? '');
+  const out = scopedRulesOf(source, options);
   if (!keyframes.length) return out;
+  const { suffix } = options;
   const names = new RegExp(`(?<![\\w-])(${keyframes.join('|')})(?![\\w-])`, 'gu');
 
   return out.replace(

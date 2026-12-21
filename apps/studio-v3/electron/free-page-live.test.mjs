@@ -5,7 +5,8 @@ import { freePageCssOf } from '../src/app/free-page.ts';
 import { freePageNodesOf } from '../src/app/free-section.ts';
 
 const SCOPE = '[data-studio-section="p1"]';
-const scoped = (css) => freePageCssOf(css, { scope: SCOPE, suffix: 'p1' });
+const PHONE = { width: 390, height: 844 };
+const scoped = (css, viewport = PHONE) => freePageCssOf(css, { scope: SCOPE, suffix: 'p1', viewport });
 const bodyOf = (html) => new JSDOM(html).window.document.body;
 
 test('freePageCssOf scopes every rule and maps :root, html and body onto the page root and body', () => {
@@ -13,7 +14,7 @@ test('freePageCssOf scopes every rule and maps :root, html and body onto the pag
 
   assert.match(css, /:where\(\[data-studio-section="p1"\]\) \[data-free-root\] \{ --a: 1px; \}/u);
   assert.match(css, /\[data-free-root\], :where\(\[data-studio-section="p1"\]\) div:where\(\[data-free-body\]\) \{/u);
-  assert.match(css, /div:where\(\[data-free-body\]\)\.dark \.x > a \{ color: red \}/u);
+  assert.match(css, /div:where\(\[data-free-body\]\)\.dark \.x > a:where\(\[data-free-el\]\) \{ color: red \}/u);
   assert.doesNotMatch(css, /(^|\n)\s*(html|body|:root)\b/u);
 });
 
@@ -26,6 +27,42 @@ test('freePageCssOf turns width media queries into studio-free-page container qu
   assert.match(css, /width: 50cqw/u);
   assert.match(css, /@media \(hover: hover\) \{/u);
   assert.match(css, /:where\(\[data-studio-section="p1"\]\) \.b:hover/u);
+});
+
+test("freePageCssOf scopes a * or bare-tag subject to the page's own elements, a class, id or attribute subject as written", () => {
+  const css = scoped(
+    '* { margin: 0 } p::before, .a > li:hover::after { content: "" } .b, #c, [d] span.e { color: red }',
+  );
+
+  assert.match(css, /\) \*:where\(\[data-free-el\]\) \{/u);
+  assert.match(css, /\) p:where\(\[data-free-el\]\)::before, /u);
+  assert.match(css, /\.a > li:hover:where\(\[data-free-el\]\)::after \{/u);
+  assert.match(
+    css,
+    /\) \.b, :where\(\[data-studio-section="p1"\]\) #c, :where\(\[data-studio-section="p1"\]\) \[d\] span\.e \{/u,
+  );
+});
+
+test('freePageCssOf answers height and orientation features against the viewport and nests the rest', () => {
+  const css = (query, viewport) => scoped(`@media ${query} { .a { color: red } }`, viewport).split(' {')[0];
+
+  assert.equal(css('(max-width: 600px) and (orientation: portrait)'), '@container studio-free-page (max-width: 600px)');
+  assert.equal(css('(max-width: 600px) and (orientation: portrait)', { width: 1280, height: 800 }), '@media not all');
+  assert.equal(css('(min-height: 700px)'), '@media all');
+  assert.equal(css('(600px < height <= 900px) and (hover: hover)'), '@media (hover: hover)');
+  assert.equal(css('(min-aspect-ratio: 16/9)'), '@media not all');
+  assert.equal(
+    scoped('@media (min-width: 900px) and (hover: hover) { .a { color: red } }'),
+    '@container studio-free-page (min-width: 900px) { @media (hover: hover) {:where([data-studio-section="p1"]) .a { color: red }\n}}\n',
+  );
+  assert.equal(
+    scoped('@media (max-width: 600px), (hover: none) and (orientation: portrait) { .a { color: red } }')
+      .match(/@\w+[^{]*/gu)
+      .join('|'),
+    '@container studio-free-page (max-width: 600px) |@media (hover: none) ',
+  );
+  assert.equal(css('print and (orientation: landscape)'), '@media not all');
+  assert.equal(css('not all and (orientation: portrait)'), '@media not all and (orientation: portrait)');
 });
 
 test('freePageCssOf renames keyframes per page, keeps font faces and drops imports', () => {
