@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, type Root } from 'postcss';
 import { designImportersOf } from './design-importers.mts';
+import { isDesignModule } from './design-source-fence.mts';
 import { designTailwindCssOf } from './design-tailwind.mts';
 import { designCssOf } from './src/app/design-css.ts';
 import { DESIGN_DEVICES } from './src/app/design-devices.ts';
@@ -9,7 +10,6 @@ import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { DevEnvironment, FSWatcher, Plugin, PluginOption, ViteDevServer } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
-const isDesignSource = (file: string) => file.includes(DESIGN_DIR) && file.endsWith('.ts');
 
 const isDesignStyle = (file: string | undefined): file is string =>
   !!file?.includes(DESIGN_DIR) && file.endsWith('.css');
@@ -142,7 +142,7 @@ export function withoutDesignReloads(plugins: PluginOption[]): PluginOption[] {
     const hook = plugin?.handleHotUpdate;
     if (typeof hook !== 'function' || !plugin.name?.includes('angular')) continue;
     plugin.handleHotUpdate = function (context) {
-      if (isDesignSource(context.file)) return [];
+      if (isDesignModule(context.file)) return [];
 
       return (hook as (this: unknown, ctx: typeof context) => unknown).call(this, context) as never;
     };
@@ -180,9 +180,9 @@ export function designComponents(): Plugin {
 
           return reachable.filter(({ type }) => type === 'js');
         }
-        if (!isDesignSource(file)) return;
+        if (!isDesignModule(file)) return;
         const changed = this.environment.moduleGraph.getModulesByFile(file) ?? modules;
-        const importers = [...designImportersOf(changed, isDesignSource)];
+        const importers = [...designImportersOf(changed, isDesignModule)];
         for (const module of changed) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
         this.environment.hot.send({
           type: 'custom',

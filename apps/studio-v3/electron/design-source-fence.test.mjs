@@ -77,7 +77,7 @@ test('the plugin judges the code it is handed, not the file on disk', async () =
   const dir = await mkdtemp(join(tmpdir(), 'design-source-fence-'));
   const file = join(dir, '.ethlete/design/produkt/v/page.component.ts');
   await mkdir(dirname(file), { recursive: true });
-  const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
+  const plugin = designSourceFence();
   const run = (code) => plugin.transform.handler.call({}, code, `${file}?t=1`);
   try {
     await writeFile(file, `export const B = () => parent;\n`);
@@ -91,11 +91,15 @@ test('the plugin judges the code it is handed, not the file on disk', async () =
 });
 
 test('the plugin throws for a refused design file and ignores the rest', () => {
-  const plugin = designSourceFence((id) => id.includes('/.ethlete/design/'));
+  const plugin = designSourceFence();
   const run = (code, id) => plugin.transform.handler.call({}, code, id);
   const refused = run(`fetch('/x');`, `${FILE}?t=1`);
   assert.match(refused.code, /^throw new Error\(/);
   assert.equal(run(`const a = 1;`, FILE), undefined);
   assert.equal(run(`fetch('/x');`, '/p/src/app.ts'), undefined);
+  for (const ext of ['js', 'mjs', 'cjs', 'mts', 'cts']) {
+    assert.match(run(`fetch('/x');`, FILE.replace(/\.ts$/u, `.${ext}`)).code, /^throw new Error\(/u, ext);
+  }
+  assert.equal(run(`fetch('/x');`, FILE.replace(/\.ts$/u, '.css')), undefined);
   assert.equal(plugin.enforce, 'pre');
 });

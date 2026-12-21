@@ -3,6 +3,10 @@ import ts from 'typescript';
 import type { Plugin } from 'vite';
 
 const DESIGN_DIR = '/.ethlete/design/';
+const DESIGN_MODULE = /\.(?:[cm]?[jt]s)$/u;
+
+/** True for a JS or TS module in a design folder: the modules the fence judges and Studio reloads by frame. */
+export const isDesignModule = (file: string) => file.includes(DESIGN_DIR) && DESIGN_MODULE.test(file);
 
 const ALLOWED_PACKAGES = new Set([
   '@angular/core',
@@ -235,7 +239,7 @@ export function designSourceRefusalOf(code: string, file: string): string | null
 }
 
 /** Vite plugin that replaces a design source with a throwing module when it breaks the fence; it runs before the Angular plugin, so it judges the source Vite loaded. */
-export function designSourceFence(isDesignSource: (id: string) => boolean): Plugin {
+export function designSourceFence(): Plugin {
   return {
     name: 'studio-design-source-fence',
     enforce: 'pre',
@@ -244,7 +248,7 @@ export function designSourceFence(isDesignSource: (id: string) => boolean): Plug
       handler(code, id) {
         const path = id.split('?')[0] ?? id;
 
-        if (!isDesignSource(path)) {
+        if (!isDesignModule(path)) {
           return undefined;
         }
 

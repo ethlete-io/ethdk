@@ -33,7 +33,7 @@ export default defineConfig({
   css: { postcss: { plugins: [designStyles(), tailwindcss(), designTailwindOutput()] } },
   cacheDir: `${workspaceRoot}node_modules/.vite/studio-v3-${port}`,
   plugins: [
-    designSourceFence((file) => file.includes('/.ethlete/design/') && file.endsWith('.ts')),
+    designSourceFence(),
     ...withoutDesignReloads([angular({ tsconfig: `${root}tsconfig.app.json`, workspaceRoot })]),
     designTailwindSources(),
     designComponents(),

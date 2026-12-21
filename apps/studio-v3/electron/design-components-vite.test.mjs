@@ -42,6 +42,21 @@ test('a changed design helper is invalidated even when the Angular hook emptied 
   assert.deepEqual(result, []);
 });
 
+test('a changed design .mjs helper sends design-changed with the design modules that import it', () => {
+  const file = '/p/.ethlete/design/produkt/pages/start/layouts-round-1/a/helper.mjs';
+  const component = { file: '/p/.ethlete/design/produkt/pages/start/layouts-round-1/a/page.js', importers: new Set() };
+  const helper = { id: 'helper', importers: new Set([component]) };
+  const { environment, invalidated, sent } = environmentOf(new Map([[file, new Set([helper])]]));
+  const result = designComponents().hotUpdate.handler.call(
+    { environment },
+    { file, modules: [], timestamp: 5, type: 'update' },
+  );
+  assert.deepEqual(invalidated, [helper]);
+  assert.equal(sent.at(-1).event, 'studio:design-changed');
+  assert.deepEqual(sent.at(-1).data.importers, [component.file]);
+  assert.deepEqual(result, []);
+});
+
 test('the design root of a project switch replaces the old one and is acknowledged', () => {
   const allow = ['/workspace'];
   const config = { server: { fs: { allow } } };
@@ -187,7 +202,7 @@ const designServerOf = async (dir) => {
     root: dir,
     logLevel: 'silent',
     appType: 'custom',
-    plugins: [designSourceFence((id) => id.includes('/.ethlete/design/') && id.endsWith('.ts')), designComponents()],
+    plugins: [designSourceFence(), designComponents()],
     server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
   });
   const environment = server.environments.client;
@@ -219,6 +234,22 @@ test('a second save of a design file right after the first one still reaches the
     await writeFile(file, "export const A = 'wieder sauber';\n");
     await new Promise((resolve) => setTimeout(resolve, 400));
     assert.match(await served(file), /wieder sauber/u, 'the clean save replaces the cached refusal');
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a design .js or .mts helper with a banned global is served as a refusal', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-helper-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/v');
+  await mkdir(folder, { recursive: true });
+  const { server, served } = await designServerOf(dir);
+  try {
+    for (const name of ['helper.js', 'helper.mjs', 'helper.mts', 'helper.cjs']) {
+      await writeFile(join(folder, name), 'export const B = () => parent;\n');
+      assert.match(await served(join(folder, name)), /Studio lehnt/u, name);
+    }
   } finally {
     await server.close();
     await rm(dir, { recursive: true, force: true });
