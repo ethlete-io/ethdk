@@ -241,11 +241,13 @@ export const shownPageOf = (folder, page) => {
 
 const STUDIO_ELEMENT = /<studio-/iu;
 
-const freeDesignComponentOf = async (dir, id, html, names, root, sets) => {
+const freeDesignComponentOf = async (dir, id, html, names, root, sets, { split = false } = {}) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
   const { expandStudioParts, partKindsOf } = await import('./studio-part-markup.mjs');
   const { designRefusalsOf } = await import('./design-refusals.mjs');
   const kindOf = partKindsOf(root);
+  const { bausteineIn, scaffoldBausteine } = await import('./bausteine.mjs');
+  const bausteine = split ? bausteineIn(root, basename(root)) : [];
   const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
@@ -254,9 +256,18 @@ const freeDesignComponentOf = async (dir, id, html, names, root, sets) => {
       : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
   }
   const expanded = expandStudioParts(html, `${id}.html`, kindOf).html;
-  const refusals = designRefusalsOf(html, `${id}.html`, { kindOf, expanded, free: true, sets });
+  const refusals = [
+    ...designRefusalsOf(html, `${id}.html`, {
+      kindOf,
+      expanded,
+      free: true,
+      sets,
+      bausteine: split ? bausteine : null,
+    }),
+    ...scaffoldBausteine(html, bausteine, { root, kindOf, sets }),
+  ];
   if (!refusals.length && parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
-  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf });
+  const read = scaffoldDesignComponent(dir, names, { root, files, kindOf, bausteine });
   if (read.error) return null;
 
   return {
@@ -450,6 +461,7 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
         freePageNamesOf(basename(folder), id),
         folder,
         await designSets,
+        { split: (await readJson(join(folder, files.page)))?.split === true },
       );
       if (component) page.component = component;
       else delete page.component;

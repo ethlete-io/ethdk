@@ -1,0 +1,87 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { COMPONENTS_DIR, ELEMENTS_DIR } from './composed-page.mjs';
+import { designClassOf, scaffoldDesignComponent, templateImportsOf } from './design-component.mjs';
+import { designRefusalsOf } from './design-refusals.mjs';
+import { expandStudioParts } from './studio-part-markup.mjs';
+
+const KINDS = [
+  { dir: ELEMENTS_DIR, kind: 'element' },
+  { dir: COMPONENTS_DIR, kind: 'component' },
+];
+const BAUSTEIN_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+const tagOf = (file) => {
+  try {
+    const { tag } = JSON.parse(readFileSync(file, 'utf8'));
+
+    return typeof tag === 'string' && /^[a-z][a-z0-9]*$/u.test(tag) ? tag : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The Bausteine of a split page's product: each folder `elements/<id>/` or `components/<id>/` with an `<id>.html`, with the attribute that places it on a native tag (`tag` from its `<id>.json`, null for any). */
+export const bausteineIn = (folder, product) =>
+  KINDS.flatMap(({ dir, kind }) =>
+    (existsSync(join(folder, dir)) ? readdirSync(join(folder, dir)).sort() : [])
+      .filter((id) => BAUSTEIN_ID.test(id) && existsSync(join(folder, dir, id, `${id}.html`)))
+      .map((id) => {
+        const attribute = `studio-${kind}-${id}`;
+        const tag = tagOf(join(folder, dir, id, `${id}.json`));
+
+        return {
+          id,
+          dir: join(folder, dir, id),
+          path: `${dir}/${id}/${id}`,
+          attribute,
+          tag,
+          names: [product, kind, id],
+          className: designClassOf([product, kind, id]).className,
+          selector: `${tag ?? ''}[${attribute}]`,
+        };
+      }),
+  );
+
+/** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
+export function scaffoldBausteine(html, bausteine, { root, kindOf, sets }) {
+  const read = new Map();
+  for (const baustein of bausteine) {
+    const file = `${baustein.id}.html`;
+    const markup = readFileSync(join(baustein.dir, file), 'utf8');
+    const { used = [] } = templateImportsOf(markup, file, { kindOf, bausteine });
+    const scaffold = scaffoldDesignComponent(baustein.dir, baustein.names, {
+      root,
+      kindOf,
+      bausteine,
+      selector: baustein.selector,
+      files: { template: file, style: `${baustein.id}.css`, source: `${baustein.id}.component.ts`, free: false },
+    });
+    const errors = scaffold.error
+      ? [scaffold.error]
+      : designRefusalsOf(markup, file, {
+          kindOf,
+          sets,
+          bausteine,
+          expanded: expandStudioParts(markup, file, kindOf).html,
+        });
+    read.set(baustein.attribute, { used, lines: errors.map((error) => `${baustein.path}.html: ${error}`) });
+  }
+  const lines = new Set();
+  const done = new Set();
+  const visit = (baustein, open) => {
+    if (open.includes(baustein)) {
+      lines.add(`${baustein.path}.html: der Baustein "${baustein.id}" enthält sich selbst`);
+
+      return;
+    }
+    if (done.has(baustein)) return;
+    const { used, lines: own } = read.get(baustein.attribute);
+    for (const line of own) lines.add(line);
+    for (const child of used) visit(child, [...open, baustein]);
+    done.add(baustein);
+  };
+  for (const baustein of templateImportsOf(html, 'page.html', { kindOf, bausteine }).used ?? []) visit(baustein, []);
+
+  return [...lines];
+}

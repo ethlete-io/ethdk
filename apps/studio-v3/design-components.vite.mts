@@ -258,13 +258,14 @@ const remountOnDesignInvalidation =
     if (!file) return listener(data, ...rest);
     server.config.logger.warn(`[Studio] design template update failed for ${file}; its frames mount again`);
     const environment = server.environments.client;
-    for (const module of environment.moduleGraph.getModulesByFile(file) ?? []) {
-      environment.moduleGraph.invalidateModule(module);
-    }
+    const modules = environment.moduleGraph.getModulesByFile(file) ?? [];
+    const importers = [...designImportersOf(modules, isDesignModule)];
+    const at = Date.now();
+    for (const module of modules) environment.moduleGraph.invalidateModule(module, new Set(), at, true);
     environment.hot.send({
       type: 'custom',
       event: 'studio:design-changed',
-      data: { file, at: Date.now(), importers: [] },
+      data: { file, at, importers },
     });
   };
 

@@ -21,6 +21,8 @@ const REPEAT_TAG = 'studio-repeat';
 const FIELD_TAG = 'studio-field';
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9]*$/u;
 
+const BAUSTEIN_ATTRIBUTE = /^studio-(element|component)-([a-z0-9-]+)$/u;
+
 const PENDING_STUDIO_TAGS = HANDLED_STUDIO_TAGS.filter(
   (tag) => tag !== PART_TAG && tag !== REPEAT_TAG && tag !== FIELD_TAG && !Object.hasOwn(STUDIO_ELEMENT_HELPERS, tag),
 );
@@ -145,15 +147,39 @@ const repeatRefusalsOf = (nodes, sets) => {
   return [...lines];
 };
 
+/** @param {unknown[]} nodes @param {{ attribute: string; tag: string | null }[]} bausteine */
+const bausteinRefusalsOf = (nodes, bausteine) => {
+  const lines = new Set();
+  walk(nodes, (element) => {
+    for (const { name } of [...element.attributes, ...element.inputs]) {
+      const [, kind, id] = BAUSTEIN_ATTRIBUTE.exec(name) ?? [];
+      if (!kind) continue;
+      const known = bausteine.find((candidate) => candidate.attribute === name);
+      const folder = `${kind}s/${id}`;
+      if (!known) lines.add(`<${element.name} ${name}>: es fehlt der Baustein ${folder}/${id}.html`);
+      else if (known.tag && known.tag !== element.name) {
+        lines.add(`<${element.name} ${name}>: der Baustein ${folder} steht nur auf <${known.tag}>`);
+      }
+    }
+  });
+
+  return [...lines];
+};
+
 /**
  * The refusals of a design template before it renders, each one line for the frame and the agent: custom tags no SDK
  * selector matches, `studio-*` tags Studio does not handle, and, with `kindOf` (see `partKindsOf`), `studio-part`s with
  * an unknown ref, a part `expanded` (the template after `expandStudioParts`) still holds because its row breaks, and,
  * with `free`, a part outside every `data-section`; a `studio-repeat` or `studio-field` Studio cannot expand and, with
- * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. Empty when `html` does
+ * `sets` (the product's data sets by id), a repeat over a missing set or a field its set lacks. With
+ * `bausteine` (see `bausteineIn`), a Baustein attribute without a folder or on another tag. Empty when `html` does
  * not parse: the parse error is its own line.
  */
-export function designRefusalsOf(html, file, { kindOf = null, expanded = html, free = false, sets = null } = {}) {
+export function designRefusalsOf(
+  html,
+  file,
+  { kindOf = null, expanded = html, free = false, sets = null, bausteine = null } = {},
+) {
   const original = nodesOf(html, file);
   const rendered = expanded === html ? original : nodesOf(expanded, file);
   if (!original || !rendered) return [];
@@ -190,6 +216,7 @@ export function designRefusalsOf(html, file, { kindOf = null, expanded = html, f
     });
     refusals.push(...refs);
   }
+  if (bausteine) refusals.push(...bausteinRefusalsOf(rendered, bausteine));
   refusals.push(...repeatRefusalsOf(rendered, sets));
 
   return refusals;

@@ -7,7 +7,7 @@ import {
   TmplAstRecursiveVisitor,
 } from '@angular/compiler';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { sdkMatcher } from './sdk-hosts.mjs';
 import { expandStudioMedia } from './studio-media-markup.mjs';
@@ -66,8 +66,8 @@ export function designClassOf(parts) {
   };
 }
 
-/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses. */
-export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {}) {
+/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioImports` names the `studio:design` helpers the expansion uses; `used` holds the `bausteine` (see `bausteineIn`) the template places. */
+export function templateImportsOf(html, file = TEMPLATE, { kindOf = null, bausteine = [] } = {}) {
   const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, studioImports: [] };
   const media = expandStudioMedia(expansion.html, file);
   const { nodes, errors } = parseTemplate(media.html, file, { preserveWhitespaces: false });
@@ -76,7 +76,12 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
   const groups = new Set();
   const unknown = new Set();
   const elements = new Set();
+  const used = new Set();
   const visit = (node, name) => {
+    for (const { name: attribute } of node.attributes) {
+      const baustein = bausteine.find((candidate) => candidate.attribute === attribute);
+      if (baustein) used.add(baustein);
+    }
     if (Object.hasOwn(STUDIO_ELEMENT_HELPERS, name)) {
       elements.add(STUDIO_ELEMENT_HELPERS[name]);
 
@@ -116,7 +121,7 @@ export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {})
     ...[...elements].sort(),
   ];
 
-  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports };
+  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioImports, used: [...used] };
 }
 
 const CLASS_DECLARATION =
@@ -139,6 +144,9 @@ const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^
 const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
 const STUDIO_HELPERS = new Set([...STUDIO_HELPER_NAMES, 'AssetUrlPipe', 'StudioMediaPipe', 'StudioRowsPipe']);
 
+const BAUSTEIN_IMPORT =
+  /^import\s+\{\s*Design\w+\s*\}\s+from\s+['"]\.\.?\/(?:[^'"]*\/)?([a-z0-9-]+)\/\1\.component['"]/u;
+
 const studioNamesOf = (statement) =>
   (/^import\s+\{([^}]*)\}\s+from\s+['"]studio:design['"]/u.exec(statement)?.[1] ?? '')
     .split(',')
@@ -160,7 +168,7 @@ export const keptImportsOf = (source, className) => {
   return [...head.matchAll(IMPORT_STATEMENT)]
     .filter((match) => !GENERATED_SOURCES.has(match[2]))
     .map((match) => match[0].trim())
-    .filter((statement) => !isGeneratedStudioImport(statement));
+    .filter((statement) => !isGeneratedStudioImport(statement) && !BAUSTEIN_IMPORT.test(statement));
 };
 
 const classTailOf = (source, className) => {
@@ -182,6 +190,7 @@ export function designSourceOf({
   files = FOLDER_FILES,
   studioImports = [],
   styled = true,
+  bausteine = [],
 }) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
@@ -195,6 +204,7 @@ export function designSourceOf({
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
     ...(generated.length ? [`import { ${generated.join(', ')} } from '${DESIGN_MODULE}';`] : []),
+    ...bausteine.map(({ className: name, from }) => `import { ${name} } from '${from}';`),
     ...kept,
     '',
     '@Component({',
@@ -202,7 +212,7 @@ export function designSourceOf({
     `  templateUrl: './${files.template}',`,
     ...(styled ? [`  styleUrl: './${files.style}',`] : []),
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
-    `  imports: [${[...imports, ...studioImports].join(', ')}],`,
+    `  imports: [${[...imports, ...studioImports, ...bausteine.map(({ className: name }) => name)].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
   ].join('\n');
@@ -222,6 +232,12 @@ export function adoptedFreePageSourceOf({ names, html, source }) {
   });
 }
 
+const importPathOf = (dir, file) => {
+  const path = relative(dir, file).split(sep).join('/');
+
+  return path.startsWith('.') ? path : `./${path}`;
+};
+
 const insideOf = (root, path) => path === root || path.startsWith(root + sep);
 
 /** Writes `next` to `file` only while it still holds `expected` (`null`: the file must not exist); `false` when it changed meanwhile. */
@@ -239,7 +255,7 @@ const WRITE_ATTEMPTS = 5;
 export function scaffoldDesignComponent(
   dir,
   names,
-  { root = null, beforeWrite = null, files = FOLDER_FILES, kindOf = null } = {},
+  { root = null, beforeWrite = null, files = FOLDER_FILES, kindOf = null, bausteine = [], selector = null } = {},
 ) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {
@@ -253,7 +269,7 @@ export function scaffoldDesignComponent(
     if (style?.isSymbolicLink()) {
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
-    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE, { kindOf });
+    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE, { kindOf, bausteine });
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
@@ -262,6 +278,11 @@ export function scaffoldDesignComponent(
       const source = existing ? readFileSync(target, 'utf8') : null;
       const next = designSourceOf({
         ...designClassOf(names),
+        ...(selector ? { selector } : {}),
+        bausteine: read.used.map((baustein) => ({
+          className: baustein.className,
+          from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
+        })),
         imports: read.imports,
         source,
         files,
