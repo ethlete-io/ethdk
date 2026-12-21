@@ -89,6 +89,12 @@ test('@angular/cdk and its entry points pass, @angular/common/http stays refused
   assert.doesNotMatch(message, /@angular\/\*/u);
 });
 
+test('an allowed package name with a dot segment or a query is refused', () => {
+  for (const spec of ['@angular/cdk/../../x', '@angular/cdk/./a11y', '@angular/cdk//a11y', '@angular/cdk/a11y?raw']) {
+    assert.match(refusal(`import { x } from '${spec}';`), /nicht erlaubt/u, spec);
+  }
+});
+
 test('opener and frameElement are refused only on a window-like receiver', () => {
   assert.equal(
     refusal(`const card = { opener: 'Willkommen', frameElement: 1 };\ncard.opener;\ncard['frameElement'];`),

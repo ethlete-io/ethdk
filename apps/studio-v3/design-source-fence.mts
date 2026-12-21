@@ -1,5 +1,6 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
 import type { Plugin } from 'vite';
@@ -75,12 +76,15 @@ const productFolderOf = (file: string) => {
   return product ? file.slice(0, index + DESIGN_DIR.length) + product + '/' : null;
 };
 
+const isAllowedPackage = (specifier: string) =>
+  ALLOWED_PACKAGES.has(specifier) ||
+  specifier === ALLOWED_PACKAGE_PREFIX ||
+  (specifier.startsWith(`${ALLOWED_PACKAGE_PREFIX}/`) &&
+    !/[?#]/u.test(specifier) &&
+    specifier.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));
+
 const importRefusalOf = (specifier: string, file: string, product: string | null) => {
-  if (
-    ALLOWED_PACKAGES.has(specifier) ||
-    specifier === ALLOWED_PACKAGE_PREFIX ||
-    specifier.startsWith(`${ALLOWED_PACKAGE_PREFIX}/`)
-  ) {
+  if (isAllowedPackage(specifier)) {
     return null;
   }
 
@@ -202,6 +206,30 @@ const realPathOf = (path: string) => {
 
 export const isInsideProduct = (path: string, product: string) =>
   realPathOf(path).startsWith(`${realPathOf(product.replace(/\/+$/u, ''))}/`);
+
+const STUDIO_ROOT = fileURLToPath(new URL('.', import.meta.url));
+const WORKSPACE_MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url)).replace(/\/+$/u, '');
+
+const linkedPackagesOf = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+
+    if (entry.name.startsWith('@') && entry.isDirectory()) {
+      return linkedPackagesOf(path);
+    }
+
+    return entry.isSymbolicLink() ? [realPathOf(path)] : [];
+  });
+
+let workspacePackageRoots: string[] | null = null;
+
+/** True when the real path of a file lies in the workspace node_modules or in a package linked there. */
+export const isWorkspacePackageFile = (path: string) => {
+  workspacePackageRoots ??= [realPathOf(WORKSPACE_MODULES), ...linkedPackagesOf(WORKSPACE_MODULES)];
+  const real = realPathOf(path);
+
+  return workspacePackageRoots.some((root) => real.startsWith(`${root}/`));
+};
 
 const LINK_TAG = /<link\b/iu;
 const LINK_REFUSAL = 'Ein <link> im Template ist nicht erlaubt: Stylesheets kommen per styleUrl aus dem Produktordner.';
@@ -549,6 +577,24 @@ export function designSourceFence(): Plugin {
     resolveId: {
       order: 'pre',
       async handler(source, importer, options) {
+        const importerPath = importer?.split('?')[0];
+
+        if (
+          importerPath &&
+          (isDesignModule(importerPath) || realProducts.has(importerPath)) &&
+          isAllowedPackage(source)
+        ) {
+          const pinned = await this.resolve(source, `${STUDIO_ROOT}index.html`, { ...options, skipSelf: true });
+
+          if (pinned && !pinned.external && !isWorkspacePackageFile(pinned.id.split('?')[0] ?? pinned.id)) {
+            const message = `Studio lehnt diesen Design-Code ab: Paket "${source}" liegt nicht im Studio-Arbeitsbereich.`;
+
+            return `${REFUSED_MODULE}${encodeURIComponent(message)}`;
+          }
+
+          return pinned;
+        }
+
         const lexical = lexicalOf(source, importer);
 
         if (!lexical) {

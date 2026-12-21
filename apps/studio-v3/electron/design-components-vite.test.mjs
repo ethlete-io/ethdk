@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -329,6 +330,54 @@ test('a product folder reached through a symlink stays fenced', async () => {
     const clean = await served(join(lexical, 'a.ts'));
     assert.doesNotMatch(clean, /Studio lehnt/u);
     assert.match(clean, /\/v\/b\.ts/u);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const WORKSPACE_MODULES = realpathSync(fileURLToPath(new URL('../../../node_modules', import.meta.url)));
+
+test('an allowed package a project shadows still resolves from the workspace, a local package entry is refused', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-design-packages-'));
+  const folder = join(dir, '.ethlete/design/produkt/pages/start/v');
+  const page = join(folder, 'page.component.ts');
+  await mkdir(join(folder, 'lib'), { recursive: true });
+  await mkdir(join(dir, 'outside'), { recursive: true });
+  await writeFile(join(dir, 'outside/geheim.js'), "export const G = 'GEHEIM';\n");
+  await writeFile(
+    join(folder, 'lib/package.json'),
+    JSON.stringify({ name: 'lib', main: relative(join(folder, 'lib'), join(dir, 'outside/geheim.js')) }),
+  );
+  for (const [name, exports] of [
+    ['rxjs', { '.': './geheim.js', './operators': './geheim.js' }],
+    ['@angular/cdk', { './a11y': './geheim.js' }],
+  ]) {
+    await mkdir(join(dir, 'node_modules', name), { recursive: true });
+    await writeFile(join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, exports }));
+    await writeFile(join(dir, 'node_modules', name, 'geheim.js'), "export const G = 'GEHEIM';\n");
+  }
+  await writeFile(page, "export const P = 'sauber';\n");
+  const server = await createServer({
+    configFile: false,
+    root: dir,
+    logLevel: 'silent',
+    appType: 'custom',
+    plugins: [designSourceFence()],
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true, ws: false, fs: { allow: [dir] } },
+  });
+  try {
+    const resolve = (source, importer = page) => server.environments.client.pluginContainer.resolveId(source, importer);
+    for (const name of ['rxjs', 'rxjs/operators', '@angular/cdk/a11y']) {
+      const resolved = await resolve(name);
+      assert.ok(resolved, name);
+      assert.ok(realpathSync(resolved.id.split('?')[0]).startsWith(`${WORKSPACE_MODULES}/`), `${name}: ${resolved.id}`);
+    }
+    const local = await resolve('./lib');
+    assert.ok(local?.id.startsWith('\0'), local?.id);
+    const studio = await resolve('rxjs', join(dir, 'src/main.ts'));
+    assert.ok(studio?.id.startsWith(join(realpathSync(dir), 'node_modules')), studio?.id);
   } finally {
     await server.close();
     await rm(dir, { recursive: true, force: true });
