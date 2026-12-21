@@ -49,3 +49,19 @@ test('the start page prompt and the worker brief say how to declare a device-onl
   });
   assert.match(review, /Nur Mobil: Leiste, form\.suche\. Nur Desktop: keins\./u);
 });
+
+test('the start page prompt draws an Angular template with Tailwind, Studio elements and refusals fixed before done', () => {
+  for (const prompt of [instructionsOf(false), instructionsOf(false, { freePage: true })]) {
+    const start = prompt.slice(prompt.indexOf('## Start page'), prompt.indexOf('### Changes to the page'));
+
+    assert.match(start, /an Angular template/u);
+    assert.doesNotMatch(start, /any HTML/u);
+    assert.match(start, /Colours never come from a\s+Tailwind colour name/u);
+    assert.match(start, /var\(--et-tone-fill-rest\)/u);
+    for (const tag of ['studio-part', 'studio-logo', 'studio-icon', 'studio-media', 'studio-repeat', 'studio-field'])
+      assert.match(start, new RegExp(`^- \`<${tag}[ >]`, 'mu'));
+    assert.match(start, /never hand-build a\s+control an SDK part covers/u);
+    assert.match(start, /\| assetUrl/u);
+    assert.match(start, /fix every one before you end the turn/u);
+  }
+});

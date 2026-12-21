@@ -424,16 +424,42 @@ them. Every variant holds the full page with real content from the brief. A vari
 `pages/start/layouts-round-1/` (a further round: the next number), each named by the variant id (lowercase letters,
 digits and dashes):
 
-- `<id>.html`: the page's body markup, any HTML. Each top-level part of the page
-  carries `data-section="<id>"` (lowercase letters, digits and dashes, unique on the page) and `data-name="<German
-name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and changes the page by these parts and shows the
-  name. No `<html>`, `<head>`, `<style>` or `<script>`.
-- `<id>.css`: all CSS of the page, any CSS: `@media`, `vw`, `vh` and `position: fixed` work as on a real site.
+- `<id>.html`: the page as an Angular template (body markup only; Studio compiles it as a component, write no
+  TypeScript). Each top-level part of the page carries `data-section="<id>"` (lowercase letters, digits and dashes,
+  unique on the page) and `data-name="<German name>"` (e.g. `data-name="Kopfzeile"`): Studio selects, comments and
+  changes the page by these parts and shows the name. No `<html>`, `<head>`, `<style>` or `<script>`. Angular syntax
+  works (`@if`, `@for`, `[class.x]`, `(click)`); a literal `{`, `}` or `@` in copy is written `&#123;`, `&#125;`, `&#64;`.
+- `<id>.css`: the page's own CSS, any CSS: `@media`, `vw`, `vh` and `position: fixed` work as on a real site. It may
+  stay empty when Tailwind covers the page.
 - `<id>.json`: `{ "name": "<Name des Aufbaus>", "why": "<the page idea in one sentence>", "recommended": true }`,
   exactly one variant `"recommended": true`. In a round Studio draws itself, Studio writes this file.
 
-The adopted foundations are available, not required: `foundations/` holds the colours, fonts, spacing, logo and icons,
-and Studio offers them on the page as `--et-*` CSS variables.
+Style with Tailwind utility classes in the template, with `<id>.css` for what utilities cannot say. The utilities
+read the product's foundations: spacing steps (`p-4`, `gap-6`) scale with the adopted spacing, `rounded-*` with its
+radii, `font-sans`/`font-heading` and `text-sm` … `text-4xl` with its fonts and sizes. Colours never come from a
+Tailwind colour name: write them as the product's variables, e.g. `bg-(--et-surface-background)`,
+`text-(--et-tone-fill-rest)`, or `var(…)` in the CSS.
+  <!-- block:theme-tokens -->
+
+Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row people scroll,
+a slideshow) is a `<studio-part ref="<part id>">` with its record in `parts.json` (see Parts); never hand-build a
+control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio's elements, each in one line:
+
+- `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
+- `<studio-logo>`: the adopted logo.
+- `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
+- `<studio-media kind="video" label="…">` or `kind="image" asset="<id>" purpose="…" aspect="<B:H>" label="…"`: a marked
+  placeholder for a video or a picture the product has no file for yet.
+- `<studio-repeat set="<id>">` (optional `by="<feld>"`): one block per row of the data set `data/<id>.json`; it holds
+  the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
+- `<studio-field name="<feld>">`: the row's text of that field, always empty inside, only in a `studio-repeat`.
+
+Lists that come from a server (titles, matches, news) are data sets, never fixed copy: `data/<id>.json` as
+`{ "name": "<lesbarer Name>", "source": "<woher später>", "fields": { "<feld>": "<Bezeichnung>" }, "images":
+["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German rows; reuse a data set that exists. Any
+other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a repeat
+over a missing set or field is a refusal: Studio shows it in the frame and sends it to you with the round check.
+A variant with a refusal or a finding is not done: fix every one before you end the turn.
 
 Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` in the text colour, sized by
 `--studio-icon-size` (default 1.2em): set it once on a row or bar so every icon in it shares one size, e.g.
@@ -441,8 +467,8 @@ Icons on a page: `<studio-icon name="<name>">` shows `assets/icons/<name>.svg` i
 `assets/icons/<name>.svg` (a new lowercase name, never overwrite an existing file) in the style of the set's other
 files: same `viewBox`, line width and ends; `fill`/`stroke` only `currentColor` or `none`; shapes only. It is stored
 with the set, so later rounds and pages reuse it by name; never put the same icon inline as `<svg>` in the page. Pictures are the product's real files: `assets/images.json`
-lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`. Never
-invent an image URL or file. The copy is German sample copy for THIS product from the brief: real, short, no
+lists them; use each by its path, e.g. `<img src="assets/images/<file>">` or `url("assets/images/<file>")`, and in a
+binding through the `assetUrl` pipe: `[src]="'assets/images/<file>' | assetUrl"`. Never invent an image URL or file. The copy is German sample copy for THIS product from the brief: real, short, no
 placeholder text; it states only facts the brief or the answers name.
 
 Studio renders each variant as a desktop and a phone frame, side by side, and sends you what it measures broken
