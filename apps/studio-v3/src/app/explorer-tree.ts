@@ -20,6 +20,8 @@ export type ExplorerSection = {
   name: string;
   state: ExplorerNodeState;
   note?: string;
+  /** The one device the section or element exists on, when it exists on one only. */
+  only?: 'phone' | 'desktop';
   /** The components used once, inside this element only: its areas, listed under it. */
   children?: ExplorerSection[];
 };
@@ -295,6 +297,7 @@ const sectionsOf = ({ page, parts, partRounds }: Partial<ExplorerResults>): Expl
     id: section.id,
     name: sectionLabelOf(page as StartPage, section),
     state: 'done' as const,
+    ...(section.only ? { only: section.only } : {}),
   })),
   ...pendingPartsOf(parts, partRounds).map((part) => ({
     id: `${PART_NODE_PREFIX}${part.id}`,

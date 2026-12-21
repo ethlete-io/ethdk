@@ -54,6 +54,8 @@ const attributesOf = (element: Element | null, own: [string, string][]): [string
 
 let freePages = 0;
 
+const isShown = (element: HTMLElement) => element.getClientRects().length > 0;
+
 /** A free page in a canvas frame, rendered live in the canvas document: its own elements as written, its `studio-part`s as SDK components, scripts off. */
 @Component({
   selector: 'et-free-page-site',
@@ -173,7 +175,7 @@ export class FreePageSiteComponent {
   protected markedRect = computed((): LocalRect | null => {
     this.layoutCount();
     const id = this.marked();
-    const element = id ? this.sectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
+    const element = id ? this.shownSectionElementsOf().find((section) => freeSectionIdOf(section) === id) : null;
     if (!element) return null;
     const { scale, rect: origin } = this.placement();
     if (!scale) return null;
@@ -196,6 +198,13 @@ export class FreePageSiteComponent {
       }),
       this.renderer.listen(this.host, 'submit', (event) => event.preventDefault()),
     ];
+    afterNextRender(() => {
+      const scroller = this.host.closest('[data-frame-scroll]');
+      if (scroller) {
+        // eslint-disable-next-line ethlete/prefer-scroll-state -- only a count bump: a fixed section moves against the site when its frame scrolls, so its outline is measured again
+        unlisten.push(this.renderer.listen(scroller, 'scroll', () => this.layoutCount.update((count) => count + 1)));
+      }
+    });
     inject(DestroyRef).onDestroy(() => {
       stopObserving();
       for (const stop of unlisten) stop();
@@ -230,7 +239,10 @@ export class FreePageSiteComponent {
   public sectionIdAt(point: { x: number; y: number }) {
     const ids = new Set(this.page().sections.map(({ id }) => id));
     const hit = [...this.host.querySelectorAll<HTMLElement>('[data-section]')].find(
-      (element) => ids.has(freeSectionIdOf(element) ?? '') && rectHolds(element.getBoundingClientRect(), point),
+      (element) =>
+        ids.has(freeSectionIdOf(element) ?? '') &&
+        isShown(element) &&
+        rectHolds(element.getBoundingClientRect(), point),
     );
 
     return hit ? freeSectionIdOf(hit) : null;
@@ -247,14 +259,15 @@ export class FreePageSiteComponent {
   }
 
   public sectionRectOf(id: string) {
-    return this.sectionElementsOf()
+    return this.shownSectionElementsOf()
       .filter((element) => freeSectionIdOf(element) === id)
       .map((element) => element.getBoundingClientRect());
   }
 
+  /** The top of each section this frame shows; a section absent on this device has none. */
   public sectionTopsOf() {
     return Object.fromEntries(
-      this.sectionElementsOf().map((element): [string, number] => [
+      this.shownSectionElementsOf().map((element): [string, number] => [
         freeSectionIdOf(element) ?? '',
         element.getBoundingClientRect().top,
       ]),
@@ -268,6 +281,10 @@ export class FreePageSiteComponent {
     return [...this.host.querySelectorAll<HTMLElement>('[data-section]')].filter(
       (element) => ids.has(freeSectionIdOf(element) ?? '') && !element.parentElement?.closest('[data-section]'),
     );
+  }
+
+  private shownSectionElementsOf() {
+    return this.sectionElementsOf().filter(isShown);
   }
 
   private placement() {

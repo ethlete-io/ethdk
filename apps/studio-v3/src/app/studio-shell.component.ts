@@ -95,6 +95,7 @@ import {
   ViewZoom,
 } from './studio-bridge';
 import { zoomKeyOf } from './view-key';
+import { DeviceMarkComponent } from './device-mark.component';
 
 const STEP_WORDS: Partial<Record<GuideStep, { adopted: string; option: string }>> = {
   richtung: { adopted: 'Richtung', option: 'Richtung' },
@@ -514,6 +515,9 @@ const canvasOf = (
                       class="min-w-0 truncate"
                       >{{ node.label }}</span
                     >
+                    @if (onlyOfValue().get(node.value); as device) {
+                      <et-device-mark [device]="device" />
+                    }
                     @if (resultOfValue(node.value); as result) {
                       <span
                         [class.truncate]="!isElementRow(node.value)"
@@ -643,6 +647,7 @@ const canvasOf = (
     AutoSurfaceDirective,
     ChatPanelComponent,
     CanvasComponent,
+    DeviceMarkComponent,
   ],
   host: { class: 'flex h-full', '(document:keydown)': 'handleKey($event)' },
 })
@@ -1130,6 +1135,16 @@ export class StudioShellComponent {
     key: string;
     rounds: { kind: 'section' | 'part' | 'new'; targetId: string; number: number }[];
   } | null = null;
+  protected onlyOfValue = computed(
+    () =>
+      new Map<unknown, 'phone' | 'desktop'>(
+        this.explorer()
+          .flatMap((group) => group.nodes)
+          .flatMap((node) => [...node.sections, ...node.elements].map((row) => [node, row] as const))
+          .flatMap(([node, row]) => (row.only ? [[sectionNodeValueOf(node.pageId, row.id), row.only] as const] : [])),
+      ),
+  );
+
   constructor() {
     effect(() => {
       const project = this.project();

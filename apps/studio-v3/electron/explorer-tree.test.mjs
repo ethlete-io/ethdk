@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -310,5 +310,49 @@ test('a component used once in one element is listed under that element, not aft
   assert.deepEqual(
     start.components.map(({ name }) => name),
     ['Karte', 'Marke'],
+  );
+});
+
+test('a section or element that exists on one device only carries that device to its row', async () => {
+  const folder = join(project, 'nur-ein-geraet');
+  cpSync(fixture('b1979-ref-startseite/.ethlete/design/tomflix'), folder, { recursive: true });
+  for (const file of ['page.html', 'page.css']) {
+    copyFileSync(fixture(`b1989-per-breakpoint/${file}`), join(folder, 'pages', 'start', file));
+  }
+  const state = await startStateOf(folder);
+  const [, , pages] = explorerOf(await stepOf(folder), state);
+
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(
+    pages.nodes[0].sections.map(({ id, only }) => [id, only]),
+    [
+      ['kopfzeile', undefined],
+      ['buehne', undefined],
+      ['finden', undefined],
+      ['neu', undefined],
+      ['fusszeile', undefined],
+      ['leiste', 'phone'],
+    ],
+  );
+
+  const composed = {
+    sections: [
+      { id: 'kopf', name: 'Kopf', only: 'desktop' },
+      { id: 'liste', name: 'Liste' },
+    ],
+    replies: [],
+    composed: true,
+    components: [],
+  };
+  const [, , split] = explorerOf('startseite', {
+    page: composed,
+    pages: [{ id: 'start', name: 'Startseite', page: composed }],
+  });
+  assert.deepEqual(
+    split.nodes[0].elements.map(({ id, only }) => [id, only]),
+    [
+      ['kopf', 'desktop'],
+      ['liste', undefined],
+    ],
   );
 });
