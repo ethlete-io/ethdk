@@ -510,11 +510,27 @@ the render, the shot round within the worker's own turn).
   Rebuild slices (Q2 ok, Tom 21.12.: start with slice 1 = B2003):
   1. Spike (1 day): one fixture page as scaffolded component, 2 variants x 2 devices; cold/edit time, throw in one
      frame, `while(true)` in same-origin vs sandboxed vs cross-site iframe in Electron.
-  2. Design-file loader in Vite (port of v2 a02061ea80): HMR muted, re-import per frame, error shown in the frame.
+  B2003 spike done (agent-results/b2003-result.md, b2003/electron-measure.md, prototype.patch, scaffold/): cold
+  45-47 ms median per frame, edits 21-31 ms, heap 65 -> 67 MB for 4 frames, same in every iframe setup. `for(;;)` in a
+  same-origin canvas freezes the whole Studio window (1/100 shell ticks, 0 IPC); sandboxed, custom-protocol and
+  localhost canvases get their own renderer process (100/100 ticks, IPC <= 1 ms) and a re-added iframe is ready in
+  330-550 ms. Throws stay in their frame in every setup. Same-origin design code reaches parent.studioV3, the shell
+  DOM and storage; the others block it. Every setup can read files under Vite fs.allow and postMessage the shell.
+  Doc decision: build the one canvas iframe on a custom privileged protocol (`protocol.handle` -> net.fetch to Vite):
+  full isolation, storage works, no CORS opening, ~+100 MB working set; sandbox alone needs CORS for origin null
+  and has no storage. One canvas ApplicationRef, no app per frame.
+  2. Loader + scaffold: per frame import `?t=`, createComponent, first detectChanges in try/catch, attachView; errors
+     mapped to their frame (mount try/catch, per-frame handler, canvas ErrorHandler by variant folder); .ts via
+     `studio:design-changed` with the plugin reload muted, .html/.css via native component update; unique class name
+     and selector per variant (NG0912). Studio scaffolds the TS head and `imports` from the template
+     (b2003/scaffold/scaffold.mjs, parseTemplate + SelectorMatcher), the agent owns the class body.
   3. `freePageCssOf` as a Vite transform on design CSS (scope per instance, @media -> @container, vh, vw).
-  4. Safety: import allowlist, globals ban, pre-render watchdog, design iframe own origin or sandbox per the spike.
+  4. Safety: canvas on the custom protocol, canvas<->shell bridge on postMessage (canvas-bridge.ts,
+     canvas-frames.component.ts:196-222, canvas.component.ts chooseFrame/revealSection/openComment become async,
+     main.mjs guardNavigation lets the canvas origin in), heartbeat watchdog re-adds a hung iframe, every canvas
+     message untrusted data, file-read fence (only project + SDK paths), import allowlist and globals ban in design TS.
   5. Free page as scaffolded component; section list and data-only from the rendered DOM; pins/marks/hit tests kept.
-  6. SDK use: `<studio-part>` becomes the real SDK tag, Studio generates `imports`, unknown-element check after render.
+  6. SDK use: `<studio-part>` becomes the real SDK tag, generated `imports`, unknown elements refused before render.
   7. Data: `@for` over injected data sets, per-device rows by a frame provider, runtime asset resolver.
   8. Split into Angular Bausteine (input(), ng-content), pixel compare kept, findings on the rendered DOM.
   9. Section move/drop/replace and rounds on the split page's element list; further pages on the same model.
