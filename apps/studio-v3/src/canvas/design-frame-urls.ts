@@ -11,3 +11,11 @@ export const moduleUrlOf = (file: string, at: number) => `/@fs${pathOf(file)}${a
 
 /** The `/@fs` URL of a file inside the open project. */
 export const fsUrlOf = (file: string) => `/@fs${pathOf(file)}`;
+
+export const isDesignFrameFile = (file: string, changed: string) => {
+  if (file === changed) return true;
+  const component = file.slice(0, -'.ts'.length);
+  const variant = component.slice(0, -'.component'.length);
+
+  return [`${component}.html`, `${component}.css`, `${variant}.html`, `${variant}.css`].includes(changed);
+};

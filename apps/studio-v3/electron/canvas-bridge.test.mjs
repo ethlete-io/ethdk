@@ -9,8 +9,11 @@ import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { checkedInCase } from './fixtures/case-dir.mjs';
+import { canvasProductOf, launchCanvasApp, openCanvas } from './fixtures/canvas-app.mjs';
 
 const shot = process.env['STUDIO_V3_CANVAS_BRIDGE_SHOT'];
+const remountShot = process.env['STUDIO_V3_FRAME_REMOUNT_SHOT'];
+const scrollShot = process.env['STUDIO_V3_QUEUED_SCROLL_SHOT'];
 const cdpPort = await freePort();
 const headless = fileURLToPath(new URL('./headless.mjs', import.meta.url));
 const round = fileURLToPath(new URL('./fixtures/design-component-round/layouts-round-1', import.meta.url));
@@ -272,5 +275,135 @@ test(
       await page.waitForTimeout(800);
       await page.locator('et-canvas').screenshot({ path: shot });
     }
+  },
+);
+
+test(
+  'saving a flat variant companion keeps the native input in its sibling variant',
+  { timeout: 180_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-frame-remount-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const { project, roundDir } = await canvasProductOf(dir);
+    for (const [id, markup] of [
+      ['variante-a', '<input aria-label="Notiz">'],
+      ['variante-b', '<p class="etikett">{{ label }}</p>'],
+    ]) {
+      const folder = join(roundDir, id);
+      await rm(folder, { recursive: true });
+      await writeFile(
+        join(roundDir, `${id}.html`),
+        `<section class="kopf" data-section="kopf"><p class="marke">${id}</p>${markup}</section>`,
+      );
+      await writeFile(
+        join(roundDir, `${id}.css`),
+        ':host { background: white; color: black; } p, input { font: 80px sans-serif; } input { width: min(100%, 850px); }',
+      );
+      await writeFile(
+        join(roundDir, `${id}.component.ts`),
+        "export class Variant { protected readonly label = 'Vorher'; }\n",
+      );
+    }
+    const { page } = await launchCanvasApp(t, { dir, project });
+    const canvas = await openCanvas(page);
+    const hostA = canvas.locator('[data-design-host="r1:variante-a:desktop"]');
+    const hostB = canvas.locator('[data-design-host="r1:variante-b:desktop"]');
+    const input = hostA.getByRole('textbox', { name: 'Notiz' });
+    const bounds = await input.boundingBox();
+    await page.mouse.dblclick(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await canvas.locator('[data-frame-box="r1:variante-a:desktop"][data-operating]').waitFor();
+    await input.pressSequentially('Eingabe bleibt');
+    assert.equal(await input.inputValue(), 'Eingabe bleibt');
+    assert.equal((await hostB.locator('.etikett').textContent()).trim(), 'Vorher');
+
+    const file = join(roundDir, 'variante-b.component.ts');
+    await writeFile(file, (await readFile(file, 'utf8')).replace("'Vorher'", "'Nachher'"));
+    await waitFor(
+      async () => (await hostB.locator('.etikett').textContent()).trim() === 'Nachher',
+      'variant B remounted',
+      20_000,
+    );
+    assert.equal(await input.inputValue(), 'Eingabe bleibt');
+    if (remountShot) await page.locator('et-canvas').screenshot({ path: remountShot });
+  },
+);
+
+test(
+  'an operating phone keeps a queued scroll after content refresh, Escape and pan',
+  { timeout: 180_000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-queued-scroll-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const { project, roundDir } = await canvasProductOf(dir);
+    const css = join(roundDir, 'variante-a', 'page.component.css');
+    const html = join(roundDir, 'variante-a', 'page.component.html');
+    await writeFile(
+      css,
+      `${await readFile(css, 'utf8')}\n.hoehe { height: 2400px; background: #dbeafe; color: #172554; font: 68px sans-serif; padding-top: 300px; }\n`,
+    );
+    await writeFile(
+      html,
+      (await readFile(html, 'utf8')).replace('<div class="hoehe"></div>', '<div class="hoehe">Weiter unten</div>'),
+    );
+    const { page } = await launchCanvasApp(t, { dir, project });
+    const root = await openCanvas(page);
+    const phone = 'r1:variante-a:phone';
+    const phoneScroll = root.locator(`[data-frame-scroll="${phone}"]`);
+    const spacer = root.locator(`[data-design-host="${phone}"] .hoehe`);
+    const mark = root.locator(`[data-design-host="${phone}"] .marke`);
+    await mark.waitFor();
+    await waitFor(
+      () => phoneScroll.evaluate((element) => element.scrollHeight > element.clientHeight),
+      'the phone has overflow',
+    );
+    await page.evaluate(() => {
+      const postMessage = MessagePort.prototype.postMessage;
+      window.canvasCommands = [];
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        if (message.kind === 'content') window.canvasCommands.push(message.revision);
+
+        return postMessage.call(this, message, ...rest);
+      };
+    });
+    const phoneBox = root.locator(`[data-frame-box="${phone}"]`);
+    const phoneBounds = await mark.boundingBox();
+    const phoneCenter = { x: phoneBounds.x + 8, y: phoneBounds.y + phoneBounds.height / 2 };
+    await page.mouse.dblclick(phoneCenter.x, phoneCenter.y);
+    await root.locator(`[data-frame-box="${phone}"][data-operating]`).waitFor();
+    await root.evaluate(() => {
+      const postMessage = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        if (message.kind !== 'input' || message.input.type !== 'frame-scroll') {
+          return postMessage.call(this, message, ...rest);
+        }
+        window.queuedPhoneScroll = {
+          top: message.input.top,
+          release: () => {
+            MessagePort.prototype.postMessage = postMessage;
+            postMessage.call(this, message, ...rest);
+          },
+        };
+      };
+    });
+    await page.mouse.wheel(0, 300);
+    const queuedTop = await waitFor(
+      () => root.evaluate(() => window.queuedPhoneScroll?.top),
+      'the phone queues a scroll',
+    );
+    await page.evaluate(() => window.canvasCommands.splice(0));
+    await spacer.evaluate((element) => (element.style.height = '2600px'));
+    await waitFor(
+      () => page.evaluate(() => window.canvasCommands.length > 0),
+      'the shell refreshes content before receiving the scroll',
+    );
+    await root.evaluate(() => window.queuedPhoneScroll.release());
+    await page.keyboard.press('Escape');
+    await waitFor(async () => (await phoneBox.getAttribute('data-operating')) === null, 'Escape leaves operating mode');
+    const beforePan = (await phoneBox.boundingBox()).x;
+    await page.mouse.move(phoneCenter.x, phoneCenter.y);
+    await page.mouse.wheel(80, 0);
+    await waitFor(async () => (await phoneBox.boundingBox()).x !== beforePan, 'the shell pans the canvas');
+    assert.equal(await phoneScroll.evaluate((element) => element.scrollTop), queuedTop);
+    if (scrollShot) await page.locator('et-canvas').screenshot({ path: scrollShot });
   },
 );

@@ -2,7 +2,7 @@
 import { DOCUMENT, ErrorHandler, inject, Provider } from '@angular/core';
 import { defineRootProvider, toInjectFn } from '@ethlete/core';
 import { fromEvent, merge, tap } from 'rxjs';
-import { moduleUrlOf } from './design-frame-urls.ts';
+import { isDesignFrameFile, moduleUrlOf } from './design-frame-urls.ts';
 
 /** One mounted design component frame, as the canvas routes errors and design changes to it. */
 export type DesignFrame = {
@@ -33,7 +33,7 @@ class DesignFrames {
         const changed = [file, ...importers];
         for (const path of changed) this.changes.set(path, at);
         for (const frame of this.frames) {
-          if (changed.some((path) => path === frame.file() || path.startsWith(frame.folder()))) frame.remount(at);
+          if (changed.some((path) => isDesignFrameFile(frame.file(), path))) frame.remount(at);
         }
         for (const listener of this.changeListeners) listener(changed);
       },
@@ -65,12 +65,11 @@ class DesignFrames {
     ).subscribe();
   }
 
-  /** The import URL of a design component file, stamped with the newest change to it, its folder or a helper it imports. */
+  /** The import URL of a design component, stamped with the newest change to its files or imports. */
   public moduleUrlOf(file: string) {
-    const folder = file.slice(0, file.lastIndexOf('/') + 1);
     let at = 0;
     for (const [changed, time] of this.changes) {
-      if (changed === file || changed.startsWith(folder)) at = Math.max(at, time);
+      if (isDesignFrameFile(file, changed)) at = Math.max(at, time);
     }
 
     return moduleUrlOf(file, at);

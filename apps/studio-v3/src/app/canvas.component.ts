@@ -768,14 +768,17 @@ export class CanvasComponent {
       if (!bridge) return;
       const layout = this.layoutAt()(1);
       const hung = this.hungFrames();
-      bridge.setContent({
-        frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
-        selectedId: this.selection()?.id ?? null,
-        parts: this.parts(),
-        images: this.images(),
-        assetUrls: this.assetUrls(),
-        dataSets: this.dataSets(),
-      });
+      bridge.setContent(
+        {
+          frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
+          selectedId: this.selection()?.id ?? null,
+          parts: this.parts(),
+          images: this.images(),
+          assetUrls: this.assetUrls(),
+          dataSets: this.dataSets(),
+        },
+        this.scrollScope(),
+      );
     });
   }
 

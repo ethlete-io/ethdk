@@ -759,19 +759,40 @@ test('an answer from a revision older than the latest view or content sent compl
   assert.deepEqual(await fresh, { values: [INFO], complete: true });
 });
 
-test('the shell drops measures and frame scrolls from the previous content after another view update', async (t) => {
+test('a content refresh keeps queued scrolls for a surviving frame and drops stale measures', async (t) => {
   const { remote, canvasPort, inputs, measures } = await connectedShellOf(t);
   remote.setView({ tx: 0, ty: 0, scale: 1 });
   remote.setContent(CONTENT);
   remote.setView({ tx: 5, ty: 0, scale: 1 });
+  remote.setContent({ ...CONTENT, selectedId: 'f' });
+  remote.setInputMode({ operating: null, cursor: 'default' });
+  remote.setView({ tx: 10, ty: 0, scale: 1 });
   const measure = (height) => ({ heights: { f: height }, sectionTops: {}, pinned: {} });
   const input = (top) => ({ type: 'frame-scroll', frameId: 'f', top });
   canvasPort.postMessage({ kind: 'measure', revision: 1, measure: measure(90) });
   canvasPort.postMessage({ kind: 'input', revision: 1, input: input(20) });
-  canvasPort.postMessage({ kind: 'measure', revision: 2, measure: measure(100) });
+  canvasPort.postMessage({ kind: 'measure', revision: 3, measure: measure(95) });
   canvasPort.postMessage({ kind: 'input', revision: 2, input: input(30) });
+  canvasPort.postMessage({ kind: 'measure', revision: 4, measure: measure(100) });
+  canvasPort.postMessage({ kind: 'input', revision: 3, input: input(40) });
   await settle();
-  assert.deepEqual({ measures, inputs }, { measures: [measure(100)], inputs: [input(30)] });
+  assert.deepEqual({ measures, inputs }, { measures: [measure(100)], inputs: [input(30), input(40)] });
+
+  remote.setContent({ ...CONTENT, frames: [] });
+  canvasPort.postMessage({ kind: 'input', revision: 5, input: input(50) });
+  await settle();
+  remote.setContent(CONTENT);
+  canvasPort.postMessage({ kind: 'input', revision: 5, input: input(60) });
+  canvasPort.postMessage({ kind: 'input', revision: 7, input: input(70) });
+  canvasPort.postMessage({ kind: 'input', revision: 8, input: input(80) });
+  await settle();
+  assert.deepEqual(inputs, [input(30), input(40), input(70)]);
+
+  remote.setContent(CONTENT, 'another-page');
+  canvasPort.postMessage({ kind: 'input', revision: 7, input: input(90) });
+  canvasPort.postMessage({ kind: 'input', revision: 8, input: input(100) });
+  await settle();
+  assert.deepEqual(inputs, [input(30), input(40), input(70), input(100)]);
 });
 
 test('a beat carries the revision, and the canvas answer names its unsettled frames', () => {

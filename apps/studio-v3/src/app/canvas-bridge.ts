@@ -82,7 +82,7 @@ export type CanvasBridge = {
  */
 export type CanvasRemote = {
   setView(view: CanvasView): void;
-  setContent(content: CanvasContent): void;
+  setContent(content: CanvasContent, scrollScope?: string): void;
   setInputMode(mode: CanvasInputMode): void;
   pointInfoAt$(frameId: string, point: CanvasPoint & { retryStale?: () => boolean }): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string): Observable<CanvasRect[]>;
@@ -99,6 +99,8 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
   let contentRevision = 0;
+  let scrollScope = '';
+  let firstFrameRevisions = new Map<string, number>();
   const pending = new Map<CanvasQuery['kind'], ReplaySubject<void>>();
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(
@@ -138,8 +140,13 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
 
   const remote: CanvasRemote = {
     setView: (view) => send({ kind: 'view', revision: ++revision, view }),
-    setContent: (content) => {
+    setContent: (content, scope = '') => {
       contentRevision = ++revision;
+      if (scrollScope !== scope) firstFrameRevisions.clear();
+      scrollScope = scope;
+      firstFrameRevisions = new Map(
+        content.frames.map(({ id }) => [id, firstFrameRevisions.get(id) ?? contentRevision]),
+      );
       send({ kind: 'content', revision, content });
     },
     setInputMode: (mode) => send({ kind: 'input-mode', revision, mode }),
@@ -152,6 +159,11 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
     remote,
     beat: () => send({ kind: 'beat', revision }),
     isCurrentContent: (eventRevision: number) => eventRevision >= contentRevision && eventRevision <= revision,
+    acceptsFrameScroll: (frameId: string, eventRevision: number) => {
+      const firstRevision = firstFrameRevisions.get(frameId);
+
+      return firstRevision !== undefined && eventRevision >= firstRevision && eventRevision <= revision;
+    },
   };
 };
 
@@ -208,10 +220,13 @@ const connectedRemote$ = (port: MessagePort, { listeners, beat }: { listeners: C
     let unsettled: string[] = [];
     let awaitingBeat = false;
     let missed = 0;
-    const { remote, beat: askBeat, isCurrentContent } = remoteOf(port, answers$);
+    const { remote, beat: askBeat, isCurrentContent, acceptsFrameScroll } = remoteOf(port, answers$);
     port.onmessage = (event: MessageEvent) => {
       const message = carriesPorts(event, 0) ? canvasMessageOf(event.data) : null;
-      if (message?.kind === 'input' && (message.input.type !== 'frame-scroll' || isCurrentContent(message.revision))) {
+      if (
+        message?.kind === 'input' &&
+        (message.input.type !== 'frame-scroll' || acceptsFrameScroll(message.input.frameId, message.revision))
+      ) {
         listeners.input(message.input);
       }
       if (message?.kind === 'measure' && isCurrentContent(message.revision)) listeners.measure(message.measure);
