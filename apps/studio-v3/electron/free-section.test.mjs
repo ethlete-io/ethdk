@@ -275,7 +275,7 @@ test('the prompt tells the agent a sideways row is a scrollable and a slideshow 
 
   assert.match(
     prompt,
-    /A sideways row people scroll or a slideshow with a current slide is a `scrollable` or `carousel` part/,
+    /A row of cards people scroll is a `scrollable` part \(gap: `--track-gap`\); `carousel` is only for one current slide at a time/,
   );
   assert.doesNotMatch(prompt, /a row that scrolls sideways is a `carousel` part/);
   assert.doesNotMatch(prompt, /`picture` part/);

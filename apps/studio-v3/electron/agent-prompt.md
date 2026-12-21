@@ -441,8 +441,8 @@ No Tailwind colour name exists: write the product's variables, e.g. `bg-(--et-su
 `text-(--et-tone-fill-rest)`.
   <!-- block:theme-tokens -->
 
-Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row people scroll,
-a slideshow) is a `<studio-part ref="<part id>">` with its record in `parts.json` (see Parts); never hand-build a
+Build from the SDK before your own markup: every control (button, menu, navigation, tabs, chips, a row of cards: `scrollable`,
+one current slide at a time: `carousel`) is a `<studio-part ref="<part id>">` with its record in `parts.json` (see Parts); never hand-build a
 control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio's elements, each in one line:
 
 - `<studio-part ref="<part id>">`: an SDK part; children are its label or items, a link `<a href>` an entry it opens.
@@ -450,8 +450,8 @@ control an SDK part covers and never write an SDK tag (`et-*`) yourself. Studio'
 - `<studio-icon name="<name>">`: an icon of the adopted set (see Icons on a page).
 - `<studio-media kind="video" label="…">` or `kind="image" asset="<id>" purpose="…" aspect="<B:H>" label="…"`: a marked
   placeholder for a video or a picture the product has no file for yet.
-- `<studio-repeat set="<id>">` (optional `by="<feld>"`): one block per row of the data set `data/<id>.json`; it holds
-  the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
+- `<studio-repeat set="<id>">` (optional `by="<feld>"`; `label="<feld>"` titles each tab or accordion item): one block per row of the data set
+  `data/<id>.json`; it holds the block once and never another repeat. A picture of the row is `<studio-media kind="image" field="<Bildfeld>" …>`.
 - `<studio-field name="<feld>">`: the row's text of that field, always empty inside, only in a `studio-repeat`.
 
 Lists that come from a server (titles, matches, news) are data sets, never fixed copy: `data/<id>.json` as
@@ -561,7 +561,7 @@ No script, img, button, svg, style, input, no `style` or event attributes, no UR
   <!-- block:theme-tokens -->
   No `url()`, `@import`, or selector that starts with + or ~ or holds &. <!-- block:css-at-rules -->
   The palette's material for a surface over a picture: `var(--material-surface)`, `var(--material-blur)`, `var(--material-edge)`.
-- A sideways row people scroll or a slideshow with a current slide is a `scrollable` or `carousel` part from the list under Parts.
+- A row of cards people scroll is a `scrollable` part (gap: `--track-gap`); `carousel` is only for one current slide at a time.
 - Studio refuses a page or round that breaks these rules, keeps showing the last valid state and sends you the
   reason: correct exactly that file.
 - Parts: before a section references a part, plan it in `parts.json` as

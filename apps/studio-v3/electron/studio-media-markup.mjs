@@ -5,6 +5,8 @@ import { aspectRatioOf, isAssetId } from '../src/app/studio-image.ts';
 export const REPEAT_ROWS = 'studio-rows';
 
 const FIELD = /^[a-z][a-z0-9]*$/iu;
+/** @param {string} name */
+export const isFieldName = (name) => FIELD.test(name);
 const MEDIA = /<studio-(?:media|repeat)\b/iu;
 /** @typedef {import('@angular/compiler').TmplAstElement} Element */
 /** @typedef {import('@angular/compiler').ParseSourceSpan} SourceSpan */

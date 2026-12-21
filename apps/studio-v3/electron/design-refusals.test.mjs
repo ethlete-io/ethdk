@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { freeTreeOf } from '../src/app/free-section.ts';
 import { designRefusalsOf } from './design-refusals.mjs';
 import { expandStudioParts } from './studio-part-markup.mjs';
 
@@ -71,6 +72,19 @@ test('a repeat over a known set with known fields is not refused', () => {
   const html =
     '<section data-section="a"><studio-repeat set="titel" by="name"><p><studio-field name="name" /></p></studio-repeat></section>';
   assert.deepEqual(refusalsOf(html, { sets: SETS }), []);
+});
+
+test('a repeat takes a known field as the label of its rows and refuses an unknown one', () => {
+  const html = (field) =>
+    `<section data-section="a"><studio-repeat set="titel" label="${field}"><p><studio-field name="name" /></p></studio-repeat></section>`;
+  assert.deepEqual(refusalsOf(html('name'), { sets: SETS }), []);
+  assert.deepEqual(refusalsOf(html('nr'), { sets: SETS }), [
+    '<studio-repeat set="titel"> liest das Feld "nr", data/titel.json hat es nicht',
+  ]);
+  assert.doesNotThrow(
+    () => freeTreeOf('<studio-repeat set="titel" label="name"><studio-field name="name"></studio-repeat>'),
+    'a section page takes the attribute too',
+  );
 });
 
 test('a repeat over a missing set, an unknown field and a field shown as an undeclared image are refused', () => {

@@ -114,7 +114,6 @@ const repeatRefusalsOf = (nodes, sets) => {
         visitElement(element) {
           if (element.name === REPEAT_TAG) {
             const set = staticAttributeOf(element, 'set')?.value.trim() ?? '';
-            const by = staticAttributeOf(element, 'by')?.value.trim() ?? '';
             if (repeat) lines.add(`<${REPEAT_TAG}> darf nicht in einem <${REPEAT_TAG}> stehen`);
             else if (!isAssetId(set)) lines.add(`<${REPEAT_TAG}>: set "${set}" ist keine id (a-z, 0-9, -)`);
             else if (!element.endSourceSpan) lines.add(`<${REPEAT_TAG} set="${set}"> braucht ein schließendes Tag`);
@@ -122,7 +121,10 @@ const repeatRefusalsOf = (nodes, sets) => {
               lines.add(`<${REPEAT_TAG}> wiederholt den Datensatz "${set}", es fehlt data/${set}.json`);
             }
             const here = { set, shape: sets && Object.hasOwn(sets, set) ? sets[set] : undefined };
-            if (by && !repeat) readField(element, by, here, false);
+            for (const name of repeat ? [] : ['by', 'label']) {
+              const field = staticAttributeOf(element, name)?.value.trim();
+              if (field) readField(element, field, here, false);
+            }
             visitAll(element.children, repeat ?? here);
 
             return;

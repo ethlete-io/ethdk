@@ -390,6 +390,21 @@ test('each row of a repeat in tabs and breadcrumb is one item, labelled by its p
   );
 });
 
+test('a row field named in the label of a repeat titles its tabs and accordion items, an aria-label of the child stays first', () => {
+  const titled = (kind, child) =>
+    rowsMarkupOf(
+      `<studio-part ref="t"><studio-repeat set="serien" label="titel">${child}</studio-repeat></studio-part>`,
+      { t: { kind } },
+    );
+
+  assert.equal(
+    titled('tabs', '<p>A</p>'),
+    `${ROW_LOOP}<et-tab [label]="studioRow.titel || '' + (0 + $index + 1)"><p>A</p></et-tab>}`,
+  );
+  assert.match(titled('accordion', '<p>A</p>'), /<et-accordion \[label\]="studioRow\.titel \|\| /u);
+  assert.match(titled('tabs', '<p aria-label="Fest">A</p>'), /<et-tab label="Fest">/u);
+});
+
 test('a repeat in a card or a menu adds no box between part and rows; one with its own class or outside a part keeps its box', () => {
   const card = { k: { kind: 'card' } };
   assert.equal(

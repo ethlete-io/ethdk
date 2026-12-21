@@ -162,7 +162,7 @@ export const ALLOWED_ATTRIBUTES: Record<string, string[]> = Object.fromEntries(
     'studio-logo': ['class'],
     'studio-icon': ['name', 'class'],
     'studio-media': ['kind', 'label', 'class', 'asset', 'field', 'purpose', 'aspect', 'fit'],
-    'studio-repeat': ['set', 'by', 'class'],
+    'studio-repeat': ['set', 'by', 'label', 'class'],
     'studio-field': ['name'],
   }).map(([tag, names]) => [tag, [...names, 'data-only']]),
 );

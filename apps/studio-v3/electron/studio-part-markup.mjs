@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FALLBACK_SDK_PART, headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { isAssetId } from '../src/app/studio-image.ts';
-import { REPEAT_ROWS } from './studio-media-markup.mjs';
+import { isFieldName, REPEAT_ROWS } from './studio-media-markup.mjs';
 
 const PART_TAG = 'studio-part';
 const EXPANDED_SHAPES = new Set(['content', 'items', 'wrapped', 'template']);
@@ -252,7 +252,7 @@ const hasOwnBox = (repeat) => ['class', 'data-only'].some((name) => staticAttrib
 /** The items of a part in order, each child of a `studio-repeat` its own item; `position` is the item's 0-based place, an expression once a repeat comes before or around it. */
 /** @param {TmplAstElement} element */
 const partItemsOf = (element) => {
-  /** @type {{ node: TemplateNode; position: string }[]} */
+  /** @type {{ node: TemplateNode; position: string; field: string }[]} */
   const items = [];
   /** @type {TmplAstElement[]} */
   const repeats = [];
@@ -263,18 +263,21 @@ const partItemsOf = (element) => {
   let fixed = 0;
   for (const node of element.children.filter(isItem)) {
     if (!isRowRepeat(node)) {
-      items.push({ node, position: [fixed, ...lengths].join(' + ') });
+      items.push({ node, position: [fixed, ...lengths].join(' + '), field: '' });
       slides.push(String(fixed));
       fixed++;
       continue;
     }
     const inner = node.children.filter(isItem);
     const rows = `('${staticAttributeOf(node, 'set')?.value.trim()}' | studioRows)`;
+    const label = staticAttributeOf(node, 'label')?.value.trim() ?? '';
+    const field = isFieldName(label) ? label : '';
     repeats.push(node);
     inner.forEach((child, index) => {
       items.push({
         node: child,
         position: [fixed + index, ...lengths, inner.length > 1 ? `$index * ${inner.length}` : '$index'].join(' + '),
+        field,
       });
       slides.push(`...${rows}`);
     });
@@ -449,13 +452,15 @@ const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
   ];
 };
 
-/** The label attribute of one tab or panel: the `aria-label` of its child, else its 1-based position. */
-/** @param {string} name @param {TemplateNode} node @param {string} position */
-const itemLabelOf = (name, node, position) => {
+/** The label attribute of one tab or panel: the `aria-label` of its child, else the row's field its repeat names in `label`, else its 1-based position. */
+/** @param {string} name @param {TemplateNode} node @param {string} position @param {string} field */
+const itemLabelOf = (name, node, position, field) => {
   const label = node instanceof TmplAstElement ? (staticAttributeOf(node, 'aria-label')?.value.trim() ?? '') : '';
   if (label) return `${name}="${escapeAttribute(label)}"`;
 
-  return /^\d+$/u.test(position) ? `${name}="${Number(position) + 1}"` : `[${name}]="'' + (${position} + 1)"`;
+  if (/^\d+$/u.test(position)) return `${name}="${Number(position) + 1}"`;
+
+  return `[${name}]="${field ? `studioRow.${field} || ` : ''}'' + (${position} + 1)"`;
 };
 
 /** @param {TmplAstElement} element @param {SdkPartRow} row @returns {MarkupEdit[]} */
@@ -469,9 +474,9 @@ const childEditsOf = (element, row) => {
   const { items, slides, rowEdits, repeats } = partItemsOf(element);
   if (row.shape === 'wrapped' && row.item) {
     const { tag, directive, label, inner } = row.item;
-    const wraps = items.flatMap(({ node, position }) => {
+    const wraps = items.flatMap(({ node, position, field }) => {
       const open = [tag, ...(directive ? [directive] : [])];
-      if (label) open.push(itemLabelOf(label, node, position));
+      if (label) open.push(itemLabelOf(label, node, position, field));
       const { start, end } = node.sourceSpan;
 
       return [
