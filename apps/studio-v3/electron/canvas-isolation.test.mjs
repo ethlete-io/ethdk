@@ -120,5 +120,30 @@ test(
       assert.deepEqual(windowUrls(), [entry]);
     }
     assert.equal(await page.evaluate(() => typeof window.studioV3), 'object');
+
+    const strayFrames = () =>
+      page
+        .frames()
+        .filter((frame) => frame !== page.mainFrame())
+        .map((frame) => frame.url())
+        .filter((url) => !['', 'about:blank'].includes(url) && !url.startsWith('studio-canvas://canvas/'));
+    await canvas.evaluate(
+      (destinations) => {
+        for (const destination of destinations) {
+          const nested = document.createElement('iframe');
+          nested.src = destination;
+          document.body.append(nested);
+        }
+      },
+      [`${shellOrigin}/canvas.html`, 'https://example.invalid/'],
+    );
+    await settle();
+    assert.deepEqual(strayFrames(), [], 'a frame inside the canvas stays on the canvas origin');
+    await canvas.evaluate((destination) => {
+      location.href = destination;
+    }, `${shellOrigin}/canvas.html`);
+    await settle();
+    assert.deepEqual(strayFrames(), [], 'the canvas frame stays on the canvas origin');
+    assert.match(canvas.url(), /^studio-canvas:\/\/canvas\//u);
   },
 );

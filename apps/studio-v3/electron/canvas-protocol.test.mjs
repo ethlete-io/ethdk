@@ -26,9 +26,11 @@ test('a request to another host of the canvas scheme is refused', () => {
 
 const shellEntry = 'http://127.0.0.1:4520/';
 
-test('a subframe navigation stays on the shell origin and the canvas origin', () => {
+test('a subframe navigation stays on the canvas origin', () => {
   const allowed = (url) => navigationAllowed({ url, isMainFrame: false, byShell: false }, shellEntry);
-  assert.equal(allowed('http://127.0.0.1:4520/index.html'), true);
+  assert.equal(allowed(shellEntry), false);
+  assert.equal(allowed('http://127.0.0.1:4520/canvas.html'), false);
+  assert.equal(allowed('data:text/html,x'), false);
   assert.equal(allowed(CANVAS_URL), true);
   assert.equal(allowed(`${CANVAS_ORIGIN}/other.html`), true);
   assert.equal(allowed('studio-canvas://elsewhere/canvas.html'), false);
