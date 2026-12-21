@@ -10,5 +10,5 @@
   --marke: 0;
 }
 .tw-angewandt {
-  @apply h-screen p-3 md:p-6;
+  @apply h-screen shrink-0 p-3 md:p-6;
 }
