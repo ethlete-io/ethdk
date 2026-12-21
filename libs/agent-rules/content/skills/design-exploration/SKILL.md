@@ -100,7 +100,7 @@ Drop a visually weak variant before the user sees it. In your summary, say "rend
 ## Delegating a sketch
 
 Every brief names `model: opus`, and every prompt names the exact model id the sub-agent runs on,
-for example "Your model id is `claude-opus-5-5`; pass `--by claude-opus-5-5` to every write
+for example "Your model id is `claude-opus-5-6`; pass `--by claude-opus-5-6` to every write
 command." You know the id because you chose the model; the sub-agent does not, and must not guess.
 
 1. **One agent per sketch.** It draws all the variants of the sketch. Give it the sketch folder, the

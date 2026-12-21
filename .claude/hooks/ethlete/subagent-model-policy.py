@@ -59,7 +59,7 @@ call when the task fits another one:
 
 - `haiku` - lookups and small, fully specified jobs: grep, find, read and summarize files or a CI log, run a command and report, a mechanical edit in named files.
 - `sonnet` - scoped work with a clear target: a fix in a named file, a spec, a docs page, a lint cleanup, \
-research that needs reasoning. Sonnet 5.5 is close to opus here and costs less.
+research that needs reasoning. Sonnet is close to opus here and costs less.
 - `opus` - hard work: a bug with no known cause, a change across many files, a review of a diff, and any task \
 sonnet did not finish.
 - `fable` - judgment-heavy work: planning, design, cross-cutting review, leading other subagents. The most \
