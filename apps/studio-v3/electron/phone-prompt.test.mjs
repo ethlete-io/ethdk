@@ -79,7 +79,7 @@ test('a variant session knows the record of an SDK part and may write it, and no
     assert.equal(prompt.split('{ "parts": { "<id>": { "name"').length, 2, 'the record format stands once');
     assert.equal(prompt.split('"rows": [{ "<feld>": "<Text>" }]').length, 2, 'the data set format stands once');
     assert.match(prompt, /A field listed in `images` holds each row's own picture id/u);
-    assert.match(prompt, /at most\s+100\) for THIS/u);
+    assert.match(prompt, /at most 100\) for THIS/u);
     assert.doesNotMatch(prompt, /plain markup is fine too|may build its own anatomy/u);
     assert.match(prompt, /own anatomy in plain markup only where none does/u);
   }

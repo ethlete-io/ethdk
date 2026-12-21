@@ -462,8 +462,8 @@ records or rename them; never change the `appearance` of an existing record, nev
 
 Lists that come from a server (titles, matches, news) are data sets, never fixed copy: `data/<id>.json` as
 `{ "name": "<lesbarer Name>", "source": "<woher später, z. B. Spielplan-API>", "fields": { "<feld>": "<Bezeichnung>" },
-"images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows (at most
-<!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
+"images": ["<Bildfeld>"], "rows": [{ "<feld>": "<Text>" }] }` with realistic German dummy rows
+(at most <!-- block:data-set-max-rows -->) for THIS product; reuse a data set that exists. A set id is a-z, 0-9 and -, a field name a-z, A-Z
 
 and 0-9. A field listed in `images` holds each row's own picture id (a-z, 0-9, -), e.g. `"poster": "poster-nordlicht"`. Any
 other custom element, a `studio-part` without a `parts.json` record or outside every `data-section`, and a repeat
