@@ -517,7 +517,7 @@ export const withDataRowsOf = (nodes: readonly FreeNode[], data: FreeDataRows): 
   };
   const walk = (node: FreeNode): FreeNode => {
     if (node.kind === 'repeat') {
-      const rows = data[node.set] ?? [];
+      const rows = Object.hasOwn(data, node.set) ? (data[node.set] ?? []) : [];
 
       return { ...node, rows: rows.length, children: rows.flatMap((row) => rowOf(node, row)) };
     }

@@ -119,6 +119,24 @@ test('Studio lists each data set as dummy server data with its uses and reports 
   assert.ok(state.errors.some((error) => /liest das Feld "score"/.test(error)));
 });
 
+test('a free page that repeats over a missing constructor data set still refreshes', async () => {
+  const folder = product('missing-constructor', { sections: [] });
+  const start = join(folder, 'pages', 'start');
+  const html =
+    '<main data-section="list"><studio-repeat set="constructor"><studio-field name="title"></studio-field></studio-repeat></main>';
+  writeFileSync(join(start, 'page.json'), json({ free: true }));
+  writeFileSync(join(start, 'page.html'), html);
+  writeFileSync(join(start, 'page.css'), '');
+
+  const state = await startStateOf(folder);
+  assert.ok(state.errors.some((error) => /Datensatz "constructor", es fehlt data\/constructor\.json/u.test(error)));
+  assert.equal(Object.hasOwn(state.dataRows, 'constructor'), false);
+  const ownRows = { ...state.dataRows, constructor: [{ title: 'Eins' }] };
+  const repeat = freeTreeOf('<studio-repeat set="constructor"><studio-field name="title"></studio-repeat>');
+  assert.equal(textOf(withDataRowsOf(repeat, state.dataRows)), '');
+  assert.equal(textOf(withDataRowsOf(repeat, ownRows)), 'Eins');
+});
+
 test('editing the rows of a data set updates every section that repeats over it', async () => {
   const folder = product('edit', {
     sections: [

@@ -109,11 +109,11 @@ export function dataSetsOf(pages, sets, errors = []) {
         continue;
       }
       for (const use of found) {
-        const set = sets[use.set];
-        if (!set) {
+        if (!Object.hasOwn(sets, use.set)) {
           errors.push(`${section.where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);
           continue;
         }
+        const set = sets[use.set];
         for (const field of use.fields) {
           if (!(field in set.fields)) {
             errors.push(`${section.where} liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`);
