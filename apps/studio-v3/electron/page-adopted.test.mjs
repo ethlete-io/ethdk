@@ -145,6 +145,23 @@ test(
 
       return frame && (await frame.locator('[data-frame-box="r1:pille:desktop"]').count()) ? frame : null;
     }, 'layout variants');
+    const pillSource = join(start, 'layouts-round-1', 'pille.component.ts');
+    await mkdir(join(start, 'shared'), { recursive: true });
+    await writeFile(join(start, 'shared', 'headline.ts'), "export const HEADLINE = 'Hallo';\n");
+    await writeFile(
+      join(start, 'layouts-round-1', 'helper.ts'),
+      'export const shout = (text: string) => text.toUpperCase();\n',
+    );
+    const scaffolded = await waitFor(() => readFile(pillSource, 'utf8'), 'the scaffolded variant source');
+    await writeFile(
+      pillSource,
+      scaffolded
+        .replace(
+          'import { Component',
+          "import { HEADLINE } from '../shared/headline';\nimport { shout } from './helper';\nimport { Component",
+        )
+        .replace(/\{\s*\}\s*$/u, '{\n  protected readonly marker = shout(HEADLINE);\n}\n'),
+    );
     const pill = root.locator('[data-frame-box="r1:pille:desktop"]');
     const pillBox = await pill.boundingBox();
     await page.mouse.click(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);
@@ -154,6 +171,10 @@ test(
       async () => (await turns()).some((text) => text.includes('Startseite „Schwebende Pille“ übernommen.')),
       'adopt event sent to the agent',
     );
+    const adoptedSource = await waitFor(() => readFile(join(start, 'page.component.ts'), 'utf8'), 'the adopted source');
+    assert.match(adoptedSource, /import \{ HEADLINE \} from '\.\/shared\/headline';/u);
+    assert.match(adoptedSource, /import \{ shout \} from '\.\/helper';/u);
+    assert.match(await readFile(join(start, 'helper.ts'), 'utf8'), /shout/u, 'the helper is copied next to the page');
     const round = join(fixtures, 'tomflix-free-round');
     await waitFor(async () => {
       const json = JSON.parse(await readFile(join(start, 'page.json'), 'utf8'));

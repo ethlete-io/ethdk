@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
 import { startPageFilesIn } from './composed-page.mjs';
+import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { FONTS_DIR } from './fonts.mjs';
 import { adoptedIconsJsonOf, DRAWN_SET, iconFilesOf, ICONS_DIR } from './icons.mjs';
 import { adoptedLogoJsonOf } from './logo.mjs';
@@ -181,18 +182,29 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       const adoptedPath = join(folder, 'start', 'adopted.json');
       const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
       const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
+      const relocated =
+        variantSource === null
+          ? null
+          : await relocatedSourceOf({
+              source: variantSource,
+              fromDir: roundDir,
+              toDir: join(folder, files.dir),
+              roundDir,
+            });
       const pageSource =
-        variantSource === null || html === null
+        relocated === null || html === null
           ? null
           : adoptedFreePageSourceOf({
               names: freePageNamesOf(basename(folder), pageId),
               html,
-              source: variantSource,
+              source: relocated.source,
             });
+      for (const [path] of relocated?.copies ?? []) await mkdir(dirname(path), { recursive: true });
       await writeAllAtomic([
         [join(folder, files.html), html],
         [join(folder, files.css), css],
         ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
+        ...(pageSource === null ? [] : relocated.copies),
         [join(folder, files.page), FREE_PAGE_JSON],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ]);

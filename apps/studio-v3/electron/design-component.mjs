@@ -106,6 +106,20 @@ const componentClassOf = (source, declarations, className) => {
   return decorated ?? declarations[0];
 };
 
+const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
+const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
+
+/** The import statements of `source` above its class that the scaffold does not write itself, in order. */
+export const keptImportsOf = (source, className) => {
+  if (source === null) return [];
+  const declared = componentClassOf(source, [...source.matchAll(CLASS_DECLARATION)], className);
+  const head = declared ? source.slice(0, declared.index) : source;
+
+  return [...head.matchAll(IMPORT_STATEMENT)]
+    .filter((match) => !GENERATED_SOURCES.has(match[2]))
+    .map((match) => match[0].trim());
+};
+
 const classTailOf = (source, className) => {
   if (source === null || source.trim() === '') return ' {}\n';
   const declarations = [...source.matchAll(CLASS_DECLARATION)];
@@ -126,6 +140,7 @@ export function designSourceOf({ className, selector, imports, source = null, fi
   return [
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
+    ...keptImportsOf(source, className),
     '',
     '@Component({',
     `  selector: '${selector}',`,
