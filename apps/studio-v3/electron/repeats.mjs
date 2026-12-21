@@ -1,13 +1,15 @@
 import { JSDOM } from 'jsdom';
 
 const STATE_CLASS = /^(?:is|has)-/u;
+const NUMBERED_CLASS = /-\d+$/u;
 const IMAGE_TAGS = new Set(['IMG', 'SVG']);
 
-const classKeyOf = (element) =>
-  [...element.classList]
-    .filter((name) => !STATE_CLASS.test(name) && !name.includes('--'))
-    .sort()
-    .join('.');
+const classKeyOf = (element) => {
+  const names = [...element.classList].filter((name) => !STATE_CLASS.test(name) && !name.includes('--'));
+  const unnumbered = names.filter((name) => !NUMBERED_CLASS.test(name));
+
+  return (unnumbered.length ? unnumbered : names).sort().join('.');
+};
 
 const INLINE_TAGS = new Set(['SPAN', 'STRONG', 'EM', 'B', 'I', 'SMALL', 'TIME', 'MARK', 'ABBR']);
 const CONTROL_TAGS = new Set(['A', 'BUTTON']);
@@ -35,10 +37,14 @@ const innermostOf = (element) => {
   return at;
 };
 
+const isPicture = (image) =>
+  !/\.svg(?:[?#]|$)/iu.test(image.getAttribute('src') ?? '') && !image.closest('[aria-hidden="true"]');
+
 const isBareControl = (element) => {
   const inner = innermostOf(element);
   if (!CONTROL_TAGS.has(inner.tagName)) return false;
   const { texts, images } = contentOf(inner);
+  if (texts && [...inner.querySelectorAll('img')].some(isPicture)) return false;
 
   return texts <= 1 || (!images && [...inner.querySelectorAll('*')].every((child) => INLINE_TAGS.has(child.tagName)));
 };
@@ -53,16 +59,18 @@ export const tooSmall = (element) => {
 const liftable = (element) => {
   const { texts, images } = contentOf(element);
 
-  const control = element.parentElement?.closest('a, button');
-
-  return (
-    (texts >= 2 || (images >= 1 && texts + images >= 2)) &&
-    !isBareControl(element) &&
-    !(control && isBareControl(control))
-  );
+  return (texts >= 2 || (images >= 1 && texts + images >= 2)) && !isBareControl(element);
 };
 
+const inControl = (element) => element.parentElement?.closest('a, button') != null;
+
 const headOf = (element) => `${element.localName}.${classKeyOf(element)}`;
+
+const isPureList = (element) => {
+  const items = [...innermostOf(element).children];
+
+  return items.length >= 2 && items.every((item) => headOf(item) === headOf(items[0]) && tooSmall(item));
+};
 
 const sizeOf = (element) => 1 + [...element.children].reduce((sum, child) => sum + sizeOf(child), 0);
 
@@ -81,11 +89,12 @@ const commonSizeOf = (a, b) => {
   return 1 + table[0][0];
 };
 
-/** Whether two elements have the same build: the same tag and classes at the root, and children that align so the parts only one of them has stay a minority of each, as optional pieces of one component. */
+/** Whether two elements have the same build: the same tag and classes at the root, and children that align so the parts only one of them has stay a minority, as optional pieces of one component. With a shared root class the minority counts against the smaller of the two, without one against the larger. */
 export const sameBuild = (a, b) => {
   const shared = commonSizeOf(a, b);
+  const measure = classKeyOf(a) ? Math.min : Math.max;
 
-  return shared > 1 && shared * 3 >= Math.max(sizeOf(a), sizeOf(b)) * 2;
+  return shared > 1 && shared * 3 >= measure(sizeOf(a), sizeOf(b)) * 2;
 };
 
 const pathOf = (element, root) => {
@@ -95,7 +104,7 @@ const pathOf = (element, root) => {
   return path;
 };
 
-/** The structures a free page repeats, each `{ id, places, html }`: elements with the same tag and class skeleton (state classes `is-*`/`has-*` and `--` modifiers left out, runs of equal siblings counted once) that occur at least twice across the page's sections and hold more than one text or an image. A structure that holds two or more places of another one is a list and not lifted; inside a lifted place nothing else is. Each place is `{ section, path }`, `path` the child indexes from its section; `html` is the first place's markup. */
+/** The structures a free page repeats, each `{ id, places, html }`: elements with the same tag and class skeleton (state classes `is-*`/`has-*`, `--` modifiers and numbered classes such as `item-2` left out, runs of equal siblings counted once) that occur at least twice across the page's sections and hold more than one text or an image. A structure that holds two or more places of another one and nothing of its own, or only a run of too small items, is a list and not lifted; inside a lifted place nothing else is. Each place is `{ section, path }`, `path` the child indexes from its section; `html` is the first place's markup. */
 export function repeatGroupsOf(html) {
   const dom = new JSDOM(html, { includeNodeLocations: true });
   const { document } = dom.window;
@@ -131,7 +140,13 @@ export function repeatGroupsOf(html) {
     if (like) like.push(...places);
     else merged.push([...places]);
   }
-  let groups = merged.filter((places) => places.length >= 2 && places.every(({ element }) => liftable(element)));
+  let groups = merged.filter(
+    (places) =>
+      places.length >= 2 &&
+      places.some(({ element }) => liftable(element)) &&
+      !places.some(({ element }) => inControl(element)) &&
+      !places.every(({ element }) => isPureList(element)),
+  );
   const innerOf = (group) =>
     groups.filter(
       (other) =>

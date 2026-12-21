@@ -1,0 +1,245 @@
+<header class="tf-kopf" data-section="kopfzeile" data-name="Kopfzeile">
+  <div class="tf-kopf__glas">
+    <a class="tf-kopf__logo" href="#" data-page="start" aria-label="tomflix Startseite">
+      <img src="assets/logo.svg" alt="tomflix">
+    </a>
+    <nav class="tf-kopf__nav" aria-label="Hauptnavigation">
+      <a href="#" class="is-active" aria-current="page" data-page="start">Start</a>
+      <a href="#" data-page="filme">Filme</a>
+      <a href="#" data-page="serien">Serien</a>
+    </nav>
+    <a class="tf-kopf__merk" href="#merkliste">
+      <span class="tf-ico tf-ico--heart" aria-hidden="true"></span>
+      <span class="tf-kopf__merktext">Merkliste</span>
+      <span class="tf-kopf__zahl">5</span>
+    </a>
+  </div>
+</header>
+
+<section class="tf-titel" data-section="titelbild" data-name="Titelbild">
+  <div class="tf-titel__raum">
+    <img class="tf-titel__glow" src="assets/images/cover-breaking-bad.webp" alt="" aria-hidden="true">
+    <div class="tf-titel__bild">
+      <img class="tf-titel__cover" src="assets/images/cover-breaking-bad.webp" alt="Szenenbild aus Breaking Bad">
+      <div class="tf-titel__schleier" aria-hidden="true"></div>
+      <div class="tf-titel__mitte">
+        <p class="tf-titel__hinweis">
+          <span class="tf-ico tf-ico--clock" aria-hidden="true"></span>
+          Zuletzt geschaut
+        </p>
+        <img class="tf-titel__art" src="assets/images/titelart-breaking-bad.png" alt="Breaking Bad">
+      </div>
+    </div>
+    <div class="tf-titel__leiste">
+      <div class="tf-titel__info">
+        <p class="tf-titel__folge">Serie · Staffel 2 · Folge 4</p>
+        <div class="tf-fortschritt" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100" aria-label="60 Prozent gesehen">
+          <span style="--p: 60%"></span>
+        </div>
+        <p class="tf-titel__rest">noch 23 Min.</p>
+      </div>
+      <div class="tf-titel__aktionen">
+        <a class="tf-knopf tf-knopf--primaer" href="#">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>
+          Weiterschauen
+        </a>
+        <a class="tf-knopf tf-knopf--glas" href="#">
+          <span class="tf-ico tf-ico--info" aria-hidden="true"></span>
+          Details
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="tf-ablage" data-section="griffbereit" data-name="Weiterschauen und Merkliste">
+  <div class="tf-ablage__innen">
+    <div class="tf-fach tf-fach--weiter">
+      <div class="tf-fach__kopf">
+        <h2><span class="tf-ico tf-ico--clock" aria-hidden="true"></span>Weiterschauen</h2>
+        <a class="tf-mehr" href="#">Alle 5</a>
+      </div>
+      <ul class="tf-weiter">
+        <li>
+          <a class="tf-weiter__karte" href="#">
+            <span class="tf-weiter__bild">
+              <img src="assets/images/cover-die-verurteilten.webp" alt="">
+              <span class="tf-weiter__play" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg></span>
+              <span class="tf-fortschritt tf-fortschritt--bild"><span style="--p: 35%"></span></span>
+            </span>
+            <span class="tf-weiter__titel">Die Verurteilten</span>
+            <span class="tf-weiter__meta">Film · noch 41 Min.</span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-weiter__karte" href="#">
+            <span class="tf-weiter__bild">
+              <img src="assets/images/cover-arcane.webp" alt="">
+              <span class="tf-weiter__play" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg></span>
+              <span class="tf-fortschritt tf-fortschritt--bild"><span style="--p: 80%"></span></span>
+            </span>
+            <span class="tf-weiter__titel">Arcane</span>
+            <span class="tf-weiter__meta">S1 · F7 · noch 12 Min.</span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-weiter__karte" href="#">
+            <span class="tf-weiter__bild">
+              <img src="assets/images/cover-das-zehnte-koenigreich.webp" alt="">
+              <span class="tf-weiter__play" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg></span>
+              <span class="tf-fortschritt tf-fortschritt--bild"><span style="--p: 20%"></span></span>
+            </span>
+            <span class="tf-weiter__titel">Das zehnte Königreich</span>
+            <span class="tf-weiter__meta">S1 · F2 · noch 31 Min.</span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-weiter__karte" href="#">
+            <span class="tf-weiter__bild">
+              <img src="assets/images/cover-parasite.webp" alt="">
+              <span class="tf-weiter__play" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg></span>
+              <span class="tf-fortschritt tf-fortschritt--bild"><span style="--p: 10%"></span></span>
+            </span>
+            <span class="tf-weiter__titel">Parasite</span>
+            <span class="tf-weiter__meta">Film · noch 48 Min.</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+
+    <div class="tf-fach tf-fach--merk" id="merkliste">
+      <div class="tf-fach__kopf">
+        <h2><span class="tf-ico tf-ico--heart" aria-hidden="true"></span>Merkliste</h2>
+        <a class="tf-mehr" href="#">Alle 5</a>
+      </div>
+      <ul class="tf-merk">
+        <li>
+          <a class="tf-merk__zeile" href="#">
+            <img src="assets/images/poster-a-knight-of-the-seven-kingdoms.webp" alt="">
+            <span class="tf-merk__text">
+              <span class="tf-merk__titel">A Knight of the Seven Kingdoms</span>
+              <span class="tf-merk__meta">Serie · 2026</span>
+            </span>
+            <span class="tf-ico tf-ico--arrow" aria-hidden="true"></span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-merk__zeile" href="#">
+            <img src="assets/images/poster-no-country-for-old-men.webp" alt="">
+            <span class="tf-merk__text">
+              <span class="tf-merk__titel">No Country for Old Men</span>
+              <span class="tf-merk__meta">Film · 2007</span>
+            </span>
+            <span class="tf-ico tf-ico--arrow" aria-hidden="true"></span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-merk__zeile" href="#">
+            <img src="assets/images/poster-soul.webp" alt="">
+            <span class="tf-merk__text">
+              <span class="tf-merk__titel">Soul</span>
+              <span class="tf-merk__meta">Film · 2020</span>
+            </span>
+            <span class="tf-ico tf-ico--arrow" aria-hidden="true"></span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-merk__zeile" href="#">
+            <img src="assets/images/poster-breaking-bad.webp" alt="">
+            <span class="tf-merk__text">
+              <span class="tf-merk__titel">Breaking Bad</span>
+              <span class="tf-merk__meta">Serie · 2008</span>
+            </span>
+            <span class="tf-ico tf-ico--arrow" aria-hidden="true"></span>
+          </a>
+        </li>
+        <li>
+          <a class="tf-merk__zeile" href="#">
+            <img src="assets/images/poster-das-schloss-im-himmel.webp" alt="">
+            <span class="tf-merk__text">
+              <span class="tf-merk__titel">Das Schloss im Himmel</span>
+              <span class="tf-merk__meta">Film · 1986</span>
+            </span>
+            <span class="tf-ico tf-ico--arrow" aria-hidden="true"></span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="tf-reihe" data-section="neu-hinzugefuegt" data-name="Neu hinzugefügt">
+  <div class="tf-reihe__kopf">
+    <h2><span class="tf-ico tf-ico--sparkle" aria-hidden="true"></span>Neu hinzugefügt</h2>
+    <a class="tf-mehr" href="#">Alle neuen Titel</a>
+  </div>
+  <ul class="tf-poster tf-poster--6">
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-a-knight-of-the-seven-kingdoms.webp" alt=""><span class="tf-marke tf-marke--neu">heute</span></span><span class="tf-poster__titel">A Knight of the Seven Kingdoms</span><span class="tf-poster__meta">Serie · 2026</span></a></li>
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-no-country-for-old-men.webp" alt=""><span class="tf-marke">gestern</span></span><span class="tf-poster__titel">No Country for Old Men</span><span class="tf-poster__meta">Film · 2007</span></a></li>
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-die-sieben-samurai.webp" alt=""><span class="tf-marke">vor 2 Tagen</span></span><span class="tf-poster__titel">Die sieben Samurai</span><span class="tf-poster__meta">Film · 1954</span></a></li>
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-parasite.webp" alt=""><span class="tf-marke">vor 3 Tagen</span></span><span class="tf-poster__titel">Parasite</span><span class="tf-poster__meta">Film · 2019</span></a></li>
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-mulholland-drive-strasse-der-finsternis.webp" alt=""><span class="tf-marke">vor 5 Tagen</span></span><span class="tf-poster__titel">Mulholland Drive</span><span class="tf-poster__meta">Film · 2001</span></a></li>
+    <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-chihiros-reise-ins-zauberland.webp" alt=""><span class="tf-marke">vor 1 Woche</span></span><span class="tf-poster__titel">Chihiros Reise ins Zauberland</span><span class="tf-poster__meta">Film · 2001</span></a></li>
+  </ul>
+</section>
+
+<section class="tf-genres" data-section="nach-genre" data-name="Nach Genre">
+  <div class="tf-reihe__kopf">
+    <h2>Nach Genre</h2>
+  </div>
+  <ul class="tf-chips" aria-label="Genres">
+    <li><a href="#" class="is-gewaehlt">Krimi <span>42 Titel</span></a></li>
+    <li><a href="#">Drama <span>58 Titel</span></a></li>
+    <li><a href="#">Komödie <span>37 Titel</span></a></li>
+    <li><a href="#">Familie <span>29 Titel</span></a></li>
+    <li><a href="#">Dokumentation <span>24 Titel</span></a></li>
+    <li><a href="#">Science-Fiction <span>18 Titel</span></a></li>
+  </ul>
+
+  <div class="tf-genres__paar">
+    <div class="tf-genres__fach">
+      <div class="tf-genres__kopf">
+        <h3>Krimi</h3>
+        <a class="tf-mehr" href="#">Alle 42</a>
+      </div>
+      <ul class="tf-poster tf-poster--5 tf-poster--klein">
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-breaking-bad.webp" alt=""></span><span class="tf-poster__titel">Breaking Bad</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-parasite.webp" alt=""></span><span class="tf-poster__titel">Parasite</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-no-country-for-old-men.webp" alt=""></span><span class="tf-poster__titel">No Country for Old Men</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-mulholland-drive-strasse-der-finsternis.webp" alt=""></span><span class="tf-poster__titel">Mulholland Drive</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-der-pate.webp" alt=""></span><span class="tf-poster__titel">Der Pate</span></a></li>
+      </ul>
+    </div>
+    <div class="tf-genres__fach">
+      <div class="tf-genres__kopf">
+        <h3>Familie</h3>
+        <a class="tf-mehr" href="#">Alle 29</a>
+      </div>
+      <ul class="tf-poster tf-poster--5 tf-poster--klein">
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-chihiros-reise-ins-zauberland.webp" alt=""></span><span class="tf-poster__titel">Chihiros Reise</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-das-schloss-im-himmel.webp" alt=""></span><span class="tf-poster__titel">Das Schloss im Himmel</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-soul.webp" alt=""></span><span class="tf-poster__titel">Soul</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-das-zehnte-koenigreich.webp" alt=""></span><span class="tf-poster__titel">Das zehnte Königreich</span></a></li>
+        <li><a href="#"><span class="tf-poster__bild"><img src="assets/images/poster-avatar-der-herr-der-elemente.webp" alt=""></span><span class="tf-poster__titel">Avatar</span></a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="tf-reihe" data-section="empfehlungen" data-name="Empfehlungen">
+  <div class="tf-reihe__kopf">
+    <h2><span class="tf-ico tf-ico--star" aria-hidden="true"></span>Für dich empfohlen</h2>
+  </div>
+  <ul class="tf-tipps">
+    <li><a href="#"><span class="tf-tipps__bild"><img src="assets/images/cover-der-pate.webp" alt=""></span><span class="tf-tipps__grund">Weil du Breaking Bad schaust</span><span class="tf-tipps__titel">Der Pate</span><span class="tf-tipps__meta">Film · 1972</span></a></li>
+    <li><a href="#"><span class="tf-tipps__bild"><img src="assets/images/cover-arcane.webp" alt=""></span><span class="tf-tipps__grund">Beliebt in der Familie</span><span class="tf-tipps__titel">Arcane</span><span class="tf-tipps__meta">Serie · 2021</span></a></li>
+    <li><a href="#"><span class="tf-tipps__bild"><img src="assets/images/cover-die-sieben-samurai.webp" alt=""></span><span class="tf-tipps__grund">Weil du Parasite schaust</span><span class="tf-tipps__titel">Die sieben Samurai</span><span class="tf-tipps__meta">Film · 1954</span></a></li>
+    <li><a href="#"><span class="tf-tipps__bild"><img src="assets/images/cover-avatar-der-herr-der-elemente.webp" alt=""></span><span class="tf-tipps__grund">Passt zu Chihiros Reise ins Zauberland</span><span class="tf-tipps__titel">Avatar – Der Herr der Elemente</span><span class="tf-tipps__meta">Serie · 2005</span></a></li>
+    <li><a href="#"><span class="tf-tipps__bild"><img src="assets/images/cover-soul.webp" alt=""></span><span class="tf-tipps__grund">Auf deiner Merkliste ähnlich</span><span class="tf-tipps__titel">Soul</span><span class="tf-tipps__meta">Film · 2020</span></a></li>
+  </ul>
+</section>
+
+<footer class="tf-fuss" data-section="fusszeile" data-name="Fußzeile">
+  <img src="assets/logo.svg" alt="tomflix">
+  <p>Deine private Mediathek für Filme und Serien, für dich, deine Familie und Freunde.</p>
+</footer>

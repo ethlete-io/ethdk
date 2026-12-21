@@ -30,7 +30,7 @@ test('test-8 split into Bausteine: each component carries the html that shows it
 
   const { page } = await startStateOf(dir);
   const byId = new Map(page.components.map((component) => [component.id, component]));
-  assert.equal(byId.size, 8);
+  assert.equal(byId.size, 7);
   assert.ok(page.components.every((component) => typeof component.alone === 'string'));
 
   const poster = JSDOM.fragment(byId.get('poster').alone);

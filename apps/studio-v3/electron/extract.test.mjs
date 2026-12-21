@@ -159,3 +159,28 @@ test('a split names two components of one build and a component the page never u
     /kachel wird auf der Seite nirgends verwendet/u,
   );
 });
+
+test('a split refuses a component used once that is one entry of a list of another component', () => {
+  const more = '<li class="c-more"><h4>Mehr</h4><p>Weitere Titel</p></li>';
+  const element = sectionHtml
+    .replace('</li></ul>', `</li>${more}</ul>`)
+    .replace(
+      /<li class="c-card"><img src="a.webp".*?<\/li>/u,
+      '<studio-use part="karte" bild="a.webp" titel="A"></studio-use>',
+    )
+    .replace(
+      /<li class="c-card"><img src="b.webp".*?<\/li>/u,
+      '<studio-use part="karte" bild="b.webp" titel="B" neu="neu"></studio-use>',
+    );
+  const used = { ...card, html: cardHtml };
+  const single = { id: 'mehr', props: {}, css: '', html: more };
+
+  assert.deepEqual(componentFindingsOf({ groups: shelfGroups, ...partsOf(element, [used]) }), []);
+  assert.match(
+    componentFindingsOf({
+      groups: shelfGroups,
+      ...partsOf(element.replace(more, '<studio-use part="mehr"></studio-use>'), [used, single]),
+    }).join('\n'),
+    /mehr gibt es nur einmal und steht in der Liste von karte/u,
+  );
+});

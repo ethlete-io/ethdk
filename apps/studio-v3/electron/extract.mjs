@@ -209,7 +209,22 @@ const COMPONENT_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 const placeKeyOf = (section, path) => `${section}|${path.join('.')}`;
 
-/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section or is too small, a component the page never uses, two components of the same build. Empty when they fit. */
+const markOf = (element) => {
+  let at = element;
+  while (!at.hasAttribute(USE_MARK) && at.children.length === 1) at = at.children[0];
+
+  return at.getAttribute(USE_MARK);
+};
+
+const listMateOf = (root, section) => {
+  let item = root;
+  while (item.parentElement !== section && item.parentElement.children.length === 1) item = item.parentElement;
+  const mates = [...item.parentElement.children].filter((sibling) => sibling !== item).map(markOf);
+
+  return mates.find((mate, index) => mate && mates.indexOf(mate) !== index) ?? null;
+};
+
+/** What keeps the staged components of a split page from standing in for its repeated structures `groups`: unknown or badly declared props, a use of an unknown component or prop, a repeated place that is no component use, a use where Studio found no repetition that is no single area of a section, is too small or is one entry of a list of another component, a component the page never uses, two components of the same build. Empty when they fit. */
 export function componentFindingsOf({ groups, shell, elements, components }) {
   const lines = [];
   const elementIds = new Set(elements.map(({ id }) => id));
@@ -289,8 +304,13 @@ export function componentFindingsOf({ groups, shell, elements, components }) {
     for (let at = root; at && at !== section; at = at.parentElement)
       path.unshift([...at.parentElement.children].indexOf(at));
     if (section && expected.has(placeKeyOf(section.getAttribute('data-section').trim(), path))) continue;
+    const listed = section && path.length && countOf(id) === 1 ? listMateOf(root, section) : null;
     if (!section || countOf(id) > 1 || !path.length) {
       lines.push(`${id} sitzt an keiner Wiederholung, die Studio gefunden hat`);
+    } else if (listed) {
+      lines.push(
+        `${id} gibt es nur einmal und steht in der Liste von ${listed}: ein Baustein braucht zwei Verwendungen, ein einzelner Eintrag bleibt im Element`,
+      );
     } else if (tooSmall(root)) {
       lines.push(
         `${id} ist zu klein für einen eigenen Bereich: ein einzelner Text, Link, Knopf oder ein Bild bleibt im Element`,

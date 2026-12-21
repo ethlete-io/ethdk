@@ -1,9 +1,12 @@
 {
-  "name": "Genre mit Symbol",
+  "name": "Genre",
   "props": {
     "kind": "text",
     "title": "text",
     "count": "text",
+    "poster1": "asset",
+    "poster2": "asset",
+    "poster3": "asset",
     "icon": "text"
   }
 }

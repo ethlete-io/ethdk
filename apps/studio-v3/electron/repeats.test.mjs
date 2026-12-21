@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { extractElements } from './extract.mjs';
 import { repeatGroupsOf } from './repeats.mjs';
 
@@ -22,8 +23,93 @@ test('repeat detection on test-8 finds the nav tiles, the poster cards across sh
     [...new Set(posters.places.map(({ section }) => section))],
     ['reihe-krimi', 'reihe-familie', 'merkliste'],
   );
-  assert.equal(groups.length, 8);
+  assert.equal(groups.length, 7);
   assert.ok(groups.every((group) => !group.html.startsWith('<a class="tf-btn')));
+});
+
+const pages = fileURLToPath(new URL('./fixtures/b1987-split-pages', import.meta.url));
+const reference = fileURLToPath(
+  new URL('./fixtures/b1979-ref-startseite/.ethlete/design/tomflix/pages/start/page.html', import.meta.url),
+);
+
+const summaryOf = (html) => {
+  const { document } = new JSDOM(html).window;
+  const sectionOf = (id) =>
+    [...document.querySelectorAll('[data-section]')].find(
+      (section) =>
+        section.getAttribute('data-section').trim() === id && !section.parentElement?.closest('[data-section]'),
+    );
+
+  return repeatGroupsOf(html).map(({ places: [first, ...rest], holds }) => {
+    const element = first.path.reduce((at, index) => at.children[index], sectionOf(first.section));
+
+    return `${[element.localName, ...element.classList].join('.')} ×${rest.length + 1}${holds ? ' list' : ''}`;
+  });
+};
+
+const summaryOfPage = async (name) => summaryOf(await readFile(join(pages, `${name}.html`), 'utf8'));
+
+test('repeat detection keeps the reference page at its seven structures', async () => {
+  assert.deepEqual(summaryOf(await readFile(reference, 'utf8')), [
+    'li ×3',
+    'div.ks-reihe__kopf ×3',
+    'li.ks-szene ×8',
+    'li.ks-poster ×15',
+    'li ×3',
+    'div.ks-genre-reihe ×2 list',
+    'li ×4',
+  ]);
+});
+
+test('repeat detection joins a section head with and without its optional link into one structure', async () => {
+  assert.deepEqual(await summaryOfPage('heads-with-link'), [
+    'li ×3',
+    'div.reihe__kopf ×5',
+    'li ×11',
+    'li ×15',
+    'li ×4',
+  ]);
+});
+
+test('repeat detection lifts a link holding a picture and a label, and joins heads that differ by one piece', async () => {
+  assert.deepEqual(await summaryOfPage('heads-and-thumb-links'), [
+    'a.sb-mini.is-aktiv ×3',
+    'div.sb-kopfzeile-abschnitt ×7',
+    'a.sb-genre ×6',
+    'a.sb-empf-karte ×4',
+    'li ×21',
+    'li ×5',
+  ]);
+});
+
+test('repeat detection keeps a structure whose smaller places are plain picture links, and lists them in a shelf', async () => {
+  assert.deepEqual(await summaryOfPage('mixed-poster-links'), [
+    'div.tf-fach__kopf ×2',
+    'li ×4',
+    'li ×5',
+    'div.tf-reihe__kopf ×3',
+    'li ×16',
+    'div.tf-genres__fach ×2 list',
+    'li ×5',
+  ]);
+});
+
+test('repeat detection leaves a bare row of too small items in its element', async () => {
+  assert.deepEqual(await summaryOfPage('bare-link-shelves'), [
+    'div.wz-kopfzeile ×6',
+    'li.wz-stand ×4',
+    'li ×5',
+    'li ×4',
+  ]);
+});
+
+test('repeat detection reads numbered classes as one build and lifts the whole slide', async () => {
+  assert.deepEqual(await summaryOfPage('numbered-slides'), [
+    'article.slide.slide-1 ×3',
+    'label.leiste-item.item-1 ×3',
+    'a.kachel ×5',
+    'a.poster ×26',
+  ]);
 });
 
 const card = (extra, inner = '') =>

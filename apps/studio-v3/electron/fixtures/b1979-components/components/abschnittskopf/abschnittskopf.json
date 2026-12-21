@@ -3,6 +3,7 @@
   "props": {
     "title": "text",
     "text": "text",
-    "more": "text"
+    "more": "text",
+    "icon": "text"
   }
 }
