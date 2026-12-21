@@ -110,6 +110,7 @@ const sectionsOfSite = (site: PageSiteComponent | FreePageSiteComponent | Design
               <et-design-component-site
                 #site
                 [file]="component.file"
+                [templateError]="component.error ?? null"
                 [frameId]="frame.id"
                 [direction]="frame.direction"
                 [palette]="frame.palette"

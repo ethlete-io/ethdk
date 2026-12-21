@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { writeAllAtomic, writeAtomic } from './atomic-write.mjs';
 import { colorsCssOf } from './colors.mjs';
 import { startPageFilesIn } from './composed-page.mjs';
@@ -179,9 +179,20 @@ async function adoptLayoutVariant(folder, state, { round, id, pageId = START_PAG
       const css = (await readText(join(roundDir, `${id}.css`))) ?? '';
       layoutVariantOf(text, id, { html: html ?? undefined, css });
       const adoptedPath = join(folder, 'start', 'adopted.json');
+      const { adoptedFreePageSourceOf, freeDesignFilesOf, freePageNamesOf } = await import('./design-component.mjs');
+      const variantSource = await readText(join(roundDir, freeDesignFilesOf(id).source));
+      const pageSource =
+        variantSource === null || html === null
+          ? null
+          : adoptedFreePageSourceOf({
+              names: freePageNamesOf(basename(folder), pageId),
+              html,
+              source: variantSource,
+            });
       await writeAllAtomic([
         [join(folder, files.html), html],
         [join(folder, files.css), css],
+        ...(pageSource === null ? [] : [[join(folder, files.dir, freeDesignFilesOf('page').source), pageSource]]),
         [join(folder, files.page), FREE_PAGE_JSON],
         [adoptedPath, `${JSON.stringify({ ...(await readJson(adoptedPath)), startseite: newest }, null, 2)}\n`],
       ]);

@@ -82,6 +82,7 @@ export class DesignComponentSiteComponent {
   private renderer = injectRenderer();
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
   public file = input.required<string>();
+  public templateError = input<string | null>(null);
   public frameId = input.required<string>();
   public direction = input.required<Direction>();
   public palette = input<PaletteColors | null>(null);
@@ -98,7 +99,7 @@ export class DesignComponentSiteComponent {
     }),
   );
   private ref: ComponentRef<unknown> | null = null;
-  private mounts$ = new Subject<string>();
+  private mounts$ = new Subject<{ source: string; refusal: string | null }>();
   protected error = signal<string | null>(null);
   protected ready = signal(false);
   protected freePage = signal(false);
@@ -115,13 +116,18 @@ export class DesignComponentSiteComponent {
   public constructor() {
     effect(() => {
       const file = this.file();
-      untracked(() => this.mounts$.next(this.frames.moduleUrlOf(file)));
+      const refusal = this.templateError();
+      untracked(() => this.mounts$.next({ source: this.frames.moduleUrlOf(file), refusal }));
     });
     this.mounts$
       .pipe(
         tap(() => this.frames.settle(this.frameId(), false)),
-        switchMap((source) =>
-          defer(() => import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>).pipe(
+        switchMap(({ source, refusal }) =>
+          defer(() =>
+            refusal === null
+              ? (import(/* @vite-ignore */ source) as Promise<Record<string, unknown>>)
+              : Promise.reject(new Error(refusal)),
+          ).pipe(
             map((module) => this.create(componentOf(module))),
             catchError((error: unknown) => {
               this.unmount();
@@ -144,7 +150,7 @@ export class DesignComponentSiteComponent {
       folder: () => folderOf(this.file()),
       contains: (node) => this.host().nativeElement.contains(node),
       fail: (error, inChangeDetection) => this.fail(error, inChangeDetection),
-      remount: () => this.mounts$.next(this.frames.moduleUrlOf(this.file())),
+      remount: () => this.mounts$.next({ source: this.frames.moduleUrlOf(this.file()), refusal: this.templateError() }),
     });
     const stopObserving = observeBorderBoxes([this.elementRef.nativeElement], () =>
       this.layoutCount.update((count) => count + 1),

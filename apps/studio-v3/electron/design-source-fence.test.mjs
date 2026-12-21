@@ -250,6 +250,22 @@ test('a design template drops static handlers and script urls, resolves product 
   assert.equal(designTemplateTransform('<p onclick="x()">a</p>', component), '<p >a</p>');
 });
 
+test("a free page template marks only its own elements, never an SDK host, and a page folder's page.html is a free page", () => {
+  const html =
+    '<header><button et-button>Los</button><et-carousel><p>a</p></et-carousel><div etCarouselItem></div></header>';
+  const marked =
+    '<header data-free-el><button et-button>Los</button><et-carousel><p data-free-el>a</p></et-carousel><div etCarouselItem></div></header>';
+  assert.equal(
+    designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html'),
+    marked,
+  );
+  assert.equal(designTemplateTransform(html, '/p/.ethlete/design/app/pages/start/page.html'), marked);
+  assert.equal(
+    designTemplateTransform('<p>a</p>', '/p/.ethlete/design/app/pages/start/page.component.html'),
+    '<p>a</p>',
+  );
+});
+
 const FREE_TEMPLATE = '/p/.ethlete/design/app/pages/start/layouts-round-1/variante-c.html';
 
 test('a design template resolves ./assets, ../ and /assets in src, poster, srcset and inline css url() like a free page', () => {

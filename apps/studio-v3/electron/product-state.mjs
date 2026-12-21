@@ -239,11 +239,18 @@ export const shownPageOf = (folder, page) => {
   return page ?? lastValidPages.get(folder) ?? null;
 };
 
+const STUDIO_ELEMENT = /<studio-/iu;
+
 const freeDesignComponentOf = async (dir, id, html, names, root) => {
   const { freeDesignFilesOf, scaffoldDesignComponent, templateImportsOf } = await import('./design-component.mjs');
   const parsed = templateImportsOf(html, `${id}.html`);
-  if (parsed.error || parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
   const files = freeDesignFilesOf(id);
+  if (parsed.error) {
+    return STUDIO_ELEMENT.test(html)
+      ? null
+      : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
+  }
+  if (parsed.unknownElements.some((name) => name.startsWith('studio-'))) return null;
   const read = scaffoldDesignComponent(dir, names, { root, files });
   if (read.error) return null;
 
@@ -420,6 +427,18 @@ export async function startStateOf(folder, { pageId: requestedPageId = null, kno
     );
     if (!page) continue;
     if (page.free) freeStart = true;
+    if (page.free && !page.composed && id === START_PAGE_ID && html !== null) {
+      const { freePageNamesOf } = await import('./design-component.mjs');
+      const component = await freeDesignComponentOf(
+        join(folder, files.dir),
+        'page',
+        html,
+        freePageNamesOf(basename(folder), id),
+        folder,
+      );
+      if (component) page.component = component;
+      else delete page.component;
+    }
     if (page.composed) {
       const alone = await partsAloneIn(folder, files);
       page.elementAlone = Object.fromEntries(alone.elements);

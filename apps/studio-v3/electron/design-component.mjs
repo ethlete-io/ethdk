@@ -1,16 +1,8 @@
-import {
-  createCssSelectorFromNode,
-  CssSelector,
-  parseTemplate,
-  SelectorMatcher,
-  tmplAstVisitAll,
-  TmplAstRecursiveVisitor,
-} from '@angular/compiler';
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { createCssSelectorFromNode, parseTemplate, tmplAstVisitAll, TmplAstRecursiveVisitor } from '@angular/compiler';
+import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { sdkMatcher } from './sdk-hosts.mjs';
 
-const SDK_LIB = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
 const CORE_NAMES = [
   'signal',
   'computed',
@@ -44,37 +36,8 @@ export const freeDesignFilesOf = (id) => ({
   free: true,
 });
 
-let registry = null;
-
-const sourceFilesOf = (at) =>
-  readdirSync(at).flatMap((name) => {
-    const path = join(at, name);
-    if (statSync(path).isDirectory()) return sourceFilesOf(path);
-
-    return path.endsWith('.ts') && !path.endsWith('.spec.ts') ? [path] : [];
-  });
-
-const sdkMatcher = () => {
-  if (registry) return registry;
-  const files = sourceFilesOf(SDK_LIB);
-  const selectorOf = new Map();
-  for (const file of files) {
-    for (const match of readFileSync(file, 'utf8').matchAll(/selector:\s*'([^']+)'[\s\S]*?export class (\w+)/gu)) {
-      selectorOf.set(match[2], match[1]);
-    }
-  }
-  registry = new SelectorMatcher();
-  for (const file of files.filter((path) => path.endsWith('.imports.ts'))) {
-    for (const match of readFileSync(file, 'utf8').matchAll(/export const (\w+_IMPORTS) = \[([^\]]*)\]/gu)) {
-      for (const member of match[2].split(',').map((name) => name.trim())) {
-        const css = selectorOf.get(member);
-        if (css) registry.addSelectables(CssSelector.parse(css), match[1]);
-      }
-    }
-  }
-
-  return registry;
-};
+/** The names a free page folder's `page.html` is scaffolded under, so its class and selector stay put across reads and the adopt. */
+export const freePageNamesOf = (product, pageId) => [product, pageId, 'page'];
 
 const wordsOf = (parts) =>
   parts
@@ -173,6 +136,14 @@ export function designSourceOf({ className, selector, imports, source = null, fi
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
   ].join('\n');
+}
+
+/** A free variant's component source re-headed for the page folder that adopts it (`page.html`, `page.css`, the page's class and selector), its class body kept; `null` when `html` does not parse or `source` holds no class. */
+export function adoptedFreePageSourceOf({ names, html, source }) {
+  const read = templateImportsOf(html, 'page.html');
+  if (read.error) return null;
+
+  return designSourceOf({ ...designClassOf(names), imports: read.imports, source, files: freeDesignFilesOf('page') });
 }
 
 const insideOf = (root, path) => path === root || path.startsWith(root + sep);

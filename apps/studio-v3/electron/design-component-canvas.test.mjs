@@ -621,5 +621,74 @@ test(
       kinds.some((line) => /^overflow div\.breit/u.test(line)),
       `the round check finds the overflow on a scaffolded free variant: ${JSON.stringify(kinds)}`,
     );
+
+    const round2 = join(dirname(roundDir), 'layouts-round-2');
+    const html2 = join(round2, 'variante-c.html');
+    const c2 = 'r2:variante-c:desktop';
+    await writeFile(
+      html2,
+      (await readFile(html2, 'utf8')).replace(
+        '</section>',
+        '<button et-button class="sdk-knopf">Los</button></section>',
+      ),
+    );
+    await waitFor(
+      async () => (await root.locator(`${host(c2)} button.sdk-knopf`).count()) === 1,
+      'the SDK button lands in the free variant',
+      30_000,
+    );
+    assert.deepEqual(
+      await root.locator(`${host(c2)}`).evaluate((element) => ({
+        sdk: element.querySelector('button.sdk-knopf').hasAttribute('data-free-el'),
+        own: element.querySelector('.marke').hasAttribute('data-free-el'),
+      })),
+      { sdk: false, own: true },
+      'only the template own elements are marked, never an SDK host',
+    );
+
+    const parseable = await readFile(html2, 'utf8');
+    await writeFile(html2, parseable.replace('</section>', '<p class="offen">{ offen</p></section>'));
+    const parseError = await waitFor(
+      () => root.locator(`[data-design-error="${c2}"]`).textContent(),
+      'an unparseable free variant shows its parse error in its frame',
+      30_000,
+    );
+    assert.match(parseError, /\{/u);
+    await writeFile(html2, parseable);
+    await waitFor(
+      async () => (await root.locator(`[data-design-error="${c2}"]`).count()) === 0,
+      'the free variant mounts again once it parses',
+      30_000,
+    );
+
+    const ts2 = join(round2, 'variante-c.component.ts');
+    await writeFile(
+      ts2,
+      (await readFile(ts2, 'utf8')).replace(/\{\}\s*$/u, '{\n  protected readonly showHero = true;\n}\n'),
+    );
+    await writeFile(
+      html2,
+      parseable.replace('<section class="kopf"', '@if (showHero) {<h1 class="held">Held</h1>}\n<section class="kopf"'),
+    );
+    await waitFor(
+      async () => (await root.locator(`${host(c2)} h1.held`).count()) === 1,
+      'the hero inside @if shows in the free variant',
+      30_000,
+    );
+    const { adoptOption } = await import('./adopt.mjs');
+    await adoptOption(dirname(dirname(dirname(roundDir))), { step: 'startseite', round: 2, id: 'variante-c' });
+    const adopted = await waitFor(
+      async () => {
+        const at = root.locator('[data-frame-id="page:desktop"][data-ready] [data-design-host="page:desktop"]');
+
+        return (await at.locator('[data-free-body] h1.held').count()) === 1 ? at : null;
+      },
+      'the adopted page renders on the Angular path with the hero of its @if',
+      60_000,
+    );
+    assert.doesNotMatch(await adopted.textContent(), /@if|showHero/u, 'no control flow shows as text');
+    assert.equal(await root.locator('et-free-page-site[data-frame-id="page:desktop"]').count(), 0);
+    const adoptedShot = process.env['STUDIO_V3_ADOPTED_SHOT'];
+    if (adoptedShot) await shotOf(adoptedShot, 'page:desktop', 'page:phone');
   },
 );

@@ -188,8 +188,8 @@ export type StartPage = {
   replies: string[];
   /** Set on a free page: its html and css as written; its `sections` then hold only `id`, `name` and `only`. */
   free?: FreePageFiles;
-  /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches. */
-  component?: { file: string; unknownElements: string[] };
+  /** Set on a page drawn as an Angular component: its `page.component.ts` path and the custom elements its template uses that no SDK part matches; `error` when its template does not parse. */
+  component?: { file: string; unknownElements: string[]; error?: string };
   /** Set on a free page Studio split into elements: one per section, composed back to `free`. */
   composed?: boolean;
   /** On a composed page: the html that shows each element alone per device, by element id; null on a device it is not shown on. */

@@ -167,6 +167,62 @@ test('the pick stores a free variant byte-exact as page.html and page.css and th
   assert.deepEqual(state.refusals, []);
 });
 
+test('the pick keeps a free variant component class, so the adopted page renders its control flow the same', async (t) => {
+  const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'studio-free-adopt-ts-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await cp(fileURLToPath(new URL('./fixtures/cases/test-3', import.meta.url)), dir, { recursive: true });
+  const folder = join(dir, '.ethlete', 'design', 'tomflix');
+  const start = join(folder, 'pages', 'start');
+  await rm(start, { recursive: true, force: true });
+  const round = join(start, 'layouts-round-1');
+  await cp(fileURLToPath(new URL('./fixtures/tomflix-free-round', import.meta.url)), round, { recursive: true });
+  await writeFile(
+    join(round, 'kopfleiste.html'),
+    '<header data-section="kopf">@if (showHero) {<h1 class="held">Held</h1>}<button et-button>Los</button></header>\n',
+  );
+  const before = await startStateOf(folder);
+  const variant = before.layoutRounds[0].variants.find((candidate) => candidate.id === 'kopfleiste');
+  assert.equal(variant.page.component.file, join(round, 'kopfleiste.component.ts'));
+  const scaffolded = await readFile(join(round, 'kopfleiste.component.ts'), 'utf8');
+  await writeFile(
+    join(round, 'kopfleiste.component.ts'),
+    scaffolded.replace(/\{\}\s*$/u, '{\n  protected readonly showHero = true;\n}\n'),
+  );
+
+  await adoptOption(folder, { step: 'startseite', round: 1, id: 'kopfleiste' });
+
+  const adopted = await readFile(join(start, 'page.component.ts'), 'utf8');
+  assert.match(adopted, /templateUrl: '\.\/page\.html'/u);
+  assert.match(adopted, /styleUrl: '\.\/page\.css'/u);
+  assert.match(adopted, /host: \{ 'data-free-body': '' \}/u);
+  assert.match(adopted, /imports: \[BUTTON_IMPORTS\]/u);
+  assert.match(adopted, /protected readonly showHero = true;/u);
+  const state = await startStateOf(folder);
+  assert.deepEqual(state.errors, []);
+  assert.equal(state.page.component.file, join(start, 'page.component.ts'));
+  assert.equal(await readFile(join(start, 'page.component.ts'), 'utf8'), adopted, 'the read keeps the adopted head');
+});
+
+test('an adopted free page Angular cannot parse names its parse error; one with a Studio element stays on the free page site', async (t) => {
+  const { readFile, rm, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { dir, folder, start } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  assert.equal((await startStateOf(folder)).page.component.file, join(start, 'page.component.ts'));
+
+  const html = await readFile(join(start, 'page.html'), 'utf8');
+  await writeFile(join(start, 'page.html'), html.replace('</header>', '<p>{ offen</p></header>'));
+  const broken = (await startStateOf(folder)).page.component;
+  assert.equal(broken.file, join(start, 'page.component.ts'));
+  assert.match(broken.error, /\{/u);
+
+  await writeFile(join(start, 'page.html'), html.replace('</header>', '<studio-part ref="x">X</studio-part></header>'));
+  assert.equal((await startStateOf(folder)).page.component, undefined);
+});
+
 test('a section change and a further page on a free start page refuse with a German line', async (t) => {
   const { cp, mkdir, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
