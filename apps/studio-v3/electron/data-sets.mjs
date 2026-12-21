@@ -95,8 +95,12 @@ export function dataSetsOf(pages, sets, errors = []) {
   const uses = Object.fromEntries(Object.keys(sets).map((id) => [id, []]));
   for (const { id: pageId, name: pageName, page } of pages) {
     const bodies = page?.free
-      ? [{ id: pageId, name: pageName, tree: () => freePageTreeOf(page.free.html) }]
-      : (page?.sections ?? []).map((section) => ({ ...section, tree: () => freeTreeOf(section.html) }));
+      ? [{ id: pageId, name: '', where: `Seite "${pageName}"`, tree: () => freePageTreeOf(page.free.html) }]
+      : (page?.sections ?? []).map((section) => ({
+          ...section,
+          where: `Abschnitt "${section.id}"`,
+          tree: () => freeTreeOf(section.html),
+        }));
     for (const section of bodies) {
       let found;
       try {
@@ -107,19 +111,15 @@ export function dataSetsOf(pages, sets, errors = []) {
       for (const use of found) {
         const set = sets[use.set];
         if (!set) {
-          errors.push(
-            `Abschnitt "${section.id}" wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`,
-          );
+          errors.push(`${section.where} wiederholt den Datensatz "${use.set}", es fehlt ${DATA_DIR}/${use.set}.json`);
           continue;
         }
         for (const field of use.fields) {
           if (!(field in set.fields)) {
-            errors.push(
-              `Abschnitt "${section.id}" liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`,
-            );
+            errors.push(`${section.where} liest das Feld "${field}", ${DATA_DIR}/${use.set}.json hat es nicht`);
           } else if (use.imageFields.includes(field) && !set.images.includes(field)) {
             errors.push(
-              `Abschnitt "${section.id}" zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
+              `${section.where} zeigt das Feld "${field}" als Bild, ${DATA_DIR}/${use.set}.json führt es nicht unter "images"`,
             );
           }
         }

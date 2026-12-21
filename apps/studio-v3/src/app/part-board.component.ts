@@ -26,7 +26,15 @@ import {
 } from './free-section';
 import { FreeSectionComponent } from './free-section.component';
 import { DataRow, injectStudioBridge, PartRecord, ProductDataSet, ProductImage, SiteIcons } from './studio-bridge';
-import { BoardAppearance, BoardEntry, BoardState, BoardView, principleIdOf, statesOf } from './explorer-tree';
+import {
+  BoardAppearance,
+  BoardEntry,
+  BoardState,
+  BoardView,
+  principleIdOf,
+  statesOf,
+  useLabelOf,
+} from './explorer-tree';
 
 export type ImageSwap = { id: string; file: File };
 
@@ -177,7 +185,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                 <div class="flex flex-wrap items-center gap-2 text-sm text-et-surface-text-muted">
                   <span>Verwendet auf:</span>
                   @for (use of image.uses; track use.pageId + use.sectionId) {
-                    <span>{{ use.pageName }} · {{ use.section }}{{ use.count > 1 ? ' (' + use.count + ')' : '' }}</span>
+                    <span>{{ USE_LABEL_OF(use) }}{{ use.count > 1 ? ' (' + use.count + ')' : '' }}</span>
                   }
                 </div>
               </div>
@@ -230,7 +238,7 @@ const STATE_LABELS: Record<BoardState, string> = {
                     size="xs"
                     variant="outline"
                   >
-                    {{ use.pageName }} · {{ use.section }}
+                    {{ USE_LABEL_OF(use) }}
                   </button>
                 } @empty {
                   <span>noch nirgends</span>
@@ -344,6 +352,7 @@ export class PartBoardComponent {
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
+  protected readonly USE_LABEL_OF = useLabelOf;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {

@@ -47,7 +47,7 @@ export function imagesOf(pages, record = {}, data = {}) {
   const images = new Map();
   for (const { id: pageId, name: pageName, page } of pages) {
     const bodies = page?.free
-      ? [{ id: pageId, name: pageName, tree: () => freePageTreeOf(page.free.html) }]
+      ? [{ id: pageId, name: '', tree: () => freePageTreeOf(page.free.html) }]
       : (page?.sections ?? []).map((section) => ({ ...section, tree: () => freeTreeOf(section.html) }));
     for (const section of bodies) {
       let found;

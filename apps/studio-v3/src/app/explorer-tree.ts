@@ -704,6 +704,10 @@ export const statesOf = (kind: PartRecord['kind']): readonly BoardState[] =>
 export const tagOf = (record: Pick<PartRecord, 'inherited'>, base: PartBase): PartTag | null =>
   base === 'sdk' ? (record.inherited ? 'geerbt' : 'überschrieben') : null;
 
+/** What a data-set or image use is called on a board: a free page has no sections, so its use (empty `section`) names the page. */
+export const useLabelOf = ({ pageName, section }: { pageName: string; section: string }) =>
+  section ? `${pageName} · ${section}` : `Seite ${pageName}`;
+
 const countLabelOf = (count: number) => (count > 1 ? ` ${count}×` : '');
 
 const previewOf = (
