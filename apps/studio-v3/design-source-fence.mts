@@ -101,6 +101,45 @@ const importRefusalOf = (specifier: string, file: string, product: string | null
   return `Import "${specifier}" ist nicht erlaubt (erlaubt: ${allowed} und Dateien im Produktordner).`;
 };
 
+const PRIVATE_PREFIX = 'ɵ';
+
+const privateRefusalOf = (name: string) => `"${name}" ist Angular-intern und im Design-Code nicht erlaubt.`;
+
+const angularPrivateRefusalOf = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
+  const clause = ts.isImportDeclaration(node) ? node.importClause : node.exportClause;
+  const named = clause && ts.isImportClause(clause) ? clause.namedBindings : clause;
+
+  if (named && (ts.isNamedImports(named) || ts.isNamedExports(named))) {
+    for (const element of named.elements) {
+      for (const name of [element.propertyName, element.name]) {
+        if (name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text.startsWith(PRIVATE_PREFIX)) {
+          return privateRefusalOf(name.text);
+        }
+      }
+    }
+  }
+
+  const specifier = node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : '';
+
+  if (!specifier.startsWith('@angular/')) {
+    return null;
+  }
+
+  if (ts.isExportDeclaration(node) && (!named || ts.isNamespaceExport(named))) {
+    return `"export *" aus "${specifier}" ist nicht erlaubt: nur benannte Exporte.`;
+  }
+
+  if (ts.isImportDeclaration(node) && (clause as ts.ImportClause | undefined)?.name) {
+    return `Ein Default-Import aus "${specifier}" ist nicht erlaubt: nur benannte Importe.`;
+  }
+
+  if (named && ts.isNamespaceImport(named)) {
+    return `Ein Namensraum-Import aus "${specifier}" ist nicht erlaubt: nur benannte Importe.`;
+  }
+
+  return null;
+};
+
 const checkerOf = (source: ts.SourceFile) => {
   const host: ts.CompilerHost = {
     getSourceFile: (name) => (name === source.fileName ? source : undefined),
@@ -514,6 +553,16 @@ export function designSourceRefusalOf(
       return;
     }
 
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const text = angularPrivateRefusalOf(node);
+
+      if (text) {
+        refuse(node, text);
+
+        return;
+      }
+    }
+
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       const specifier = (node.moduleSpecifier as ts.StringLiteral).text;
       const text = importRefusalOf(specifier, file, product);
@@ -559,6 +608,12 @@ export function designSourceRefusalOf(
 
     const property = propertyNameOf(node);
 
+    if (property?.startsWith(PRIVATE_PREFIX)) {
+      refuse(node, privateRefusalOf(property));
+
+      return;
+    }
+
     if (property !== null) {
       const object = (node as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression;
 
@@ -575,6 +630,12 @@ export function designSourceRefusalOf(
 
       for (const element of elements) {
         const key = destructuredKeyOf(element);
+
+        if (key?.startsWith(PRIVATE_PREFIX)) {
+          refuse(element, privateRefusalOf(key));
+
+          return;
+        }
 
         if (key !== null && isRefusedProperty(key, value)) {
           refuse(element, `"${key}" ist im Design-Code nicht erlaubt.`);

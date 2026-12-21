@@ -190,3 +190,27 @@ test('ordinary destructuring and view fields pass', () => {
   ];
   for (const code of ok) assert.equal(refusal(code), null, code);
 });
+
+test('Angular private exports are refused across named, namespace, default and re-exports', () => {
+  for (const code of [
+    `import { ɵglobal } from '@angular/core';`,
+    `import { ɵglobal as g } from '@angular/core';`,
+    `import { inject, ɵɵdefineComponent } from '@angular/core';`,
+    `import { ɵgetDOM } from '@angular/common';`,
+    `import * as core from '@angular/core';`,
+    `import core from '@angular/core';`,
+    `import core, { inject } from '@angular/core';`,
+    `export { ɵglobal } from '@angular/core';`,
+    `export { ɵglobal as g } from '@angular/core';`,
+    `export * from '@angular/core';`,
+    `export * as core from '@angular/core';`,
+    `import { ɵglobal } from '../shared';`,
+    `import { x } from '../shared';\nconst g = x.ɵglobal;`,
+    `import { x } from '../shared';\nconst g = x['ɵglobal'];`,
+    `import { x } from '../shared';\nconst { ɵglobal: g } = x;`,
+    `const ɵglobal = 1;\nexport { ɵglobal };`,
+  ]) {
+    assert.match(refusal(code) ?? '', /Zeile \d+\): .*nicht erlaubt/u, code);
+  }
+  assert.equal(refusal(`import { inject, signal } from '@angular/core';\nexport * from '../shared';`), null);
+});
