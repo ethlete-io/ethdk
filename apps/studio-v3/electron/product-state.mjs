@@ -248,7 +248,7 @@ const freeDesignComponentOf = async (dir, id, html, names, root) => {
   const parsed = templateImportsOf(html, `${id}.html`, { kindOf });
   const files = freeDesignFilesOf(id);
   if (parsed.error) {
-    return STUDIO_ELEMENT.test(html)
+    return STUDIO_ELEMENT.test(html) || !existsSync(join(dir, files.source))
       ? null
       : { file: join(dir, files.source), unknownElements: [], error: parsed.error };
   }

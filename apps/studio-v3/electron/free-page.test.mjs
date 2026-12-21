@@ -228,6 +228,20 @@ test('an adopted free page Angular cannot parse names its parse error; one with 
   assert.equal((await startStateOf(folder)).page.component, undefined);
 });
 
+test('a free start page from before the scaffold with literal braces Angular cannot parse stays on the free page site', async (t) => {
+  const { readFile, rm, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { dir, folder, start } = await adoptedFreeProductOf();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await rm(join(start, 'page.component.ts'), { force: true });
+  const html = (await readFile(join(start, 'page.html'), 'utf8')).replace('</header>', '<p>{draft}</p></header>');
+  await writeFile(join(start, 'page.html'), html);
+
+  const state = await startStateOf(folder);
+  assert.equal(state.page.component, undefined);
+  assert.equal(state.page.free.html, html);
+});
+
 test('a section change and a further page on a free start page refuse with a German line', async (t) => {
   const { cp, mkdir, rm, writeFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
