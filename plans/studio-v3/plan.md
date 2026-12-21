@@ -503,9 +503,11 @@ the render, the shot round within the worker's own turn).
   fetch in design TS; the design iframe gets its own origin or `sandbox` (same-origin today reaches all studioV3 IPC,
   an endless loop freezes the window); data-section/data-name/data-only stay in the rendered DOM; the B1983 revert
   layer stays. ~3,800 lines that read the design source (page.mjs sections, free-section*.ts, composed-page.mjs,
-  extract.mjs) move to the rendered DOM or go; test-10 gates split quality. Open for Tom: Q1 Baustein = product
-  component or a drawing of it.
-  Rebuild slices (start only after Tom accepts):
+  extract.mjs) move to the rendered DOM or go; test-10 gates split quality.
+- Q1 ok (Tom 21.12.): a design Baustein is a drawing in real Angular, not the product's component. The app takes
+  its structure, inputs and CSS as the template through the `implements` link; app lint, tests and rules do not apply
+  in the design.
+  Rebuild slices (Q2 ok, Tom 21.12.: start with slice 1 = B2003):
   1. Spike (1 day): one fixture page as scaffolded component, 2 variants x 2 devices; cold/edit time, throw in one
      frame, `while(true)` in same-origin vs sandboxed vs cross-site iframe in Electron.
   2. Design-file loader in Vite (port of v2 a02061ea80): HMR muted, re-import per frame, error shown in the frame.
