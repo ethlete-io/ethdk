@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   jobIsPinned,
+  jobStartsElectron,
   jobMachine,
   jobMayNeedLinuxBrowser,
   machineHealth,
@@ -354,6 +355,10 @@ for (let i = 0; i < own.length; i += 2) {
   else remoteOpts[key].push(own[i + 1]);
 }
 const wanted = wantedMachine ?? process.env.HEAVY_MACHINE;
+if (wanted && wanted !== 'tank' && jobStartsElectron(command)) {
+  console.error(`heavy: ${wanted} cannot start Electron (its chrome-sandbox is not set up), run it on tank`);
+  process.exit(2);
+}
 if (remoteOpts.cpus && wanted !== 'rack') {
   console.error(
     'heavy: --cpus limits the rack Linux container only, run it with --on rack (tank and mac have no container path)',

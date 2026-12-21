@@ -57,6 +57,7 @@
     "studio:themes": "node tools/scripts/generate-studio-themes.mjs",
     "studio:verify": "node tools/scripts/verify-studio-headless.mjs",
     "test:e2e-helpers": "node ./tools/scripts/heavy-gate.mjs test:e2e-helpers -- node --test apps/ethlete-studio/e2e/*.spec.mjs",
+    "test:studio-v3-electron": "node ./tools/scripts/studio-v3-electron-suite.mjs",
     "test:tools": "node ./tools/scripts/heavy-gate.mjs test:tools -- node --import ./tools/scripts/spec-tmp-hook.mjs --test tools/scripts/*.spec.mjs tools/scripts/clean-slate-run/*.spec.mjs apps/ethlete-studio/eslint-rules/*.spec.mjs",
     "test-run:new": "node ./tools/scripts/clean-slate-run/new-run.mjs",
     "test-run:rehearse": "node ./tools/scripts/clean-slate-run/rehearse.mjs",

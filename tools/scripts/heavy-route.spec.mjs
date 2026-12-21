@@ -577,4 +577,14 @@ test('a job that starts Electron stays on tank and is never movable, a unit spec
   assert.equal(jobMachine(['node', 'apps/s/electron/headless.mjs'], dir), 'tank');
   assert.equal(jobStartsElectron(unit, dir), false);
   assert.equal(jobMachine(unit, dir), 'mac');
+  writeFileSync(join(dir, 'apps/s/electron/xvfb.test.mjs'), "import { startXvfb } from './xvfb-display.mjs';\n");
+  for (const command of [
+    ['node', '--test', 'apps/s/electron'],
+    ['node', '--test', 'apps/s/electron/'],
+    ['node', '--test', 'apps/s/electron/xvfb.test.mjs'],
+    ['node', 'tools/scripts/studio-v3-electron-suite.mjs'],
+  ]) {
+    assert.equal(jobMachine(command, dir), 'tank', command.join(' '));
+    assert.equal(jobIsPinned(command, dir), true, command.join(' '));
+  }
 });

@@ -224,7 +224,7 @@ jobs:
           exec "$GITHUB_WORKSPACE/node_modules/electron/dist/electron" --no-sandbox "$@"
           EOF
           chmod +x "$electron_dir/electron"
-          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node --test apps/studio-v3/electron/*.test.mjs
+          ELECTRON_OVERRIDE_DIST_PATH="$electron_dir" node tools/scripts/studio-v3-electron-suite.mjs
 
   query-clock-edges:
     name: Query scenarios at clock edge .${{ matrix.fraction }}

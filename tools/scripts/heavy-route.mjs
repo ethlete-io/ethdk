@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { HOSTS } from './remote-run.mjs';
@@ -55,7 +55,8 @@ export const jobMayNeedLinuxBrowser = (command, cwd = process.cwd()) => {
     });
 };
 
-const STARTS_ELECTRON = /headless\.mjs|electron-headless|_electron\b/;
+const STARTS_ELECTRON =
+  /headless\.mjs|electron-headless|_electron\b|startXvfb|\.bin\/electron|studio-v\d-electron-suite/;
 const ELECTRON_DIR = /(^|\/)electron(\/|$)/;
 
 /**
@@ -69,14 +70,25 @@ export const jobStartsElectron = (command, cwd = process.cwd()) => {
     .split(/\s+/)
     .filter(Boolean)
     .map((word) => word.replace(/['"]/g, ''));
-  if (words.some((word) => /(^|\/)headless\.mjs$|^studio-v\d:electron-headless$/.test(word))) return true;
+  if (words.some((word) => /(^|\/)headless\.mjs$|^studio-v\d:electron-headless$|studio-v\d-electron-suite/.test(word)))
+    return true;
+  const startsElectron = (path) => {
+    try {
+      return STARTS_ELECTRON.test(readFileSync(path, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  };
   return words
     .filter((word) => SPEC_FILE.test(word) || ELECTRON_DIR.test(word))
     .some((word) => {
+      const path = resolve(cwd, word);
+      const direct = startsElectron(path);
+      if (direct !== undefined) return direct;
       try {
-        return STARTS_ELECTRON.test(readFileSync(resolve(cwd, word), 'utf8'));
+        return readdirSync(path).some((name) => SPEC_FILE.test(name) && startsElectron(join(path, name)));
       } catch {
-        return ELECTRON_DIR.test(word) && /[*?]/.test(word);
+        return ELECTRON_DIR.test(word);
       }
     });
 };
