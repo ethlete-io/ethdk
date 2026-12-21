@@ -1,6 +1,6 @@
 /* design-utilities stays after free-page: that layer's `all: revert` on a free page's elements would cancel the
    product's Tailwind utilities. */
-@layer theme, base, components, utilities, free-page, design-utilities;
+@layer theme, base, components, utilities, free-page, design-pictures, design-utilities;
 
 @import 'tailwindcss' source('../../');
 @import '../styles/reset-colors.css';
@@ -122,10 +122,20 @@ div:where([data-free-body]) {
   }
 }
 
+/* A page's picture fills its box at the asked ratio; any utility or css of the page wins. */
+@layer design-pictures {
+  [data-design-host] img[data-image-state] {
+    display: block;
+    width: 100%;
+  }
+}
+
 /* Studio's utilities stay out of a design frame, whose classes mean the page's own css or the product's Tailwind.
-   The repeated attribute outranks utilities with variants. */
+   The repeated attribute outranks utilities with variants. A scroll part's track keeps them: the part registry sets
+   its gap and inset with utilities. */
 @layer utilities {
-  [data-design-host][data-design-host][data-design-host][data-design-host] *,
+  [data-design-host][data-design-host][data-design-host][data-design-host]
+    *:not([data-part-id] .et-scrollable-container),
   [data-design-host][data-design-host][data-design-host][data-design-host] *::before,
   [data-design-host][data-design-host][data-design-host][data-design-host] *::after {
     all: revert-layer;

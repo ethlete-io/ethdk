@@ -6,7 +6,7 @@ export const SCROLLABLE_PART = {
     etScrollableButtons: '',
     etScrollableSnap: '',
     etScrollableDrag: '',
-    scrollableClass: 'gap-(--track-gap) px-(--track-inset) scroll-px-(--track-inset)',
+    scrollableClass: 'gap-[var(--track-gap,var(--space-3,1.6rem))] px-(--track-inset) scroll-px-(--track-inset)',
   },
   imports: ['SCROLLABLE_IMPORTS', 'SCROLLABLE_NAVIGATION_IMPORTS', 'SCROLLABLE_DRAG_IMPORTS'],
   inputs: {

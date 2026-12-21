@@ -171,7 +171,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                     etScrollableButtons
                     etScrollableSnap
                     etScrollableDrag
-                    scrollableClass="gap-(--track-gap) px-(--track-inset) scroll-px-(--track-inset)"
+                    scrollableClass="gap-[var(--track-gap,var(--space-3,1.6rem))] px-(--track-inset) scroll-px-(--track-inset)"
                   >
                     <ng-container
                       *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"

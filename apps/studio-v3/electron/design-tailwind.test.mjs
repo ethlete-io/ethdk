@@ -85,7 +85,7 @@ test('designTailwindCssOf defines the frame width variable where the design host
 test('the canvas orders the design utilities after the free page revert, which would cancel them', async () => {
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
-  assert.match(canvas, /@layer theme, base, components, utilities, free-page, design-utilities;/u);
+  assert.match(canvas, /@layer theme, base, components, utilities, free-page, design-pictures, design-utilities;/u);
 });
 
 test('usesTailwind reads a page drawn with Tailwind from classes only Tailwind could mean', () => {
