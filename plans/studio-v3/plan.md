@@ -492,6 +492,12 @@ the render, the shot round within the worker's own turn).
   (B2002), then the rebuild slices.
 - Tom 21.12. (constraint): the design stays in ONE iframe, the canvas iframe (B1871). The Angular pages and
   Bausteine render inside it; no rebuild slice moves the design out of it into Studio's own document.
+- Tom 21.12. (decision): design components are styled with Tailwind utilities in their templates, as in v1 and v2;
+  component CSS only where Tailwind cannot do it. Doc defaults: Tailwind v4 in the canvas generates the classes from
+  the product's design folder; the agent writes ordinary breakpoints (`md:`), the slice-3 rewrite turns the generated
+  media queries into frame container queries; the product's foundations (SDK theming colours, spacing base, fonts,
+  radius) are the Tailwind theme; the canvas rem base stays 10px. Slice 3a below wires it; slice 6 and the layout
+  round prompt ask for Tailwind.
 - B2002 result (21.12., agent-results/b2002-result.md, b2002/point3.md, point5; Fable cross-check b2002x-result.md):
   GO-WITH-CONDITIONS from both. Facts: canvas.html is already a Vite entry with `@oxc-angular/vite`, no new compiler;
   120-124 ms cold per page, 11-52 ms per edit with state kept; 6 variants x 2 devices 36 MB. Hand-converted reference
@@ -525,6 +531,8 @@ the render, the shot round within the worker's own turn).
      and selector per variant (NG0912). Studio scaffolds the TS head and `imports` from the template
      (b2003/scaffold/scaffold.mjs, parseTemplate + SelectorMatcher), the agent owns the class body.
   3. `freePageCssOf` as a Vite transform on design CSS (scope per instance, @media -> @container, vh, vw).
+     3a. Tailwind in the canvas for design templates (@source on the product design folder, product foundations as
+     theme, generated CSS through the slice-3 rewrite); fixture variant in Tailwind only, parity shot.
   4. Safety: canvas on the custom protocol, canvas<->shell bridge on postMessage (canvas-bridge.ts,
      canvas-frames.component.ts:196-222, canvas.component.ts chooseFrame/revealSection/openComment become async,
      main.mjs guardNavigation lets the canvas origin in), heartbeat watchdog re-adds a hung iframe, every canvas
