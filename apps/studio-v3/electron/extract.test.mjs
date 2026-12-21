@@ -447,3 +447,29 @@ test('the repair prompt never asks the agent or the person to delete', () => {
   assert.match(text, /Lösche nichts/u);
   assert.match(text, /Studio selbst entfernt/u);
 });
+
+test('extractElements refuses a page whose look comes from Angular bindings the plain html parts cannot carry', async (t) => {
+  const dir = await freeProductOf(t);
+  const pagePath = join(dir, 'pages/start/page.html');
+  const html = (await readFile(pagePath, 'utf8')).replace(
+    /(<[^>]*data-section="[^"]+"[^>]*>)/u,
+    '$1<h1>{{ title }}</h1>',
+  );
+  await writeFile(pagePath, html);
+  await writeFile(
+    join(dir, 'pages/start/page.component.ts'),
+    "import { Component } from '@angular/core';\n\n@Component({ selector: 'x', templateUrl: './page.html' })\nexport class Page {\n  protected readonly title = 'Hallo';\n}\n",
+  );
+  const look = async () => [
+    { device: 'desktop', same: true },
+    { device: 'phone', same: true },
+  ];
+
+  const result = await extractElements(dir, { look });
+
+  assert.equal(result.state, 'refused');
+  assert.match(result.reason, /Angular/u);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'pages/start/page.json'), 'utf8')), { free: true });
+  assert.equal(await readFile(pagePath, 'utf8'), html);
+  await assert.rejects(readdir(join(dir, 'elements')));
+});

@@ -1,3 +1,4 @@
+import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll } from '@angular/compiler';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { serialized } from './adopt.mjs';
@@ -100,6 +101,40 @@ export function bitmapDiffOf(before, after) {
 
 const read = (path) => readFile(path, 'utf8').catch(() => null);
 
+const ANGULAR_NODE_VISITS = [
+  'visitTemplate',
+  'visitIfBlock',
+  'visitForLoopBlock',
+  'visitSwitchBlock',
+  'visitDeferredBlock',
+  'visitBoundaryBlock',
+  'visitLetDeclaration',
+  'visitComponent',
+  'visitDirective',
+  'visitReference',
+  'visitVariable',
+  'visitBoundAttribute',
+  'visitBoundEvent',
+  'visitBoundText',
+  'visitIcu',
+];
+
+/** Whether `html` parses as an Angular template that binds, branches, loops or references, which a split into plain html parts would show as literal text. */
+export const usesAngularTemplateSyntax = (html) => {
+  const { nodes, errors } = parseTemplate(html, 'page.html', { preserveWhitespaces: true });
+  if (errors?.length) return false;
+  let found = false;
+  const visitor = new TmplAstRecursiveVisitor();
+  for (const name of ANGULAR_NODE_VISITS) {
+    visitor[name] = () => {
+      found = true;
+    };
+  }
+  tmplAstVisitAll(visitor, nodes);
+
+  return found;
+};
+
 const DEVICE_NAMES = { desktop: 'Desktop', phone: 'Mobil' };
 
 const DEVICES = ['desktop', 'phone'];
@@ -119,6 +154,9 @@ export async function extractElements(folder, { look, lift = null }) {
 
     return { state: 'refused', reason };
   };
+  if (html !== null && usesAngularTemplateSyntax(html)) {
+    return refuse('sie nutzt Angular-Bindungen, Bausteine tragen nur festes HTML');
+  }
   try {
     return await splitAndSwap({ folder, files, look, lift, staging, pageText, html, css, refuse });
   } catch (error) {
