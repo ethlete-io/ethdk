@@ -573,6 +573,13 @@ the render, the shot round within the worker's own turn).
   R1221 findings 2-8 fixed, 9 closed as unreachable (a product switch empties the canvas first); gate fixes
   431917c4b0; gate-1221g green, pushed up to 431917c4b0. Frames take clicks only in operate mode (double-click,
   Esc leaves): by design. Open: 6-4 + 7-4 prompt with Tom, then his one full test.
+- Tom 21.12. late: "one full test" never means Tom clicking a prepared test project; the click test is dropped.
+  Tom judges the result of a real agent run (6-4/7-4) in Studio; scripted checks stay with headless agents.
+- Doc 22.12. (slice 8 cut, agent-results/b2022-result.md): order 8-1 picked page stays Angular, 8-2 Baustein scaffold, 8-3 mechanical
+  split into elements, 8-5 Teile and Explorer, 8-4 components by an agent turn, 9-1 rounds and moves on a split page, 9-2 further
+  pages. 8-2 landed (bfef007815, 15eb6477a3), off until page.json has `split`. Three questions wait for Tom.
+- Doc 22.12.: product Tailwind utilities apply on every free page, except class names the page's own CSS declares. No guess by
+  content, no flag.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
   B1983. First a rebuild with the 4 existing rows: inputs and allowed values read from the SDK components by a
   script, one file per family with a short index, the prompt lists only name plus one sentence per family and the
