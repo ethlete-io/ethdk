@@ -87,7 +87,9 @@ test(
       page
         .frames()
         .find((candidate) => candidate.url().includes('canvas.html'))
-        ?.locator(`[data-frame-id="r1:${VARIANT}:${device}"] [data-free-page] [data-free-body]`);
+        ?.locator(
+          `[data-frame-id="r1:${VARIANT}:${device}"] :is([data-free-page], [data-design-host]) [data-free-body]`,
+        );
     await waitFor(
       async () => (await pageOf('desktop')?.locator('[data-section="titelbild"]').count()) > 0,
       'round frames',

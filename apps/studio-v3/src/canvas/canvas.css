@@ -32,9 +32,13 @@ body {
 }
 
 /* The round render's hit test sees the page's paint order, not the canvas' pointer settings. */
-html[data-round-hit-test] [data-frame-box] et-free-section,
-html[data-round-hit-test] [data-frame-box] et-free-section * {
+html[data-round-hit-test] [data-frame-box] :is(et-free-section, [data-design-host]),
+html[data-round-hit-test] [data-frame-box] :is(et-free-section, [data-design-host]) * {
   pointer-events: auto !important;
+}
+
+[data-frame-box]:not([data-operating]) [data-design-host] {
+  pointer-events: none;
 }
 
 html[data-round-hit-test] [data-canvas-hit-surface] {

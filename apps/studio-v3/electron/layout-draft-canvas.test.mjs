@@ -27,6 +27,7 @@ const waitFor = async (check, what, ms = 90_000) => {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 };
+const PAGE = ':is([data-free-page], [data-design-host])';
 
 const fakeAgentOf = ({ start, turnsLog }) => `#!/usr/bin/env node
 const { appendFileSync, cpSync, readFileSync } = require('node:fs');
@@ -115,14 +116,14 @@ test(
     }
     const sectionsOf = (id) =>
       root
-        .locator(`[data-frame-id="r1:${id}:desktop"] [data-free-page] [data-free-body]`)
+        .locator(`[data-frame-id="r1:${id}:desktop"] ${PAGE} [data-free-body]`)
         .evaluate((body) => [...body.querySelectorAll('[data-section]')].map((element) => element.dataset.section));
     assert.deepEqual(await sectionsOf('kopfleiste'), ['kopf', 'buehne', 'regal', 'fuss']);
 
     const canvasBox = await page.locator('iframe[title="Canvas"]').boundingBox();
     const onPage = async (frameId, section) => {
       const rect = await root
-        .locator(`[data-frame-id="${frameId}"] [data-free-page] [data-section="${section}"]`)
+        .locator(`[data-frame-id="${frameId}"] ${PAGE} [data-section="${section}"]`)
         .evaluate((element) => {
           const inner = element.getBoundingClientRect();
 
@@ -154,7 +155,7 @@ test(
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /Bewegen/ }).click();
 
-    const freePage = root.locator('[data-frame-id="r1:seitenleiste:desktop"] [data-free-page]');
+    const freePage = root.locator(`[data-frame-id="r1:seitenleiste:desktop"] ${PAGE}`);
     const operated = () => freePage.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
     assert.equal(await operated(), false, 'a page frame takes no pointer input until it is operated');
     const point = await onPage('r1:seitenleiste:desktop', 'inhalt');
