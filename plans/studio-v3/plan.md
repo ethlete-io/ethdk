@@ -483,6 +483,13 @@ the render, the shot round within the worker's own turn).
   (also composed ones after a split) render in the canvas Angular app like free sections, not as HTML in a nested
   sandboxed iframe (free-page-site.component.ts, free-page.ts), so `<studio-part>` works on a page. B1983, the next
   B1979 step before Tom's test.
+- Tom 21.12. (correction of Q1 above): "behaviour only from the SDK" is as wrong as "components only from the SDK".
+  Product-specific presentation logic belongs in the design.
+- Tom 21.12. (decision): no own framework. Bausteine become real Angular standalone components (input/output, own
+  presentation TS, SDK components, directives and utils where they fit), and free pages are Angular too; being
+  Angular must not cost creativity. Studio's own template syntax (text props, flags B1994b, outputs) is not grown
+  further; B1994b is dropped. No iframe per frame (decided before, refused again). First a feasibility check
+  (B2002), then the rebuild slices.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
   B1983. First a rebuild with the 4 existing rows: inputs and allowed values read from the SDK components by a
   script, one file per family with a short index, the prompt lists only name plus one sentence per family and the
