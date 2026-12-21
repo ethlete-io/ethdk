@@ -71,6 +71,9 @@ const layoutCssOf = (layoutCss) => {
 
 const refsOfBodies = (bodies) => bodies.map((body) => freeRefsOf(freeTreeOf(body.html)));
 
+/** The parsed nodes of a free page's html, read with the free-page parser that Studio renders it with. */
+export const freePageTreeOf = (html) => freePageNodesOf(new JSDOM(html).window.document.body);
+
 /** The sections of a parsed page that carry their own markup: none for a free page, whose markup is one file. */
 export const sectionBodiesOf = (page) => (page?.free ? [] : (page?.sections ?? []));
 
@@ -80,10 +83,13 @@ export const pageIconsOf = (page) => refsOfBodies(sectionBodiesOf(page)).flatMap
 /** The part refs a parsed page and its shown section rounds use, each once. */
 export const partRefsOf = (page, rounds = []) => [
   ...new Set(
-    refsOfBodies([
-      ...sectionBodiesOf(page),
-      ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
-    ]).flatMap((refs) => Object.keys(refs.parts)),
+    [
+      ...refsOfBodies([
+        ...sectionBodiesOf(page),
+        ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
+      ]),
+      ...(page?.free?.html ? [freeRefsOf(freePageTreeOf(page.free.html))] : []),
+    ].flatMap((refs) => Object.keys(refs.parts)),
   ),
 ];
 

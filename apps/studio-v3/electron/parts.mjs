@@ -1,3 +1,5 @@
+import { JSDOM } from 'jsdom';
+import { freePageTreeOf } from './page.mjs';
 import { freeRefsOf, freeTreeOf } from '../src/app/free-section.ts';
 import { SDK_PARTS } from '../src/app/sdk-parts.ts';
 import { repliesOf } from './replies.mjs';
@@ -21,13 +23,21 @@ export const APPEARANCE_VARS = Object.fromEntries(Object.entries(SDK_PARTS).map(
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 const refsOf = (section, data) =>
-  Object.entries(freeRefsOf(freeTreeOf(section.html), data).parts).flatMap(([ref, count]) =>
-    Array.from({ length: count }, () => ref),
-  );
+  Object.entries(
+    freeRefsOf(section.free ? freePageTreeOf(section.html) : freeTreeOf(section.html), data).parts,
+  ).flatMap(([ref, count]) => Array.from({ length: count }, () => ref));
+
+const freeSectionBodiesOf = (page) => {
+  const document = new JSDOM(page.free.html ?? '').window.document;
+
+  return [...document.querySelectorAll('[data-section]')]
+    .filter((element) => !element.parentElement?.closest('[data-section]'))
+    .map((element) => ({ id: element.getAttribute('data-section').trim(), html: element.outerHTML, free: true }));
+};
 
 /** Where each part is used on the live page, one `{ sectionId }` per occurrence; a dropped or replaced section drops out by itself. */
 export const usedByOf = (page, partId, data) =>
-  (page?.free ? [] : (page?.sections ?? [])).flatMap((section) =>
+  (page?.free ? freeSectionBodiesOf(page) : (page?.sections ?? [])).flatMap((section) =>
     refsOf(section, data)
       .filter((ref) => ref === partId)
       .map(() => ({ sectionId: section.id })),
