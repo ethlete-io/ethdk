@@ -18,6 +18,7 @@ const MAX_WORKERS = 3;
 const WORKER_TOOLS = 'Read,Write,Edit,Glob,Grep';
 const WORKER_TIMEOUT_MS = 10 * 60 * 1000;
 const VARIANT_ID = /^[a-z0-9][a-z0-9-]*$/u;
+const STEP_REFRESH_MS = 400;
 
 /** Appended to the agent message that opens the first start page round (the icon adoption or a chat message on Startseite before any round): the agent answers with distinct directions instead of the variant files. */
 export const LAYOUT_BRIEF_INSTRUCTION = `Studio draws this first start page round in parallel, one session per variant; each session gets the whole brief and invents its own page. In this turn write no file and describe no page. Name two or three clearly different directions and answer with only this JSON, no other text:
@@ -144,6 +145,28 @@ const hasStartPageOf = async (folder) => {
   return (await readdir(join(folder, dir)).catch(() => [])).some((name) => layoutRoundNumberOf(name) !== null);
 };
 
+const DRAWING_STATE = { running: 'Wird gezeichnet', repairing: 'Wird geprüft' };
+
+const placeholderOf = (worker) => ({
+  id: worker.id,
+  name: worker.name,
+  why: worker.variant.direction,
+  recommended: false,
+  layout: null,
+  page: null,
+  inWork: true,
+  drawing: [DRAWING_STATE[worker.state], worker.steps.status()].filter(Boolean).join('\n'),
+});
+
+const variantsWithPlaceholdersOf = (round, written, inWork) =>
+  round.workers
+    .filter((worker) => worker.state !== 'dropped' || written.some(({ id }) => id === worker.id))
+    .map((worker) => {
+      const variant = written.find(({ id }) => id === worker.id);
+
+      return variant ? { ...variant, inWork: inWork.has(variant.id) } : placeholderOf(worker);
+    });
+
 /** Runs the initial start page layout round as one fresh Claude session per variant: Studio checks each reply, writes its variant file and announces the round once it passes. */
 export function layoutFanOutOf({
   emit,
@@ -178,17 +201,19 @@ export function layoutFanOutOf({
   const marked = (folder, state) => {
     const active = activeRoundOf(folder);
     if (!active || state.page || (state.pageId ?? START_PAGE_ID) !== active.pageId) return state;
+    const shownRounds = state.layoutRounds ?? [];
+    const written = shownRounds.find((round) => round.number === active.number) ?? null;
+    if (!rounds.get(folder).workers.length) return state;
+    const round = {
+      ...(written ?? { number: active.number, files: 0, note: '', replies: [] }),
+      variants: variantsWithPlaceholdersOf(rounds.get(folder), written?.variants ?? [], active.inWork),
+    };
 
     return {
       ...state,
-      layoutRounds: (state.layoutRounds ?? []).map((round) =>
-        round.number === active.number
-          ? {
-              ...round,
-              variants: round.variants.map((variant) => ({ ...variant, inWork: active.inWork.has(variant.id) })),
-            }
-          : round,
-      ),
+      layoutRounds: written
+        ? shownRounds.map((candidate) => (candidate === written ? round : candidate))
+        : [...shownRounds, round].sort((a, b) => a.number - b.number),
     };
   };
 
@@ -235,6 +260,15 @@ export function layoutFanOutOf({
     round.workers = brief.map((variant) => workerOf(round, variant, brief, { settings, sdkBase, request }));
     round.startedAt = now();
     chat.setStatus(session, drawingStatusOf(round.workers, round.startedAt, now));
+    await refresh(round);
+  };
+
+  const refreshSoon = (round) => {
+    if (round.refreshTimer || !live(round)) return;
+    round.refreshTimer = setTimeout(() => {
+      round.refreshTimer = null;
+      if (live(round)) void refresh(round);
+    }, STEP_REFRESH_MS);
   };
 
   const shotDirOf = async (round) => {
@@ -280,7 +314,9 @@ export function layoutFanOutOf({
       addDirs: round.shotDir ? [round.shotDir.dir] : [],
       onChunk: recorder ? (chunk) => recorder.chunk(worker.key, chunk) : undefined,
       onEvent: (event) => {
+        const status = worker.steps.status();
         worker.steps.handle(event);
+        if (!worker.published && worker.steps.status() !== status) refreshSoon(round);
         if (event.type === 'exit') return void finishWorker(round, worker, 'dropped');
         if (event.type === 'turn-end') void replyOf(round, worker, event);
       },
@@ -407,6 +443,7 @@ export function layoutFanOutOf({
     }
     if (!live(round)) return;
     round.closed = true;
+    clearTimeout(round.refreshTimer);
     rounds.delete(round.folder);
     dropShots(round);
     await refresh(round);
@@ -440,6 +477,7 @@ export function layoutFanOutOf({
   const stop = () => {
     for (const round of rounds.values()) {
       round.closed = true;
+      clearTimeout(round.refreshTimer);
       dropShots(round);
       for (const worker of round.workers) {
         clearTimeout(worker.timer);

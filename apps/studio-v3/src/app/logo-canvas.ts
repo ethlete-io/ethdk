@@ -65,6 +65,7 @@ export const layoutCanvasOf = (
         ...site,
         logo: chat.logoSvgs['adopted'] ?? null,
         page: variant.page,
+        drawing: variant.drawing ?? null,
       })),
     })),
     current: null,

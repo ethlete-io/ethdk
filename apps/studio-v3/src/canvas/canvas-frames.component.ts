@@ -81,7 +81,14 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
             (scroll)="frameScrolled(frame.id, $event)"
             class="h-full"
           >
-            @if (frame.page?.free && frame.page; as page) {
+            @if (frame.drawing) {
+              <div
+                [attr.data-drawing]="frame.id"
+                class="flex h-full items-center justify-center text-center text-6xl leading-normal whitespace-pre-line text-et-surface-text-muted"
+              >
+                {{ frame.drawing }}
+              </div>
+            } @else if (frame.page?.free && frame.page; as page) {
               <et-free-page-site
                 #site
                 [page]="page"

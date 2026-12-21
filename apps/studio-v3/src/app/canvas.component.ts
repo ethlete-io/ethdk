@@ -201,9 +201,9 @@ const COMMENT_BOX_W = 320;
               {{ chip.frame.label }}
             </span>
             @if (chip.frame.inWork) {
-              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work
-                >in Arbeit</span
-              >
+              <span class="shrink-0 text-base leading-7 whitespace-nowrap text-et-surface-text-muted" data-in-work>{{
+                inWorkLabelOf(chip.frame)
+              }}</span>
             }
             @if (chip.frame.recommended) {
               <span
@@ -785,6 +785,10 @@ export class CanvasComponent {
 
     const hit = this.canvasHitOf(event);
     if (hit && !hit.frame.inWork) this.operating.set(hit.frame.id);
+  }
+
+  protected inWorkLabelOf(frame: CanvasFrame) {
+    return frame.drawing?.split('\n')[0] ?? 'in Arbeit';
   }
 
   protected isFrameSelected(frame: CanvasFrame) {

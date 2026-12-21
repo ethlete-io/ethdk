@@ -22,6 +22,7 @@ export type CanvasOption = {
   page?: StartPage | null;
   parts?: PartRecord[] | null;
   inWork?: boolean;
+  drawing?: string | null;
 };
 
 /** `new` is a round that adds a section after `targetId`; its rounds and frame ids are apart from the rounds of that section itself. */
@@ -58,6 +59,7 @@ export type CanvasFrame = {
   marked: string | null;
   variant: boolean;
   inWork: boolean;
+  drawing: string | null;
   round: number | null;
   adoptedRound: number | null;
   device: FrameDevice | null;
@@ -178,6 +180,7 @@ const frameOf = (
     marked: null,
     variant,
     inWork: variant && option.inWork === true,
+    drawing: option.drawing ?? null,
     round,
     adoptedRound,
     device: null,

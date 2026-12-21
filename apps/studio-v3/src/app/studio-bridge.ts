@@ -209,10 +209,12 @@ export type LayoutVariant = {
   name: string;
   why: string;
   recommended: boolean;
-  layout: string;
-  page: StartPage;
+  layout: string | null;
+  page: StartPage | null;
   /** Set while Studio's check of the round has an open finding: shown marked "in Arbeit", every action refused. */
   inWork?: boolean;
+  /** Set while the variant is still being drawn: its frames show this state text in place of the page. */
+  drawing?: string;
 };
 
 export type LayoutRound = { number: number; note: string; replies: string[]; name?: string; variants: LayoutVariant[] };

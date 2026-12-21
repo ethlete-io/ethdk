@@ -177,6 +177,7 @@ export function agentStepsOf({ folder, now = () => performance.now() }) {
     },
     tokens: () => doneTokens + turnTokens,
     steps: () => (current ? [...steps, current] : [...steps]),
+    status: () => base,
     stop: () => {
       closeStep();
       base = null;

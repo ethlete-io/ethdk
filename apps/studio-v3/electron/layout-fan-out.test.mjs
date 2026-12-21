@@ -211,6 +211,60 @@ const roundRows = (events) =>
 const rowIs = (row, { name, direction }, state) =>
   row.name === name && row.direction === direction && row.state === state;
 const lastStart = (events) => events.findLast((event) => event.type === 'start');
+const roundOneOf = (start) => start?.layoutRounds?.find(({ number }) => number === 1) ?? null;
+const drawnOf = (start) => (roundOneOf(start)?.variants ?? []).filter(({ drawing }) => !drawing);
+const shownOf = (start) =>
+  (roundOneOf(start)?.variants ?? []).map(({ id, name, drawing, page }) => [
+    id,
+    name,
+    drawing ? 'placeholder' : !!page,
+  ]);
+
+test(
+  'the round shows at once with a placeholder per variant, each replaced alone once done',
+  { timeout: 60_000 },
+  async () => {
+    const studio = await studioWith({ steps: true });
+    try {
+      await studio.call('product:watch', studio.request);
+      await studio.call('option:adopt', { ...studio.request, step: 'icons', round: 1, id: 'a', text: 'Icons.' });
+      await studio.open('parent-1');
+      await until(async () => workersOf(await studio.launches()).length === 3, 'three workers');
+      await until(() => roundOneOf(lastStart(studio.events)), 'the round before any variant is done');
+      assert.equal(studio.published('pille'), false);
+      assert.deepEqual(shownOf(lastStart(studio.events)), [
+        ['kopfleiste', 'Abendkino', 'placeholder'],
+        ['pille', 'Familiensofa', 'placeholder'],
+        ['seitenleiste', 'Sammlerregal', 'placeholder'],
+      ]);
+      for (const variant of roundOneOf(lastStart(studio.events)).variants) {
+        assert.match(variant.drawing, /^Wird gezeichnet/u);
+        assert.equal(variant.inWork, true);
+        assert.equal(variant.recommended, false);
+      }
+
+      await studio.open('pille-1');
+      await until(
+        () => /\nÜberlegt$/u.test(roundOneOf(lastStart(studio.events)).variants[1].drawing),
+        'the agent state inside the placeholder',
+      );
+      await until(() => drawnOf(lastStart(studio.events)).length === 1, 'pille replaces its placeholder');
+      assert.deepEqual(shownOf(lastStart(studio.events)), [
+        ['kopfleiste', 'Abendkino', 'placeholder'],
+        ['pille', 'Familiensofa', true],
+        ['seitenleiste', 'Sammlerregal', 'placeholder'],
+      ]);
+
+      await studio.open('kopfleiste-1');
+      await studio.open('seitenleiste-1');
+      await until(() => announcements(studio.events).length === 1, 'the announcement');
+      await until(() => drawnOf(lastStart(studio.events)).length === 3, 'every variant drawn');
+      assert.ok(roundOneOf(lastStart(studio.events)).variants.every(({ drawing }) => !drawing));
+    } finally {
+      await studio.close();
+    }
+  },
+);
 
 test(
   'the first start page layout round runs one read-only session per variant and announces it once',
@@ -312,13 +366,10 @@ test(
       assert.match(repair.text, /Korrigiere `pages\/start\/layouts-round-1\/seitenleiste\.html` und/u);
       assert.doesNotMatch(repair.text, /kopfleiste|pille/u);
       assert.equal(studio.published('seitenleiste'), false, 'a page without data-section is not published');
-      await until(
-        () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 2,
-        'the state of two variants',
-      );
+      await until(() => drawnOf(lastStart(studio.events)).length === 2, 'the state of two variants');
       assert.deepEqual(
-        lastStart(studio.events)
-          .layoutRounds[0].variants.map(({ id, inWork: marked }) => [id, marked])
+        drawnOf(lastStart(studio.events))
+          .map(({ id, inWork: marked }) => [id, marked])
           .sort(),
         [
           ['kopfleiste', false],
@@ -453,7 +504,9 @@ test(
       assert.ok(rowIs(rounds.at(-1)[2], seiten, 'abgebrochen'), 'the dropped variant says so');
       assert.equal(studio.published('seitenleiste'), false);
       await until(
-        () => lastStart(studio.events)?.layoutRounds?.[0]?.variants.length === 1,
+        () =>
+          drawnOf(lastStart(studio.events)).length === 1 &&
+          shownOf(lastStart(studio.events)).every(([id]) => id !== 'seitenleiste'),
         'the state without the dropped worker',
       );
       assert.equal(
