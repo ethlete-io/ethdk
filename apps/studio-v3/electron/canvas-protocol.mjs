@@ -1,5 +1,5 @@
-import { readFile, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { dirname, join, posix, relative, resolve, sep, win32 } from 'node:path';
 
 const CANVAS_SCHEME = 'studio-canvas';
 const CANVAS_HOST = 'canvas';
@@ -89,63 +89,141 @@ const decodedPathOf = (pathname) => {
   }
 };
 
-const realPathOf = async (path) => {
-  try {
-    return await realpath(path);
-  } catch {
-    const parent = dirname(path);
-    const realParent = parent === path ? null : await realPathOf(parent);
+const WINDOWS_DRIVE = /^[A-Za-z]:\//u;
+const pathsOf = (platform) => (platform === 'win32' ? win32 : posix);
 
-    return realParent && join(realParent, basename(path));
+const isInsideOf = (paths) => (path, root) => {
+  const [inner, outer] = paths === win32 ? [path.toLowerCase(), root.toLowerCase()] : [path, root];
+
+  return inner === outer || inner.startsWith(outer.endsWith(paths.sep) ? outer : `${outer}${paths.sep}`);
+};
+const isInside = isInsideOf(pathsOf(process.platform));
+
+/** The file a `/@fs/…` path names: `/@fs/home/a` on POSIX, only a drive path such as `/@fs/C:/a` on Windows. */
+const fsFileOf = (path, paths) => {
+  const file = path.slice(FS_PREFIX.length);
+  if (paths !== win32) return `/${file}`;
+
+  return WINDOWS_DRIVE.test(file) ? win32.normalize(file) : null;
+};
+
+const realPathOf = async (path, { paths, realpath: real }) => {
+  try {
+    return await real(path);
+  } catch {
+    const parent = paths.dirname(path);
+    const realParent = parent === path ? null : await realPathOf(parent, { paths, realpath: real });
+
+    return realParent && paths.join(realParent, paths.basename(path));
   }
 };
 
-const isInside = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+const MODULES_FOLDER = 'node_modules';
+const RESCAN_MS = 1_000;
+const linkedPackageScans = new Map();
 
-const fileAllowed = async (file, roots) => {
-  const real = await realPathOf(file);
-  if (!real) return false;
-  const realRoots = await Promise.all(roots.filter(Boolean).map(realPathOf));
+const packageLinksIn = async (modules) => {
+  const entries = await readdir(modules, { withFileTypes: true }).catch(() => []);
+  const links = [];
+  for (const entry of entries) {
+    const path = join(modules, entry.name);
+    if (!entry.name.startsWith('@')) {
+      if (entry.isSymbolicLink()) links.push(path);
+      continue;
+    }
+    const scoped = await readdir(path, { withFileTypes: true }).catch(() => []);
+    links.push(
+      ...scoped.filter((child) => entry.isSymbolicLink() || child.isSymbolicLink()).map(({ name }) => join(path, name)),
+    );
+  }
 
-  return realRoots.some((root) => root && isInside(real, root));
+  return links;
 };
 
-const servedPathAllowed = async (path, { roots, modules }) => {
+/** The real folders of the packages a package manager linked into `modules`, never one that holds `modules` itself. */
+const linkedPackagesOf = async (modules) => {
+  const realModules = await realpath(modules).catch(() => modules);
+  const targets = await Promise.all(
+    (await packageLinksIn(modules)).map(async (link) => {
+      const target = await realpath(link).catch(() => null);
+      const isPackage = !!target && (await isFile(join(target, 'package.json')));
+
+      return isPackage && !isInside(modules, target) && !isInside(realModules, target) ? target : null;
+    }),
+  );
+
+  return targets.filter(Boolean);
+};
+
+const inLinkedPackage = async (real, modules) => {
+  const known = linkedPackageScans.get(modules);
+  const inScan = async (scan) => (await scan.targets).some((target) => isInside(real, target));
+  if (known && (await inScan(known))) return true;
+  if (known && Date.now() - known.at < RESCAN_MS) return false;
+  const scan = { at: Date.now(), targets: linkedPackagesOf(modules) };
+  linkedPackageScans.set(modules, scan);
+
+  return inScan(scan);
+};
+
+const fileAllowed = async (file, roots, fs) => {
+  const real = await realPathOf(file, fs);
+  if (!real) return false;
+  const inside = isInsideOf(fs.paths);
+  const realRoots = await Promise.all(roots.filter(Boolean).map((root) => realPathOf(root, fs)));
+  if (realRoots.some((root) => root && inside(real, root))) return true;
+  for (const modules of roots.filter((root) => root && fs.paths.basename(root) === MODULES_FOLDER)) {
+    if (await inLinkedPackage(real, modules)) return true;
+  }
+
+  return false;
+};
+
+const servedPathAllowed = async (path, { roots, modules, fs }) => {
   if (OPEN_PATHS.some((open) => open.test(path))) return true;
   if (path.startsWith(SOURCES_PREFIX)) return (await modules(path)).has(path);
+  if (!path.startsWith(FS_PREFIX)) return false;
+  const file = fsFileOf(path, fs.paths);
 
-  return path.startsWith(FS_PREFIX) && fileAllowed(path.slice(FS_PREFIX.length - 1), roots);
+  return !!file && fileAllowed(file, roots, fs);
 };
 
-const componentFileOf = (url, appRoot) => {
+const componentFileOf = (url, appRoot, paths) => {
   const id = url.searchParams.get('c') ?? '';
   const file = id.slice(0, id.lastIndexOf('@'));
-  if (!url.pathname.endsWith(`/${COMPONENT_UPDATE}`) || !file.startsWith('/') || decodedPathOf(file) !== file) {
-    return null;
-  }
+  const absolute = paths === win32 ? WINDOWS_DRIVE.test(file) : file.startsWith('/');
+  if (!url.pathname.endsWith(`/${COMPONENT_UPDATE}`) || !absolute || decodedPathOf(file) !== file) return null;
+  const sources = paths.join(appRoot, 'src');
 
-  return isInside(file, join(appRoot, 'src')) ? `/${relative(appRoot, file)}` : `${FS_PREFIX}${file.slice(1)}`;
+  return isInsideOf(paths)(paths.normalize(file), sources)
+    ? `/${paths.relative(appRoot, file).split(paths.sep).join('/')}`
+    : `${FS_PREFIX}${file.replace(/^\//u, '')}`;
 };
 
 /**
  * Whether the canvas may load `requestUrl`: its page, the Vite client, the canvas modules and the app modules they
- * import, and through `/@fs` only files whose real path lies in one of `roots`. An Angular component update is judged
- * by the component file it names. `modules(path)` resolves to the allowed `/src/…` paths.
+ * import, and through `/@fs` only files whose real path lies in one of `roots`, or in a package linked into a
+ * `node_modules` root. An Angular component update is judged by the component file it names. `modules(path)` resolves
+ * to the allowed `/src/…` paths; `platform` and `realpath` default to this machine's.
  */
-export async function canvasRequestAllowed({ url: requestUrl, method }, { appRoot, roots, modules }) {
+export async function canvasRequestAllowed(
+  { url: requestUrl, method },
+  { appRoot, roots, modules, platform = process.platform, realpath: real = realpath },
+) {
   if (method !== 'GET' && method !== 'HEAD') return false;
   const url = new URL(requestUrl);
   if (!isCanvas(url)) return false;
   const path = decodedPathOf(url.pathname);
   if (!path) return false;
+  const fs = { paths: pathsOf(platform), realpath: real };
   // Vite's Angular plugin answers every request whose URL contains the marker, also in its query.
   if (requestUrl.includes(COMPONENT_UPDATE)) {
-    const file = componentFileOf(url, appRoot);
+    const file = componentFileOf(url, appRoot, fs.paths);
 
-    return !!file && servedPathAllowed(file, { roots, modules });
+    return !!file && servedPathAllowed(file, { roots, modules, fs });
   }
 
-  return servedPathAllowed(path, { roots, modules });
+  return servedPathAllowed(path, { roots, modules, fs });
 }
 
 const SHELL_ORIGIN_META = 'studio-shell-origin';

@@ -213,6 +213,92 @@ test('the canvas cannot reach Vite endpoints, shell sources, other workspace fil
   );
 });
 
+test('a package linked into node_modules one by one is served from its real folder, a link out of the packages is not', async (t) => {
+  const { workspace, app, design, outside, sources } = await foldersOf(t);
+  const store = join(dirname(workspace), 'store', 'node_modules');
+  const files = {
+    [join(store, 'linked', 'package.json')]: '{}',
+    [join(store, 'linked', 'index.js')]: '',
+    [join(store, '@scope', 'linked', 'package.json')]: '{}',
+    [join(store, '@scope', 'linked', 'dist', 'index.js')]: '',
+    [join(store, 'unlinked', 'package.json')]: '{}',
+    [join(store, 'unlinked', 'index.js')]: '',
+    [join(workspace, 'package.json')]: '{}',
+  };
+  for (const [file, content] of Object.entries(files)) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }
+  const modules = join(workspace, 'node_modules');
+  await mkdir(join(modules, '@scope'), { recursive: true });
+  await symlink(join(store, 'linked'), join(modules, 'linked'));
+  await symlink(join(store, '@scope', 'linked'), join(modules, '@scope', 'linked'));
+  await symlink(outside, join(modules, 'outside'));
+  await symlink(workspace, join(modules, 'workspace'));
+  const allowed = (path) => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method: 'GET' }, sources);
+
+  for (const path of [
+    `/@fs${store}/linked/index.js?v=1`,
+    `/@fs${store}/@scope/linked/dist/index.js`,
+    `/@fs${workspace}/node_modules/linked/index.js`,
+  ]) {
+    assert.equal(await allowed(path), true, path);
+  }
+  for (const path of [
+    `/@fs${store}/unlinked/index.js`,
+    `/@fs${outside}/secret.txt`,
+    `/@fs${workspace}/node_modules/outside/secret.txt`,
+    `/@fs${workspace}/secret.txt`,
+    `/@fs${workspace}/node_modules/workspace/secret.txt`,
+    `/@fs${app}/src/app/shell.component.ts`,
+    `/@fs${design}/produkt-a/linked/secret.txt`,
+  ]) {
+    assert.equal(await allowed(path), false, path);
+  }
+});
+
+test('on Windows the canvas reads /@fs drive paths by the same rules as POSIX paths', async () => {
+  const link = 'D:\\project\\.ethlete\\design\\produkt-a\\linked';
+  const sources = {
+    appRoot: 'C:\\ws\\apps\\studio',
+    roots: ['C:\\ws\\node_modules', 'C:\\ws\\libs\\core\\src', 'D:\\project\\.ethlete\\design'],
+    modules: async () => new Set(['/src/canvas/main.ts', '/src/app/shared.ts']),
+    platform: 'win32',
+    realpath: async (path) =>
+      path.toLowerCase().startsWith(link.toLowerCase()) ? `E:\\outside${path.slice(link.length)}` : path,
+  };
+  const allowed = (path) => canvasRequestAllowed({ url: `${CANVAS_ORIGIN}${path}`, method: 'GET' }, sources);
+  const component = (file) => `@ng/component?c=${encodeURIComponent(`${file}@Page`)}&t=1`;
+
+  for (const path of [
+    '/@fs/C:/ws/node_modules/pkg/index.js?v=1',
+    '/@fs/c:/ws/libs/core/src/index.ts',
+    '/@fs/C:/WS/NODE_MODULES/pkg/index.js',
+    '/@fs/D:/project/.ethlete/design/produkt-a/pages/start/page.component.ts?import',
+    `/@fs/D:/project/.ethlete/design/produkt-a/pages/start/${component('D:/project/.ethlete/design/produkt-a/pages/start/page.component.ts')}`,
+    `/src/app/${component('C:/ws/apps/studio/src/app/shared.ts')}`,
+  ]) {
+    assert.equal(await allowed(path), true, path);
+  }
+  for (const path of [
+    '/@fs/C:/ws/secret.txt',
+    '/@fs/C:/ws/libs/cli/src/index.ts',
+    '/@fs/C:/ws/node_modules_x/pkg/index.js',
+    '/@fs/E:/outside/secret.txt',
+    '/@fs/D:/project/.ethlete/design/produkt-a/linked/secret.txt',
+    '/@fs/C:/ws/node_modules/%2e%2e/secret.txt',
+    '/@fs/C:%5Cws%5Csecret.txt',
+    '/@fs/ws/node_modules/pkg/index.js',
+    '/@fs//server/share/node_modules/pkg/index.js',
+    '/@fs/C:ws/node_modules/pkg/index.js',
+    `/src/app/${component('C:/ws/apps/studio/src/app/shell.component.ts')}`,
+    `/@fs/D:/project/.ethlete/design/produkt-a/pages/start/${component('C:/ws/secret.txt')}`,
+    `/src/app/${component('/ws/apps/studio/src/app/shared.ts')}`,
+  ]) {
+    assert.equal(await allowed(path), false, path);
+  }
+});
+
 const devServerOf = async (t, respond) => {
   const hits = [];
   const server = createServer((request, response) => {
