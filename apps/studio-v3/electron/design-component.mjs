@@ -1,7 +1,9 @@
 import { createCssSelectorFromNode, parseTemplate, tmplAstVisitAll, TmplAstRecursiveVisitor } from '@angular/compiler';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import { DESIGN_MODULE } from '../src/canvas/design-provided.ts';
 import { sdkMatcher } from './sdk-hosts.mjs';
+import { expandStudioParts } from './studio-part-markup.mjs';
 
 const CORE_NAMES = [
   'signal',
@@ -56,9 +58,10 @@ export function designClassOf(parts) {
   };
 }
 
-/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. */
-export function templateImportsOf(html, file = TEMPLATE) {
-  const { nodes, errors } = parseTemplate(html, file, { preserveWhitespaces: false });
+/** The SDK `*_IMPORTS` groups a template uses and the custom elements no SDK selector matches; `error` on a template that does not parse. With `kindOf` (see `partKindsOf`) it reads the template after `expandStudioParts`, and `studioParts` says whether any part was expanded. */
+export function templateImportsOf(html, file = TEMPLATE, { kindOf = null } = {}) {
+  const expansion = kindOf ? expandStudioParts(html, file, kindOf) : { html, expanded: 0 };
+  const { nodes, errors } = parseTemplate(expansion.html, file, { preserveWhitespaces: false });
   if (errors?.length) return { error: errors.map(String).join('\n'), imports: [], unknownElements: [] };
   const matcher = sdkMatcher();
   const groups = new Set();
@@ -87,7 +90,7 @@ export function templateImportsOf(html, file = TEMPLATE) {
     nodes,
   );
 
-  return { imports: [...groups].sort(), unknownElements: [...unknown].sort() };
+  return { imports: [...groups].sort(), unknownElements: [...unknown].sort(), studioParts: expansion.expanded > 0 };
 }
 
 const CLASS_DECLARATION =
@@ -107,7 +110,7 @@ const componentClassOf = (source, declarations, className) => {
 };
 
 const IMPORT_STATEMENT = /^import\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?(['"])([^'"\n]+)\1[ \t]*;?[ \t]*$/gmu;
-const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components']);
+const GENERATED_SOURCES = new Set(['@angular/core', '@ethlete/components', DESIGN_MODULE]);
 
 /** The import statements of `source` above its class that the scaffold does not write itself, in order. */
 export const keptImportsOf = (source, className) => {
@@ -131,7 +134,14 @@ const classTailOf = (source, className) => {
 };
 
 /** The component source text for a template's imports, keeping the class body (from the `{` after the class name) of `source`; `null` when `source` holds no class declaration to keep. */
-export function designSourceOf({ className, selector, imports, source = null, files = FOLDER_FILES }) {
+export function designSourceOf({
+  className,
+  selector,
+  imports,
+  source = null,
+  files = FOLDER_FILES,
+  studioParts = false,
+}) {
   const tail = classTailOf(source, className);
   if (tail === null) return null;
   const body = tail.slice(tail.indexOf('{'));
@@ -140,6 +150,7 @@ export function designSourceOf({ className, selector, imports, source = null, fi
   return [
     `import { ${['Component', ...core].join(', ')} } from '@angular/core';`,
     ...(imports.length ? [`import { ${imports.join(', ')} } from '@ethlete/components';`] : []),
+    ...(studioParts ? [`import { StudioPartPipe } from '${DESIGN_MODULE}';`] : []),
     ...keptImportsOf(source, className),
     '',
     '@Component({',
@@ -147,7 +158,7 @@ export function designSourceOf({ className, selector, imports, source = null, fi
     `  templateUrl: './${files.template}',`,
     `  styleUrl: './${files.style}',`,
     ...(files.free ? [`  host: { 'data-free-body': '' },`] : []),
-    `  imports: [${imports.join(', ')}],`,
+    `  imports: [${[...imports, ...(studioParts ? ['StudioPartPipe'] : [])].join(', ')}],`,
     '})',
     `export class ${className}${tail.startsWith(' ') ? tail : ` ${tail}`}`,
   ].join('\n');
@@ -175,7 +186,11 @@ export function writeIfUnchanged(file, expected, next) {
 const WRITE_ATTEMPTS = 5;
 
 /** Writes the Studio-owned head of `<dir>/page.component.ts` (or of `files.source`, see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content); a variant it cannot read or keep comes back as `error`. */
-export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite = null, files = FOLDER_FILES } = {}) {
+export function scaffoldDesignComponent(
+  dir,
+  names,
+  { root = null, beforeWrite = null, files = FOLDER_FILES, kindOf = null } = {},
+) {
   const { template: TEMPLATE, style: STYLE, source: SOURCE } = files;
   try {
     if (lstatSync(dir).isSymbolicLink()) return { error: 'Der Ordner ist ein Symlink', written: false };
@@ -187,14 +202,20 @@ export function scaffoldDesignComponent(dir, names, { root = null, beforeWrite =
     if (lstatSync(join(dir, STYLE), { throwIfNoEntry: false })?.isSymbolicLink()) {
       return { error: `${STYLE} ist ein Symlink`, written: false };
     }
-    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE);
+    const read = templateImportsOf(readFileSync(templatePath, 'utf8'), TEMPLATE, { kindOf });
     if (read.error) return { ...read, written: false };
     const target = join(dir, SOURCE);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
-      const next = designSourceOf({ ...designClassOf(names), imports: read.imports, source, files });
+      const next = designSourceOf({
+        ...designClassOf(names),
+        imports: read.imports,
+        source,
+        files,
+        studioParts: read.studioParts,
+      });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
       if (next === source) return { imports: read.imports, unknownElements: read.unknownElements, written: false };

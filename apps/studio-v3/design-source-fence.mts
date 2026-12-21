@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
 import { isSdkHost } from './electron/sdk-hosts.mjs';
+import { expandStudioParts, partKindsOf } from './electron/studio-part-markup.mjs';
+import { DESIGN_MODULE } from './src/canvas/design-provided.ts';
 import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
@@ -102,6 +104,8 @@ const productFolderOf = (file: string) => {
   return product ? file.slice(0, index + DESIGN_DIR.length) + product + '/' : null;
 };
 
+const STUDIO_DESIGN_FILE = fileURLToPath(new URL('./src/canvas/studio-design.ts', import.meta.url));
+
 const isAllowedPackage = (specifier: string) =>
   ALLOWED_PACKAGES.has(specifier) ||
   specifier === ALLOWED_PACKAGE_PREFIX ||
@@ -110,7 +114,7 @@ const isAllowedPackage = (specifier: string) =>
     specifier.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'));
 
 const importRefusalOf = (specifier: string, file: string, product: string | null) => {
-  if (isAllowedPackage(specifier)) {
+  if (specifier === DESIGN_MODULE || isAllowedPackage(specifier)) {
     return null;
   }
 
@@ -717,6 +721,14 @@ export function designSourceFence(): Plugin {
         const importerPath = importer?.split('?')[0];
 
         if (
+          source === DESIGN_MODULE &&
+          importerPath &&
+          (isDesignModule(importerPath) || realProducts.has(importerPath))
+        ) {
+          return STUDIO_DESIGN_FILE;
+        }
+
+        if (
           importerPath &&
           (isDesignModule(importerPath) || realProducts.has(importerPath)) &&
           isAllowedPackage(source)
@@ -878,5 +890,5 @@ export function designTemplateTransform(content: string, file: string) {
     throw new Error(`Studio lehnt dieses Design-Template ab: ${LINK_REFUSAL}`);
   }
 
-  return designTemplateMarkupOf(content, file, product);
+  return designTemplateMarkupOf(expandStudioParts(content, file, partKindsOf(product)).html, file, product);
 }
