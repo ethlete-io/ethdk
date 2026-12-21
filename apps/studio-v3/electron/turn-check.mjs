@@ -74,6 +74,18 @@ export function checkTrackerOf() {
   };
 }
 
+const MISSING_VARIANT_FILE =
+  /^pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/layouts-round-(\d+)\/(.+)\.(?:html|css) ist ungültig: (.+)$/su;
+
+/** The German chat line for a free-page variant Studio cannot show because its HTML or CSS file is missing, naming the reason; `null` for every other error. */
+export const missingVariantLineOf = (error) => {
+  const match = MISSING_VARIANT_FILE.exec(error);
+  if (!match) return null;
+  const [, pageId, round, id, reason] = match;
+
+  return `Studio zeigt die Variante „${id}“ (Runde ${round} der ${pageWordOf(pageId)}) nicht: ${reason}.`;
+};
+
 const roundGaveUpLineOf = (finding) =>
   `${finding.variant ? `Die Variante „${finding.variant}“` : 'Die Runde'} hat noch einen Fehler, den der Agent nicht behoben hat. Schreib im Chat, was er ändern soll.`;
 
@@ -86,7 +98,7 @@ const agentOwnsFileOf = (error) => {
   return !(file && (file.startsWith('assets/') || pageIdOfFile(file)));
 };
 
-/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. A refusal in `quietRefusals` (a broken file of a round whose other files still show) goes to the agent only, never to the chat. */
+/** The after-turn check of one product: the silent repair message for the agent (null when nothing is to fix) and the give-up lines for the chat. A refusal in `quietRefusals` (a broken file of a round whose other files still show) goes to the agent only; a variant with a missing file reaches the chat with its reason once the agent gives up. */
 export function turnCheckOf({
   tracker,
   userTurn,
@@ -122,9 +134,13 @@ export function turnCheckOf({
   return {
     message: message ? `${message}\n\nAntworte nicht darauf.` : null,
     giveUp: giveUp
-      .filter(({ refusal }) => !quietRefusals.includes(refusal))
+      .filter(({ refusal }) => !quietRefusals.includes(refusal) || missingVariantLineOf(refusal))
       .map(({ refusal, finding, roundFinding }) =>
-        refusal ? gaveUpLineOf(refusal) : roundFinding ? roundGaveUpLineOf(roundFinding) : shownLineOf(finding),
+        refusal
+          ? (missingVariantLineOf(refusal) ?? gaveUpLineOf(refusal))
+          : roundFinding
+            ? roundGaveUpLineOf(roundFinding)
+            : shownLineOf(finding),
       ),
     released: giveUp.flatMap(({ roundFinding }) => (roundFinding ? [roundFinding.key] : [])),
   };

@@ -6,6 +6,7 @@ import { PAGE_DIR } from './page.mjs';
 import { designRootOf, readJson, readText, startStateOf } from './product-state.mjs';
 import { questionSetOf } from './questions.mjs';
 import { queueOf } from './queue.mjs';
+import { missingVariantLineOf } from './turn-check.mjs';
 import { roundFindingsOf, studioEtVars, withRoundsInWorkOf } from './round-check.mjs';
 import { minDeltaEOf, shownColorRoundsOf } from './sdk-rules.mjs';
 
@@ -62,9 +63,17 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
   const watchedFolders = new Map();
   const shownPages = new Map();
   const latestEmits = new Map();
+  const announcedVariants = new Map();
   const shownPageKeyOf = (key, productId) => `${key}|${productId}`;
   const shownPageIdFor = (key, productId) => shownPages.get(shownPageKeyOf(key, productId))?.id ?? null;
-  const emitStart = async (key, productId) => {
+  const announceMissingVariants = (key, shownKey, state, announce) => {
+    const lines = state.quietErrors?.map(missingVariantLineOf).filter(Boolean) ?? [];
+    const before = announcedVariants.get(shownKey) ?? new Set();
+    announcedVariants.set(shownKey, new Set(lines.filter((line) => announce || before.has(line))));
+    if (!announce) return;
+    for (const text of lines.filter((line) => !before.has(line))) emit({ key, type: 'error', text });
+  };
+  const emitStart = async (key, productId, { announce = false } = {}) => {
     const at = run.generation;
     const shownKey = shownPageKeyOf(key, productId);
     const ticket = (latestEmits.get(shownKey) ?? 0) + 1;
@@ -99,6 +108,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
     if (watcher.shown.get(key) === shown) return;
     watcher.shown.set(key, shown);
     emit({ key, type: 'start', ...checked, errors: undefined });
+    announceMissingVariants(key, shownKey, state, announce);
   };
   const releasedFindings = new Map();
   const releaseRoundFindings = (productId, keys) => {
@@ -145,7 +155,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
     const { folder } = target;
     if (watchedFolders.get(key) === folder && watchers.get(folder)?.active) {
       watchers.get(folder).shown.set(key, null);
-      await emitStart(key, productId);
+      await emitStart(key, productId, { announce: true });
       return;
     }
     unwatch(key);
@@ -178,7 +188,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
     if (stale() || !watchers.has(folder)) return;
     watchers.get(folder).shown.set(key, null);
     watchedFolders.set(key, folder);
-    await emitStart(key, productId);
+    await emitStart(key, productId, { announce: true });
   };
   const unwatch = (key) => {
     const folder = watchedFolders.get(key);
@@ -203,6 +213,7 @@ export const productWatchOf = ({ run, emit, productFolderOf, fanOutOf = () => nu
   const clear = () => {
     shownPages.clear();
     latestEmits.clear();
+    announcedVariants.clear();
     releasedFindings.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
