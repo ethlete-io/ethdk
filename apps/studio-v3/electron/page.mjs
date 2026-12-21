@@ -9,6 +9,7 @@ import {
   scopedCssOf,
 } from '../src/app/free-section.ts';
 import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
+import { freeSectionsOf } from '../src/canvas/free-page-frame.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
@@ -139,43 +140,17 @@ export const FREE_SECTION_REFUSAL = 'Die Startseite ist eine freie Seite: Abschn
 /** The chat line for a further page while the start page is a free page. */
 export const FREE_PAGES_REFUSAL = 'Weitere Seiten auf einer freien Startseite kommen später.';
 
-const ONLY_DEVICES = ['phone', 'desktop'];
-
 /** A free page from its two files, kept as written: `free` holds the html and css, `sections` the outermost elements with `data-section` in document order (each `{ id, name }`, the name from `data-name`, else the id, plus `only` when the section declares `data-only`). Throws when the html is missing, has no section, an invalid or repeated section id, or a `data-only` other than `phone` or `desktop`. */
 export function freePageOf({ html, css = '' }) {
   if (typeof html !== 'string') throw new Error('Die HTML-Datei fehlt');
   if (!html.trim()) throw new Error('Die HTML-Datei ist leer');
-  const document = new JSDOM(html).window.document;
-  const elements = [...document.querySelectorAll('[data-section]')].filter(
-    (element) => !element.parentElement?.closest('[data-section]'),
-  );
-  const sections = elements.map((element) => element.getAttribute('data-section').trim());
-  if (!sections.length) throw new Error('Kein Teil der Seite trägt data-section="<id>"');
-  const invalid = sections.find((id) => !PAGE_ID.test(id));
-  if (invalid !== undefined) {
-    throw new Error(`data-section="${invalid}" ist keine id: Kleinbuchstaben, Ziffern und Bindestriche`);
-  }
-  const twin = sections.find((id, at) => sections.indexOf(id) !== at);
-  if (twin) {
-    throw new Error(
-      `data-section="${twin}" steht mehrmals: jeder Abschnitt braucht eine eigene id. Gibt es ihn je Gerät anders, schreib zwei Abschnitte mit eigener id und je einem data-only="desktop" und data-only="phone"`,
-    );
-  }
-  const unknown = [...document.querySelectorAll('[data-only]')]
-    .map((element) => element.getAttribute('data-only'))
-    .find((only) => !ONLY_DEVICES.includes(only));
-  if (unknown !== undefined) {
-    throw new Error(`data-only="${unknown}" gibt es nicht: nur "phone" oder "desktop"`);
-  }
+  const read = freeSectionsOf(new JSDOM(html).window.document);
+  if (read.error) throw new Error(read.error);
 
   return {
     name: START_PAGE_NAME,
     free: { html, css: typeof css === 'string' ? css : '' },
-    sections: sections.map((id, at) => {
-      const only = elements[at].getAttribute('data-only');
-
-      return { id, name: elements[at].getAttribute('data-name')?.trim() || id, ...(only ? { only } : {}) };
-    }),
+    sections: read.sections,
     replies: [],
   };
 }
