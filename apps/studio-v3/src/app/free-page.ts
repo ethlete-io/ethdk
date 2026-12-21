@@ -97,27 +97,6 @@ export const freePageAtViewportOf = ({ html, css }: FreePageFiles, viewport: Fre
   css: withViewportPxOf(css, viewport),
 });
 
-const styleTextOf = (text: string) => text.replace(/<\/style/giu, '<\\/style');
-
-/** The whole document a frame shows a free page in: Studio's fonts, the 10px root, the foundations as `:root` variables, the page's css, then its html. */
-export const freePageDocumentOf = (
-  { html, css }: FreePageFiles,
-  { rootStyle, fontFaces }: { rootStyle: Readonly<Record<string, string>>; fontFaces: string },
-) => {
-  const root = Object.entries(rootStyle)
-    .map(([name, value]) => `${name}: ${value};`)
-    .join(' ');
-
-  return [
-    '<!doctype html><html lang="de"><head><meta charset="utf-8">',
-    `<style>${styleTextOf(fontFaces)}</style>`,
-    '<style>html { font-size: 62.5%; } body { margin: 0; }</style>',
-    `<style>:root { scrollbar-width: none; ${styleTextOf(root)} }</style>`,
-    `<style>${styleTextOf(css)}</style>`,
-    `</head><body>${html}</body></html>`,
-  ].join('');
-};
-
 const FREE_ROOT = '[data-free-root]';
 const FREE_BODY = 'div:where([data-free-body])';
 const ROOT_SELECTOR = /(^|[\s>+~(,])(?::root|html(?![\w-]))/giu;

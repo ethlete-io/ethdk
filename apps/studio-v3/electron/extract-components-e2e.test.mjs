@@ -178,11 +178,11 @@ test(
           .evaluateAll((frames) => frames.map((f) => f.dataset.frameBox));
         if (!boxes.every((id) => id.startsWith('component-weiterschauen-karte:'))) return null;
         const counts = await canvas()
-          .locator('iframe[data-free-page]')
-          .evaluateAll((frames) =>
-            frames.map((frame) => ({
-              cards: frame.contentDocument?.querySelectorAll('.tf-weiter__karte').length ?? 0,
-              sections: frame.contentDocument?.querySelectorAll('[data-section]').length ?? 0,
+          .locator('[data-free-page] [data-free-body]')
+          .evaluateAll((bodies) =>
+            bodies.map((body) => ({
+              cards: body.querySelectorAll('.tf-weiter__karte').length,
+              sections: body.querySelectorAll('[data-section]').length,
             })),
           );
 

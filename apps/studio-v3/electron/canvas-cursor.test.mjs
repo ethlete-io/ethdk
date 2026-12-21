@@ -71,14 +71,7 @@ test(
         : null;
     }, 'the six frames of the round');
     await page.waitForTimeout(2000);
-    const elements = await canvas.evaluate(
-      () =>
-        document.querySelectorAll('*').length +
-        [...document.querySelectorAll('iframe[data-free-page]')].reduce(
-          (sum, frame) => sum + frame.contentDocument.querySelectorAll('*').length,
-          0,
-        ),
-    );
+    const elements = await canvas.evaluate(() => document.querySelectorAll('*').length);
     await canvas.evaluate(() => {
       window.rootStyleWrites = 0;
       new MutationObserver((records) => (window.rootStyleWrites += records.length)).observe(document.documentElement, {

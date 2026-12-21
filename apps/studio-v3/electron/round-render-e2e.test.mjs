@@ -222,16 +222,16 @@ test(
     const rendered = await renderPage.evaluate(async (state) => {
       const result = await window.studioRoundRender.render({ state, round: 1, variantId: 'kinosaal' });
       const pageOf = (device) => {
-        const frame = document.querySelector(`[data-frame-box$=":${device}"] iframe[data-free-page]`);
-        const doc = frame?.contentDocument;
+        const site = document.querySelector(`[data-frame-box$=":${device}"] et-free-page-site`);
+        const body = site?.querySelector('[data-free-page] [data-free-body]');
         return {
-          frameHeight: frame?.offsetHeight ?? 0,
-          contentHeight: doc?.documentElement.scrollHeight ?? 0,
-          sections: [...(doc?.querySelectorAll('[data-section]') ?? [])].map((element) => [
+          frameHeight: site?.offsetHeight ?? 0,
+          contentHeight: site?.querySelector('[data-free-root]')?.scrollHeight ?? 0,
+          sections: [...(body?.querySelectorAll('[data-section]') ?? [])].map((element) => [
             element.dataset.section,
             Math.round(element.getBoundingClientRect().height),
           ]),
-          logo: doc?.querySelector('img.logo')?.naturalWidth ?? 0,
+          logo: body?.querySelector('img.logo')?.naturalWidth ?? 0,
         };
       };
       return { frames: result.frames, phone: pageOf('phone'), desktop: pageOf('desktop') };
@@ -280,10 +280,8 @@ test(
         });
         await view.evaluate((findings) => {
           for (const { selector, device } of findings) {
-            const doc = document.querySelector(
-              `[data-frame-box$=":${device}"] iframe[data-free-page]`,
-            )?.contentDocument;
-            for (const element of doc?.querySelectorAll(selector) ?? []) {
+            const body = document.querySelector(`[data-frame-box$=":${device}"] [data-free-page] [data-free-body]`);
+            for (const element of body?.querySelectorAll(selector) ?? []) {
               element.style.outline = '3px solid #ff2d55';
               element.style.outlineOffset = '-2px';
             }

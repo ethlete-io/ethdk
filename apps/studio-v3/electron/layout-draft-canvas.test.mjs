@@ -115,24 +115,19 @@ test(
     }
     const sectionsOf = (id) =>
       root
-        .locator(`[data-frame-id="r1:${id}:desktop"] iframe[data-free-page]`)
-        .evaluate((frame) =>
-          [...frame.contentDocument.querySelectorAll('[data-section]')].map((element) => element.dataset.section),
-        );
+        .locator(`[data-frame-id="r1:${id}:desktop"] [data-free-page] [data-free-body]`)
+        .evaluate((body) => [...body.querySelectorAll('[data-section]')].map((element) => element.dataset.section));
     assert.deepEqual(await sectionsOf('kopfleiste'), ['kopf', 'buehne', 'regal', 'fuss']);
 
     const canvasBox = await page.locator('iframe[title="Canvas"]').boundingBox();
     const onPage = async (frameId, section) => {
-      const rect = await root.locator(`[data-frame-id="${frameId}"] iframe[data-free-page]`).evaluate((frame, id) => {
-        const outer = frame.getBoundingClientRect();
-        const scale = outer.width / frame.offsetWidth;
-        const inner = frame.contentDocument.querySelector(`[data-section="${id}"]`).getBoundingClientRect();
+      const rect = await root
+        .locator(`[data-frame-id="${frameId}"] [data-free-page] [data-section="${section}"]`)
+        .evaluate((element) => {
+          const inner = element.getBoundingClientRect();
 
-        return {
-          x: outer.left + (inner.left + inner.width / 2) * scale,
-          y: outer.top + (inner.top + inner.height / 2) * scale,
-        };
-      }, section);
+          return { x: inner.left + inner.width / 2, y: inner.top + inner.height / 2 };
+        });
 
       return [canvasBox.x + rect.x, canvasBox.y + rect.y];
     };
@@ -159,8 +154,8 @@ test(
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /Bewegen/ }).click();
 
-    const iframe = root.locator('[data-frame-id="r1:seitenleiste:desktop"] iframe[data-free-page]');
-    const operated = () => iframe.evaluate((frame) => getComputedStyle(frame).pointerEvents !== 'none');
+    const freePage = root.locator('[data-frame-id="r1:seitenleiste:desktop"] [data-free-page]');
+    const operated = () => freePage.evaluate((element) => getComputedStyle(element).pointerEvents !== 'none');
     assert.equal(await operated(), false, 'a page frame takes no pointer input until it is operated');
     const point = await onPage('r1:seitenleiste:desktop', 'inhalt');
     await page.mouse.dblclick(...point);
@@ -176,11 +171,9 @@ test(
       return Math.abs(box.width - before.width) > 1 ? box : null;
     }, 'a wheel zoom inside the operated page reaches the Canvas');
     console.log(JSON.stringify({ before: before.width, after: after.width }));
-    await iframe.evaluate((frame) =>
-      frame.contentDocument.dispatchEvent(
-        new frame.contentWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-      ),
-    );
+    await freePage
+      .locator('[data-section="inhalt"]')
+      .evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await waitFor(async () => !(await operated()), 'Escape inside the page ends operating');
     if (shots) await page.screenshot({ path: join(shots, 'v3-b1968-free-round.png') });
   },

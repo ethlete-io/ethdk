@@ -108,9 +108,7 @@ const studioPageOf = async () => {
 };
 
 const adoptedSectionOf = (root, id) =>
-  root
-    .frameLocator('et-free-page-site[data-frame-id="page:desktop"][data-ready] iframe')
-    .locator(`[data-section="${id}"]`);
+  root.locator(`et-free-page-site[data-frame-id="page:desktop"][data-ready] [data-free-body] [data-section="${id}"]`);
 
 test(
   'the picked free page is stored as written, shows after a restart, and a section round or a further page on it is refused',
