@@ -593,6 +593,29 @@ test('a request pending when the canvas disconnects completes silently', async (
   assert.deepEqual(await outcome, { values: [], complete: true });
 });
 
+test('a newer request completes its predecessor immediately and keeps other query kinds independent', async (t) => {
+  const { remote, canvasPort, asks } = await connectedShellOf(t);
+  const completed = [];
+  remote.pointInfoAt$('f', { x: 1, y: 2 }).subscribe({
+    next: () => assert.fail('superseded point emitted'),
+    complete: () => completed.push('point'),
+  });
+  remote.sectionRectsOf$('before').subscribe({
+    next: () => assert.fail('superseded rects emitted'),
+    complete: () => completed.push('section-rects'),
+  });
+  const point = outcomeOf(remote.pointInfoAt$('f', { x: 3, y: 4 }));
+  assert.deepEqual(completed, ['point']);
+  const rects = outcomeOf(remote.sectionRectsOf$('after'));
+  assert.deepEqual(completed, ['point', 'section-rects']);
+  await settle();
+  for (const { id, revision, query } of asks) {
+    canvasPort.postMessage({ kind: 'answer', id, revision, answer: query.kind === 'point' ? INFO : [] });
+  }
+  assert.deepEqual(await point, { values: [INFO], complete: true });
+  assert.deepEqual(await rects, { values: [[]], complete: true });
+});
+
 test('the shell refuses canvas geometry out of range: negative sizes and huge offsets', () => {
   const input = (fields) => canvasMessageOf({ kind: 'input', revision: 0, input: { ...pointer, ...fields } });
   const scroll = (top) =>

@@ -11,6 +11,7 @@ import {
   mergeMap,
   Observable,
   of,
+  ReplaySubject,
   Subject,
   switchMap,
   take,
@@ -76,7 +77,7 @@ export type CanvasBridge = {
 
 /**
  * Studio's side of a connected canvas document. An answer emits once; it completes without a value when the canvas
- * disconnects first or answers from a view or content older than the latest one sent, and errors with rxjs
+ * disconnects, a newer request of the same kind supersedes it, or the answer is stale, and errors with rxjs
  * `TimeoutError` when the canvas sends no valid answer in time.
  */
 export type CanvasRemote = {
@@ -97,6 +98,7 @@ const STALE = Symbol('stale');
 const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
   let lastId = 0;
   let revision = 0;
+  const pending = new Map<CanvasQuery['kind'], ReplaySubject<void>>();
   const send = (message: ShellMessage) => port.postMessage(message);
   const ask$ = <T>(
     query: CanvasQuery,
@@ -116,7 +118,21 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
       return answer$;
     });
 
-    return attempt$.pipe(timeout({ first: ANSWER_TIMEOUT_MS }));
+    return defer(() => {
+      const { kind } = query;
+      const previous = pending.get(kind);
+      const superseded$ = new ReplaySubject<void>(1);
+      pending.set(kind, superseded$);
+      previous?.next();
+
+      return attempt$.pipe(
+        timeout({ first: ANSWER_TIMEOUT_MS }),
+        takeUntil(superseded$),
+        finalize(() => {
+          if (pending.get(kind) === superseded$) pending.delete(kind);
+        }),
+      );
+    });
   };
 
   const remote: CanvasRemote = {
