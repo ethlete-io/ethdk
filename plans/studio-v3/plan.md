@@ -490,6 +490,33 @@ the render, the shot round within the worker's own turn).
   Angular must not cost creativity. Studio's own template syntax (text props, flags B1994b, outputs) is not grown
   further; B1994b is dropped. No iframe per frame (decided before, refused again). First a feasibility check
   (B2002), then the rebuild slices.
+- Tom 21.12. (constraint): the design stays in ONE iframe, the canvas iframe (B1871). The Angular pages and
+  Bausteine render inside it; no rebuild slice moves the design out of it into Studio's own document.
+- B2002 result (21.12., agent-results/b2002-result.md, b2002/point3.md, point5; Fable cross-check b2002x-result.md):
+  GO-WITH-CONDITIONS from both. Facts: canvas.html is already a Vite entry with `@oxc-angular/vite`, no new compiler;
+  120-124 ms cold per page, 11-52 ms per edit with state kept; 6 variants x 2 devices 36 MB. Hand-converted reference
+  page and its split into input() Bausteine are pixel-equal to today's render (only `:root`/`body` moved). One real
+  worker run compiled first try, 0 repair turns, 221 s vs 110-124 s today (one sample). All 19 existing agent pages
+  compile unchanged as templates. The compiler is transpile-only: unknown element/input/member pass silently.
+  Conditions (doc decision): Studio scaffolds each variant's TS and `imports`, the agent writes HTML+CSS and touches
+  TS only for its own logic, `CUSTOM_ELEMENTS_SCHEMA` refused; import allowlist and a ban of window/document/parent/
+  fetch in design TS; the design iframe gets its own origin or `sandbox` (same-origin today reaches all studioV3 IPC,
+  an endless loop freezes the window); data-section/data-name/data-only stay in the rendered DOM; the B1983 revert
+  layer stays. ~3,800 lines that read the design source (page.mjs sections, free-section*.ts, composed-page.mjs,
+  extract.mjs) move to the rendered DOM or go; test-10 gates split quality. Open for Tom: Q1 Baustein = product
+  component or a drawing of it.
+  Rebuild slices (start only after Tom accepts):
+  1. Spike (1 day): one fixture page as scaffolded component, 2 variants x 2 devices; cold/edit time, throw in one
+     frame, `while(true)` in same-origin vs sandboxed vs cross-site iframe in Electron.
+  2. Design-file loader in Vite (port of v2 a02061ea80): HMR muted, re-import per frame, error shown in the frame.
+  3. `freePageCssOf` as a Vite transform on design CSS (scope per instance, @media -> @container, vh, vw).
+  4. Safety: import allowlist, globals ban, pre-render watchdog, design iframe own origin or sandbox per the spike.
+  5. Free page as scaffolded component; section list and data-only from the rendered DOM; pins/marks/hit tests kept.
+  6. SDK use: `<studio-part>` becomes the real SDK tag, Studio generates `imports`, unknown-element check after render.
+  7. Data: `@for` over injected data sets, per-device rows by a frame provider, runtime asset resolver.
+  8. Split into Angular Bausteine (input(), ng-content), pixel compare kept, findings on the rendered DOM.
+  9. Section move/drop/replace and rounds on the split page's element list; further pages on the same model.
+  10. A/B on 3 briefs vs today's path; then delete free-section*.ts and Studio's template syntax.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
   B1983. First a rebuild with the 4 existing rows: inputs and allowed values read from the SDK components by a
   script, one file per family with a short index, the prompt lists only name plus one sentence per family and the
