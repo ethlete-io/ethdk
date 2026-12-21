@@ -293,9 +293,13 @@ test('a design component template replaced by delete and create reaches the Angu
   const server = {};
   await handler.call({ environment }, { file, modules: [], timestamp: 1, type: 'delete', server });
   await handler.call({ environment }, { file, modules: [], timestamp: 2, type: 'create', server });
-  assert.deepEqual(calls, [file, file]);
+  assert.deepEqual(
+    calls,
+    [file],
+    'a delete has no file left for Angular to read and would make it invalidate the component',
+  );
   await handler.call({ environment }, { file, modules: [], timestamp: 3, type: 'update', server });
-  assert.equal(calls.length, 2, 'an update already reaches the Angular hook through Vite');
+  assert.equal(calls.length, 1, 'an update already reaches the Angular hook through Vite');
 });
 
 test('a file of a project that is no longer open triggers no watcher event', () => {

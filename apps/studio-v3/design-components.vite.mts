@@ -274,7 +274,7 @@ export function designComponents(): Plugin {
         const template = (file.includes(DESIGN_DIR) && file.endsWith('.html')) || isDesignModule(file);
         if (template && (type !== 'update' || isDesignModule(file))) refreshDesignTailwind(this.environment, timestamp);
         if (template && file.endsWith('.html')) {
-          if (type !== 'update') {
+          if (type === 'create') {
             Promise.resolve(
               angularHotUpdate?.({ file, modules: [], timestamp, server, read: async () => '' } as HmrContext),
             ).catch((error: unknown) => server?.config.logger.error(String(error)));
