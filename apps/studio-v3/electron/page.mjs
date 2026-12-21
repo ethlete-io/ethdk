@@ -1,6 +1,13 @@
 import { JSDOM } from 'jsdom';
-import { freeRefsOf, freeTreeOf, headlessRoleErrorsOf, scopedCssOf } from '../src/app/free-section.ts';
-import { headlessOf } from '../src/app/sdk-parts.ts';
+import {
+  freePageNodesOf,
+  freeRefsOf,
+  freeTreeOf,
+  headlessRoleErrorsOf,
+  partChildErrorsOf,
+  scopedCssOf,
+} from '../src/app/free-section.ts';
+import { headlessOf, sdkPartRowOf } from '../src/app/sdk-parts.ts';
 import { repliesOf } from './replies.mjs';
 
 export const PAGE_FILE = 'pages/start/page.json';
@@ -91,7 +98,23 @@ export const pageRoleErrorsOf = (page, rounds = [], stored = null) => {
     ...rounds.flatMap((round) => round.alternatives.map((alternative) => alternative.section)),
   ];
 
-  return [...new Set(bodies.flatMap((body) => headlessRoleErrorsOf(freeTreeOf(body.html), partOf)))];
+  const triggerKindOf = (ref) => {
+    const kind = stored?.parts?.[ref]?.kind;
+
+    return kind && sdkPartRowOf(kind)?.shape === 'trigger' ? kind : undefined;
+  };
+  const freePage = page?.free?.html ? [freePageNodesOf(new JSDOM(page.free.html).window.document.body)] : [];
+
+  return [
+    ...new Set([
+      ...bodies.flatMap((body) => {
+        const nodes = freeTreeOf(body.html);
+
+        return [...headlessRoleErrorsOf(nodes, partOf), ...partChildErrorsOf(nodes, triggerKindOf)];
+      }),
+      ...freePage.flatMap((nodes) => partChildErrorsOf(nodes, triggerKindOf)),
+    ]),
+  ];
 };
 
 export const START_PAGE_ID = 'start';

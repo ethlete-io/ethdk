@@ -1,4 +1,4 @@
-export type SdkPartShape = 'content' | 'template' | 'items' | 'wrapped';
+export type SdkPartShape = 'content' | 'template' | 'items' | 'wrapped' | 'trigger';
 
 export type SdkPartInput = {
   readonly values: readonly string[];
@@ -24,6 +24,16 @@ export type SdkPartItem = {
   readonly inner?: { readonly tag: string; readonly directive: string };
 };
 
+export type SdkPartTrigger = {
+  readonly wrapper: Readonly<Record<string, string>>;
+  readonly button: Readonly<Record<string, string>>;
+  readonly surface: string;
+  readonly panel: readonly string[];
+  readonly item: Readonly<Record<string, string>>;
+  readonly list?: Readonly<Record<string, string>>;
+  readonly opens: string;
+};
+
 export type SdkPartHeadless = {
   readonly host: { readonly tag: string; readonly directive: string };
   readonly component: string;
@@ -42,6 +52,7 @@ export type SdkPartRow = {
   readonly disables?: boolean;
   readonly slide?: string;
   readonly item?: SdkPartItem;
+  readonly trigger?: SdkPartTrigger;
   readonly headless?: SdkPartHeadless;
 };
 

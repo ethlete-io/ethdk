@@ -25,5 +25,9 @@
   },
   "divider": { "default": "A thin rule between two groups of content or controls, announced as a separator." },
   "breadcrumb": { "default": "The default breadcrumb: an ordered trail of crumbs separated by chevrons." },
-  "pagination": { "default": "The default paginator." }
+  "pagination": { "default": "The default paginator." },
+  "menu": {
+    "default": "The default menu: an overlay list of actions, checkbox and radio items opened from a trigger."
+  },
+  "navigation-sheet": { "default": "The scrollable body of an overlay, with optional dividers." }
 }

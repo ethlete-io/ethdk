@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { firstPartOf, freeRefsOf, freeTreeOf, headlessRoleErrorsOf, scopedCssOf } from '../src/app/free-section.ts';
+import {
+  firstPartOf,
+  freeRefsOf,
+  freeTreeOf,
+  headlessRoleErrorsOf,
+  partChildErrorsOf,
+  scopedCssOf,
+  triggerChildrenOf,
+} from '../src/app/free-section.ts';
 import { headlessOf } from '../src/app/sdk-parts.ts';
 import { instructionsOf } from './agent-process.mjs';
 import { dataRowsOf, dataSetOf } from './data-sets.mjs';
@@ -331,4 +339,31 @@ test('a free page session prompt leaves out the section format rules', () => {
   assert.doesNotMatch(prompt, /`scrollable` or `carousel` part/);
   assert.match(prompt, /### Changes to the page/);
   assert.match(prompt, /## Start page/);
+});
+
+test('a menu or sheet part splits its children into the button label and its links, and is refused without a link', () => {
+  const [part] = freeTreeOf(
+    '<studio-part ref="navi">Menü <studio-icon name="menu"></studio-icon><ul><li><a href="#">Start</a></li></ul><studio-repeat set="ligen"><a href="#"><studio-field name="titel"></studio-field></a></studio-repeat></studio-part>',
+  );
+  const { label, links } = triggerChildrenOf(part.children);
+  assert.deepEqual(
+    label.map((node) => node.kind),
+    ['text', 'icon'],
+  );
+  assert.deepEqual(
+    links.map((node) => [node.kind, node.tag]),
+    [
+      ['element', 'a'],
+      ['element', 'a'],
+    ],
+  );
+
+  const kindOf = (ref) => (ref === 'leer' || ref === 'navi' ? 'menu' : undefined);
+  assert.deepEqual(partChildErrorsOf([part], kindOf), []);
+  const errors = partChildErrorsOf(
+    freeTreeOf('<div><studio-part ref="leer">Mehr</studio-part><studio-part ref="knopf">Los</studio-part></div>'),
+    kindOf,
+  );
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^Teil "leer": menu .*mindestens einen Link <a href="…">/u);
 });

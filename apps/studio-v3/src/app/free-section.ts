@@ -224,6 +224,52 @@ export const childrenOf = (node: FreeNode): FreeNode[] =>
     ? node.children
     : [];
 
+type FreeLink = Extract<FreeNode, { kind: 'element' | 'raw' }>;
+
+const isLink = (node: FreeNode): node is FreeLink =>
+  (node.kind === 'element' || node.kind === 'raw') && node.tag === 'a';
+
+const holdsLink = (node: FreeNode): boolean =>
+  isLink(node) || (node.kind !== 'part' && childrenOf(node).some(holdsLink));
+
+/** The `href` of a link node, `#` when it has none. */
+export const linkHrefOf = (node: FreeNode) =>
+  (node.kind === 'element'
+    ? node.href
+    : node.kind === 'raw'
+      ? node.attributes.find(([name]) => name === 'href')?.[1]
+      : undefined) ?? '#';
+
+/** A trigger part's children split into the label of its button (text, icons) and its links, each `<a>` one entry, also inside a `studio-repeat` or a list. */
+export const triggerChildrenOf = (children: readonly FreeNode[]): { label: FreeNode[]; links: FreeLink[] } => {
+  const label: FreeNode[] = [];
+  const links: FreeLink[] = [];
+  const walk = (list: readonly FreeNode[], top: boolean) => {
+    for (const child of list) {
+      if (isLink(child)) links.push(child);
+      else if (holdsLink(child)) walk(childrenOf(child), false);
+      else if (top && !(child.kind === 'text' && !child.text.trim())) label.push(child);
+    }
+  };
+  walk(children, true);
+
+  return { label, links };
+};
+
+/** The errors of every trigger part of `nodes` that holds no link to open; `kindOf` gives the kind of a ref that is a trigger part, else `undefined`. */
+export const partChildErrorsOf = (nodes: readonly FreeNode[], kindOf: (ref: string) => string | undefined): string[] =>
+  nodes.flatMap((node) => {
+    const kind = node.kind === 'part' ? kindOf(node.ref) : undefined;
+    const own =
+      node.kind === 'part' && kind && !triggerChildrenOf(node.children).links.length
+        ? [
+            `Teil "${node.ref}": ${kind} öffnet seine Links, braucht also mindestens einen Link <a href="…"> als Kind (auch in einem <studio-repeat>); der übrige Inhalt ist die Beschriftung des Knopfs`,
+          ]
+        : [];
+
+    return [...own, ...partChildErrorsOf(childrenOf(node), kindOf)];
+  });
+
 const fieldsIn = (nodes: readonly FreeNode[]): string[] =>
   nodes.flatMap((node) => (node.kind === 'field' ? [node.name] : fieldsIn(childrenOf(node))));
 

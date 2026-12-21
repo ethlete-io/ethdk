@@ -269,3 +269,36 @@ test(
     assert.equal(result.ok, true, result.out);
   },
 );
+
+test('a trigger family is an SDK button that opens its links in the SDK menu or sheet, and the prompt says so', () => {
+  const hosts = sdkPartHostsOf(SDK_PARTS);
+  const branchOf = (kind) => hosts.slice(hosts.indexOf(`@case ('${kind}')`)).split('\n}\n@case')[0];
+  const menu = branchOf('menu');
+  assert.match(
+    menu,
+    /^@case \('menu'\) \{<div etMenu [^>]*etPart>\n@let split = TRIGGER_CHILDREN_OF\(node\.children\);/u,
+  );
+  assert.match(menu, /<button etMenuTrigger et-button type="button" tabindex="-1">[^\n]*split\.label/u);
+  assert.match(
+    menu,
+    /<ng-template etMenuSurface><et-menu>@for \(link of split\.links; track \$index\) \{<a et-menu-item \[attr\.href\]="LINK_HREF_OF\(link\)" \(click\)="\$event\.preventDefault\(\)">/u,
+  );
+  const sheet = branchOf('navigation-sheet');
+  assert.match(sheet, /<button \[etSheetTrigger\]="surface" et-button type="button"/u);
+  assert.match(
+    sheet,
+    /<ng-template #surface><et-overlay-main><et-overlay-body><nav [^>]*>@for \(link of split\.links/u,
+  );
+
+  const prompt = sdkPartsPromptOf();
+  assert.match(prompt, /In `menu` and `navigation-sheet` every link `<a href>`/u);
+  assert.match(prompt, /`navigation-sheet` opens a bottom sheet in the phone frame/u);
+  assert.doesNotMatch(prompt.split('\n').find((line) => line.includes('every child is one card')) ?? '', /`menu`/u);
+});
+
+test('a test-only trigger row compiles against the real SDK menu and overlay', { timeout: 360_000 }, async () => {
+  const menu = await compiles('menu2', SDK_PARTS.menu);
+  assert.equal(menu.ok, true, menu.out);
+  const sheet = await compiles('sheet2', SDK_PARTS['navigation-sheet']);
+  assert.equal(sheet.ok, true, sheet.out);
+});

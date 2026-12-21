@@ -85,7 +85,25 @@ const wrappedOf = (row) => {
   );
 };
 
+const triggerOf = (row) => {
+  const { wrapper, button, surface, panel, item, list } = row.trigger;
+  const tag = (name, attrs) => [name, ...attrsOf(attrs)].join(' ');
+  const links = `@for (link of split.links; track $index) {<${tag('a', { ...item, '[attr.href]': 'LINK_HREF_OF(link)', '(click)': '$event.preventDefault()' })}>${children('link.children')}</a>}`;
+
+  return (
+    `<div ${[...attrsOf(wrapper), ...bindingsOf(row), ...staticAttrsOf(row)].join(' ')}>\n` +
+    `@let split = TRIGGER_CHILDREN_OF(node.children);\n` +
+    `<${tag('button', { ...button, 'et-button': '', type: 'button', tabindex: '-1' })}>${children('split.label')}</button>\n` +
+    `<ng-template ${surface}>${panel.map((name) => `<${name}>`).join('')}${list ? `<${tag('nav', list)}>${links}</nav>` : links}${panel
+      .toReversed()
+      .map((name) => `</${name}>`)
+      .join('')}</ng-template>\n` +
+    `</div>`
+  );
+};
+
 const SHAPES = {
+  trigger: triggerOf,
   wrapped: wrappedOf,
   content: contentHostOf,
   items: contentHostOf,

@@ -23,6 +23,7 @@ import {
   publishCanvasBridge,
 } from '../app/canvas-bridge';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { injectOverlayManager } from '@ethlete/components';
 import { injectRenderer } from '@ethlete/core';
 import { filter, fromEvent, merge, tap } from 'rxjs';
 import { FRAME_MIN_H, observeBorderBoxes, sectionTopInFrameOf } from '../app/canvas-layout';
@@ -153,6 +154,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
 export class CanvasFramesComponent {
   private appRef = inject(ApplicationRef);
   private renderer = injectRenderer();
+  private overlayManager = injectOverlayManager();
   private layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private frameBoxes = viewChildren('frameBox', { read: ElementRef<HTMLElement> });
   private frameScrolls = viewChildren('frameScroll', { read: ElementRef<HTMLElement> });
@@ -240,7 +242,7 @@ export class CanvasFramesComponent {
 
       fromEvent<KeyboardEvent>(win, 'keydown', { capture: true })
         .pipe(
-          filter((event) => event.key === 'Escape'),
+          filter((event) => event.key === 'Escape' && !this.overlayManager.openOverlays().length),
           tap((event) => {
             event.preventDefault();
             this.input?.({ type: 'escape' });

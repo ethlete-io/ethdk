@@ -8,6 +8,8 @@ import { CAROUSEL_PART } from './sdk-parts/carousel.ts';
 import { CHIP_PART } from './sdk-parts/chip.ts';
 import { DIVIDER_PART } from './sdk-parts/divider.ts';
 import { SDK_PART_INPUTS } from './sdk-parts/inputs.generated.ts';
+import { MENU_PART } from './sdk-parts/menu.ts';
+import { NAVIGATION_SHEET_PART } from './sdk-parts/navigation-sheet.ts';
 import { PAGINATION_PART } from './sdk-parts/pagination.ts';
 import { SCROLLABLE_PART } from './sdk-parts/scrollable.ts';
 import { TABS_PART } from './sdk-parts/tabs.ts';
@@ -22,6 +24,7 @@ export type {
   SdkPartRole,
   SdkPartRow,
   SdkPartShape,
+  SdkPartTrigger,
 } from './sdk-parts/types';
 
 /**
@@ -42,6 +45,8 @@ export const SDK_PART_FAMILIES = {
   divider: DIVIDER_PART,
   breadcrumb: BREADCRUMB_PART,
   pagination: PAGINATION_PART,
+  menu: MENU_PART,
+  'navigation-sheet': NAVIGATION_SHEET_PART,
 } as const satisfies Record<string, SdkPartFamily>;
 
 export type SdkPartKind = keyof typeof SDK_PART_FAMILIES;

@@ -18,14 +18,17 @@ import {
   aspectRatioOf,
   FreeNode,
   FreeTag,
+  linkHrefOf,
   partStyleOf,
   placeholderStyleOf,
+  triggerChildrenOf,
   withDataRowsOf,
   withPartIconsOf,
 } from './free-section';
 import { FreeElementDirective } from './free-element.directive';
 import { PartHostDirective } from './part-host.directive';
 import { PlaceholderLabelDirective } from './placeholder-label.directive';
+import { frameBoxOf, SheetTriggerDirective } from './sheet-trigger.directive';
 import { placeholderSrcOf } from './picture-placeholder';
 import { PICTURE_IMPORTS } from '@ethlete/components';
 import { SDK_PART_IMPORTS } from './sdk-part-imports';
@@ -347,6 +350,66 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
                       *ngTemplateOutlet="nodesTpl; context: { $implicit: node.children, injector: inj }; injector: inj"
                     />
                   </et-pagination>
+                }
+                @case ('menu') {
+                  <div
+                    #menuHost
+                    [container]="FRAME_BOX_OF(menuHost)"
+                    [attr.data-part-id]="part.id"
+                    [style]="part.style"
+                    [class]="node.className"
+                    etMenu
+                    etPart
+                  >
+                    @let split = TRIGGER_CHILDREN_OF(node.children);
+                    <button etMenuTrigger et-button type="button" tabindex="-1">
+                      <ng-container
+                        *ngTemplateOutlet="nodesTpl; context: { $implicit: split.label, injector: inj }; injector: inj"
+                      />
+                    </button>
+                    <ng-template etMenuSurface
+                      ><et-menu>
+                        @for (link of split.links; track $index) {
+                          <a [attr.href]="LINK_HREF_OF(link)" (click)="$event.preventDefault()" et-menu-item
+                            ><ng-container
+                              *ngTemplateOutlet="
+                                nodesTpl;
+                                context: { $implicit: link.children, injector: inj };
+                                injector: inj
+                              "
+                          /></a>
+                        }</et-menu
+                    ></ng-template>
+                  </div>
+                }
+                @case ('navigation-sheet') {
+                  <div [attr.data-part-id]="part.id" [style]="part.style" [class]="node.className" etPart>
+                    @let split = TRIGGER_CHILDREN_OF(node.children);
+                    <button [etSheetTrigger]="surface" et-button type="button" tabindex="-1">
+                      <ng-container
+                        *ngTemplateOutlet="nodesTpl; context: { $implicit: split.label, injector: inj }; injector: inj"
+                      />
+                    </button>
+                    <ng-template #surface
+                      ><et-overlay-main
+                        ><et-overlay-body
+                          ><nav class="flex flex-col items-stretch gap-1 p-4">
+                            @for (link of split.links; track $index) {
+                              <a
+                                [attr.href]="LINK_HREF_OF(link)"
+                                (click)="$event.preventDefault()"
+                                et-button
+                                variant="transparent"
+                                ><ng-container
+                                  *ngTemplateOutlet="
+                                    nodesTpl;
+                                    context: { $implicit: link.children, injector: inj };
+                                    injector: inj
+                                  "
+                              /></a>
+                            }</nav></et-overlay-body></et-overlay-main
+                    ></ng-template>
+                  </div>
                 }
               }
               <!-- /sdk-part-hosts -->
@@ -675,6 +738,7 @@ export const freePartOf = (parts: readonly PartRecord[], ref: string): FreePart 
     FreeElementDirective,
     PartHostDirective,
     PlaceholderLabelDirective,
+    SheetTriggerDirective,
   ],
   host: { class: 'block @container', '[attr.data-studio-section]': 'sectionScope()' },
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -699,6 +763,9 @@ export class FreeSectionComponent {
 
   protected readonly ASPECT_RATIO_OF = aspectRatioOf;
   protected readonly ITEM_LABEL_OF = itemLabelOf;
+  protected readonly FRAME_BOX_OF = frameBoxOf;
+  protected readonly LINK_HREF_OF = linkHrefOf;
+  protected readonly TRIGGER_CHILDREN_OF = triggerChildrenOf;
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly PLACEHOLDER_SRC_OF = placeholderSrcOf;
   protected shownNodes = computed(() => {

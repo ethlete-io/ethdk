@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import {
   askedOf,
   frameOf,
+  freePageOf,
   furtherPageFileOf,
   layoutRoundOf,
   newSectionRoundDirOf,
@@ -15,6 +16,7 @@ import {
   pageOf,
   pageInFrameOf,
   pageOfLayoutVariantOf,
+  pageRoleErrorsOf,
   pageWithNewSectionOf,
   sectionRoundOf,
   shownPageIdOf,
@@ -448,4 +450,22 @@ test('startStateOf reports the brief pages that have no folder yet', async () =>
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('a menu or navigation sheet without a link is refused on a free page and in a free section', () => {
+  const stored = {
+    parts: { mehr: { kind: 'menu' }, navi: { kind: 'navigation-sheet' }, los: { kind: 'button' } },
+  };
+  const free = freePageOf({
+    html: '<section data-section="kopf"><studio-part ref="mehr">Mehr</studio-part><studio-part ref="navi">Menü<ul><li><a href="/liga">Liga</a></li></ul></studio-part><studio-part ref="los">Los</studio-part></section>',
+  });
+  assert.deepEqual(
+    pageRoleErrorsOf(free, [], stored).map((error) => error.split(':')[0]),
+    ['Teil "mehr"'],
+  );
+  const sections = pageOf(pageWith(section('navigation', '<studio-part ref="navi">Menü</studio-part>')));
+  assert.deepEqual(
+    pageRoleErrorsOf(sections, [], stored).map((error) => error.split(':')[0]),
+    ['Teil "navi"'],
+  );
 });

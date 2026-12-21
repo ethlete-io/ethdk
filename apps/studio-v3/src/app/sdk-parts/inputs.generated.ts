@@ -50,4 +50,6 @@ export const SDK_PART_INPUTS = {
   divider: { orientation: { values: ['horizontal', 'vertical'], fallback: 'horizontal' } },
   breadcrumb: {},
   pagination: { size: { values: ['sm', 'md'], fallback: 'md' } },
+  menu: {},
+  'navigation-sheet': {},
 } as const;

@@ -11,7 +11,7 @@ const docsOfFile = () => JSON.parse(readFileSync(SDK_PART_DOCS_FILE, 'utf8'));
 
 const itemsLineOf = (rows) => {
   const kinds = Object.entries(rows)
-    .filter(([, row]) => row.shape !== 'content')
+    .filter(([, row]) => row.shape !== 'content' && row.shape !== 'trigger')
     .map(([kind]) => `\`${kind}\``);
 
   return kinds.length
@@ -31,6 +31,19 @@ const labelsLineOf = (rows) => {
     : [];
 };
 
+const triggersLineOf = (rows) => {
+  const triggers = Object.entries(rows).filter(([, row]) => row.trigger);
+  if (!triggers.length) return [];
+  const kinds = new Intl.ListFormat('en').format(triggers.map(([kind]) => `\`${kind}\``));
+  const opens = new Intl.ListFormat('en').format(
+    triggers.map(([kind, row]) => `\`${kind}\` opens ${row.trigger.opens}`),
+  );
+
+  return [
+    `In ${kinds} every link \`<a href>\` (also inside a \`<studio-repeat>\` or a list) is one entry of what the part opens, and the other children (text, \`<studio-icon>\`) are the label of its trigger button; ${opens}. Studio refuses one without a link.`,
+  ];
+};
+
 const itemOf = (kind, row, docs) => {
   const purpose = docs[kind]?.default;
   if (!purpose) throw new Error(`sdk-part-docs.json has no purpose for the part kind "${kind}"`);
@@ -44,5 +57,6 @@ export const sdkPartsPromptOf = (rows = SDK_PARTS, docs = docsOfFile()) =>
     LADDER,
     ...itemsLineOf(rows),
     ...labelsLineOf(rows),
+    ...triggersLineOf(rows),
     ...Object.entries(rows).map(([kind, row]) => itemOf(kind, row, docs)),
   ].join('\n');
