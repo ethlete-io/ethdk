@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
@@ -22,10 +22,19 @@ type RunOptions = {
   localConfig?: Record<string, unknown>;
   stopHookActive?: boolean;
   tmuxSessions?: string[];
+  input?: Record<string, unknown>;
 };
 
 const runHook = (options: RunOptions) => {
-  const { transcript, handoff = false, queue, localConfig, stopHookActive = false, tmuxSessions = [] } = options;
+  const {
+    transcript,
+    handoff = false,
+    queue,
+    localConfig,
+    stopHookActive = false,
+    tmuxSessions = [],
+    input = {},
+  } = options;
   const parent = mkdtempSync(join(tmpdir(), 'agent-rules-human-wait-'));
   const root = join(parent, 'repo');
 
@@ -63,13 +72,40 @@ const runHook = (options: RunOptions) => {
     input: JSON.stringify({
       cwd: root,
       hook_event_name: 'Stop',
-      transcript_path: join(fixtureDir, `${transcript}.jsonl`),
+      transcript_path: resolve(fixtureDir, `${transcript}.jsonl`),
       stop_hook_active: stopHookActive,
+      ...input,
     }),
   });
 
   return output.trim() ? (JSON.parse(output) as { decision: string; reason: string }) : null;
 };
+
+type TranscriptLine = Record<string, unknown>;
+
+const variantOf = (fixture: string, edit: (lines: TranscriptLine[]) => TranscriptLine[]) => {
+  const lines = readFileSync(join(fixtureDir, `${fixture}.jsonl`), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as TranscriptLine);
+  const path = join(mkdtempSync(join(tmpdir(), 'agent-rules-human-wait-variant-')), 'variant');
+
+  writeFileSync(
+    `${path}.jsonl`,
+    edit(lines)
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join(''),
+    'utf8',
+  );
+
+  return path;
+};
+
+const stopFeedback = (text: string) => ({
+  type: 'user',
+  isMeta: true,
+  message: { role: 'user', content: `Stop hook feedback:\n${text}` },
+});
 
 describe('human-wait-check', () => {
   it('blocks a coordinator turn that ends with a `!` command for the human while its handoff lists a next slice', () => {
@@ -131,5 +167,82 @@ describe('human-wait-check', () => {
     expect(
       runHook({ transcript: 'asks-command', handoff: true, localConfig: { disableHooks: ['human-wait-check'] } }),
     ).toBeNull();
+  });
+
+  describe('a question without a push', () => {
+    it('blocks once with one line that names ToolSearch for the deferred tool', () => {
+      const result = runHook({ transcript: 'grill-question' });
+
+      expect(result?.decision).toBe('block');
+      expect(result?.reason).toContain('without a PushNotification');
+      expect(result?.reason).toContain('ToolSearch "select:PushNotification"');
+      expect(result?.reason).not.toContain('\n');
+    });
+
+    it('joins the push line and the free work into one block', () => {
+      const launch = {
+        type: 'user',
+        message: { role: 'user', content: '<command-name>/builder-agent</command-name>' },
+      };
+      const transcript = variantOf('grill-question', (lines) => [
+        ...lines.slice(0, -1),
+        launch,
+        lines[lines.length - 1]!,
+      ]);
+      const reason = runHook({ transcript, queue: QUEUE })?.reason;
+
+      expect(reason).toContain('without a PushNotification');
+      expect(reason).toContain('B1 (Freie Scheibe)');
+    });
+
+    it('passes a turn that called PushNotification, also when the push was not sent', () => {
+      expect(runHook({ transcript: 'grill-question-pushed' })).toBeNull();
+    });
+
+    it('does not count a push of an earlier turn', () => {
+      const transcript = variantOf('grill-question-pushed', (lines) => [...lines, lines[1]!, lines[lines.length - 1]!]);
+
+      expect(runHook({ transcript })?.decision).toBe('block');
+    });
+
+    it('passes the second stop of the turn', () => {
+      expect(runHook({ transcript: 'grill-question', stopHookActive: true })).toBeNull();
+
+      const transcript = variantOf('grill-question', (lines) => [
+        ...lines,
+        stopFeedback('[human-wait-check hook] A question to the human without a PushNotification: send it.'),
+        lines[lines.length - 1]!,
+      ]);
+
+      expect(runHook({ transcript, stopHookActive: true })).toBeNull();
+    });
+
+    it('still blocks a question asked after another Stop hook continued the turn', () => {
+      const transcript = variantOf('grill-question', (lines) => [
+        ...lines.slice(0, -1),
+        stopFeedback('[builder-idle-check hook] This turn ends with a free slot.'),
+        lines[lines.length - 1]!,
+      ]);
+
+      expect(runHook({ transcript, stopHookActive: true })?.decision).toBe('block');
+    });
+
+    it('passes a headless run', () => {
+      const transcript = variantOf('grill-question', (lines) =>
+        lines.map((line) => ({ ...line, entrypoint: 'sdk-cli' })),
+      );
+
+      expect(runHook({ transcript })).toBeNull();
+    });
+
+    it('passes a session whose tool list has no PushNotification', () => {
+      const transcript = variantOf('grill-question', (lines) => lines.slice(1));
+
+      expect(runHook({ transcript })).toBeNull();
+    });
+
+    it('passes a subagent', () => {
+      expect(runHook({ transcript: 'grill-question', input: { agent_id: 'a1' } })).toBeNull();
+    });
   });
 });

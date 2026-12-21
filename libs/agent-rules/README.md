@@ -353,6 +353,9 @@ Available hooks:
   (`.claude/handoffs/<name>.md`) - it blocks the stop once and names that work, so the session starts
   an independent slice before it waits. With no queue and no handoff it stays silent. Enabling it also
   emits `builder-idle-check.py`, which it imports, without registering that hook.
+  In every interactive session, it also blocks once when the last message holds a grilling question
+  (`❓ **Q`) and the turn made no `PushNotification` call. Headless runs, subagents and sessions
+  whose transcript shows no `PushNotification` tool pass.
 
 - **`away-mode`** (Claude Code only) - switches an interactive session into "user is away" mode
   on its own. Opt in with `"awayMode": { "skills": ["my-skill"], "thresholdMinutes": 15 }` in the

@@ -14,6 +14,12 @@ Free work comes from two places, both read at runtime:
   `.claude/handoffs/<name>.md`).
 With neither, the stop passes.
 
+Independent of role and free work: when the turn's last message holds a grilling question
+(`❓ **Q`) and the turn - everything since the last human or automated prompt - made no
+PushNotification call, the stop is blocked once to send the push. It passes headless runs
+(transcript `entrypoint` `sdk-*`), subagents, and sessions whose transcript shows no
+PushNotification tool (neither announced as a deferred tool nor ever called).
+
 Session roles, the slot limit, wait patterns and running work are read exactly as the
 `builder-idle-check` hook reads them; this script imports that file from its own directory.
 Per-machine: {"disableHooks": ["human-wait-check"]} in ethlete-agents.config.local.json.
@@ -37,6 +43,10 @@ FENCE = re.compile(r"^\s*(?:```|~~~)")
 HUMAN_COMMAND_LINE = re.compile(r"^\s*!\s+\S")
 HUMAN_COMMAND_INLINE = re.compile(r"`!\s+[^`]+`")
 TRAILING_MARKUP = " \t*_~`)\"'»“”]"
+GRILL_QUESTION = "❓ **Q"
+PUSH_TOOL = "PushNotification"
+PUSH_MARK = f"without a {PUSH_TOOL}"
+STOP_FEEDBACK = "Stop hook feedback:"
 
 
 def load_idle_check():
@@ -90,6 +100,94 @@ def asks_human(text):
     return False
 
 
+def is_prompt(line, content):
+    if line.get("type") == "attachment":
+        attachment = line.get("attachment") or {}
+        return attachment.get("type") == "queued_command" and (attachment.get("origin") or {}).get("kind") == "human"
+    if line.get("type") != "user" or line.get("isCompactSummary"):
+        return False
+    if isinstance(content, list) and any(isinstance(item, dict) and item.get("type") == "tool_result" for item in content):
+        return False
+    return bool(line.get("turnOrigin") or line.get("origin") or not line.get("isMeta"))
+
+
+def stop_feedback(line, content):
+    attachment = line.get("attachment") or {}
+    if attachment.get("type") == "hook_blocking_error" and attachment.get("hookEvent") == "Stop":
+        return json.dumps(attachment)
+    if line.get("type") != "user" or not line.get("isMeta"):
+        return None
+    for chunk in content if isinstance(content, list) else [content]:
+        value = chunk.get("text") if isinstance(chunk, dict) else chunk
+        if isinstance(value, str) and value.startswith(STOP_FEEDBACK):
+            return value
+    return None
+
+
+def read_turn(path):
+    turn = {"text": None, "pushed": False, "feedback": [], "headless": False, "has_push": False, "deferred": False}
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            try:
+                line = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(line, dict) or line.get("isSidechain"):
+                continue
+            entrypoint = line.get("entrypoint")
+            if isinstance(entrypoint, str):
+                turn["headless"] = entrypoint.startswith("sdk")
+            content = (line.get("message") or {}).get("content")
+            attachment = line.get("attachment") or {}
+            if attachment.get("type") == "deferred_tools_delta":
+                if PUSH_TOOL in (attachment.get("addedNames") or []):
+                    turn["has_push"] = turn["deferred"] = True
+                if PUSH_TOOL in (attachment.get("removedNames") or []):
+                    turn["has_push"] = turn["deferred"] = False
+            feedback = stop_feedback(line, content)
+            if feedback:
+                turn["feedback"].append(feedback)
+            elif is_prompt(line, content):
+                turn.update(text=None, pushed=False, feedback=[])
+            elif line.get("type") == "assistant" and isinstance(content, list):
+                uses = [item.get("name") for item in content if isinstance(item, dict) and item.get("type") == "tool_use"]
+                texts = [item.get("text", "") for item in content if isinstance(item, dict) and item.get("type") == "text"]
+                if PUSH_TOOL in uses:
+                    turn["pushed"] = turn["has_push"] = True
+                if any(part.strip() for part in texts):
+                    turn["text"] = "\n".join(texts)
+                elif uses:
+                    turn["text"] = None
+    return turn
+
+
+def asks_grill_question(text):
+    in_fence = False
+    for line in text.splitlines():
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif not in_fence and GRILL_QUESTION in line:
+            return True
+    return False
+
+
+def push_reason(data, transcript_path):
+    turn = read_turn(transcript_path)
+    if turn["headless"] or not turn["has_push"] or turn["pushed"]:
+        return None
+    last = data.get("last_assistant_message")
+    text = last if isinstance(last, str) else turn["text"]
+    if not text or not asks_grill_question(text):
+        return None
+    # After another Stop hook's block, block only while its feedback is readable and ours is not in it: never loop.
+    if data.get("stop_hook_active") and (
+        not turn["feedback"] or any(PUSH_MARK in feedback for feedback in turn["feedback"])
+    ):
+        return None
+    load = f' (deferred: load it with ToolSearch "select:{PUSH_TOOL}" if needed)' if turn["deferred"] else ""
+    return f"[{HOOK_NAME} hook] A question to the human {PUSH_MARK}: send the push now{load}, then stop."
+
+
 def next_steps(root, resumed):
     if not resumed:
         return []
@@ -127,10 +225,32 @@ def reason_for(rows, steps, working, slots, resumed):
     )
 
 
+def free_work_reason(idle, root, config, transcript_path):
+    text, resumed = last_assistant_text(transcript_path)
+    if not text or not asks_human(text):
+        return None
+    settings = idle.builder_idle_config(config)
+    roles = idle.string_list(settings.get("roles"), idle.DEFAULT_ROLES)
+    state = idle.read_transcript(transcript_path, idle.role_launch(roles))
+    if not state["builder"]:
+        return None
+    idle.read_earlier_agents(state, transcript_path)
+    working = sum(1 for task in idle.running_tasks(state) if not task["watcher"]) + len(idle.codex_runs(root))
+    slots = idle.slot_limit(config)
+    if working >= slots:
+        return None
+    patterns = idle.string_list(settings.get("waitPatterns"), idle.DEFAULT_WAIT_PATTERNS)
+    rows = idle.open_builder_rows(root, idle.queue_sources(settings), patterns)
+    steps = next_steps(root, resumed)
+    if not rows and not steps:
+        return None
+    return reason_for(rows, steps, working, slots, resumed)
+
+
 def main():
     try:
         data = json.load(sys.stdin)
-        if not isinstance(data, dict) or data.get("stop_hook_active"):
+        if not isinstance(data, dict) or data.get("agent_id"):
             return
         transcript_path = data.get("transcript_path")
         if not isinstance(transcript_path, str):
@@ -141,25 +261,12 @@ def main():
         disabled = config.get("disableHooks")
         if disabled is True or (isinstance(disabled, list) and HOOK_NAME in disabled):
             return
-        text, resumed = last_assistant_text(transcript_path)
-        if not text or not asks_human(text):
-            return
-        settings = idle.builder_idle_config(config)
-        roles = idle.string_list(settings.get("roles"), idle.DEFAULT_ROLES)
-        state = idle.read_transcript(transcript_path, idle.role_launch(roles))
-        if not state["builder"]:
-            return
-        idle.read_earlier_agents(state, transcript_path)
-        working = sum(1 for task in idle.running_tasks(state) if not task["watcher"]) + len(idle.codex_runs(root))
-        slots = idle.slot_limit(config)
-        if working >= slots:
-            return
-        patterns = idle.string_list(settings.get("waitPatterns"), idle.DEFAULT_WAIT_PATTERNS)
-        rows = idle.open_builder_rows(root, idle.queue_sources(settings), patterns)
-        steps = next_steps(root, resumed)
-        if not rows and not steps:
-            return
-        print(json.dumps({"decision": "block", "reason": reason_for(rows, steps, working, slots, resumed)}))
+        reasons = [push_reason(data, transcript_path)]
+        if not data.get("stop_hook_active"):
+            reasons.append(free_work_reason(idle, root, config, transcript_path))
+        reason = "\n".join(part for part in reasons if part)
+        if reason:
+            print(json.dumps({"decision": "block", "reason": reason}))
     except Exception:
         return
 
