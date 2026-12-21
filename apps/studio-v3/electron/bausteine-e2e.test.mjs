@@ -11,11 +11,11 @@ test(
   { timeout: 300_000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'studio-bausteine-e2e-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
     const { project } = await canvasProductOf(dir);
     const product = join(project, '.ethlete', 'design', 'produkt-a');
     await writeSplitPage(product);
     const { page } = await launchCanvasApp(t, { dir, project });
+    t.after(() => rm(dir, { recursive: true, force: true }));
     await page.locator('et-select').first().click({ timeout: 90_000 });
     await page
       .locator('et-select-option')
