@@ -596,6 +596,10 @@ the render, the shot round within the worker's own turn).
 - Tom 22.12. (00:50): finish the Angular rebuild (slices 8, 9, 10) first; the picture question (B2023b) and everything else come after it.
   Doc: only B2023a (one cleanup pass) runs beside it. Slice 10's compare is the one round of real runs (three briefs, at least two unlike
   products); then the old path is deleted and Tom tests, also when the runs show weaknesses.
+- Tom 22.12. (00:55): slices 8 to 10 and the real runs may be built overnight. His test is in the day of 22.12. He wants control over the
+  project back after the large rebuild, of which he has seen nothing. Doc: from 08:00 no new slice starts; the last state with a green gate is
+  what he gets, complete or not. Before the test he gets one short German overview (what Studio does now per step, what was rebuilt and
+  why, what the doc decided without him, what is missing or unproven). After the test nothing is built until he has said what comes next.
 - Tom 22.12. (Q2 ok): a new whole-page round may replace the picked start page; the previous page stays saved.
 - Tom 22.12. (Q3 ok): header, footer and phone bar of the start page stand on every further page, changed in one place. Some pages may
   want a different header later; not built now, but the page keeps its own list of Bausteine so it stays possible.
