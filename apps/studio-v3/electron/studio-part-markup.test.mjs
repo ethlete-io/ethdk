@@ -75,6 +75,15 @@ test('a navigation sheet opens its surface through the sheet trigger; two trigge
   assert.deepEqual(studioImports, ['SheetTriggerDirective', 'StudioPartPipe']);
 });
 
+test('a trigger part never takes a template ref name the template already declares', () => {
+  const { html } = expand(
+    '<ng-template #studioSurface0>Other</ng-template><ng-template #studioSurface1 let-studioSurface2>x</ng-template><studio-part ref="navi">Menü<a href="/a">A</a></studio-part>',
+    { navi: { kind: 'navigation-sheet' } },
+  );
+  assert.match(html, /<button \[etSheetTrigger\]="studioSurface3" [^>]*>Menü<\/button><ng-template #studioSurface3>/u);
+  assert.equal(html.match(/#studioSurface0\b/gu)?.length, 1);
+});
+
 test('a trigger part nested in a slide expands in place', () => {
   const { html, expanded } = expand(
     '<studio-part ref="reihe"><studio-part ref="mehr">Mehr<a href="/a">A</a></studio-part></studio-part>',

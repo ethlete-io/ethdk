@@ -293,18 +293,27 @@ const studioAttrsOf = (attrs, names) =>
     Object.entries(attrs).map(([name, value]) => [studioExpressionOf(name, names), studioExpressionOf(value, names)]),
   );
 
-/** A trigger part as its row's wrapper, button and surface: the label in the button, each link in the surface panel with its item attributes and without navigation. Its template refs get names unique to `index`. */
-/** @param {string} html @param {TmplAstElement} element @param {Required<Pick<PartPlan, 'ref' | 'row' | 'split'>>} plan @param {number} index @returns {MarkupEdit[]} */
-const triggerEditsOf = (html, element, { ref, row, split }, index) => {
+/** `studio<Name><n>` with the lowest `n` not in `taken`, added to `taken`. */
+/** @param {string} name @param {Set<string>} taken */
+const freeRefNameOf = (name, taken) => {
+  const base = `studio${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  let n = 0;
+  while (taken.has(`${base}${n}`)) n++;
+  taken.add(`${base}${n}`);
+
+  return `${base}${n}`;
+};
+
+/** A trigger part as its row's wrapper, button and surface: the label in the button, each link in the surface panel with its item attributes and without navigation. Its template refs get names not yet in `taken`. */
+/** @param {string} html @param {TmplAstElement} element @param {Required<Pick<PartPlan, 'ref' | 'row' | 'split'>>} plan @param {Set<string>} taken @returns {MarkupEdit[]} */
+const triggerEditsOf = (html, element, { ref, row, split }, taken) => {
   const id = ref.value;
   const lookup = lookupOf(id);
   const trigger = /** @type {NonNullable<SdkPartRow['trigger']>} */ (row.trigger);
   const refNames = [...Object.keys(trigger.wrapper), ...Object.keys(trigger.button), ...trigger.surface.split(/\s+/u)]
     .filter((name) => name.startsWith('#'))
     .map((name) => name.slice(1));
-  const names = new Map(
-    refNames.map((name) => [name, `studio${name.charAt(0).toUpperCase()}${name.slice(1)}${index}`]),
-  );
+  const names = new Map(refNames.map((name) => [name, freeRefNameOf(name, taken)]));
   const sourceOf = (/** @type {TemplateNode} */ node) =>
     html.slice(node.sourceSpan.start.offset, node.sourceSpan.end.offset);
   const { rest } = ownAttributeTextOf(html, element, ref);
@@ -402,6 +411,29 @@ const childEditsOf = (element, row) => {
   return [];
 };
 
+/** Every template ref and template variable name `nodes` declare. */
+/** @param {TemplateNode[]} nodes */
+const templateNamesOf = (nodes) => {
+  /** @type {Set<string>} */
+  const names = new Set();
+  tmplAstVisitAll(
+    new (class extends TmplAstRecursiveVisitor {
+      /** @override @param {{ name: string }} reference */
+      visitReference(reference) {
+        names.add(reference.name);
+      }
+
+      /** @override @param {{ name: string }} variable */
+      visitVariable(variable) {
+        names.add(variable.name);
+      }
+    })(),
+    nodes,
+  );
+
+  return names;
+};
+
 /** `html` with each `studio-part` rewritten as its SDK host: inputs and style bound through the `studioPart` pipe, wrapped and slide children in their item markup, a headless part's `studio-role` elements as their role directives, a trigger part's label in its button and its links in its surface. A part it cannot expand (a bound ref, a default-tier part with a `studio-role` child, a headless part whose roles break its row, a trigger part without a link or with `studio-*` markup inside) stays as written. `expanded` counts the rewritten parts, `studioImports` names the `studio:design` helpers the result uses. */
 /** @param {string} html @param {string} file @param {PartKindOf} kindOf */
 export function expandStudioParts(html, file, kindOf) {
@@ -410,7 +442,7 @@ export function expandStudioParts(html, file, kindOf) {
   /** @type {MarkupEdit[]} */
   const edits = [];
   let expanded = 0;
-  let triggers = 0;
+  const taken = templateNamesOf(nodes);
   tmplAstVisitAll(
     new (class extends TmplAstRecursiveVisitor {
       /** @override @param {TmplAstElement} element */
@@ -422,7 +454,7 @@ export function expandStudioParts(html, file, kindOf) {
             ...(plan.headless
               ? headlessEditsOf(html, element, /** @type {Required<PartPlan>} */ (plan))
               : plan.split
-                ? triggerEditsOf(html, element, /** @type {Required<PartPlan>} */ (plan), triggers++)
+                ? triggerEditsOf(html, element, /** @type {Required<PartPlan>} */ (plan), taken)
                 : defaultEditsOf(html, element, plan)),
           );
         }
