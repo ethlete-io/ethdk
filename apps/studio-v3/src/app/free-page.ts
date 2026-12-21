@@ -616,7 +616,8 @@ const LEADING_STATEMENTS = /^(?:@(?:import|charset|layer)\b[^;{}]*;\s*)+/iu;
 const FRAME_VH = 'var(--studio-vh)';
 const FRAME_VW = 'var(--studio-vw)';
 
-const withFrameLengthsOf = (text: string) =>
+/** `text` with `vw`/`vi` and `vh`/`vmin`/`vmax` lengths as multiples of the frame's `--studio-vw` and `--studio-vh`. */
+export const withFrameLengthsOf = (text: string) =>
   withLengthsOf(
     withLengthsOf(text, {
       units: '[sld]?vw|[sld]?vi',

@@ -267,3 +267,15 @@ test('a design template resolves ./assets, ../ and /assets in src, poster, srcse
   assert.match(out, /url\(\/@fs\/p\/\.ethlete\/design\/app\/assets\/c\.png\)/u);
   assert.match(out, /url\('\/@fs\/p\/\.ethlete\/design\/app\/assets\/d\.png'\)/u);
 });
+
+test('a design template turns viewport units in static inline styles into the frame lengths', () => {
+  const out = designTemplateTransform(
+    '<section style="height: 100vh; width: 50vw; min-height: 50svh; margin: 10vmin">100vh</section>',
+    FREE_TEMPLATE,
+  );
+  assert.match(
+    out,
+    /style="height: calc\(100 \* var\(--studio-vh\)\); width: calc\(50 \* var\(--studio-vw\)\); min-height: calc\(50 \* var\(--studio-vh\)\); margin: calc\(10 \* min\(var\(--studio-vw\), var\(--studio-vh\)\)\)"/u,
+  );
+  assert.match(out, />100vh<\/section>/u);
+});

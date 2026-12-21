@@ -10,7 +10,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
-import { freeAssetPathOf } from './src/app/free-page.ts';
+import { freeAssetPathOf, withFrameLengthsOf } from './src/app/free-page.ts';
 import { fsUrlOf } from './src/canvas/design-frame-urls.ts';
 import type { Alias, Plugin, Rollup } from 'vite';
 
@@ -802,7 +802,7 @@ type TemplateEdit = { from: number; to: number; text: string };
 const rewrittenValueOf = (name: string, value: string, product: string) => {
   if (name === 'srcset') return srcsetAssetsOf(value, product);
   if (name === 'style') {
-    return value.replace(
+    return withFrameLengthsOf(value).replace(
       URL_REF,
       (...[, open, quote, ref, close]: string[]) => `${open}${quote}${assetUrlOf(ref ?? '', product)}${quote}${close}`,
     );

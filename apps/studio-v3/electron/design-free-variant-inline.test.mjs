@@ -53,7 +53,7 @@ test(
     );
     await writeFile(
       join(roundDir, 'variante-c.html'),
-      `<section class="kopf" data-section="kopf" style="height: 100vh; background: #eee url(./assets/logo.svg) no-repeat">
+      `<section class="kopf" data-section="kopf" style="height: 100vh; box-sizing: border-box; background: #eee url(./assets/logo.svg) no-repeat">
   <p class="marke">html</p>
   <img class="logo" src="./assets/logo.svg" alt="" />
 </section>
@@ -106,7 +106,7 @@ test(
 
       return counts.every((count) => count === 1) ? frame : null;
     }, 'the scaffolded free variant paints on desktop and phone');
-
+    const heights = { 'r1:variante-c:desktop': 800, 'r1:variante-c:phone': 844 };
     for (const id of frames) {
       const measured = await waitFor(
         async () =>
@@ -126,6 +126,7 @@ test(
       );
       assert.equal(measured.loaded, true, `the product asset loads (${id})`);
       assert.match(measured.background, /\/@fs\/.*assets\/logo\.svg/u, `inline css url() resolves (${id})`);
+      assert.equal(measured.section, heights[id], `100vh in an inline style is the frame's height (${id})`);
     }
     const shotOf = async (path, from, to) => {
       await page.setViewportSize({ width: 2400, height: 1100 });
