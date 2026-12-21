@@ -2,12 +2,16 @@ import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { stopApp } from './fixtures/stop-app.mjs';
 import { appPort, freePort } from './fixtures/free-port.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
+import { launchCanvasApp } from './fixtures/canvas-app.mjs';
 
 const project = copyOfCase('STUDIO_V3_EXPLORER_CASE', 'studio-v3-explorer-board-');
 after(() => rmSync(project, { recursive: true, force: true }));
@@ -121,3 +125,38 @@ test(
     }
   },
 );
+
+test('a free-page data usage opens its page from the data board', { timeout: 240_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-v3-data-usage-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const project = join(dir, 'project');
+  await cp(new URL('./fixtures/video-logo-project', import.meta.url), project, { recursive: true });
+  const product = join(project, '.ethlete', 'design', 'product-a');
+  const start = join(product, 'pages', 'start');
+  const data = join(product, 'data');
+  await mkdir(start, { recursive: true });
+  await mkdir(data, { recursive: true });
+  await writeFile(join(start, 'page.json'), JSON.stringify({ free: true }));
+  await writeFile(join(start, 'page.css'), '');
+  await writeFile(
+    join(start, 'page.html'),
+    '<main data-section="list"><h1>Titelliste</h1><studio-repeat set="titles"><p><studio-field name="title"></studio-field></p></studio-repeat></main>',
+  );
+  await writeFile(
+    join(data, 'titles.json'),
+    JSON.stringify({ name: 'Titel', fields: { title: 'Titel' }, rows: [{ title: 'Erster Titel' }] }),
+  );
+
+  const { page } = await launchCanvasApp(t, { dir, project });
+  await page.locator('et-select').first().click({ timeout: 90_000 });
+  await page.getByRole('option', { name: 'Product A' }).click();
+  await page.getByRole('navigation', { name: 'Explorer' }).locator('[data-board-group="daten"]').click();
+  await page.getByRole('button', { name: 'Seite Startseite' }).click();
+
+  await page.locator('[data-part-board]').waitFor({ state: 'detached', timeout: 5_000 });
+  const header = page.locator('[data-canvas-header]');
+  assert.match((await header.innerText()).replace(/\s+/gu, ' '), /\/ Startseite/u);
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  await waitFor(() => canvas()?.getByRole('heading', { name: 'Titelliste' }).count(), 'the start page on the canvas');
+  if (shotDir) await page.screenshot({ path: join(shotDir, 'data-usage-page.png') });
+});

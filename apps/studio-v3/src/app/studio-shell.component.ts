@@ -577,7 +577,7 @@ const canvasOf = (
               [imageUrls]="chat()?.imageUrls ?? {}"
               [dataSets]="chat()?.dataSets ?? []"
               [principles]="chat()?.principles ?? []"
-              (jump)="jumpToSection($event)"
+              (jump)="jumpToUse($event)"
               (swap)="swapImage($event)"
               (rows)="setDataRows($event)"
               (principleRemove)="removePrinciple($event)"
@@ -1391,18 +1391,22 @@ export class StudioShellComponent {
     this.nodePick.set(current && remembered ? { key, current, step: remembered } : null);
   }
 
-  protected jumpToSection(use: string) {
+  protected jumpToUse(value: string) {
     const chat = this.chat();
-    const target = nodeTargetOf(use.includes(':') ? use : sectionNodeValueOf(chat?.pageId ?? START_PAGE_ID, use));
+    const target = nodeTargetOf(value);
     const section = target.section;
+    if (!section && target.pageId) {
+      this.pickNode(value);
+
+      return;
+    }
     const page =
       target.pageId === (chat?.pageId ?? START_PAGE_ID)
         ? chat?.page
         : chat?.pages.find((candidate) => candidate.id === target.pageId)?.page;
     if (!section || !sectionPickableOf({ page, id: section })) return;
 
-    this.board.set(null);
-    this.pickNode(sectionNodeValueOf(target.pageId, section), { alone: false });
+    this.pickNode(value, { alone: false });
     this.reveal.update((current) => ({ section, count: (current?.count ?? 0) + 1 }));
   }
 

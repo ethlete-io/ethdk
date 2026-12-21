@@ -31,7 +31,10 @@ import {
   BoardEntry,
   BoardState,
   BoardView,
+  pageNodeValueOf,
   principleIdOf,
+  sectionNodeValueOf,
+  START_PAGE_ID,
   statesOf,
   useLabelOf,
 } from './explorer-tree';
@@ -78,7 +81,11 @@ const STATE_LABELS: Record<BoardState, string> = {
                 @for (use of page.sections; track use.sectionId) {
                   <button
                     [attr.data-usage]="use.sectionId"
-                    (click)="jump.emit(use.sectionId)"
+                    (click)="
+                      jump.emit(
+                        use.pageId === START_PAGE_ID ? SECTION_NODE_VALUE_OF(use.pageId, use.sectionId) : use.sectionId
+                      )
+                    "
                     et-button
                     type="button"
                     size="xs"
@@ -232,7 +239,11 @@ const STATE_LABELS: Record<BoardState, string> = {
                 @for (use of set.uses; track use.pageId + use.sectionId) {
                   <button
                     [attr.data-data-usage]="use.sectionId"
-                    (click)="jump.emit(use.sectionId)"
+                    (click)="
+                      jump.emit(
+                        use.section ? SECTION_NODE_VALUE_OF(use.pageId, use.sectionId) : PAGE_NODE_VALUE_OF(use.pageId)
+                      )
+                    "
                     et-button
                     type="button"
                     size="xs"
@@ -353,6 +364,9 @@ export class PartBoardComponent {
   protected readonly PLACEHOLDER_STYLE_OF = placeholderStyleOf;
   protected readonly ROW_COUNT_LABEL_OF = rowCountLabelOf;
   protected readonly USE_LABEL_OF = useLabelOf;
+  protected readonly PAGE_NODE_VALUE_OF = pageNodeValueOf;
+  protected readonly SECTION_NODE_VALUE_OF = sectionNodeValueOf;
+  protected readonly START_PAGE_ID = START_PAGE_ID;
   protected readonly PRINCIPLE_ID_OF = principleIdOf;
   private dataRows = computed(() => Object.fromEntries(this.dataSets().map((set) => [set.id, set.rows])));
   protected previews = computed(() => {
