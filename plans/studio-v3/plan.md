@@ -593,6 +593,9 @@ the render, the shot round within the worker's own turn).
   rows, so every step is pixel-equal by construction. The agent only names Bausteine and says which places are the same thing, as small
   data; it writes no split code, and a missing or wrong answer leaves Studio's own result, which is complete. 8-3 and 8-4 merge.
   Gate before the switch-on: every page real runs have drawn so far splits completely, compared with bausteine-acceptance.md.
+- Tom 22.12. (00:50): finish the Angular rebuild (slices 8, 9, 10) first; the picture question (B2023b) and everything else come after it.
+  Doc: only B2023a (one cleanup pass) runs beside it. Slice 10's compare is the one round of real runs (three briefs, at least two unlike
+  products); then the old path is deleted and Tom tests, also when the runs show weaknesses.
 - Tom 22.12. (Q2 ok): a new whole-page round may replace the picked start page; the previous page stays saved.
 - Tom 22.12. (Q3 ok): header, footer and phone bar of the start page stand on every further page, changed in one place. Some pages may
   want a different header later; not built now, but the page keeps its own list of Bausteine so it stays possible.
