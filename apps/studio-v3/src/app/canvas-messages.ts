@@ -40,12 +40,17 @@ export type CanvasPointInfo = {
 export type CanvasQuery =
   { kind: 'point'; frameId: string; point: CanvasPoint } | { kind: 'section-rects'; sectionId: string };
 
-export type CanvasView = { tx: number; ty: number; scale: number };
+export type CanvasView = {
+  tx: number;
+  ty: number;
+  scale: number;
+  frameTops?: Readonly<Record<string, number>>;
+  scrolls?: Readonly<Record<string, number>>;
+};
 
 export type CanvasContent = {
   frames: readonly CanvasFrame[];
   selectedId: string | null;
-  scrolls: Readonly<Record<string, number>>;
   parts: readonly PartRecord[];
   images: Readonly<Record<string, string>>;
   /** A free page's asset paths with their `data:` URLs. */
@@ -291,7 +296,12 @@ const viewOf = (value: unknown): CanvasView | null => {
   const ty = finiteOf(view?.['ty']);
   const scale = finiteOf(view?.['scale']);
 
-  return tx !== null && ty !== null && scale !== null ? { tx, ty, scale } : null;
+  if (!view || tx === null || ty === null || scale === null) return null;
+  const frameTops = view['frameTops'] === undefined ? undefined : contentRecordOf(view['frameTops'], finiteOf);
+  const scrolls = view['scrolls'] === undefined ? undefined : contentRecordOf(view['scrolls'], sizeOf);
+  if (frameTops === null || scrolls === null) return null;
+
+  return { tx, ty, scale, ...(frameTops && { frameTops }), ...(scrolls && { scrolls }) };
 };
 
 const inputModeOf = (value: unknown): CanvasInputMode | null => {
@@ -433,7 +443,6 @@ const contentOf = (value: unknown): CanvasContent | null => {
   const content = plainOf(value);
   const fields = {
     frames: contentListOf(content?.['frames'], frameOf),
-    scrolls: contentRecordOf(content?.['scrolls'], finiteOf),
     parts: contentListOf(content?.['parts'], partRecordOf),
     images: contentRecordOf(content?.['images'], stringOf),
     assetUrls: contentRecordOf(content?.['assetUrls'], stringOf),

@@ -453,7 +453,6 @@ const DATA_SET = {
 const CONTENT = {
   frames: [FRAME],
   selectedId: null,
-  scrolls: { f: 10 },
   parts: [PART],
   images: { 'a.png': `data:image/png;base64,${'A'.repeat(2000)}` },
   assetUrls: {},
@@ -461,10 +460,11 @@ const CONTENT = {
 };
 
 test('a shell command is rebuilt from its checked fields, nested content included', () => {
-  assert.deepEqual(shellMessageOf({ kind: 'view', revision: 0, view: { tx: 1, ty: 2, scale: 0.5, extra: 1 } }), {
+  const view = { tx: 1, ty: 2, scale: 0.5, frameTops: { f: 4 }, scrolls: { f: 10 } };
+  assert.deepEqual(shellMessageOf({ kind: 'view', revision: 0, view: { ...view, extra: 1 } }), {
     kind: 'view',
     revision: 0,
-    view: { tx: 1, ty: 2, scale: 0.5 },
+    view,
   });
   assert.deepEqual(
     shellMessageOf({ kind: 'input-mode', revision: 0, mode: { operating: null, cursor: 'crosshair' } }),
@@ -512,7 +512,7 @@ test('a shell command of another kind, query kind or payload shape is dropped', 
     { kind: 'content', revision: 0, content: { ...CONTENT, frames: [{ ...FRAME, page: { sections: [() => 1] } }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, parts: [{ ...PART, usedBy: [{ sectionId: 1 }] }] } },
     { kind: 'content', revision: 0, content: { ...CONTENT, dataSets: [{ ...DATA_SET, rows: [{ a: 1 }] }] } },
-    { kind: 'content', revision: 0, content: { ...CONTENT, scrolls: { f: '1' } } },
+    { kind: 'view', revision: 0, view: { tx: 1, ty: 2, scale: 1, scrolls: { f: '1' } } },
     { kind: 'content', revision: 0, content: { ...CONTENT, images: undefined } },
     null,
     'view',

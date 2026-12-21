@@ -192,6 +192,48 @@ test(
       await root.evaluate(() => window.releaseCommentAnswer());
     });
 
+    const phone = 'r1:variante-a:phone';
+    const phoneScroll = root.locator(`[data-frame-scroll="${phone}"]`);
+    await page.evaluate(() => {
+      const postMessage = MessagePort.prototype.postMessage;
+      window.canvasCommands = [];
+      MessagePort.prototype.postMessage = function (message, ...rest) {
+        if (message.kind === 'view' || message.kind === 'content') window.canvasCommands.push(message.kind);
+
+        return postMessage.call(this, message, ...rest);
+      };
+      window.restoreCanvasPostMessage = () => (MessagePort.prototype.postMessage = postMessage);
+    });
+    await root.locator(`${host(phone)} .hoehe`).evaluate((element) => (element.style.height = '2400px'));
+    await waitFor(
+      () => page.evaluate(() => window.canvasCommands.includes('content')),
+      'the shell receives the phone height',
+    );
+    await page.evaluate(() => window.canvasCommands.splice(0));
+    const target = await root.locator(`${host(phone)} .marke`).boundingBox();
+    await page.mouse.move(target.x + 4, target.y + target.height / 2);
+    await page.mouse.wheel(0, 100);
+    await waitFor(() => phoneScroll.evaluate((element) => element.scrollTop > 0), 'the phone scrolls');
+    const scrollCommands = await page.evaluate(() => window.canvasCommands.splice(0));
+    const width = await box.evaluate((element) => element.getBoundingClientRect().width);
+    await page.getByRole('button', { name: 'Verkleinern' }).click();
+    await waitFor(
+      () => box.evaluate((element, before) => element.getBoundingClientRect().width < before, width),
+      'the canvas zooms',
+    );
+    const zoomCommands = await page.evaluate(() => {
+      window.restoreCanvasPostMessage();
+
+      return window.canvasCommands;
+    });
+    assert.ok(zoomCommands.includes('view'), 'zoom sends a view update');
+    assert.deepEqual(
+      { scroll: scrollCommands.includes('content'), zoom: zoomCommands.includes('content') },
+      { scroll: false, zoom: false },
+      'scroll and zoom leave the content snapshot alone',
+    );
+    assert.ok(scrollCommands.includes('view'), 'scroll sends a view update');
+
     const forged = await root.evaluate(
       () =>
         new Promise((resolve) => {

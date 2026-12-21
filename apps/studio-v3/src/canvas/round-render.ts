@@ -491,7 +491,6 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
   const contentOf = (input: RoundRenderInput, frames: CanvasFrame[]): CanvasContent => ({
     frames,
     selectedId: null,
-    scrolls: {},
     parts: input.state.parts,
     images: input.state.imageUrls,
     assetUrls: input.state.assetUrls ?? {},

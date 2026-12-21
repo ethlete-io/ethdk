@@ -41,7 +41,6 @@ import { publishRoundRender } from './round-render';
 const EMPTY: CanvasContent = {
   frames: [],
   selectedId: null,
-  scrolls: {},
   parts: [],
   images: {},
   assetUrls: {},
@@ -65,7 +64,7 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
         <div
           #frameBox
           [style.left.px]="frame.x"
-          [style.top.px]="frame.y"
+          [style.top.px]="frameTops()[frame.id] ?? frame.y"
           [style.width.px]="frame.w"
           [style.height.px]="frame.h"
           [class.outline-2]="frame.selectId === content().selectedId || frame.id === inputMode().operating"
@@ -128,7 +127,6 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 [operating]="frame.id === inputMode().operating"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
-                [attr.data-scroll]="content().scrolls[frame.id] ?? 0"
               />
             } @else if (frame.page; as page) {
               <et-page-site
@@ -146,7 +144,6 @@ const HELD_TYPES = ['mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'];
                 [dataSets]="content().dataSets"
                 [style.min-height.px]="frame.minH"
                 [attr.data-frame-id]="frame.id"
-                [attr.data-scroll]="content().scrolls[frame.id] ?? 0"
               />
             } @else {
               <et-direction-site
@@ -198,6 +195,11 @@ export class CanvasFramesComponent {
   >('site');
   protected readonly FRAME_MIN_H = FRAME_MIN_H;
   protected content = signal<CanvasContent>(EMPTY);
+  protected frameTops = signal<Readonly<Record<string, number>>>(
+    {},
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  private scrollOffsets: Readonly<Record<string, number>> = {};
   protected inputMode = signal<CanvasInputMode>({ operating: null, cursor: 'default' });
   protected hitSurfaceCursor = computed(() => {
     const { operating, cursor } = this.inputMode();
@@ -340,21 +342,38 @@ export class CanvasFramesComponent {
     this.input?.({ type: 'frame-scroll', frameId, top: event.target.scrollTop });
   }
 
-  private setView({ tx, ty, scale }: CanvasView) {
+  private setView({ tx, ty, scale, frameTops = {}, scrolls = {} }: CanvasView) {
     const rescaled = this.scale !== (scale || 1);
+    const previousTops = this.frameTops();
+    this.frameTops.set(frameTops);
     this.scale = scale || 1;
     this.renderer.setStyle(this.layer().nativeElement, { transform: `translate(${tx}px, ${ty}px) scale(${scale})` });
-    if (rescaled) this.measured?.(this.measureOf(null));
+    if (this.frameTops() !== previousTops) this.appRef.tick();
+    this.scrollOffsets = scrolls;
+    const scrolled = this.applyScrolls();
+    if (rescaled || scrolled) this.measured?.(this.measureOf(null));
   }
 
   private setContent(content: CanvasContent) {
     this.content.set(content);
     this.appRef.tick();
-    for (const ref of this.frameScrolls()) {
-      const frameId = ref.nativeElement.dataset['frameScroll'] ?? '';
-      if (frameId !== this.inputMode().operating) ref.nativeElement.scrollTop = content.scrolls[frameId] ?? 0;
-    }
+    this.applyScrolls();
     this.measured?.(this.measureOf(null));
+  }
+
+  private applyScrolls() {
+    let scrolled = false;
+    for (const ref of this.frameScrolls()) {
+      const element = ref.nativeElement;
+      const frameId = element.dataset['frameScroll'] ?? '';
+      const top = this.scrollOffsets[frameId] ?? 0;
+      if (frameId === this.inputMode().operating || element.scrollTop === top) continue;
+      const previous = element.scrollTop;
+      element.scrollTop = top;
+      scrolled ||= element.scrollTop !== previous;
+    }
+
+    return scrolled;
   }
 
   private setInputMode(mode: CanvasInputMode) {

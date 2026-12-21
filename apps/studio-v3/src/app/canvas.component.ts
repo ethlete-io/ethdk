@@ -743,8 +743,6 @@ export class CanvasComponent {
         .subscribe();
     }
 
-    effect(() => this.bridge()?.setView({ tx: this.tx(), ty: this.ty(), scale: this.scale() }));
-
     effect(() => {
       const operating = this.operated();
       const cursor = this.dragging() ? 'grabbing' : this.tool() === 'comment' ? 'crosshair' : 'default';
@@ -755,18 +753,30 @@ export class CanvasComponent {
 
     effect(() => {
       const bridge = this.bridge();
-      const layout = this.layout();
+      const layout = this.layoutAt()(1);
       const hung = this.hungFrames();
       const content = {
         frames: layout.frames.map((frame) => (hung.has(frame.id) ? hungFrameOf(frame) : frame)),
         selectedId: this.selection()?.id ?? null,
-        scrolls: Object.fromEntries(layout.frames.map((frame) => [frame.id, this.scrollOf(frame)])),
         parts: this.parts(),
         images: this.images(),
         assetUrls: this.assetUrls(),
         dataSets: this.dataSets(),
       };
       untracked(() => bridge?.setContent(content));
+    });
+
+    effect(() => {
+      const bridge = this.bridge();
+      if (!bridge) return;
+      const frames = this.layout().frames;
+      bridge.setView({
+        tx: this.tx(),
+        ty: this.ty(),
+        scale: this.scale(),
+        frameTops: Object.fromEntries(frames.map(({ id, y }) => [id, y])),
+        scrolls: Object.fromEntries(frames.map((frame) => [frame.id, this.scrollOf(frame)])),
+      });
     });
   }
 
