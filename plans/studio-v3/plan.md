@@ -543,6 +543,32 @@ the render, the shot round within the worker's own turn).
   8. Split into Angular Bausteine (input(), ng-content), pixel compare kept, findings on the rendered DOM.
   9. Section move/drop/replace and rounds on the split page's element list; further pages on the same model.
   10. A/B on 3 briefs vs today's path; then delete free-section*.ts and Studio's template syntax.
+- Tom 21.12.: slices 5-7 run while he is away; 8 and 10 with him. Slice 4 safety is finished properly: every
+  review row (own HMR socket/token, header allowlist, bridge rows) is built, not dropped. Codex builds slices too.
+- Doc 21.12. (B2014n6): the canvas is a third-party frame of the shell, so its storage sits under the shell's site;
+  `start()` clears the whole session's web storage (not cookies) per run. The shell therefore must not keep state in
+  web storage; persist shell state through main. A canvas `dns-prefetch` link resolved a real host past the CSP, so
+  the app runs with `host-resolver-rules` mapping every host but 127.0.0.1/localhost to NOTFOUND; the cost (no
+  spellcheck dictionary download) is accepted, network work runs in main's Node or the agents.
+- Doc 21.12. (slice 6 cut, agent-results/b2019a-result.md): "real SDK tag" means Studio expands `<studio-part ref>`
+  into the SDK markup through the generator that writes the host branches, inputs bound at runtime from an injected
+  parts provider; parts.json, part rounds, Teile and `data-part-id` keep working, a part-round pick needs no
+  recompile. The agent writing SDK tags itself comes with slice 8; slice 10 deletes Studio's syntax. Runs: 6-1
+  expander + provider (default tier), 6-2 headless tier, trigger shapes, part hit test, 6-3 unknown element/ref and
+  role errors refused, 6-4 prompt (Angular template, Tailwind) with one real worker run in Tom's test. Slice 6 starts
+  after B2016a3 lands; 6-1 owns one module of handled studio tags and injected tokens that slice 7 adds to.
+- Doc 21.12. (slice 7 cut, agent-results/b2020a-result.md): "per-device rows" = a per-frame provider giving only
+  `{device, width}`; both devices get the same rows and the template cuts them (`@for`/`slice`, Tailwind); no new
+  data-set field. Runs: 7-1 `injectStudioData()`/`injectStudioFrame()` per frame with live row edits (beside 6-2),
+  7-2 `studio-repeat`/`studio-field` -> `@for` on the Angular path (after 6-3), 7-3 runtime asset resolver (beside
+  6-3), 7-4 prompt merged into 6-4.
+- Doc 21.12. (B2021b): splitting a page into Bausteine refuses a page with Angular bindings ("Bausteine tragen nur
+  festes HTML"); slice 8 revisits. An unoperated design frame takes no pointer input, like a free page (B2016g).
+- Doc 21.12.: a `studio-part` on a free page outside every section (static or bound `data-section`) is refused like
+  an unknown element (frame error + round-check finding), since every free page element belongs to a section.
+- Status 21.12. evening: slice 5 done (B2016, pushed up to 79af4dbde5); 6-1, 6-2 (headless tier, triggers, part hit
+  test, studio-icon/-logo) and 7-1, 7-3 committed; 6-3 refusal module landed, wiring runs (B2019m); Codex review
+  R1221 fixes run (R1221a-c). Open: 7-2 (after 6-3), 6-4 + 7-4 prompt with Tom, then his one full test.
 - Q2 ok (Tom 21.12.): the SDK registry (sdk-parts.ts, 4 families) grows to the families of ordinary pages, after
   B1983. First a rebuild with the 4 existing rows: inputs and allowed values read from the SDK components by a
   script, one file per family with a short index, the prompt lists only name plus one sentence per family and the
